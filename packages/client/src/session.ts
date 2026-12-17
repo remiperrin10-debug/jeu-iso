@@ -1,6 +1,8 @@
 import type { Cell, GameEvent, GameState, Intent, IntentResult, Pos, World } from '@jeu-iso/shared';
 import {
+  DIRECTIONS,
   applyIntent,
+  inMeleeReach,
   occupant,
   planGroupMove,
   shortestPathTree,
@@ -106,7 +108,7 @@ export class Session {
     const combat = s.combat;
     const me = combat ? s.creatures.find((c) => c.id === combat.activeId) : undefined;
     const index = me ? this.world.maps[me.mapId] : undefined;
-    if (!combat || !me || !index) return null;
+    if (!combat || !me || !index || me.prone) return null;
     if (occupant(s, me.mapId, target)) return null;
     const blocked = (c: Cell): boolean => {
       const o = occupant(s, me.mapId, c, me.id);
@@ -127,6 +129,47 @@ export class Session {
     );
     if (!strides || strides.length > combat.actionsLeft) return null;
     return { strides, costFeet: tree.costTo(target) };
+  }
+
+  /**
+   * Charge soudaine : chemin (deux actions Marcher au plus) vers la case voisine de la cible
+   * la moins coûteuse, d'où la cible est à l'allonge ; null si aucune.
+   */
+  planCharge(targetId: string): { path: Pos[]; strides: Pos[][]; costFeet: number } | null {
+    const s = this.current;
+    const combat = s.combat;
+    const me = combat ? s.creatures.find((c) => c.id === combat.activeId) : undefined;
+    const target = s.creatures.find((c) => c.id === targetId);
+    const index = me ? this.world.maps[me.mapId] : undefined;
+    if (!combat || !me || !target || !index || me.prone) return null;
+    const blocked = (c: Cell): boolean => {
+      const o = occupant(s, me.mapId, c, me.id);
+      return !!o && o.side !== me.side;
+    };
+    const tree = shortestPathTree(index, me.pos, {
+      isBlocked: blocked,
+      startParity: combat.diagonalParity,
+    });
+    let best: { path: Pos[]; strides: Pos[][]; costFeet: number } | null = null;
+    for (const d of DIRECTIONS) {
+      for (const cell of index.cellsAt(target.pos.x + d.dx, target.pos.y + d.dy)) {
+        if (!cell.walkable || occupant(s, me.mapId, cell, me.id)) continue;
+        if (!inMeleeReach(this.world, { ...me, pos: cell }, target)) continue;
+        const path = tree.pathTo(cell);
+        if (!path || path.length < 2) continue;
+        const cells = path.map((p) => index.cellAtPos(p)).filter((c): c is Cell => !!c);
+        const strides = splitStrides(
+          cells,
+          me.speedFeet,
+          combat.diagonalParity,
+          (c) => !!occupant(s, me.mapId, c, me.id),
+        );
+        if (!strides || strides.length > 2) continue;
+        const costFeet = tree.costTo(cell);
+        if (!best || costFeet < best.costFeet) best = { path, strides, costFeet };
+      }
+    }
+    return best;
   }
 
   combatMove(target: Cell): string | null {

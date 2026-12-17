@@ -5,6 +5,9 @@
 
 export type DamageType = 'slashing' | 'piercing' | 'bludgeoning';
 
+/** Types de dégâts des sorts du lot 2b. */
+export type EnergyType = 'fire' | 'electricity' | 'acid' | 'force' | 'spirit' | 'vitality';
+
 export interface WeaponDef {
   id: string;
   name: string;
@@ -96,6 +99,20 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     deadly: 10,
     rangeIncrement: 60,
   }),
+  mace: weapon({
+    id: 'mace',
+    name: 'Masse d’armes',
+    kind: 'melee',
+    die: 6,
+    damageType: 'bludgeoning',
+  }),
+  staff: weapon({
+    id: 'staff',
+    name: 'Bâton',
+    kind: 'melee',
+    die: 4,
+    damageType: 'bludgeoning',
+  }),
   dogslicer: weapon({
     id: 'dogslicer',
     name: 'Coupe-chien',
@@ -109,6 +126,15 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
 };
 
 export const ARMORS: Readonly<Record<string, ArmorDef>> = {
+  clothing: {
+    id: 'clothing',
+    name: 'Vêtements d’explorateur',
+    category: 'unarmored',
+    acBonus: 0,
+    dexCap: 5,
+    strength: 0,
+    speedPenalty: 0,
+  },
   leather: {
     id: 'leather',
     name: 'Armure de cuir',

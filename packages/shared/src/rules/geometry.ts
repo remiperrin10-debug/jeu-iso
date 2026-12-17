@@ -27,7 +27,7 @@ export function zOf(world: World, c: Creature): number {
 
 /** Une créature consciente et vivante, capable d'agir. */
 export function canAct(c: Creature): boolean {
-  return !c.dead && !c.unconscious && c.hp > 0;
+  return !c.dead && !c.unconscious && !c.asleep && c.hp > 0;
 }
 
 /**
@@ -85,13 +85,27 @@ export function isFlankedBy(
 
 /**
  * Cases traversées par le segment qui relie les centres de deux cases, extrémités exclues.
- * Un segment qui ne fait que frôler un coin ne compte pas les deux cases qui se touchent.
+ * Un segment qui ne fait que frôler un coin ne compte pas les deux cases qui se touchent
+ * (voir lineCells pour les obtenir).
  */
 export function cellsOnLine(
   a: { x: number; y: number },
   b: { x: number; y: number },
 ): { x: number; y: number }[] {
+  return lineCells(a, b).crossed;
+}
+
+/**
+ * Cases traversées (crossed) et cases dont le segment frôle seulement un coin (grazed).
+ * Lot 2b : un coin de mur frôlé compte comme un obstacle (abri standard, sans couper la vue),
+ * un coin de case occupée par une créature donne un abri inférieur.
+ */
+export function lineCells(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+): { crossed: { x: number; y: number }[]; grazed: { x: number; y: number }[] } {
   const out: { x: number; y: number }[] = [];
+  const grazed: { x: number; y: number }[] = [];
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const stepX = Math.sign(dx);
@@ -106,6 +120,7 @@ export function cellsOnLine(
   const EPS = 1e-9;
   while (!(x === b.x && y === b.y)) {
     if (Math.abs(tMaxX - tMaxY) < EPS) {
+      grazed.push({ x: x + stepX, y }, { x, y: y + stepY });
       x += stepX;
       y += stepY;
       tMaxX += tDeltaX;
@@ -120,7 +135,7 @@ export function cellsOnLine(
     if (!(x === b.x && y === b.y)) out.push({ x, y });
     if (out.length > 1000) break;
   }
-  return out;
+  return { crossed: out, grazed };
 }
 
 export type CoverResult = 'none' | 'lesser' | 'standard' | 'blocked';
@@ -138,25 +153,47 @@ export function coverBetween(
   from: Creature,
   to: Creature,
 ): CoverResult {
-  const index = mapOf(world, from);
-  const za = zOf(world, from);
-  const zb = zOf(world, to);
+  return coverOnLine(state, world, from.mapId, from.pos, zOf(world, from), to.pos, zOf(world, to), [
+    from.id,
+    to.id,
+  ]);
+}
+
+/** Même règle que coverBetween, entre deux points quelconques (origine d'une zone, case visée). */
+export function coverOnLine(
+  state: GameState,
+  world: World,
+  mapId: string,
+  a: Pos,
+  za: number,
+  b: Pos,
+  zb: number,
+  excludeIds: readonly string[],
+): CoverResult {
+  const index = world.maps[mapId];
+  if (!index) throw new Error(`Carte inconnue : ${mapId}`);
   const low = Math.min(za, zb);
   const high = Math.max(za, zb);
   let standard = false;
   let lesser = false;
-  const others = creaturesOnMap(state, from.mapId).filter(
-    (c) => c.id !== from.id && c.id !== to.id,
-  );
-  for (const p of cellsOnLine(from.pos, to.pos)) {
+  const others = creaturesOnMap(state, mapId).filter((c) => !excludeIds.includes(c.id));
+  const isObstacle = (p: { x: number; y: number }): number | null => {
     const ground = index.cellAt(p.x, p.y, 0);
-    if (ground) {
-      const obstacle = ground.walkable ? ground.z > high : ground.z > low;
-      if (obstacle) {
-        if (ground.z >= high + 2) return 'blocked';
-        standard = true;
-      }
+    if (!ground) return null;
+    const obstacle = ground.walkable ? ground.z > high : ground.z > low;
+    return obstacle ? ground.z : null;
+  };
+  const { crossed, grazed } = lineCells(a, b);
+  for (const p of crossed) {
+    const z = isObstacle(p);
+    if (z !== null) {
+      if (z >= high + 2) return 'blocked';
+      standard = true;
     }
+    if (others.some((c) => c.pos.x === p.x && c.pos.y === p.y)) lesser = true;
+  }
+  for (const p of grazed) {
+    if (isObstacle(p) !== null) standard = true;
     if (others.some((c) => c.pos.x === p.x && c.pos.y === p.y)) lesser = true;
   }
   if (standard) return 'standard';

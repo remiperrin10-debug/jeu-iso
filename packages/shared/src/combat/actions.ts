@@ -3,6 +3,8 @@
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
 import { weaponById } from '../data/items.ts';
+import { DIRECTIONS } from '../grid/directions.ts';
+import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
 import { isValidStep } from '../grid/neighbors.ts';
@@ -11,24 +13,32 @@ import {
   canAct,
   coverBetween,
   distanceFeet,
+  inMeleeReach,
   mapOf,
   nextToCoverFeature,
+  zOf,
 } from '../rules/geometry.ts';
 import { pathCost } from '../rules/movement.ts';
-import { chooseScuttleStep } from '../ai/enemyAi.ts';
-import type { Creature, Intent } from '../state/types.ts';
+import { chooseScuttleStep, splitStrides } from '../ai/enemyAi.ts';
+import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import {
+  applyDamage,
   face,
   fail,
   getCreature,
+  heal,
   log,
   occupant,
   performStrike,
   reactiveStrikers,
+  rollCheck,
+  rollDice,
+  setProne,
   templateOf,
   tryReactiveStrikes,
 } from './core.ts';
+import { castSpell, greaseAt, greaseCheck, sustainSpell } from './spells.ts';
 import { endTurn, enterRage, settle, startCombat } from './turns.ts';
 
 function requireActive(ctx: Ctx, id: string, cost: number): Creature {
@@ -99,14 +109,15 @@ function goblinScuttle(ctx: Ctx, mover: Creature): void {
   }
 }
 
-function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {
-  const c = requireActive(ctx, intent.creatureId, 1);
-  const combat = ctx.s.combat;
-  if (!combat) return;
+function notProne(c: Creature): void {
+  if (c.prone) fail('not_allowed', `${c.name} est à terre : il faut d’abord Se relever.`);
+}
+
+/** Valide un chemin de déplacement (cases existantes, pas valides, pas de case ennemie). */
+function pathCells(ctx: Ctx, c: Creature, path: Pos[]): Cell[] {
   const index = mapOf(ctx.world, c);
-  if (intent.path.length < 2)
-    fail('path_too_short', 'Le chemin doit contenir au moins deux cases.');
-  const cells: Cell[] = intent.path.map((p) => {
+  if (path.length < 2) fail('path_too_short', 'Le chemin doit contenir au moins deux cases.');
+  const cells: Cell[] = path.map((p) => {
     const cell = index.cellAtPos(p);
     if (!cell) fail('unknown_cell', `Case inexistante (${p.x}, ${p.y}).`);
     return cell;
@@ -123,6 +134,67 @@ function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {
   const last = cells[cells.length - 1] as Cell;
   if (occupant(ctx.s, c.mapId, last, c.id))
     fail('destination_occupied', 'La case d’arrivée est occupée.');
+  return cells;
+}
+
+/**
+ * Déplace la créature le long de cases déjà validées, avec les Frappes réactives (au départ ou en
+ * quittant une case à l'allonge) et la Graisse (entrer dans la graisse impose un jet ; un échec
+ * fait tomber à terre et arrête le déplacement). Renvoie false si la créature ne peut plus agir.
+ */
+function moveAlong(ctx: Ctx, c: Creature, cells: Cell[], label: string): boolean {
+  c.cover = 'none';
+  let segmentStart = 0;
+  let alive = true;
+  let stopAt = cells.length - 1;
+  for (let i = 0; i < cells.length - 1 && alive; i++) {
+    c.pos = toPos(cells[i] as Cell);
+    if (i > 0) {
+      const dc = greaseAt(ctx.s, c.mapId, cells[i] as Cell);
+      const prevDc = greaseAt(ctx.s, c.mapId, cells[i - 1] as Cell);
+      if (dc !== null && prevDc === null && !occupant(ctx.s, c.mapId, cells[i] as Cell, c.id)) {
+        emitMoved(ctx, c, cells.slice(segmentStart, i + 1).map(toPos));
+        segmentStart = i;
+        greaseCheck(ctx, c, dc);
+        if (c.prone) {
+          stopAt = i;
+          break;
+        }
+      }
+    }
+    if (reactiveStrikers(ctx.s, ctx.world, c).length === 0) continue;
+    // Le déplacement jusqu'au point de déclenchement est animé avant la réaction.
+    emitMoved(ctx, c, cells.slice(segmentStart, i + 1).map(toPos));
+    segmentStart = i;
+    alive = tryReactiveStrikes(ctx, c);
+  }
+  if (!alive) return false;
+  const last = cells[stopAt] as Cell;
+  if (stopAt === cells.length - 1) {
+    const dc = greaseAt(ctx.s, c.mapId, last);
+    const prevDc = greaseAt(ctx.s, c.mapId, cells[stopAt - 1] as Cell);
+    c.pos = toPos(last);
+    if (dc !== null && prevDc === null) {
+      emitMoved(ctx, c, cells.slice(segmentStart).map(toPos));
+      segmentStart = stopAt;
+      greaseCheck(ctx, c, dc);
+    }
+  }
+  c.pos = toPos(last);
+  const prev = cells[Math.max(0, stopAt - 1)] as Cell;
+  face(c, { x: last.x + (last.x - prev.x), y: last.y + (last.y - prev.y), layer: last.layer });
+  emitMoved(ctx, c, cells.slice(segmentStart, stopAt + 1).map(toPos));
+  log(ctx, 'info', `${c.name} ${label}.`);
+  goblinScuttle(ctx, c);
+  return canAct(c);
+}
+
+function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {
+  const c = requireActive(ctx, intent.creatureId, 1);
+  const combat = ctx.s.combat;
+  if (!combat) return;
+  notProne(c);
+  const cells = pathCells(ctx, c, intent.path);
   const cost = pathCost(cells, combat.diagonalParity);
   if (cost.feet > c.speedFeet) {
     fail(
@@ -132,32 +204,144 @@ function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {
   }
   spend(ctx, 1);
   combat.diagonalParity = cost.parity;
-  c.cover = 'none';
+  moveAlong(ctx, c, cells, `marche (${cost.feet} ft)`);
+  settle(ctx);
+}
 
-  // Frappe réactive : au départ (action de déplacement) ou en quittant une case à l'allonge.
-  let segmentStart = 0;
-  let alive = true;
-  for (let i = 0; i < cells.length - 1 && alive; i++) {
-    c.pos = toPos(cells[i] as Cell);
-    if (reactiveStrikers(ctx.s, ctx.world, c).length === 0) continue;
-    // Le déplacement jusqu'au point de déclenchement est animé avant la réaction.
-    emitMoved(ctx, c, intent.path.slice(segmentStart, i + 1));
-    segmentStart = i;
-    alive = tryReactiveStrikes(ctx, c);
+/** Charge soudaine : deux actions Marcher puis une Frappe au corps à corps (déluge). */
+function suddenCharge(ctx: Ctx, intent: Extract<Intent, { type: 'suddenCharge' }>): void {
+  const c = requireActive(ctx, intent.creatureId, 2);
+  const combat = ctx.s.combat;
+  if (!combat) return;
+  if (!templateOf(ctx.world, c).abilities.suddenCharge)
+    fail('not_allowed', `${c.name} ne connaît pas Charge soudaine.`);
+  if (combat.flourishUsed) fail('not_allowed', 'Une seule action de déluge par tour.');
+  notProne(c);
+  const weapon = weaponById(intent.weaponId);
+  if (weapon.kind !== 'melee')
+    fail('not_allowed', 'Charge soudaine se termine par une Frappe au corps à corps.');
+  const target = requireEnemyTarget(ctx, c, intent.targetId);
+  const cells = pathCells(ctx, c, intent.path);
+  const strides = splitStrides(
+    cells,
+    c.speedFeet,
+    combat.diagonalParity,
+    (cell) => !!occupant(ctx.s, c.mapId, cell, c.id),
+  );
+  if (!strides || strides.length > 2)
+    fail('too_far', `Trop loin pour deux actions Marcher (Vitesse ${c.speedFeet} ft).`);
+  const cost = pathCost(cells, combat.diagonalParity);
+  spend(ctx, 2);
+  combat.flourishUsed = true;
+  combat.diagonalParity = cost.parity;
+  log(ctx, 'info', `${c.name} utilise Charge soudaine.`);
+  const ok = moveAlong(ctx, c, cells, `charge (${cost.feet} ft)`);
+  const t = getCreature(ctx.s, target.id);
+  if (ok && !t.dead && inMeleeReach(ctx.world, c, t)) performStrike(ctx, c, t, intent.weaponId);
+  else if (ok) log(ctx, 'info', `${c.name} n’atteint pas ${t.name} : pas de Frappe.`);
+  settle(ctx);
+}
+
+/** Se relever : action de déplacement (déclenche donc une Frappe réactive à l'allonge). */
+function stand(ctx: Ctx, intent: Extract<Intent, { type: 'stand' }>): void {
+  const c = requireActive(ctx, intent.creatureId, 1);
+  if (!c.prone) fail('not_allowed', `${c.name} n’est pas à terre.`);
+  spend(ctx, 1);
+  if (tryReactiveStrikes(ctx, c)) {
+    c.prone = false;
+    ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Debout' });
+    log(ctx, 'info', `${c.name} se relève.`);
   }
-  if (alive) {
-    c.pos = toPos(last);
-    const prev = cells[cells.length - 2] as Cell;
-    face(c, { x: last.x + (last.x - prev.x), y: last.y + (last.y - prev.y), layer: last.layer });
-    emitMoved(ctx, c, intent.path.slice(segmentStart));
-    log(ctx, 'info', `${c.name} marche (${cost.feet} ft).`);
-    goblinScuttle(ctx, c);
+  settle(ctx);
+}
+
+/** Saut maximal (Bond) en pieds : 10 ft si Vitesse ≥ 15 ft, 15 ft si Vitesse ≥ 30 ft. */
+export function leapFeet(c: Creature): number {
+  if (c.speedFeet >= 30) return 15;
+  return c.speedFeet >= 15 ? 10 : 0;
+}
+
+/**
+ * Cases d'arrivée d'un Bond : en ligne droite (8 directions), à au plus leapFeet, sans passer
+ * au-dessus d'un mur, d'un relief plus haut que le départ ou d'un ennemi. On ne monte pas
+ * (un saut vertical de 3 ft n'atteint pas un niveau de 5 ft) ; on peut descendre (chute).
+ */
+export function leapTargets(s: GameState, world: World, c: Creature): Cell[] {
+  if (c.prone || !canAct(c)) return [];
+  const index: MapIndex = mapOf(world, c);
+  const max = leapFeet(c);
+  const z0 = zOf(world, c);
+  const out: Cell[] = [];
+  for (const d of DIRECTIONS) {
+    for (let k = 1; k <= 3; k++) {
+      const x = c.pos.x + d.dx * k;
+      const y = c.pos.y + d.dy * k;
+      if (distanceFeet(c.pos, { x, y, layer: 0 }) > max) break;
+      const column = index.cellsAt(x, y);
+      if (column.length === 0) break;
+      // Au-dessus de quoi passe-t-on ? Un mur ou un sol plus haut que le départ arrête le saut.
+      const ground = index.cellAt(x, y, 0);
+      const wallHigher =
+        !!ground &&
+        (!ground.walkable || ground.z > z0) &&
+        !column.some((cell) => cell.walkable && cell.z <= z0);
+      if (wallHigher) break;
+      const enemy = s.creatures.some(
+        (o) =>
+          !o.dead && o.mapId === c.mapId && o.side !== c.side && o.pos.x === x && o.pos.y === y,
+      );
+      if (enemy) break;
+      const landing = column
+        .filter((cell) => cell.walkable && cell.z <= z0 && !occupant(s, c.mapId, cell, c.id))
+        .sort((a, b) => b.z - a.z)[0];
+      if (landing) out.push(landing);
+    }
   }
+  return out;
+}
+
+/** Bond (Leap) : 1 action de déplacement ; atterrir plus bas fait chuter (dégâts au-delà de 5 ft). */
+function leap(ctx: Ctx, intent: Extract<Intent, { type: 'leap' }>): void {
+  const c = requireActive(ctx, intent.creatureId, 1);
+  notProne(c);
+  const target = leapTargets(ctx.s, ctx.world, c).find((cell) => samePos(cell, intent.to));
+  if (!target)
+    fail('invalid_step', 'Bond impossible vers cette case (trop loin, obstacle, ou plus haut).');
+  spend(ctx, 1);
+  c.cover = 'none';
+  const from = toPos(c.pos);
+  const z0 = zOf(ctx.world, c);
+  if (!tryReactiveStrikes(ctx, c)) {
+    settle(ctx);
+    return;
+  }
+  face(c, target);
+  c.pos = toPos(target);
+  emitMoved(ctx, c, [from, c.pos]);
+  log(ctx, 'info', `${c.name} bondit.`);
+  const drop = (z0 - target.z) * 5;
+  const effective = drop - (templateOf(ctx.world, c).abilities.catFallFeet ?? 0);
+  if (effective > 5) {
+    const amount = Math.floor(effective / 2);
+    log(
+      ctx,
+      'damage',
+      `${c.name} chute de ${drop} ft${effective !== drop ? ` (comptée ${effective} ft, Chute féline)` : ''} : ${amount} dégâts contondants.`,
+    );
+    applyDamage(ctx, c, amount, false);
+    if (!c.dead && c.hp > 0) setProne(ctx, c, 'chute');
+  } else if (drop > 0) {
+    log(ctx, 'info', `${c.name} se réceptionne ${drop} ft plus bas sans dommage.`);
+  }
+  const dc = greaseAt(ctx.s, c.mapId, c.pos);
+  if (dc !== null && canAct(c)) greaseCheck(ctx, c, dc);
+  goblinScuttle(ctx, c);
   settle(ctx);
 }
 
 function step(ctx: Ctx, intent: Extract<Intent, { type: 'step' }>): void {
   const c = requireActive(ctx, intent.creatureId, 1);
+  notProne(c);
   const index = mapOf(ctx.world, c);
   const from = index.cellAtPos(c.pos);
   const to = index.cellAtPos(intent.to);
@@ -191,6 +375,82 @@ function strike(ctx: Ctx, intent: Extract<Intent, { type: 'strike' }>): void {
     return;
   }
   performStrike(ctx, c, target, intent.weaponId);
+  settle(ctx);
+}
+
+/** Tir du chasseur : deux Frappes à distance contre la proie (déluge), pénalités normales. */
+function huntedShot(ctx: Ctx, intent: Extract<Intent, { type: 'huntedShot' }>): void {
+  const c = requireActive(ctx, intent.creatureId, 1);
+  const combat = ctx.s.combat;
+  if (!combat) return;
+  if (!templateOf(ctx.world, c).abilities.huntedShot)
+    fail('not_allowed', `${c.name} ne connaît pas Tir du chasseur.`);
+  if (combat.flourishUsed) fail('not_allowed', 'Une seule action de déluge par tour.');
+  const weapon = weaponById(intent.weaponId);
+  if (weapon.kind !== 'ranged') fail('not_allowed', 'Tir du chasseur demande une arme à distance.');
+  if (!c.preyId) fail('not_allowed', 'Il faut d’abord Chasser une proie.');
+  const prey = requireEnemyTarget(ctx, c, c.preyId);
+  spend(ctx, 1);
+  combat.flourishUsed = true;
+  log(ctx, 'info', `${c.name} utilise Tir du chasseur contre ${prey.name}.`);
+  for (let i = 0; i < 2; i++) {
+    const t = getCreature(ctx.s, prey.id);
+    if (t.dead || !canAct(c)) break;
+    if (!tryReactiveStrikes(ctx, c)) break;
+    performStrike(ctx, c, t, intent.weaponId);
+  }
+  settle(ctx);
+}
+
+/** Médecine de guerre : test de Médecine DD 15, comme Soigner les blessures ; 1 fois par jour et par cible. */
+function battleMedicine(ctx: Ctx, intent: Extract<Intent, { type: 'battleMedicine' }>): void {
+  const c = requireActive(ctx, intent.creatureId, 1);
+  const t = templateOf(ctx.world, c);
+  if (!t.abilities.battleMedicine)
+    fail('not_allowed', `${c.name} ne connaît pas Médecine de guerre.`);
+  const target = getCreature(ctx.s, intent.targetId);
+  if (target.dead || target.side !== c.side) fail('invalid_target', 'Cible invalide.');
+  if (target.id !== c.id && !inMeleeReach(ctx.world, c, target))
+    fail('out_of_range', 'Il faut être au contact de la cible.');
+  if (target.battleMedicineFrom.includes(c.id))
+    fail(
+      'not_allowed',
+      `${target.name} a déjà reçu la Médecine de guerre de ${c.name} aujourd’hui.`,
+    );
+  spend(ctx, 1);
+  if (!tryReactiveStrikes(ctx, c)) {
+    settle(ctx);
+    return;
+  }
+  target.battleMedicineFrom.push(c.id);
+  const degree = rollCheck(ctx, c, [{ label: 'Médecine', value: t.skills?.medicine ?? 0 }], 15, {
+    label: `Médecine de guerre sur ${target.name}`,
+  });
+  if (degree === 'critSuccess' || degree === 'success') {
+    const r = rollDice(ctx, degree === 'critSuccess' ? 4 : 2, 8);
+    heal(ctx, target, r.total, `Médecine de guerre ${r.text}`);
+  } else if (degree === 'critFailure') {
+    const r = rollDice(ctx, 1, 8);
+    log(ctx, 'damage', `Échec critique : ${target.name} subit ${r.text} = ${r.total} dégâts.`);
+    applyDamage(ctx, target, r.total, false);
+  }
+  settle(ctx);
+}
+
+/** Réveiller un allié endormi (Interagir, manipulation). */
+function wake(ctx: Ctx, intent: Extract<Intent, { type: 'wake' }>): void {
+  const c = requireActive(ctx, intent.creatureId, 1);
+  const target = getCreature(ctx.s, intent.targetId);
+  if (target.side !== c.side || !target.asleep)
+    fail('invalid_target', `${target.name} ne dort pas.`);
+  if (!inMeleeReach(ctx.world, c, target))
+    fail('out_of_range', 'Il faut être au contact pour secouer un allié.');
+  spend(ctx, 1);
+  if (tryReactiveStrikes(ctx, c)) {
+    target.asleep = false;
+    ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Réveillé' });
+    log(ctx, 'info', `${c.name} secoue ${target.name}, qui se réveille.`);
+  }
   settle(ctx);
 }
 
@@ -315,6 +575,23 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
       return rage(ctx, intent);
     case 'huntPrey':
       return huntPrey(ctx, intent);
+    case 'castSpell':
+      castSpell(ctx, intent);
+      return settle(ctx);
+    case 'sustain':
+      return sustainSpell(ctx, intent);
+    case 'stand':
+      return stand(ctx, intent);
+    case 'leap':
+      return leap(ctx, intent);
+    case 'suddenCharge':
+      return suddenCharge(ctx, intent);
+    case 'huntedShot':
+      return huntedShot(ctx, intent);
+    case 'battleMedicine':
+      return battleMedicine(ctx, intent);
+    case 'wake':
+      return wake(ctx, intent);
     case 'endTurn': {
       requireActive(ctx, intent.creatureId, 0);
       return endTurn(ctx);

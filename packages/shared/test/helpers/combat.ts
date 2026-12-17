@@ -62,6 +62,7 @@ export function combatState(world: World, placements: Placement[], mapId = 'aren
     rng: seedState(7),
     seed: 7,
     log: [],
+    zones: [],
     combat: {
       group: 'g',
       round: 1,
@@ -76,6 +77,9 @@ export function combatState(world: World, placements: Placement[], mapId = 'aren
       precisionUsedThisRound: {},
       demoralizeImmune: {},
       outcome: null,
+      flourishUsed: false,
+      acted: placements.slice(0, 1).map((p) => p.id),
+      initiativeSkill: Object.fromEntries(placements.map((p) => [p.id, 'perception' as const])),
     },
   };
 }

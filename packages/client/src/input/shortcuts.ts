@@ -25,6 +25,8 @@ export function bindShortcuts(scene: Phaser.Scene, h: ShortcutHandlers): void {
     [K.TWO, K.NUMPAD_TWO],
     [K.THREE, K.NUMPAD_THREE],
     [K.FOUR, K.NUMPAD_FOUR],
+    [K.FIVE, K.NUMPAD_FIVE],
+    [K.SIX, K.NUMPAD_SIX],
   ] as const;
   digits.forEach((codes, i) => {
     for (const code of codes) {

@@ -1,14 +1,20 @@
 /**
  * Entrée en combat, initiative, début et fin de tour, issue du combat.
- * Initiative : Perception ; à égalité, l'ennemi joue avant le personnage.
+ * Initiative : Perception, ou Discrétion pour qui Évite d'être remarqué ; à égalité, l'ennemi
+ * joue avant le personnage.
  * Mourant : jet de récupération (jet plat, DD 10 + mourant) au début du tour.
+ * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
+ * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
 import { SHIELDS } from '../data/items.ts';
-import { DEGREE_LABELS, degreeOf } from '../rules/checks.ts';
+import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import { canAct } from '../rules/geometry.ts';
 import type { Creature, CombatState } from '../state/types.ts';
 import type { Ctx } from './core.ts';
-import { increaseDying, log, templateOf } from './core.ts';
+import { applyDamage, increaseDying, log, rollCheck, signed, templateOf } from './core.ts';
+
+/** DD du test de Perception d'une créature endormie au milieu d'un combat (hypothèse du lot 2b). */
+export const NOISE_DC = 10;
 
 export const RAGE_ROUNDS = 10;
 
@@ -43,11 +49,15 @@ export function startCombat(ctx: Ctx, target: Creature): void {
       ((c.side === 'party' && !c.unconscious) || (c.side === 'enemy' && c.group === target.group)),
   );
   const totals: Record<string, number> = {};
+  const skills: Record<string, 'perception' | 'stealth'> = {};
   log(ctx, 'turn', `Combat ! (graine ${s.seed})`);
   for (const c of participants) {
     const t = templateOf(ctx.world, c);
     const natural = ctx.dice.die(20);
-    const modifier = t.perception - c.frightened;
+    const stealth =
+      c.side === 'party' && c.exploration === 'avoidNotice' && t.skills?.stealth !== undefined;
+    skills[c.id] = stealth ? 'stealth' : 'perception';
+    const modifier = (stealth ? (t.skills?.stealth ?? 0) : t.perception) - c.frightened;
     totals[c.id] = natural + modifier;
     ctx.events.push({
       type: 'roll',
@@ -64,7 +74,7 @@ export function startCombat(ctx: Ctx, target: Creature): void {
     log(
       ctx,
       'roll',
-      `Initiative de ${c.name} : d20 ${natural} + ${modifier} = ${natural + modifier}.`,
+      `Initiative de ${c.name}${stealth ? ' (Discrétion)' : ''} : d20 ${natural} ${signed(modifier)} = ${natural + modifier}.`,
     );
   }
   const order = [...participants]
@@ -91,6 +101,9 @@ export function startCombat(ctx: Ctx, target: Creature): void {
     precisionUsedThisRound: {},
     demoralizeImmune: {},
     outcome: null,
+    flourishUsed: false,
+    acted: [],
+    initiativeSkill: skills,
   };
   s.combat = combat;
   ctx.events.push({ type: 'combatStarted', order: [...order], initiative: { ...totals } });
@@ -154,17 +167,64 @@ export function startTurn(ctx: Ctx, id: string): void {
   combat.attacksThisTurn = 0;
   combat.targetsAttackedThisTurn = [];
   combat.diagonalParity = 0;
+  combat.flourishUsed = false;
   combat.reactionAvailable[id] = true;
-  // Lever un bouclier dure jusqu'au début du tour suivant.
+  if (!combat.acted.includes(id)) combat.acted.push(id);
+  // Lever un bouclier (ou le sort Bouclier) dure jusqu'au début du tour suivant.
   c.shieldRaised = false;
+  c.shieldSpell = false;
   ctx.events.push({ type: 'turnStarted', creatureId: id, round: combat.round });
   log(ctx, 'turn', `— Round ${combat.round}, tour de ${c.name}.`);
+  expireEffects(ctx, c, combat.round);
   if (!c.dead && c.dying > 0) recoveryCheck(ctx, c);
+  if (!c.dead && c.asleep) {
+    const t = templateOf(ctx.world, c);
+    const degree = rollCheck(
+      ctx,
+      c,
+      [
+        { label: 'Perception', value: t.perception },
+        { label: 'inconscient', value: -4 },
+      ],
+      NOISE_DC,
+      { label: 'Perception (bruit du combat)' },
+    );
+    if (isSuccess(degree)) {
+      c.asleep = false;
+      ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Réveillé' });
+      log(ctx, 'info', `${c.name} se réveille.`);
+    }
+  }
+}
+
+/** Fin des effets d'une minute lancés par cette créature, ou qui la visent. */
+function expireEffects(ctx: Ctx, c: Creature, round: number): void {
+  if (c.bless && round >= c.bless.endsRound) {
+    c.bless = null;
+    log(ctx, 'info', `La Bénédiction de ${c.name} prend fin.`);
+  }
+  const before = ctx.s.zones.length;
+  ctx.s.zones = ctx.s.zones.filter((z) => !(z.casterId === c.id && round >= z.endsRound));
+  if (ctx.s.zones.length < before) log(ctx, 'info', `La graisse de ${c.name} disparaît.`);
+  if (c.healersBlessingEnds > 0 && round >= c.healersBlessingEnds) c.healersBlessingEnds = 0;
 }
 
 function endTurnEffects(ctx: Ctx, c: Creature): void {
+  // Dégâts persistants : on les subit, puis un jet plat DD 15 y met fin.
+  for (const p of [...c.persistent]) {
+    if (c.dead) break;
+    log(ctx, 'damage', `${c.name} subit ${p.amount} dégât(s) d’acide persistant(s).`);
+    applyDamage(ctx, c, p.amount, false);
+    const natural = ctx.dice.die(20);
+    if (natural >= 15) {
+      c.persistent = c.persistent.filter((x) => x !== p);
+      log(ctx, 'info', `Jet plat ${natural} contre DD 15 : l’acide sur ${c.name} cesse.`);
+    }
+  }
   if (c.frightened > 0) {
-    c.frightened -= 1;
+    // Ténacité naine : effrayé diminue de 2 au lieu de 1.
+    const by = templateOf(ctx.world, c).abilities.dwarvenDoughtiness ? 2 : 1;
+    c.frightened = Math.max(0, c.frightened - by);
     ctx.events.push({
       type: 'conditionChanged',
       creatureId: c.id,
@@ -235,7 +295,16 @@ export function checkOutcome(ctx: Ctx): boolean {
       if (c.side !== 'party' || c.dead) continue;
       const t = templateOf(ctx.world, c);
       // Simplification du lot 2 (Soigner les blessures hors périmètre) : le groupe récupère tout.
+      // Lot 2b : les points de focalisation reviennent (Refocaliser, 10 minutes), pas les emplacements.
+      if (c.spellcasting) c.spellcasting.focusPoints = t.spellcasting?.focus?.points ?? 0;
       Object.assign(c, {
+        prone: false,
+        asleep: false,
+        shieldSpell: false,
+        shieldSpellSpent: false,
+        bless: null,
+        healersBlessingEnds: 0,
+        persistent: [],
         hp: t.hpMax,
         tempHp: 0,
         dying: 0,
@@ -252,6 +321,7 @@ export function checkOutcome(ctx: Ctx): boolean {
         preyId: null,
       });
     }
+    s.zones = [];
     ctx.events.push({ type: 'combatEnded', result: 'victory' });
     log(ctx, 'turn', 'Victoire ! Le groupe reprend son souffle et récupère ses PV.');
     return true;

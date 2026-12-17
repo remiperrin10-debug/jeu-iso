@@ -1,6 +1,17 @@
 import Phaser from 'phaser';
-import type { Creature, GameState } from '@jeu-iso/shared';
-import { SHIELDS, canAct, nextToCoverFeature, templateOf, weaponById } from '@jeu-iso/shared';
+import type { Creature, GameState, ReactionSettings } from '@jeu-iso/shared';
+import {
+  SHIELDS,
+  canAct,
+  knownSpells,
+  leapFeet,
+  leapTargets,
+  nextToCoverFeature,
+  spellAvailability,
+  spellById,
+  templateOf,
+  weaponById,
+} from '@jeu-iso/shared';
 import { UI_BAR_HEIGHT, characterColor, cssColor } from '../config.ts';
 import { statusText } from '../render/characterView.ts';
 import type { Session } from '../session.ts';
@@ -16,6 +27,8 @@ interface ActionButton {
   label: string;
   enabled: boolean;
   why?: string;
+  /** Description affichée au survol. */
+  tip?: string;
   run: () => void;
 }
 
@@ -34,7 +47,7 @@ export class CombatHud extends Phaser.Scene {
   private endPanel!: Phaser.GameObjects.Container;
   private sheet!: Phaser.GameObjects.Container;
   private sheetText!: Phaser.GameObjects.Text;
-  private sheetToggles!: Phaser.GameObjects.Text;
+  private sheetRows: Phaser.GameObjects.Text[] = [];
   private sheetId: string | null = null;
   private busy = false;
   private logOpen = true;
@@ -42,6 +55,11 @@ export class CombatHud extends Phaser.Scene {
   private logOpenExplore = false;
   private buttons: ActionButton[] = [];
   private mode: CombatMode = { kind: 'auto' };
+  /** Barre des sorts ouverte à la place des actions. */
+  private spellMenu = false;
+  /** Hauteur courante de la barre d'actions (elle passe sur plusieurs lignes si besoin). */
+  private barHeight = ACTION_BAR_H;
+  private lastActiveId = '';
 
   constructor() {
     super('CombatHud');
@@ -100,11 +118,7 @@ export class CombatHud extends Phaser.Scene {
       lineSpacing: 4,
       wordWrap: { width: 330 },
     });
-    this.sheetToggles = this.add
-      .text(14, 380, '', { ...FONT, fontSize: '13px', color: '#9fd8ff' })
-      .setInteractive({ useHandCursor: true });
-    this.sheetToggles.on('pointerdown', (p: Phaser.Input.Pointer) => this.toggleReaction(p));
-    this.sheet.add([sheetBg, this.sheetText, this.sheetToggles]);
+    this.sheet.add([sheetBg, this.sheetText]);
 
     const kb = this.input.keyboard;
     if (kb) {
@@ -112,7 +126,10 @@ export class CombatHud extends Phaser.Scene {
       const digits = [K.ONE, K.TWO, K.THREE, K.FOUR, K.FIVE, K.SIX, K.SEVEN, K.EIGHT, K.NINE];
       digits.forEach((code, i) => kb.addKey(code).on('down', () => this.press(i)));
       kb.addKey(K.ENTER).on('down', () => this.endTurn());
-      kb.addKey(K.ESC).on('down', () => this.setMode({ kind: 'auto' }));
+      kb.addKey(K.ESC).on('down', () => {
+        if (this.mode.kind === 'auto' && this.spellMenu) this.toggleSpellMenu(false);
+        else this.setMode({ kind: 'auto' });
+      });
       kb.addKey(K.J).on('down', () => {
         if (this.state.combat) this.logOpen = !this.logOpen;
         else this.logOpenExplore = !this.logOpenExplore;
@@ -198,94 +215,200 @@ export class CombatHud extends Phaser.Scene {
     else if (b?.why) this.toast(b.why);
   }
 
+  /** Raison pour laquelle un sort ne peut pas être lancé maintenant, ou undefined. */
+  private spellGate(me: Creature, spellId: string, actions: number): string | undefined {
+    const world = this.session.world;
+    const left = this.state.combat?.actionsLeft ?? 0;
+    const av = spellAvailability(world, me, spellId);
+    if (!av.source) return av.reason ?? 'Sort indisponible';
+    if (left < actions) return `Il faut ${actions} action${actions > 1 ? 's' : ''}`;
+    if (spellId === 'shield' && me.shieldSpellSpent)
+      return 'Le Bouclier a déjà bloqué : plus de Bouclier pour cette rencontre';
+    if (spellId === 'shield' && me.shieldSpell) return 'Le Bouclier est déjà actif';
+    if (
+      spellId === 'stabilize' &&
+      !this.state.creatures.some((c) => c.side === me.side && c.dying > 0 && !c.dead)
+    )
+      return 'Aucun allié mourant';
+    return undefined;
+  }
+
+  /** Ressource restante d'un sort, pour son bouton : « ×2 », « focalisation », « objet lié ». */
+  private spellResource(me: Creature, spellId: string): string {
+    const av = spellAvailability(this.session.world, me, spellId);
+    if (av.source === 'cantrip') return '';
+    if (av.source === 'focus') return ' · focalisation';
+    if (av.source === 'bond') return ' · objet lié';
+    const n = me.spellcasting?.slots.filter((x) => x.spellId === spellId && !x.used).length ?? 0;
+    return ` · ×${n}`;
+  }
+
+  private spellButtons(me: Creature): ActionButton[] {
+    const list: ActionButton[] = [
+      { label: '◂ Actions', enabled: true, run: () => this.toggleSpellMenu(false) },
+    ];
+    for (const id of knownSpells(this.session.world, me)) {
+      const spell = spellById(id);
+      for (const actions of spell.actions) {
+        const why = this.spellGate(me, id, actions);
+        const immediate = spell.targeting === 'self' || id === 'bless';
+        list.push({
+          label: `${spell.name} ${'◆'.repeat(actions)}${this.spellResource(me, id)}`,
+          enabled: !why,
+          ...(why ? { why } : {}),
+          tip: spell.summary,
+          run: () => {
+            if (immediate) this.act({ type: 'castSpell', creatureId: me.id, spellId: id, actions });
+            else this.setMode({ kind: 'spell', spellId: id, actions, picks: [] });
+          },
+        });
+      }
+    }
+    return list;
+  }
+
   /** Liste des actions du personnage actif, avec la raison quand une action est impossible. */
   private buildButtons(me: Creature): ActionButton[] {
+    if (this.spellMenu) return this.spellButtons(me);
     const combat = this.state.combat;
     const world = this.session.world;
     const t = templateOf(world, me);
     const left = combat?.actionsLeft ?? 0;
     const noAction = left < 1 ? 'Plus d’action ce tour-ci' : undefined;
+    const prone = me.prone ? 'À terre : il faut d’abord Se relever' : undefined;
     const list: ActionButton[] = [];
+    const add = (label: string, why: string | undefined, run: () => void, tip?: string): void => {
+      list.push({ label, enabled: !why, ...(why ? { why } : {}), ...(tip ? { tip } : {}), run });
+    };
+    if (me.prone) add('Se relever', noAction, () => this.act({ type: 'stand', creatureId: me.id }));
     for (const a of t.attacks) {
       const w = weaponById(a.weaponId);
-      list.push({
-        label: `Frapper : ${w.name}`,
-        enabled: !noAction,
-        ...(noAction ? { why: noAction } : {}),
-        run: () => this.setMode({ kind: 'strike', weaponId: a.weaponId }),
-      });
+      add(`Frapper : ${w.name}`, noAction, () =>
+        this.setMode({ kind: 'strike', weaponId: a.weaponId }),
+      );
     }
-    list.push({
-      label: 'Marcher',
-      enabled: !noAction,
-      ...(noAction ? { why: noAction } : {}),
-      run: () => this.setMode({ kind: 'auto' }),
-    });
-    list.push({
-      label: 'Faire un pas',
-      enabled: !noAction,
-      ...(noAction ? { why: noAction } : {}),
-      run: () => this.setMode({ kind: 'step' }),
-    });
+    add('Marcher', noAction ?? prone, () => this.setMode({ kind: 'auto' }));
+    add('Faire un pas', noAction ?? prone, () => this.setMode({ kind: 'step' }));
+    add(
+      'Sauter',
+      noAction ??
+        prone ??
+        (leapTargets(this.state, world, me).length === 0 ? 'Aucune case d’arrivée' : undefined),
+      () => this.setMode({ kind: 'leap' }),
+      `Bond : ${leapFeet(me)} ft en ligne droite ; on peut sauter plus bas (chute au-delà de 5 ft), pas plus haut.`,
+    );
+    const melee = t.attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
+    if (t.abilities.suddenCharge && melee) {
+      add(
+        'Charge soudaine ◆◆',
+        (left < 2 ? 'Il faut 2 actions' : undefined) ??
+          prone ??
+          (combat?.flourishUsed ? 'Une seule action de déluge par tour' : undefined),
+        () => this.setMode({ kind: 'suddenCharge', weaponId: melee.weaponId }),
+        'Deux actions Marcher, puis une Frappe au corps à corps.',
+      );
+    }
     if (t.shieldId) {
-      const why =
+      add(
+        'Lever le bouclier',
         noAction ??
-        (me.shieldBroken ? 'Bouclier brisé' : me.shieldRaised ? 'Bouclier déjà levé' : undefined);
-      list.push({
-        label: 'Lever le bouclier',
-        enabled: !why,
-        ...(why ? { why } : {}),
-        run: () => this.act({ type: 'raiseShield', creatureId: me.id }),
-      });
+          (me.shieldBroken ? 'Bouclier brisé' : me.shieldRaised ? 'Bouclier déjà levé' : undefined),
+        () => this.act({ type: 'raiseShield', creatureId: me.id }),
+      );
     }
-    {
-      const why =
-        noAction ??
+    add(
+      'Se mettre à l’abri',
+      noAction ??
         (me.cover === 'taken'
           ? 'Déjà à l’abri'
           : !nextToCoverFeature(world, me)
             ? 'Il faut toucher un mur, une haie, un meuble ou un relief'
-            : undefined);
-      list.push({
-        label: 'Se mettre à l’abri',
-        enabled: !why,
-        ...(why ? { why } : {}),
-        run: () => this.act({ type: 'takeCover', creatureId: me.id }),
-      });
-    }
-    {
-      const why = noAction ?? (me.raging ? 'Pas d’action de concentration en rage' : undefined);
-      list.push({
-        label: 'Démoraliser',
-        enabled: !why,
-        ...(why ? { why } : {}),
-        run: () => this.setMode({ kind: 'demoralize' }),
-      });
-    }
+            : undefined),
+      () => this.act({ type: 'takeCover', creatureId: me.id }),
+    );
+    add(
+      'Démoraliser',
+      noAction ?? (me.raging ? 'Pas d’action de concentration en rage' : undefined),
+      () => this.setMode({ kind: 'demoralize' }),
+    );
     if (t.abilities.rage) {
-      const why = noAction ?? (me.raging ? 'Déjà en rage' : undefined);
-      list.push({
-        label: 'Rage',
-        enabled: !why,
-        ...(why ? { why } : {}),
-        run: () => this.act({ type: 'rage', creatureId: me.id }),
-      });
+      add('Rage', noAction ?? (me.raging ? 'Déjà en rage' : undefined), () =>
+        this.act({ type: 'rage', creatureId: me.id }),
+      );
     }
     if (t.abilities.huntPrey) {
-      list.push({
-        label: 'Chasser une proie',
-        enabled: !noAction,
-        ...(noAction ? { why: noAction } : {}),
-        run: () => this.setMode({ kind: 'huntPrey' }),
-      });
+      add('Chasser une proie', noAction, () => this.setMode({ kind: 'huntPrey' }));
     }
+    const ranged = t.attacks.find((a) => weaponById(a.weaponId).kind === 'ranged');
+    if (t.abilities.huntedShot && ranged) {
+      const prey = me.preyId ? this.creature(me.preyId) : undefined;
+      add(
+        'Tir du chasseur',
+        noAction ??
+          (combat?.flourishUsed ? 'Une seule action de déluge par tour' : undefined) ??
+          (!prey || prey.dead ? 'Il faut d’abord Chasser une proie' : undefined),
+        () => this.act({ type: 'huntedShot', creatureId: me.id, weaponId: ranged.weaponId }),
+        'Deux Frappes à distance contre la proie (attaques multiples normales).',
+      );
+    }
+    if (t.abilities.battleMedicine) {
+      add(
+        'Médecine de guerre',
+        noAction,
+        () => this.setMode({ kind: 'battleMedicine' }),
+        'Médecine contre DD 15 : 2d8 PV (4d8 sur un critique), une fois par jour et par blessé.',
+      );
+    }
+    if (me.bless) {
+      add(
+        'Maintenir Bénédiction',
+        noAction ??
+          (me.bless.sustainedRound >= (combat?.round ?? 0)
+            ? 'Déjà lancée ou maintenue ce round-ci'
+            : undefined),
+        () => this.act({ type: 'sustain', creatureId: me.id, spellId: 'bless' }),
+        '+10 ft de rayon.',
+      );
+    }
+    if (t.spellcasting) add('Sorts ▸', undefined, () => this.toggleSpellMenu(true));
     return list;
+  }
+
+  private isSelected(b: ActionButton): boolean {
+    const m = this.mode;
+    switch (m.kind) {
+      case 'strike':
+        return b.label === `Frapper : ${weaponById(m.weaponId).name}`;
+      case 'step':
+        return b.label === 'Faire un pas';
+      case 'demoralize':
+        return b.label === 'Démoraliser';
+      case 'huntPrey':
+        return b.label === 'Chasser une proie';
+      case 'leap':
+        return b.label === 'Sauter';
+      case 'suddenCharge':
+        return b.label.startsWith('Charge soudaine');
+      case 'battleMedicine':
+        return b.label === 'Médecine de guerre';
+      case 'spell':
+        return b.label.startsWith(`${spellById(m.spellId).name} ${'◆'.repeat(m.actions)}`);
+      default:
+        return false;
+    }
+  }
+
+  private toggleSpellMenu(open: boolean): void {
+    this.spellMenu = open;
+    this.setMode({ kind: 'auto' });
   }
 
   private modeLabel(): string {
     switch (this.mode.kind) {
       case 'auto':
-        return 'Clic sur une case : Marcher · clic sur un ennemi : Frapper';
+        return this.spellMenu
+          ? 'Choisissez un sort (Échap : retour aux actions)'
+          : 'Clic sur une case : Marcher · clic sur un ennemi : Frapper';
       case 'strike':
         return `Frapper avec ${weaponById(this.mode.weaponId).name} : cliquez sur un ennemi (Échap pour annuler)`;
       case 'step':
@@ -294,6 +417,28 @@ export class CombatHud extends Phaser.Scene {
         return 'Démoraliser : cliquez sur un ennemi à 30 ft ou moins (Échap pour annuler)';
       case 'huntPrey':
         return 'Chasser une proie : cliquez sur un ennemi (Échap pour annuler)';
+      case 'leap':
+        return 'Sauter : cliquez sur une case en surbrillance (Échap pour annuler)';
+      case 'suddenCharge':
+        return 'Charge soudaine : cliquez sur un ennemi à deux actions Marcher ou moins (Échap pour annuler)';
+      case 'battleMedicine':
+        return 'Médecine de guerre : cliquez sur un allié au contact, ou sur vous (Échap pour annuler)';
+      case 'spell': {
+        const spell = spellById(this.mode.spellId);
+        const what =
+          spell.targeting === 'cone'
+            ? 'visez une direction'
+            : spell.targeting === 'burst2x2'
+              ? 'visez une case (la zone couvre 4 cases)'
+              : spell.targeting === 'emanation' || (spell.id === 'heal' && this.mode.actions === 3)
+                ? 'cliquez pour confirmer la zone'
+                : spell.targeting === 'ally' || spell.targeting === 'dying'
+                  ? 'cliquez sur un allié'
+                  : this.mode.picks.length > 0
+                    ? 'cliquez une 2e cible, ou la même pour une seule'
+                    : 'cliquez sur un ennemi';
+        return `${spell.name} : ${what} (Échap pour annuler)`;
+      }
     }
   }
 
@@ -306,15 +451,24 @@ export class CombatHud extends Phaser.Scene {
     this.actionBar.removeAll(true);
     this.buttons = [];
 
+    this.barHeight = 0;
+    if (combat && combat.activeId !== this.lastActiveId) {
+      this.lastActiveId = combat.activeId;
+      this.spellMenu = false;
+    }
     if (combat) {
-      // Barre d'initiative (C3).
+      // Barre d'initiative (C3) : les ennemis morts en sortent ; noms courts pour les ennemis.
       const ids = combat.order.filter(
         (id) => !(this.creature(id)?.dead && this.creature(id)?.side === 'enemy'),
       );
-      const cardW = 74;
-      const x0 = Math.round(width / 2 - (ids.length * (cardW + 6)) / 2);
+      const cardW = Math.max(
+        44,
+        Math.min(74, Math.floor((width - 160) / Math.max(1, ids.length)) - 4),
+      );
+      const gap = 4;
+      const x0 = Math.round(width / 2 - (ids.length * (cardW + gap)) / 2);
       const round = this.add
-        .text(x0 - 12, 18, `Round ${combat.round}`, {
+        .text(x0 - 10, 18, `Round ${combat.round}`, {
           ...FONT,
           fontSize: '13px',
           fontStyle: 'bold',
@@ -327,33 +481,40 @@ export class CombatHud extends Phaser.Scene {
         if (!c) return;
         const t = templateOf(this.session.world, c);
         const active = id === combat.activeId;
-        const x = x0 + i * (cardW + 6);
+        const x = x0 + i * (cardW + gap);
         const color = c.side === 'enemy' ? 0x5a1f1c : 0x1f252d;
         const box = this.add
           .rectangle(x, 8, cardW, 50, color, 0.95)
           .setOrigin(0, 0)
           .setStrokeStyle(active ? 3 : 1, active ? 0x5fe3ff : 0x3a424d);
+        const short = c.side === 'enemy' ? `G${c.name.match(/(\d+)$/)?.[1] ?? ''}` : c.name;
         const name = this.add
-          .text(x + cardW / 2, 12, c.name, {
+          .text(x + cardW / 2, 12, cardW < 70 ? short : c.name, {
             ...FONT,
             fontSize: '11px',
             color: c.side === 'enemy' ? '#ffb3ab' : cssColor(characterColor(c.id)),
           })
           .setOrigin(0.5, 0);
         const hp = this.add
-          .text(x + cardW / 2, 27, c.dead ? 'Mort' : `${c.hp}/${t.hpMax} PV`, {
-            ...FONT,
-            fontSize: '11px',
-            color: '#ffffff',
-          })
-          .setOrigin(0.5, 0);
-        const st = this.add
           .text(
             x + cardW / 2,
-            41,
-            c.dying > 0 ? `Mourant ${c.dying}` : (combat.initiative[id] ?? '').toString(),
-            { ...FONT, fontSize: '10px', color: c.dying > 0 ? '#ff8a80' : '#9aa3ad' },
+            27,
+            c.dead ? 'Mort' : `${c.hp}/${t.hpMax}${cardW < 60 ? '' : ' PV'}`,
+            {
+              ...FONT,
+              fontSize: '11px',
+              color: '#ffffff',
+            },
           )
+          .setOrigin(0.5, 0);
+        const flag =
+          c.dying > 0 ? `Mourant ${c.dying}` : c.asleep ? 'Endormi' : c.prone ? 'À terre' : '';
+        const st = this.add
+          .text(x + cardW / 2, 41, flag || (combat.initiative[id] ?? '').toString(), {
+            ...FONT,
+            fontSize: '10px',
+            color: flag ? '#ff8a80' : '#9aa3ad',
+          })
           .setOrigin(0.5, 0);
         const ratio = Math.max(0, c.hp / Math.max(1, t.hpMax));
         const bar = this.add
@@ -369,29 +530,29 @@ export class CombatHud extends Phaser.Scene {
         this.initiative.add([box, name, hp, st, bar]);
       });
 
-      // Actions restantes (C4) et barre d'actions (C5).
-      const barY = height - UI_BAR_HEIGHT - ACTION_BAR_H;
-      const bg = this.add.rectangle(0, barY, width, ACTION_BAR_H, 0x0a0d11, 0.85).setOrigin(0, 0);
-      this.actionBar.add(bg);
+      // Actions restantes (C4) et barre d'actions (C5), sur plusieurs lignes si besoin.
       const me = this.activeMember();
       const active = this.creature(combat.activeId);
-      if (combat.outcome === 'defeat') {
-        this.actionBar.add(
-          this.add.text(16, barY + 18, 'Défaite', { ...FONT, fontSize: '16px', color: '#ff8a80' }),
-        );
-      } else if (!me) {
-        this.actionBar.add(
-          this.add.text(16, barY + 18, `Tour de ${active?.name ?? '…'}…`, {
-            ...FONT,
-            fontSize: '16px',
-            color: '#ffb3ab',
-          }),
+      const items: Phaser.GameObjects.GameObject[] = [];
+      let rows = 1;
+      if (combat.outcome === 'defeat' || !me) {
+        items.push(
+          this.add.text(
+            16,
+            18,
+            combat.outcome === 'defeat' ? 'Défaite' : `Tour de ${active?.name ?? '…'}…`,
+            {
+              ...FONT,
+              fontSize: '16px',
+              color: combat.outcome === 'defeat' ? '#ff8a80' : '#ffb3ab',
+            },
+          ),
         );
       } else {
         const pips = this.add.graphics();
         for (let i = 0; i < 3; i++) {
           const cx = 22 + i * 22;
-          const cy = barY + 20;
+          const cy = 20;
           pips.fillStyle(i < combat.actionsLeft ? 0xffd23f : 0x3a424d, 1);
           pips.fillPoints(
             [
@@ -405,26 +566,29 @@ export class CombatHud extends Phaser.Scene {
         }
         pips
           .fillStyle(combat.reactionAvailable[me.id] ? 0x5fe3ff : 0x3a424d, 1)
-          .fillCircle(94, barY + 20, 7);
-        const who = this.add.text(14, barY + 34, `${me.name} — ${statusText(me) || 'prêt'}`, {
+          .fillCircle(94, 20, 7);
+        const who = this.add.text(14, 34, `${me.name}`, {
           ...FONT,
-          fontSize: '11px',
-          color: '#c9d1d9',
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: cssColor(characterColor(me.id)),
         });
-        this.actionBar.add([pips, who]);
+        const status = this.add.text(14, 50, statusText(me), {
+          ...FONT,
+          fontSize: '10px',
+          color: '#c9d1d9',
+          wordWrap: { width: 100 },
+        });
+        items.push(pips, who, status);
 
         this.buttons = this.buildButtons(me);
+        const right = width - 190;
         let x = 120;
+        let y = 8;
         this.buttons.forEach((b, i) => {
-          const selected =
-            (this.mode.kind === 'strike' &&
-              b.label.startsWith('Frapper') &&
-              b.label.endsWith(weaponById(this.mode.weaponId).name)) ||
-            (this.mode.kind === 'step' && b.label === 'Faire un pas') ||
-            (this.mode.kind === 'demoralize' && b.label === 'Démoraliser') ||
-            (this.mode.kind === 'huntPrey' && b.label === 'Chasser une proie');
+          const selected = this.isSelected(b);
           const txt = this.add
-            .text(x, barY + 8, `${i + 1} · ${b.label}`, {
+            .text(x, y, `${i < 9 ? `${i + 1} · ` : ''}${b.label}`, {
               ...FONT,
               fontSize: '13px',
               color: b.enabled && !this.busy ? '#ffffff' : '#6b7480',
@@ -432,14 +596,23 @@ export class CombatHud extends Phaser.Scene {
               padding: { x: 8, y: 6 },
             })
             .setInteractive({ useHandCursor: b.enabled });
+          if (x + txt.width > right && x > 120) {
+            x = 120;
+            y += 32;
+            rows += 1;
+            txt.setPosition(x, y);
+          }
           txt.on('pointerdown', () => this.press(i));
-          txt.on('pointerover', () => this.tooltip.setVisible(!!b.why).setText(b.why ?? ''));
+          txt.on('pointerover', () => {
+            const lines = [b.tip, b.why ? `Impossible : ${b.why}` : undefined].filter(Boolean);
+            this.tooltip.setVisible(lines.length > 0).setText(lines.join('\n'));
+          });
           txt.on('pointerout', () => this.tooltip.setVisible(false));
-          this.actionBar.add(txt);
+          items.push(txt);
           x += txt.width + 6;
         });
         const end = this.add
-          .text(width - 16, barY + 8, 'Fin du tour (Entrée)', {
+          .text(width - 16, 8, 'Fin du tour (Entrée)', {
             ...FONT,
             fontSize: '13px',
             fontStyle: 'bold',
@@ -450,21 +623,27 @@ export class CombatHud extends Phaser.Scene {
           .setOrigin(1, 0)
           .setInteractive({ useHandCursor: true });
         end.on('pointerdown', () => this.endTurn());
-        const hint = this.add.text(120, barY + 38, this.modeLabel(), {
+        const hint = this.add.text(120, y + 32, this.modeLabel(), {
           ...FONT,
           fontSize: '11px',
           color: '#9aa3ad',
         });
-        this.actionBar.add([end, hint]);
+        items.push(end, hint);
       }
+      this.barHeight = Math.max(ACTION_BAR_H, 24 + rows * 32 + 8);
+      const barY = height - UI_BAR_HEIGHT - this.barHeight;
+      const bg = this.add.rectangle(0, 0, width, this.barHeight, 0x0a0d11, 0.85).setOrigin(0, 0);
+      this.actionBar.setPosition(0, barY);
+      this.actionBar.add([bg, ...items]);
     }
+    this.registry.set('hudBarHeight', this.barHeight);
 
     // Journal (C9, C15).
     const showLog = combat ? this.logOpen : this.logOpenExplore;
     this.logPanel.setVisible(showLog);
     if (showLog) {
       const top = combat ? INITIATIVE_Y + 66 : 52;
-      const bottom = height - UI_BAR_HEIGHT - (combat ? ACTION_BAR_H : 0) - 8;
+      const bottom = height - UI_BAR_HEIGHT - this.barHeight - 8;
       const lines = this.state.log
         .slice(-LOG_LINES)
         .map((l) => (l.kind === 'turn' ? `▸ ${l.text}` : l.text));
@@ -483,9 +662,7 @@ export class CombatHud extends Phaser.Scene {
     }
 
     // Infobulle : en bas à gauche, au-dessus des barres.
-    this.tooltip
-      .setPosition(12, height - UI_BAR_HEIGHT - (combat ? ACTION_BAR_H : 0) - 12)
-      .setOrigin(0, 1);
+    this.tooltip.setPosition(12, height - UI_BAR_HEIGHT - this.barHeight - 12).setOrigin(0, 1);
     this.banner.setPosition(width / 2, height * 0.3);
     this.endPanel.setPosition(width / 2, height * 0.42);
     this.sheet.setPosition(12, combat ? INITIATIVE_Y + 66 : 70);
@@ -573,15 +750,23 @@ export class CombatHud extends Phaser.Scene {
   private fillSheet(id: string): void {
     const c = this.creature(id);
     if (!c) return;
-    const t = templateOf(this.session.world, c);
+    const world = this.session.world;
+    const t = templateOf(world, c);
     const a = t.attributes;
     const sign = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
     const lines = [
       `${c.name} — ${t.summary}`,
-      `PV ${c.hp}/${t.hpMax}${c.tempHp ? ` (+${c.tempHp} temporaires)` : ''} · CA ${t.ac} · Vitesse ${t.speedFeet} ft`,
+      `PV ${c.hp}/${t.hpMax}${c.tempHp ? ` (+${c.tempHp} temporaires)` : ''} · CA ${t.ac} · Vitesse ${c.speedFeet} ft`,
       `For ${sign(a.str)}  Dex ${sign(a.dex)}  Con ${sign(a.con)}  Int ${sign(a.int)}  Sag ${sign(a.wis)}  Cha ${sign(a.cha)}`,
       `Perception ${sign(t.perception)} · Vig ${sign(t.fortitude)} · Réf ${sign(t.reflex)} · Vol ${sign(t.will)}`,
-      `Intimidation ${sign(t.intimidation)}`,
+      [
+        `Intimidation ${sign(t.intimidation)}`,
+        t.skills?.acrobatics !== undefined ? `Acrobaties ${sign(t.skills.acrobatics)}` : '',
+        t.skills?.stealth !== undefined ? `Discrétion ${sign(t.skills.stealth)}` : '',
+        t.skills?.medicine !== undefined ? `Médecine ${sign(t.skills.medicine)}` : '',
+      ]
+        .filter(Boolean)
+        .join(' · '),
       '',
       'Attaques :',
       ...t.attacks.map((x) => {
@@ -598,50 +783,138 @@ export class CombatHud extends Phaser.Scene {
         return `  ${w.name} ${sign(x.bonus)}, 1d${w.die}${x.damageBonus ? sign(x.damageBonus) : ''}${traits ? ` (${traits})` : ''}`;
       }),
     ];
-    const abilities: string[] = [];
-    if (t.abilities.reactiveStrike) abilities.push('Frappe réactive');
-    if (t.abilities.shieldBlock)
-      abilities.push(
-        `Blocage au bouclier (bouclier ${c.shieldHp}/${SHIELDS[t.shieldId ?? '']?.hp ?? 0} PV${c.shieldBroken ? ', brisé' : ''})`,
+    if (t.shieldId)
+      lines.push(
+        `  Bouclier : ${c.shieldHp}/${SHIELDS[t.shieldId]?.hp ?? 0} PV${c.shieldBroken ? ', brisé' : ''}`,
       );
-    if (t.abilities.rage) abilities.push('Rage, Quick-Tempered');
-    if (t.abilities.huntPrey) abilities.push('Chasser une proie, Précision');
-    if (t.abilities.sneakAttackDice)
-      abilities.push(`Attaque sournoise ${t.abilities.sneakAttackDice}d6`);
-    if (t.abilities.goblinScuttle) abilities.push('Pas de côté gobelin');
-    if (abilities.length) lines.push('', `Capacités : ${abilities.join(', ')}`);
-    lines.push('', `États : ${statusText(c) || 'aucun'}`, '', 'C : fermer la fiche');
-    this.sheetText.setText(lines.join('\n'));
-    const bg = this.sheet.list[0] as Phaser.GameObjects.Rectangle;
-    const reactive = t.abilities.reactiveStrike || t.abilities.shieldBlock;
-    this.sheetToggles.setVisible(c.side === 'party' && !!reactive);
-    if (reactive) {
-      const box = (on: boolean): string => (on ? '☑' : '☐');
-      const parts: string[] = [];
-      if (t.abilities.reactiveStrike)
-        parts.push(`${box(c.reactions.reactiveStrike)} Frappe réactive auto`);
-      if (t.abilities.shieldBlock) parts.push(`${box(c.reactions.shieldBlock)} Blocage auto`);
-      this.sheetToggles.setText(parts.join('    '));
+    if (t.feats && t.feats.length > 0) {
+      lines.push('', 'Dons et capacités :');
+      for (const f of t.feats)
+        lines.push(`  ${f.coded ? '•' : '○'} ${f.name}${f.note ? ` (${f.note})` : ''}`);
+    } else if (t.abilities.goblinScuttle) {
+      lines.push('', 'Capacités : Pas de côté gobelin');
     }
-    // Le cadre suit la hauteur du texte (et des cases à cocher éventuelles).
-    const textBottom = this.sheetText.y + this.sheetText.height + 10;
-    this.sheetToggles.setY(textBottom);
-    bg.setSize(360, textBottom + (this.sheetToggles.visible ? 30 : 0));
-  }
+    const sc = t.spellcasting;
+    if (sc && c.spellcasting) {
+      lines.push(
+        '',
+        `Sorts (${sc.tradition === 'arcane' ? 'arcanique' : 'divin'}) : attaque ${sign(sc.attack)}, DD ${sc.dc}`,
+        `  Tours de magie : ${sc.cantrips.map((x) => spellById(x).name).join(', ')}`,
+      );
+      if (sc.focus)
+        lines.push(
+          `  Focalisation (${c.spellcasting.focusPoints}/${sc.focus.points}) : ${sc.focus.spells.map((x) => spellById(x).name).join(', ')}`,
+        );
+      const font = c.spellcasting.slots.filter((x) => x.kind === 'font');
+      if (font.length > 0)
+        lines.push(
+          `  Source divine : Guérison ${font.filter((x) => !x.used).length}/${font.length}`,
+        );
+      if (sc.bondedItem)
+        lines.push(
+          `  Objet lié : ${c.spellcasting.bondUsed ? 'déjà drainé aujourd’hui' : 'disponible'}`,
+        );
+    }
+    lines.push('', `États : ${statusText(c) || 'aucun'}`);
+    this.sheetText.setText(lines.join('\n'));
 
-  private toggleReaction(p: Phaser.Input.Pointer): void {
-    const c = this.sheetId ? this.creature(this.sheetId) : undefined;
-    if (!c) return;
-    const t = templateOf(this.session.world, c);
-    const leftHalf = p.x - this.sheet.x - this.sheetToggles.x < this.sheetToggles.width / 2;
-    const toggleStrike = t.abilities.reactiveStrike && (leftHalf || !t.abilities.shieldBlock);
-    this.toast(
-      this.session.act({
-        type: 'setReactions',
-        creatureId: c.id,
-        reactiveStrike: toggleStrike ? !c.reactions.reactiveStrike : c.reactions.reactiveStrike,
-        shieldBlock: toggleStrike ? c.reactions.shieldBlock : !c.reactions.shieldBlock,
-      }),
-    );
+    // Lignes cliquables : emplacements à préparer, activité d'exploration, réactions.
+    for (const r of this.sheetRows) r.destroy();
+    this.sheetRows = [];
+    let y = this.sheetText.y + this.sheetText.height + 8;
+    const row = (text: string, onClick?: () => void, color = '#9fd8ff'): void => {
+      const txt = this.add.text(14, y, text, {
+        ...FONT,
+        fontSize: '13px',
+        color: onClick ? color : '#c9d1d9',
+        wordWrap: { width: 330 },
+      });
+      if (onClick) txt.setInteractive({ useHandCursor: true }).on('pointerdown', onClick);
+      this.sheet.add(txt);
+      this.sheetRows.push(txt);
+      y += txt.height + 4;
+    };
+    const party = c.side === 'party';
+    const exploring = !this.state.combat;
+    if (sc && c.spellcasting) {
+      row(
+        exploring && party ? 'Sorts préparés (cliquer pour changer) :' : 'Sorts préparés :',
+        undefined,
+      );
+      const prepared = c.spellcasting.slots.filter((x) => x.kind !== 'font');
+      prepared.forEach((slot, i) => {
+        const options = slot.kind === 'curriculum' ? (sc.curriculum?.spells ?? []) : sc.repertoire;
+        const label = `  ${slot.kind === 'curriculum' ? 'Programme' : `Emplacement ${i + 1}`} : ${spellById(slot.spellId).name}${slot.used ? ' (dépensé)' : ''}`;
+        const canChange = exploring && party && options.length > 1;
+        row(
+          label,
+          canChange
+            ? () => {
+                const next =
+                  options[(options.indexOf(slot.spellId) + 1) % options.length] ?? slot.spellId;
+                const list = prepared.map((x, j) => (j === i ? next : x.spellId));
+                this.toast(
+                  this.session.act({ type: 'setPrepared', creatureId: c.id, prepared: list }),
+                );
+                this.fillSheet(c.id);
+              }
+            : undefined,
+        );
+      });
+    }
+    if (party && t.skills?.stealth !== undefined) {
+      const avoid = c.exploration === 'avoidNotice';
+      row(
+        `Activité d’exploration : ${avoid ? 'Éviter d’être remarqué (initiative en Discrétion)' : 'Chercher (initiative en Perception)'}`,
+        exploring
+          ? () => {
+              this.toast(
+                this.session.act({
+                  type: 'setExploration',
+                  creatureId: c.id,
+                  activity: avoid ? 'search' : 'avoidNotice',
+                }),
+              );
+              this.fillSheet(c.id);
+            }
+          : undefined,
+      );
+    }
+    if (party) {
+      const box = (on: boolean): string => (on ? '☑' : '☐');
+      const toggles: { key: keyof ReactionSettings; label: string; has: boolean }[] = [
+        {
+          key: 'reactiveStrike',
+          label: 'Frappe réactive automatique',
+          has: !!t.abilities.reactiveStrike,
+        },
+        {
+          key: 'shieldBlock',
+          label: 'Blocage automatique (bouclier ou sort Bouclier)',
+          has: !!t.abilities.shieldBlock || !!sc?.cantrips.includes('shield'),
+        },
+        {
+          key: 'reactiveShield',
+          label: 'Bouclier réactif automatique',
+          has: !!t.abilities.reactiveShield,
+        },
+        { key: 'nimbleDodge', label: 'Esquive agile automatique', has: !!t.abilities.nimbleDodge },
+      ];
+      for (const tg of toggles.filter((x) => x.has)) {
+        row(`${box(c.reactions[tg.key])} ${tg.label}`, () => {
+          this.toast(
+            this.session.act({
+              type: 'setReactions',
+              creatureId: c.id,
+              reactions: { [tg.key]: !c.reactions[tg.key] },
+            }),
+          );
+          this.fillSheet(c.id);
+        });
+      }
+    }
+    row('C : fermer la fiche', undefined);
+    const bg = this.sheet.list[0] as Phaser.GameObjects.Rectangle;
+    bg.setSize(360, y + 6);
   }
 }

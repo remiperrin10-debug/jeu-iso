@@ -11,7 +11,7 @@
  "tilewidth": 64,
  "tileheight": 32,
  "nextlayerid": 10,
- "nextobjectid": 8,
+ "nextobjectid": 16,
  "properties": [
   {
    "name": "id",
@@ -256,6 +256,198 @@
      "type": "",
      "x": 400,
      "y": 752,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "modele",
+       "type": "string",
+       "value": "goblin-warrior"
+      },
+      {
+       "name": "groupe",
+       "type": "string",
+       "value": "gobelins-boue"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "name": "gobelin-5",
+     "type": "",
+     "x": 496,
+     "y": 688,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "modele",
+       "type": "string",
+       "value": "goblin-warrior"
+      },
+      {
+       "name": "groupe",
+       "type": "string",
+       "value": "gobelins-boue"
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "name": "gobelin-6",
+     "type": "",
+     "x": 464,
+     "y": 752,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "modele",
+       "type": "string",
+       "value": "goblin-warrior"
+      },
+      {
+       "name": "groupe",
+       "type": "string",
+       "value": "gobelins-boue"
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "name": "gobelin-7",
+     "type": "",
+     "x": 528,
+     "y": 752,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "modele",
+       "type": "string",
+       "value": "goblin-warrior"
+      },
+      {
+       "name": "groupe",
+       "type": "string",
+       "value": "gobelins-boue"
+      }
+     ]
+    },
+    {
+     "id": 11,
+     "name": "gobelin-8",
+     "type": "",
+     "x": 368,
+     "y": 816,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "modele",
+       "type": "string",
+       "value": "goblin-warrior"
+      },
+      {
+       "name": "groupe",
+       "type": "string",
+       "value": "gobelins-boue"
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "name": "gobelin-9",
+     "type": "",
+     "x": 432,
+     "y": 816,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "modele",
+       "type": "string",
+       "value": "goblin-warrior"
+      },
+      {
+       "name": "groupe",
+       "type": "string",
+       "value": "gobelins-boue"
+      }
+     ]
+    },
+    {
+     "id": 13,
+     "name": "gobelin-10",
+     "type": "",
+     "x": 496,
+     "y": 816,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "modele",
+       "type": "string",
+       "value": "goblin-warrior"
+      },
+      {
+       "name": "groupe",
+       "type": "string",
+       "value": "gobelins-boue"
+      }
+     ]
+    },
+    {
+     "id": 14,
+     "name": "gobelin-11",
+     "type": "",
+     "x": 400,
+     "y": 624,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "modele",
+       "type": "string",
+       "value": "goblin-warrior"
+      },
+      {
+       "name": "groupe",
+       "type": "string",
+       "value": "gobelins-boue"
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "name": "gobelin-12",
+     "type": "",
+     "x": 464,
+     "y": 624,
      "width": 0,
      "height": 0,
      "rotation": 0,

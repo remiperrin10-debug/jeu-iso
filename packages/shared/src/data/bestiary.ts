@@ -1,5 +1,5 @@
 /**
- * Créatures du lot 2 — Monster Core (licence ORC).
+ * Créatures des lots 2 et 2b — Monster Core (licence ORC).
  * Gobelin guerrier : https://2e.aonprd.com/NPCs.aspx?ID=3024 (Monster Core p. 174)
  */
 import type { CreatureTemplate } from './templates.ts';
@@ -20,6 +20,7 @@ export const BESTIARY: readonly CreatureTemplate[] = [
     reflex: 7,
     will: 3,
     intimidation: 1,
+    skills: { acrobatics: 5, stealth: 5 },
     attacks: [
       { weaponId: 'dogslicer', bonus: 7, damageBonus: 0 },
       { weaponId: 'shortbow', bonus: 7, damageBonus: 0 },

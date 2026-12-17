@@ -38,7 +38,60 @@ export interface Creature {
   rageTempHpUsed: boolean;
   preyId: string | null;
   /** Réglage des réactions automatiques. */
-  reactions: { reactiveStrike: boolean; shieldBlock: boolean };
+  reactions: ReactionSettings;
+  // --- Lot 2b ---
+  /** À terre : pris au dépourvu, −2 aux attaques, seules actions de déplacement : Se relever. */
+  prone: boolean;
+  /** Endormi (Sommeil) : inconscient avec des PV ; dégâts, soins ou un allié le réveillent. */
+  asleep: boolean;
+  /** Tour de magie Bouclier actif jusqu'au début du prochain tour du lanceur. */
+  shieldSpell: boolean;
+  /** Le Bouclier a bloqué : plus de Bouclier pour cette rencontre. */
+  shieldSpellSpent: boolean;
+  /** Emplacements de sorts, points de focalisation, lien arcanique (null si non lanceur). */
+  spellcasting: SpellcastingState | null;
+  /** Bénédiction lancée par cette créature (aura qui la suit), ou null. */
+  bless: { radius: number; endsRound: number; sustainedRound: number } | null;
+  /** Bénédiction du guérisseur : round de fin (0 = aucune). */
+  healersBlessingEnds: number;
+  /** Soigneurs dont la Médecine de guerre ne marche plus sur cette créature (1 jour). */
+  battleMedicineFrom: string[];
+  /** Dégâts persistants (Explosion caustique). */
+  persistent: { amount: number; type: string }[];
+  halflingLuckUsed: boolean;
+  /** Activité d'exploration : Chercher (initiative en Perception) ou Éviter d'être remarqué (Discrétion). */
+  exploration: 'search' | 'avoidNotice';
+}
+
+export interface ReactionSettings {
+  reactiveStrike: boolean;
+  shieldBlock: boolean;
+  reactiveShield: boolean;
+  nimbleDodge: boolean;
+}
+
+export interface SpellSlot {
+  spellId: string;
+  kind: 'normal' | 'curriculum' | 'font';
+  used: boolean;
+}
+
+export interface SpellcastingState {
+  slots: SpellSlot[];
+  focusPoints: number;
+  /** Drainer l'objet lié déjà utilisé aujourd'hui. */
+  bondUsed: boolean;
+}
+
+/** Zone persistante posée par un sort (Graisse). */
+export interface Zone {
+  id: string;
+  kind: 'grease';
+  mapId: string;
+  cells: Pos[];
+  dc: number;
+  casterId: string;
+  endsRound: number;
 }
 
 export interface CombatState {
@@ -59,6 +112,12 @@ export interface CombatState {
   /** Cible -> auteurs contre lesquels elle est immunisée (Démoraliser). */
   demoralizeImmune: Record<string, string[]>;
   outcome: null | 'defeat';
+  /** Une action de déluge (flourish) déjà utilisée ce tour. */
+  flourishUsed: boolean;
+  /** Créatures qui ont déjà commencé un tour (Attaque surprise du round 1). */
+  acted: string[];
+  /** Compétence utilisée pour l'initiative de chacun. */
+  initiativeSkill: Record<string, 'perception' | 'stealth'>;
 }
 
 export interface LogEntry {
@@ -80,6 +139,8 @@ export interface GameState {
   /** Graine de départ, affichée pour pouvoir rejouer une partie. */
   seed: number;
   combat: CombatState | null;
+  /** Zones persistantes (Graisse), vidées à la fin du combat. */
+  zones: Zone[];
   log: LogEntry[];
 }
 
@@ -87,7 +148,9 @@ export type Intent =
   /** Exploration. `path` commence par la position actuelle du personnage. */
   | { type: 'move'; characterId: string; path: Pos[] }
   | { type: 'select'; characterIds: string[] }
-  | { type: 'setReactions'; creatureId: string; reactiveStrike: boolean; shieldBlock: boolean }
+  | { type: 'setReactions'; creatureId: string; reactions: Partial<ReactionSettings> }
+  | { type: 'setPrepared'; creatureId: string; prepared: string[] }
+  | { type: 'setExploration'; creatureId: string; activity: 'search' | 'avoidNotice' }
   // Combat
   | { type: 'engage'; targetId: string }
   | { type: 'stride'; creatureId: string; path: Pos[] }
@@ -98,6 +161,24 @@ export type Intent =
   | { type: 'demoralize'; creatureId: string; targetId: string }
   | { type: 'rage'; creatureId: string }
   | { type: 'huntPrey'; creatureId: string; targetId: string }
+  // Lot 2b
+  | {
+      type: 'castSpell';
+      creatureId: string;
+      spellId: string;
+      actions: number;
+      /** Cibles (sorts à cible), dans l'ordre choisi. */
+      targetIds?: string[];
+      /** Case visée : coin nord de l'explosion, case de direction du cône. */
+      point?: Pos;
+    }
+  | { type: 'sustain'; creatureId: string; spellId: string }
+  | { type: 'stand'; creatureId: string }
+  | { type: 'leap'; creatureId: string; to: Pos }
+  | { type: 'suddenCharge'; creatureId: string; path: Pos[]; targetId: string; weaponId: string }
+  | { type: 'huntedShot'; creatureId: string; weaponId: string }
+  | { type: 'battleMedicine'; creatureId: string; targetId: string }
+  | { type: 'wake'; creatureId: string; targetId: string }
   | { type: 'endTurn'; creatureId: string };
 
 /**
@@ -126,6 +207,8 @@ export type GameEvent =
   | { type: 'turnStarted'; creatureId: string; round: number }
   | { type: 'roll'; creatureId: string; targetId?: string; detail: RollDetail }
   | { type: 'damage'; creatureId: string; amount: number; critical: boolean; blocked: number }
+  | { type: 'healed'; creatureId: string; amount: number }
+  | { type: 'spellCast'; creatureId: string; spellId: string; cells: Pos[] }
   | { type: 'conditionChanged'; creatureId: string; text: string }
   | { type: 'reaction'; creatureId: string; name: string }
   | { type: 'creatureDown'; creatureId: string; dead: boolean }

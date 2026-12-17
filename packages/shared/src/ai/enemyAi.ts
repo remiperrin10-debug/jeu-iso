@@ -12,8 +12,11 @@ import { shortestPathTree } from '../pathfinding/dijkstra.ts';
 import { canAct, distanceFeet, inMeleeReach, isFlankedBy, mapOf } from '../rules/geometry.ts';
 import { pathCost } from '../rules/movement.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
-import { evaluateStrike, occupant, templateOf } from '../combat/core.ts';
+import { evaluateSpellAttack, evaluateStrike, occupant, templateOf } from '../combat/core.ts';
 import type { StrikeEvaluation } from '../combat/core.ts';
+import { resolveSpell, spellAvailability } from '../combat/spells.ts';
+import { spellById } from '../data/spells.ts';
+import { distanceFeet as dist } from '../rules/geometry.ts';
 
 /** L'IA ne frappe que si la chance de toucher atteint ce seuil (10 %). */
 export const AI_HIT_THRESHOLD = 0.1;
@@ -188,13 +191,94 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   if (!me) throw new Error('Combattant actif introuvable.');
   const end: PlannedIntent = { type: 'endTurn', creatureId: me.id };
   if (combat.actionsLeft <= 0 || !canAct(me)) return end;
+  // Les cibles endormies restent des cibles (elles sont même prises au dépourvu).
   const targets = s.creatures.filter(
-    (c) => c.mapId === me.mapId && c.side !== me.side && canAct(c),
+    (c) => c.mapId === me.mapId && c.side !== me.side && !c.dead && !c.unconscious && c.hp > 0,
   );
   if (targets.length === 0) return { ...end, note: `${me.name} ne trouve aucune cible.` };
   const t = templateOf(world, me);
   const melee = t.attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
   const ranged = t.attacks.find((a) => weaponById(a.weaponId).kind === 'ranged');
+
+  // 0. À terre : se relever d'abord. Un allié endormi au contact : le réveiller.
+  if (me.prone) return { type: 'stand', creatureId: me.id, note: `${me.name} se relève.` };
+  const sleeper = s.creatures.find(
+    (c) => c.side === me.side && c.asleep && !c.dead && inMeleeReach(world, me, c),
+  );
+  if (sleeper)
+    return {
+      type: 'wake',
+      creatureId: me.id,
+      targetId: sleeper.id,
+      note: `${me.name} secoue ${sleeper.name}.`,
+    };
+
+  // 0 bis. Lanceurs de sorts : soins, Bénédiction, zones, tours de magie.
+  if (t.spellcasting) {
+    const spell = planSpell(s, world, me, targets);
+    if (spell) return spell;
+  }
+  // 0 ter. Soutien : Médecine de guerre sur un allié mourant au contact.
+  if (t.abilities.battleMedicine) {
+    const patient = s.creatures.find(
+      (c) =>
+        c.side === me.side &&
+        !c.dead &&
+        c.hp === 0 &&
+        !c.battleMedicineFrom.includes(me.id) &&
+        inMeleeReach(world, me, c),
+    );
+    if (patient)
+      return {
+        type: 'battleMedicine',
+        creatureId: me.id,
+        targetId: patient.id,
+        note: `${me.name} soigne ${patient.name} (Médecine de guerre).`,
+      };
+  }
+  // 0 quater. Rôdeuse : désigner une proie, puis Tir du chasseur.
+  if (t.abilities.huntPrey && ranged) {
+    const prey = me.preyId ? targets.find((x) => x.id === me.preyId) : undefined;
+    if (!prey && !targets.some((x) => inMeleeReach(world, me, x))) {
+      const pick = pickTarget(
+        world,
+        me,
+        targets
+          .map((x) => ({ target: x, ev: evaluateStrike(s, world, me, x, ranged.weaponId) }))
+          .filter((o) => o.ev.possible),
+      );
+      if (pick)
+        return {
+          type: 'huntPrey',
+          creatureId: me.id,
+          targetId: pick.target.id,
+          note: `${me.name} choisit ${pick.target.name} comme proie.`,
+        };
+    }
+    if (prey && t.abilities.huntedShot && !combat.flourishUsed) {
+      const ev = evaluateStrike(s, world, me, prey, ranged.weaponId);
+      if (
+        ev.possible &&
+        hitChance(ev) >= AI_HIT_THRESHOLD &&
+        !targets.some((x) => inMeleeReach(world, me, x))
+      )
+        return {
+          type: 'huntedShot',
+          creatureId: me.id,
+          weaponId: ranged.weaponId,
+          note: `${me.name} tire deux flèches sur ${prey.name}.`,
+        };
+    }
+  }
+  // 0 quinquies. Dernière action après deux attaques : lever son bouclier.
+  if (
+    combat.actionsLeft === 1 &&
+    combat.attacksThisTurn >= 2 &&
+    t.shieldId &&
+    !me.shieldRaised &&
+    !me.shieldBroken
+  )
+    return { type: 'raiseShield', creatureId: me.id, note: `${me.name} lève son bouclier.` };
 
   // 1. Corps à corps immédiat.
   if (melee) {
@@ -225,8 +309,24 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
     }
   }
 
+  // 2 bis. Charge soudaine : deux Marcher et une Frappe pour 2 actions.
+  if (melee && t.abilities.suddenCharge && !combat.flourishUsed && combat.actionsLeft >= 2) {
+    const plan = planApproach(s, world, me, targets, 2);
+    if (plan && plan.strides.length === 2) {
+      const path = plan.strides.flatMap((st, i) => (i === 0 ? st : st.slice(1)));
+      return {
+        type: 'suddenCharge',
+        creatureId: me.id,
+        path,
+        targetId: plan.target.id,
+        weaponId: melee.weaponId,
+        note: `${me.name} charge ${plan.target.name}.`,
+      };
+    }
+  }
+
   // 2. Se rapprocher pour frapper ce tour-ci (en gardant une action pour la Frappe).
-  if (melee && combat.actionsLeft >= 2) {
+  if (melee && combat.actionsLeft >= 2 && !t.spellcasting) {
     const plan = planApproach(s, world, me, targets, combat.actionsLeft - 1);
     const first = plan?.strides[0];
     if (plan && first) {
@@ -256,7 +356,26 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
     }
   }
 
-  // 4. Se rapprocher de la cible la plus proche.
+  // 4. Se rapprocher de la cible la plus proche (un lanceur s'arrête à portée de ses sorts).
+  if (t.spellcasting) {
+    const near = targets.reduce((m, x) => Math.min(m, dist(me.pos, x.pos)), Infinity);
+    if (near <= 30) {
+      if (
+        combat.actionsLeft === 1 &&
+        spellAvailability(world, me, 'shield').source &&
+        !me.shieldSpell &&
+        !me.shieldSpellSpent
+      )
+        return {
+          type: 'castSpell',
+          creatureId: me.id,
+          spellId: 'shield',
+          actions: 1,
+          note: `${me.name} lance Bouclier.`,
+        };
+      return { ...end, note: `${me.name} garde ses distances.` };
+    }
+  }
   const plan = planApproach(s, world, me, targets, Infinity);
   const first = plan?.strides[0];
   if (plan && first) {
@@ -268,6 +387,195 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
     };
   }
   return { ...end, note: `${me.name} n’a rien d’utile à faire.` };
+}
+
+// ---------------------------------------------------------------------------
+// Sorts (lanceurs du groupe dans les combats simulés ; aucun ennemi n'en lance au lot 2b)
+
+function castIntent(
+  me: Creature,
+  spellId: string,
+  actions: number,
+  note: string,
+  extra: { targetIds?: string[]; point?: Pos } = {},
+): PlannedIntent {
+  return { type: 'castSpell', creatureId: me.id, spellId, actions, ...extra, note };
+}
+
+function canCast(world: World, me: Creature, spellId: string): boolean {
+  return spellAvailability(world, me, spellId).source !== null;
+}
+
+/** Meilleure zone (explosion ou cône) : le plus d'ennemis actifs, aucun allié. */
+function bestArea(
+  s: GameState,
+  world: World,
+  me: Creature,
+  spellId: string,
+  targets: Creature[],
+  minEnemies: number,
+  countSleeping: boolean,
+): { point: Pos; hits: number } | null {
+  const spell = spellById(spellId);
+  const candidates: Pos[] = [];
+  if (spell.targeting === 'cone') {
+    for (const d of DIRECTIONS)
+      candidates.push({ x: me.pos.x + d.dx, y: me.pos.y + d.dy, layer: 0 });
+  } else {
+    for (const tg of targets)
+      for (const [dx, dy] of [
+        [-1, -1],
+        [0, -1],
+        [-1, 0],
+        [0, 0],
+      ])
+        candidates.push({ x: tg.pos.x + (dx ?? 0), y: tg.pos.y + (dy ?? 0), layer: 0 });
+  }
+  let best: { point: Pos; hits: number } | null = null;
+  const seen = new Set<string>();
+  for (const p of candidates) {
+    const key = `${p.x},${p.y}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const r = resolveSpell(s, world, me, spellId, 2, [], p);
+    if (!r.ok) continue;
+    if (r.targets.some((x) => x.side === me.side)) continue;
+    const hits = r.targets.filter((x) => x.side !== me.side && (countSleeping || !x.asleep)).length;
+    if (hits >= minEnemies && (!best || hits > best.hits)) best = { point: p, hits };
+  }
+  return best;
+}
+
+function planSpell(
+  s: GameState,
+  world: World,
+  me: Creature,
+  targets: Creature[],
+): PlannedIntent | null {
+  const combat = s.combat;
+  if (!combat) return null;
+  const left = combat.actionsLeft;
+  const allies = s.creatures.filter((c) => c.side === me.side && !c.dead && c.mapId === me.mapId);
+
+  // Soins : un allié à 0 PV, puis un allié sous la moitié de ses PV.
+  if (canCast(world, me, 'heal')) {
+    const hurt = allies
+      .filter((c) => c.hp === 0 || hpRatio(world, c) < 0.5)
+      .sort((a, b) => a.hp - b.hp || a.id.localeCompare(b.id));
+    for (const h of hurt) {
+      if (left >= 2 && resolveSpell(s, world, me, 'heal', 2, [h.id]).ok)
+        return castIntent(me, 'heal', 2, `${me.name} soigne ${h.name} à distance.`, {
+          targetIds: [h.id],
+        });
+      if (resolveSpell(s, world, me, 'heal', 1, [h.id]).ok)
+        return castIntent(me, 'heal', 1, `${me.name} soigne ${h.name} au contact.`, {
+          targetIds: [h.id],
+        });
+    }
+  }
+  const dying = allies.find((c) => c.dying > 0);
+  if (dying && left >= 2 && resolveSpell(s, world, me, 'stabilize', 2, [dying.id]).ok)
+    return castIntent(me, 'stabilize', 2, `${me.name} stabilise ${dying.name}.`, {
+      targetIds: [dying.id],
+    });
+
+  // Bénédiction en début de combat si au moins 3 alliés sont dans l'émanation.
+  if (left >= 2 && !me.bless && canCast(world, me, 'bless')) {
+    const r = resolveSpell(s, world, me, 'bless', 2);
+    if (r.ok && r.targets.length >= 3)
+      return castIntent(me, 'bless', 2, `${me.name} bénit ${r.targets.length} alliés.`);
+  }
+
+  // Zones : Sommeil (3 ennemis éveillés), Souffle de feu, Graisse, Explosion caustique (2).
+  if (left >= 2) {
+    const areas: { id: string; min: number; sleeping: boolean }[] = [
+      { id: 'sleep', min: 3, sleeping: false },
+      { id: 'breatheFire', min: 2, sleeping: true },
+      { id: 'grease', min: 3, sleeping: false },
+      { id: 'causticBlast', min: 2, sleeping: true },
+    ];
+    for (const a of areas) {
+      if (!canCast(world, me, a.id)) continue;
+      const best = bestArea(s, world, me, a.id, targets, a.min, a.sleeping);
+      if (best)
+        return castIntent(
+          me,
+          a.id,
+          2,
+          `${me.name} lance ${spellById(a.id).name} sur ${best.hits} ennemis.`,
+          {
+            point: best.point,
+          },
+        );
+    }
+  }
+
+  // Tours de magie à cible : Arc électrique (2 cibles), puis attaques de sort.
+  if (left >= 2) {
+    if (canCast(world, me, 'electricArc')) {
+      const inRange = [...targets]
+        .filter((x) => resolveSpell(s, world, me, 'electricArc', 2, [x.id]).ok)
+        .sort(
+          (a, b) =>
+            hpRatio(world, a) - hpRatio(world, b) ||
+            dist(me.pos, a.pos) - dist(me.pos, b.pos) ||
+            a.id.localeCompare(b.id),
+        );
+      if (inRange.length > 0) {
+        const ids = inRange.slice(0, 2).map((x) => x.id);
+        return castIntent(me, 'electricArc', 2, `${me.name} lance Arc électrique.`, {
+          targetIds: ids,
+        });
+      }
+    }
+    for (const id of ['telekineticProjectile', 'divineLance']) {
+      if (!canCast(world, me, id)) continue;
+      const range = spellById(id).range;
+      const options = targets
+        .filter((x) => resolveSpell(s, world, me, id, 2, [x.id]).ok)
+        .map((x) => ({ target: x, ev: evaluateSpellAttack(s, world, me, x, range) }))
+        .filter(
+          (o) =>
+            o.ev.possible && o.ev.chances.success + o.ev.chances.critSuccess >= AI_HIT_THRESHOLD,
+        );
+      const best = pickTarget(world, me, options);
+      if (best)
+        return castIntent(
+          me,
+          id,
+          2,
+          `${me.name} lance ${spellById(id).name} sur ${best.target.name}.`,
+          {
+            targetIds: [best.target.id],
+          },
+        );
+    }
+  }
+  // Une action restante : Trait de force, puis Bouclier.
+  if (left === 1) {
+    if (canCast(world, me, 'forceBolt')) {
+      const tg = pickTarget(
+        world,
+        me,
+        targets
+          .filter((x) => resolveSpell(s, world, me, 'forceBolt', 1, [x.id]).ok)
+          .map((x) => ({ target: x })),
+      );
+      if (tg)
+        return castIntent(
+          me,
+          'forceBolt',
+          1,
+          `${me.name} lance Trait de force sur ${tg.target.name}.`,
+          {
+            targetIds: [tg.target.id],
+          },
+        );
+    }
+    if (canCast(world, me, 'shield') && !me.shieldSpell && !me.shieldSpellSpent)
+      return castIntent(me, 'shield', 1, `${me.name} lance Bouclier.`);
+  }
+  return null;
 }
 
 /** Alias explicite pour les ennemis (cahier des charges). */

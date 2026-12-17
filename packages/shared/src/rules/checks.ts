@@ -42,3 +42,14 @@ export const DEGREE_LABELS: Readonly<Record<Degree, string>> = {
   failure: 'échec',
   critFailure: 'échec critique',
 };
+
+/** Améliore (+1) ou dégrade (−1) un degré de réussite. */
+export function shiftDegree(d: Degree, by: number): Degree {
+  const i = Math.max(0, Math.min(3, ORDER.indexOf(d) + by));
+  return ORDER[i] ?? d;
+}
+
+/** Rang d'un degré : 0 échec critique … 3 réussite critique. */
+export function degreeRank(d: Degree): number {
+  return ORDER.indexOf(d);
+}

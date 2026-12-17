@@ -8,7 +8,16 @@ import type { Cell } from '../grid/types.ts';
 import { createRoller } from '../rules/dice.ts';
 import { pathCostFeet, stridesNeeded } from '../rules/movement.ts';
 import { livingOnMap, placeAround } from './formation.ts';
-import type { GameEvent, GameState, Intent, IntentResult, RejectReason, World } from './types.ts';
+import { prepareSlots } from './initialState.ts';
+import type {
+  Creature,
+  GameEvent,
+  GameState,
+  Intent,
+  IntentResult,
+  RejectReason,
+  World,
+} from './types.ts';
 
 function reject(reason: RejectReason, message: string): IntentResult {
   return { ok: false, reason, message };
@@ -27,6 +36,10 @@ export function applyIntent(state: GameState, intent: Intent, world: World): Int
       return applyMove(state, intent, world);
     case 'setReactions':
       return applySetReactions(state, intent);
+    case 'setPrepared':
+      return applySetPrepared(state, intent, world);
+    case 'setExploration':
+      return applySetExploration(state, intent);
     default:
       return applyCombat(state, intent, world);
   }
@@ -74,10 +87,7 @@ function applySetReactions(
 ): IntentResult {
   const c = state.creatures.find((x) => x.id === intent.creatureId && x.side === 'party');
   if (!c) return reject('unknown_character', `Personnage inconnu : ${intent.creatureId}.`);
-  const updated = {
-    ...c,
-    reactions: { reactiveStrike: intent.reactiveStrike, shieldBlock: intent.shieldBlock },
-  };
+  const updated = { ...c, reactions: { ...c.reactions, ...intent.reactions } };
   return {
     ok: true,
     state: {
@@ -87,6 +97,60 @@ function applySetReactions(
     },
     events: [],
   };
+}
+
+function replaceCreature(state: GameState, updated: Creature): IntentResult {
+  return {
+    ok: true,
+    state: {
+      ...state,
+      rev: state.rev + 1,
+      creatures: state.creatures.map((x) => (x.id === updated.id ? updated : x)),
+    },
+    events: [],
+  };
+}
+
+/**
+ * Préparation des sorts (hors combat) : un sort par emplacement normal, puis par emplacement du
+ * programme. Les emplacements déjà dépensés aujourd'hui le restent.
+ */
+function applySetPrepared(
+  state: GameState,
+  intent: Extract<Intent, { type: 'setPrepared' }>,
+  world: World,
+): IntentResult {
+  if (state.combat) return reject('in_combat', 'On prépare ses sorts hors combat.');
+  const c = state.creatures.find((x) => x.id === intent.creatureId && x.side === 'party');
+  const t = c ? world.templates[c.templateId] : undefined;
+  const sc = t?.spellcasting;
+  if (!c || !t || !sc || !c.spellcasting)
+    return reject('not_allowed', 'Ce personnage ne prépare pas de sorts.');
+  const curriculum = sc.curriculum?.count ?? 0;
+  if (intent.prepared.length !== sc.normalSlots + curriculum)
+    return reject('not_allowed', 'Nombre de sorts préparés incorrect.');
+  for (let i = 0; i < intent.prepared.length; i++) {
+    const id = intent.prepared[i] ?? '';
+    const allowed = i < sc.normalSlots ? sc.repertoire : (sc.curriculum?.spells ?? []);
+    if (!allowed.includes(id)) return reject('not_allowed', `Sort non disponible : ${id}.`);
+  }
+  if (c.spellcasting.slots.some((x) => x.used && x.kind !== 'font'))
+    return reject('not_allowed', 'Des emplacements ont déjà servi aujourd’hui.');
+  const slots = prepareSlots(t, intent.prepared).map((slot, i) => ({
+    ...slot,
+    used: c.spellcasting?.slots[i]?.used ?? false,
+  }));
+  return replaceCreature(state, { ...c, spellcasting: { ...c.spellcasting, slots } });
+}
+
+function applySetExploration(
+  state: GameState,
+  intent: Extract<Intent, { type: 'setExploration' }>,
+): IntentResult {
+  if (state.combat) return reject('in_combat', 'L’activité d’exploration se choisit hors combat.');
+  const c = state.creatures.find((x) => x.id === intent.creatureId && x.side === 'party');
+  if (!c) return reject('unknown_character', `Personnage inconnu : ${intent.creatureId}.`);
+  return replaceCreature(state, { ...c, exploration: intent.activity });
 }
 
 function applyMove(

@@ -130,14 +130,14 @@ describe('applyIntent', () => {
     const target = P(14, 22);
     const plan = planGroupMove(world, s, ids, target);
     expect(plan).not.toBeNull();
-    expect(plan?.intents).toHaveLength(4);
+    expect(plan?.intents).toHaveLength(6);
     let state = s;
     for (const intent of plan?.intents ?? [])
       state = expectOk(applyIntent(state, intent, world)).state;
     const leader = state.creatures.find((c) => c.id === ids[0]);
     expect(leader?.pos).toEqual(target);
     const ends = state.creatures.filter((c) => c.side === 'party').map((c) => c.pos);
-    expect(new Set(ends.map((p) => `${p.x},${p.y},${p.layer}`)).size).toBe(4);
+    expect(new Set(ends.map((p) => `${p.x},${p.y},${p.layer}`)).size).toBe(6);
     // Les suiveurs sont à côté de la cible (au plus 2 cases).
     for (const p of ends) {
       expect(Math.max(Math.abs(p.x - target.x), Math.abs(p.y - target.y))).toBeLessThanOrEqual(2);

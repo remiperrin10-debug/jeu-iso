@@ -44,8 +44,9 @@ describe('personnages prêts à jouer (valeurs du cahier des charges)', () => {
     const v = Object.fromEntries(PREGENS.map((t) => [t.id, t]));
     expect([v.kael?.hpMax, v.lyra?.hpMax, v.sora?.hpMax, v.bram?.hpMax]).toEqual([20, 17, 15, 24]);
     expect([v.kael?.ac, v.lyra?.ac, v.sora?.ac, v.bram?.ac]).toEqual([18, 18, 18, 18]);
+    // Lot 2b : Lyra a Elfe agile (+5 ft).
     expect([v.kael?.speedFeet, v.lyra?.speedFeet, v.sora?.speedFeet, v.bram?.speedFeet]).toEqual([
-      25, 30, 25, 20,
+      25, 35, 25, 20,
     ]);
     expect([
       v.kael?.perception,

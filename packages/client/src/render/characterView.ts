@@ -17,9 +17,15 @@ export function statusText(c: Creature): string {
   else if (c.unconscious) parts.push('Inconscient');
   if (c.wounded > 0) parts.push(`Blessé ${c.wounded}`);
   if (c.frightened > 0) parts.push(`Effrayé ${c.frightened}`);
+  if (c.asleep) parts.push('Endormi');
+  if (c.prone && !c.unconscious) parts.push('À terre');
   if (c.raging) parts.push('Rage');
   if (c.shieldRaised) parts.push('Bouclier');
+  if (c.shieldSpell) parts.push('Bouclier (sort)');
   if (c.cover === 'taken') parts.push('À l’abri');
+  if (c.bless) parts.push(`Bénédiction ${c.bless.radius} ft`);
+  if (c.healersBlessingEnds > 0) parts.push('Soins +2');
+  if (c.persistent.length > 0) parts.push('Acide');
   return parts.join(' · ');
 }
 
@@ -150,14 +156,14 @@ export class CharacterView {
       }
     }
     this.status.setText(showBar || c.dead || c.unconscious ? statusText(c) : '');
-    this.setDown(c.unconscious || c.dead, c.dead && c.side === 'enemy');
+    this.setDown(c.unconscious || c.dead, c.dead && c.side === 'enemy', c.prone || c.asleep);
   }
 
-  /** Inconscient : pion couché ; ennemi mort : pion effacé. */
-  private setDown(down: boolean, gone: boolean): void {
+  /** Inconscient : pion couché ; à terre ou endormi : pion tassé ; ennemi mort : pion effacé. */
+  private setDown(down: boolean, gone: boolean, low = false): void {
     this.down = down;
     this.gone = gone;
-    this.body.setScale(1, down ? 0.55 : 1).setAlpha(down ? 0.7 : 1);
+    this.body.setScale(1, down ? 0.55 : low ? 0.75 : 1).setAlpha(down ? 0.7 : 1);
     this.container.setAlpha(gone ? 0 : 1);
     if (gone) this.silhouette.setVisible(false);
   }

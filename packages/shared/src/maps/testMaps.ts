@@ -22,7 +22,8 @@ import {
  *  - pont à z = 2 (couche 1, x 19–20, y 13–16) au-dessus du chemin, avec un escalier à chaque bout ;
  *  - maison (x 22–27, y 3–8) dont la porte (24, 8) mène à l'intérieur ;
  *  - spawn « depart » pour 4 personnages, et « porte_maison » devant la porte ;
- *  - lot 2 : 4 gobelins guerriers (groupe « gobelins-boue ») à l'est de la boue.
+ *  - lot 2 : 4 gobelins guerriers (groupe « gobelins-boue ») à l'est de la boue ;
+ *  - lot 2b : 12 gobelins (le triple) dans le même groupe, en quinconce sur 4 rangs.
  */
 export function buildExterieur(): MapDef {
   const d = createDraft('exterieur', 30, 30);
@@ -63,6 +64,14 @@ export function buildExterieur(): MapDef {
     [13, 21],
     [10, 23],
     [12, 23],
+    [15, 21],
+    [14, 23],
+    [16, 23],
+    [11, 25],
+    [13, 25],
+    [15, 25],
+    [12, 19],
+    [14, 19],
   ].entries()) {
     addEnemy(d, `gobelin-${i + 1}`, 'goblin-warrior', 'gobelins-boue', x ?? 0, y ?? 0);
   }

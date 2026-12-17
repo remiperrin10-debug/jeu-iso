@@ -3,7 +3,41 @@ import type { CreatureTemplate } from '../data/templates.ts';
 import type { Pos } from '../grid/types.ts';
 import { seedState } from '../rules/dice.ts';
 import { placeAround } from './formation.ts';
-import type { Creature, GameState, World } from './types.ts';
+import type { Creature, GameState, SpellcastingState, World } from './types.ts';
+
+/** Emplacements préparés à partir d'une liste (normaux, puis programme), plus la source divine. */
+export function prepareSlots(
+  t: CreatureTemplate,
+  prepared: readonly string[],
+): SpellcastingState['slots'] {
+  const sc = t.spellcasting;
+  if (!sc) return [];
+  const slots: SpellcastingState['slots'] = [];
+  for (let i = 0; i < sc.normalSlots; i++) {
+    slots.push({ spellId: prepared[i] ?? sc.repertoire[0] ?? '', kind: 'normal', used: false });
+  }
+  for (let i = 0; i < (sc.curriculum?.count ?? 0); i++) {
+    slots.push({
+      spellId: prepared[sc.normalSlots + i] ?? sc.curriculum?.spells[0] ?? '',
+      kind: 'curriculum',
+      used: false,
+    });
+  }
+  for (let i = 0; i < (sc.font?.count ?? 0); i++) {
+    slots.push({ spellId: sc.font?.spellId ?? 'heal', kind: 'font', used: false });
+  }
+  return slots;
+}
+
+function initialSpellcasting(t: CreatureTemplate): SpellcastingState | null {
+  const sc = t.spellcasting;
+  if (!sc) return null;
+  return {
+    slots: prepareSlots(t, sc.defaultPrepared),
+    focusPoints: sc.focus?.points ?? 0,
+    bondUsed: false,
+  };
+}
 
 export function newCreature(
   t: CreatureTemplate,
@@ -38,7 +72,18 @@ export function newCreature(
     rageRoundsLeft: 0,
     rageTempHpUsed: false,
     preyId: null,
-    reactions: { reactiveStrike: true, shieldBlock: true },
+    reactions: { reactiveStrike: true, shieldBlock: true, reactiveShield: true, nimbleDodge: true },
+    prone: false,
+    asleep: false,
+    shieldSpell: false,
+    shieldSpellSpent: false,
+    spellcasting: initialSpellcasting(t),
+    bless: null,
+    healersBlessingEnds: 0,
+    battleMedicineFrom: [],
+    persistent: [],
+    halflingLuckUsed: false,
+    exploration: t.defaultExploration ?? 'search',
   };
 }
 
@@ -88,6 +133,7 @@ export function createInitialState(
     rng: seedState(seed),
     seed,
     combat: null,
+    zones: [],
     log: [],
   };
 }

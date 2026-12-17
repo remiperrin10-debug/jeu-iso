@@ -1,20 +1,31 @@
 import Phaser from 'phaser';
-import type { Cell, Creature, GameEvent, GameState, MapIndex } from '@jeu-iso/shared';
+import type { Cell, Creature, GameEvent, GameState, MapIndex, Pos } from '@jeu-iso/shared';
 import {
+  DAMAGE_TYPE_LABELS,
   DEGREE_LABELS,
+  SAVE_LABELS,
   canAct,
   degreeChances,
   distanceFeet,
+  evaluateSpellAttack,
   evaluateStrike,
   findPath,
+  inMeleeReach,
+  leapFeet,
+  leapTargets,
   occupant,
   pickCell,
   planNextAction,
+  resolveSpell,
   samePos,
+  saveParts,
   shortestPathTree,
+  spellAvailability,
+  spellById,
   splitStrides,
   templateOf,
   weaponById,
+  zOf,
 } from '@jeu-iso/shared';
 import { FADE_MS, UI_BAR_HEIGHT } from '../config.ts';
 import { CameraController } from '../input/cameraController.ts';
@@ -26,6 +37,7 @@ import { MapView } from '../render/mapView.ts';
 import { isOccluded } from '../render/occlusion.ts';
 import { PathPreview } from '../render/pathPreview.ts';
 import { RangeOverlay } from '../render/rangeOverlay.ts';
+import { TileOverlay } from '../render/tileOverlay.ts';
 import type { Session, SessionMeta } from '../session.ts';
 
 /** Mode de clic en combat, choisi depuis la barre d'actions. */
@@ -34,7 +46,17 @@ export type CombatMode =
   | { kind: 'strike'; weaponId: string }
   | { kind: 'step' }
   | { kind: 'demoralize' }
-  | { kind: 'huntPrey' };
+  | { kind: 'huntPrey' }
+  | { kind: 'leap' }
+  | { kind: 'suddenCharge'; weaponId: string }
+  | { kind: 'battleMedicine' }
+  | { kind: 'spell'; spellId: string; actions: number; picks: string[] };
+
+/** Couleurs des zones : aperçu d'un sort, cases de Bond, graisse posée. */
+const AREA_COLOR = 0xc77dff;
+const AREA_BAD_COLOR = 0xff4d4d;
+const LEAP_COLOR = 0x5fe3ff;
+const GREASE_COLOR = 0xb08a3e;
 
 /** Délai entre deux actions de l'IA, en millisecondes. */
 const AI_DELAY_MS = 500;
@@ -53,11 +75,18 @@ export class WorldScene extends Phaser.Scene {
   private debug!: DebugOverlay;
   private cameraCtl!: CameraController;
   private range!: RangeOverlay;
+  /** Aperçu de zone de sort, ou cases d'arrivée d'un Bond. */
+  private area!: TileOverlay;
+  /** Zones persistantes (Graisse). */
+  private zones!: TileOverlay;
+  /** Flash de la zone d'un sort lancé. */
+  private flash!: TileOverlay;
   private anyMoving = false;
   private pendingTransition = false;
   private transitioning = false;
   private hoverKey = '';
   private rangeKey = '';
+  private areaKey = '';
   private readonly queue: GameEvent[] = [];
   private playing = false;
   private waitingMove = false;
@@ -75,6 +104,9 @@ export class WorldScene extends Phaser.Scene {
     this.preview = new PathPreview(this);
     this.debug = new DebugOverlay(this);
     this.range = new RangeOverlay(this);
+    this.zones = new TileOverlay(this, 0.4);
+    this.area = new TileOverlay(this, 0.55);
+    this.flash = new TileOverlay(this, 0.6);
     this.buildMap();
     this.centerOnSelection(false);
 
@@ -96,7 +128,7 @@ export class WorldScene extends Phaser.Scene {
     const onMode = (mode: CombatMode): void => {
       this.mode = mode;
       this.hoverKey = '';
-      this.rangeKey = '';
+      this.rangeKey = '#';
     };
     this.game.events.on('combat-mode', onMode);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -109,7 +141,7 @@ export class WorldScene extends Phaser.Scene {
   private setMode(mode: CombatMode): void {
     this.mode = mode;
     this.hoverKey = '';
-    this.rangeKey = '';
+    this.rangeKey = '#';
     this.game.events.emit('combat-mode-sync', mode);
   }
 
@@ -151,9 +183,20 @@ export class WorldScene extends Phaser.Scene {
     this.preview.showHover(undefined, true);
     this.preview.clear();
     this.range.clear();
+    this.area.clear();
+    this.refreshZones();
     this.hoverKey = '';
-    this.rangeKey = '';
+    this.rangeKey = '#';
     this.game.events.emit('map-displayed', index.def.id);
+  }
+
+  /** Graisse posée sur la carte affichée. */
+  private refreshZones(): void {
+    if (!this.mapView) return;
+    const s = this.session.state;
+    const cells = s.zones.filter((z) => z.mapId === s.mapId).flatMap((z) => z.cells);
+    if (cells.length === 0) this.zones.clear();
+    else this.zones.show(this.index, cells, GREASE_COLOR, 0.55);
   }
 
   /** Aligne tous les pions sur l'état (PV, états, positions des pions immobiles, anneaux). */
@@ -184,7 +227,8 @@ export class WorldScene extends Phaser.Scene {
 
   private onStateChange(_state: GameState, events: GameEvent[], meta: SessionMeta): void {
     this.hoverKey = '';
-    this.rangeKey = '';
+    this.rangeKey = '#';
+    this.refreshZones();
     if (meta.reset) {
       this.queue.length = 0;
       this.playing = false;
@@ -262,6 +306,22 @@ export class WorldScene extends Phaser.Scene {
       case 'reaction':
         this.float(this.creature(e.creatureId), e.name, '#ffe066', 14);
         return next(600);
+      case 'healed': {
+        const c = this.creature(e.creatureId);
+        const v = c ? this.views.get(c.id) : undefined;
+        if (c && v) v.sync(c, this.session.world.templates[c.templateId]?.hpMax ?? 1, true);
+        this.float(c, `+${e.amount}`, '#6fe36f', 17);
+        return next(350);
+      }
+      case 'spellCast': {
+        const c = this.creature(e.creatureId);
+        this.float(c, spellById(e.spellId).name, '#d7b6ff', 15);
+        if (e.cells.length > 0) {
+          this.flash.show(this.index, e.cells, AREA_COLOR, 0.6);
+          this.time.delayedCall(650, () => this.flash.clear());
+        }
+        return next(650);
+      }
       case 'creatureDown': {
         this.syncAll();
         this.float(this.creature(e.creatureId), e.dead ? 'Mort' : 'Hors de combat', '#ff8a80', 14);
@@ -336,7 +396,8 @@ export class WorldScene extends Phaser.Scene {
   // Souris
 
   private isOverUi(pointer: Phaser.Input.Pointer): boolean {
-    return pointer.y > this.scale.height - UI_BAR_HEIGHT - (this.session.state.combat ? 64 : 0);
+    const bar = (this.registry.get('hudBarHeight') as number | undefined) ?? 0;
+    return pointer.y > this.scale.height - UI_BAR_HEIGHT - (this.session.state.combat ? bar : 0);
   }
 
   /** Créature sous le pointeur : pion touché, ou occupant de la case visée. */
@@ -383,17 +444,194 @@ export class WorldScene extends Phaser.Scene {
     const me = this.activePartyMember();
     if (!me || this.busy) return;
     let err: string | null = null;
-    if (target && target.side === 'enemy' && !target.dead) {
+    const mode = this.mode;
+    if (mode.kind === 'spell') {
+      const r = this.castFromMode(me, mode, target, cell);
+      if (r === 'keep') return;
+      err = r;
+    } else if (mode.kind === 'battleMedicine') {
+      err =
+        target && target.side === 'party'
+          ? this.session.act({ type: 'battleMedicine', creatureId: me.id, targetId: target.id })
+          : 'Choisissez un allié au contact.';
+    } else if (mode.kind === 'leap') {
+      const to = cell ? this.leapCell(me, cell) : undefined;
+      err = to
+        ? this.session.act({ type: 'leap', creatureId: me.id, to })
+        : 'Bond impossible vers cette case.';
+    } else if (target && target.side === 'enemy' && !target.dead) {
       err = this.actOnEnemy(me, target);
     } else if (cell) {
-      if (this.mode.kind === 'step')
+      if (mode.kind === 'step')
         err = this.session.act({ type: 'step', creatureId: me.id, to: cell });
-      else if (this.mode.kind === 'auto' || this.mode.kind === 'strike')
-        err = this.session.combatMove(cell);
+      else if (mode.kind === 'auto' || mode.kind === 'strike') err = this.session.combatMove(cell);
       else err = 'Choisissez un ennemi.';
     }
     if (err) this.game.events.emit('toast', err);
     else this.setMode({ kind: 'auto' });
+  }
+
+  /** Case d'arrivée d'un Bond correspondant à la colonne visée. */
+  private leapCell(me: Creature, cell: Cell): Pos | undefined {
+    const c = leapTargets(this.session.state, this.session.world, me).find(
+      (x) => x.x === cell.x && x.y === cell.y,
+    );
+    return c ? { x: c.x, y: c.y, layer: c.layer } : undefined;
+  }
+
+  /** Le sort vise-t-il une zone choisie à la souris (et non des créatures) ? */
+  private isAreaSpell(mode: Extract<CombatMode, { kind: 'spell' }>): boolean {
+    const t = spellById(mode.spellId).targeting;
+    return (
+      t === 'cone' ||
+      t === 'burst2x2' ||
+      t === 'emanation' ||
+      (mode.spellId === 'heal' && mode.actions === 3)
+    );
+  }
+
+  private spellPoint(
+    mode: Extract<CombatMode, { kind: 'spell' }>,
+    cell: Cell | undefined,
+  ): Pos | undefined {
+    const t = spellById(mode.spellId).targeting;
+    if ((t === 'cone' || t === 'burst2x2') && cell)
+      return { x: cell.x, y: cell.y, layer: cell.layer };
+    return undefined;
+  }
+
+  /**
+   * Clic en mode sort. Renvoie 'keep' quand le mode continue (2e cible d'Arc électrique),
+   * un message d'erreur, ou null si le sort est lancé.
+   */
+  private castFromMode(
+    me: Creature,
+    mode: Extract<CombatMode, { kind: 'spell' }>,
+    target: Creature | undefined,
+    cell: Cell | undefined,
+  ): string | null | 'keep' {
+    const base = {
+      type: 'castSpell' as const,
+      creatureId: me.id,
+      spellId: mode.spellId,
+      actions: mode.actions,
+    };
+    if (this.isAreaSpell(mode)) {
+      const point = this.spellPoint(mode, cell);
+      const t = spellById(mode.spellId).targeting;
+      if ((t === 'cone' || t === 'burst2x2') && !point) return 'Choisissez une case.';
+      return this.session.act({ ...base, ...(point ? { point } : {}) });
+    }
+    if (!target) return 'Choisissez une cible.';
+    const spell = spellById(mode.spellId);
+    const max = spell.maxTargets ?? 1;
+    if (mode.picks.includes(target.id)) return this.session.act({ ...base, targetIds: mode.picks });
+    const picks = [...mode.picks, target.id];
+    const s = this.session.state;
+    const r = resolveSpell(s, this.session.world, me, mode.spellId, mode.actions, picks);
+    if (!r.ok) return r.reason ?? 'Cible invalide.';
+    if (picks.length < max) {
+      // Une autre cible possible ? Sinon on lance tout de suite.
+      const other = s.creatures.some(
+        (c) =>
+          !picks.includes(c.id) &&
+          resolveSpell(s, this.session.world, me, mode.spellId, mode.actions, [...picks, c.id]).ok,
+      );
+      if (other) {
+        this.setMode({ ...mode, picks });
+        this.game.events.emit(
+          'toast',
+          `${target.name} choisi : 2e cible, ou recliquez dessus pour une seule.`,
+        );
+        return 'keep';
+      }
+    }
+    return this.session.act({ ...base, targetIds: picks });
+  }
+
+  /** Infobulle d'un sort sur une cible ou une zone. */
+  private spellTooltip(
+    me: Creature,
+    mode: Extract<CombatMode, { kind: 'spell' }>,
+    target: Creature | undefined,
+    cell: Cell | undefined,
+  ): { lines: string[]; cells: Pos[]; ok: boolean } {
+    const world = this.session.world;
+    const s = this.session.state;
+    const spell = spellById(mode.spellId);
+    const av = spellAvailability(world, me, spell.id);
+    const head = `${spell.name} (${mode.actions} action${mode.actions > 1 ? 's' : ''})${av.source === 'bond' ? ' — objet lié' : ''}`;
+    const pct = (x: number): string => `${Math.round(x * 100)} %`;
+    const area = this.isAreaSpell(mode);
+    const picks = area
+      ? []
+      : target
+        ? [...mode.picks.filter((id) => id !== target.id), target.id]
+        : mode.picks;
+    const r = resolveSpell(
+      s,
+      world,
+      me,
+      spell.id,
+      mode.actions,
+      picks,
+      this.spellPoint(mode, cell),
+    );
+    if (!area && !target) return { lines: [head, spell.summary], cells: [], ok: false };
+    if (!r.ok)
+      return { lines: [head, `Impossible : ${r.reason ?? ''}`], cells: r.cells, ok: false };
+    const lines = [head];
+    const dmg = spell.damage;
+    const dmgText = dmg
+      ? `${dmg.count}d${dmg.sides}${dmg.flat ? `+${dmg.flat}` : ''} ${DAMAGE_TYPE_LABELS[dmg.type] ?? dmg.type}`
+      : '';
+    if (spell.attack && target) {
+      const ev = evaluateSpellAttack(s, world, me, target, spell.range);
+      lines.push(
+        `Toucher ${pct(ev.chances.success + ev.chances.critSuccess)} · critique ${pct(ev.chances.critSuccess)} · ${dmgText}`,
+        `Jet : ${ev.modifierParts.map((p) => `${p.value >= 0 ? '+' : '−'}${Math.abs(p.value)} ${p.label}`).join(', ')} contre ${ev.dc}`,
+      );
+    } else if (spell.id === 'forceBarrage' || spell.id === 'forceBolt') {
+      const n = spell.id === 'forceBarrage' ? mode.actions : 1;
+      lines.push(
+        `Touche automatiquement : ${n} × 1d4+1 force (moyenne ${(n * 3.5).toFixed(1).replace('.', ',')})`,
+      );
+    } else if (spell.id === 'heal') {
+      const sides = templateOf(world, me).abilities.healingHands ? 10 : 8;
+      lines.push(
+        `Rend 1d${sides}${mode.actions === 2 ? ' + 8' : ''} PV${mode.actions === 3 ? ' à toutes les créatures vivantes de la zone' : ''}`,
+      );
+    } else if (spell.save) {
+      lines.push(
+        `${SAVE_LABELS[spell.save]} contre DD ${r.dc}${spell.basicSave ? ` (basique) · ${dmgText}` : ''}`,
+      );
+    } else {
+      lines.push(spell.summary);
+    }
+    if (spell.save) {
+      for (const t of r.targets.slice(0, 6)) {
+        const mod = saveParts(world, t, spell.save, 0, spell.id === 'grease').reduce(
+          (a, p) => a + p.value,
+          0,
+        );
+        const ch = degreeChances(mod, r.dc);
+        lines.push(
+          `  ${t.name}${t.side === me.side ? ' (allié !)' : ''} : rate ${pct(ch.failure + ch.critFailure)}`,
+        );
+      }
+      if (r.targets.length > 6) lines.push(`  … et ${r.targets.length - 6} autres`);
+    } else if (area) {
+      const names = r.targets.map(
+        (t) => `${t.name}${t.side !== me.side && spell.id === 'heal' ? ' (ennemi !)' : ''}`,
+      );
+      lines.push(names.length > 0 ? `Touche : ${names.join(', ')}` : 'Personne dans la zone');
+    }
+    if (area && r.targets.length === 0 && spell.id !== 'grease')
+      lines.push('Aucune créature dans la zone.');
+    lines.push('Clic : lancer · Échap : annuler');
+    const friendly =
+      r.targets.some((t) => t.side === me.side) && !!spell.damage && spell.id !== 'heal';
+    return { lines, cells: r.cells, ok: !friendly };
   }
 
   /** Arme utilisée par un clic sur un ennemi : celle choisie, sinon la première possible (corps à corps d'abord). */
@@ -413,6 +651,17 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private actOnEnemy(me: Creature, target: Creature): string | null {
+    if (this.mode.kind === 'suddenCharge') {
+      const plan = this.session.planCharge(target.id);
+      if (!plan) return `${target.name} est trop loin pour une Charge soudaine.`;
+      return this.session.act({
+        type: 'suddenCharge',
+        creatureId: me.id,
+        path: plan.path,
+        targetId: target.id,
+        weaponId: this.mode.weaponId,
+      });
+    }
     if (this.mode.kind === 'demoralize')
       return this.session.act({ type: 'demoralize', creatureId: me.id, targetId: target.id });
     if (this.mode.kind === 'huntPrey')
@@ -515,9 +764,77 @@ export class WorldScene extends Phaser.Scene {
       this.preview.clear();
       return;
     }
+    const mode = this.mode;
+    if (mode.kind === 'spell') {
+      this.preview.clear();
+      this.preview.showHover(cell, true);
+      const tip = this.spellTooltip(me, mode, target && !target.dead ? target : undefined, cell);
+      if (tip.cells.length > 0)
+        this.area.show(this.index, tip.cells, tip.ok ? AREA_COLOR : AREA_BAD_COLOR, 0.5);
+      else this.area.clear();
+      this.game.events.emit('hud-tooltip', tip.lines);
+      return;
+    }
+    if (mode.kind === 'leap') {
+      this.preview.clear();
+      const to = cell ? this.leapCell(me, cell) : undefined;
+      this.preview.showHover(cell, !!to);
+      if (to && cell) {
+        const index = this.index;
+        const drop = (zOf(this.session.world, me) - (index.cellAtPos(to)?.z ?? 0)) * 5;
+        const fall = drop - (templateOf(this.session.world, me).abilities.catFallFeet ?? 0);
+        this.game.events.emit('hud-tooltip', [
+          `Sauter (Bond, ${leapFeet(me)} ft max)`,
+          drop > 0
+            ? fall > 5
+              ? `Chute de ${drop} ft : ${Math.floor(fall / 2)} dégâts et à terre`
+              : `Descente de ${drop} ft sans dommage`
+            : 'Même hauteur',
+        ]);
+      } else this.game.events.emit('hud-tooltip', ['Sauter : choisissez une case en surbrillance']);
+      return;
+    }
+    if (mode.kind === 'battleMedicine') {
+      this.preview.clear();
+      const ok =
+        !!target &&
+        target.side === 'party' &&
+        (target.id === me.id || inMeleeReach(this.session.world, me, target));
+      this.preview.showHover(cell, ok);
+      const med = templateOf(this.session.world, me).skills?.medicine ?? 0;
+      const ch = degreeChances(med, 15);
+      this.game.events.emit('hud-tooltip', [
+        target && target.side === 'party'
+          ? `Médecine de guerre sur ${target.name}`
+          : 'Médecine de guerre : choisissez un allié au contact',
+        `Médecine ${med >= 0 ? '+' : ''}${med} contre DD 15 : réussite ${Math.round((ch.success + ch.critSuccess) * 100)} % (2d8 PV), échec critique ${Math.round(ch.critFailure * 100)} % (1d8 dégâts)`,
+      ]);
+      return;
+    }
     if (target && target.side === 'enemy' && !target.dead) {
       this.preview.clear();
       this.preview.showHover(cell, true);
+      if (mode.kind === 'suddenCharge') {
+        const plan = this.session.planCharge(target.id);
+        if (!plan) {
+          this.preview.showHover(cell, false);
+          this.game.events.emit('hud-tooltip', [
+            `Charge soudaine : ${target.name} est trop loin (2 actions Marcher)`,
+          ]);
+          return;
+        }
+        this.preview.showPath(this.index, plan.path, plan.costFeet, plan.strides.length, cam.zoom);
+        const lines = this.strikeTooltip(
+          { ...me, pos: plan.path[plan.path.length - 1] ?? me.pos },
+          target,
+          mode.weaponId,
+        );
+        this.game.events.emit('hud-tooltip', [
+          `Charge soudaine (${plan.costFeet} ft), puis :`,
+          ...lines,
+        ]);
+        return;
+      }
       if (this.mode.kind === 'demoralize') {
         const t = templateOf(this.session.world, target);
         const mine = templateOf(this.session.world, me);
@@ -575,6 +892,16 @@ export class WorldScene extends Phaser.Scene {
   private updateRange(): void {
     const state = this.session.state;
     const me = this.activePartyMember();
+    if (this.mode.kind !== 'spell') {
+      const leapKey =
+        me && !this.busy && this.mode.kind === 'leap' ? `leap|${state.rev}|${me.id}` : 'none';
+      if (leapKey !== this.areaKey) {
+        this.areaKey = leapKey;
+        if (me && leapKey !== 'none')
+          this.area.show(this.index, leapTargets(state, this.session.world, me), LEAP_COLOR, 0.5);
+        else this.area.clear();
+      }
+    } else this.areaKey = 'spell';
     const key =
       me && !this.busy && (this.mode.kind === 'auto' || this.mode.kind === 'strike')
         ? `${state.rev}|${me.id}`

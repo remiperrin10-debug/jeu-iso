@@ -57,6 +57,8 @@ const CHARACTER_COLORS: Readonly<Record<string, number>> = {
   lyra: 0x4f8fe0,
   bram: 0x58b85c,
   sora: 0xe0c04f,
+  isaure: 0xf2f2f2,
+  fenn: 0xb27cf0,
 };
 
 export function characterColor(id: string): number {

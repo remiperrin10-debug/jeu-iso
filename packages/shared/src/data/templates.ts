@@ -24,10 +24,60 @@ export interface Abilities {
   shieldBlock?: boolean;
   rage?: boolean;
   quickTempered?: boolean;
+  /** Dégâts supplémentaires de la Rage (2, ou 3 avec l'instinct de la furie). */
+  rageDamage?: number;
   huntPrey?: boolean;
   precisionEdge?: boolean;
   sneakAttackDice?: number;
   goblinScuttle?: boolean;
+  // Lot 2b : dons et capacités de niveau 1
+  suddenCharge?: boolean;
+  reactiveShield?: boolean;
+  huntedShot?: boolean;
+  nimbleDodge?: boolean;
+  halflingLuck?: boolean;
+  dwarvenDoughtiness?: boolean;
+  surpriseAttack?: boolean;
+  battleMedicine?: boolean;
+  /** Chute amortie (Cat Fall) : les chutes comptent pour autant de pieds en moins. */
+  catFallFeet?: number;
+  /** Mains guérisseuses : Guérison lance des d10 au lieu de d8. */
+  healingHands?: boolean;
+}
+
+/** Compétences utiles au combat (bonus total). */
+export interface Skills {
+  acrobatics?: number;
+  stealth?: number;
+  medicine?: number;
+}
+
+/** Don de niveau 1, pour la fiche : codé dans le jeu ou sans effet en combat. */
+export interface FeatInfo {
+  name: string;
+  source: string;
+  coded: boolean;
+  note?: string;
+}
+
+export interface SpellcastingProfile {
+  tradition: 'arcane' | 'divine';
+  /** Modificateur d'attaque des sorts et DD des sorts. */
+  attack: number;
+  dc: number;
+  cantrips: string[];
+  /** Sorts de rang 1 que le personnage peut préparer (livre de sorts, liste retenue). */
+  repertoire: string[];
+  normalSlots: number;
+  /** Emplacement du programme d'école (magicien), limité à certains sorts. */
+  curriculum?: { count: number; spells: string[] };
+  /** Source divine : emplacements supplémentaires réservés à Guérison. */
+  font?: { count: number; spellId: string };
+  focus?: { points: number; spells: string[] };
+  /** Lien arcanique : relancer une fois un sort déjà lancé (Drainer l'objet lié). */
+  bondedItem?: boolean;
+  /** Préparation par défaut : emplacements normaux, puis emplacement du programme. */
+  defaultPrepared: string[];
 }
 
 export interface CreatureTemplate {
@@ -46,6 +96,7 @@ export interface CreatureTemplate {
   reflex: number;
   will: number;
   intimidation: number;
+  skills?: Skills;
   /** La première attaque est l'attaque principale. */
   attacks: AttackProfile[];
   armorId?: string;
@@ -53,4 +104,8 @@ export interface CreatureTemplate {
   abilities: Abilities;
   /** Gain de PV temporaires de la Rage (niveau + Constitution). */
   rageTempHp?: number;
+  spellcasting?: SpellcastingProfile;
+  feats?: FeatInfo[];
+  /** Activité d'exploration par défaut (Éviter d'être remarqué : initiative en Discrétion). */
+  defaultExploration?: 'search' | 'avoidNotice';
 }

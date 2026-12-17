@@ -8,7 +8,7 @@ const CARD_H = 56;
 const CARD_GAP = 12;
 
 const HELP =
-  'Clic gauche : déplacer · Clic sur un pion ou 1–4 : sélectionner (Maj : ajouter) · A : tout le groupe · Clic sur un ennemi : combat\n' +
+  'Clic gauche : déplacer · Clic sur un pion ou 1–6 : sélectionner (Maj : ajouter) · A : tout le groupe · Clic sur un ennemi : combat\n' +
   'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · C : fiche · J : journal · G : grille · P : images/s';
 
 const HELP_COMBAT =
@@ -178,10 +178,14 @@ export class UIScene extends Phaser.Scene {
   private layout(): void {
     const { width, height } = this.scale;
     this.bar.setPosition(0, height - UI_BAR_HEIGHT).setSize(width, UI_BAR_HEIGHT);
-    const total = this.cards.length * CARD_W + (this.cards.length - 1) * CARD_GAP;
-    const x0 = Math.round((width - total) / 2);
-    const y = height - UI_BAR_HEIGHT + Math.round((UI_BAR_HEIGHT - CARD_H) / 2);
-    this.cards.forEach((card, i) => card.container.setPosition(x0 + i * (CARD_W + CARD_GAP), y));
+    // 6 portraits : on les réduit si l'écran est trop étroit.
+    const natural = this.cards.length * CARD_W + (this.cards.length - 1) * CARD_GAP;
+    const k = Math.min(1, (width - 20) / natural);
+    const x0 = Math.round((width - natural * k) / 2);
+    const y = height - UI_BAR_HEIGHT + Math.round((UI_BAR_HEIGHT - CARD_H * k) / 2);
+    this.cards.forEach((card, i) =>
+      card.container.setScale(k).setPosition(x0 + i * (CARD_W + CARD_GAP) * k, y),
+    );
     this.mapLabel.setPosition(width - 10, 10);
     this.fps.setPosition(width - 10, 44);
     this.toast.setPosition(width / 2, height - UI_BAR_HEIGHT - 12);

@@ -15,7 +15,7 @@ import { testWorld } from './helpers/fixtures.ts';
 const world = arenaWorld();
 
 describe('Rage, Précision, Démoraliser', () => {
-  it('Rage : 3 PV temporaires, +2 aux dégâts, pas de concentration, aucun malus de CA', () => {
+  it('Rage : 3 PV temporaires, +3 aux dégâts (instinct de la furie), pas de concentration, aucun malus de CA', () => {
     const s = combatState(world, [
       { id: 'bram', templateId: 'bram', pos: P(4, 4) },
       { id: 'g1', templateId: 'goblin-warrior', pos: P(5, 4) },
@@ -30,7 +30,7 @@ describe('Rage, Précision, Démoraliser', () => {
       evaluateStrike(raged, world, creature(raged, 'bram'), creature(raged, 'g1'), 'greataxe')
         .averageHit,
     ).toBe(
-      evaluateStrike(s, world, creature(s, 'bram'), creature(s, 'g1'), 'greataxe').averageHit + 2,
+      evaluateStrike(s, world, creature(s, 'bram'), creature(s, 'g1'), 'greataxe').averageHit + 3,
     );
     const r = applyIntent(raged, { type: 'demoralize', creatureId: 'bram', targetId: 'g1' }, world);
     expect(r).toMatchObject({ ok: false, reason: 'not_allowed' });
@@ -87,6 +87,7 @@ describe('mourant', () => {
     ]);
     creature(s, 'sora').hp = 3;
     creature(s, 'sora').wounded = 1;
+    creature(s, 'sora').reactions.nimbleDodge = false;
     const ctx = ctxOf(world, s, scripted([12, 5]));
     performStrike(ctx, creature(ctx.s, 'g1'), creature(ctx.s, 'sora'), 'dogslicer');
     const sora = creature(ctx.s, 'sora');
@@ -231,7 +232,7 @@ describe('combat complet', () => {
 
   it(
     '200 combats simulés se terminent sans erreur en moins de 30 rounds',
-    { timeout: 120_000 },
+    { timeout: 300_000 },
     () => {
       let victories = 0;
       for (let seed = 1; seed <= 200; seed++) {
@@ -267,7 +268,7 @@ describe('combat complet', () => {
       { type: 'engage', targetId: 'gobelin-2' },
       w,
     );
-    expect(st.combat?.order).toHaveLength(8);
+    expect(st.combat?.order).toHaveLength(18);
     expect(creature(st, 'bram').raging).toBe(true);
     expect(creature(st, 'bram').tempHp).toBe(3);
     expect(st.combat?.actionsLeft).toBe(3);
