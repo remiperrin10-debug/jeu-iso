@@ -1,0 +1,10 @@
+{
+  "name": "@jeu-iso/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Logique de jeu pure (aucune dépendance à Phaser), partagée par le client et le futur serveur",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

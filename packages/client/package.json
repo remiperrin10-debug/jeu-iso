@@ -1,0 +1,16 @@
+{
+  "name": "@jeu-iso/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Client Phaser : affiche le GameState et envoie des intentions",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@jeu-iso/shared": "0.1.0",
+    "phaser": "3.90.0"
+  }
+}
