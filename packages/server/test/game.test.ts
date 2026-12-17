@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import type { Intent } from '@jeu-iso/shared';
+import { planGroupMove } from '@jeu-iso/shared';
+import { loadWorld } from '../src/context.ts';
+import { PartieGame, animationDelay, newPartieData } from '../src/game.ts';
+
+const world = loadWorld();
+const ALICE = 1;
+const BOB = 2;
+
+function newGame(): PartieGame {
+  const data = newPartieData(world, 4242);
+  data.names = { '1': 'Alice', '2': 'Bob' };
+  return new PartieGame(world, data);
+}
+
+/** Un petit pas d'exploration pour ce personnage. */
+function stepOf(g: PartieGame, id: string): Intent[] {
+  const me = g.state.creatures.find((c) => c.id === id);
+  if (!me) throw new Error(id);
+  const index = world.maps[me.mapId];
+  for (let dx = -3; dx <= 3; dx++)
+    for (let dy = -3; dy <= 3; dy++)
+      for (const cell of index?.cellsAt(me.pos.x + dx, me.pos.y + dy) ?? []) {
+        if (!cell.walkable || (dx === 0 && dy === 0)) continue;
+        const plan = planGroupMove(world, g.state, [id], cell);
+        if (plan) return plan.intents;
+      }
+  throw new Error('aucun pas possible');
+}
+
+describe('partie multijoueur (sans réseau)', () => {
+  it('personnages libres : tout le monde peut les jouer ; pris : seul leur joueur', () => {
+    const g = newGame();
+    expect(g.canControl(BOB, 'kael')).toBe(true);
+    expect(g.claim(ALICE, 'kael', new Set([ALICE, BOB])).changed).toBe(true);
+    expect(g.canControl(ALICE, 'kael')).toBe(true);
+    expect(g.canControl(BOB, 'kael')).toBe(false);
+    const refused = g.apply(BOB, stepOf(g, 'kael'));
+    expect(refused).toMatchObject({ ok: false, error: 'Kael est joué par Alice.', changed: false });
+    const rev = g.state.rev;
+    expect(g.apply(ALICE, stepOf(g, 'kael')).ok).toBe(true);
+    expect(g.state.rev).toBeGreaterThan(rev);
+    // Bob ne peut pas prendre Kael tant qu'Alice est là, il le peut quand elle est partie.
+    expect(g.claim(BOB, 'kael', new Set([ALICE, BOB])).ok).toBe(false);
+    expect(g.claim(BOB, 'kael', new Set([BOB])).ok).toBe(true);
+    expect(g.controllerOf('kael')).toBe(BOB);
+    expect(g.release(ALICE, 'kael').ok).toBe(false);
+    expect(g.release(BOB, 'kael').ok).toBe(true);
+    expect(g.controllerOf('kael')).toBeNull();
+  });
+
+  it('les ennemis ne se commandent pas ; la sélection reste chez chaque joueur', () => {
+    const g = newGame();
+    const goblin = g.state.creatures.find((c) => c.side === 'enemy');
+    expect(goblin).toBeDefined();
+    expect(g.claim(ALICE, goblin?.id ?? '', new Set()).ok).toBe(false);
+    const rev = g.state.rev;
+    const r = g.apply(ALICE, [{ type: 'select', characterIds: ['kael'] }]);
+    expect(r).toMatchObject({ ok: true, changed: false });
+    expect(g.state.rev).toBe(rev);
+    expect(g.apply(ALICE, 'n’importe quoi').ok).toBe(false);
+    expect(g.apply(ALICE, new Array(13).fill({ type: 'endTurn', creatureId: 'kael' })).ok).toBe(
+      false,
+    );
+  });
+
+  it('combat : état d’avant gardé, IA ennemie jouée par le serveur, rencontre recommencée', () => {
+    const g = newGame();
+    const goblin = g.state.creatures.find((c) => c.side === 'enemy');
+    const before = g.state;
+    expect(g.apply(ALICE, [{ type: 'engage', targetId: goblin?.id ?? '' }]).ok).toBe(true);
+    expect(g.state.combat).not.toBeNull();
+    expect(g.data.beforeCombat).toBe(before);
+    // Quelques tours : les héros (libres) passent, l'IA joue les gobelins.
+    let aiActions = 0;
+    for (let i = 0; i < 400 && g.state.combat && g.state.combat.round < 3; i++) {
+      if (g.aiPending()) {
+        expect(g.aiStep().changed).toBe(true);
+        aiActions++;
+      } else {
+        const active = g.state.combat.activeId;
+        expect(g.apply(BOB, [{ type: 'endTurn', creatureId: active }]).ok).toBe(true);
+      }
+    }
+    expect(aiActions).toBeGreaterThan(5);
+    const r = g.restart();
+    expect(r).toMatchObject({ ok: true, reset: true });
+    expect(g.state.combat).toBeNull();
+    expect(g.state.creatures).toEqual(before.creatures);
+    // Tout l'état reste sérialisable (sauvegarde en base).
+    expect(JSON.parse(JSON.stringify(g.data))).toEqual(g.data);
+  });
+
+  it('délai d’animation borné', () => {
+    expect(animationDelay([])).toBe(450);
+    const long = Array.from({ length: 50 }, () => ({
+      type: 'spellCast' as const,
+      creatureId: 'a',
+      spellId: 'x',
+      cells: [],
+    }));
+    expect(animationDelay(long)).toBe(6000);
+  });
+});

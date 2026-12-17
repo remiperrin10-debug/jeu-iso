@@ -1,0 +1,368 @@
+/**
+ * Stockage des comptes, des sessions et des parties.
+ * - SqlStore : Postgres (Neon en production, PGlite dans les tests), schéma « jeu_iso ».
+ * - MemoryStore : sans DATABASE_URL, tout reste en mémoire (perdu au redémarrage du serveur).
+ * Les deux respectent le même contrat, vérifié par les mêmes tests.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export interface UserRow {
+  id: number;
+  pseudo: string;
+  passHash: string;
+  isAdmin: boolean;
+  createdAt: string;
+  lastSeen: string;
+}
+
+export interface PartieRow {
+  code: string;
+  createdBy: number | null;
+  createdAt: string;
+  updatedAt: string;
+  players: number[];
+  /** Données de la partie (voir game.ts), sérialisables en JSON. */
+  data: unknown;
+}
+
+export class DuplicateError extends Error {}
+
+export interface Store {
+  readonly kind: 'postgres' | 'memoire';
+  init(): Promise<void>;
+  /** Crée un compte ; le tout premier devient administrateur. DuplicateError si le pseudo existe. */
+  createUser(pseudo: string, passHash: string): Promise<UserRow>;
+  userByPseudo(pseudo: string): Promise<UserRow | null>;
+  userById(id: number): Promise<UserRow | null>;
+  touchUser(id: number): Promise<void>;
+  setPassword(id: number, passHash: string): Promise<boolean>;
+  setAdmin(id: number, admin: boolean): Promise<boolean>;
+  listUsers(): Promise<UserRow[]>;
+  createSession(tokenHash: string, userId: number, days: number): Promise<void>;
+  /** Prolonge la session et renvoie son compte, ou null si elle a expiré ou n'existe pas. */
+  resumeSession(tokenHash: string, days: number): Promise<number | null>;
+  deleteSession(tokenHash: string): Promise<void>;
+  deleteSessionsOfUser(userId: number, exceptHash?: string): Promise<void>;
+  createPartie(code: string, createdBy: number, data: unknown): Promise<boolean>;
+  getPartie(code: string): Promise<PartieRow | null>;
+  savePartie(code: string, data: unknown, players: number[]): Promise<void>;
+  listPartiesOf(userId: number): Promise<PartieRow[]>;
+  listAllParties(): Promise<PartieRow[]>;
+  deletePartie(code: string): Promise<void>;
+  deleteOldParties(days: number): Promise<number>;
+}
+
+const nowIso = (): string => new Date().toISOString();
+
+// ---------------------------------------------------------------------------
+// Mémoire
+
+export class MemoryStore implements Store {
+  readonly kind = 'memoire' as const;
+  private users: UserRow[] = [];
+  private sessions = new Map<string, { userId: number; expires: number }>();
+  private parties = new Map<string, PartieRow>();
+  private nextId = 1;
+
+  async init(): Promise<void> {}
+
+  async createUser(pseudo: string, passHash: string): Promise<UserRow> {
+    if (this.users.some((u) => u.pseudo.toLowerCase() === pseudo.toLowerCase()))
+      throw new DuplicateError(pseudo);
+    const u: UserRow = {
+      id: this.nextId++,
+      pseudo,
+      passHash,
+      isAdmin: this.users.length === 0,
+      createdAt: nowIso(),
+      lastSeen: nowIso(),
+    };
+    this.users.push(u);
+    return { ...u };
+  }
+  async userByPseudo(pseudo: string): Promise<UserRow | null> {
+    const u = this.users.find((x) => x.pseudo.toLowerCase() === pseudo.toLowerCase());
+    return u ? { ...u } : null;
+  }
+  async userById(id: number): Promise<UserRow | null> {
+    const u = this.users.find((x) => x.id === id);
+    return u ? { ...u } : null;
+  }
+  async touchUser(id: number): Promise<void> {
+    const u = this.users.find((x) => x.id === id);
+    if (u) u.lastSeen = nowIso();
+  }
+  async setPassword(id: number, passHash: string): Promise<boolean> {
+    const u = this.users.find((x) => x.id === id);
+    if (!u) return false;
+    u.passHash = passHash;
+    return true;
+  }
+  async setAdmin(id: number, admin: boolean): Promise<boolean> {
+    const u = this.users.find((x) => x.id === id);
+    if (!u) return false;
+    u.isAdmin = admin;
+    return true;
+  }
+  async listUsers(): Promise<UserRow[]> {
+    return this.users.map((u) => ({ ...u })).sort((a, b) => a.pseudo.localeCompare(b.pseudo));
+  }
+  async createSession(tokenHash: string, userId: number, days: number): Promise<void> {
+    this.sessions.set(tokenHash, { userId, expires: Date.now() + days * 86400e3 });
+  }
+  async resumeSession(tokenHash: string, days: number): Promise<number | null> {
+    const s = this.sessions.get(tokenHash);
+    if (!s || s.expires < Date.now()) return null;
+    s.expires = Date.now() + days * 86400e3;
+    return s.userId;
+  }
+  async deleteSession(tokenHash: string): Promise<void> {
+    this.sessions.delete(tokenHash);
+  }
+  async deleteSessionsOfUser(userId: number, exceptHash?: string): Promise<void> {
+    for (const [k, v] of this.sessions)
+      if (v.userId === userId && k !== exceptHash) this.sessions.delete(k);
+  }
+  async createPartie(code: string, createdBy: number, data: unknown): Promise<boolean> {
+    if (this.parties.has(code)) return false;
+    const t = nowIso();
+    this.parties.set(code, {
+      code,
+      createdBy,
+      createdAt: t,
+      updatedAt: t,
+      players: [createdBy],
+      data,
+    });
+    return true;
+  }
+  async getPartie(code: string): Promise<PartieRow | null> {
+    const p = this.parties.get(code);
+    return p ? structuredClone(p) : null;
+  }
+  async savePartie(code: string, data: unknown, players: number[]): Promise<void> {
+    const p = this.parties.get(code);
+    if (!p) return;
+    p.data = structuredClone(data);
+    p.players = [...players];
+    p.updatedAt = nowIso();
+  }
+  async listPartiesOf(userId: number): Promise<PartieRow[]> {
+    return [...this.parties.values()]
+      .filter((p) => p.players.includes(userId))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map((p) => structuredClone(p));
+  }
+  async listAllParties(): Promise<PartieRow[]> {
+    return [...this.parties.values()]
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .map((p) => structuredClone(p));
+  }
+  async deletePartie(code: string): Promise<void> {
+    this.parties.delete(code);
+  }
+  async deleteOldParties(days: number): Promise<number> {
+    const limit = Date.now() - days * 86400e3;
+    let n = 0;
+    for (const [code, p] of this.parties)
+      if (Date.parse(p.updatedAt) < limit) {
+        this.parties.delete(code);
+        n += 1;
+      }
+    return n;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Postgres
+
+/** Ce dont SqlStore a besoin : pg.Pool en production, PGlite dans les tests. */
+export interface Queryable {
+  query(
+    text: string,
+    params?: unknown[],
+  ): Promise<{ rows: Record<string, unknown>[]; rowCount?: number | null; affectedRows?: number }>;
+  /** Plusieurs instructions SQL sans paramètres (migrations). */
+  exec(sql: string): Promise<unknown>;
+}
+
+const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
+
+function iso(v: unknown): string {
+  return v instanceof Date ? v.toISOString() : String(v);
+}
+
+function toUser(r: Record<string, unknown>): UserRow {
+  return {
+    id: Number(r.id),
+    pseudo: String(r.pseudo),
+    passHash: String(r.pass_hash),
+    isAdmin: !!r.is_admin,
+    createdAt: iso(r.created_at),
+    lastSeen: iso(r.last_seen),
+  };
+}
+
+function toPartie(r: Record<string, unknown>): PartieRow {
+  const data = typeof r.data === 'string' ? (JSON.parse(r.data) as unknown) : r.data;
+  return {
+    code: String(r.code),
+    createdBy: r.created_by === null || r.created_by === undefined ? null : Number(r.created_by),
+    createdAt: iso(r.created_at),
+    updatedAt: iso(r.updated_at),
+    players: ((r.players as unknown[] | null) ?? []).map(Number),
+    data,
+  };
+}
+
+function count(r: { rowCount?: number | null; affectedRows?: number }): number {
+  return r.rowCount ?? r.affectedRows ?? 0;
+}
+
+export class SqlStore implements Store {
+  readonly kind = 'postgres' as const;
+  private readonly db: Queryable;
+
+  constructor(db: Queryable) {
+    this.db = db;
+  }
+
+  /** Migrations : un fichier SQL par étape dans migrations/, appliquées une seule fois, dans l'ordre. */
+  async init(): Promise<void> {
+    await this.db.exec(
+      'CREATE SCHEMA IF NOT EXISTS jeu_iso; CREATE TABLE IF NOT EXISTS jeu_iso.schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now());',
+    );
+    const done = new Set(
+      (await this.db.query('SELECT name FROM jeu_iso.schema_migrations')).rows.map((r) =>
+        String(r.name),
+      ),
+    );
+    const files = fs
+      .readdirSync(MIGRATIONS_DIR)
+      .filter((f) => /^\d+.*\.sql$/.test(f))
+      .sort();
+    for (const f of files) {
+      if (done.has(f)) continue;
+      const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf8');
+      await this.db.exec(
+        `BEGIN; ${sql}; INSERT INTO jeu_iso.schema_migrations (name) VALUES ('${f.replace(/'/g, "''")}'); COMMIT;`,
+      );
+      console.log('[base] migration appliquée :', f);
+    }
+  }
+
+  async createUser(pseudo: string, passHash: string): Promise<UserRow> {
+    try {
+      const r = await this.db.query(
+        `INSERT INTO jeu_iso.users (pseudo, pass_hash, is_admin)
+         VALUES ($1, $2, NOT EXISTS (SELECT 1 FROM jeu_iso.users)) RETURNING *`,
+        [pseudo, passHash],
+      );
+      return toUser(r.rows[0] as Record<string, unknown>);
+    } catch (e) {
+      if ((e as { code?: string }).code === '23505') throw new DuplicateError(pseudo);
+      throw e;
+    }
+  }
+  async userByPseudo(pseudo: string): Promise<UserRow | null> {
+    const r = await this.db.query('SELECT * FROM jeu_iso.users WHERE lower(pseudo) = lower($1)', [
+      pseudo,
+    ]);
+    return r.rows[0] ? toUser(r.rows[0]) : null;
+  }
+  async userById(id: number): Promise<UserRow | null> {
+    const r = await this.db.query('SELECT * FROM jeu_iso.users WHERE id = $1', [id]);
+    return r.rows[0] ? toUser(r.rows[0]) : null;
+  }
+  async touchUser(id: number): Promise<void> {
+    await this.db.query('UPDATE jeu_iso.users SET last_seen = now() WHERE id = $1', [id]);
+  }
+  async setPassword(id: number, passHash: string): Promise<boolean> {
+    return (
+      count(
+        await this.db.query('UPDATE jeu_iso.users SET pass_hash = $2 WHERE id = $1', [
+          id,
+          passHash,
+        ]),
+      ) > 0
+    );
+  }
+  async setAdmin(id: number, admin: boolean): Promise<boolean> {
+    return (
+      count(
+        await this.db.query('UPDATE jeu_iso.users SET is_admin = $2 WHERE id = $1', [id, admin]),
+      ) > 0
+    );
+  }
+  async listUsers(): Promise<UserRow[]> {
+    return (await this.db.query('SELECT * FROM jeu_iso.users ORDER BY lower(pseudo)')).rows.map(
+      toUser,
+    );
+  }
+  async createSession(tokenHash: string, userId: number, days: number): Promise<void> {
+    await this.db.query(
+      `INSERT INTO jeu_iso.sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(days => $3))`,
+      [tokenHash, userId, days],
+    );
+  }
+  async resumeSession(tokenHash: string, days: number): Promise<number | null> {
+    const r = await this.db.query(
+      `UPDATE jeu_iso.sessions SET expires_at = now() + make_interval(days => $2)
+       WHERE token_hash = $1 AND expires_at > now() RETURNING user_id`,
+      [tokenHash, days],
+    );
+    return r.rows[0] ? Number(r.rows[0].user_id) : null;
+  }
+  async deleteSession(tokenHash: string): Promise<void> {
+    await this.db.query('DELETE FROM jeu_iso.sessions WHERE token_hash = $1', [tokenHash]);
+  }
+  async deleteSessionsOfUser(userId: number, exceptHash = ''): Promise<void> {
+    await this.db.query('DELETE FROM jeu_iso.sessions WHERE user_id = $1 AND token_hash <> $2', [
+      userId,
+      exceptHash,
+    ]);
+  }
+  async createPartie(code: string, createdBy: number, data: unknown): Promise<boolean> {
+    const r = await this.db.query(
+      `INSERT INTO jeu_iso.parties (code, created_by, players, data) VALUES ($1, $2, ARRAY[$2]::bigint[], $3)
+       ON CONFLICT (code) DO NOTHING`,
+      [code, createdBy, JSON.stringify(data)],
+    );
+    return count(r) > 0;
+  }
+  async getPartie(code: string): Promise<PartieRow | null> {
+    const r = await this.db.query('SELECT * FROM jeu_iso.parties WHERE code = $1', [code]);
+    return r.rows[0] ? toPartie(r.rows[0]) : null;
+  }
+  async savePartie(code: string, data: unknown, players: number[]): Promise<void> {
+    await this.db.query(
+      'UPDATE jeu_iso.parties SET data = $2, players = $3::bigint[], updated_at = now() WHERE code = $1',
+      [code, JSON.stringify(data), players],
+    );
+  }
+  async listPartiesOf(userId: number): Promise<PartieRow[]> {
+    const r = await this.db.query(
+      'SELECT * FROM jeu_iso.parties WHERE $1 = ANY(players) ORDER BY updated_at DESC LIMIT 50',
+      [userId],
+    );
+    return r.rows.map(toPartie);
+  }
+  async listAllParties(): Promise<PartieRow[]> {
+    return (
+      await this.db.query('SELECT * FROM jeu_iso.parties ORDER BY updated_at DESC LIMIT 200')
+    ).rows.map(toPartie);
+  }
+  async deletePartie(code: string): Promise<void> {
+    await this.db.query('DELETE FROM jeu_iso.parties WHERE code = $1', [code]);
+  }
+  async deleteOldParties(days: number): Promise<number> {
+    return count(
+      await this.db.query(
+        `DELETE FROM jeu_iso.parties WHERE updated_at < now() - make_interval(days => $1)`,
+        [days],
+      ),
+    );
+  }
+}

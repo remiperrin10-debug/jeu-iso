@@ -1,8 +1,18 @@
-import type { Cell, GameEvent, GameState, Intent, IntentResult, Pos, World } from '@jeu-iso/shared';
+import type {
+  Cell,
+  EtatMessage,
+  GameEvent,
+  GameState,
+  Intent,
+  IntentResult,
+  Pos,
+  World,
+} from '@jeu-iso/shared';
 import {
   DIRECTIONS,
   applyIntent,
   inMeleeReach,
+  intentActor,
   occupant,
   planGroupMove,
   shortestPathTree,
@@ -12,7 +22,11 @@ import {
 export interface SessionMeta {
   /** L'état a été remplacé d'un bloc (rencontre recommencée) : tout l'affichage doit être reconstruit. */
   reset?: boolean;
+  /** Pseudo du joueur qui a agi (partie en ligne), null pour le serveur (ennemis). */
+  by?: string | null;
 }
+
+export type NoticeKind = 'error' | 'info';
 
 export type SessionListener = (state: GameState, events: GameEvent[], meta: SessionMeta) => void;
 
@@ -21,28 +35,100 @@ export interface CombatMovePlan {
   costFeet: number;
 }
 
+/** Liaison avec le serveur pour une partie en ligne (voir net/online.ts). */
+export interface RemoteLink {
+  /** Id du compte de ce joueur. */
+  readonly me: number;
+  send(type: 'intents' | 'prendre' | 'rendre' | 'recommencer', payload?: unknown): void;
+}
+
+/** Ce que le serveur envoie à chaque changement (message « etat »). */
+export type RemoteUpdate = EtatMessage;
+
 /**
  * Détient l'état courant et le fait évoluer uniquement via applyIntent.
- * Au lot 3, cette classe enverra les intentions au serveur Colyseus au lieu de les appliquer.
- * Elle garde aussi l'état d'avant le dernier combat, pour « Recommencer la rencontre ».
+ * - Hors ligne : les intentions sont appliquées ici, l'IA ennemie est jouée par WorldScene.
+ * - En ligne : les intentions sont vérifiées ici (message immédiat si elles sont refusées),
+ *   puis envoyées au serveur, qui renvoie le nouvel état à tous les joueurs. La sélection
+ *   reste propre à chaque joueur.
  */
 export class Session {
   readonly world: World;
   private current: GameState;
   private beforeCombat: GameState | null = null;
   private readonly listeners: SessionListener[] = [];
+  private readonly noticeListeners: ((message: string, kind: NoticeKind) => void)[] = [];
+  private readonly link: RemoteLink | null;
+  private controllers: Record<string, number> = {};
+  private names: Record<string, string> = {};
+  private remoteCanRestart = false;
+  private members: { userId: number; pseudo: string }[] = [];
+  private readonly memberListeners: (() => void)[] = [];
 
-  constructor(world: World, initial: GameState) {
+  constructor(world: World, initial: GameState, link: RemoteLink | null = null) {
     this.world = world;
     this.current = initial;
+    this.link = link;
+  }
+
+  /** Session d'une partie en ligne, à partir du premier message du serveur. */
+  static online(world: World, first: RemoteUpdate, link: RemoteLink): Session {
+    const s = new Session(world, first.state, link);
+    s.controllers = first.controllers;
+    s.names = first.names;
+    s.remoteCanRestart = first.canRestart;
+    s.current = { ...first.state, selectedIds: s.controllable(first.state.selectedIds) };
+    return s;
   }
 
   get state(): GameState {
     return this.current;
   }
 
+  get online(): boolean {
+    return this.link !== null;
+  }
+
+  /** Hors ligne, c'est le navigateur qui joue les ennemis ; en ligne, le serveur. */
+  get drivesAi(): boolean {
+    return this.link === null;
+  }
+
+  get me(): number | null {
+    return this.link?.me ?? null;
+  }
+
   get canRestartEncounter(): boolean {
-    return this.beforeCombat !== null;
+    return this.link ? this.remoteCanRestart : this.beforeCombat !== null;
+  }
+
+  /** Personnage du groupe que ce joueur peut faire agir (libre, ou pris par lui). */
+  canControl(id: string): boolean {
+    const c = this.current.creatures.find((x) => x.id === id);
+    if (!c || c.side !== 'party') return false;
+    if (!this.link) return true;
+    const owner = this.controllers[id];
+    return owner === undefined || owner === this.link.me;
+  }
+
+  /** Joueur qui a pris ce personnage : null s'il est libre (ou hors ligne). */
+  controllerOf(id: string): { userId: number; pseudo: string; me: boolean } | null {
+    const owner = this.link ? this.controllers[id] : undefined;
+    if (owner === undefined) return null;
+    return { userId: owner, pseudo: this.names[String(owner)] ?? '?', me: owner === this.link?.me };
+  }
+
+  /** Raison pour laquelle ce joueur ne peut pas faire agir ce personnage. */
+  refusal(id: string): string {
+    const c = this.current.creatures.find((x) => x.id === id);
+    const owner = this.controllerOf(id);
+    if (!c) return 'Personnage inconnu.';
+    if (c.side !== 'party') return 'Les ennemis sont joués par le serveur.';
+    return owner ? `${c.name} est joué par ${owner.pseudo}.` : '';
+  }
+
+  private controllable(ids: readonly string[]): string[] {
+    return ids.filter((id) => this.canControl(id));
   }
 
   subscribe(listener: SessionListener): () => void {
@@ -53,12 +139,59 @@ export class Session {
     };
   }
 
+  /** Messages à afficher : refus du serveur (erreur), ce que font les autres joueurs (info). */
+  onNotice(listener: (message: string, kind: NoticeKind) => void): () => void {
+    this.noticeListeners.push(listener);
+    return () => {
+      const i = this.noticeListeners.indexOf(listener);
+      if (i >= 0) this.noticeListeners.splice(i, 1);
+    };
+  }
+
+  notice(message: string, kind: NoticeKind = 'error'): void {
+    for (const l of [...this.noticeListeners]) l(message, kind);
+  }
+
+  /** Joueurs connectés en ce moment (partie en ligne). */
+  get onlineMembers(): readonly { userId: number; pseudo: string }[] {
+    return this.members;
+  }
+
+  isOnline(userId: number): boolean {
+    return this.members.some((m) => m.userId === userId);
+  }
+
+  setMembers(list: { userId: number; pseudo: string }[]): void {
+    const before = new Set(this.members.map((m) => m.userId));
+    const now = new Set(list.map((m) => m.userId));
+    const me = this.link?.me;
+    if (before.size > 0) {
+      for (const m of list)
+        if (!before.has(m.userId) && m.userId !== me)
+          this.notice(`${m.pseudo} a rejoint la partie.`, 'info');
+      for (const m of this.members)
+        if (!now.has(m.userId) && m.userId !== me)
+          this.notice(`${m.pseudo} a quitté la partie.`, 'info');
+    }
+    this.members = list;
+    for (const l of [...this.memberListeners]) l();
+  }
+
+  onMembers(listener: () => void): () => void {
+    this.memberListeners.push(listener);
+    return () => {
+      const i = this.memberListeners.indexOf(listener);
+      if (i >= 0) this.memberListeners.splice(i, 1);
+    };
+  }
+
   private notify(events: GameEvent[], meta: SessionMeta = {}): void {
     for (const l of [...this.listeners]) l(this.current, events, meta);
   }
 
   /** Applique des intentions dans l'ordre ; celles qui sont refusées sont ignorées. */
   dispatch(intents: readonly Intent[]): { events: GameEvent[]; rejected: string[] } {
+    if (this.link) return this.dispatchOnline(intents, this.link);
     const events: GameEvent[] = [];
     const rejected: string[] = [];
     for (const intent of intents) {
@@ -76,13 +209,100 @@ export class Session {
     return { events, rejected };
   }
 
+  /**
+   * En ligne : la sélection change tout de suite (elle n'est qu'à ce joueur) ; le reste est
+   * vérifié avec les mêmes règles que le serveur puis envoyé. Le nouvel état arrive par receive().
+   */
+  private dispatchOnline(
+    intents: readonly Intent[],
+    link: RemoteLink,
+  ): { events: GameEvent[]; rejected: string[] } {
+    const events: GameEvent[] = [];
+    const rejected: string[] = [];
+    const toSend: Intent[] = [];
+    let scratch = this.current;
+    for (const intent of intents) {
+      if (intent.type === 'select') {
+        const ids = this.controllable(intent.characterIds);
+        this.current = { ...this.current, selectedIds: ids };
+        scratch = { ...scratch, selectedIds: ids };
+        events.push({ type: 'selected', characterIds: ids });
+        continue;
+      }
+      const actor = intentActor(intent);
+      if (actor !== null && !this.canControl(actor)) {
+        rejected.push(this.refusal(actor));
+        break;
+      }
+      const r = applyIntent(scratch, intent, this.world);
+      if (!r.ok) {
+        rejected.push(r.message);
+        break;
+      }
+      scratch = r.state;
+      toSend.push(intent);
+    }
+    if (rejected.length === 0 && toSend.length > 0) link.send('intents', { intents: toSend });
+    if (events.length > 0) this.notify(events);
+    return { events, rejected };
+  }
+
+  /** Nouvel état reçu du serveur. */
+  receive(u: RemoteUpdate): void {
+    this.announce(u);
+    this.controllers = u.controllers;
+    this.names = u.names;
+    this.remoteCanRestart = u.canRestart;
+    const alive = new Set(
+      u.state.creatures.filter((c) => c.side === 'party' && !c.dead).map((c) => c.id),
+    );
+    const keep = this.controllable(this.current.selectedIds).filter((id) => alive.has(id));
+    this.current = { ...u.state, selectedIds: keep };
+    this.notify(u.events, { reset: u.reset, by: u.by });
+  }
+
+  /** Ce que viennent de faire les autres joueurs, en une ligne. */
+  private announce(u: RemoteUpdate): void {
+    const me = this.link?.me;
+    const nameOf = (id: string): string => u.state.creatures.find((c) => c.id === id)?.name ?? id;
+    const ids = new Set([...Object.keys(this.controllers), ...Object.keys(u.controllers)]);
+    for (const id of ids) {
+      const was = this.controllers[id];
+      const now = u.controllers[id];
+      if (was === now) continue;
+      if (now !== undefined && now !== me)
+        this.notice(`${u.names[String(now)] ?? '?'} prend ${nameOf(id)}.`, 'info');
+      else if (now === undefined && was !== me)
+        this.notice(`${nameOf(id)} est de nouveau libre.`, 'info');
+      else if (now === me && was !== undefined)
+        this.notice(`Tu joues maintenant ${nameOf(id)}.`, 'info');
+    }
+    const myPseudo = me === undefined ? null : u.names[String(me)];
+    if (u.by && u.by !== myPseudo) {
+      if (u.reset) this.notice(`${u.by} recommence la rencontre.`, 'info');
+      else if (u.events.some((e) => e.type === 'combatStarted'))
+        this.notice(`${u.by} déclenche le combat !`, 'info');
+    }
+  }
+
+  /** Prendre un personnage (en ligne). */
+  claim(id: string): void {
+    this.link?.send('prendre', { id });
+  }
+
+  /** Rendre un personnage : il redevient libre. */
+  release(id: string): void {
+    this.link?.send('rendre', { id });
+  }
+
   select(characterIds: readonly string[]): void {
     this.dispatch([{ type: 'select', characterIds: [...characterIds] }]);
   }
 
   /** Exploration : déplace la sélection ; false si le meneur ne peut pas atteindre la case. */
   moveSelection(target: Pos): boolean {
-    const plan = planGroupMove(this.world, this.current, this.current.selectedIds, target);
+    const ids = this.controllable(this.current.selectedIds);
+    const plan = planGroupMove(this.world, this.current, ids, target);
     if (!plan) return false;
     this.dispatch(plan.intents);
     return true;
@@ -92,11 +312,15 @@ export class Session {
   engage(targetId: string): string | null {
     const before = this.current;
     const r = this.dispatch([{ type: 'engage', targetId }]);
-    if (r.rejected.length === 0) this.beforeCombat = before;
+    if (r.rejected.length === 0 && !this.link) this.beforeCombat = before;
     return r.rejected[0] ?? null;
   }
 
   restartEncounter(): void {
+    if (this.link) {
+      this.link.send('recommencer');
+      return;
+    }
     if (!this.beforeCombat) return;
     this.current = this.beforeCombat;
     this.notify([], { reset: true });

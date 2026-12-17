@@ -19,6 +19,8 @@ interface Card {
   id: string;
   box: Phaser.GameObjects.Rectangle;
   hint: Phaser.GameObjects.Text;
+  /** En ligne : qui joue ce héros (clic : le prendre ou le rendre). */
+  owner: Phaser.GameObjects.Text | null;
   container: Phaser.GameObjects.Container;
 }
 
@@ -96,7 +98,8 @@ export class UIScene extends Phaser.Scene {
     }
 
     const unsubscribe = this.session.subscribe(() => this.refreshCards());
-    const onToast = (msg: string): void => this.showToast(msg);
+    const offMembers = this.session.onMembers(() => this.refreshCards());
+    const onToast = (msg: string, kind?: 'error' | 'info'): void => this.showToast(msg, kind);
     const onMap = (mapId: string): void => {
       this.mapLabel.setText(`Carte : ${MAP_LABELS[mapId] ?? mapId}`);
     };
@@ -105,6 +108,7 @@ export class UIScene extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribe();
+      offMembers();
       this.game.events.off('toast', onToast);
       this.game.events.off('map-displayed', onMap);
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
@@ -132,16 +136,38 @@ export class UIScene extends Phaser.Scene {
         color: '#111111',
       })
       .setOrigin(0.5);
-    const name = this.add.text(56, 12, c.name, { ...font, fontSize: '15px', color: '#ffffff' });
-    const hint = this.add.text(56, 32, `Touche ${i + 1}`, {
+    const online = this.session.online;
+    const name = this.add.text(56, online ? 6 : 12, c.name, {
+      ...font,
+      fontSize: '15px',
+      color: '#ffffff',
+    });
+    const hint = this.add.text(56, online ? 25 : 32, `[${i + 1}]`, {
       ...font,
       fontSize: '11px',
       color: '#9aa3ad',
     });
-    const container = this.add.container(0, 0, [box, disc, initial, name, hint]);
+    const owner = online
+      ? this.add
+          .text(56, 40, '', { ...font, fontSize: '11px', fontStyle: 'bold', color: '#9fd8ff' })
+          .setInteractive({ useHandCursor: true })
+      : null;
+    owner?.on('pointerdown', () => this.toggleOwner(c.id));
+    const container = this.add.container(0, 0, [
+      box,
+      disc,
+      initial,
+      name,
+      hint,
+      ...(owner ? [owner] : []),
+    ]);
     box.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (this.session.state.combat) {
         this.game.events.emit('open-sheet', c.id);
+        return;
+      }
+      if (!this.session.canControl(c.id)) {
+        this.showToast(this.session.refusal(c.id));
         return;
       }
       const shift = pointer.event instanceof MouseEvent && pointer.event.shiftKey;
@@ -150,7 +176,24 @@ export class UIScene extends Phaser.Scene {
       else if (current.includes(c.id)) this.session.select(current.filter((id) => id !== c.id));
       else this.session.select([...current, c.id]);
     });
-    return { id: c.id, box, hint, container };
+    return { id: c.id, box, hint, owner, container };
+  }
+
+  /** Prendre un héros libre (ou celui d'un joueur absent), rendre le sien. */
+  private toggleOwner(id: string): void {
+    const owner = this.session.controllerOf(id);
+    if (owner?.me) this.session.release(id);
+    else if (owner && this.session.isOnline(owner.userId)) this.showToast(this.session.refusal(id));
+    else this.session.claim(id);
+  }
+
+  private ownerLabel(id: string): { text: string; color: string } {
+    const owner = this.session.controllerOf(id);
+    if (!owner) return { text: 'Libre · prendre', color: '#8fe39b' };
+    if (owner.me) return { text: 'À toi · rendre', color: '#ffd23f' };
+    if (!this.session.isOnline(owner.userId))
+      return { text: `${owner.pseudo} (absent) · prendre`, color: '#c9a36b' };
+    return { text: owner.pseudo, color: '#9fd8ff' };
   }
 
   private refreshCards(): void {
@@ -165,7 +208,11 @@ export class UIScene extends Phaser.Scene {
           ? 'Mort'
           : `${c.hp}/${max} PV${c.dying ? ` · mourant ${c.dying}` : ''}`
         : '';
-      card.hint.setText(state.combat ? hp : `Touche ${i + 1} · ${hp}`);
+      card.hint.setText(state.combat ? hp : `[${i + 1}] ${hp}`);
+      if (card.owner) {
+        const label = this.ownerLabel(card.id);
+        card.owner.setText(label.text).setColor(label.color);
+      }
     });
     for (const card of this.cards) {
       const pos = selected.indexOf(card.id);
@@ -187,7 +234,8 @@ export class UIScene extends Phaser.Scene {
       card.container.setScale(k).setPosition(x0 + i * (CARD_W + CARD_GAP) * k, y),
     );
     this.mapLabel.setPosition(width - 10, 10);
-    this.fps.setPosition(width - 10, 44);
+    // En ligne, le cadre de la partie occupe le coin en haut à droite.
+    this.fps.setPosition(width - 10, this.session.online ? 150 : 44);
     this.toast.setPosition(width / 2, height - UI_BAR_HEIGHT - 12);
     this.help.setWordWrapWidth(Math.max(300, width - 260));
   }
@@ -198,10 +246,20 @@ export class UIScene extends Phaser.Scene {
     this.fpsElapsed = Infinity;
   }
 
-  private showToast(message: string): void {
+  /** Message en bas de l'écran : rouge pour un refus, bleu pour une information. */
+  private showToast(message: string, kind: 'error' | 'info' = 'error'): void {
+    if (!message) return;
     this.tweens.killTweensOf(this.toast);
-    this.toast.setText(message).setAlpha(1);
-    this.tweens.add({ targets: this.toast, alpha: 0, delay: 1000, duration: 400 });
+    this.toast
+      .setText(message)
+      .setBackgroundColor(kind === 'info' ? 'rgba(30,70,110,0.9)' : 'rgba(160,30,30,0.85)')
+      .setAlpha(1);
+    this.tweens.add({
+      targets: this.toast,
+      alpha: 0,
+      delay: kind === 'info' ? 2200 : 1000,
+      duration: 400,
+    });
   }
 
   override update(_time: number, delta: number): void {

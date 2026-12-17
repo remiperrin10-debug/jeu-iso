@@ -1,6 +1,6 @@
-# Jeu iso — RPG tactique isométrique (lot 2b)
+# Jeu iso — RPG tactique isométrique (lot 3)
 
-RPG tactique isométrique au tour par tour, multijoueur à terme, sur les règles de Pathfinder 2e Remaster (licence ORC).
+RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en ligne, sur les règles de Pathfinder 2e Remaster (licence ORC).
 
 **Lot 1** : une carte isométrique jouable en solo, avec hauteurs, escaliers et pont. On déplace au clic un groupe de 4 personnages et on passe d'une carte à l'autre.
 
@@ -8,20 +8,24 @@ RPG tactique isométrique au tour par tour, multijoueur à terme, sur les règle
 
 **Lot 2b** : la magie et les dons de niveau 1. Le groupe passe à 6 avec Isaure (clerc cloîtrée) et Fenn (magicien, magie de bataille), qui lancent 14 sorts du Player Core. Les 12 gobelins (le triple du lot 2) forment un seul groupe. S'ajoutent les états à terre et endormi, le Bond et les chutes, l'abri quand une ligne frôle un coin, l'Attaque surprise de Sora et un don de classe, d'ascendance ou de compétence par personnage.
 
+**Lot 3** : le multijoueur. Un serveur Colyseus fait autorité : il reçoit les intentions des joueurs, les valide avec le même `applyIntent` et renvoie le nouvel état à tous ; il joue aussi les gobelins. Comptes (pseudo + mot de passe), écran d'accueil, parties à code de 4 lettres et lien d'invitation sont repris d'Epic Table. Chacun prend les héros libres qu'il veut ; un héros libre peut être joué par n'importe qui. Les parties sont sauvegardées (Postgres) et reprennent là où on les a laissées. Le jeu seul hors ligne reste disponible sans compte. On peut aussi frapper un allié ou frapper dans le vide.
+
 ## Lancer le jeu
 
-Prérequis : **Node.js 22.18 ou plus récent** (il exécute directement le TypeScript du script de cartes).
+Prérequis : **Node.js 22.18 ou plus récent** (il exécute directement le TypeScript du serveur et du script de cartes).
 
-| Commande            | Effet                                                                      |
-| ------------------- | -------------------------------------------------------------------------- |
-| `npm install`       | Installe les dépendances (une seule fois)                                  |
-| `npm run dev`       | Lance le jeu en développement sur http://localhost:5173                    |
-| `npm test`          | Lance les tests unitaires (Vitest)                                         |
-| `npm run build`     | Produit le dossier `dist`, autonome, à servir comme site statique          |
-| `npm run preview`   | Sert le dossier `dist` en local pour le vérifier                           |
-| `npm run lint`      | ESLint + Prettier (interdit notamment tout import de Phaser dans `shared`) |
-| `npm run typecheck` | Vérifie les types de tout le dépôt (TypeScript strict)                     |
-| `npm run maps`      | Régénère les deux cartes de test (`packages/client/public/maps`)           |
+| Commande             | Effet                                                                        |
+| -------------------- | ---------------------------------------------------------------------------- |
+| `npm install`        | Installe les dépendances (une seule fois)                                    |
+| `npm run dev`        | Lance le jeu en développement sur http://localhost:5173                      |
+| `npm run dev:server` | Lance le serveur en développement sur le port 2567 (à côté de `npm run dev`) |
+| `npm start`          | Lance le serveur, qui distribue aussi le jeu construit (`dist`)              |
+| `npm test`           | Lance les tests unitaires (Vitest)                                           |
+| `npm run build`      | Produit le dossier `dist`, autonome, à servir comme site statique            |
+| `npm run preview`    | Sert le dossier `dist` en local pour le vérifier                             |
+| `npm run lint`       | ESLint + Prettier (interdit notamment tout import de Phaser dans `shared`)   |
+| `npm run typecheck`  | Vérifie les types de tout le dépôt (TypeScript strict)                       |
+| `npm run maps`       | Régénère les deux cartes de test (`packages/client/public/maps`)             |
 
 ## Commandes de jeu
 
@@ -60,12 +64,30 @@ Au survol, le chemin du premier personnage sélectionné est tracé avec son co�
 | Charge soudaine (Kael, Bram)   | Bouton, puis clic sur l'ennemi : le trajet s'affiche au survol        |
 | Réactions automatiques         | Cases à cocher de la fiche (C)                                        |
 | Recommencer la rencontre       | Bouton en fin de combat (victoire ou défaite)                         |
+| Frapper un allié               | Bouton « Frapper » de la barre, puis clic sur l'allié                 |
+| Frapper dans le vide           | Bouton « Frapper », puis clic sur une case vide (1 action, aucun jet) |
 
 Au survol d'un ennemi, une infobulle donne les chances de toucher et de critique, les dégâts moyens et le détail du jet (bonus, malus d'attaques multiples, portée, tenaille, abri). Une action impossible est grisée ; son infobulle dit pourquoi.
 
 **Graine des dés** : les jets viennent d'un générateur pseudo-aléatoire. La graine est affichée en tête du journal. Pour rejouer exactement une partie, ouvrez l'adresse avec `?graine=1234` (par exemple `https://…onrender.com/?graine=4242`) et refaites les mêmes actions.
 
 Codes de la grille de debug : chiffre = hauteur z, P = pont (couche 1), X = bloquée, E = escalier, B = boue (difficile), R = ronces (très difficile), T = transition.
+
+### En ligne
+
+| Action                                | Commande                                                                   |
+| ------------------------------------- | -------------------------------------------------------------------------- |
+| Créer un compte, se connecter         | Écran d'accueil (le tout premier compte créé est administrateur)           |
+| Créer une partie                      | « Créer une partie » : un code de 4 lettres, par exemple `KQVB`            |
+| Inviter                               | Bouton « Inviter » en jeu ou « Lien » dans « Mes parties » : copie le lien |
+| Rejoindre                             | Ouvrir le lien, ou saisir le code dans « Rejoindre »                       |
+| Prendre un héros                      | Ligne « Libre · prendre » sous son portrait                                |
+| Rendre un héros (il redevient libre)  | Ligne « À toi · rendre »                                                   |
+| Reprendre le héros d'un joueur absent | Ligne « Pseudo (absent) · prendre »                                        |
+| Quitter (la partie reste sauvegardée) | Bouton « Quitter » en haut à droite                                        |
+| Mot de passe oublié                   | L'administrateur le réinitialise depuis « Administration »                 |
+
+Une partie accueille 6 joueurs au plus. Chacun ne sélectionne et ne fait agir que ses héros et les héros libres ; pendant le tour d'un héros pris par un autre, la barre affiche « Tour de Kael — joué par Alice ». La sélection est propre à chaque joueur. Les messages en bleu disent ce que font les autres (« Alice prend Lyra », « Bob déclenche le combat ! »). Si la connexion coupe, le jeu se reconnecte seul et le serveur garde la place du joueur pendant une minute.
 
 ## Structure du dépôt
 
@@ -82,15 +104,27 @@ jeu-iso/
 │  │  ├─ src/state/         GameState, Intent, applyIntent, formation de groupe, état initial
 │  │  ├─ src/maps/          description en code des deux cartes de test
 │  │  └─ test/              tests Vitest
-│  └─ client/        Phaser 3 + Vite : affiche l'état et envoie des intentions
-│     ├─ src/scenes/        BootScene, WorldScene (monde), UIScene (portraits), CombatHud (combat)
-│     ├─ src/render/        textures, blocs, pions, silhouettes, chemin, portée, zones, textes flottants, debug
-│     ├─ src/input/         caméra, raccourcis clavier
-│     └─ public/maps/       exterieur.tmj, interieur.tmj et images de tuiles pour Tiled
+│  ├─ client/        Phaser 3 + Vite : affiche l'état et envoie des intentions
+│  │  ├─ src/lobby/         écrans d'accueil (comptes, parties, administration)
+│  │  ├─ src/net/           appels au serveur, connexion à la salle, cadre « Partie ABCD » en jeu
+│  │  ├─ src/session.ts     état courant : appliqué sur place (seul) ou envoyé au serveur (en ligne)
+│  │  ├─ src/scenes/        BootScene, WorldScene (monde), UIScene (portraits), CombatHud (combat)
+│  │  ├─ src/render/        textures, blocs, pions, silhouettes, chemin, portée, zones, textes flottants, debug
+│  │  ├─ src/input/         caméra, raccourcis clavier
+│  │  └─ public/maps/       exterieur.tmj, interieur.tmj et images de tuiles pour Tiled
+│  └─ server/        Node + Express + Colyseus : comptes, parties, salle de jeu autoritaire
+│     ├─ src/index.ts       démarrage (un seul port : jeu, API et WebSocket)
+│     ├─ src/http.ts        routes /api (comptes, parties, administration) et fichiers du jeu
+│     ├─ src/partieRoom.ts  salle Colyseus « partie » : intentions, prise des héros, IA, sauvegarde
+│     ├─ src/game.ts        règles de la partie à plusieurs, sans réseau (qui peut faire agir qui)
+│     ├─ src/accounts.ts    comptes repris d'Epic Table (scrypt, sessions, limites anti-essais)
+│     ├─ src/store.ts       stockage : Postgres (schéma jeu_iso) ou mémoire
+│     ├─ migrations/        SQL appliqué au démarrage, une seule fois par fichier
+│     └─ test/              comptes (mémoire et vrai Postgres via PGlite), partie, bout en bout à 2 joueurs
 └─ tools/gen-test-maps.ts   génère les cartes de test
 ```
 
-Principe : le client n'applique jamais lui-même une règle ni ne lance un dé. Il envoie une intention à `applyIntent(state, intent, world)` (paquet `shared`), qui la valide et renvoie le nouvel état. `world` contient les cartes indexées, qui ne font pas partie de l'état. Le `GameState` est entièrement sérialisable en JSON, y compris l'état du générateur de dés : même état + mêmes intentions = même résultat, octet pour octet.
+Principe : le client n'applique jamais lui-même une règle ni ne lance un dé. En ligne, il vérifie une intention avec `applyIntent` (pour afficher tout de suite un refus) puis l'envoie au serveur, seul à faire avancer l'état. Il envoie une intention à `applyIntent(state, intent, world)` (paquet `shared`), qui la valide et renvoie le nouvel état. `world` contient les cartes indexées, qui ne font pas partie de l'état. Le `GameState` est entièrement sérialisable en JSON, y compris l'état du générateur de dés : même état + mêmes intentions = même résultat, octet pour octet.
 
 ## Règles de déplacement (Pathfinder 2e Remaster, Player Core)
 
@@ -242,16 +276,43 @@ Attention : les deux cartes de test sont générées par `npm run maps` à parti
 | Ennemis lanceurs de sorts          | Aucun : seuls les personnages lancent des sorts                                                             | 4               |
 | IA du groupe (tests seulement)     | Soigne sous 50 % de PV, bénit si 3 alliés à portée, zone sur 2 ou 3 ennemis sans allié, sinon tour de magie | —               |
 
-## Mise en ligne sur Render (site statique)
+## Hypothèses retenues au lot 3
 
-Dans Render : **New → Static Site**, choisissez ce dépôt, puis :
+| Sujet                        | Choix                                                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Autorité                     | Le serveur applique toutes les intentions et lance tous les dés ; le client ne fait que vérifier et afficher |
+| Synchronisation              | État complet (JSON) envoyé à chaque changement, avec les événements à animer ; pas de schéma Colyseus        |
+| Héros libres                 | Jouables par tout joueur connecté ; un héros pris ne l'est que par son joueur                                |
+| Joueur absent                | Ses héros restent à lui ; un autre peut les prendre tant qu'il est hors ligne                                |
+| Coupure de connexion         | Place gardée 60 s, reconnexion automatique, état complet renvoyé                                             |
+| Réactions                    | Toujours automatiques (cases de la fiche) ; la fenêtre de choix en direct reste pour un lot suivant          |
+| Recommencer la rencontre     | Pour toute la partie, par n'importe quel joueur                                                              |
+| Sauvegarde                   | 1,5 s après chaque changement et à la fermeture de la salle ; partie supprimée après 30 jours sans jeu       |
+| Comptes et parties sans base | Gardés en mémoire (perdus au redémarrage) ; l'accueil le signale                                             |
+| Frapper un allié             | Mêmes règles qu'une Frappe contre un ennemi ; jamais soi-même                                                |
+| Frapper dans le vide         | 1 action, compte pour les attaques multiples, aucun jet ; à l'allonge ou dans 6 facteurs de portée           |
 
-| Réglage           | Valeur                    |
-| ----------------- | ------------------------- |
-| Build Command     | `npm ci && npm run build` |
-| Publish Directory | `dist`                    |
+## Mise en ligne sur Render (service web)
 
-Le dossier `dist` utilise des chemins relatifs : il fonctionne aussi servi depuis n'importe quel autre hébergement statique.
+Le serveur distribue lui-même le jeu : une seule adresse pour jouer seul ou en ligne.
+
+1. **Base de données** (facultative mais conseillée) : dans Neon, copiez la chaîne de connexion « pooled ». La même base qu'Epic Table convient : les tables du jeu vivent dans leur propre schéma `jeu_iso`.
+2. Dans Render : **New → Web Service**, choisissez ce dépôt (ou **New → Blueprint**, qui lit `render.yaml`), puis :
+
+| Réglage       | Valeur                                    |
+| ------------- | ----------------------------------------- |
+| Language      | Node                                      |
+| Build Command | `npm install && npm run build`            |
+| Start Command | `npm start`                               |
+| Health Check  | `/health`                                 |
+| Instance Type | Free                                      |
+| Environment   | `DATABASE_URL` = la chaîne Neon (secrète) |
+
+La version de Node est fixée par le fichier `.node-version`. Ne mettez jamais `DATABASE_URL` dans le dépôt : seulement dans l'onglet « Environment » de Render.
+
+Le service gratuit s'endort après 15 minutes sans visite et met environ une minute à se réveiller ; l'écran d'accueil le signale pendant l'attente. Les parties sont sauvegardées en base : rien n'est perdu au réveil.
+
+En local : `npm run dev:server` dans un terminal, `npm run dev` dans un autre, puis http://localhost:5173. Pour garder les comptes entre deux redémarrages, mettez `DATABASE_URL=…` dans un fichier `.env.local` à la racine (ignoré par git).
 
 ## Licence des règles (ORC)
 

@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "RPG tactique isométrique au tour par tour — lot 1 : carte, hauteurs et déplacement",
+  "description": "RPG tactique isométrique au tour par tour — Pathfinder 2e, multijoueur (Colyseus)",
   "workspaces": [
     "packages/shared",
-    "packages/client"
+    "packages/client",
+    "packages/server"
   ],
   "engines": {
     "node": ">=22.18"
@@ -17,10 +18,12 @@
     "preview": "npm run preview -w @jeu-iso/client",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -p packages/shared/tsconfig.json && tsc -p packages/shared/test/tsconfig.json && tsc -p packages/client/tsconfig.json && tsc -p tools/tsconfig.json",
+    "typecheck": "tsc -p packages/shared/tsconfig.json && tsc -p packages/shared/test/tsconfig.json && tsc -p packages/client/tsconfig.json && tsc -p packages/server/tsconfig.json && tsc -p tools/tsconfig.json",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "maps": "node tools/gen-test-maps.ts"
+    "maps": "node tools/gen-test-maps.ts",
+    "start": "node packages/server/src/index.ts",
+    "dev:server": "node --watch packages/server/src/index.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

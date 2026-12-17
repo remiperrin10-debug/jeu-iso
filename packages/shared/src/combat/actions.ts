@@ -55,9 +55,10 @@ function spend(ctx: Ctx, n: number): void {
   if (ctx.s.combat) ctx.s.combat.actionsLeft -= n;
 }
 
+/** Cible d'une action offensive : vivante, sur la carte, pas soi-même (un allié est permis). */
 function requireEnemyTarget(ctx: Ctx, actor: Creature, targetId: string): Creature {
   const t = getCreature(ctx.s, targetId);
-  if (t.dead || t.side === actor.side || t.mapId !== actor.mapId) {
+  if (t.dead || t.id === actor.id || t.mapId !== actor.mapId) {
     fail('invalid_target', `${t.name} n’est pas une cible valide.`);
   }
   return t;
@@ -378,6 +379,45 @@ function strike(ctx: Ctx, intent: Extract<Intent, { type: 'strike' }>): void {
   settle(ctx);
 }
 
+/**
+ * Frapper une case vide (une créature qu'on croit là, ou par erreur) : l'action est dépensée et
+ * compte pour les attaques multiples, sans jet. Une attaque à distance à l'allonge d'un ennemi
+ * déclenche sa Frappe réactive.
+ */
+function strikeCell(ctx: Ctx, intent: Extract<Intent, { type: 'strikeCell' }>): void {
+  const c = requireActive(ctx, intent.creatureId, 1);
+  const combat = ctx.s.combat;
+  if (!combat) return;
+  if (!templateOf(ctx.world, c).attacks.some((a) => a.weaponId === intent.weaponId)) {
+    fail('not_allowed', `${c.name} n’a pas cette arme.`);
+  }
+  const weapon = weaponById(intent.weaponId);
+  const index = mapOf(ctx.world, c);
+  const cell = index.cellAtPos(intent.cell) ?? index.cellsAt(intent.cell.x, intent.cell.y)[0];
+  if (!cell) fail('unknown_cell', 'Case inexistante.');
+  if (samePos(cell, c.pos)) fail('invalid_target', 'On ne frappe pas sa propre case.');
+  if (occupant(ctx.s, c.mapId, cell))
+    fail('invalid_target', 'La case est occupée : frappez la créature.');
+  const dist = distanceFeet(c.pos, cell);
+  if (weapon.kind === 'melee') {
+    if (dist > 5 || Math.abs(cell.z - zOf(ctx.world, c)) > 1)
+      fail('out_of_range', 'Case hors d’allonge (case voisine, 1 niveau d’écart au plus).');
+  } else if (dist > 6 * (weapon.rangeIncrement ?? 0)) {
+    fail('out_of_range', 'Case au-delà de 6 facteurs de portée.');
+  }
+  spend(ctx, 1);
+  face(c, cell);
+  if (weapon.kind === 'ranged' && !tryReactiveStrikes(ctx, c)) {
+    settle(ctx);
+    return;
+  }
+  combat.attacksThisTurn += 1;
+  c.cover = 'none';
+  log(ctx, 'roll', `${c.name} frappe dans le vide (${weapon.name}, case ${cell.x}, ${cell.y}).`);
+  ctx.events.push({ type: 'strikeMissed', creatureId: c.id, cell: toPos(cell) });
+  settle(ctx);
+}
+
 /** Tir du chasseur : deux Frappes à distance contre la proie (déluge), pénalités normales. */
 function huntedShot(ctx: Ctx, intent: Extract<Intent, { type: 'huntedShot' }>): void {
   const c = requireActive(ctx, intent.creatureId, 1);
@@ -565,6 +605,8 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
       return step(ctx, intent);
     case 'strike':
       return strike(ctx, intent);
+    case 'strikeCell':
+      return strikeCell(ctx, intent);
     case 'raiseShield':
       return raiseShield(ctx, intent);
     case 'takeCover':

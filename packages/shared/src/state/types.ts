@@ -156,6 +156,7 @@ export type Intent =
   | { type: 'stride'; creatureId: string; path: Pos[] }
   | { type: 'step'; creatureId: string; to: Pos }
   | { type: 'strike'; creatureId: string; targetId: string; weaponId: string }
+  | { type: 'strikeCell'; creatureId: string; weaponId: string; cell: Pos }
   | { type: 'raiseShield'; creatureId: string }
   | { type: 'takeCover'; creatureId: string }
   | { type: 'demoralize'; creatureId: string; targetId: string }
@@ -208,6 +209,7 @@ export type GameEvent =
   | { type: 'roll'; creatureId: string; targetId?: string; detail: RollDetail }
   | { type: 'damage'; creatureId: string; amount: number; critical: boolean; blocked: number }
   | { type: 'healed'; creatureId: string; amount: number }
+  | { type: 'strikeMissed'; creatureId: string; cell: Pos }
   | { type: 'spellCast'; creatureId: string; spellId: string; cells: Pos[] }
   | { type: 'conditionChanged'; creatureId: string; text: string }
   | { type: 'reaction'; creatureId: string; name: string }

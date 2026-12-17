@@ -306,6 +306,9 @@ export class WorldScene extends Phaser.Scene {
       case 'reaction':
         this.float(this.creature(e.creatureId), e.name, '#ffe066', 14);
         return next(600);
+      case 'strikeMissed':
+        this.float(this.creature(e.creatureId), 'Dans le vide', '#c9d1d9', 14);
+        return next(400);
       case 'healed': {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
@@ -366,6 +369,10 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private selectCharacter(id: string, add: boolean): void {
+    if (!this.session.canControl(id)) {
+      this.game.events.emit('toast', this.session.refusal(id));
+      return;
+    }
     const current = this.session.state.selectedIds;
     if (!add) this.session.select([id]);
     else if (current.includes(id)) this.session.select(current.filter((s) => s !== id));
@@ -374,7 +381,9 @@ export class WorldScene extends Phaser.Scene {
 
   private selectAll(): void {
     const { creatures, selectedIds } = this.session.state;
-    const party = creatures.filter((c) => c.side === 'party' && !c.dead).map((c) => c.id);
+    const party = creatures
+      .filter((c) => c.side === 'party' && !c.dead && this.session.canControl(c.id))
+      .map((c) => c.id);
     const leader = selectedIds[0] ?? party[0];
     if (!leader) return;
     this.session.select([leader, ...party.filter((id) => id !== leader)]);
@@ -410,11 +419,12 @@ export class WorldScene extends Phaser.Scene {
     return occupant(this.session.state, this.session.state.mapId, cell);
   }
 
+  /** Héros dont c'est le tour, s'il peut agir et si ce joueur le commande. */
   private activePartyMember(): Creature | undefined {
     const combat = this.session.state.combat;
     if (!combat || combat.outcome) return undefined;
     const c = this.creature(combat.activeId);
-    return c && c.side === 'party' && canAct(c) ? c : undefined;
+    return c && c.side === 'party' && canAct(c) && this.session.canControl(c.id) ? c : undefined;
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
@@ -459,16 +469,34 @@ export class WorldScene extends Phaser.Scene {
       err = to
         ? this.session.act({ type: 'leap', creatureId: me.id, to })
         : 'Bond impossible vers cette case.';
-    } else if (target && target.side === 'enemy' && !target.dead) {
+    } else if (target && this.isOffensiveTarget(me, target)) {
       err = this.actOnEnemy(me, target);
     } else if (cell) {
       if (mode.kind === 'step')
         err = this.session.act({ type: 'step', creatureId: me.id, to: cell });
-      else if (mode.kind === 'auto' || mode.kind === 'strike') err = this.session.combatMove(cell);
-      else err = 'Choisissez un ennemi.';
+      else if (mode.kind === 'strike')
+        err = this.session.act({
+          type: 'strikeCell',
+          creatureId: me.id,
+          weaponId: mode.weaponId,
+          cell: { x: cell.x, y: cell.y, layer: cell.layer },
+        });
+      else if (mode.kind === 'auto') err = this.session.combatMove(cell);
+      else err = 'Choisissez une cible.';
     }
     if (err) this.game.events.emit('toast', err);
     else this.setMode({ kind: 'auto' });
+  }
+
+  /**
+   * Cible d'une action offensive : tout ennemi ; un allié seulement quand une action offensive
+   * est choisie dans la barre (Frapper, Démoraliser, Chasser une proie, Charge soudaine).
+   */
+  private isOffensiveTarget(me: Creature, target: Creature): boolean {
+    if (target.dead || target.id === me.id) return false;
+    if (target.side === 'enemy') return true;
+    const k = this.mode.kind;
+    return k === 'strike' || k === 'demoralize' || k === 'huntPrey' || k === 'suddenCharge';
   }
 
   /** Case d'arrivée d'un Bond correspondant à la colonne visée. */
@@ -811,7 +839,7 @@ export class WorldScene extends Phaser.Scene {
       ]);
       return;
     }
-    if (target && target.side === 'enemy' && !target.dead) {
+    if (target && this.isOffensiveTarget(me, target)) {
       this.preview.clear();
       this.preview.showHover(cell, true);
       if (mode.kind === 'suddenCharge') {
@@ -862,6 +890,19 @@ export class WorldScene extends Phaser.Scene {
     if (!cell) {
       this.preview.showHover(undefined, true);
       this.preview.clear();
+      return;
+    }
+    if (this.mode.kind === 'strike' && !occupant(this.session.state, me.mapId, cell)) {
+      const w = weaponById(this.mode.weaponId);
+      const d = distanceFeet(me.pos, cell);
+      const ok = w.kind === 'melee' ? d <= 5 : d <= 6 * (w.rangeIncrement ?? 0);
+      this.preview.showHover(cell, ok);
+      this.preview.clear();
+      this.game.events.emit('hud-tooltip', [
+        ok
+          ? `Frapper dans le vide avec ${w.name} : 1 action, compte pour les attaques multiples, aucun jet`
+          : `Case hors ${w.kind === 'melee' ? 'd’allonge' : 'de portée'}`,
+      ]);
       return;
     }
     if (this.mode.kind === 'step') {
@@ -957,6 +998,8 @@ export class WorldScene extends Phaser.Scene {
 
   /** Tour d'un ennemi : l'IA décide une action à la fois, après un court délai. */
   private driveAi(): void {
+    // En ligne, c'est le serveur qui joue les ennemis.
+    if (!this.session.drivesAi) return;
     const state = this.session.state;
     const combat = state.combat;
     if (!combat || combat.outcome || this.busy || this.aiScheduled) return;

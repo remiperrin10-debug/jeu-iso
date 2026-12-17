@@ -240,10 +240,10 @@ export function resolveSpell(
   for (const id of targetIds) {
     const t = s.creatures.find((c) => c.id === id);
     if (!t || t.dead || t.mapId !== caster.mapId) return no('invalid_target', 'Cible invalide.');
-    if (spell.targeting === 'enemy' && t.side === caster.side)
-      return no('invalid_target', `${spell.name} vise un ennemi.`);
-    if ((spell.targeting === 'ally' || spell.targeting === 'dying') && t.side !== caster.side)
-      return no('invalid_target', `${spell.name} vise un allié.`);
+    // Lot 3 : un sort offensif peut viser un allié, un soin un ennemi ; seul soi-même est exclu
+    // des sorts offensifs.
+    if (spell.targeting === 'enemy' && t.id === caster.id)
+      return no('invalid_target', `${spell.name} ne se lance pas sur soi-même.`);
     if (spell.targeting === 'dying' && t.dying === 0)
       return no('invalid_target', `${t.name} n’est pas mourant.`);
     // Portée : Guérison à 1 action = contact.
@@ -254,8 +254,8 @@ export function resolveSpell(
       return no('out_of_range', `${t.name} est à plus de ${spell.range} ft.`);
     }
     if (!lineOk(t)) return no('no_line_of_sight', `Pas de ligne d’effet vers ${t.name}.`);
-    if (spellId === 'healersBlessing' && t.hp === 0 && t.side !== caster.side)
-      return no('invalid_target', 'Cible non consentante.');
+    if (spellId === 'healersBlessing' && t.side !== caster.side)
+      return no('invalid_target', 'Bénédiction du guérisseur : cible consentante (un allié).');
     targets.push(t);
   }
   return { ...base, ok: true, targets };

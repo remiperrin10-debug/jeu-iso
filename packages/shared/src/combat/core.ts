@@ -268,7 +268,8 @@ export function evaluateStrike(
 
   if (!canAct(attacker)) deny('not_allowed', `${attacker.name} ne peut pas agir.`);
   if (target.dead) deny('invalid_target', `${target.name} est déjà mort.`);
-  if (target.side === attacker.side) deny('invalid_target', 'On n’attaque pas un allié.');
+  // Lot 3 : on peut frapper un allié (rien ne l'interdit dans les règles), mais pas soi-même.
+  if (target.id === attacker.id) deny('invalid_target', 'On ne se frappe pas soi-même.');
   if (target.mapId !== attacker.mapId) deny('invalid_target', 'Cible sur une autre carte.');
 
   const modifierParts = attackParts(
@@ -373,7 +374,7 @@ export function evaluateSpellAttack(
   };
   if (!sc) deny('not_allowed', `${caster.name} ne lance pas de sorts.`);
   if (target.dead) deny('invalid_target', `${target.name} est déjà mort.`);
-  if (target.side === caster.side) deny('invalid_target', 'On n’attaque pas un allié.');
+  if (target.id === caster.id) deny('invalid_target', 'On ne se vise pas soi-même.');
   if (distanceFeet(caster.pos, target.pos) > range)
     deny('out_of_range', `${target.name} est à plus de ${range} ft.`);
   const cover = coverBetween(s, world, caster, target);

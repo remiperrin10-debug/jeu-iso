@@ -1,0 +1,774 @@
+/**
+ * Écrans d'accueil, repris d'Epic Table : connexion / création de compte, accueil avec
+ * « Nouvelle partie », « Rejoindre » par code, « Mes parties », mot de passe, administration.
+ * Le jeu hors ligne reste accessible sans compte ni serveur.
+ */
+import './lobby.css';
+import type { PublicUser } from '../net/api.ts';
+import { api, copyText, getToken, inviteLink, setToken } from '../net/api.ts';
+
+export interface LobbyHooks {
+  /** Lance le jeu seul, hors ligne. */
+  playSolo(): void;
+  /** Rejoint une partie en ligne ; lève une erreur lisible si c'est impossible. */
+  playOnline(code: string): Promise<void>;
+}
+
+interface PartieSummary {
+  code: string;
+  at: string;
+  mine: boolean;
+  players: string[];
+  online: string[];
+  map: string;
+  combat: { round: number; outcome: 'defeat' | null } | null;
+  myCharacters: string[];
+  free: number;
+}
+
+interface AdminUser {
+  id: number;
+  pseudo: string;
+  admin: boolean;
+  created: string;
+  seen: string;
+}
+
+type Attrs = Record<string, string | boolean | ((e: Event) => void) | undefined>;
+type Child = Node | string | null | undefined | false;
+
+/** Petit constructeur d'éléments : le texte des joueurs passe toujours par textContent. */
+function h(tag: string, attrs: Attrs = {}, ...children: Child[]): HTMLElement {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === undefined || v === false) continue;
+    if (typeof v === 'function') el.addEventListener(k.replace(/^on/, ''), v);
+    else if (v === true) el.setAttribute(k, '');
+    else if (k === 'class') el.className = v;
+    else el.setAttribute(k, v);
+  }
+  for (const c of children) if (c !== null && c !== undefined && c !== false) el.append(c);
+  return el;
+}
+
+const MAP_NAMES: Record<string, string> = { exterieur: 'Extérieur', interieur: 'Maison' };
+
+function cleanCode(s: string): string {
+  return s
+    .toUpperCase()
+    .replace(/[^A-Z]/g, '')
+    .slice(0, 4);
+}
+
+function when(iso: string): string {
+  const d = new Date(iso);
+  const days = Math.floor((Date.now() - d.getTime()) / 86400e3);
+  const hm = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+  if (days <= 0 && new Date().getDate() === d.getDate()) return `aujourd’hui à ${hm}`;
+  if (days <= 1) return `hier à ${hm}`;
+  return `le ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
+}
+
+export class Lobby {
+  private readonly hooks: LobbyHooks;
+  private readonly root: HTMLElement;
+  private readonly card: HTMLElement;
+  private user: PublicUser | null = null;
+  private base: 'postgres' | 'memoire' = 'postgres';
+  private mode: 'login' | 'register' = 'login';
+  private refreshTimer = 0;
+  private urlCode: string;
+
+  constructor(hooks: LobbyHooks) {
+    this.hooks = hooks;
+    this.urlCode = cleanCode(new URLSearchParams(window.location.search).get('partie') ?? '');
+    this.card = h('div', { class: 'acc-card narrow' });
+    this.root = h('div', { class: 'acc', id: 'accueil' }, this.card);
+    document.body.append(this.root);
+  }
+
+  hide(): void {
+    window.clearInterval(this.refreshTimer);
+    this.root.classList.add('hidden');
+  }
+
+  private head(sub = 'Tactique au tour par tour · règles Pathfinder 2e'): HTMLElement[] {
+    return [h('h1', {}, 'Jeu iso'), h('p', { class: 'acc-sub' }, sub)];
+  }
+
+  private render(narrow: boolean, ...nodes: Child[]): void {
+    window.clearInterval(this.refreshTimer);
+    this.card.className = narrow ? 'acc-card narrow' : 'acc-card';
+    this.card.replaceChildren(...nodes.filter((n): n is Node | string => !!n));
+  }
+
+  private soloButton(cls = 'btn'): HTMLElement {
+    return h(
+      'button',
+      {
+        class: cls,
+        type: 'button',
+        title: 'Sans compte ni serveur ; la partie n’est pas sauvegardée',
+        onclick: () => this.startSolo(),
+      },
+      'Jouer seul hors ligne',
+    );
+  }
+
+  private startSolo(): void {
+    this.hide();
+    this.hooks.playSolo();
+  }
+
+  // ------------------------------------------------------------------ démarrage
+
+  async start(): Promise<void> {
+    const slow = window.setTimeout(() => {
+      const hint = this.card.querySelector('.hint');
+      if (hint)
+        hint.textContent =
+          'Le serveur gratuit se met en veille quand personne ne joue : il peut mettre jusqu’à une minute à se réveiller.';
+    }, 3000);
+    this.render(
+      true,
+      ...this.head(),
+      h('p', {}, h('span', { class: 'acc-spinner' }), 'Connexion au serveur…'),
+      h('p', { class: 'hint' }, ''),
+      h('div', { class: 'acc-foot' }, this.soloButton()),
+    );
+    const info = await api<{ base: 'postgres' | 'memoire' }>('/api/info', { timeoutMs: 75000 });
+    window.clearTimeout(slow);
+    if (!info.ok) return this.showOffline(info.error);
+    this.base = info.base;
+    if (!getToken()) return this.showAuth();
+    const me = await api<{ user: PublicUser }>('/api/auth/moi');
+    if (me.ok) return this.enter(me.user, true);
+    if (me.needAuth) setToken(null);
+    if (!me.ok && me.offline) return this.showOffline(me.error);
+    this.showAuth();
+  }
+
+  private showOffline(error: string): void {
+    this.render(
+      true,
+      ...this.head(),
+      h('h2', {}, 'Jeu en ligne indisponible'),
+      h('p', {}, error),
+      h(
+        'p',
+        { class: 'hint' },
+        'Le serveur est injoignable (pas de connexion, ou jeu ouvert depuis une adresse sans serveur). Tu peux réessayer ou jouer seul hors ligne.',
+      ),
+      h(
+        'div',
+        { class: 'acc-foot' },
+        h(
+          'button',
+          { class: 'btn', type: 'button', onclick: () => void this.start() },
+          'Réessayer',
+        ),
+        this.soloButton('btn primary'),
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------------ connexion
+
+  private showAuth(message = ''): void {
+    const pseudo = h('input', {
+      name: 'username',
+      maxlength: '20',
+      autocomplete: 'username',
+      autocapitalize: 'off',
+      spellcheck: 'false',
+    }) as HTMLInputElement;
+    const pass = h('input', {
+      type: 'password',
+      name: 'password',
+      maxlength: '128',
+      autocomplete: 'current-password',
+    }) as HTMLInputElement;
+    const pass2 = h('input', {
+      type: 'password',
+      maxlength: '128',
+      autocomplete: 'new-password',
+    }) as HTMLInputElement;
+    const pass2Row = h(
+      'label',
+      { class: 'field hidden' },
+      h('span', {}, 'Confirme le mot de passe'),
+      pass2,
+    );
+    const show = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    const go = h(
+      'button',
+      { class: 'btn primary big', type: 'submit' },
+      'Se connecter',
+    ) as HTMLButtonElement;
+    const msg = h('p', { class: 'msg' }, message);
+    const tabLogin = h('button', { type: 'button', class: 'on' }, 'Connexion');
+    const tabReg = h('button', { type: 'button' }, 'Créer un compte');
+    const setMode = (m: 'login' | 'register'): void => {
+      this.mode = m;
+      tabLogin.classList.toggle('on', m === 'login');
+      tabReg.classList.toggle('on', m === 'register');
+      pass2Row.classList.toggle('hidden', m === 'login');
+      go.textContent = m === 'login' ? 'Se connecter' : 'Créer mon compte';
+      pass.setAttribute('autocomplete', m === 'login' ? 'current-password' : 'new-password');
+      msg.textContent = '';
+    };
+    tabLogin.addEventListener('click', () => setMode('login'));
+    tabReg.addEventListener('click', () => setMode('register'));
+    show.addEventListener('change', () => {
+      pass.type = show.checked ? 'text' : 'password';
+      pass2.type = show.checked ? 'text' : 'password';
+    });
+    const form = h(
+      'form',
+      { autocomplete: 'on' },
+      h('label', { class: 'field' }, h('span', {}, 'Pseudo'), pseudo),
+      h('label', { class: 'field' }, h('span', {}, 'Mot de passe'), pass),
+      pass2Row,
+      h('label', { class: 'check' }, show, 'Afficher le mot de passe'),
+      go,
+    );
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void (async () => {
+        const p = pseudo.value.trim();
+        if (!p || !pass.value) {
+          msg.textContent = 'Remplis le pseudo et le mot de passe.';
+          return;
+        }
+        if (this.mode === 'register') {
+          if (p.length < 2 || p.length > 20) {
+            msg.textContent = 'Le pseudo fait de 2 à 20 caractères.';
+            return;
+          }
+          if (pass.value.length < 6) {
+            msg.textContent = 'Le mot de passe fait au moins 6 caractères.';
+            return;
+          }
+          if (pass.value !== pass2.value) {
+            msg.textContent = 'Les deux mots de passe ne sont pas identiques.';
+            return;
+          }
+        }
+        go.disabled = true;
+        msg.textContent = '…';
+        const r = await api<{ user: PublicUser; token: string }>(
+          this.mode === 'login' ? '/api/auth/connexion' : '/api/auth/inscription',
+          { method: 'POST', body: { pseudo: p, password: pass.value } },
+        );
+        go.disabled = false;
+        if (!r.ok) {
+          msg.textContent = r.error;
+          return;
+        }
+        setToken(r.token);
+        void this.enter(r.user, true);
+      })();
+    });
+    this.render(
+      true,
+      ...this.head(),
+      this.urlCode
+        ? h('p', { class: 'warn' }, `Connecte-toi pour rejoindre la partie ${this.urlCode}.`)
+        : null,
+      h('div', { class: 'acc-tabs' }, tabLogin, tabReg),
+      form,
+      msg,
+      h(
+        'p',
+        { class: 'hint' },
+        'Mot de passe oublié ? Demande à l’administrateur (le tout premier compte créé) de le réinitialiser.',
+      ),
+      h('div', { class: 'acc-foot' }, this.soloButton()),
+    );
+    window.setTimeout(() => pseudo.focus(), 30);
+  }
+
+  private async logout(): Promise<void> {
+    if (!window.confirm('Se déconnecter de ce compte sur cet appareil ?')) return;
+    await api('/api/auth/deconnexion', { method: 'POST' });
+    setToken(null);
+    this.user = null;
+    this.showAuth('Tu es déconnecté.');
+  }
+
+  // ------------------------------------------------------------------ accueil
+
+  private async enter(user: PublicUser, autoJoin: boolean): Promise<void> {
+    this.user = user;
+    if (autoJoin && this.urlCode) {
+      const code = this.urlCode;
+      this.urlCode = '';
+      this.renderHome();
+      await this.join(code);
+      return;
+    }
+    this.renderHome();
+  }
+
+  private homeMsg: HTMLElement | null = null;
+  private gamesBox: HTMLElement | null = null;
+
+  private say(text: string, ok = false): void {
+    if (!this.homeMsg) return;
+    this.homeMsg.textContent = text;
+    this.homeMsg.classList.toggle('ok', ok);
+  }
+
+  private renderHome(): void {
+    const user = this.user;
+    if (!user) return this.showAuth();
+    const code = h('input', {
+      class: 'code-input',
+      maxlength: '4',
+      placeholder: 'ABCD',
+      autocomplete: 'off',
+      autocapitalize: 'characters',
+      spellcheck: 'false',
+    }) as HTMLInputElement;
+    code.addEventListener('input', () => {
+      code.value = cleanCode(code.value);
+    });
+    code.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') void this.join(code.value);
+    });
+    const create = h(
+      'button',
+      { class: 'btn primary big', type: 'button', onclick: () => void this.create() },
+      'Créer une partie',
+    );
+    this.homeMsg = h('p', { class: 'msg' });
+    this.gamesBox = h('div', { class: 'acc-games' });
+    this.render(
+      false,
+      ...this.head(),
+      h(
+        'div',
+        { class: 'acc-bar' },
+        h(
+          'span',
+          { class: 'me' },
+          user.pseudo,
+          user.admin ? h('span', { class: 'tag' }, 'admin') : null,
+        ),
+        h(
+          'button',
+          { class: 'btn sm', type: 'button', onclick: () => this.showPassword() },
+          'Mot de passe',
+        ),
+        user.admin
+          ? h(
+              'button',
+              { class: 'btn sm', type: 'button', onclick: () => void this.showAdmin() },
+              'Administration',
+            )
+          : null,
+        h(
+          'button',
+          { class: 'btn sm', type: 'button', onclick: () => void this.logout() },
+          'Se déconnecter',
+        ),
+      ),
+      this.base === 'memoire'
+        ? h(
+            'p',
+            { class: 'warn' },
+            'Serveur sans base de données : comptes et parties seront effacés au prochain redémarrage du serveur.',
+          )
+        : null,
+      h(
+        'div',
+        { class: 'acc-cols' },
+        h(
+          'div',
+          { class: 'acc-box' },
+          h('h2', {}, 'Nouvelle partie'),
+          h(
+            'p',
+            { class: 'hint' },
+            'Jusqu’à 6 joueurs. Chacun prend les héros libres qu’il veut ; les héros libres peuvent être joués par tout le monde.',
+          ),
+          create,
+        ),
+        h(
+          'div',
+          { class: 'acc-box' },
+          h('h2', {}, 'Rejoindre'),
+          h('label', { class: 'field' }, h('span', {}, 'Code de la partie'), code),
+          h(
+            'button',
+            { class: 'btn primary big', type: 'button', onclick: () => void this.join(code.value) },
+            'Rejoindre',
+          ),
+        ),
+      ),
+      this.homeMsg,
+      this.gamesBox,
+      h(
+        'div',
+        { class: 'acc-foot' },
+        h(
+          'span',
+          { class: 'hint' },
+          'Parties sauvegardées sur le serveur · supprimées après 30 jours sans jouer',
+        ),
+        this.soloButton(),
+      ),
+    );
+    void this.refreshGames();
+    this.refreshTimer = window.setInterval(() => void this.refreshGames(), 10000);
+  }
+
+  private async refreshGames(): Promise<void> {
+    const box = this.gamesBox;
+    if (!box) return;
+    const r = await api<{ parties: PartieSummary[] }>('/api/parties');
+    if (!r.ok) {
+      if (r.needAuth) {
+        setToken(null);
+        this.showAuth('Session expirée : reconnecte-toi.');
+      }
+      return;
+    }
+    if (r.parties.length === 0) {
+      box.replaceChildren(h('p', { class: 'hint' }, 'Aucune partie en cours pour l’instant.'));
+      return;
+    }
+    box.replaceChildren(
+      h('h2', {}, 'Mes parties'),
+      h('ul', {}, ...r.parties.map((p) => this.gameRow(p))),
+    );
+  }
+
+  private gameRow(p: PartieSummary): HTMLElement {
+    const where = p.combat
+      ? p.combat.outcome === 'defeat'
+        ? 'Combat perdu'
+        : `En combat (round ${p.combat.round})`
+      : `Exploration · ${MAP_NAMES[p.map] ?? p.map}`;
+    const others = p.players.filter((x) => x !== this.user?.pseudo);
+    const online = p.online.length
+      ? h('span', {}, h('span', { class: 'dot' }), `En ligne : ${p.online.join(', ')}`)
+      : null;
+    const heroes = p.myCharacters.length
+      ? `Tes héros : ${p.myCharacters.join(', ')}`
+      : 'Aucun héros pris par toi';
+    const canDelete = this.user?.admin || others.length === 0;
+    return h(
+      'li',
+      { class: 'acc-game' },
+      h('span', { class: 'code' }, p.code),
+      h(
+        'div',
+        { class: 'info' },
+        h('b', {}, where),
+        ` · ${when(p.at)}`,
+        h('br'),
+        others.length ? `Avec ${others.join(', ')}` : 'Seul pour l’instant',
+        ` · ${heroes} · ${p.free} libre${p.free > 1 ? 's' : ''}`,
+        online ? h('br') : null,
+        online,
+      ),
+      h(
+        'div',
+        { class: 'acts' },
+        h(
+          'button',
+          { class: 'btn sm primary', type: 'button', onclick: () => void this.join(p.code) },
+          'Reprendre',
+        ),
+        h(
+          'button',
+          {
+            class: 'btn sm',
+            type: 'button',
+            title: 'Copier le lien d’invitation',
+            onclick: () =>
+              void copyText(inviteLink(p.code)).then((ok) => {
+                if (ok) this.say(`Lien de la partie ${p.code} copié.`, true);
+              }),
+          },
+          'Lien',
+        ),
+        canDelete
+          ? h(
+              'button',
+              {
+                class: 'btn sm danger',
+                type: 'button',
+                onclick: () => void this.remove(p.code, others.length > 0),
+              },
+              'Supprimer',
+            )
+          : null,
+      ),
+    );
+  }
+
+  private async create(): Promise<void> {
+    this.say('Création de la partie…', true);
+    const r = await api<{ code: string }>('/api/parties', { method: 'POST' });
+    if (!r.ok) return this.say(r.error);
+    await this.join(r.code);
+  }
+
+  private async join(raw: string): Promise<void> {
+    const code = cleanCode(raw);
+    if (code.length !== 4) return this.say('Le code d’une partie fait 4 lettres.');
+    this.say(`Connexion à la partie ${code}…`, true);
+    try {
+      await this.hooks.playOnline(code);
+      this.hide();
+    } catch (e) {
+      this.renderHome();
+      this.say((e as Error).message || 'Impossible de rejoindre la partie.');
+    }
+  }
+
+  private async remove(code: string, withOthers: boolean): Promise<void> {
+    const text = withOthers
+      ? `Supprimer la partie ${code} pour tous ses joueurs ? C’est définitif.`
+      : `Supprimer la partie ${code} ? C’est définitif.`;
+    if (!window.confirm(text)) return;
+    const r = await api(`/api/parties/${code}`, { method: 'DELETE' });
+    if (!r.ok) return this.say(r.error);
+    this.say(`Partie ${code} supprimée.`, true);
+    void this.refreshGames();
+  }
+
+  // ------------------------------------------------------------------ mot de passe
+
+  private showPassword(): void {
+    const old = h('input', {
+      type: 'password',
+      autocomplete: 'current-password',
+    }) as HTMLInputElement;
+    const pw = h('input', { type: 'password', autocomplete: 'new-password' }) as HTMLInputElement;
+    const pw2 = h('input', { type: 'password', autocomplete: 'new-password' }) as HTMLInputElement;
+    const msg = h('p', { class: 'msg' });
+    const go = h(
+      'button',
+      { class: 'btn primary big', type: 'submit' },
+      'Changer le mot de passe',
+    ) as HTMLButtonElement;
+    const form = h(
+      'form',
+      {},
+      h('label', { class: 'field' }, h('span', {}, 'Mot de passe actuel'), old),
+      h(
+        'label',
+        { class: 'field' },
+        h('span', {}, 'Nouveau mot de passe (6 caractères au moins)'),
+        pw,
+      ),
+      h('label', { class: 'field' }, h('span', {}, 'Confirme le nouveau mot de passe'), pw2),
+      go,
+    );
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void (async () => {
+        if (pw.value !== pw2.value) {
+          msg.textContent = 'Les deux mots de passe ne sont pas identiques.';
+          return;
+        }
+        go.disabled = true;
+        const r = await api('/api/auth/mot-de-passe', {
+          method: 'POST',
+          body: { old: old.value, new: pw.value },
+        });
+        go.disabled = false;
+        if (!r.ok) {
+          msg.textContent = r.error;
+          return;
+        }
+        this.renderHome();
+        this.say('Mot de passe changé. Tes autres appareils ont été déconnectés.', true);
+      })();
+    });
+    this.render(
+      true,
+      ...this.head(),
+      h('h2', {}, 'Changer de mot de passe'),
+      form,
+      msg,
+      h(
+        'div',
+        { class: 'acc-foot' },
+        h('button', { class: 'btn', type: 'button', onclick: () => this.renderHome() }, 'Retour'),
+      ),
+    );
+    window.setTimeout(() => old.focus(), 30);
+  }
+
+  // ------------------------------------------------------------------ administration
+
+  private async showAdmin(): Promise<void> {
+    const msg = h('p', { class: 'msg' });
+    const usersBox = h('div', { class: 'acc-panel acc-admin' }, 'Chargement…');
+    const partiesBox = h('div', { class: 'acc-panel acc-admin' }, 'Chargement…');
+    const sayAdmin = (t: string, ok = false): void => {
+      msg.textContent = t;
+      msg.classList.toggle('ok', ok);
+    };
+    this.render(
+      false,
+      ...this.head('Administration'),
+      h(
+        'div',
+        { class: 'acc-bar' },
+        h('span', { class: 'me' }, 'Comptes et parties'),
+        h(
+          'button',
+          { class: 'btn sm', type: 'button', onclick: () => this.renderHome() },
+          'Retour à l’accueil',
+        ),
+      ),
+      msg,
+      usersBox,
+      partiesBox,
+    );
+    const load = async (): Promise<void> => {
+      const users = await api<{ users: AdminUser[] }>('/api/admin/comptes');
+      if (!users.ok) {
+        usersBox.replaceChildren(users.error);
+      } else {
+        usersBox.replaceChildren(
+          h('h2', {}, `Comptes (${users.users.length})`),
+          h(
+            'table',
+            {},
+            h('tr', {}, h('th', {}, 'Pseudo'), h('th', {}, 'Dernière visite'), h('th', {}, '')),
+            ...users.users.map((u) =>
+              h(
+                'tr',
+                {},
+                h('td', {}, u.pseudo, u.admin ? h('span', { class: 'tag' }, 'admin') : null),
+                h('td', {}, when(u.seen)),
+                h(
+                  'td',
+                  {},
+                  h(
+                    'div',
+                    { class: 'acts' },
+                    h(
+                      'button',
+                      {
+                        class: 'btn sm',
+                        type: 'button',
+                        onclick: () =>
+                          void (async () => {
+                            const pw = window.prompt(
+                              `Nouveau mot de passe pour ${u.pseudo} (6 caractères au moins) :`,
+                            );
+                            if (!pw) return;
+                            const r = await api<{ pseudo: string }>(
+                              `/api/admin/comptes/${u.id}/mot-de-passe`,
+                              { method: 'POST', body: { password: pw } },
+                            );
+                            sayAdmin(
+                              r.ok
+                                ? `Mot de passe de ${r.pseudo} réinitialisé : donne-le-lui.`
+                                : r.error,
+                              r.ok,
+                            );
+                          })(),
+                      },
+                      'Réinitialiser le mot de passe',
+                    ),
+                    u.id !== this.user?.id
+                      ? h(
+                          'button',
+                          {
+                            class: 'btn sm',
+                            type: 'button',
+                            onclick: () =>
+                              void (async () => {
+                                const r = await api<{ pseudo: string }>(
+                                  `/api/admin/comptes/${u.id}/role`,
+                                  {
+                                    method: 'POST',
+                                    body: { admin: !u.admin },
+                                  },
+                                );
+                                sayAdmin(
+                                  r.ok
+                                    ? `${r.pseudo} ${u.admin ? 'n’est plus' : 'est maintenant'} administrateur.`
+                                    : r.error,
+                                  r.ok,
+                                );
+                                void load();
+                              })(),
+                          },
+                          u.admin ? 'Retirer admin' : 'Rendre admin',
+                        )
+                      : null,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+      const parties = await api<{ parties: PartieSummary[] }>('/api/admin/parties');
+      if (!parties.ok) {
+        partiesBox.replaceChildren(parties.error);
+        return;
+      }
+      partiesBox.replaceChildren(
+        h('h2', {}, `Toutes les parties (${parties.parties.length})`),
+        parties.parties.length === 0
+          ? h('p', { class: 'hint' }, 'Aucune partie.')
+          : h(
+              'table',
+              {},
+              h(
+                'tr',
+                {},
+                h('th', {}, 'Code'),
+                h('th', {}, 'Joueurs'),
+                h('th', {}, 'Dernier coup'),
+                h('th', {}, ''),
+              ),
+              ...parties.parties.map((p) =>
+                h(
+                  'tr',
+                  {},
+                  h('td', {}, p.code),
+                  h('td', {}, p.players.join(', ')),
+                  h('td', {}, when(p.at)),
+                  h(
+                    'td',
+                    {},
+                    h(
+                      'button',
+                      {
+                        class: 'btn sm danger',
+                        type: 'button',
+                        onclick: () =>
+                          void (async () => {
+                            if (
+                              !window.confirm(
+                                `Supprimer la partie ${p.code} pour tous ses joueurs ?`,
+                              )
+                            )
+                              return;
+                            const r = await api(`/api/parties/${p.code}`, { method: 'DELETE' });
+                            sayAdmin(r.ok ? `Partie ${p.code} supprimée.` : r.error, r.ok);
+                            void load();
+                          })(),
+                      },
+                      'Supprimer',
+                    ),
+                  ),
+                ),
+              ),
+            ),
+      );
+    };
+    await load();
+  }
+}

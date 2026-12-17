@@ -22,6 +22,8 @@ const ACTION_BAR_H = 56;
 const LOG_W = 380;
 const LOG_LINES = 22;
 const INITIATIVE_Y = 58;
+/** Largeur du cadre de la partie en ligne (net/onlinePanel.ts), en haut à droite. */
+const NET_PANEL_W = 230;
 
 interface ActionButton {
   label: string;
@@ -138,7 +140,12 @@ export class CombatHud extends Phaser.Scene {
       kb.addKey(K.C).on('down', () => this.toggleSheet());
     }
 
-    const unsubscribe = this.session.subscribe(() => this.refresh());
+    const unsubscribe = this.session.subscribe((_state, events, meta) => {
+      // Un autre joueur a recommencé la rencontre ou relancé un combat : le panneau de fin disparaît.
+      if (meta.reset || events.some((e) => e.type === 'combatStarted'))
+        this.endPanel.setVisible(false);
+      this.refresh();
+    });
     const onBusy = (b: boolean): void => {
       this.busy = b;
       this.refresh();
@@ -181,11 +188,21 @@ export class CombatHud extends Phaser.Scene {
     return this.state.creatures.find((c) => c.id === id);
   }
 
+  /** Héros dont c'est le tour, s'il peut agir et si ce joueur le commande. */
   private activeMember(): Creature | undefined {
     const combat = this.state.combat;
     if (!combat || combat.outcome) return undefined;
     const c = this.creature(combat.activeId);
-    return c && c.side === 'party' && canAct(c) ? c : undefined;
+    return c && c.side === 'party' && canAct(c) && this.session.canControl(c.id) ? c : undefined;
+  }
+
+  /** « Tour de Kael… », avec le joueur qui le commande en partie en ligne. */
+  private turnLabel(active: Creature | undefined): string {
+    if (!active) return 'Tour de …';
+    const owner = active.side === 'party' ? this.session.controllerOf(active.id) : null;
+    if (owner && !owner.me) return `Tour de ${active.name} — joué par ${owner.pseudo}`;
+    if (active.side === 'enemy' && this.session.online) return `Tour de ${active.name} (serveur)…`;
+    return `Tour de ${active.name}…`;
   }
 
   private setMode(mode: CombatMode): void {
@@ -410,13 +427,13 @@ export class CombatHud extends Phaser.Scene {
           ? 'Choisissez un sort (Échap : retour aux actions)'
           : 'Clic sur une case : Marcher · clic sur un ennemi : Frapper';
       case 'strike':
-        return `Frapper avec ${weaponById(this.mode.weaponId).name} : cliquez sur un ennemi (Échap pour annuler)`;
+        return `Frapper avec ${weaponById(this.mode.weaponId).name} : cliquez sur une créature (alliés compris) ou une case vide (Échap pour annuler)`;
       case 'step':
         return 'Faire un pas : cliquez sur une case voisine (Échap pour annuler)';
       case 'demoralize':
         return 'Démoraliser : cliquez sur un ennemi à 30 ft ou moins (Échap pour annuler)';
       case 'huntPrey':
-        return 'Chasser une proie : cliquez sur un ennemi (Échap pour annuler)';
+        return 'Chasser une proie : cliquez sur une créature (Échap pour annuler)';
       case 'leap':
         return 'Sauter : cliquez sur une case en surbrillance (Échap pour annuler)';
       case 'suddenCharge':
@@ -436,7 +453,7 @@ export class CombatHud extends Phaser.Scene {
                   ? 'cliquez sur un allié'
                   : this.mode.picks.length > 0
                     ? 'cliquez une 2e cible, ou la même pour une seule'
-                    : 'cliquez sur un ennemi';
+                    : 'cliquez sur une créature (alliés compris)';
         return `${spell.name} : ${what} (Échap pour annuler)`;
       }
     }
@@ -461,12 +478,14 @@ export class CombatHud extends Phaser.Scene {
       const ids = combat.order.filter(
         (id) => !(this.creature(id)?.dead && this.creature(id)?.side === 'enemy'),
       );
+      // En ligne, le cadre de la partie occupe le coin en haut à droite : la barre se décale.
+      const reserved = this.session.online ? NET_PANEL_W : 0;
       const cardW = Math.max(
         44,
-        Math.min(74, Math.floor((width - 160) / Math.max(1, ids.length)) - 4),
+        Math.min(74, Math.floor((width - 160 - reserved) / Math.max(1, ids.length)) - 4),
       );
       const gap = 4;
-      const x0 = Math.round(width / 2 - (ids.length * (cardW + gap)) / 2);
+      const x0 = Math.round((width - reserved) / 2 - (ids.length * (cardW + gap)) / 2);
       const round = this.add
         .text(x0 - 10, 18, `Round ${combat.round}`, {
           ...FONT,
@@ -537,16 +556,11 @@ export class CombatHud extends Phaser.Scene {
       let rows = 1;
       if (combat.outcome === 'defeat' || !me) {
         items.push(
-          this.add.text(
-            16,
-            18,
-            combat.outcome === 'defeat' ? 'Défaite' : `Tour de ${active?.name ?? '…'}…`,
-            {
-              ...FONT,
-              fontSize: '16px',
-              color: combat.outcome === 'defeat' ? '#ff8a80' : '#ffb3ab',
-            },
-          ),
+          this.add.text(16, 18, combat.outcome === 'defeat' ? 'Défaite' : this.turnLabel(active), {
+            ...FONT,
+            fontSize: '16px',
+            color: combat.outcome === 'defeat' ? '#ff8a80' : '#ffb3ab',
+          }),
         );
       } else {
         const pips = this.add.graphics();
@@ -642,7 +656,11 @@ export class CombatHud extends Phaser.Scene {
     const showLog = combat ? this.logOpen : this.logOpenExplore;
     this.logPanel.setVisible(showLog);
     if (showLog) {
-      const top = combat ? INITIATIVE_Y + 66 : 52;
+      const panel = document.querySelector('.net-panel')?.getBoundingClientRect();
+      const top = Math.max(
+        combat ? INITIATIVE_Y + 66 : 52,
+        panel ? Math.ceil(panel.bottom) + 8 : 0,
+      );
       const bottom = height - UI_BAR_HEIGHT - this.barHeight - 8;
       const lines = this.state.log
         .slice(-LOG_LINES)

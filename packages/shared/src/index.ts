@@ -29,3 +29,4 @@ export * from './combat/spells.ts';
 export * from './ai/enemyAi.ts';
 export * from './maps/builder.ts';
 export * from './maps/testMaps.ts';
+export * from './net/messages.ts';

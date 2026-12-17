@@ -24,6 +24,16 @@ function reject(reason: RejectReason, message: string): IntentResult {
 }
 
 /**
+ * Personnage que l'intention fait agir (pour savoir quel joueur a le droit de l'envoyer),
+ * ou null si elle ne fait agir personne en particulier (sélection, déclenchement du combat).
+ */
+export function intentActor(intent: Intent): string | null {
+  if (intent.type === 'move') return intent.characterId;
+  if (intent.type === 'select' || intent.type === 'engage') return null;
+  return intent.creatureId;
+}
+
+/**
  * Seul point d'entrée qui fait évoluer l'état. Le client (et plus tard le serveur Colyseus)
  * lui envoie une intention ; il la valide et renvoie le nouvel état, sans jamais modifier
  * l'état reçu.

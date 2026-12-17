@@ -1,0 +1,120 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { Accounts, checkPassword, hashPassword, resetLimits, sha } from '../src/accounts.ts';
+import type { Store } from '../src/store.ts';
+import { SqlStore } from '../src/store.ts';
+import { STORES, pgliteQueryable } from './helpers.ts';
+
+describe('mots de passe', () => {
+  it('scrypt avec sel : deux empreintes différentes, vérification correcte', async () => {
+    const a = await hashPassword('secret12');
+    const b = await hashPassword('secret12');
+    expect(a).not.toBe(b);
+    expect(a.startsWith('scrypt$16384$8$1$')).toBe(true);
+    expect(await checkPassword('secret12', a)).toBe(true);
+    expect(await checkPassword('secret13', a)).toBe(false);
+    expect(await checkPassword('x', 'n’importe quoi')).toBe(false);
+  });
+});
+
+describe.each(STORES)('comptes et parties — %s', (_name, make) => {
+  let store: Store;
+  let acc: Accounts;
+  beforeEach(async () => {
+    resetLimits();
+    store = await make();
+    acc = new Accounts(store);
+  });
+
+  it('inscription : premier compte administrateur, pseudo unique sans tenir compte de la casse', async () => {
+    const a = await acc.register('Rémi', 'secret12', '1');
+    expect(a.ok && a.user.admin).toBe(true);
+    const b = await acc.register('Bob', 'secret12', '1');
+    expect(b.ok && b.user.admin).toBe(false);
+    const c = await acc.register('rémi', 'autre123', '1');
+    expect(c).toEqual({ ok: false, error: 'Ce pseudo est déjà pris.' });
+  });
+
+  it('règles de pseudo et de mot de passe', async () => {
+    expect((await acc.register('a', 'secret12', '1')).ok).toBe(false);
+    expect((await acc.register('Bob<script>', 'secret12', '1')).ok).toBe(false);
+    expect((await acc.register('Bob', '123', '1')).ok).toBe(false);
+    expect((await acc.register("  Jean-Luc O'Neil  ", 'secret12', '1')).ok).toBe(true);
+  });
+
+  it('connexion, session reprise, déconnexion ; le jeton n’est gardé qu’en empreinte', async () => {
+    await acc.register('Bob', 'secret12', '1');
+    expect((await acc.login('bob', 'mauvais', '2')).ok).toBe(false);
+    expect((await acc.login('Inconnu', 'secret12', '2')).ok).toBe(false);
+    const r = await acc.login('bob', 'secret12', '2');
+    if (!r.ok) throw new Error(r.error);
+    expect(r.user.pseudo).toBe('Bob');
+    expect(await acc.resume(r.token)).toEqual(r.user);
+    // Le stockage ne connaît que l'empreinte : le jeton en clair n'ouvre rien s'il est pris pour une empreinte.
+    expect(await store.resumeSession(r.token, 60)).toBeNull();
+    expect(await store.resumeSession(sha(r.token), 60)).toBe(r.user.id);
+    await acc.logout(r.token);
+    expect(await acc.resume(r.token)).toBeNull();
+    expect(await acc.resume('court')).toBeNull();
+  });
+
+  it('trop d’essais de connexion : blocage', async () => {
+    await acc.register('Bob', 'secret12', '1');
+    for (let i = 0; i < 8; i++) await acc.login('Bob', 'faux', `ip${i}`);
+    expect(await acc.login('Bob', 'secret12', 'ip-x')).toEqual({
+      ok: false,
+      error: "Trop d'essais. Patiente 15 minutes avant de réessayer.",
+    });
+  });
+
+  it('changer de mot de passe déconnecte les autres appareils', async () => {
+    const a = await acc.register('Bob', 'secret12', '1');
+    if (!a.ok) throw new Error();
+    const other = await acc.login('Bob', 'secret12', '1');
+    if (!other.ok) throw new Error();
+    expect((await acc.changePassword(a.user.id, 'faux', 'nouveau1', a.token)).ok).toBe(false);
+    expect((await acc.changePassword(a.user.id, 'secret12', 'nouveau1', a.token)).ok).toBe(true);
+    expect(await acc.resume(a.token)).not.toBeNull();
+    expect(await acc.resume(other.token)).toBeNull();
+    expect((await acc.login('Bob', 'nouveau1', '1')).ok).toBe(true);
+  });
+
+  it('administration : réinitialiser un mot de passe, rôles', async () => {
+    const admin = await acc.register('Admin', 'secret12', '1');
+    const bob = await acc.register('Bob', 'secret12', '1');
+    if (!admin.ok || !bob.ok) throw new Error();
+    expect((await acc.adminReset(bob.user.id, 'oubli123')).ok).toBe(true);
+    expect(await acc.resume(bob.token)).toBeNull();
+    expect((await acc.login('Bob', 'oubli123', '1')).ok).toBe(true);
+    expect((await acc.adminRole(admin.user.id, false, admin.user.id)).ok).toBe(false);
+    expect((await acc.adminRole(bob.user.id, true, admin.user.id)).ok).toBe(true);
+    expect(await acc.isAdmin(bob.user.id)).toBe(true);
+    expect((await acc.adminUsers()).map((u) => u.pseudo)).toEqual(['Admin', 'Bob']);
+  });
+
+  it('parties : création, code unique, sauvegarde, liste par joueur, suppression', async () => {
+    const a = await acc.register('Rémi', 'secret12', '1');
+    const b = await acc.register('Bob', 'secret12', '1');
+    if (!a.ok || !b.ok) throw new Error();
+    expect(await store.createPartie('ABCD', a.user.id, { n: 1 })).toBe(true);
+    expect(await store.createPartie('ABCD', b.user.id, { n: 2 })).toBe(false);
+    expect((await store.getPartie('ABCD'))?.players).toEqual([a.user.id]);
+    await store.savePartie('ABCD', { n: 3 }, [a.user.id, b.user.id]);
+    const row = await store.getPartie('ABCD');
+    expect(row?.data).toEqual({ n: 3 });
+    expect((await store.listPartiesOf(b.user.id)).map((p) => p.code)).toEqual(['ABCD']);
+    expect(await store.listPartiesOf(999)).toEqual([]);
+    expect(await store.deleteOldParties(30)).toBe(0);
+    await store.deletePartie('ABCD');
+    expect(await store.getPartie('ABCD')).toBeNull();
+  });
+});
+
+describe('migrations Postgres', () => {
+  it('appliquées une seule fois', async () => {
+    const q = pgliteQueryable();
+    await new SqlStore(q).init();
+    await new SqlStore(q).init();
+    const r = await q.query('SELECT count(*)::int AS n FROM jeu_iso.schema_migrations');
+    expect(r.rows[0]?.n).toBe(1);
+  });
+});

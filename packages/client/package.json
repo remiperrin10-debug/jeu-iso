@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@jeu-iso/shared": "0.1.0",
-    "phaser": "3.90.0"
+    "phaser": "3.90.0",
+    "@colyseus/sdk": "0.18.10"
   }
 }

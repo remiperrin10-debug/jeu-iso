@@ -1,0 +1,192 @@
+/**
+ * Une partie, sans réseau : l'état (GameState), les personnages pris par chaque joueur et
+ * l'état d'avant le combat (« Recommencer la rencontre »). Toute règle passe par applyIntent ;
+ * cette classe ajoute seulement qui a le droit d'agir. Testée sans Colyseus.
+ */
+import type { GameEvent, GameState, Intent, World } from '@jeu-iso/shared';
+import { applyIntent, createInitialState, intentActor, planNextAction } from '@jeu-iso/shared';
+
+export const START_MAP = 'exterieur';
+export const START_SPAWN = 'depart';
+/** Intentions acceptées par message (un déplacement de groupe en envoie une par personnage). */
+export const MAX_INTENTS = 12;
+
+export interface PartieData {
+  version: 1;
+  state: GameState;
+  beforeCombat: GameState | null;
+  /** Personnages pris : id du personnage → id du compte. Un personnage absent est libre. */
+  controllers: Record<string, number>;
+  /** Pseudo de chaque joueur de la partie (clé : id du compte), pour l'affichage hors ligne. */
+  names: Record<string, string>;
+}
+
+export interface Outcome {
+  ok: boolean;
+  error?: string;
+  events: GameEvent[];
+  /** L'état a changé (à diffuser et à sauvegarder). */
+  changed: boolean;
+  /** L'état a été remplacé d'un bloc (rencontre recommencée). */
+  reset?: boolean;
+}
+
+export function newPartieData(world: World, seed: number): PartieData {
+  return {
+    version: 1,
+    state: createInitialState(world, START_MAP, START_SPAWN, { seed }),
+    beforeCombat: null,
+    controllers: {},
+    names: {},
+  };
+}
+
+function isIntent(x: unknown): x is Intent {
+  return typeof x === 'object' && x !== null && typeof (x as { type?: unknown }).type === 'string';
+}
+
+export class PartieGame {
+  readonly world: World;
+  data: PartieData;
+
+  constructor(world: World, data: PartieData) {
+    this.world = world;
+    this.data = data;
+  }
+
+  get state(): GameState {
+    return this.data.state;
+  }
+
+  controllerOf(characterId: string): number | null {
+    return this.data.controllers[characterId] ?? null;
+  }
+
+  /** Un joueur commande un personnage du groupe libre ou pris par lui ; jamais un ennemi. */
+  canControl(userId: number, creatureId: string): boolean {
+    const c = this.state.creatures.find((x) => x.id === creatureId);
+    if (!c || c.side !== 'party') return false;
+    const owner = this.controllerOf(creatureId);
+    return owner === null || owner === userId;
+  }
+
+  private refusal(userId: number, creatureId: string): string {
+    const c = this.state.creatures.find((x) => x.id === creatureId);
+    if (!c) return 'Personnage inconnu.';
+    if (c.side !== 'party') return 'Les ennemis sont joués par le serveur.';
+    const owner = this.controllerOf(creatureId);
+    const who = owner === null ? '' : (this.data.names[String(owner)] ?? 'un autre joueur');
+    return owner === userId ? '' : `${c.name} est joué par ${who}.`;
+  }
+
+  /** Applique des intentions dans l'ordre ; s'arrête à la première refusée. */
+  apply(userId: number, raw: unknown): Outcome {
+    if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_INTENTS || !raw.every(isIntent))
+      return { ok: false, error: 'Intentions invalides.', events: [], changed: false };
+    const before = this.state;
+    const events: GameEvent[] = [];
+    let changed = false;
+    for (const intent of raw) {
+      // La sélection est propre à chaque joueur : elle reste dans son navigateur.
+      if (intent.type === 'select') continue;
+      const actor = intentActor(intent);
+      if (actor !== null && !this.canControl(userId, actor))
+        return { ok: false, error: this.refusal(userId, actor), events, changed };
+      let r;
+      try {
+        r = applyIntent(this.data.state, intent, this.world);
+      } catch (e) {
+        console.error('[partie] intention en erreur', intent.type, e);
+        return { ok: false, error: 'Intention invalide.', events, changed };
+      }
+      if (!r.ok) return { ok: false, error: r.message, events, changed };
+      this.data.state = r.state;
+      events.push(...r.events);
+      changed = true;
+    }
+    if (!before.combat && this.state.combat) this.data.beforeCombat = before;
+    return { ok: true, events, changed };
+  }
+
+  /** Recommencer la rencontre : retour à l'état d'avant le dernier combat. */
+  restart(): Outcome {
+    const snap = this.data.beforeCombat;
+    if (!snap)
+      return { ok: false, error: 'Aucune rencontre à recommencer.', events: [], changed: false };
+    this.data.state = { ...JSON.parse(JSON.stringify(snap)), rev: this.state.rev + 1 } as GameState;
+    return { ok: true, events: [], changed: true, reset: true };
+  }
+
+  /** Prendre un personnage libre, ou celui d'un joueur absent. */
+  claim(userId: number, characterId: string, online: ReadonlySet<number>): Outcome {
+    const c = this.state.creatures.find((x) => x.id === characterId && x.side === 'party');
+    if (!c) return { ok: false, error: 'Personnage inconnu.', events: [], changed: false };
+    const owner = this.controllerOf(characterId);
+    if (owner === userId) return { ok: true, events: [], changed: false };
+    if (owner !== null && online.has(owner))
+      return {
+        ok: false,
+        error: `${c.name} est déjà pris par ${this.data.names[String(owner)] ?? 'un autre joueur'}.`,
+        events: [],
+        changed: false,
+      };
+    this.data.controllers[characterId] = userId;
+    return { ok: true, events: [], changed: true };
+  }
+
+  /** Rendre un personnage : il redevient libre. */
+  release(userId: number, characterId: string): Outcome {
+    if (this.controllerOf(characterId) !== userId)
+      return {
+        ok: false,
+        error: 'Ce personnage ne vous appartient pas.',
+        events: [],
+        changed: false,
+      };
+    delete this.data.controllers[characterId];
+    return { ok: true, events: [], changed: true };
+  }
+
+  /** Un ennemi doit-il jouer ? */
+  aiPending(): boolean {
+    const combat = this.state.combat;
+    if (!combat || combat.outcome) return false;
+    const active = this.state.creatures.find((c) => c.id === combat.activeId);
+    return !!active && active.side === 'enemy';
+  }
+
+  /** Une action de l'IA ennemie. */
+  aiStep(): Outcome {
+    if (!this.aiPending()) return { ok: false, events: [], changed: false };
+    const intent = planNextAction(this.state, this.world);
+    const r = applyIntent(this.state, intent, this.world);
+    if (!r.ok) {
+      // Ne devrait pas arriver : on finit le tour pour ne jamais bloquer la partie.
+      console.error('[partie] IA refusée :', r.message);
+      const combat = this.state.combat;
+      const end = applyIntent(
+        this.state,
+        { type: 'endTurn', creatureId: combat?.activeId ?? '' },
+        this.world,
+      );
+      if (!end.ok) return { ok: false, events: [], changed: false };
+      this.data.state = end.state;
+      return { ok: true, events: end.events, changed: true };
+    }
+    this.data.state = r.state;
+    return { ok: true, events: r.events, changed: true };
+  }
+}
+
+/** Durée d'animation à laisser aux navigateurs avant l'action suivante de l'IA (ms). */
+export function animationDelay(events: readonly GameEvent[]): number {
+  let ms = 450;
+  for (const e of events) {
+    if (e.type === 'moved') ms += Math.max(0, e.path.length - 1) * 160;
+    else if (e.type === 'roll') ms += 380;
+    else if (e.type === 'damage' || e.type === 'reaction' || e.type === 'healed') ms += 250;
+    else if (e.type === 'spellCast') ms += 650;
+    else if (e.type === 'turnStarted') ms += 250;
+  }
+  return Math.min(ms, 6000);
+}
