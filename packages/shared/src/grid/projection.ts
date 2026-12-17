@@ -1,0 +1,50 @@
+import { LEVEL_PX, TILE_H, TILE_W, Z_MAX } from '../constants.ts';
+import type { MapIndex } from './mapIndex.ts';
+import type { Cell } from './types.ts';
+
+export interface ScreenPoint {
+  x: number;
+  y: number;
+}
+
+/** Centre à l'écran du losange supérieur de la case (x, y) à la hauteur z. */
+export function gridToScreen(x: number, y: number, z: number): ScreenPoint {
+  return {
+    x: ((x - y) * TILE_W) / 2,
+    y: ((x + y) * TILE_H) / 2 - z * LEVEL_PX,
+  };
+}
+
+/** Conversion inverse, en coordonnées de grille fractionnaires, pour une hauteur z supposée. */
+export function screenToGrid(sx: number, sy: number, z: number): { x: number; y: number } {
+  const a = sx / (TILE_W / 2);
+  const b = (sy + z * LEVEL_PX) / (TILE_H / 2);
+  return { x: (a + b) / 2, y: (b - a) / 2 };
+}
+
+/** Case dont le losange, à la hauteur z, contient le point écran (sx, sy). */
+export function screenToCellCoords(sx: number, sy: number, z: number): { x: number; y: number } {
+  const g = screenToGrid(sx, sy, z);
+  return { x: Math.round(g.x), y: Math.round(g.y) };
+}
+
+/** Profondeur de tri : depth = (x + y) × 100 + z × 10 + (personnage ? 5 : 0). */
+export function depthOf(x: number, y: number, z: number, isCharacter: boolean): number {
+  return (x + y) * 100 + z * 10 + (isCharacter ? 5 : 0);
+}
+
+/**
+ * Case visible sous un point écran. On teste d'abord les hauteurs les plus élevées
+ * (et la couche pont avant le sol), pour qu'un clic sur une terrasse ou un pont
+ * sélectionne bien la case visible et non celle qu'elle cache.
+ */
+export function pickCell(index: MapIndex, sx: number, sy: number): Cell | undefined {
+  for (let z = Z_MAX; z >= 0; z--) {
+    const { x, y } = screenToCellCoords(sx, sy, z);
+    const top = index.cellAt(x, y, 1);
+    if (top && top.z === z) return top;
+    const ground = index.cellAt(x, y, 0);
+    if (ground && ground.z === z) return ground;
+  }
+  return undefined;
+}

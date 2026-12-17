@@ -17,7 +17,7 @@
     "preview": "npm run preview -w @jeu-iso/client",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc -p packages/shared/tsconfig.json && tsc -p packages/client/tsconfig.json && tsc -p tools/tsconfig.json",
+    "typecheck": "tsc -p packages/shared/tsconfig.json && tsc -p packages/shared/test/tsconfig.json && tsc -p packages/client/tsconfig.json && tsc -p tools/tsconfig.json",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "maps": "node tools/gen-test-maps.ts"
