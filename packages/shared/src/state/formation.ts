@@ -36,7 +36,9 @@ export function cellsByDistance(
 export function placeAround(index: MapIndex, spawn: Pos, count: number): Pos[] {
   const cells = cellsByDistance(index, spawn, (c) => c.walkable && c.transitionId === undefined);
   if (cells.length < count) {
-    throw new Error(`Carte ${index.def.id} : pas assez de place autour du spawn pour ${count} personnages.`);
+    throw new Error(
+      `Carte ${index.def.id} : pas assez de place autour du spawn pour ${count} personnages.`,
+    );
   }
   return cells.slice(0, count).map(toPos);
 }

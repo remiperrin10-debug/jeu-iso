@@ -60,15 +60,36 @@ export function patchRect(
 }
 
 /** Pose un tablier de pont (couche 1) à la hauteur z sur le rectangle donné. */
-export function addDeck(d: MapDraft, x0: number, y0: number, x1: number, y1: number, z: number): void {
+export function addDeck(
+  d: MapDraft,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  z: number,
+): void {
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
-      d.deck[y * d.width + x] = { x, y, layer: 1, z, walkable: true, terrain: 'normal', stairs: false };
+      d.deck[y * d.width + x] = {
+        x,
+        y,
+        layer: 1,
+        z,
+        walkable: true,
+        terrain: 'normal',
+        stairs: false,
+      };
     }
   }
 }
 
-export function addTransition(d: MapDraft, x: number, y: number, layer: Layer, t: Transition): void {
+export function addTransition(
+  d: MapDraft,
+  x: number,
+  y: number,
+  layer: Layer,
+  t: Transition,
+): void {
   const cell = layer === 0 ? groundCell(d, x, y) : d.deck[y * d.width + x];
   if (!cell) throw new Error(`${d.id} : pas de case pour la transition ${t.id}.`);
   cell.transitionId = t.id;

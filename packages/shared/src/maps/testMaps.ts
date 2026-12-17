@@ -47,7 +47,11 @@ export function buildExterieur(): MapDef {
   // Maison : emprise bloquée (murs de hauteur visuelle 3), porte au sol.
   patchRect(d, 22, 3, 27, 8, { z: 3, walkable: false });
   patchRect(d, 24, 8, 24, 8, { z: 0, walkable: true });
-  addTransition(d, 24, 8, 0, { id: 'porte_maison', targetMap: 'interieur', targetSpawn: 'porte_entree' });
+  addTransition(d, 24, 8, 0, {
+    id: 'porte_maison',
+    targetMap: 'interieur',
+    targetSpawn: 'porte_entree',
+  });
 
   addSpawn(d, 'depart', 14, 9);
   addSpawn(d, 'porte_maison', 24, 10);
@@ -75,7 +79,11 @@ export function buildInterieur(): MapDef {
 
   // Porte de sortie.
   patchRect(d, 6, 9, 6, 9, { z: 0, walkable: true });
-  addTransition(d, 6, 9, 0, { id: 'porte_sortie', targetMap: 'exterieur', targetSpawn: 'porte_maison' });
+  addTransition(d, 6, 9, 0, {
+    id: 'porte_sortie',
+    targetMap: 'exterieur',
+    targetSpawn: 'porte_maison',
+  });
 
   addSpawn(d, 'porte_entree', 6, 7);
   return finalizeDraft(d);

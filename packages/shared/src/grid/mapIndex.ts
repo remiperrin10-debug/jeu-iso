@@ -21,7 +21,14 @@ export interface MapIndex {
 }
 
 export function inBounds(def: Pick<MapDef, 'width' | 'height'>, x: number, y: number): boolean {
-  return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < def.width && y < def.height;
+  return (
+    Number.isInteger(x) &&
+    Number.isInteger(y) &&
+    x >= 0 &&
+    y >= 0 &&
+    x < def.width &&
+    y < def.height
+  );
 }
 
 export function indexMap(def: MapDef): MapIndex {

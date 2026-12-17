@@ -48,7 +48,12 @@ fillDiamond(sol, 0, 0, TILE_W, TILE_H, [78, 125, 58, 255]);
 const hauteurs = createImage(TILE_W * (Z_MAX + 1), TILE_H);
 for (let z = 0; z <= Z_MAX; z++) {
   const t = z / Z_MAX;
-  const color: Rgba = [Math.round(78 + t * 150), Math.round(125 + t * 90), Math.round(58 + t * 120), 255];
+  const color: Rgba = [
+    Math.round(78 + t * 150),
+    Math.round(125 + t * 90),
+    Math.round(58 + t * 120),
+    255,
+  ];
   fillDiamond(hauteurs, z * TILE_W, 0, TILE_W, TILE_H, color);
   drawGlyph(hauteurs, String(z), z * TILE_W + TILE_W / 2, TILE_H / 2, 3, z > 3 ? BLACK : WHITE);
 }

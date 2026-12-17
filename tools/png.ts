@@ -51,7 +51,14 @@ export function setPixel(img: Image, x: number, y: number, c: Rgba): void {
 }
 
 /** Losange plein de taille w × h dont le coin haut-gauche de la boîte est (ox, oy). */
-export function fillDiamond(img: Image, ox: number, oy: number, w: number, h: number, c: Rgba): void {
+export function fillDiamond(
+  img: Image,
+  ox: number,
+  oy: number,
+  w: number,
+  h: number,
+  c: Rgba,
+): void {
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const nx = Math.abs(x + 0.5 - w / 2) / (w / 2);
@@ -78,7 +85,14 @@ const GLYPHS: Record<string, string[]> = {
 };
 
 /** Écrit un caractère (agrandi `scale` fois) centré sur (cx, cy). */
-export function drawGlyph(img: Image, ch: string, cx: number, cy: number, scale: number, c: Rgba): void {
+export function drawGlyph(
+  img: Image,
+  ch: string,
+  cx: number,
+  cy: number,
+  scale: number,
+  c: Rgba,
+): void {
   const rows = GLYPHS[ch];
   if (!rows) return;
   const ox = Math.round(cx - (3 * scale) / 2);
@@ -87,7 +101,8 @@ export function drawGlyph(img: Image, ch: string, cx: number, cy: number, scale:
     [...row].forEach((bit, rx) => {
       if (bit !== '1') return;
       for (let dy = 0; dy < scale; dy++) {
-        for (let dx = 0; dx < scale; dx++) setPixel(img, ox + rx * scale + dx, oy + ry * scale + dy, c);
+        for (let dx = 0; dx < scale; dx++)
+          setPixel(img, ox + rx * scale + dx, oy + ry * scale + dy, c);
       }
     });
   });
@@ -105,7 +120,10 @@ export function encodePng(img: Image): Buffer {
   const raw = Buffer.alloc((img.width * 4 + 1) * img.height);
   for (let y = 0; y < img.height; y++) {
     raw[y * (img.width * 4 + 1)] = 0; // filtre « aucun »
-    Buffer.from(img.rgba.buffer, y * img.width * 4, img.width * 4).copy(raw, y * (img.width * 4 + 1) + 1);
+    Buffer.from(img.rgba.buffer, y * img.width * 4, img.width * 4).copy(
+      raw,
+      y * (img.width * 4 + 1) + 1,
+    );
   }
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),

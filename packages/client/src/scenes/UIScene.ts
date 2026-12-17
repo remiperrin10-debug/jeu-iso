@@ -1,0 +1,188 @@
+import Phaser from 'phaser';
+import type { Character } from '@jeu-iso/shared';
+import { MAP_LABELS, UI_BAR_HEIGHT, characterColor } from '../config.ts';
+import type { Session } from '../session.ts';
+
+const CARD_W = 150;
+const CARD_H = 56;
+const CARD_GAP = 12;
+
+const HELP =
+  'Clic gauche : déplacer · Clic sur un pion ou 1–4 : sélectionner (Maj : ajouter) · A : tout le groupe · Espace : centrer\n' +
+  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · G : grille de debug · P : images par seconde';
+
+interface Card {
+  id: string;
+  box: Phaser.GameObjects.Rectangle;
+  container: Phaser.GameObjects.Container;
+}
+
+/** Interface : barre de portraits (F6), aide, nom de la carte, compteur d'images (F11), messages. */
+export class UIScene extends Phaser.Scene {
+  private session!: Session;
+  private readonly cards: Card[] = [];
+  private bar!: Phaser.GameObjects.Rectangle;
+  private help!: Phaser.GameObjects.Text;
+  private mapLabel!: Phaser.GameObjects.Text;
+  private fps!: Phaser.GameObjects.Text;
+  private toast!: Phaser.GameObjects.Text;
+  private fpsVisible = false;
+  private fpsElapsed = 0;
+
+  constructor() {
+    super('UI');
+  }
+
+  create(): void {
+    this.session = this.registry.get('session') as Session;
+    const font = { fontFamily: 'Arial, sans-serif' };
+
+    this.bar = this.add.rectangle(0, 0, 10, UI_BAR_HEIGHT, 0x0d1014, 0.82).setOrigin(0, 0);
+    this.session.state.characters.forEach((c, i) => this.cards.push(this.makeCard(c, i)));
+
+    this.help = this.add
+      .text(10, 10, HELP, {
+        ...font,
+        fontSize: '12px',
+        color: '#e8e8e8',
+        backgroundColor: 'rgba(0,0,0,0.55)',
+        padding: { x: 8, y: 6 },
+        lineSpacing: 4,
+      })
+      .setOrigin(0, 0);
+    this.mapLabel = this.add
+      .text(0, 10, '', {
+        ...font,
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#ffe9a8',
+        backgroundColor: 'rgba(0,0,0,0.55)',
+        padding: { x: 8, y: 5 },
+      })
+      .setOrigin(1, 0);
+    this.fps = this.add
+      .text(0, 44, '', {
+        ...font,
+        fontSize: '13px',
+        color: '#9be59b',
+        backgroundColor: 'rgba(0,0,0,0.55)',
+        padding: { x: 8, y: 4 },
+      })
+      .setOrigin(1, 0)
+      .setVisible(false);
+    this.toast = this.add
+      .text(0, 0, '', {
+        ...font,
+        fontSize: '15px',
+        color: '#ffffff',
+        backgroundColor: 'rgba(160,30,30,0.85)',
+        padding: { x: 10, y: 6 },
+      })
+      .setOrigin(0.5, 1)
+      .setAlpha(0);
+
+    const kb = this.input.keyboard;
+    if (kb) {
+      const K = Phaser.Input.Keyboard.KeyCodes;
+      kb.addKey(K.P).on('down', () => this.toggleFps());
+      kb.addKey(K.F2).on('down', () => this.toggleFps());
+    }
+
+    const unsubscribe = this.session.subscribe(() => this.refreshCards());
+    const onToast = (msg: string): void => this.showToast(msg);
+    const onMap = (mapId: string): void => {
+      this.mapLabel.setText(`Carte : ${MAP_LABELS[mapId] ?? mapId}`);
+    };
+    this.game.events.on('toast', onToast);
+    this.game.events.on('map-displayed', onMap);
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      unsubscribe();
+      this.game.events.off('toast', onToast);
+      this.game.events.off('map-displayed', onMap);
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
+    });
+
+    onMap(this.session.state.mapId);
+    this.layout();
+    this.refreshCards();
+  }
+
+  private makeCard(c: Character, i: number): Card {
+    const font = { fontFamily: 'Arial, sans-serif' };
+    const color = characterColor(c.id);
+    const box = this.add
+      .rectangle(0, 0, CARD_W, CARD_H, 0x1f252d, 1)
+      .setOrigin(0, 0)
+      .setStrokeStyle(2, 0x3a424d)
+      .setInteractive({ useHandCursor: true });
+    const disc = this.add.circle(30, CARD_H / 2, 18, color).setStrokeStyle(2, 0x000000, 0.6);
+    const initial = this.add
+      .text(30, CARD_H / 2, c.name.charAt(0), {
+        ...font,
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#111111',
+      })
+      .setOrigin(0.5);
+    const name = this.add.text(56, 12, c.name, { ...font, fontSize: '15px', color: '#ffffff' });
+    const hint = this.add.text(56, 32, `Touche ${i + 1}`, {
+      ...font,
+      fontSize: '11px',
+      color: '#9aa3ad',
+    });
+    const container = this.add.container(0, 0, [box, disc, initial, name, hint]);
+    box.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const shift = pointer.event instanceof MouseEvent && pointer.event.shiftKey;
+      const current = this.session.state.selectedIds;
+      if (!shift) this.session.select([c.id]);
+      else if (current.includes(c.id)) this.session.select(current.filter((id) => id !== c.id));
+      else this.session.select([...current, c.id]);
+    });
+    return { id: c.id, box, container };
+  }
+
+  private refreshCards(): void {
+    const selected = this.session.state.selectedIds;
+    for (const card of this.cards) {
+      const pos = selected.indexOf(card.id);
+      if (pos === 0) card.box.setStrokeStyle(3, 0xffe066);
+      else if (pos > 0) card.box.setStrokeStyle(3, 0xb8a04a);
+      else card.box.setStrokeStyle(2, 0x3a424d);
+    }
+  }
+
+  private layout(): void {
+    const { width, height } = this.scale;
+    this.bar.setPosition(0, height - UI_BAR_HEIGHT).setSize(width, UI_BAR_HEIGHT);
+    const total = this.cards.length * CARD_W + (this.cards.length - 1) * CARD_GAP;
+    const x0 = Math.round((width - total) / 2);
+    const y = height - UI_BAR_HEIGHT + Math.round((UI_BAR_HEIGHT - CARD_H) / 2);
+    this.cards.forEach((card, i) => card.container.setPosition(x0 + i * (CARD_W + CARD_GAP), y));
+    this.mapLabel.setPosition(width - 10, 10);
+    this.fps.setPosition(width - 10, 44);
+    this.toast.setPosition(width / 2, height - UI_BAR_HEIGHT - 12);
+    this.help.setWordWrapWidth(Math.max(300, width - 260));
+  }
+
+  private toggleFps(): void {
+    this.fpsVisible = !this.fpsVisible;
+    this.fps.setVisible(this.fpsVisible);
+    this.fpsElapsed = Infinity;
+  }
+
+  private showToast(message: string): void {
+    this.tweens.killTweensOf(this.toast);
+    this.toast.setText(message).setAlpha(1);
+    this.tweens.add({ targets: this.toast, alpha: 0, delay: 1000, duration: 400 });
+  }
+
+  override update(_time: number, delta: number): void {
+    if (!this.fpsVisible) return;
+    this.fpsElapsed += delta;
+    if (this.fpsElapsed >= 250) {
+      this.fpsElapsed = 0;
+      this.fps.setText(`${Math.round(this.game.loop.actualFps)} images/s`);
+    }
+  }
+}

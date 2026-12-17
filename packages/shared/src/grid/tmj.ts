@@ -224,7 +224,8 @@ export function parseTmj(json: unknown): MapDef {
     const data = arr(layer['data'], `données du calque ${name}`).map(
       (g) => num(g, `GID du calque ${name}`) & GID_MASK,
     );
-    if (data.length !== width * height) fail(`le calque « ${name} » n’a pas la taille de la carte.`);
+    if (data.length !== width * height)
+      fail(`le calque « ${name} » n’a pas la taille de la carte.`);
     return data;
   };
 
@@ -248,7 +249,9 @@ export function parseTmj(json: unknown): MapDef {
     if (gid === 0) return 'normal';
     const t = tileProps.get(gid)?.get('terrain');
     if (t === 'difficult' || t === 'greaterDifficult') return t;
-    return fail(`propriété terrain invalide en (${x}, ${y}) : difficult ou greaterDifficult attendu.`);
+    return fail(
+      `propriété terrain invalide en (${x}, ${y}) : difficult ou greaterDifficult attendu.`,
+    );
   };
 
   const cells: Cell[] = [];
@@ -298,7 +301,8 @@ export function parseTmj(json: unknown): MapDef {
   const objects = (name: string): Json[] => {
     const layer = findLayer(name);
     if (!layer) return [];
-    if (layer['type'] !== 'objectgroup') fail(`le calque « ${name} » doit être un calque d’objets.`);
+    if (layer['type'] !== 'objectgroup')
+      fail(`le calque « ${name} » doit être un calque d’objets.`);
     return arr(layer['objects'], `objets du calque ${name}`).map((o) => rec(o, 'objet'));
   };
 
@@ -310,7 +314,11 @@ export function parseTmj(json: unknown): MapDef {
     const tid = props.get('id');
     const targetMap = props.get('targetMap');
     const targetSpawn = props.get('targetSpawn');
-    if (typeof tid !== 'string' || typeof targetMap !== 'string' || typeof targetSpawn !== 'string') {
+    if (
+      typeof tid !== 'string' ||
+      typeof targetMap !== 'string' ||
+      typeof targetSpawn !== 'string'
+    ) {
       fail('chaque transition doit porter les propriétés texte id, targetMap et targetSpawn.');
     }
     const layer = layerProp(props, `la transition ${tid}`);
@@ -373,10 +381,7 @@ export const GENERATED_TILESETS = {
 /** Index des tuiles du jeu « marqueurs ». */
 export const MARKER_TILES = { bloque: 0, escalier: 1, difficile: 2, tresDifficile: 3 } as const;
 
-function tileset(
-  name: keyof typeof GENERATED_TILESETS,
-  tiles: TiledTile[],
-): TiledTileset {
+function tileset(name: keyof typeof GENERATED_TILESETS, tiles: TiledTile[]): TiledTileset {
   const def = GENERATED_TILESETS[name];
   return {
     firstgid: def.firstgid,
@@ -471,7 +476,9 @@ export function mapDefToTmj(def: MapDef): TiledMap {
     rotation: 0,
     visible: true,
     point: true,
-    ...(p.layer === 1 ? { properties: [{ name: 'layer', type: 'int', value: 1 } as TiledProperty] } : {}),
+    ...(p.layer === 1
+      ? { properties: [{ name: 'layer', type: 'int', value: 1 } as TiledProperty] }
+      : {}),
   }));
 
   let layerId = 1;

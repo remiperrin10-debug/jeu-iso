@@ -22,8 +22,7 @@ export interface GameState {
 
 export type Intent =
   /** `path` commence par la position actuelle du personnage et finit sur la case visée. */
-  | { type: 'move'; characterId: string; path: Pos[] }
-  | { type: 'select'; characterIds: string[] };
+  { type: 'move'; characterId: string; path: Pos[] } | { type: 'select'; characterIds: string[] };
 
 /**
  * Données statiques nécessaires pour valider une intention : les cartes indexées.

@@ -30,7 +30,9 @@ export const P = (x: number, y: number, layer: 0 | 1 = 0): Pos => ({ x, y, layer
 export function openMap(
   w: number,
   h: number,
-  edit?: (patch: (x0: number, y0: number, x1: number, y1: number, p: Partial<Cell>) => void) => void,
+  edit?: (
+    patch: (x0: number, y0: number, x1: number, y1: number, p: Partial<Cell>) => void,
+  ) => void,
 ): MapIndex {
   const d = createDraft('test', w, h);
   edit?.((x0, y0, x1, y1, p) => patchRect(d, x0, y0, x1, y1, p));
@@ -70,7 +72,15 @@ export function randomMap(seed: number, size = 12): MapDef {
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       if (rand() < 0.08) {
-        cells.push({ x, y, layer: 1, z: 3 + Math.floor(rand() * 2), walkable: true, terrain: 'normal', stairs: false });
+        cells.push({
+          x,
+          y,
+          layer: 1,
+          z: 3 + Math.floor(rand() * 2),
+          walkable: true,
+          terrain: 'normal',
+          stairs: false,
+        });
       }
     }
   }

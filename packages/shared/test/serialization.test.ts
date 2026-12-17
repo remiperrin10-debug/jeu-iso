@@ -40,7 +40,9 @@ describe('sérialisation du GameState', () => {
   });
 
   it('un état relu reste utilisable par applyIntent', () => {
-    const state = JSON.parse(JSON.stringify(createInitialState(world, 'exterieur', 'depart'))) as GameState;
+    const state = JSON.parse(
+      JSON.stringify(createInitialState(world, 'exterieur', 'depart')),
+    ) as GameState;
     const plan = planGroupMove(world, state, ['kael'], P(14, 4));
     expect(plan).not.toBeNull();
     for (const intent of plan?.intents ?? []) {

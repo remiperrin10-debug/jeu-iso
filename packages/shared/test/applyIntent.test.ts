@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameState, Intent, IntentResult, Pos } from '../src/index.ts';
-import {
-  applyIntent,
-  createInitialState,
-  findPath,
-  planGroupMove,
-  samePos,
-} from '../src/index.ts';
+import { applyIntent, createInitialState, findPath, planGroupMove, samePos } from '../src/index.ts';
 import { P, cellOf, mapIndexOf, testWorld } from './helpers/fixtures.ts';
 
 const world = testWorld();
@@ -109,11 +103,15 @@ describe('applyIntent', () => {
     expect(back).not.toBeNull();
     const r2 = expectOk(applyIntent(r.state, move('kael', back?.path ?? []), world));
     expect(r2.state.mapId).toBe('exterieur');
-    expect(r2.state.characters.find((c) => c.id === 'kael')?.pos).toEqual(ext.def.spawns['porte_maison']);
+    expect(r2.state.characters.find((c) => c.id === 'kael')?.pos).toEqual(
+      ext.def.spawns['porte_maison'],
+    );
   });
 
   it('sélection : accepte des personnages connus, sans doublon, refuse les inconnus', () => {
-    const r = expectOk(applyIntent(base, { type: 'select', characterIds: ['lyra', 'kael', 'lyra'] }, world));
+    const r = expectOk(
+      applyIntent(base, { type: 'select', characterIds: ['lyra', 'kael', 'lyra'] }, world),
+    );
     expect(r.state.selectedIds).toEqual(['lyra', 'kael']);
     expect(applyIntent(base, { type: 'select', characterIds: ['personne'] }, world)).toMatchObject({
       ok: false,
@@ -129,7 +127,8 @@ describe('applyIntent', () => {
     expect(plan).not.toBeNull();
     expect(plan?.intents).toHaveLength(4);
     let state = s;
-    for (const intent of plan?.intents ?? []) state = expectOk(applyIntent(state, intent, world)).state;
+    for (const intent of plan?.intents ?? [])
+      state = expectOk(applyIntent(state, intent, world)).state;
     const leader = state.characters.find((c) => c.id === ids[0]);
     expect(leader?.pos).toEqual(target);
     const ends = state.characters.map((c) => c.pos);
