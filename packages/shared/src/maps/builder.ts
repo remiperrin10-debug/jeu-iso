@@ -1,4 +1,4 @@
-import type { Cell, Layer, MapDef, Pos, Terrain, Transition } from '../grid/types.ts';
+import type { Cell, EnemyPlacement, Layer, MapDef, Pos, Terrain, Transition } from '../grid/types.ts';
 
 /** Brouillon de carte modifiable, utilisé seulement pour générer des cartes. */
 export interface MapDraft {
@@ -9,6 +9,7 @@ export interface MapDraft {
   deck: (Cell | undefined)[];
   transitions: Transition[];
   spawns: Record<string, Pos>;
+  enemies: EnemyPlacement[];
 }
 
 export interface CellPatch {
@@ -34,6 +35,7 @@ export function createDraft(id: string, width: number, height: number): MapDraft
     deck: new Array<Cell | undefined>(width * height).fill(undefined),
     transitions: [],
     spawns: {},
+    enemies: [],
   };
 }
 
@@ -100,6 +102,18 @@ export function addSpawn(d: MapDraft, name: string, x: number, y: number, layer:
   d.spawns[name] = { x, y, layer };
 }
 
+export function addEnemy(
+  d: MapDraft,
+  id: string,
+  templateId: string,
+  group: string,
+  x: number,
+  y: number,
+  layer: Layer = 0,
+): void {
+  d.enemies.push({ id, templateId, group, pos: { x, y, layer } });
+}
+
 /** Fige le brouillon : cases de la couche 0 ligne par ligne, puis celles de la couche 1. */
 export function finalizeDraft(d: MapDraft): MapDef {
   const copy = (c: Cell): Cell => ({ ...c });
@@ -114,5 +128,6 @@ export function finalizeDraft(d: MapDraft): MapDef {
     cells,
     transitions: d.transitions.map((t) => ({ ...t })),
     spawns: Object.fromEntries(Object.entries(d.spawns).map(([k, p]) => [k, { ...p }])),
+    enemies: d.enemies.map((e) => ({ ...e, pos: { ...e.pos } })),
   };
 }

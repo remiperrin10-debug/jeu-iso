@@ -1,18 +1,14 @@
+import { applyCombatIntent } from '../combat/actions.ts';
+import type { Ctx } from '../combat/core.ts';
+import { RuleError, log } from '../combat/core.ts';
 import { facingFromStep } from '../grid/directions.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
 import { isValidStep } from '../grid/neighbors.ts';
 import type { Cell } from '../grid/types.ts';
+import { createRoller } from '../rules/dice.ts';
 import { pathCostFeet, stridesNeeded } from '../rules/movement.ts';
-import { placeAround } from './formation.ts';
-import type {
-  Character,
-  GameEvent,
-  GameState,
-  Intent,
-  IntentResult,
-  RejectReason,
-  World,
-} from './types.ts';
+import { livingOnMap, placeAround } from './formation.ts';
+import type { GameEvent, GameState, Intent, IntentResult, RejectReason, World } from './types.ts';
 
 function reject(reason: RejectReason, message: string): IntentResult {
   return { ok: false, reason, message };
@@ -28,14 +24,34 @@ export function applyIntent(state: GameState, intent: Intent, world: World): Int
     case 'select':
       return applySelect(state, intent.characterIds);
     case 'move':
-      return applyMove(state, intent.characterId, intent, world);
+      return applyMove(state, intent, world);
+    case 'setReactions':
+      return applySetReactions(state, intent);
+    default:
+      return applyCombat(state, intent, world);
   }
+}
+
+/** Intentions de combat : résolues sur une copie de l'état, avec les dés de l'état. */
+function applyCombat(state: GameState, intent: Intent, world: World): IntentResult {
+  const ctx: Ctx = { s: JSON.parse(JSON.stringify(state)) as GameState, world, dice: createRoller(state.rng), events: [] };
+  const note = (intent as { note?: unknown }).note;
+  try {
+    if (typeof note === 'string' && note !== '') log(ctx, 'ai', note);
+    applyCombatIntent(ctx, intent);
+  } catch (err) {
+    if (err instanceof RuleError) return reject(err.reason, err.message);
+    throw err;
+  }
+  ctx.s.rng = ctx.dice.state;
+  ctx.s.rev = state.rev + 1;
+  return { ok: true, state: ctx.s, events: ctx.events };
 }
 
 function applySelect(state: GameState, characterIds: readonly string[]): IntentResult {
   const unique: string[] = [];
   for (const id of characterIds) {
-    if (!state.characters.some((c) => c.id === id)) {
+    if (!state.creatures.some((c) => c.id === id && c.side === 'party')) {
       return reject('invalid_selection', `Personnage inconnu : ${id}.`);
     }
     if (!unique.includes(id)) unique.push(id);
@@ -47,16 +63,26 @@ function applySelect(state: GameState, characterIds: readonly string[]): IntentR
   };
 }
 
-function applyMove(
-  state: GameState,
-  characterId: string,
-  intent: Extract<Intent, { type: 'move' }>,
-  world: World,
-): IntentResult {
+function applySetReactions(state: GameState, intent: Extract<Intent, { type: 'setReactions' }>): IntentResult {
+  const c = state.creatures.find((x) => x.id === intent.creatureId && x.side === 'party');
+  if (!c) return reject('unknown_character', `Personnage inconnu : ${intent.creatureId}.`);
+  const updated = { ...c, reactions: { reactiveStrike: intent.reactiveStrike, shieldBlock: intent.shieldBlock } };
+  return {
+    ok: true,
+    state: { ...state, rev: state.rev + 1, creatures: state.creatures.map((x) => (x.id === c.id ? updated : x)) },
+    events: [],
+  };
+}
+
+function applyMove(state: GameState, intent: Extract<Intent, { type: 'move' }>, world: World): IntentResult {
+  if (state.combat) return reject('in_combat', 'En combat, on se déplace avec l’action Marcher.');
   const index = world.maps[state.mapId];
   if (!index) return reject('unknown_map', `Carte inconnue : ${state.mapId}.`);
-  const mover = state.characters.find((c) => c.id === characterId);
-  if (!mover) return reject('unknown_character', `Personnage inconnu : ${characterId}.`);
+  const mover = state.creatures.find((c) => c.id === intent.characterId && c.side === 'party');
+  if (!mover || mover.mapId !== state.mapId) {
+    return reject('unknown_character', `Personnage inconnu : ${intent.characterId}.`);
+  }
+  if (mover.dead || mover.unconscious) return reject('not_allowed', `${mover.name} ne peut pas se déplacer.`);
   if (intent.path.length < 2) {
     return reject('path_too_short', 'Le chemin doit contenir au moins deux cases.');
   }
@@ -74,6 +100,7 @@ function applyMove(
   if (!samePos(first, mover.pos)) {
     return reject('bad_start', 'Le chemin ne part pas de la position du personnage.');
   }
+  const living = livingOnMap(state, state.mapId);
   for (let i = 1; i < cells.length; i++) {
     const from = cells[i - 1] as Cell;
     const to = cells[i] as Cell;
@@ -83,16 +110,19 @@ function applyMove(
         `Pas impossible de (${from.x}, ${from.y}) à (${to.x}, ${to.y}) : mur, coin, ou dénivelé sans escalier.`,
       );
     }
+    if (living.some((c) => c.side === 'enemy' && samePos(c.pos, to))) {
+      return reject('invalid_step', 'Un ennemi bloque le passage.');
+    }
   }
-  if (state.characters.some((c) => c.id !== mover.id && samePos(c.pos, last))) {
-    return reject('destination_occupied', 'La case d’arrivée est occupée par un allié.');
+  if (living.some((c) => c.id !== mover.id && samePos(c.pos, last))) {
+    return reject('destination_occupied', 'La case d’arrivée est occupée.');
   }
 
   const costFeet = pathCostFeet(cells);
   const prev = cells[cells.length - 2] as Cell;
   const facing = facingFromStep(last.x - prev.x, last.y - prev.y) ?? mover.facing;
-  const moved: Character = { ...mover, pos: toPos(last), facing };
-  let characters = state.characters.map((c) => (c.id === mover.id ? moved : c));
+  const moved = { ...mover, pos: toPos(last), facing };
+  let creatures = state.creatures.map((c) => (c.id === mover.id ? moved : c));
   let mapId = state.mapId;
 
   const events: GameEvent[] = [
@@ -113,10 +143,16 @@ function applyMove(
     if (!transition || !target || !spawn) {
       return reject('bad_transition', `Transition ${last.transitionId} mal définie.`);
     }
-    const order = [moved, ...characters.filter((c) => c.id !== mover.id)];
-    const spots = placeAround(target, spawn, order.length);
+    const party = creatures.filter((c) => c.side === 'party');
+    const order = [moved, ...party.filter((c) => c.id !== mover.id)];
+    const enemiesThere = creatures.filter((c) => c.side === 'enemy' && c.mapId === target.def.id && !c.dead);
+    const spots = placeAround(target, spawn, order.length, (cell) =>
+      enemiesThere.some((e) => samePos(e.pos, cell)),
+    );
     const placed = new Map(order.map((c, i) => [c.id, spots[i] ?? spawn]));
-    characters = characters.map((c) => ({ ...c, pos: toPos(placed.get(c.id) ?? spawn) }));
+    creatures = creatures.map((c) =>
+      c.side === 'party' ? { ...c, mapId: target.def.id, pos: toPos(placed.get(c.id) ?? spawn) } : c,
+    );
     events.push({
       type: 'mapChanged',
       fromMapId: state.mapId,
@@ -127,5 +163,5 @@ function applyMove(
     mapId = target.def.id;
   }
 
-  return { ok: true, state: { ...state, rev: state.rev + 1, mapId, characters }, events };
+  return { ok: true, state: { ...state, rev: state.rev + 1, mapId, creatures }, events };
 }

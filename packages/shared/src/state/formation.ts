@@ -4,7 +4,7 @@ import type { Cell, Pos } from '../grid/types.ts';
 import type { PathResult } from '../pathfinding/astar.ts';
 import { findPath } from '../pathfinding/astar.ts';
 import { dijkstraCosts } from '../pathfinding/dijkstra.ts';
-import type { Character, GameState, Intent, World } from './types.ts';
+import type { Creature, GameState, Intent, World } from './types.ts';
 
 /** Rayon de recherche des cases libres autour d'une cible, en pieds. */
 const FORMATION_RADIUS_FEET = 150;
@@ -18,8 +18,9 @@ export function cellsByDistance(
   index: MapIndex,
   target: Pos,
   isFree: (cell: Cell) => boolean,
+  isBlocked?: (cell: Cell) => boolean,
 ): Cell[] {
-  const costs = dijkstraCosts(index, target, FORMATION_RADIUS_FEET);
+  const costs = dijkstraCosts(index, target, FORMATION_RADIUS_FEET, isBlocked ? { isBlocked } : {});
   const out: { cell: Cell; cost: number; key: number }[] = [];
   for (const [key, cost] of costs) {
     const cell = index.cellByKey(key);
@@ -29,16 +30,29 @@ export function cellsByDistance(
   return out.map((o) => o.cell);
 }
 
+/** Créatures vivantes de la carte courante. */
+export function livingOnMap(state: GameState, mapId: string): Creature[] {
+  return state.creatures.filter((c) => c.mapId === mapId && !c.dead);
+}
+
 /**
  * Place `count` personnages autour d'un spawn : le premier sur le spawn, les autres
- * sur les cases libres les plus proches (praticables, hors transitions).
+ * sur les cases libres les plus proches (praticables, hors transitions, hors cases occupées).
  */
-export function placeAround(index: MapIndex, spawn: Pos, count: number): Pos[] {
-  const cells = cellsByDistance(index, spawn, (c) => c.walkable && c.transitionId === undefined);
+export function placeAround(
+  index: MapIndex,
+  spawn: Pos,
+  count: number,
+  occupied: (cell: Cell) => boolean = () => false,
+): Pos[] {
+  const cells = cellsByDistance(
+    index,
+    spawn,
+    (c) => c.walkable && c.transitionId === undefined && !occupied(c),
+    occupied,
+  );
   if (cells.length < count) {
-    throw new Error(
-      `Carte ${index.def.id} : pas assez de place autour du spawn pour ${count} personnages.`,
-    );
+    throw new Error(`Carte ${index.def.id} : pas assez de place autour du spawn pour ${count} personnages.`);
   }
   return cells.slice(0, count).map(toPos);
 }
@@ -49,8 +63,8 @@ export interface PlannedMove {
 }
 
 /**
- * Prépare le déplacement d'un groupe vers `target` : le premier de `memberIds` va sur la
- * case visée, les autres sur les cases libres les plus proches de celle-ci.
+ * Prépare le déplacement d'un groupe vers `target` (exploration) : le premier de `memberIds` va sur
+ * la case visée, les autres sur les cases libres les plus proches de celle-ci.
  * Renvoie les intentions dans l'ordre où les appliquer (suiveurs d'abord, meneur en dernier,
  * pour qu'une éventuelle transition se déclenche après tous les déplacements), ou null si
  * le meneur ne peut pas atteindre la cible.
@@ -63,17 +77,20 @@ export function planGroupMove(
 ): { leader: PlannedMove; followers: PlannedMove[]; intents: Intent[] } | null {
   const index = world.maps[state.mapId];
   if (!index) return null;
+  const living = livingOnMap(state, state.mapId);
   const members = memberIds
-    .map((id) => state.characters.find((c) => c.id === id))
-    .filter((c): c is Character => c !== undefined);
+    .map((id) => living.find((c) => c.id === id && c.side === 'party' && !c.unconscious))
+    .filter((c): c is Creature => c !== undefined);
   const leader = members[0];
   if (!leader) return null;
 
   const occupiedBy = (cell: Cell, except: string): boolean =>
-    state.characters.some((c) => c.id !== except && samePos(c.pos, cell));
+    living.some((c) => c.id !== except && samePos(c.pos, cell));
+  const enemyAt = (cell: Cell): boolean => living.some((c) => c.side === 'enemy' && samePos(c.pos, cell));
 
   const leaderPath = findPath(index, leader.pos, target, {
     isOccupied: (cell) => occupiedBy(cell, leader.id),
+    isBlocked: enemyAt,
     speedFeet: leader.speedFeet,
   });
   if (!leaderPath || leaderPath.path.length < 2) return null;
@@ -84,10 +101,8 @@ export function planGroupMove(
   const candidates = cellsByDistance(
     index,
     target,
-    (c) =>
-      c.walkable &&
-      c.transitionId === undefined &&
-      !state.characters.some((ch) => samePos(ch.pos, c)),
+    (c) => c.walkable && c.transitionId === undefined && !living.some((ch) => samePos(ch.pos, c)),
+    enemyAt,
   );
 
   for (const member of members.slice(1)) {
@@ -95,6 +110,7 @@ export function planGroupMove(
       if (reserved.some((r) => samePos(r, cell))) continue;
       const res = findPath(index, member.pos, cell, {
         isOccupied: (c) => occupiedBy(c, member.id),
+        isBlocked: enemyAt,
         speedFeet: member.speedFeet,
       });
       if (!res || res.path.length < 2) continue;

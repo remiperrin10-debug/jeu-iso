@@ -1,0 +1,118 @@
+/**
+ * Équipement du lot 2 — valeurs du Player Core (Remaster), vérifiées sur Archives of Nethys.
+ * https://2e.aonprd.com/Armor.aspx · https://2e.aonprd.com/Weapons.aspx · https://2e.aonprd.com/Rules.aspx?ID=2180
+ */
+
+export type DamageType = 'slashing' | 'piercing' | 'bludgeoning';
+
+export interface WeaponDef {
+  id: string;
+  name: string;
+  kind: 'melee' | 'ranged';
+  die: 4 | 6 | 8 | 10 | 12;
+  damageType: DamageType;
+  agile: boolean;
+  finesse: boolean;
+  /** Taille du dé mortel (deadly), ajouté une fois sur un coup critique. */
+  deadly?: 8 | 10 | 12;
+  /** Balayage : +1 si une autre cible a déjà été attaquée ce tour avec cette arme. */
+  sweep: boolean;
+  /** Poignardeur : +1 dégât de précision contre une cible prise au dépourvu. */
+  backstabber: boolean;
+  /** Facteur de portée en pieds (armes à distance). */
+  rangeIncrement?: number;
+}
+
+export interface ArmorDef {
+  id: string;
+  name: string;
+  category: 'unarmored' | 'light' | 'medium' | 'heavy';
+  acBonus: number;
+  dexCap: number;
+  /** Modificateur de Force à atteindre pour éviter les malus de test et de vitesse. */
+  strength: number;
+  speedPenalty: number;
+}
+
+export interface ShieldDef {
+  id: string;
+  name: string;
+  acBonus: number;
+  hardness: number;
+  hp: number;
+  brokenThreshold: number;
+}
+
+const weapon = (w: Omit<WeaponDef, 'agile' | 'finesse' | 'sweep' | 'backstabber'> & Partial<WeaponDef>): WeaponDef => ({
+  agile: false,
+  finesse: false,
+  sweep: false,
+  backstabber: false,
+  ...w,
+});
+
+export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
+  longsword: weapon({ id: 'longsword', name: 'Épée longue', kind: 'melee', die: 8, damageType: 'slashing' }),
+  shortsword: weapon({
+    id: 'shortsword',
+    name: 'Épée courte',
+    kind: 'melee',
+    die: 6,
+    damageType: 'piercing',
+    agile: true,
+    finesse: true,
+  }),
+  rapier: weapon({
+    id: 'rapier',
+    name: 'Rapière',
+    kind: 'melee',
+    die: 6,
+    damageType: 'piercing',
+    finesse: true,
+    deadly: 8,
+  }),
+  greataxe: weapon({ id: 'greataxe', name: 'Grande hache', kind: 'melee', die: 12, damageType: 'slashing', sweep: true }),
+  shortbow: weapon({
+    id: 'shortbow',
+    name: 'Arc court',
+    kind: 'ranged',
+    die: 6,
+    damageType: 'piercing',
+    deadly: 10,
+    rangeIncrement: 60,
+  }),
+  dogslicer: weapon({
+    id: 'dogslicer',
+    name: 'Coupe-chien',
+    kind: 'melee',
+    die: 6,
+    damageType: 'slashing',
+    agile: true,
+    finesse: true,
+    backstabber: true,
+  }),
+};
+
+export const ARMORS: Readonly<Record<string, ArmorDef>> = {
+  leather: { id: 'leather', name: 'Armure de cuir', category: 'light', acBonus: 1, dexCap: 4, strength: 0, speedPenalty: 0 },
+  hide: { id: 'hide', name: 'Armure de peau', category: 'medium', acBonus: 3, dexCap: 2, strength: 2, speedPenalty: 5 },
+  chainMail: {
+    id: 'chainMail',
+    name: 'Cotte de mailles',
+    category: 'medium',
+    acBonus: 4,
+    dexCap: 1,
+    strength: 3,
+    speedPenalty: 5,
+  },
+};
+
+export const SHIELDS: Readonly<Record<string, ShieldDef>> = {
+  steelShield: { id: 'steelShield', name: 'Bouclier en acier', acBonus: 2, hardness: 5, hp: 20, brokenThreshold: 10 },
+};
+
+export function weaponById(id: string): WeaponDef {
+  const w = WEAPONS[id];
+  if (!w) throw new Error(`Arme inconnue : ${id}`);
+  return w;
+}

@@ -1,0 +1,99 @@
+import type { Creature, Ctx, GameState, Intent, Pos, Roller, World } from '../../src/index.ts';
+import {
+  applyIntent,
+  buildTestMaps,
+  createDraft,
+  createWorld,
+  finalizeDraft,
+  newCreature,
+  patchRect,
+  seedState,
+} from '../../src/index.ts';
+import type { CellPatch } from '../../src/maps/builder.ts';
+
+/** Lanceur de dés scripté : renvoie les valeurs dans l'ordre (dé par dé). */
+export function scripted(values: number[]): Roller {
+  const queue = [...values];
+  const next = (sides: number): number => {
+    const v = queue.shift();
+    if (v === undefined) throw new Error('Plus de valeurs de dé scriptées.');
+    if (v < 1 || v > sides) throw new Error(`Valeur ${v} impossible sur un d${sides}.`);
+    return v;
+  };
+  return {
+    get state() {
+      return queue.length;
+    },
+    die: next,
+    dice: (count, sides) => Array.from({ length: count }, () => next(sides)),
+  };
+}
+
+/** Monde avec une petite carte ouverte (« arene ») en plus des cartes de test. */
+export function arenaWorld(
+  w = 10,
+  h = 10,
+  edit?: (patch: (x0: number, y0: number, x1: number, y1: number, p: CellPatch) => void) => void,
+): World {
+  const d = createDraft('arene', w, h);
+  edit?.((x0, y0, x1, y1, p) => patchRect(d, x0, y0, x1, y1, p));
+  return createWorld([...buildTestMaps(), finalizeDraft(d)]);
+}
+
+export interface Placement {
+  id: string;
+  templateId: string;
+  pos: Pos;
+}
+
+/** État de combat sur l'arène, avec les créatures placées et l'ordre donné. */
+export function combatState(world: World, placements: Placement[], mapId = 'arene'): GameState {
+  const creatures: Creature[] = placements.map((p) => {
+    const t = world.templates[p.templateId];
+    if (!t) throw new Error(`profil ${p.templateId}`);
+    return newCreature(t, p.id, p.id, mapId, p.pos, t.side === 'enemy' ? 'g' : '');
+  });
+  const first = placements[0]?.id ?? '';
+  return {
+    rev: 0,
+    mapId,
+    creatures,
+    selectedIds: [],
+    rng: seedState(7),
+    seed: 7,
+    log: [],
+    combat: {
+      group: 'g',
+      round: 1,
+      order: placements.map((p) => p.id),
+      initiative: Object.fromEntries(placements.map((p, i) => [p.id, 30 - i])),
+      activeId: first,
+      actionsLeft: 3,
+      attacksThisTurn: 0,
+      targetsAttackedThisTurn: [],
+      diagonalParity: 0,
+      reactionAvailable: Object.fromEntries(placements.map((p) => [p.id, true])),
+      precisionUsedThisRound: {},
+      demoralizeImmune: {},
+      outcome: null,
+    },
+  };
+}
+
+export function ctxOf(world: World, state: GameState, dice: Roller): Ctx {
+  return { s: JSON.parse(JSON.stringify(state)) as GameState, world, dice, events: [] };
+}
+
+export function creature(s: GameState, id: string): Creature {
+  const c = s.creatures.find((x) => x.id === id);
+  if (!c) throw new Error(`créature ${id}`);
+  return c;
+}
+
+export const P = (x: number, y: number, layer: 0 | 1 = 0): Pos => ({ x, y, layer });
+
+export function apply(state: GameState, intent: Intent, world: World): GameState {
+  const r = applyIntent(state, intent, world);
+  if (!r.ok) throw new Error(`intention refusée : ${r.reason} — ${r.message}`);
+  return r.state;
+}

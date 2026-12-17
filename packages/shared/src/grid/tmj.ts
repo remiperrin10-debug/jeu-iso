@@ -10,10 +10,11 @@
  *  - pont        (tuiles)  cases de couche 1, propriété `z` de la tuile
  *  - transitions (objets)  rectangles avec les propriétés id, targetMap, targetSpawn (+ layer facultatif)
  *  - spawns      (objets)  points nommés (+ propriété layer facultative)
+ *  - ennemis     (objets)  points nommés, propriétés modele et groupe (+ layer facultatif)
  * La carte porte une propriété `id` (texte). Les jeux de tuiles doivent être incorporés à la carte.
  */
 import { TILE_H, TILE_W, Z_MAX } from '../constants.ts';
-import type { Cell, Layer, MapDef, Pos, Terrain, Transition } from './types.ts';
+import type { Cell, EnemyPlacement, Layer, MapDef, Pos, Terrain, Transition } from './types.ts';
 
 // ---------------------------------------------------------------------------
 // Types Tiled (sous-ensemble utilisé)
@@ -365,7 +366,29 @@ export function parseTmj(json: unknown): MapDef {
     spawns[name] = pos;
   }
 
-  return { id, width, height, cells, transitions, spawns };
+  const enemies: EnemyPlacement[] = [];
+  for (const obj of objects('ennemis')) {
+    const name = str(obj['name'], 'nom de l’ennemi');
+    if (name === '' || enemies.some((e) => e.id === name)) {
+      fail(`chaque ennemi doit avoir un nom unique (trouvé « ${name} »).`);
+    }
+    const props = readProps(obj['properties'], `l’ennemi ${name}`);
+    const templateId = props.get('modele');
+    const group = props.get('groupe');
+    if (typeof templateId !== 'string' || typeof group !== 'string') {
+      fail(`l’ennemi ${name} doit porter les propriétés texte modele et groupe.`);
+    }
+    const pos: Pos = {
+      x: Math.floor(num(obj['x'], 'ennemi.x') / tileH),
+      y: Math.floor(num(obj['y'], 'ennemi.y') / tileH),
+      layer: layerProp(props, `l’ennemi ${name}`),
+    };
+    const cell = cellIndex.get(`${pos.x},${pos.y},${pos.layer}`);
+    if (!cell || !cell.walkable) fail(`l’ennemi ${name} n’est pas sur une case praticable.`);
+    enemies.push({ id: name, templateId, group, pos });
+  }
+
+  return { id, width, height, cells, transitions, spawns, enemies };
 }
 
 // ---------------------------------------------------------------------------
@@ -481,6 +504,27 @@ export function mapDefToTmj(def: MapDef): TiledMap {
       : {}),
   }));
 
+  const enemyObjects: TiledObject[] = def.enemies.map((e) => {
+    const properties: TiledProperty[] = [
+      { name: 'modele', type: 'string', value: e.templateId },
+      { name: 'groupe', type: 'string', value: e.group },
+    ];
+    if (e.pos.layer === 1) properties.push({ name: 'layer', type: 'int', value: 1 });
+    return {
+      id: nextObjectId++,
+      name: e.id,
+      type: '',
+      x: (e.pos.x + 0.5) * TILE_H,
+      y: (e.pos.y + 0.5) * TILE_H,
+      width: 0,
+      height: 0,
+      rotation: 0,
+      visible: true,
+      point: true,
+      properties,
+    };
+  });
+
   let layerId = 1;
   const tileLayer = (name: string, data: number[], visible = true): TiledTileLayer => ({
     type: 'tilelayer',
@@ -515,6 +559,7 @@ export function mapDefToTmj(def: MapDef): TiledMap {
     tileLayer('pont', pont),
     objectLayer('transitions', transitionObjects),
     objectLayer('spawns', spawnObjects),
+    objectLayer('ennemis', enemyObjects),
   ];
 
   const heightTiles: TiledTile[] = [];

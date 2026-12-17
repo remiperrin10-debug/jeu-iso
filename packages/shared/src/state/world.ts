@@ -1,22 +1,33 @@
+import { BESTIARY } from '../data/bestiary.ts';
+import { PREGENS } from '../data/pregens.ts';
+import type { CreatureTemplate } from '../data/templates.ts';
 import { indexMap } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { MapDef } from '../grid/types.ts';
 import type { World } from './types.ts';
 
-/** Indexe les cartes et vérifie que transitions et spawns pointent vers des cibles existantes. */
-export function createWorld(defs: readonly MapDef[]): World {
+export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [...PREGENS, ...BESTIARY];
+
+/**
+ * Indexe les cartes, enregistre les profils et vérifie que transitions, spawns et ennemis
+ * pointent vers des cibles existantes.
+ */
+export function createWorld(
+  defs: readonly MapDef[],
+  templateList: readonly CreatureTemplate[] = DEFAULT_TEMPLATES,
+): World {
   const maps: Record<string, MapIndex> = {};
   for (const def of defs) {
     if (maps[def.id]) throw new Error(`Deux cartes portent l'id ${def.id}.`);
     maps[def.id] = indexMap(def);
   }
+  const templates: Record<string, CreatureTemplate> = {};
+  for (const t of templateList) templates[t.id] = t;
   for (const def of defs) {
     for (const t of def.transitions) {
       const target = maps[t.targetMap];
       if (!target) {
-        throw new Error(
-          `Carte ${def.id} : la transition ${t.id} vise la carte inconnue ${t.targetMap}.`,
-        );
+        throw new Error(`Carte ${def.id} : la transition ${t.id} vise la carte inconnue ${t.targetMap}.`);
       }
       if (!target.def.spawns[t.targetSpawn]) {
         throw new Error(
@@ -24,6 +35,11 @@ export function createWorld(defs: readonly MapDef[]): World {
         );
       }
     }
+    for (const e of def.enemies) {
+      if (!templates[e.templateId]) {
+        throw new Error(`Carte ${def.id} : l'ennemi ${e.id} utilise le profil inconnu ${e.templateId}.`);
+      }
+    }
   }
-  return { maps };
+  return { maps, templates };
 }

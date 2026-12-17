@@ -44,7 +44,15 @@ export function diagonalsCost(n: number): number {
  * Le terrain compté est celui de chaque case entrée.
  */
 export function pathCostFeet(cells: readonly Cell[]): number {
-  let parity: DiagonalParity = 0;
+  return pathCost(cells, 0).feet;
+}
+
+/**
+ * Coût d'un trajet en partant d'une parité donnée, et parité à l'arrivée.
+ * En combat, le décompte des diagonales court sur tous les déplacements du tour.
+ */
+export function pathCost(cells: readonly Cell[], startParity: DiagonalParity): StepCost {
+  let parity: DiagonalParity = startParity;
   let total = 0;
   for (let i = 1; i < cells.length; i++) {
     const prev = cells[i - 1];
@@ -55,7 +63,7 @@ export function pathCostFeet(cells: readonly Cell[]): number {
     total += step.feet;
     parity = step.parity;
   }
-  return total;
+  return { feet: total, parity };
 }
 
 /** Nombre d'actions Marcher (Stride) nécessaires : ceil(coût / vitesse). */

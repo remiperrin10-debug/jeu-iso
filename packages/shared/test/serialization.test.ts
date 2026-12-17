@@ -24,7 +24,7 @@ describe('sérialisation du GameState', () => {
     expect(JSON.stringify(copy)).toBe(JSON.stringify(state));
   });
 
-  it('l’état ne contient que des objets simples (pas de classes, pas de Map)', () => {
+  it('l’état ne contient que des objets simples (pas de classes, pas de Map, pas d’undefined)', () => {
     const state = createInitialState(world, 'exterieur', 'depart');
     const check = (v: unknown): void => {
       if (Array.isArray(v)) {
@@ -32,7 +32,7 @@ describe('sérialisation du GameState', () => {
       } else if (typeof v === 'object' && v !== null) {
         expect(Object.getPrototypeOf(v)).toBe(Object.prototype);
         Object.values(v).forEach(check);
-      } else {
+      } else if (v !== null) {
         expect(['string', 'number', 'boolean']).toContain(typeof v);
       }
     };

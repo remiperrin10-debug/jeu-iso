@@ -12,6 +12,10 @@ export interface PathOptions {
   isOccupied?: (cell: Cell) => boolean;
   /** Vitesse utilisée pour compter les actions Marcher. */
   speedFeet?: number;
+  /** Case infranchissable (occupée par un ennemi, par exemple). */
+  isBlocked?: (cell: Cell) => boolean;
+  /** Parité des diagonales au départ (0 par défaut). */
+  startParity?: DiagonalParity;
 }
 
 export interface PathResult {
@@ -47,9 +51,11 @@ export function findPath(
   const goalKey = index.keyOf(goal);
   const open = new MinHeap();
 
-  const startState = index.keyOf(start) * 2;
+  if (options.isBlocked?.(goal)) return null;
+  const startParity = options.startParity ?? 0;
+  const startState = index.keyOf(start) * 2 + startParity;
   g[startState] = 0;
-  open.push(startState, movementHeuristic(start, goal, 0), 0);
+  open.push(startState, movementHeuristic(start, goal, startParity), 0);
 
   for (let state = open.pop(); state !== undefined; state = open.pop()) {
     if (closed[state] === 1) continue;
@@ -71,6 +77,7 @@ export function findPath(
     }
 
     for (const n of neighborsOf(index, cell)) {
+      if (options.isBlocked?.(n.cell)) continue;
       const step = stepCost(n.diagonal, parity, n.cell.terrain);
       const nState = index.keyOf(n.cell) * 2 + step.parity;
       if (closed[nState] === 1) continue;

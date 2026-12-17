@@ -12,7 +12,7 @@ function stateAt(positions: Pos[], mapId = 'exterieur'): GameState {
   return {
     ...s,
     mapId,
-    characters: s.characters.map((c, i) => ({ ...c, pos: positions[i] ?? c.pos })),
+    creatures: s.creatures.map((c, i) => (c.side === 'party' ? { ...c, pos: positions[i] ?? c.pos } : c)),
   };
 }
 
@@ -28,7 +28,7 @@ describe('applyIntent', () => {
 
   it('accepte un chemin valide et met à jour position, orientation et révision', () => {
     const r = expectOk(applyIntent(base, move('kael', [P(12, 10), P(13, 10), P(14, 11)]), world));
-    const kael = r.state.characters.find((c) => c.id === 'kael');
+    const kael = r.state.creatures.find((c) => c.id === 'kael');
     expect(kael?.pos).toEqual(P(14, 11));
     expect(kael?.facing).toBe(3);
     expect(r.state.rev).toBe(base.rev + 1);
@@ -85,8 +85,8 @@ describe('applyIntent', () => {
     expect(r.state.mapId).toBe('interieur');
     const inside = mapIndexOf(world, 'interieur');
     const spawn = inside.def.spawns['porte_entree'];
-    expect(r.state.characters.find((c) => c.id === 'kael')?.pos).toEqual(spawn);
-    const positions = r.state.characters.map((c) => c.pos);
+    expect(r.state.creatures.find((c) => c.id === 'kael')?.pos).toEqual(spawn);
+    const positions = r.state.creatures.filter((c) => c.side === 'party').map((c) => c.pos);
     for (const [i, p] of positions.entries()) {
       const cell = inside.cellAtPos(p);
       expect(cell?.walkable).toBe(true);
@@ -96,14 +96,15 @@ describe('applyIntent', () => {
     expect(r.events.map((e) => e.type)).toEqual(['moved', 'mapChanged']);
 
     // Retour : la porte de sortie ramène le groupe devant la maison.
-    const kael = r.state.characters.find((c) => c.id === 'kael');
+    const kael = r.state.creatures.find((c) => c.id === 'kael');
     const back = findPath(inside, kael?.pos ?? P(0, 0), P(6, 9), {
-      isOccupied: (c) => r.state.characters.some((ch) => ch.id !== 'kael' && samePos(ch.pos, c)),
+      isOccupied: (c) =>
+        r.state.creatures.some((ch) => ch.mapId === 'interieur' && ch.id !== 'kael' && samePos(ch.pos, c)),
     });
     expect(back).not.toBeNull();
     const r2 = expectOk(applyIntent(r.state, move('kael', back?.path ?? []), world));
     expect(r2.state.mapId).toBe('exterieur');
-    expect(r2.state.characters.find((c) => c.id === 'kael')?.pos).toEqual(
+    expect(r2.state.creatures.find((c) => c.id === 'kael')?.pos).toEqual(
       ext.def.spawns['porte_maison'],
     );
   });
@@ -121,7 +122,7 @@ describe('applyIntent', () => {
 
   it('déplacement de groupe : le premier sur la cible, les autres sur les cases libres les plus proches', () => {
     const s = createInitialState(world, 'exterieur', 'depart');
-    const ids = s.characters.map((c) => c.id);
+    const ids = s.creatures.filter((c) => c.side === 'party').map((c) => c.id);
     const target = P(14, 22);
     const plan = planGroupMove(world, s, ids, target);
     expect(plan).not.toBeNull();
@@ -129,9 +130,9 @@ describe('applyIntent', () => {
     let state = s;
     for (const intent of plan?.intents ?? [])
       state = expectOk(applyIntent(state, intent, world)).state;
-    const leader = state.characters.find((c) => c.id === ids[0]);
+    const leader = state.creatures.find((c) => c.id === ids[0]);
     expect(leader?.pos).toEqual(target);
-    const ends = state.characters.map((c) => c.pos);
+    const ends = state.creatures.filter((c) => c.side === 'party').map((c) => c.pos);
     expect(new Set(ends.map((p) => `${p.x},${p.y},${p.layer}`)).size).toBe(4);
     // Les suiveurs sont à côté de la cible (au plus 2 cases).
     for (const p of ends) {

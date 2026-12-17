@@ -27,6 +27,16 @@ export interface Transition {
   targetSpawn: string;
 }
 
+/** Ennemi posé sur la carte (calque d'objets « ennemis » de Tiled). */
+export interface EnemyPlacement {
+  id: string;
+  /** Identifiant du profil dans le bestiaire, par exemple « goblin-warrior ». */
+  templateId: string;
+  /** Les ennemis d'un même groupe entrent en combat ensemble. */
+  group: string;
+  pos: Pos;
+}
+
 export interface MapDef {
   id: string;
   width: number;
@@ -35,4 +45,5 @@ export interface MapDef {
   cells: Cell[];
   transitions: Transition[];
   spawns: Record<string, Pos>;
+  enemies: EnemyPlacement[];
 }
