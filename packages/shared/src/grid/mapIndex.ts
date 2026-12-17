@@ -53,6 +53,14 @@ export function indexMap(def: MapDef): MapIndex {
     }
     slots[key] = cell;
   }
+  // Lot 5 : un personnage non joueur ne bouge pas ; sa case devient infranchissable (copie :
+  // la définition de la carte reste intacte). `npcId` permet de la dessiner comme un sol.
+  for (const npc of def.npcs) {
+    const key = keyOf(npc.pos);
+    const cell = slots[key];
+    if (!cell) throw new Error(`Carte ${def.id} : ${npc.id} n’est sur aucune case.`);
+    slots[key] = { ...cell, walkable: false, npcId: npc.id };
+  }
 
   const cellAt = (x: number, y: number, layer: Layer): Cell | undefined =>
     inBounds(def, x, y) ? slots[keyOf({ x, y, layer })] : undefined;

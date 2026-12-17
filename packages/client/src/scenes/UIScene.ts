@@ -8,12 +8,12 @@ const CARD_H = 56;
 const CARD_GAP = 12;
 
 const HELP =
-  'Clic gauche : déplacer · Clic sur un pion ou 1–6 : sélectionner (Maj : ajouter) · A : tout le groupe · Clic sur un ennemi : combat\n' +
-  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · C : fiche · J : journal · G : grille · P : images/s';
+  'Clic : déplacer · Clic sur un pion ou 1–6 : sélectionner (Maj : ajouter) · A : tout le groupe · Clic sur un habitant : parler, un coffre : fouiller, un ennemi : combat\n' +
+  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · L : quêtes · C : fiche · J : journal · G : grille · P : images/s';
 
 const HELP_COMBAT =
   'Combat : clic sur une case = Marcher · clic sur un ennemi = Frapper · 1–9 : actions · Entrée : fin du tour · Échap : annuler\n' +
-  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · C : fiche · J : journal · G : grille · P : images/s';
+  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · C : fiche · J : journal · G : grille · P : images/s';
 
 interface Card {
   id: string;
@@ -226,9 +226,11 @@ export class UIScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.bar.setPosition(0, height - UI_BAR_HEIGHT).setSize(width, UI_BAR_HEIGHT);
     // 6 portraits : on les réduit si l'écran est trop étroit.
+    // Lot 5 : à gauche, les boutons « Sac » et « Quêtes » (ui/gamePanels.ts).
+    const left = 96;
     const natural = this.cards.length * CARD_W + (this.cards.length - 1) * CARD_GAP;
-    const k = Math.min(1, (width - 20) / natural);
-    const x0 = Math.round((width - natural * k) / 2);
+    const k = Math.min(1, (width - left - 10) / natural);
+    const x0 = Math.round(left + (width - left - natural * k) / 2);
     const y = height - UI_BAR_HEIGHT + Math.round((UI_BAR_HEIGHT - CARD_H * k) / 2);
     this.cards.forEach((card, i) =>
       card.container.setScale(k).setPosition(x0 + i * (CARD_W + CARD_GAP) * k, y),

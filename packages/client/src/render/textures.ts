@@ -28,6 +28,11 @@ export const TEX = {
   shadow: 'shadow',
   arrow: 'arrow',
   pathDot: 'path-dot',
+  // Lot 5
+  chest: 'chest',
+  crate: 'crate',
+  sack: 'sack',
+  marker: 'quest-marker',
 } as const;
 
 /** Origine verticale d'une texture de bloc dont les faces mesurent `facePx` pixels. */
@@ -165,6 +170,37 @@ export function generateTextures(scene: Phaser.Scene): void {
   make(TEX.pathDot, 10, 6, () => {
     g.fillStyle(0xffffff, 1);
     g.fillEllipse(5, 3, 10, 6);
+  });
+  // Lot 5 : coffre, caisse renversée, sac de butin (teintés à l'affichage).
+  make(TEX.chest, 30, 24, () => {
+    g.fillStyle(0xffffff, 1);
+    g.fillRect(2, 8, 26, 15);
+    g.fillRoundedRect(2, 1, 26, 10, 4);
+    g.lineStyle(2, 0x000000, 0.6);
+    g.strokeRect(2, 8, 26, 15);
+    g.strokeRoundedRect(2, 1, 26, 10, 4);
+    g.fillStyle(0x000000, 0.55);
+    g.fillRect(13, 9, 4, 5);
+  });
+  make(TEX.crate, 30, 24, () => {
+    g.fillStyle(0xffffff, 1);
+    g.fillRect(3, 5, 24, 18);
+    g.lineStyle(2, 0x000000, 0.55);
+    g.strokeRect(3, 5, 24, 18);
+    g.lineBetween(3, 5, 27, 23);
+    g.lineBetween(27, 5, 3, 23);
+  });
+  make(TEX.sack, 26, 26, () => {
+    g.fillStyle(0xffffff, 1);
+    g.fillEllipse(13, 17, 22, 16);
+    g.fillTriangle(8, 4, 18, 4, 13, 11);
+    g.lineStyle(2, 0x000000, 0.55);
+    g.strokeEllipse(13, 17, 22, 16);
+  });
+  make(TEX.marker, 16, 22, () => {
+    g.fillStyle(0xffffff, 1);
+    g.fillRoundedRect(5, 0, 6, 14, 3);
+    g.fillCircle(8, 19, 3);
   });
   g.destroy();
 }

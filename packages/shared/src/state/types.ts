@@ -61,6 +61,67 @@ export interface Creature {
   halflingLuckUsed: boolean;
   /** Activité d'exploration : Chercher (initiative en Perception) ou Éviter d'être remarqué (Discrétion). */
   exploration: 'search' | 'avoidNotice';
+  // --- Lot 5 ---
+  /** Sac : armes, armure portée, potions, objets de quête. Vide pour les ennemis. */
+  inventory: ItemStack[];
+  /** Armes tenues en main (identifiants d'objets du sac). Les ennemis n'en tiennent pas compte. */
+  held: string[];
+}
+
+/** Lot 5 : une pile d'objets identiques. */
+export interface ItemStack {
+  itemId: string;
+  qty: number;
+}
+
+/** Lot 5 : personnage non joueur. Son profil (nom, dialogue, boutique) est dans content/npcs.ts. */
+export interface NpcState {
+  id: string;
+  mapId: string;
+  pos: Pos;
+  facing: Facing;
+  /** Marchandises encore en vente (marchands seulement). */
+  stock: ItemStack[];
+}
+
+/** Lot 5 : coffre ou caisse posé sur la carte, ou tas de butin laissé par un groupe vaincu. */
+export interface ContainerState {
+  id: string;
+  name: string;
+  kind: 'coffre' | 'caisse' | 'butin';
+  mapId: string;
+  pos: Pos;
+  items: ItemStack[];
+  /** Pièces de cuivre. */
+  money: number;
+}
+
+export interface QuestState {
+  /** Étape courante (clé de QUESTS[id].stages). */
+  stage: string;
+  status: 'active' | 'reussie' | 'echouee';
+  /** Étapes déjà atteintes, dans l'ordre (pour le journal). */
+  history: string[];
+}
+
+export interface DialogueLine {
+  /** pnj : réplique ; heros : réponse choisie ; narration : récit ; info : jet, objet ou or reçu. */
+  kind: 'pnj' | 'heros' | 'narration' | 'info';
+  text: string;
+}
+
+/** Conversation en cours (une seule à la fois dans la partie). */
+export interface DialogueState {
+  npcId: string;
+  /** Héros qui parle : seul son joueur choisit les répliques. */
+  speakerId: string;
+  /** Tout ce qui a été dit depuis le début de la conversation. */
+  lines: DialogueLine[];
+  choices: { index: number; text: string }[];
+  /** Plus rien à dire : il ne reste qu'à partir. */
+  ended: boolean;
+  /** Boutique ouverte (marchand). */
+  shop: boolean;
 }
 
 export interface ReactionSettings {
@@ -142,6 +203,17 @@ export interface GameState {
   /** Zones persistantes (Graisse), vidées à la fin du combat. */
   zones: Zone[];
   log: LogEntry[];
+  // --- Lot 5 ---
+  /** Bourse commune du groupe, en pièces de cuivre. */
+  money: number;
+  npcs: NpcState[];
+  containers: ContainerState[];
+  quests: Record<string, QuestState>;
+  /** Faits marquants (groupe vaincu, objet trouvé…), lus par les dialogues et les quêtes. */
+  flags: string[];
+  /** État du récit ink (variables, nombre de visites) sérialisé, ou null avant la 1re conversation. */
+  story: string | null;
+  dialogue: DialogueState | null;
 }
 
 export type Intent =
@@ -180,7 +252,28 @@ export type Intent =
   | { type: 'huntedShot'; creatureId: string; weaponId: string }
   | { type: 'battleMedicine'; creatureId: string; targetId: string }
   | { type: 'wake'; creatureId: string; targetId: string }
-  | { type: 'endTurn'; creatureId: string };
+  | { type: 'endTurn'; creatureId: string }
+  // Lot 5 : inventaire, butin, dialogues, commerce.
+  /** Prendre une arme en main (Interagir : 1 action en combat, gratuit hors combat). */
+  | { type: 'wield'; creatureId: string; itemId: string }
+  /** Ranger une arme tenue (Interagir). */
+  | { type: 'stow'; creatureId: string; itemId: string }
+  /** Boire ou faire boire une potion (en combat : 2 actions, cible au contact). */
+  | { type: 'useItem'; creatureId: string; itemId: string; targetId: string }
+  | { type: 'giveItem'; creatureId: string; itemId: string; qty: number; targetId: string }
+  /** Prendre dans un coffre ou un tas de butin (itemIds null : tout). */
+  | {
+      type: 'takeItems';
+      creatureId: string;
+      containerId: string;
+      itemIds: string[] | null;
+      money: boolean;
+    }
+  | { type: 'talk'; creatureId: string; npcId: string }
+  | { type: 'dialogueChoose'; creatureId: string; index: number }
+  | { type: 'dialogueEnd'; creatureId: string }
+  | { type: 'buy'; creatureId: string; itemId: string; qty: number }
+  | { type: 'sell'; creatureId: string; itemId: string; qty: number };
 
 /**
  * Données statiques nécessaires pour valider une intention : cartes indexées et profils.
@@ -189,6 +282,8 @@ export type Intent =
 export interface World {
   maps: Readonly<Record<string, MapIndex>>;
   templates: Readonly<Record<string, CreatureTemplate>>;
+  /** Lot 5 : récit ink compilé (JSON), avec un nœud par personnage non joueur. */
+  story: string;
 }
 
 export interface RollDetail {
@@ -214,7 +309,14 @@ export type GameEvent =
   | { type: 'conditionChanged'; creatureId: string; text: string }
   | { type: 'reaction'; creatureId: string; name: string }
   | { type: 'creatureDown'; creatureId: string; dead: boolean }
-  | { type: 'combatEnded'; result: 'victory' | 'defeat' };
+  | { type: 'combatEnded'; result: 'victory' | 'defeat' }
+  // Lot 5
+  | { type: 'itemsChanged'; creatureId: string; text: string }
+  | { type: 'moneyChanged'; delta: number }
+  | { type: 'questUpdated'; questId: string; stage: string; status: QuestState['status'] }
+  | { type: 'dialogueUpdated'; npcId: string; speakerId: string }
+  | { type: 'dialogueEnded'; npcId: string }
+  | { type: 'lootDropped'; containerId: string };
 
 export type RejectReason =
   | 'unknown_map'

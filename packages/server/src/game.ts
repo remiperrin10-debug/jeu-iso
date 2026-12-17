@@ -4,7 +4,13 @@
  * cette classe ajoute seulement qui a le droit d'agir. Testée sans Colyseus.
  */
 import type { GameEvent, GameState, Intent, World } from '@jeu-iso/shared';
-import { applyIntent, createInitialState, intentActor, planNextAction } from '@jeu-iso/shared';
+import {
+  applyIntent,
+  createInitialState,
+  intentActor,
+  planNextAction,
+  upgradeState,
+} from '@jeu-iso/shared';
 
 export const START_MAP = 'exterieur';
 export const START_SPAWN = 'depart';
@@ -19,7 +25,12 @@ export interface PartieData {
   controllers: Record<string, number>;
   /** Pseudo de chaque joueur de la partie (clé : id du compte), pour l'affichage hors ligne. */
   names: Record<string, string>;
+  /** Lot 5 : joueur qui mène la conversation en cours (seul à choisir les répliques). */
+  talker?: number | null;
 }
+
+/** Intentions réservées au joueur qui a lancé la conversation. */
+const TALKER_ONLY = new Set<Intent['type']>(['dialogueChoose', 'dialogueEnd', 'buy', 'sell']);
 
 export interface Outcome {
   ok: boolean;
@@ -51,7 +62,14 @@ export class PartieGame {
 
   constructor(world: World, data: PartieData) {
     this.world = world;
+    // Parties sauvegardées avant le lot 5 : sacs, personnages non joueurs, quêtes…
+    data.state = upgradeState(data.state, world);
+    if (data.beforeCombat) data.beforeCombat = upgradeState(data.beforeCombat, world);
     this.data = data;
+  }
+
+  get talker(): number | null {
+    return this.state.dialogue ? (this.data.talker ?? null) : null;
   }
 
   get state(): GameState {
@@ -79,8 +97,11 @@ export class PartieGame {
     return owner === userId ? '' : `${c.name} est joué par ${who}.`;
   }
 
-  /** Applique des intentions dans l'ordre ; s'arrête à la première refusée. */
-  apply(userId: number, raw: unknown): Outcome {
+  /**
+   * Applique des intentions dans l'ordre ; s'arrête à la première refusée. Les répliques et le
+   * commerce sont réservés au joueur qui a lancé la conversation (sauf s'il est parti).
+   */
+  apply(userId: number, raw: unknown, online: ReadonlySet<number> = new Set([userId])): Outcome {
     if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_INTENTS || !raw.every(isIntent))
       return { ok: false, error: 'Intentions invalides.', events: [], changed: false };
     const before = this.state;
@@ -92,6 +113,19 @@ export class PartieGame {
       const actor = intentActor(intent);
       if (actor !== null && !this.canControl(userId, actor))
         return { ok: false, error: this.refusal(userId, actor), events, changed };
+      const talker = this.talker;
+      if (
+        TALKER_ONLY.has(intent.type) &&
+        talker !== null &&
+        talker !== userId &&
+        online.has(talker)
+      )
+        return {
+          ok: false,
+          error: `C’est ${this.data.names[String(talker)] ?? 'un autre joueur'} qui mène la conversation.`,
+          events,
+          changed,
+        };
       let r;
       try {
         r = applyIntent(this.data.state, intent, this.world);
@@ -103,6 +137,8 @@ export class PartieGame {
       this.data.state = r.state;
       events.push(...r.events);
       changed = true;
+      if (intent.type === 'talk') this.data.talker = userId;
+      if (!this.state.dialogue) this.data.talker = null;
     }
     if (!before.combat && this.state.combat) this.data.beforeCombat = before;
     return { ok: true, events, changed };

@@ -63,6 +63,8 @@ export class Session {
   private names: Record<string, string> = {};
   private remoteCanRestart = false;
   private members: { userId: number; pseudo: string }[] = [];
+  /** Lot 5 : joueur qui mène la conversation en cours (en ligne). */
+  private talker: number | null = null;
   private readonly memberListeners: (() => void)[] = [];
 
   constructor(world: World, initial: GameState, link: RemoteLink | null = null) {
@@ -77,6 +79,7 @@ export class Session {
     s.controllers = first.controllers;
     s.names = first.names;
     s.remoteCanRestart = first.canRestart;
+    s.talker = first.talker ?? null;
     s.current = { ...first.state, selectedIds: s.controllable(first.state.selectedIds) };
     return s;
   }
@@ -125,6 +128,22 @@ export class Session {
     if (!c) return 'Personnage inconnu.';
     if (c.side !== 'party') return 'Les ennemis sont joués par le serveur.';
     return owner ? `${c.name} est joué par ${owner.pseudo}.` : '';
+  }
+
+  /**
+   * Lot 5 : ce joueur choisit-il les répliques ? Il faut commander le héros qui parle et, en
+   * ligne, avoir lancé la conversation (ou que celui qui l'a lancée soit parti).
+   */
+  canChooseDialogue(): boolean {
+    const d = this.current.dialogue;
+    if (!d || !this.canControl(d.speakerId)) return false;
+    if (!this.link) return true;
+    return this.talker === null || this.talker === this.link.me || !this.isOnline(this.talker);
+  }
+
+  /** Pseudo du joueur qui mène la conversation (en ligne). */
+  talkerName(): string | null {
+    return this.talker === null ? null : (this.names[String(this.talker)] ?? null);
   }
 
   private controllable(ids: readonly string[]): string[] {
@@ -253,6 +272,7 @@ export class Session {
     this.controllers = u.controllers;
     this.names = u.names;
     this.remoteCanRestart = u.canRestart;
+    this.talker = u.talker ?? null;
     const alive = new Set(
       u.state.creatures.filter((c) => c.side === 'party' && !c.dead).map((c) => c.id),
     );

@@ -10,8 +10,8 @@
  "height": 30,
  "tilewidth": 64,
  "tileheight": 32,
- "nextlayerid": 10,
- "nextobjectid": 16,
+ "nextlayerid": 12,
+ "nextobjectid": 19,
  "properties": [
   {
    "name": "id",
@@ -465,6 +465,66 @@
        "value": "gobelins-boue"
       }
      ]
+    }
+   ]
+  },
+  {
+   "type": "objectgroup",
+   "id": 10,
+   "name": "pnj",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 16,
+     "name": "brunehilde",
+     "type": "",
+     "x": 336,
+     "y": 336,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    },
+    {
+     "id": 17,
+     "name": "mira",
+     "type": "",
+     "x": 688,
+     "y": 304,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    }
+   ]
+  },
+  {
+   "type": "objectgroup",
+   "id": 11,
+   "name": "conteneurs",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 18,
+     "name": "chariot-brunehilde",
+     "type": "",
+     "x": 624,
+     "y": 720,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
     }
    ]
   }

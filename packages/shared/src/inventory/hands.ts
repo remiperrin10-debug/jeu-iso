@@ -1,0 +1,102 @@
+/**
+ * Lot 5 : armes en main. Un personnage ne frappe qu'avec une arme qu'il tient ; prendre une arme
+ * en main est une action Interagir (Player Core). Deux mains en tout ; le bouclier sanglé de Kael
+ * en occupe une. Un arc (« 1+ ») se tient d'une main mais il en faut deux libres pour tirer.
+ * Les ennemis gardent toutes les attaques de leur profil (règle simplifiée, IA inchangée).
+ */
+import { weaponById } from '../data/items.ts';
+import { attackProfile } from '../data/pregens.ts';
+import type { AttackProfile } from '../data/templates.ts';
+import type { Creature, World } from '../state/types.ts';
+
+/** Mains nécessaires pour tenir l'objet (un arc se tient d'une main). */
+export function handsToHold(itemId: string): number {
+  return weaponById(itemId).hands === 2 ? 2 : 1;
+}
+
+/** Ce personnage suit-il la règle des mains (personnages du groupe avec un équipement) ? */
+export function usesHands(world: World, c: Creature): boolean {
+  const t = world.templates[c.templateId];
+  return c.side === 'party' && !!t?.weaponProficiency;
+}
+
+/** Mains occupées : armes tenues, plus le bouclier sanglé. */
+export function handsUsed(world: World, c: Creature, except?: string): number {
+  const t = world.templates[c.templateId];
+  let n = t?.shieldId ? 1 : 0;
+  for (const id of c.held) if (id !== except) n += handsToHold(id);
+  return n;
+}
+
+/** Raison pour laquelle on ne peut pas frapper avec cette arme maintenant, ou null. */
+export function strikeBlocker(world: World, c: Creature, weaponId: string): string | null {
+  if (!usesHands(world, c)) return null;
+  const w = weaponById(weaponId);
+  if (w.category === 'unarmed') {
+    return handsUsed(world, c) >= 2
+      ? `${c.name} n’a pas de main libre pour frapper du poing.`
+      : null;
+  }
+  if (!c.held.includes(weaponId))
+    return `${c.name} n’a pas ${w.name} en main (Interagir : 1 action pour la prendre).`;
+  if (w.hands === '1+' && handsUsed(world, c, weaponId) > 0)
+    return `Il faut les deux mains libres pour tirer avec ${w.name}.`;
+  return null;
+}
+
+/** Profil d'attaque de cette arme pour ce personnage (même calcul que les prétirés). */
+export function attackFor(world: World, c: Creature, weaponId: string): AttackProfile | null {
+  const t = world.templates[c.templateId];
+  if (!t) return null;
+  const known = t.attacks.find((a) => a.weaponId === weaponId);
+  if (!usesHands(world, c)) return known ?? null;
+  if (known) return known;
+  const prof = t.weaponProficiency;
+  if (!prof) return null;
+  return attackProfile(t.attributes, prof, weaponId, t.thiefRacket);
+}
+
+/**
+ * Attaques possibles maintenant : armes tenues et utilisables ; le poing seulement s'il n'y a
+ * aucune arme utilisable et une main libre. Ennemis : toutes les attaques du profil.
+ */
+export function attacksOf(world: World, c: Creature): AttackProfile[] {
+  const t = world.templates[c.templateId];
+  if (!t) return [];
+  if (!usesHands(world, c)) return t.attacks;
+  const list: AttackProfile[] = [];
+  for (const id of c.held) {
+    if (strikeBlocker(world, c, id)) continue;
+    const a = attackFor(world, c, id);
+    if (a && !list.some((x) => x.weaponId === id)) list.push(a);
+  }
+  if (list.length === 0 && !strikeBlocker(world, c, 'fist')) {
+    const fist = attackFor(world, c, 'fist');
+    if (fist) list.push(fist);
+  }
+  return list;
+}
+
+/**
+ * Prendre une arme en main : les armes qu'il faut lâcher pour avoir assez de mains (ou pour
+ * tirer à l'arc) sont rangées dans le même geste. Renvoie la nouvelle liste des armes tenues.
+ */
+export function heldAfterWield(world: World, c: Creature, weaponId: string): string[] {
+  const w = weaponById(weaponId);
+  let held = c.held.filter((id) => id !== weaponId);
+  const t = world.templates[c.templateId];
+  const shield = t?.shieldId ? 1 : 0;
+  if (w.hands === '1+' || w.hands === 2) held = [];
+  while (held.length > 0 && shield + held.reduce((n, id) => n + handsToHold(id), 0) + 1 > 2)
+    held = held.slice(1);
+  return [...held, weaponId];
+}
+
+/** Peut-on tenir cette arme (deux mains et un bouclier sanglé, c'est impossible) ? */
+export function wieldBlocker(world: World, c: Creature, weaponId: string): string | null {
+  const t = world.templates[c.templateId];
+  const w = weaponById(weaponId);
+  if (t?.shieldId && w.hands === 2)
+    return `${w.name} se tient à deux mains : impossible avec un bouclier sanglé.`;
+  return null;
+}

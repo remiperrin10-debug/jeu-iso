@@ -86,6 +86,8 @@ describe('Frappe', () => {
       return evaluateStrike(st, world, creature(st, 'lyra'), creature(st, 'g1'), weapon).modifier;
     };
     expect([mods(0, 'shortbow'), mods(1, 'shortbow'), mods(2, 'shortbow')]).toEqual([7, 2, -3]);
+    // Lot 5 : Lyra dégaine son épée courte (elle garde l'arc dans l'autre main).
+    creature(s, 'lyra').held = ['shortbow', 'shortsword'];
     expect([
       mods(0, 'shortsword'),
       mods(1, 'shortsword'),

@@ -11,6 +11,7 @@ import { UIScene } from './scenes/UIScene.ts';
 import { WorldScene } from './scenes/WorldScene.ts';
 import type { RemoteLink } from './session.ts';
 import { Session } from './session.ts';
+import { GamePanels } from './ui/gamePanels.ts';
 
 declare global {
   interface Window {
@@ -46,6 +47,8 @@ function startGame(session: Session): void {
     scene: [BootScene, WorldScene, UIScene, CombatHud],
   });
   game.registry.set('session', session);
+  // Lot 5 : panneaux HTML (conversation, sac, fouille, journal).
+  game.registry.set('panels', new GamePanels(session, game));
   session.onNotice((message, kind) => game.events.emit('toast', message, kind));
   if (import.meta.env.DEV) window.jeuIso = game;
 }

@@ -64,7 +64,8 @@ describe('projection isométrique', () => {
         const s = gridToScreen(cell.x, cell.y, cell.z);
         const picked = pickCell(index, s.x, s.y);
         expect(picked).toBeDefined();
-        if (picked === cell) {
+        // Lot 5 : les cases des personnages non joueurs sont des copies dans l'index.
+        if (picked && picked.x === cell.x && picked.y === cell.y && picked.layer === cell.layer) {
           exact++;
         } else {
           // Une case masquée ne peut l'être que par une case plus haute, ou par le pont.

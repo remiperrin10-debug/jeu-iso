@@ -17,6 +17,8 @@ export interface EtatMessage {
   /** Pseudo de chaque joueur de la partie (clé : id du compte). */
   names: Record<string, string>;
   canRestart: boolean;
+  /** Lot 5 : joueur qui mène la conversation en cours (null : aucune). */
+  talker: number | null;
 }
 
 export interface MembresMessage {

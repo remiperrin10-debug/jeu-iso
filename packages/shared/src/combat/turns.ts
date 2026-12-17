@@ -6,6 +6,7 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { groupDefeated } from '../inventory/loot.ts';
 import { SHIELDS } from '../data/items.ts';
 import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import { canAct } from '../rules/geometry.ts';
@@ -322,6 +323,8 @@ export function checkOutcome(ctx: Ctx): boolean {
       });
     }
     s.zones = [];
+    // Lot 5 : drapeau « vaincu:<groupe> » (quêtes) et tas de butin à fouiller.
+    groupDefeated(ctx, combat.group);
     ctx.events.push({ type: 'combatEnded', result: 'victory' });
     log(ctx, 'turn', 'Victoire ! Le groupe reprend son souffle et récupère ses PV.');
     return true;

@@ -3,6 +3,7 @@
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
 import { weaponById } from '../data/items.ts';
+import { attacksOf, strikeBlocker } from '../inventory/hands.ts';
 import { DIRECTIONS } from '../grid/directions.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
@@ -41,7 +42,7 @@ import {
 import { castSpell, greaseAt, greaseCheck, sustainSpell } from './spells.ts';
 import { endTurn, enterRage, settle, startCombat } from './turns.ts';
 
-function requireActive(ctx: Ctx, id: string, cost: number): Creature {
+export function requireActive(ctx: Ctx, id: string, cost: number): Creature {
   const combat = ctx.s.combat;
   if (!combat || combat.outcome) fail('not_in_combat', 'Aucun combat en cours.');
   const c = getCreature(ctx.s, id);
@@ -51,7 +52,7 @@ function requireActive(ctx: Ctx, id: string, cost: number): Creature {
   return c;
 }
 
-function spend(ctx: Ctx, n: number): void {
+export function spend(ctx: Ctx, n: number): void {
   if (ctx.s.combat) ctx.s.combat.actionsLeft -= n;
 }
 
@@ -366,8 +367,11 @@ function strike(ctx: Ctx, intent: Extract<Intent, { type: 'strike' }>): void {
   const c = requireActive(ctx, intent.creatureId, 1);
   const target = requireEnemyTarget(ctx, c, intent.targetId);
   const weapon = weaponById(intent.weaponId);
-  if (!templateOf(ctx.world, c).attacks.some((a) => a.weaponId === intent.weaponId)) {
-    fail('not_allowed', `${c.name} n’a pas cette arme.`);
+  if (!attacksOf(ctx.world, c).some((a) => a.weaponId === intent.weaponId)) {
+    fail(
+      'not_allowed',
+      strikeBlocker(ctx.world, c, intent.weaponId) ?? `${c.name} n’a pas cette arme.`,
+    );
   }
   spend(ctx, 1);
   // Une attaque à distance à l'allonge d'un ennemi déclenche sa Frappe réactive.
@@ -388,8 +392,11 @@ function strikeCell(ctx: Ctx, intent: Extract<Intent, { type: 'strikeCell' }>): 
   const c = requireActive(ctx, intent.creatureId, 1);
   const combat = ctx.s.combat;
   if (!combat) return;
-  if (!templateOf(ctx.world, c).attacks.some((a) => a.weaponId === intent.weaponId)) {
-    fail('not_allowed', `${c.name} n’a pas cette arme.`);
+  if (!attacksOf(ctx.world, c).some((a) => a.weaponId === intent.weaponId)) {
+    fail(
+      'not_allowed',
+      strikeBlocker(ctx.world, c, intent.weaponId) ?? `${c.name} n’a pas cette arme.`,
+    );
   }
   const weapon = weaponById(intent.weaponId);
   const index = mapOf(ctx.world, c);

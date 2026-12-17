@@ -4,6 +4,7 @@
  */
 import { CELL_FEET } from '../constants.ts';
 import { weaponById } from '../data/items.ts';
+import { attacksOf } from '../inventory/hands.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
@@ -43,8 +44,7 @@ export function inMeleeReach(world: World, a: Creature, b: Creature): boolean {
 }
 
 export function hasMeleeAttack(world: World, c: Creature): boolean {
-  const t = world.templates[c.templateId];
-  return !!t && t.attacks.some((a) => weaponById(a.weaponId).kind === 'melee');
+  return attacksOf(world, c).some((a) => weaponById(a.weaponId).kind === 'melee');
 }
 
 /** Créatures vivantes de la même carte. */

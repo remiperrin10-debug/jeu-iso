@@ -92,5 +92,7 @@ export function randomMap(seed: number, size = 12): MapDef {
     transitions: [],
     spawns: {},
     enemies: [],
+    npcs: [],
+    containers: [],
   };
 }

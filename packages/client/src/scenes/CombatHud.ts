@@ -2,6 +2,9 @@ import Phaser from 'phaser';
 import type { Creature, GameState, ReactionSettings } from '@jeu-iso/shared';
 import {
   SHIELDS,
+  WEAPONS,
+  attackFor,
+  attacksOf,
   canAct,
   knownSpells,
   leapFeet,
@@ -9,12 +12,15 @@ import {
   nextToCoverFeature,
   spellAvailability,
   spellById,
+  strikeBlocker,
   templateOf,
   weaponById,
+  wieldBlocker,
 } from '@jeu-iso/shared';
 import { UI_BAR_HEIGHT, characterColor, cssColor } from '../config.ts';
 import { statusText } from '../render/characterView.ts';
 import type { Session } from '../session.ts';
+import type { GamePanels } from '../ui/gamePanels.ts';
 import type { CombatMode } from './WorldScene.ts';
 
 const FONT = { fontFamily: 'Arial, sans-serif' };
@@ -298,12 +304,37 @@ export class CombatHud extends Phaser.Scene {
       list.push({ label, enabled: !why, ...(why ? { why } : {}), ...(tip ? { tip } : {}), run });
     };
     if (me.prone) add('Se relever', noAction, () => this.act({ type: 'stand', creatureId: me.id }));
-    for (const a of t.attacks) {
+    const attacks = attacksOf(world, me);
+    for (const a of attacks) {
       const w = weaponById(a.weaponId);
       add(`Frapper : ${w.name}`, noAction, () =>
         this.setMode({ kind: 'strike', weaponId: a.weaponId }),
       );
     }
+    // Lot 5 : prendre en main une autre arme du sac (Interagir, 1 action).
+    for (const s of me.inventory) {
+      const item = s.itemId;
+      if (!WEAPONS[item] || attacks.some((a) => a.weaponId === item)) continue;
+      const w = weaponById(item);
+      const blocked = wieldBlocker(world, me, item);
+      if (blocked) continue;
+      const held = me.held.includes(item);
+      if (held && !strikeBlocker(world, me, item)) continue;
+      add(
+        `Prendre : ${w.name} ◆`,
+        noAction,
+        () => this.act({ type: 'wield', creatureId: me.id, itemId: item }),
+        held
+          ? `Libère l’autre main pour tirer (range ce qu’elle tient) — Interagir, 1 action.`
+          : `Interagir, 1 action : prendre ${w.name} en main${w.hands === 2 || w.hands === '1+' ? ' (range ce qui gêne)' : ''}.`,
+      );
+    }
+    add(
+      'Sac (I) ▸',
+      undefined,
+      () => (this.registry.get('panels') as GamePanels | undefined)?.toggleInventory(me.id),
+      'Potions (2 actions), donner un objet à un allié au contact (1 action), ranger une arme.',
+    );
     add('Marcher', noAction ?? prone, () => this.setMode({ kind: 'auto' }));
     add('Faire un pas', noAction ?? prone, () => this.setMode({ kind: 'step' }));
     add(
@@ -314,7 +345,7 @@ export class CombatHud extends Phaser.Scene {
       () => this.setMode({ kind: 'leap' }),
       `Bond : ${leapFeet(me)} ft en ligne droite ; on peut sauter plus bas (chute au-delà de 5 ft), pas plus haut.`,
     );
-    const melee = t.attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
+    const melee = attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
     if (t.abilities.suddenCharge && melee) {
       add(
         'Charge soudaine ◆◆',
@@ -356,7 +387,7 @@ export class CombatHud extends Phaser.Scene {
     if (t.abilities.huntPrey) {
       add('Chasser une proie', noAction, () => this.setMode({ kind: 'huntPrey' }));
     }
-    const ranged = t.attacks.find((a) => weaponById(a.weaponId).kind === 'ranged');
+    const ranged = attacks.find((a) => weaponById(a.weaponId).kind === 'ranged');
     if (t.abilities.huntedShot && ranged) {
       const prey = me.preyId ? this.creature(me.preyId) : undefined;
       add(
@@ -786,9 +817,17 @@ export class CombatHud extends Phaser.Scene {
         .filter(Boolean)
         .join(' · '),
       '',
-      'Attaques :',
-      ...t.attacks.map((x) => {
+      'Attaques (◆ en main) :',
+      ...[
+        ...new Set([
+          ...c.inventory.map((i) => i.itemId).filter((id) => !!WEAPONS[id]),
+          ...attacksOf(world, c).map((a) => a.weaponId),
+        ]),
+      ].flatMap((id) => {
+        const x = attackFor(world, c, id);
+        if (!x) return [];
         const w = weaponById(x.weaponId);
+        const ready = attacksOf(world, c).some((a) => a.weaponId === id);
         const traits = [
           w.agile && 'agile',
           w.finesse && 'finesse',
@@ -798,7 +837,9 @@ export class CombatHud extends Phaser.Scene {
         ]
           .filter(Boolean)
           .join(', ');
-        return `  ${w.name} ${sign(x.bonus)}, 1d${w.die}${x.damageBonus ? sign(x.damageBonus) : ''}${traits ? ` (${traits})` : ''}`;
+        return [
+          `  ${ready ? '◆' : '◇'} ${w.name} ${sign(x.bonus)}, 1d${w.die}${x.damageBonus ? sign(x.damageBonus) : ''}${traits ? ` (${traits})` : ''}`,
+        ];
       }),
     ];
     if (t.shieldId)

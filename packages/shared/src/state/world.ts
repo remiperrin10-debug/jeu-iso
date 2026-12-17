@@ -1,3 +1,6 @@
+import { CONTAINER_DEFS } from '../content/containers.ts';
+import { NPC_DEFS } from '../content/npcs.ts';
+import { STORY_JSON } from '../content/story.gen.ts';
 import { BESTIARY } from '../data/bestiary.ts';
 import { PREGENS } from '../data/pregens.ts';
 import type { CreatureTemplate } from '../data/templates.ts';
@@ -9,12 +12,13 @@ import type { World } from './types.ts';
 export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [...PREGENS, ...BESTIARY];
 
 /**
- * Indexe les cartes, enregistre les profils et vérifie que transitions, spawns et ennemis
- * pointent vers des cibles existantes.
+ * Indexe les cartes, enregistre les profils et le récit ink, et vérifie que transitions, spawns,
+ * ennemis, personnages non joueurs et coffres pointent vers des cibles existantes.
  */
 export function createWorld(
   defs: readonly MapDef[],
   templateList: readonly CreatureTemplate[] = DEFAULT_TEMPLATES,
+  story: string = STORY_JSON,
 ): World {
   const maps: Record<string, MapIndex> = {};
   for (const def of defs) {
@@ -44,6 +48,12 @@ export function createWorld(
         );
       }
     }
+    for (const n of def.npcs) {
+      if (!NPC_DEFS[n.id]) throw new Error(`Carte ${def.id} : personnage inconnu ${n.id}.`);
+    }
+    for (const c of def.containers) {
+      if (!CONTAINER_DEFS[c.id]) throw new Error(`Carte ${def.id} : conteneur inconnu ${c.id}.`);
+    }
   }
-  return { maps, templates };
+  return { maps, templates, story };
 }

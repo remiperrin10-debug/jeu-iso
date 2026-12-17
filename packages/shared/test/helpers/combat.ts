@@ -63,6 +63,13 @@ export function combatState(world: World, placements: Placement[], mapId = 'aren
     seed: 7,
     log: [],
     zones: [],
+    money: 0,
+    npcs: [],
+    containers: [],
+    quests: {},
+    flags: [],
+    story: null,
+    dialogue: null,
     combat: {
       group: 'g',
       round: 1,

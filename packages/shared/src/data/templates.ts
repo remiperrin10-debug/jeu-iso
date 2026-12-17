@@ -45,11 +45,28 @@ export interface Abilities {
   healingHands?: boolean;
 }
 
-/** Compétences utiles au combat (bonus total). */
+/** Compétences utiles au combat et aux dialogues (bonus total). */
 export interface Skills {
   acrobatics?: number;
   stealth?: number;
   medicine?: number;
+  /** Lot 5 : jets de dialogue. Absente : non entraîné (Charisme seul). */
+  diplomacy?: number;
+  deception?: number;
+}
+
+/** Lot 5 : bonus de maîtrise (niveau compris) par catégorie d'arme ; 0 si non entraîné. */
+export interface WeaponProficiency {
+  simple: number;
+  martial: number;
+  unarmed: number;
+}
+
+/** Lot 5 : équipement de départ d'un personnage. */
+export interface StartingKit {
+  items: { itemId: string; qty: number }[];
+  /** Armes tenues en main au départ. */
+  held: string[];
 }
 
 /** Don de niveau 1, pour la fiche : codé dans le jeu ou sans effet en combat. */
@@ -108,4 +125,9 @@ export interface CreatureTemplate {
   feats?: FeatInfo[];
   /** Activité d'exploration par défaut (Éviter d'être remarqué : initiative en Discrétion). */
   defaultExploration?: 'search' | 'avoidNotice';
+  /** Lot 5 (personnages) : de quoi calculer l'attaque avec n'importe quelle arme ramassée. */
+  weaponProficiency?: WeaponProficiency;
+  /** Racket du voleur : Dextérité aux dégâts avec une arme de finesse. */
+  thiefRacket?: boolean;
+  kit?: StartingKit;
 }

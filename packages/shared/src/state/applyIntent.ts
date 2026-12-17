@@ -1,4 +1,6 @@
 import { applyCombatIntent } from '../combat/actions.ts';
+import { applyDialogueIntent, closeDialogueIfStale } from '../dialogue/engine.ts';
+import { applyItemIntent } from '../inventory/actions.ts';
 import type { Ctx } from '../combat/core.ts';
 import { RuleError, log } from '../combat/core.ts';
 import { facingFromStep } from '../grid/directions.ts';
@@ -42,31 +44,75 @@ export function applyIntent(state: GameState, intent: Intent, world: World): Int
   switch (intent.type) {
     case 'select':
       return applySelect(state, intent.characterIds);
-    case 'move':
-      return applyMove(state, intent, world);
+    case 'move': {
+      const d = state.dialogue;
+      if (d && d.speakerId === intent.characterId) {
+        const name = state.creatures.find((c) => c.id === d.speakerId)?.name ?? '';
+        return reject(
+          'not_allowed',
+          `${name} est en pleine conversation (Partir pour la quitter).`,
+        );
+      }
+      return withCtx(applyMove(state, intent, world), world, closeDialogueIfStale);
+    }
     case 'setReactions':
       return applySetReactions(state, intent);
     case 'setPrepared':
       return applySetPrepared(state, intent, world);
     case 'setExploration':
       return applySetExploration(state, intent);
+    case 'wield':
+    case 'stow':
+    case 'useItem':
+    case 'giveItem':
+    case 'takeItems':
+    case 'buy':
+    case 'sell':
+      return applyWithCtx(state, world, (ctx) => applyItemIntent(ctx, intent));
+    case 'talk':
+    case 'dialogueChoose':
+    case 'dialogueEnd':
+      return applyWithCtx(state, world, (ctx) => applyDialogueIntent(ctx, intent));
+    case 'engage':
+      if (state.dialogue) return reject('not_allowed', 'Une conversation est en cours.');
+      return applyCombat(state, intent, world);
     default:
       return applyCombat(state, intent, world);
   }
 }
 
+/** Après un déplacement réussi : traitement complémentaire (conversation devenue sans objet…). */
+function withCtx(result: IntentResult, world: World, fn: (ctx: Ctx) => void): IntentResult {
+  if (!result.ok) return result;
+  const ctx: Ctx = { s: result.state, world, dice: createRoller(result.state.rng), events: [] };
+  fn(ctx);
+  return ctx.events.length === 0
+    ? result
+    : { ok: true, state: ctx.s, events: [...result.events, ...ctx.events] };
+}
+
 /** Intentions de combat : résolues sur une copie de l'état, avec les dés de l'état. */
 function applyCombat(state: GameState, intent: Intent, world: World): IntentResult {
+  return applyWithCtx(state, world, (ctx) => applyCombatIntent(ctx, intent), intent);
+}
+
+/** Résout une intention sur une copie de l'état ; une RuleError devient un refus. */
+function applyWithCtx(
+  state: GameState,
+  world: World,
+  fn: (ctx: Ctx) => void,
+  intent?: Intent,
+): IntentResult {
   const ctx: Ctx = {
     s: JSON.parse(JSON.stringify(state)) as GameState,
     world,
     dice: createRoller(state.rng),
     events: [],
   };
-  const note = (intent as { note?: unknown }).note;
+  const note = (intent as { note?: unknown } | undefined)?.note;
   try {
     if (typeof note === 'string' && note !== '') log(ctx, 'ai', note);
-    applyCombatIntent(ctx, intent);
+    fn(ctx);
   } catch (err) {
     if (err instanceof RuleError) return reject(err.reason, err.message);
     throw err;

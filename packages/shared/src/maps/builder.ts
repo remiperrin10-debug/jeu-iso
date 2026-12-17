@@ -3,6 +3,7 @@ import type {
   EnemyPlacement,
   Layer,
   MapDef,
+  Placement,
   Pos,
   Terrain,
   Transition,
@@ -18,6 +19,8 @@ export interface MapDraft {
   transitions: Transition[];
   spawns: Record<string, Pos>;
   enemies: EnemyPlacement[];
+  npcs: Placement[];
+  containers: Placement[];
 }
 
 export interface CellPatch {
@@ -44,6 +47,8 @@ export function createDraft(id: string, width: number, height: number): MapDraft
     transitions: [],
     spawns: {},
     enemies: [],
+    npcs: [],
+    containers: [],
   };
 }
 
@@ -122,6 +127,22 @@ export function addEnemy(
   d.enemies.push({ id, templateId, group, pos: { x, y, layer } });
 }
 
+/** Lot 5 : personnage non joueur (sa case devient infranchissable à l'indexation). */
+export function addNpc(d: MapDraft, id: string, x: number, y: number, layer: Layer = 0): void {
+  d.npcs.push({ id, pos: { x, y, layer } });
+}
+
+/** Lot 5 : coffre ou caisse ; on peut le poser sur un meuble (case bloquée). */
+export function addContainer(
+  d: MapDraft,
+  id: string,
+  x: number,
+  y: number,
+  layer: Layer = 0,
+): void {
+  d.containers.push({ id, pos: { x, y, layer } });
+}
+
 /** Fige le brouillon : cases de la couche 0 ligne par ligne, puis celles de la couche 1. */
 export function finalizeDraft(d: MapDraft): MapDef {
   const copy = (c: Cell): Cell => ({ ...c });
@@ -137,5 +158,7 @@ export function finalizeDraft(d: MapDraft): MapDef {
     transitions: d.transitions.map((t) => ({ ...t })),
     spawns: Object.fromEntries(Object.entries(d.spawns).map(([k, p]) => [k, { ...p }])),
     enemies: d.enemies.map((e) => ({ ...e, pos: { ...e.pos } })),
+    npcs: d.npcs.map((e) => ({ ...e, pos: { ...e.pos } })),
+    containers: d.containers.map((e) => ({ ...e, pos: { ...e.pos } })),
   };
 }

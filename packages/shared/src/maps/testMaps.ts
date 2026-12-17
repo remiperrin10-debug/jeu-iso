@@ -5,7 +5,9 @@
 import type { MapDef } from '../grid/types.ts';
 import {
   addDeck,
+  addContainer,
   addEnemy,
+  addNpc,
   addSpawn,
   addTransition,
   createDraft,
@@ -75,6 +77,11 @@ export function buildExterieur(): MapDef {
   ].entries()) {
     addEnemy(d, `gobelin-${i + 1}`, 'goblin-warrior', 'gobelins-boue', x ?? 0, y ?? 0);
   }
+  // Lot 5 : Brunehilde la marchande près du départ, Mira devant la maison, le chariot renversé
+  // à l'est du camp des gobelins.
+  addNpc(d, 'brunehilde', 10, 10);
+  addNpc(d, 'mira', 21, 9);
+  addContainer(d, 'chariot-brunehilde', 19, 22);
   return finalizeDraft(d);
 }
 
@@ -106,6 +113,9 @@ export function buildInterieur(): MapDef {
   });
 
   addSpawn(d, 'porte_entree', 6, 7);
+  // Lot 5 : Aldric chez lui, et son vieux coffre posé sur le meuble (case bloquée).
+  addNpc(d, 'aldric', 9, 6);
+  addContainer(d, 'coffre-aldric', 2, 6);
   return finalizeDraft(d);
 }
 

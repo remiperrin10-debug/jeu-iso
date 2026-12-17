@@ -1,4 +1,4 @@
-# Jeu iso — RPG tactique isométrique (lot 3)
+# Jeu iso — RPG tactique isométrique (lot 5)
 
 RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en ligne, sur les règles de Pathfinder 2e Remaster (licence ORC).
 
@@ -9,6 +9,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 **Lot 2b** : la magie et les dons de niveau 1. Le groupe passe à 6 avec Isaure (clerc cloîtrée) et Fenn (magicien, magie de bataille), qui lancent 14 sorts du Player Core. Les 12 gobelins (le triple du lot 2) forment un seul groupe. S'ajoutent les états à terre et endormi, le Bond et les chutes, l'abri quand une ligne frôle un coin, l'Attaque surprise de Sora et un don de classe, d'ascendance ou de compétence par personnage.
 
 **Lot 3** : le multijoueur. Un serveur Colyseus fait autorité : il reçoit les intentions des joueurs, les valide avec le même `applyIntent` et renvoie le nouvel état à tous ; il joue aussi les gobelins. Comptes (pseudo + mot de passe), écran d'accueil, parties à code de 4 lettres et lien d'invitation sont repris d'Epic Table. Chacun prend les héros libres qu'il veut ; un héros libre peut être joué par n'importe qui. Les parties sont sauvegardées (Postgres) et reprennent là où on les a laissées. Le jeu seul hors ligne reste disponible sans compte. On peut aussi frapper un allié ou frapper dans le vide.
+
+**Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
 
 ## Lancer le jeu
 
@@ -26,6 +28,7 @@ Prérequis : **Node.js 22.18 ou plus récent** (il exécute directement le TypeS
 | `npm run lint`       | ESLint + Prettier (interdit notamment tout import de Phaser dans `shared`)   |
 | `npm run typecheck`  | Vérifie les types de tout le dépôt (TypeScript strict)                       |
 | `npm run maps`       | Régénère les deux cartes de test (`packages/client/public/maps`)             |
+| `npm run dialogues`  | Recompile les dialogues ink (`packages/shared/ink` vers `story.gen.ts`)      |
 
 ## Commandes de jeu
 
@@ -73,6 +76,22 @@ Au survol d'un ennemi, une infobulle donne les chances de toucher et de critique
 
 Codes de la grille de debug : chiffre = hauteur z, P = pont (couche 1), X = bloquée, E = escalier, B = boue (difficile), R = ronces (très difficile), T = transition.
 
+### Dialogues, quêtes et inventaire
+
+| Action                         | Commande                                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------------------ |
+| Parler à un habitant           | Clic sur lui : le premier héros sélectionné s'approche et lui parle (le groupe sélectionné suit) |
+| Choisir une réponse            | Clic sur la réponse, ou touches 1 à 9                                                            |
+| Quitter la conversation        | Bouton « Partir »                                                                                |
+| Fouiller un coffre ou un butin | Clic dessus : le héros s'approche, puis « Prendre » ou « Tout prendre »                          |
+| Sac des héros                  | Touche I ou bouton « Sac » (en bas à gauche) : prendre en main, ranger, boire, donner            |
+| Journal des quêtes             | Touche L ou bouton « Quêtes »                                                                    |
+| Acheter, vendre                | Dans la conversation avec Brunehilde : « Montrez-moi vos marchandises »                          |
+| Changer d'arme en combat       | Bouton « Prendre : Épée courte ◆ » de la barre d'actions (Interagir, 1 action)                   |
+| Potion en combat               | « Sac (I) ▸ » dans la barre d'actions : boire ou faire boire à un allié au contact (2 actions)   |
+
+Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », une quête à rendre. Un message bleu annonce chaque mise à jour du journal.
+
 ### En ligne
 
 | Action                                | Commande                                                                   |
@@ -102,13 +121,19 @@ jeu-iso/
 │  │  ├─ src/ai/            enemyAi.ts : IA simple des ennemis
 │  │  ├─ src/data/          armes, armures, bouclier, sorts, personnages prétirés, bestiaire
 │  │  ├─ src/state/         GameState, Intent, applyIntent, formation de groupe, état initial
+│  │  ├─ src/inventory/     armes en main, sacs, actions d'inventaire, butin des groupes vaincus
+│  │  ├─ src/dialogue/      moteur de conversation (inkjs) et fonctions du jeu appelées par ink
+│  │  ├─ src/story/         drapeaux et quêtes (avancement automatique)
+│  │  ├─ src/content/       habitants, coffres, butins, quêtes ; story.gen.ts (dialogues compilés)
 │  │  ├─ src/maps/          description en code des deux cartes de test
+│  │  ├─ ink/               dialogues en ink : main.ink, aldric.ink, mira.ink, brunehilde.ink
 │  │  └─ test/              tests Vitest
 │  ├─ client/        Phaser 3 + Vite : affiche l'état et envoie des intentions
 │  │  ├─ src/lobby/         écrans d'accueil (comptes, parties, administration)
 │  │  ├─ src/net/           appels au serveur, connexion à la salle, cadre « Partie ABCD » en jeu
 │  │  ├─ src/session.ts     état courant : appliqué sur place (seul) ou envoyé au serveur (en ligne)
 │  │  ├─ src/scenes/        BootScene, WorldScene (monde), UIScene (portraits), CombatHud (combat)
+│  │  ├─ src/ui/            panneaux HTML : conversation et boutique, sac, fouille, journal des quêtes
 │  │  ├─ src/render/        textures, blocs, pions, silhouettes, chemin, portée, zones, textes flottants, debug
 │  │  ├─ src/input/         caméra, raccourcis clavier
 │  │  └─ public/maps/       exterieur.tmj, interieur.tmj et images de tuiles pour Tiled
@@ -121,7 +146,9 @@ jeu-iso/
 │     ├─ src/store.ts       stockage : Postgres (schéma jeu_iso) ou mémoire
 │     ├─ migrations/        SQL appliqué au démarrage, une seule fois par fichier
 │     └─ test/              comptes (mémoire et vrai Postgres via PGlite), partie, bout en bout à 2 joueurs
-└─ tools/gen-test-maps.ts   génère les cartes de test
+└─ tools/
+   ├─ gen-test-maps.ts      génère les cartes de test
+   └─ compile-ink.ts        compile les dialogues ink (npm run dialogues)
 ```
 
 Principe : le client n'applique jamais lui-même une règle ni ne lance un dé. En ligne, il vérifie une intention avec `applyIntent` (pour afficher tout de suite un refus) puis l'envoie au serveur, seul à faire avancer l'état. Il envoie une intention à `applyIntent(state, intent, world)` (paquet `shared`), qui la valide et renvoie le nouvel état. `world` contient les cartes indexées, qui ne font pas partie de l'état. Le `GameState` est entièrement sérialisable en JSON, y compris l'état du générateur de dés : même état + mêmes intentions = même résultat, octet pour octet.
@@ -222,6 +249,29 @@ Le plus simple est de partir d'une carte existante : ouvrez `exterieur.tmj` dans
 
 Attention : les deux cartes de test sont générées par `npm run maps` à partir de `packages/shared/src/maps/testMaps.ts`. Une modification faite dans Tiled sur ces deux fichiers serait écrasée à la prochaine génération ; enregistrez plutôt une nouvelle carte.
 
+## Écrire un dialogue (ink)
+
+Les dialogues sont dans `packages/shared/ink`, un fichier par habitant, inclus par `main.ink`. On peut les écrire avec [Inky](https://github.com/inkle/inky/releases), l'éditeur gratuit d'Inkle. Chaque habitant a un nœud du même nom que son identifiant (`=== aldric ===`). Après une modification, `npm run dialogues` recompile `packages/shared/src/content/story.gen.ts` ; un test vérifie que ce fichier est à jour.
+
+Fonctions du jeu utilisables dans ink :
+
+| Fonction                          | Effet                                                                                                                                                             |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `etape(quete)`                    | Étape en cours de la quête, ou `""` si elle n'a pas commencé                                                                                                      |
+| `quete(quete, etape)`             | Démarre la quête ou la fait avancer (texte du journal dans `content/quests.ts`)                                                                                   |
+| `quete_reussie` / `quete_echouee` | Termine la quête à cette étape                                                                                                                                    |
+| `drapeau(nom)` / `marquer(nom)`   | Lit ou pose un fait (le jeu pose `vaincu:<groupe>` et `objet:<objet de quête>`)                                                                                   |
+| `a_objet(objet)`                  | Nombre d'exemplaires dans les sacs du groupe                                                                                                                      |
+| `donner_objet` / `retirer_objet`  | Donne au héros qui parle, ou retire (de son sac d'abord, puis de ceux des autres)                                                                                 |
+| `donner_or(po)`                   | Ajoute des pièces d'or à la bourse commune                                                                                                                        |
+| `jet(competence, DD)`             | Jet du héros qui parle (`diplomatie`, `duperie`, `intimidation`, `perception`, `medecine`) ; renvoie `echec-critique`, `echec`, `reussite` ou `reussite-critique` |
+| `heros()`                         | Nom du héros qui parle                                                                                                                                            |
+| `boutique()`                      | Ouvre le commerce (marchands)                                                                                                                                     |
+
+Une ligne suivie de `# narration` s'affiche comme un récit. Les variables ink (`VAR`) et le nombre de visites sont gardés dans l'état de la partie : un habitant se souvient d'une conversation à l'autre.
+
+Pour ajouter un habitant : son profil dans `packages/shared/src/content/npcs.ts`, sa position dans `src/maps/testMaps.ts` (`addNpc`, puis `npm run maps`), son nœud dans un nouveau fichier `.ink` inclus par `main.ink`, puis `npm run dialogues`.
+
 ## Hypothèses retenues au lot 1
 
 | Hypothèse                   | Valeur retenue                                                               | À revoir au lot |
@@ -291,6 +341,26 @@ Attention : les deux cartes de test sont générées par `npm run maps` à parti
 | Comptes et parties sans base | Gardés en mémoire (perdus au redémarrage) ; l'accueil le signale                                             |
 | Frapper un allié             | Mêmes règles qu'une Frappe contre un ennemi ; jamais soi-même                                                |
 | Frapper dans le vide         | 1 action, compte pour les attaques multiples, aucun jet ; à l'allonge ou dans 6 facteurs de portée           |
+
+## Hypothèses retenues au lot 5
+
+| Sujet                     | Choix                                                                                                                             |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Bibliothèque de dialogues | inkjs 2.4.0 (validée pour ce lot) ; le jeu ne charge que son moteur, le compilateur ne sert qu'à `npm run dialogues`              |
+| Mains                     | Deux mains ; le bouclier de Kael, sanglé, en occupe une ; un arc se tient d'une main mais il en faut deux pour tirer              |
+| Changer d'arme            | Interagir (1 action en combat, gratuit hors combat) ; ce qui gêne est rangé dans le même geste                                    |
+| Ennemis                   | Gardent toutes les attaques de leur profil, sans règle des mains (IA inchangée)                                                   |
+| Potions                   | 2 actions en combat (la sortir puis l'activer), sur soi ou un allié au contact ; mains non vérifiées                              |
+| Donner un objet           | 1 action en combat, à un allié conscient au contact ; gratuit hors combat, sur la même carte                                      |
+| Armure et bouclier        | Portés : ne s'enlèvent, ne se donnent ni ne se vendent au lot 5                                                                   |
+| Encombrement, munitions   | Non suivis                                                                                                                        |
+| Bourse                    | Commune au groupe, 15 po au départ ; prix du Player Core ; revente à moitié prix ; objets de quête invendables en boutique        |
+| Butin                     | Un seul tas par groupe vaincu, sur la case d'un ennemi tombé au plus près du centre de la mêlée ; fouille hors combat, au contact |
+| Habitants                 | Immobiles ; leur case est infranchissable ; on ne peut ni les attaquer ni les viser                                               |
+| Conversation              | Une seule à la fois dans la partie, hors combat, au contact ; celui qui parle ne bouge plus ; elle se ferme s'il change de carte  |
+| Multijoueur               | Seul le joueur qui a lancé la conversation choisit les répliques et commerce (s'il part, les autres prennent la main)             |
+| Jets de dialogue          | d20 + compétence du héros qui parle, avec les dés de la partie ; non entraîné : attribut seul                                     |
+| Parties d'avant le lot 5  | Mises à niveau au chargement (sacs de départ, habitants, coffres, quêtes vides)                                                   |
 
 ## Mise en ligne sur Render (service web)
 

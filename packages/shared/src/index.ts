@@ -30,3 +30,14 @@ export * from './ai/enemyAi.ts';
 export * from './maps/builder.ts';
 export * from './maps/testMaps.ts';
 export * from './net/messages.ts';
+// Lot 5
+export * from './data/equipment.ts';
+export * from './inventory/hands.ts';
+export * from './inventory/bag.ts';
+export * from './inventory/actions.ts';
+export * from './inventory/loot.ts';
+export * from './story/progress.ts';
+export * from './dialogue/engine.ts';
+export * from './content/npcs.ts';
+export * from './content/containers.ts';
+export * from './content/quests.ts';

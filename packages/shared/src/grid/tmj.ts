@@ -11,10 +11,21 @@
  *  - transitions (objets)  rectangles avec les propriétés id, targetMap, targetSpawn (+ layer facultatif)
  *  - spawns      (objets)  points nommés (+ propriété layer facultative)
  *  - ennemis     (objets)  points nommés, propriétés modele et groupe (+ layer facultatif)
+ *  - pnj         (objets)  lot 5 : points nommés par l'id du personnage (+ layer facultatif)
+ *  - conteneurs  (objets)  lot 5 : points nommés par l'id du coffre (+ layer facultatif)
  * La carte porte une propriété `id` (texte). Les jeux de tuiles doivent être incorporés à la carte.
  */
 import { TILE_H, TILE_W, Z_MAX } from '../constants.ts';
-import type { Cell, EnemyPlacement, Layer, MapDef, Pos, Terrain, Transition } from './types.ts';
+import type {
+  Cell,
+  EnemyPlacement,
+  Layer,
+  MapDef,
+  Placement,
+  Pos,
+  Terrain,
+  Transition,
+} from './types.ts';
 
 // ---------------------------------------------------------------------------
 // Types Tiled (sous-ensemble utilisé)
@@ -388,7 +399,30 @@ export function parseTmj(json: unknown): MapDef {
     enemies.push({ id: name, templateId, group, pos });
   }
 
-  return { id, width, height, cells, transitions, spawns, enemies };
+  /** Lot 5 : points nommés (personnages non joueurs, coffres). */
+  const placements = (layerName: string, what: string, mustWalk: boolean): Placement[] => {
+    const list: Placement[] = [];
+    for (const obj of objects(layerName)) {
+      const name = str(obj['name'], `nom ${what}`);
+      if (name === '' || list.some((e) => e.id === name))
+        fail(`chaque objet du calque ${layerName} doit avoir un nom unique (trouvé « ${name} »).`);
+      const props = readProps(obj['properties'], `${what} ${name}`);
+      const pos: Pos = {
+        x: Math.floor(num(obj['x'], `${layerName}.x`) / tileH),
+        y: Math.floor(num(obj['y'], `${layerName}.y`) / tileH),
+        layer: layerProp(props, `${what} ${name}`),
+      };
+      const cell = cellIndex.get(`${pos.x},${pos.y},${pos.layer}`);
+      if (!cell || (mustWalk && !cell.walkable))
+        fail(`${what} ${name} n’est pas sur une case ${mustWalk ? 'praticable' : 'existante'}.`);
+      list.push({ id: name, pos });
+    }
+    return list;
+  };
+  const npcs = placements('pnj', 'le personnage', true);
+  const containers = placements('conteneurs', 'le conteneur', false);
+
+  return { id, width, height, cells, transitions, spawns, enemies, npcs, containers };
 }
 
 // ---------------------------------------------------------------------------
@@ -525,6 +559,25 @@ export function mapDefToTmj(def: MapDef): TiledMap {
     };
   });
 
+  const pointObjects = (list: readonly Placement[]): TiledObject[] =>
+    list.map((e) => ({
+      id: nextObjectId++,
+      name: e.id,
+      type: '',
+      x: (e.pos.x + 0.5) * TILE_H,
+      y: (e.pos.y + 0.5) * TILE_H,
+      width: 0,
+      height: 0,
+      rotation: 0,
+      visible: true,
+      point: true,
+      ...(e.pos.layer === 1
+        ? { properties: [{ name: 'layer', type: 'int', value: 1 } as TiledProperty] }
+        : {}),
+    }));
+  const npcObjects = pointObjects(def.npcs);
+  const containerObjects = pointObjects(def.containers);
+
   let layerId = 1;
   const tileLayer = (name: string, data: number[], visible = true): TiledTileLayer => ({
     type: 'tilelayer',
@@ -560,6 +613,8 @@ export function mapDefToTmj(def: MapDef): TiledMap {
     objectLayer('transitions', transitionObjects),
     objectLayer('spawns', spawnObjects),
     objectLayer('ennemis', enemyObjects),
+    objectLayer('pnj', npcObjects),
+    objectLayer('conteneurs', containerObjects),
   ];
 
   const heightTiles: TiledTile[] = [];

@@ -19,6 +19,8 @@ export interface Cell {
   /** Un escalier autorise un changement de hauteur de 1. */
   stairs: boolean;
   transitionId?: string;
+  /** Lot 5 : case occupée par un personnage non joueur (rendue infranchissable à l'indexation). */
+  npcId?: string;
 }
 
 export interface Transition {
@@ -46,4 +48,14 @@ export interface MapDef {
   transitions: Transition[];
   spawns: Record<string, Pos>;
   enemies: EnemyPlacement[];
+  /** Lot 5 : personnages non joueurs (calque d'objets « pnj »). */
+  npcs: Placement[];
+  /** Lot 5 : coffres et caisses (calque d'objets « conteneurs »). */
+  containers: Placement[];
+}
+
+/** Lot 5 : objet posé sur une case, identifié par son id (profil dans content/). */
+export interface Placement {
+  id: string;
+  pos: Pos;
 }

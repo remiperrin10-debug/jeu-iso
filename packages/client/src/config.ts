@@ -45,7 +45,9 @@ export const COLORS = {
 export function cellColor(cell: Cell): number {
   if (cell.layer === 1) return COLORS.deck;
   if (cell.transitionId !== undefined) return COLORS.transition;
-  if (!cell.walkable) return cell.z >= 3 ? COLORS.blockedHigh : COLORS.blockedLow;
+  // Lot 5 : la case d'un personnage non joueur est infranchissable mais reste un sol.
+  if (!cell.walkable && cell.npcId === undefined)
+    return cell.z >= 3 ? COLORS.blockedHigh : COLORS.blockedLow;
   if (cell.stairs) return COLORS.stairs;
   if (cell.terrain === 'difficult') return COLORS.difficult;
   if (cell.terrain === 'greaterDifficult') return COLORS.greaterDifficult;

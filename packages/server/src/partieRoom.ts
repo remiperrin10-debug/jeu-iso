@@ -52,7 +52,11 @@ export class PartieRoom extends Room {
     this.onMessage('intents', (client: Client, message: unknown) => {
       const m = this.members.get(client.sessionId);
       if (!m) return;
-      const out = this.game.apply(m.userId, (message as { intents?: unknown } | null)?.intents);
+      const out = this.game.apply(
+        m.userId,
+        (message as { intents?: unknown } | null)?.intents,
+        this.onlineUsers(),
+      );
       this.after(out, m.pseudo, client);
     });
     this.onMessage('prendre', (client: Client, message: unknown) => {
@@ -152,6 +156,7 @@ export class PartieRoom extends Room {
       controllers: d.controllers,
       names: d.names,
       canRestart: d.beforeCombat !== null,
+      talker: this.game.talker,
     };
   }
 

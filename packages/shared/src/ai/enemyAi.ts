@@ -4,6 +4,7 @@
  * Elle sert aux ennemis, et aussi au groupe dans les combats simulés des tests.
  */
 import { weaponById } from '../data/items.ts';
+import { attacksOf } from '../inventory/hands.ts';
 import { DIRECTIONS } from '../grid/directions.ts';
 import { isValidStep } from '../grid/neighbors.ts';
 import type { Cell, Pos } from '../grid/types.ts';
@@ -197,8 +198,9 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   );
   if (targets.length === 0) return { ...end, note: `${me.name} ne trouve aucune cible.` };
   const t = templateOf(world, me);
-  const melee = t.attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
-  const ranged = t.attacks.find((a) => weaponById(a.weaponId).kind === 'ranged');
+  const attacks = attacksOf(world, me);
+  const melee = attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
+  const ranged = attacks.find((a) => weaponById(a.weaponId).kind === 'ranged');
 
   // 0. À terre : se relever d'abord. Un allié endormi au contact : le réveiller.
   if (me.prone) return { type: 'stand', creatureId: me.id, note: `${me.name} se relève.` };

@@ -1,7 +1,25 @@
 import Phaser from 'phaser';
-import type { Cell, Creature, GameEvent, GameState, MapIndex, Pos } from '@jeu-iso/shared';
+import type {
+  Cell,
+  ContainerState,
+  Creature,
+  GameEvent,
+  GameState,
+  Intent,
+  MapIndex,
+  NpcState,
+  Pos,
+} from '@jeu-iso/shared';
 import {
   DAMAGE_TYPE_LABELS,
+  QUESTS,
+  attacksOf,
+  formatMoney,
+  itemById,
+  nextTo,
+  npcDef,
+  planGroupMove,
+  questMarker,
   DEGREE_LABELS,
   SAVE_LABELS,
   canAct,
@@ -37,8 +55,10 @@ import { MapView } from '../render/mapView.ts';
 import { isOccluded } from '../render/occlusion.ts';
 import { PathPreview } from '../render/pathPreview.ts';
 import { RangeOverlay } from '../render/rangeOverlay.ts';
+import { ContainerView, NpcView } from '../render/propViews.ts';
 import { TileOverlay } from '../render/tileOverlay.ts';
 import type { Session, SessionMeta } from '../session.ts';
+import type { GamePanels } from '../ui/gamePanels.ts';
 
 /** Mode de clic en combat, choisi depuis la barre d'actions. */
 export type CombatMode =
@@ -71,6 +91,9 @@ export class WorldScene extends Phaser.Scene {
   private session!: Session;
   private mapView: MapView | undefined;
   private readonly views = new Map<string, CharacterView>();
+  /** Lot 5 : personnages non joueurs et coffres de la carte affichée. */
+  private readonly npcViews = new Map<string, NpcView>();
+  private readonly boxViews = new Map<string, ContainerView>();
   private preview!: PathPreview;
   private debug!: DebugOverlay;
   private cameraCtl!: CameraController;
@@ -93,6 +116,8 @@ export class WorldScene extends Phaser.Scene {
   private aiScheduled = false;
   private mode: CombatMode = { kind: 'auto' };
   private displayedMapId = '';
+  /** Lot 5 : moment où le dernier « +1 objet » flottant a été programmé. */
+  private itemFloatAt = 0;
 
   constructor() {
     super('World');
@@ -112,6 +137,8 @@ export class WorldScene extends Phaser.Scene {
 
     bindShortcuts(this, {
       selectIndex: (i, add) => {
+        // Pendant une conversation, les chiffres choisissent les répliques (ui/gamePanels.ts).
+        if (this.registry.get('dialogueKeys')) return;
         if (!this.session.state.combat) this.selectIndex(i, add);
       },
       selectAll: () => {
@@ -178,6 +205,11 @@ export class WorldScene extends Phaser.Scene {
       if (c.mapId !== state.mapId || (c.dead && c.side === 'enemy')) continue;
       this.views.set(c.id, new CharacterView(this, c, index, this.labelOf(c)));
     }
+    for (const v of this.npcViews.values()) v.destroy();
+    this.npcViews.clear();
+    for (const v of this.boxViews.values()) v.destroy();
+    this.boxViews.clear();
+    this.syncProps();
     this.syncAll(true);
     this.debug.refresh(index);
     this.preview.showHover(undefined, true);
@@ -188,6 +220,140 @@ export class WorldScene extends Phaser.Scene {
     this.hoverKey = '';
     this.rangeKey = '#';
     this.game.events.emit('map-displayed', index.def.id);
+  }
+
+  /** Lot 5 : personnages non joueurs (orientation, « ! » / « ? ») et coffres de la carte affichée. */
+  private syncProps(): void {
+    const s = this.session.state;
+    const index = this.session.world.maps[this.displayedMapId];
+    if (!index) return;
+    for (const n of s.npcs) {
+      if (n.mapId !== this.displayedMapId) continue;
+      let v = this.npcViews.get(n.id);
+      if (!v) {
+        v = new NpcView(this, n, index);
+        this.npcViews.set(n.id, v);
+      }
+      v.setFacing(n.facing);
+      v.setMarker(questMarker(s.quests, n.id));
+    }
+    const here = new Set(
+      s.containers.filter((b) => b.mapId === this.displayedMapId).map((b) => b.id),
+    );
+    for (const [id, v] of this.boxViews) {
+      if (here.has(id)) continue;
+      v.destroy();
+      this.boxViews.delete(id);
+    }
+    for (const b of s.containers) {
+      if (b.mapId !== this.displayedMapId) continue;
+      const v = this.boxViews.get(b.id) ?? new ContainerView(this, b, index);
+      this.boxViews.set(b.id, v);
+      v.setEmpty(b.items.length === 0 && b.money === 0);
+    }
+  }
+
+  private npcAt(wx: number, wy: number, cell: Cell | undefined): NpcState | undefined {
+    const s = this.session.state;
+    const hit = [...this.npcViews.values()].find((v) => v.hitTest(wx, wy));
+    const id = hit?.id ?? cell?.npcId;
+    return id ? s.npcs.find((n) => n.id === id) : undefined;
+  }
+
+  private containerAt(wx: number, wy: number, cell: Cell | undefined): ContainerState | undefined {
+    const s = this.session.state;
+    const hit = [...this.boxViews.values()].find((v) => v.hitTest(wx, wy));
+    if (hit) return s.containers.find((b) => b.id === hit.id);
+    if (!cell) return undefined;
+    return s.containers.find(
+      (b) => b.mapId === s.mapId && b.pos.x === cell.x && b.pos.y === cell.y,
+    );
+  }
+
+  /** Héros qui va parler ou fouiller : le premier sélectionné que ce joueur commande. */
+  private actingHero(): Creature | undefined {
+    const s = this.session.state;
+    const id = s.selectedIds.find((x) => this.session.canControl(x));
+    const c = id ? this.creature(id) : undefined;
+    return c && canAct(c) ? c : undefined;
+  }
+
+  /**
+   * Déplacements pour amener le héros au contact de `target` (le groupe sélectionné suit), ou
+   * [] s'il y est déjà ; null si aucune case voisine n'est accessible.
+   */
+  private approach(hero: Creature, target: Pos): Intent[] | null {
+    const s = this.session.state;
+    if (nextTo(hero, { mapId: s.mapId, pos: target })) return [];
+    const living = s.creatures.filter((c) => c.mapId === s.mapId && !c.dead);
+    let best: { cell: Cell; cost: number } | undefined;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (dx === 0 && dy === 0) continue;
+        for (const cell of this.index.cellsAt(target.x + dx, target.y + dy)) {
+          if (!cell.walkable || living.some((c) => c.id !== hero.id && samePos(c.pos, cell)))
+            continue;
+          const r = findPath(this.index, hero.pos, cell, {
+            isOccupied: (c) => living.some((ch) => ch.id !== hero.id && samePos(ch.pos, c)),
+            isBlocked: (c) => living.some((ch) => ch.side === 'enemy' && samePos(ch.pos, c)),
+            speedFeet: hero.speedFeet,
+          });
+          if (r && (!best || r.costFeet < best.cost)) best = { cell, cost: r.costFeet };
+        }
+      }
+    }
+    if (!best) return null;
+    const ids = [
+      hero.id,
+      ...s.selectedIds.filter((x) => x !== hero.id && this.session.canControl(x)),
+    ];
+    const plan = planGroupMove(this.session.world, s, ids, best.cell);
+    return plan ? plan.intents : null;
+  }
+
+  private get panels(): GamePanels | undefined {
+    return this.registry.get('panels') as GamePanels | undefined;
+  }
+
+  /** Clic sur un personnage non joueur : on s'approche et on lui parle. */
+  private talkTo(npc: NpcState): void {
+    const hero = this.actingHero();
+    if (!hero) {
+      this.game.events.emit('toast', 'Sélectionnez d’abord un héros que vous pouvez jouer.');
+      return;
+    }
+    const moves = this.approach(hero, npc.pos);
+    if (!moves) {
+      this.game.events.emit('toast', `Impossible d’atteindre ${npcDef(npc.id).name}.`);
+      return;
+    }
+    const r = this.session.dispatch([
+      ...moves,
+      { type: 'talk', creatureId: hero.id, npcId: npc.id },
+    ]);
+    if (r.rejected[0]) this.game.events.emit('toast', r.rejected[0]);
+  }
+
+  /** Clic sur un coffre ou un tas de butin : on s'approche et on ouvre la fouille. */
+  private search(box: ContainerState): void {
+    const hero = this.actingHero();
+    if (!hero) {
+      this.game.events.emit('toast', 'Sélectionnez d’abord un héros que vous pouvez jouer.');
+      return;
+    }
+    const moves = this.approach(hero, box.pos);
+    if (!moves) {
+      this.game.events.emit('toast', `Impossible d’atteindre ${box.name}.`);
+      return;
+    }
+    if (moves.length > 0) {
+      const r = this.session.dispatch(moves);
+      if (r.rejected[0]) {
+        this.game.events.emit('toast', r.rejected[0]);
+        return;
+      }
+    }
+    this.panels?.openLoot(box.id, hero.id);
   }
 
   /** Graisse posée sur la carte affichée. */
@@ -229,6 +395,7 @@ export class WorldScene extends Phaser.Scene {
     this.hoverKey = '';
     this.rangeKey = '#';
     this.refreshZones();
+    if (!meta.reset && this.displayedMapId === this.session.state.mapId) this.syncProps();
     if (meta.reset) {
       this.queue.length = 0;
       this.playing = false;
@@ -356,6 +523,43 @@ export class WorldScene extends Phaser.Scene {
       case 'selected':
         this.syncAll();
         return next(0);
+      // Lot 5
+      case 'itemsChanged': {
+        // Les objets gagnés s'affichent l'un après l'autre sans bloquer les clics.
+        const at = Math.max(this.time.now, this.itemFloatAt) + 260;
+        const c = this.creature(e.creatureId);
+        this.time.delayedCall(at - this.time.now - 260, () => this.float(c, e.text, '#ffd23f', 13));
+        this.itemFloatAt = at;
+        return next(0);
+      }
+      case 'moneyChanged':
+        this.game.events.emit(
+          'toast',
+          `${e.delta > 0 ? '+' : '−'}${formatMoney(Math.abs(e.delta))} (bourse : ${formatMoney(this.session.state.money)})`,
+          'info',
+        );
+        return next(0);
+      case 'questUpdated': {
+        const q = QUESTS[e.questId];
+        const what =
+          e.status === 'reussie'
+            ? 'quête réussie'
+            : e.status === 'echouee'
+              ? 'quête échouée'
+              : 'journal mis à jour';
+        if (q) this.game.events.emit('toast', `${q.title} : ${what} (L)`, 'info');
+        this.syncProps();
+        return next(0);
+      }
+      case 'lootDropped':
+        this.syncProps();
+        this.game.events.emit('toast', 'Du butin à fouiller sur le lieu du combat.', 'info');
+        return next(0);
+      case 'dialogueUpdated':
+      case 'dialogueEnded':
+        this.syncProps();
+        this.syncAll();
+        return next(0);
     }
   }
 
@@ -437,6 +641,16 @@ export class WorldScene extends Phaser.Scene {
 
     if (!state.combat) {
       if (this.busy) return;
+      const npc = target ? undefined : this.npcAt(world.x, world.y, cell);
+      if (npc) {
+        this.talkTo(npc);
+        return;
+      }
+      const box = target?.side === 'enemy' ? undefined : this.containerAt(world.x, world.y, cell);
+      if (box) {
+        this.search(box);
+        return;
+      }
       if (target?.side === 'enemy') {
         const err = this.session.engage(target.id);
         if (err) this.game.events.emit('toast', err);
@@ -665,7 +879,7 @@ export class WorldScene extends Phaser.Scene {
   /** Arme utilisée par un clic sur un ennemi : celle choisie, sinon la première possible (corps à corps d'abord). */
   private weaponFor(me: Creature, target: Creature): string | null {
     if (this.mode.kind === 'strike') return this.mode.weaponId;
-    const attacks = templateOf(this.session.world, me).attacks;
+    const attacks = attacksOf(this.session.world, me);
     const sorted = [...attacks].sort(
       (a, b) =>
         Number(weaponById(a.weaponId).kind === 'ranged') -
@@ -742,6 +956,45 @@ export class WorldScene extends Phaser.Scene {
 
     if (state.combat) {
       this.updateCombatHover(cell, target);
+      return;
+    }
+    const npc = target ? undefined : this.npcAt(wx, wy, cell);
+    const box = target?.side === 'enemy' || npc ? undefined : this.containerAt(wx, wy, cell);
+    if ((npc || box) && !this.busy) {
+      this.preview.showHover(cell, true);
+      this.preview.clear();
+      if (npc) {
+        const def = npcDef(npc.id);
+        const mark = questMarker(state.quests, npc.id);
+        this.game.events.emit(
+          'hud-tooltip',
+          [
+            `${def.name} — ${def.summary}`,
+            mark === '!' ? 'A besoin d’aide (« ! »)' : mark === '?' ? 'Quête à rendre (« ? »)' : '',
+            'Clic : s’approcher et parler',
+          ].filter(Boolean),
+        );
+      } else if (box) {
+        const n = box.items.reduce((k, i) => k + i.qty, 0);
+        const what = [
+          n > 0 ? `${n} objet${n > 1 ? 's' : ''}` : '',
+          box.money > 0 ? formatMoney(box.money) : '',
+        ].filter(Boolean);
+        this.game.events.emit(
+          'hud-tooltip',
+          [
+            box.name,
+            what.length ? what.join(', ') : 'Vide',
+            box.items[0]
+              ? `Dont : ${box.items
+                  .slice(0, 3)
+                  .map((i) => itemById(i.itemId).name)
+                  .join(', ')}`
+              : '',
+            'Clic : s’approcher et fouiller',
+          ].filter(Boolean),
+        );
+      }
       return;
     }
     if (target?.side === 'enemy' && !this.busy) {

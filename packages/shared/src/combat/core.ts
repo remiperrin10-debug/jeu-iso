@@ -4,6 +4,7 @@
  * Les fonctions de ce fichier travaillent sur une COPIE de l'état (ctx.s), créée par applyIntent :
  * l'état reçu n'est jamais modifié.
  */
+import { attackFor, attacksOf, strikeBlocker } from '../inventory/hands.ts';
 import { SHIELDS, weaponById } from '../data/items.ts';
 import type { WeaponDef } from '../data/items.ts';
 import type { SaveType } from '../data/spells.ts';
@@ -77,7 +78,9 @@ export function getCreature(s: GameState, id: string): Creature {
 }
 
 export function attackOf(world: World, c: Creature, weaponId: string): AttackProfile {
-  const a = templateOf(world, c).attacks.find((x) => x.weaponId === weaponId);
+  const blocker = strikeBlocker(world, c, weaponId);
+  if (blocker) fail('not_allowed', blocker);
+  const a = attackFor(world, c, weaponId);
   if (!a) fail('not_allowed', `${c.name} n’a pas d’arme ${weaponId}.`);
   return a;
 }
@@ -1013,7 +1016,7 @@ export function reactiveStrikers(s: GameState, world: World, trigger: Creature):
       canAct(r) &&
       !!combat.reactionAvailable[r.id] &&
       inMeleeReach(world, r, trigger) &&
-      t.attacks.some((a) => weaponById(a.weaponId).kind === 'melee')
+      attacksOf(world, r).some((a) => weaponById(a.weaponId).kind === 'melee')
     );
   });
 }
@@ -1024,9 +1027,7 @@ export function tryReactiveStrikes(ctx: Ctx, trigger: Creature): boolean {
   if (!combat) return canAct(trigger);
   for (const r of reactiveStrikers(ctx.s, ctx.world, trigger)) {
     if (!canAct(trigger)) break;
-    const melee = templateOf(ctx.world, r).attacks.find(
-      (a) => weaponById(a.weaponId).kind === 'melee',
-    );
+    const melee = attacksOf(ctx.world, r).find((a) => weaponById(a.weaponId).kind === 'melee');
     if (!melee) continue;
     combat.reactionAvailable[r.id] = false;
     ctx.events.push({ type: 'reaction', creatureId: r.id, name: 'Frappe réactive' });

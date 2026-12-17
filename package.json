@@ -22,6 +22,7 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "maps": "node tools/gen-test-maps.ts",
+    "dialogues": "node tools/compile-ink.ts",
     "start": "node packages/server/src/index.ts",
     "dev:server": "node --watch packages/server/src/index.ts"
   },

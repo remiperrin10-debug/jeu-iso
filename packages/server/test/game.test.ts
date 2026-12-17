@@ -92,6 +92,37 @@ describe('partie multijoueur (sans réseau)', () => {
     expect(JSON.parse(JSON.stringify(g.data))).toEqual(g.data);
   });
 
+  it('conversation : seul le joueur qui l’a lancée choisit les répliques (sauf s’il est parti)', () => {
+    const g = newGame();
+    const sora = g.state.creatures.find((c) => c.id === 'sora');
+    if (!sora) throw new Error('sora');
+    sora.pos = { x: 11, y: 10, layer: 0 };
+    const both = new Set([ALICE, BOB]);
+    expect(
+      g.apply(ALICE, [{ type: 'talk', creatureId: 'sora', npcId: 'brunehilde' }], both).ok,
+    ).toBe(true);
+    expect(g.talker).toBe(ALICE);
+    const choose = [{ type: 'dialogueChoose', creatureId: 'sora', index: 0 }];
+    expect(g.apply(BOB, choose, both)).toMatchObject({
+      ok: false,
+      error: 'C’est Alice qui mène la conversation.',
+    });
+    expect(g.apply(BOB, [{ type: 'dialogueEnd', creatureId: 'sora' }], new Set([BOB])).ok).toBe(
+      true,
+    );
+    expect(g.talker).toBeNull();
+  });
+
+  it('une partie sauvegardée avant le lot 5 est mise à niveau au chargement', () => {
+    const data = newPartieData(world, 3);
+    const old = JSON.parse(JSON.stringify(data)) as { state: Record<string, unknown> };
+    delete old.state['npcs'];
+    delete old.state['money'];
+    const g = new PartieGame(world, old as unknown as typeof data);
+    expect(g.state.npcs).toHaveLength(3);
+    expect(g.state.money).toBe(1500);
+  });
+
   it('délai d’animation borné', () => {
     expect(animationDelay([])).toBe(450);
     const long = Array.from({ length: 50 }, () => ({

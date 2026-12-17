@@ -10,8 +10,8 @@
  "height": 10,
  "tilewidth": 64,
  "tileheight": 32,
- "nextlayerid": 10,
- "nextobjectid": 3,
+ "nextlayerid": 12,
+ "nextobjectid": 5,
  "properties": [
   {
    "name": "id",
@@ -166,6 +166,54 @@
    "opacity": 1,
    "visible": true,
    "objects": []
+  },
+  {
+   "type": "objectgroup",
+   "id": 10,
+   "name": "pnj",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 3,
+     "name": "aldric",
+     "type": "",
+     "x": 304,
+     "y": 208,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    }
+   ]
+  },
+  {
+   "type": "objectgroup",
+   "id": 11,
+   "name": "conteneurs",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 4,
+     "name": "coffre-aldric",
+     "type": "",
+     "x": 80,
+     "y": 208,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true
+    }
+   ]
   }
  ],
  "tilesets": [

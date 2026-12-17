@@ -1,6 +1,7 @@
 /**
- * Équipement du lot 2 — valeurs du Player Core (Remaster), vérifiées sur Archives of Nethys.
+ * Équipement — valeurs du Player Core (Remaster), vérifiées sur Archives of Nethys.
  * https://2e.aonprd.com/Armor.aspx · https://2e.aonprd.com/Weapons.aspx · https://2e.aonprd.com/Rules.aspx?ID=2180
+ * Lot 5 : catégorie (simple, de guerre, à mains nues) et mains nécessaires de chaque arme.
  */
 
 export type DamageType = 'slashing' | 'piercing' | 'bludgeoning';
@@ -24,6 +25,10 @@ export interface WeaponDef {
   backstabber: boolean;
   /** Facteur de portée en pieds (armes à distance). */
   rangeIncrement?: number;
+  /** Catégorie de maîtrise : simple, de guerre (martial) ou attaque à mains nues. */
+  category: 'simple' | 'martial' | 'unarmed';
+  /** Mains : 1, 2, ou « 1+ » (un arc se tient d'une main, il en faut deux pour tirer). */
+  hands: 1 | 2 | '1+';
 }
 
 export interface ArmorDef {
@@ -47,12 +52,15 @@ export interface ShieldDef {
 }
 
 const weapon = (
-  w: Omit<WeaponDef, 'agile' | 'finesse' | 'sweep' | 'backstabber'> & Partial<WeaponDef>,
+  w: Omit<WeaponDef, 'agile' | 'finesse' | 'sweep' | 'backstabber' | 'category' | 'hands'> &
+    Partial<WeaponDef>,
 ): WeaponDef => ({
   agile: false,
   finesse: false,
   sweep: false,
   backstabber: false,
+  category: 'martial',
+  hands: 1,
   ...w,
 });
 
@@ -89,6 +97,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     die: 12,
     damageType: 'slashing',
     sweep: true,
+    hands: 2,
   }),
   shortbow: weapon({
     id: 'shortbow',
@@ -98,6 +107,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     damageType: 'piercing',
     deadly: 10,
     rangeIncrement: 60,
+    hands: '1+',
   }),
   mace: weapon({
     id: 'mace',
@@ -105,6 +115,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     kind: 'melee',
     die: 6,
     damageType: 'bludgeoning',
+    category: 'simple',
   }),
   staff: weapon({
     id: 'staff',
@@ -112,6 +123,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     kind: 'melee',
     die: 4,
     damageType: 'bludgeoning',
+    category: 'simple',
   }),
   dogslicer: weapon({
     id: 'dogslicer',
@@ -122,6 +134,28 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     agile: true,
     finesse: true,
     backstabber: true,
+  }),
+  // Lot 5
+  dagger: weapon({
+    id: 'dagger',
+    name: 'Dague',
+    kind: 'melee',
+    die: 4,
+    damageType: 'piercing',
+    agile: true,
+    finesse: true,
+    category: 'simple',
+  }),
+  /** Poing : attaque à mains nues de tout le monde (non létale dans les règles, pas modélisé). */
+  fist: weapon({
+    id: 'fist',
+    name: 'Poing',
+    kind: 'melee',
+    die: 4,
+    damageType: 'bludgeoning',
+    agile: true,
+    finesse: true,
+    category: 'unarmed',
   }),
 };
 

@@ -6,5 +6,8 @@
   "description": "Logique de jeu pure (aucune dépendance à Phaser), partagée par le client et le futur serveur",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "inkjs": "2.4.0"
   }
 }

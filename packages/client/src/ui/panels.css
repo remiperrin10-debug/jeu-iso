@@ -1,0 +1,303 @@
+/* Lot 5 : panneaux de jeu (dialogue, sac, butin, boutique, journal des quêtes). */
+.gp-toolbar {
+  position: fixed;
+  left: 8px;
+  bottom: 9px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gp-btn {
+  border: 1px solid #3a424d;
+  background: #1f252d;
+  color: #fff;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font:
+    12px Arial,
+    sans-serif;
+  cursor: pointer;
+  text-align: left;
+}
+.gp-btn:hover:not(:disabled) {
+  border-color: #8a94a0;
+}
+.gp-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.gp-btn.primary {
+  background: #ffd23f;
+  border-color: #ffd23f;
+  color: #111;
+  font-weight: bold;
+}
+.gp-btn.on {
+  border-color: #ffd23f;
+}
+.gp-toolbar .gp-btn {
+  width: 80px;
+}
+.gp-panel {
+  position: fixed;
+  z-index: 6;
+  background: rgba(17, 22, 28, 0.96);
+  border: 1px solid #3a424d;
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  color: #e8e8e8;
+  font:
+    13px Arial,
+    sans-serif;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+}
+.gp-panel.hidden,
+.gp-panel .hidden {
+  display: none !important;
+}
+.gp-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid #2a313a;
+}
+.gp-title {
+  font-size: 16px;
+  font-weight: bold;
+  color: #ffe9a8;
+}
+.gp-sub {
+  color: #9aa3ad;
+  font-size: 12px;
+  margin-right: auto;
+}
+.gp-body {
+  overflow: auto;
+  padding: 10px 12px;
+}
+.gp-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 12px 10px;
+  border-top: 1px solid #2a313a;
+}
+.gp-money {
+  color: #ffd23f;
+  font-weight: bold;
+}
+.gp-hint {
+  color: #9aa3ad;
+  font-size: 12px;
+}
+
+/* Dialogue : en bas au centre, au-dessus des portraits. */
+.gp-dialogue {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 86px;
+  width: min(760px, 94vw);
+  max-height: calc(100vh - 150px);
+}
+.gp-dialogue .gp-body {
+  flex: 1 1 auto;
+  min-height: 70px;
+}
+.gp-dialogue .gp-choices {
+  flex: 0 0 auto;
+}
+.gp-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.45;
+  font-size: 14px;
+}
+.gp-line b {
+  color: #ffe9a8;
+}
+.gp-line.heros {
+  color: #cfe8ff;
+}
+.gp-line.heros b {
+  color: #7fc4ff;
+}
+.gp-line.narration {
+  color: #b9c0c8;
+  font-style: italic;
+}
+.gp-line.info {
+  color: #8fe3c9;
+  font-size: 12px;
+  padding-left: 10px;
+  border-left: 2px solid #2f7a66;
+}
+.gp-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid #2a313a;
+}
+.gp-choice {
+  text-align: left;
+  border: 1px solid transparent;
+  background: #1a2129;
+  color: #fff;
+  border-radius: 6px;
+  padding: 7px 10px;
+  font:
+    14px Arial,
+    sans-serif;
+  cursor: pointer;
+}
+.gp-choice:hover:not(:disabled) {
+  border-color: #ffd23f;
+  background: #232b35;
+}
+.gp-choice:disabled {
+  color: #9aa3ad;
+  cursor: default;
+}
+.gp-choice .num {
+  color: #ffd23f;
+  font-weight: bold;
+  margin-right: 8px;
+}
+
+/* Boutique (dans le dialogue avec un marchand). */
+.gp-shop {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 8px 12px;
+  border-top: 1px solid #2a313a;
+  flex: 0 1 auto;
+  min-height: 120px;
+  max-height: 40vh;
+  overflow: auto;
+}
+.gp-shop .desc {
+  display: none;
+}
+.gp-shop h3,
+.gp-panel h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: #ffe9a8;
+}
+
+/* Listes d'objets. */
+.gp-items {
+  width: 100%;
+  border-collapse: collapse;
+}
+.gp-items td {
+  padding: 4px 4px;
+  border-bottom: 1px solid #232a33;
+  vertical-align: middle;
+}
+.gp-items td.qty {
+  color: #9aa3ad;
+  white-space: nowrap;
+}
+.gp-items td.acts {
+  text-align: right;
+  white-space: nowrap;
+}
+.gp-items td.acts .gp-btn,
+.gp-items td.acts select {
+  margin-left: 4px;
+}
+.gp-items .tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #2f5d7a;
+  margin-left: 6px;
+}
+.gp-items .tag.worn {
+  background: #4a4f57;
+}
+.gp-items .desc {
+  color: #9aa3ad;
+  font-size: 11px;
+}
+.gp-panel select {
+  background: #1f252d;
+  color: #fff;
+  border: 1px solid #3a424d;
+  border-radius: 6px;
+  padding: 4px;
+  font:
+    12px Arial,
+    sans-serif;
+}
+
+/* Sac : à gauche, sous l'aide. */
+.gp-inventory {
+  left: 12px;
+  top: 70px;
+  width: min(560px, 94vw);
+  max-height: calc(100vh - 180px);
+}
+.gp-heroes {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 8px 12px 0;
+}
+.gp-heroes .gp-btn.on {
+  background: #2f5d7a;
+}
+
+/* Fouille et journal : à droite. */
+.gp-loot {
+  right: 12px;
+  top: 110px;
+  width: min(420px, 94vw);
+  max-height: calc(100vh - 220px);
+}
+.gp-quests {
+  right: 12px;
+  top: 110px;
+  width: min(460px, 94vw);
+  max-height: calc(100vh - 220px);
+}
+.gp-quest {
+  padding: 8px 0;
+  border-bottom: 1px solid #232a33;
+}
+.gp-quest .name {
+  font-weight: bold;
+  font-size: 14px;
+}
+.gp-quest .status {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-left: 6px;
+  background: #2f5d7a;
+}
+.gp-quest .status.reussie {
+  background: #2f7a3d;
+}
+.gp-quest .status.echouee {
+  background: #7a2a22;
+}
+.gp-quest .now {
+  margin: 4px 0 0;
+  line-height: 1.4;
+}
+.gp-quest .old {
+  margin: 3px 0 0;
+  color: #7f8892;
+  font-size: 12px;
+  text-decoration: line-through;
+}

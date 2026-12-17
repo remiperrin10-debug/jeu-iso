@@ -5,11 +5,14 @@
  */
 import type {
   Abilities,
+  AttackProfile,
   Attributes,
   CreatureTemplate,
   FeatInfo,
   Skills,
   SpellcastingProfile,
+  StartingKit,
+  WeaponProficiency,
 } from './templates.ts';
 import { ARMORS, SHIELDS, weaponById } from './items.ts';
 
@@ -41,7 +44,10 @@ interface PregenSpec {
   armorId: string;
   shieldId?: string;
   weapons: string[];
+  /** Catégories d'armes maîtrisées au rang `ranks.weapons` (les attaques à mains nues aussi). */
+  weaponCategories: ('simple' | 'martial')[];
   thiefRacket?: boolean;
+  kit: StartingKit;
   abilities: Abilities;
   skills?: Skills;
   feats?: FeatInfo[];
@@ -52,6 +58,23 @@ interface PregenSpec {
 
 const LEVEL = 1;
 
+/**
+ * Attaque avec une arme : attribut (Dextérité à distance, la meilleure de Force et Dextérité avec
+ * la finesse, sinon Force) + maîtrise de la catégorie ; dégâts : Force au contact (Dextérité avec
+ * le racket du voleur et une arme de finesse), rien à distance.
+ */
+export function attackProfile(
+  a: Attributes,
+  proficiency: WeaponProficiency,
+  weaponId: string,
+  thiefRacket = false,
+): AttackProfile {
+  const w = weaponById(weaponId);
+  const attackAttr = w.kind === 'ranged' ? a.dex : w.finesse ? Math.max(a.str, a.dex) : a.str;
+  const damageBonus = w.kind === 'ranged' ? 0 : thiefRacket && w.finesse ? a.dex : a.str;
+  return { weaponId, bonus: attackAttr + proficiency[w.category], damageBonus };
+}
+
 export function buildPregen(spec: PregenSpec): CreatureTemplate {
   const a = spec.attributes;
   const r = (rank: Rank): number => rankBonus(rank, LEVEL);
@@ -61,11 +84,14 @@ export function buildPregen(spec: PregenSpec): CreatureTemplate {
     throw new Error(`Bouclier inconnu : ${spec.shieldId}`);
   const speedPenalty =
     a.str >= armor.strength ? Math.max(0, armor.speedPenalty - 5) : armor.speedPenalty;
+  const weaponProficiency: WeaponProficiency = {
+    simple: spec.weaponCategories.includes('simple') ? r(spec.ranks.weapons) : 0,
+    martial: spec.weaponCategories.includes('martial') ? r(spec.ranks.weapons) : 0,
+    unarmed: r(spec.ranks.weapons),
+  };
   const attacks = spec.weapons.map((weaponId) => {
-    const w = weaponById(weaponId);
-    const attackAttr = w.kind === 'ranged' ? a.dex : w.finesse ? Math.max(a.str, a.dex) : a.str;
-    const damageBonus = w.kind === 'ranged' ? 0 : spec.thiefRacket && w.finesse ? a.dex : a.str;
-    return { weaponId, bonus: attackAttr + r(spec.ranks.weapons), damageBonus };
+    weaponById(weaponId);
+    return attackProfile(a, weaponProficiency, weaponId, spec.thiefRacket);
   });
   return {
     id: spec.id,
@@ -91,8 +117,13 @@ export function buildPregen(spec: PregenSpec): CreatureTemplate {
     ...(spec.feats ? { feats: spec.feats } : {}),
     ...(spec.defaultExploration ? { defaultExploration: spec.defaultExploration } : {}),
     ...(spec.spellcasting ? { spellcasting: spellProfile(spec.spellcasting, a) } : {}),
+    weaponProficiency,
+    ...(spec.thiefRacket ? { thiefRacket: true } : {}),
+    kit: spec.kit,
   };
 }
+
+const potion = { itemId: 'potion-soins-mineure', qty: 1 };
 
 /** Attaque des sorts = clé + maîtrise (entraîné) ; DD des sorts = 10 + ce même total. */
 function spellProfile(
@@ -124,6 +155,16 @@ export const PREGENS: readonly CreatureTemplate[] = [
     armorId: 'chainMail',
     shieldId: 'steelShield',
     weapons: ['longsword'],
+    weaponCategories: ['simple', 'martial'],
+    kit: {
+      items: [
+        { itemId: 'longsword', qty: 1 },
+        { itemId: 'steelShield', qty: 1 },
+        { itemId: 'chainMail', qty: 1 },
+        potion,
+      ],
+      held: ['longsword'],
+    },
     abilities: {
       reactiveStrike: true,
       shieldBlock: true,
@@ -167,6 +208,16 @@ export const PREGENS: readonly CreatureTemplate[] = [
     },
     armorId: 'leather',
     weapons: ['shortbow', 'shortsword'],
+    weaponCategories: ['simple', 'martial'],
+    kit: {
+      items: [
+        { itemId: 'shortbow', qty: 1 },
+        { itemId: 'shortsword', qty: 1 },
+        { itemId: 'leather', qty: 1 },
+        potion,
+      ],
+      held: ['shortbow'],
+    },
     abilities: { huntPrey: true, precisionEdge: true, huntedShot: true, battleMedicine: true },
     skills: { acrobatics: 4, medicine: 5 },
     feats: [
@@ -194,6 +245,11 @@ export const PREGENS: readonly CreatureTemplate[] = [
     },
     armorId: 'hide',
     weapons: ['greataxe'],
+    weaponCategories: ['simple', 'martial'],
+    kit: {
+      items: [{ itemId: 'greataxe', qty: 1 }, { itemId: 'hide', qty: 1 }, potion],
+      held: ['greataxe'],
+    },
     abilities: {
       rage: true,
       quickTempered: true,
@@ -240,6 +296,15 @@ export const PREGENS: readonly CreatureTemplate[] = [
     },
     armorId: 'leather',
     weapons: ['rapier'],
+    weaponCategories: ['simple', 'martial'],
+    kit: {
+      items: [
+        { itemId: 'rapier', qty: 1 },
+        { itemId: 'dagger', qty: 1 },
+        { itemId: 'leather', qty: 1 },
+      ],
+      held: ['rapier'],
+    },
     thiefRacket: true,
     abilities: {
       sneakAttackDice: 1,
@@ -248,7 +313,7 @@ export const PREGENS: readonly CreatureTemplate[] = [
       halflingLuck: true,
       catFallFeet: 10,
     },
-    skills: { acrobatics: 7, stealth: 7 },
+    skills: { acrobatics: 7, stealth: 7, diplomacy: 5, deception: 5 },
     defaultExploration: 'avoidNotice',
     feats: [
       { name: 'Attaque sournoise 1d6, racket du voleur', source: 'roublard', coded: true },
@@ -289,8 +354,16 @@ export const PREGENS: readonly CreatureTemplate[] = [
     },
     armorId: 'clothing',
     weapons: ['mace'],
+    weaponCategories: ['simple'],
+    kit: {
+      items: [
+        { itemId: 'mace', qty: 1 },
+        { itemId: 'clothing', qty: 1 },
+      ],
+      held: ['mace'],
+    },
     abilities: { healingHands: true },
-    skills: { acrobatics: 2, medicine: 7 },
+    skills: { acrobatics: 2, medicine: 7, diplomacy: 4 },
     spellcasting: {
       key: 'wis',
       tradition: 'divine',
@@ -334,6 +407,14 @@ export const PREGENS: readonly CreatureTemplate[] = [
     },
     armorId: 'clothing',
     weapons: ['staff'],
+    weaponCategories: ['simple'],
+    kit: {
+      items: [
+        { itemId: 'staff', qty: 1 },
+        { itemId: 'clothing', qty: 1 },
+      ],
+      held: ['staff'],
+    },
     abilities: {},
     skills: { acrobatics: 2 },
     spellcasting: {
