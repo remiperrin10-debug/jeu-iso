@@ -1,4 +1,12 @@
-import type { Cell, EnemyPlacement, Layer, MapDef, Pos, Terrain, Transition } from '../grid/types.ts';
+import type {
+  Cell,
+  EnemyPlacement,
+  Layer,
+  MapDef,
+  Pos,
+  Terrain,
+  Transition,
+} from '../grid/types.ts';
 
 /** Brouillon de carte modifiable, utilisé seulement pour générer des cartes. */
 export interface MapDraft {

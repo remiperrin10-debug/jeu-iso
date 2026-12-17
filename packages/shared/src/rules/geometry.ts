@@ -57,8 +57,18 @@ export function creaturesOnMap(state: GameState, mapId: string): Creature[] {
  * capable d'agir et d'attaquer au corps à corps, à portée de la cible, sur la case
  * exactement opposée (allonge de 5 ft).
  */
-export function isFlankedBy(state: GameState, world: World, target: Creature, attacker: Creature): boolean {
-  if (!canAct(attacker) || !inMeleeReach(world, attacker, target) || !hasMeleeAttack(world, attacker)) return false;
+export function isFlankedBy(
+  state: GameState,
+  world: World,
+  target: Creature,
+  attacker: Creature,
+): boolean {
+  if (
+    !canAct(attacker) ||
+    !inMeleeReach(world, attacker, target) ||
+    !hasMeleeAttack(world, attacker)
+  )
+    return false;
   const ox = 2 * target.pos.x - attacker.pos.x;
   const oy = 2 * target.pos.y - attacker.pos.y;
   return creaturesOnMap(state, target.mapId).some(
@@ -77,7 +87,10 @@ export function isFlankedBy(state: GameState, world: World, target: Creature, at
  * Cases traversées par le segment qui relie les centres de deux cases, extrémités exclues.
  * Un segment qui ne fait que frôler un coin ne compte pas les deux cases qui se touchent.
  */
-export function cellsOnLine(a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number }[] {
+export function cellsOnLine(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = [];
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -119,7 +132,12 @@ export type CoverResult = 'none' | 'lesser' | 'standard' | 'blocked';
  * les deux d'au moins 2 niveaux coupe la ligne de vue. Le tablier d'un pont n'est jamais un obstacle.
  * Sans obstacle, une créature sur la ligne donne un abri inférieur.
  */
-export function coverBetween(state: GameState, world: World, from: Creature, to: Creature): CoverResult {
+export function coverBetween(
+  state: GameState,
+  world: World,
+  from: Creature,
+  to: Creature,
+): CoverResult {
   const index = mapOf(world, from);
   const za = zOf(world, from);
   const zb = zOf(world, to);
@@ -127,7 +145,9 @@ export function coverBetween(state: GameState, world: World, from: Creature, to:
   const high = Math.max(za, zb);
   let standard = false;
   let lesser = false;
-  const others = creaturesOnMap(state, from.mapId).filter((c) => c.id !== from.id && c.id !== to.id);
+  const others = creaturesOnMap(state, from.mapId).filter(
+    (c) => c.id !== from.id && c.id !== to.id,
+  );
   for (const p of cellsOnLine(from.pos, to.pos)) {
     const ground = index.cellAt(p.x, p.y, 0);
     if (ground) {

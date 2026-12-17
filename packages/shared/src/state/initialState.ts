@@ -72,13 +72,18 @@ export function createInitialState(
     });
   }
   const occupied = (c: Pos): boolean =>
-    enemies.some((e) => e.mapId === mapId && e.pos.x === c.x && e.pos.y === c.y && e.pos.layer === c.layer);
+    enemies.some(
+      (e) => e.mapId === mapId && e.pos.x === c.x && e.pos.y === c.y && e.pos.layer === c.layer,
+    );
   const spots = placeAround(index, spawn, party.length, occupied);
   const seed = Math.floor(options.seed ?? 1);
   return {
     rev: 0,
     mapId,
-    creatures: [...party.map((t, i) => newCreature(t, t.id, t.name, mapId, spots[i] ?? spawn)), ...enemies],
+    creatures: [
+      ...party.map((t, i) => newCreature(t, t.id, t.name, mapId, spots[i] ?? spawn)),
+      ...enemies,
+    ],
     selectedIds: party[0] ? [party[0].id] : [],
     rng: seedState(seed),
     seed,

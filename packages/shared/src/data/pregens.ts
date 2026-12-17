@@ -43,8 +43,10 @@ export function buildPregen(spec: PregenSpec): CreatureTemplate {
   const r = (rank: Rank): number => rankBonus(rank, LEVEL);
   const armor = ARMORS[spec.armorId];
   if (!armor) throw new Error(`Armure inconnue : ${spec.armorId}`);
-  if (spec.shieldId && !SHIELDS[spec.shieldId]) throw new Error(`Bouclier inconnu : ${spec.shieldId}`);
-  const speedPenalty = a.str >= armor.strength ? Math.max(0, armor.speedPenalty - 5) : armor.speedPenalty;
+  if (spec.shieldId && !SHIELDS[spec.shieldId])
+    throw new Error(`Bouclier inconnu : ${spec.shieldId}`);
+  const speedPenalty =
+    a.str >= armor.strength ? Math.max(0, armor.speedPenalty - 5) : armor.speedPenalty;
   const attacks = spec.weapons.map((weaponId) => {
     const w = weaponById(weaponId);
     const attackAttr = w.kind === 'ranged' ? a.dex : w.finesse ? Math.max(a.str, a.dex) : a.str;

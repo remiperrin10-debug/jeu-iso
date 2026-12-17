@@ -84,5 +84,13 @@ export function randomMap(seed: number, size = 12): MapDef {
       }
     }
   }
-  return { id: `random-${seed}`, width: size, height: size, cells, transitions: [], spawns: {}, enemies: [] };
+  return {
+    id: `random-${seed}`,
+    width: size,
+    height: size,
+    cells,
+    transitions: [],
+    spawns: {},
+    enemies: [],
+  };
 }

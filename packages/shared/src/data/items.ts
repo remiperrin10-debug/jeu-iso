@@ -43,7 +43,9 @@ export interface ShieldDef {
   brokenThreshold: number;
 }
 
-const weapon = (w: Omit<WeaponDef, 'agile' | 'finesse' | 'sweep' | 'backstabber'> & Partial<WeaponDef>): WeaponDef => ({
+const weapon = (
+  w: Omit<WeaponDef, 'agile' | 'finesse' | 'sweep' | 'backstabber'> & Partial<WeaponDef>,
+): WeaponDef => ({
   agile: false,
   finesse: false,
   sweep: false,
@@ -52,7 +54,13 @@ const weapon = (w: Omit<WeaponDef, 'agile' | 'finesse' | 'sweep' | 'backstabber'
 });
 
 export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
-  longsword: weapon({ id: 'longsword', name: 'Épée longue', kind: 'melee', die: 8, damageType: 'slashing' }),
+  longsword: weapon({
+    id: 'longsword',
+    name: 'Épée longue',
+    kind: 'melee',
+    die: 8,
+    damageType: 'slashing',
+  }),
   shortsword: weapon({
     id: 'shortsword',
     name: 'Épée courte',
@@ -71,7 +79,14 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     finesse: true,
     deadly: 8,
   }),
-  greataxe: weapon({ id: 'greataxe', name: 'Grande hache', kind: 'melee', die: 12, damageType: 'slashing', sweep: true }),
+  greataxe: weapon({
+    id: 'greataxe',
+    name: 'Grande hache',
+    kind: 'melee',
+    die: 12,
+    damageType: 'slashing',
+    sweep: true,
+  }),
   shortbow: weapon({
     id: 'shortbow',
     name: 'Arc court',
@@ -94,8 +109,24 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
 };
 
 export const ARMORS: Readonly<Record<string, ArmorDef>> = {
-  leather: { id: 'leather', name: 'Armure de cuir', category: 'light', acBonus: 1, dexCap: 4, strength: 0, speedPenalty: 0 },
-  hide: { id: 'hide', name: 'Armure de peau', category: 'medium', acBonus: 3, dexCap: 2, strength: 2, speedPenalty: 5 },
+  leather: {
+    id: 'leather',
+    name: 'Armure de cuir',
+    category: 'light',
+    acBonus: 1,
+    dexCap: 4,
+    strength: 0,
+    speedPenalty: 0,
+  },
+  hide: {
+    id: 'hide',
+    name: 'Armure de peau',
+    category: 'medium',
+    acBonus: 3,
+    dexCap: 2,
+    strength: 2,
+    speedPenalty: 5,
+  },
   chainMail: {
     id: 'chainMail',
     name: 'Cotte de mailles',
@@ -108,7 +139,14 @@ export const ARMORS: Readonly<Record<string, ArmorDef>> = {
 };
 
 export const SHIELDS: Readonly<Record<string, ShieldDef>> = {
-  steelShield: { id: 'steelShield', name: 'Bouclier en acier', acBonus: 2, hardness: 5, hp: 20, brokenThreshold: 10 },
+  steelShield: {
+    id: 'steelShield',
+    name: 'Bouclier en acier',
+    acBonus: 2,
+    hardness: 5,
+    hp: 20,
+    brokenThreshold: 10,
+  },
 };
 
 export function weaponById(id: string): WeaponDef {

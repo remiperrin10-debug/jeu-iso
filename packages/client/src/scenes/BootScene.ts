@@ -28,10 +28,20 @@ export class BootScene extends Phaser.Scene {
       generateTextures(this);
       const defs: MapDef[] = MAP_FILES.map((id) => parseTmj(this.cache.json.get(`map:${id}`)));
       const world = createWorld(defs);
-      const session = new Session(world, createInitialState(world, START_MAP, START_SPAWN));
+      // Graine des dés : ?graine=1234 dans l'URL pour rejouer exactement une partie.
+      const param = Number(new URLSearchParams(window.location.search).get('graine'));
+      const seed =
+        Number.isFinite(param) && param > 0
+          ? Math.floor(param)
+          : Math.floor(Math.random() * 1_000_000) + 1;
+      const session = new Session(
+        world,
+        createInitialState(world, START_MAP, START_SPAWN, { seed }),
+      );
       this.registry.set('session', session);
       this.scene.start('World');
       this.scene.launch('UI');
+      this.scene.launch('CombatHud');
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(err);

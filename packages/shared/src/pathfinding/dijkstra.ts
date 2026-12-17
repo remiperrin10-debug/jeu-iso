@@ -76,7 +76,11 @@ export interface PathTree {
  * Arbre des plus courts chemins depuis une case (Dijkstra sur les états case + parité) :
  * un seul calcul, puis autant de chemins que nécessaire.
  */
-export function shortestPathTree(index: MapIndex, from: Pos, options: DijkstraOptions = {}): PathTree {
+export function shortestPathTree(
+  index: MapIndex,
+  from: Pos,
+  options: DijkstraOptions = {},
+): PathTree {
   const stateCount = index.size * 2;
   const g = new Float64Array(stateCount).fill(Infinity);
   const parent = new Int32Array(stateCount).fill(-1);

@@ -12,7 +12,9 @@ function stateAt(positions: Pos[], mapId = 'exterieur'): GameState {
   return {
     ...s,
     mapId,
-    creatures: s.creatures.map((c, i) => (c.side === 'party' ? { ...c, pos: positions[i] ?? c.pos } : c)),
+    creatures: s.creatures.map((c, i) =>
+      c.side === 'party' ? { ...c, pos: positions[i] ?? c.pos } : c,
+    ),
   };
 }
 
@@ -99,7 +101,9 @@ describe('applyIntent', () => {
     const kael = r.state.creatures.find((c) => c.id === 'kael');
     const back = findPath(inside, kael?.pos ?? P(0, 0), P(6, 9), {
       isOccupied: (c) =>
-        r.state.creatures.some((ch) => ch.mapId === 'interieur' && ch.id !== 'kael' && samePos(ch.pos, c)),
+        r.state.creatures.some(
+          (ch) => ch.mapId === 'interieur' && ch.id !== 'kael' && samePos(ch.pos, c),
+        ),
     });
     expect(back).not.toBeNull();
     const r2 = expectOk(applyIntent(r.state, move('kael', back?.path ?? []), world));

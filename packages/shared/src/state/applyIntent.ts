@@ -34,7 +34,12 @@ export function applyIntent(state: GameState, intent: Intent, world: World): Int
 
 /** Intentions de combat : résolues sur une copie de l'état, avec les dés de l'état. */
 function applyCombat(state: GameState, intent: Intent, world: World): IntentResult {
-  const ctx: Ctx = { s: JSON.parse(JSON.stringify(state)) as GameState, world, dice: createRoller(state.rng), events: [] };
+  const ctx: Ctx = {
+    s: JSON.parse(JSON.stringify(state)) as GameState,
+    world,
+    dice: createRoller(state.rng),
+    events: [],
+  };
   const note = (intent as { note?: unknown }).note;
   try {
     if (typeof note === 'string' && note !== '') log(ctx, 'ai', note);
@@ -63,18 +68,32 @@ function applySelect(state: GameState, characterIds: readonly string[]): IntentR
   };
 }
 
-function applySetReactions(state: GameState, intent: Extract<Intent, { type: 'setReactions' }>): IntentResult {
+function applySetReactions(
+  state: GameState,
+  intent: Extract<Intent, { type: 'setReactions' }>,
+): IntentResult {
   const c = state.creatures.find((x) => x.id === intent.creatureId && x.side === 'party');
   if (!c) return reject('unknown_character', `Personnage inconnu : ${intent.creatureId}.`);
-  const updated = { ...c, reactions: { reactiveStrike: intent.reactiveStrike, shieldBlock: intent.shieldBlock } };
+  const updated = {
+    ...c,
+    reactions: { reactiveStrike: intent.reactiveStrike, shieldBlock: intent.shieldBlock },
+  };
   return {
     ok: true,
-    state: { ...state, rev: state.rev + 1, creatures: state.creatures.map((x) => (x.id === c.id ? updated : x)) },
+    state: {
+      ...state,
+      rev: state.rev + 1,
+      creatures: state.creatures.map((x) => (x.id === c.id ? updated : x)),
+    },
     events: [],
   };
 }
 
-function applyMove(state: GameState, intent: Extract<Intent, { type: 'move' }>, world: World): IntentResult {
+function applyMove(
+  state: GameState,
+  intent: Extract<Intent, { type: 'move' }>,
+  world: World,
+): IntentResult {
   if (state.combat) return reject('in_combat', 'En combat, on se déplace avec l’action Marcher.');
   const index = world.maps[state.mapId];
   if (!index) return reject('unknown_map', `Carte inconnue : ${state.mapId}.`);
@@ -82,7 +101,8 @@ function applyMove(state: GameState, intent: Extract<Intent, { type: 'move' }>, 
   if (!mover || mover.mapId !== state.mapId) {
     return reject('unknown_character', `Personnage inconnu : ${intent.characterId}.`);
   }
-  if (mover.dead || mover.unconscious) return reject('not_allowed', `${mover.name} ne peut pas se déplacer.`);
+  if (mover.dead || mover.unconscious)
+    return reject('not_allowed', `${mover.name} ne peut pas se déplacer.`);
   if (intent.path.length < 2) {
     return reject('path_too_short', 'Le chemin doit contenir au moins deux cases.');
   }
@@ -145,13 +165,17 @@ function applyMove(state: GameState, intent: Extract<Intent, { type: 'move' }>, 
     }
     const party = creatures.filter((c) => c.side === 'party');
     const order = [moved, ...party.filter((c) => c.id !== mover.id)];
-    const enemiesThere = creatures.filter((c) => c.side === 'enemy' && c.mapId === target.def.id && !c.dead);
+    const enemiesThere = creatures.filter(
+      (c) => c.side === 'enemy' && c.mapId === target.def.id && !c.dead,
+    );
     const spots = placeAround(target, spawn, order.length, (cell) =>
       enemiesThere.some((e) => samePos(e.pos, cell)),
     );
     const placed = new Map(order.map((c, i) => [c.id, spots[i] ?? spawn]));
     creatures = creatures.map((c) =>
-      c.side === 'party' ? { ...c, mapId: target.def.id, pos: toPos(placed.get(c.id) ?? spawn) } : c,
+      c.side === 'party'
+        ? { ...c, mapId: target.def.id, pos: toPos(placed.get(c.id) ?? spawn) }
+        : c,
     );
     events.push({
       type: 'mapChanged',

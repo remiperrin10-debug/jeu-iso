@@ -51,7 +51,12 @@ export function flankingStep(s: GameState, world: World, c: Creature): Pos | nul
   if (!from) return null;
   for (const d of DIRECTIONS) {
     for (const cell of index.cellsAt(c.pos.x + d.dx, c.pos.y + d.dy)) {
-      if (!isValidStep(index, from, cell) || cell.terrain !== 'normal' || occupant(s, c.mapId, cell, c.id)) continue;
+      if (
+        !isValidStep(index, from, cell) ||
+        cell.terrain !== 'normal' ||
+        occupant(s, c.mapId, cell, c.id)
+      )
+        continue;
       const moved = withPos(s, c, cell);
       if (flanksSomeone(moved.s, world, moved.c)) return toPos(cell);
     }
@@ -109,7 +114,13 @@ interface Approach {
 }
 
 /** Meilleure case voisine d'une cible, atteignable en au plus `maxStrides` actions Marcher. */
-function planApproach(s: GameState, world: World, me: Creature, targets: Creature[], maxStrides: number): Approach | null {
+function planApproach(
+  s: GameState,
+  world: World,
+  me: Creature,
+  targets: Creature[],
+  maxStrides: number,
+): Approach | null {
   const combat = s.combat;
   const index = mapOf(world, me);
   const parity = combat?.diagonalParity ?? 0;
@@ -127,7 +138,12 @@ function planApproach(s: GameState, world: World, me: Creature, targets: Creatur
         const path = tree.pathTo(cell);
         if (!path || path.length < 2) continue;
         const cells = path.map((p) => index.cellAtPos(p)).filter((c): c is Cell => !!c);
-        const strides = splitStrides(cells, me.speedFeet, parity, (c) => !!occupant(s, me.mapId, c, me.id));
+        const strides = splitStrides(
+          cells,
+          me.speedFeet,
+          parity,
+          (c) => !!occupant(s, me.mapId, c, me.id),
+        );
         if (!strides || strides.length > maxStrides) continue;
         candidates.push({
           target,
@@ -151,7 +167,11 @@ function planApproach(s: GameState, world: World, me: Creature, targets: Creatur
   return candidates[0] ?? null;
 }
 
-function pickTarget<T extends { target: Creature }>(world: World, me: Creature, options: T[]): T | undefined {
+function pickTarget<T extends { target: Creature }>(
+  world: World,
+  me: Creature,
+  options: T[],
+): T | undefined {
   return [...options].sort(
     (a, b) =>
       hpRatio(world, a.target) - hpRatio(world, b.target) ||
@@ -168,7 +188,9 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   if (!me) throw new Error('Combattant actif introuvable.');
   const end: PlannedIntent = { type: 'endTurn', creatureId: me.id };
   if (combat.actionsLeft <= 0 || !canAct(me)) return end;
-  const targets = s.creatures.filter((c) => c.mapId === me.mapId && c.side !== me.side && canAct(c));
+  const targets = s.creatures.filter(
+    (c) => c.mapId === me.mapId && c.side !== me.side && canAct(c),
+  );
   if (targets.length === 0) return { ...end, note: `${me.name} ne trouve aucune cible.` };
   const t = templateOf(world, me);
   const melee = t.attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
@@ -192,7 +214,13 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
         };
       }
       const flank = flankingStep(s, world, me);
-      if (flank) return { type: 'step', creatureId: me.id, to: flank, note: `${me.name} se place en tenaille.` };
+      if (flank)
+        return {
+          type: 'step',
+          creatureId: me.id,
+          to: flank,
+          note: `${me.name} se place en tenaille.`,
+        };
       return { ...end, note: `${me.name} renonce : chance de toucher trop faible.` };
     }
   }
@@ -232,7 +260,12 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   const plan = planApproach(s, world, me, targets, Infinity);
   const first = plan?.strides[0];
   if (plan && first) {
-    return { type: 'stride', creatureId: me.id, path: first, note: `${me.name} se rapproche de ${plan.target.name}.` };
+    return {
+      type: 'stride',
+      creatureId: me.id,
+      path: first,
+      note: `${me.name} se rapproche de ${plan.target.name}.`,
+    };
   }
   return { ...end, note: `${me.name} n’a rien d’utile à faire.` };
 }

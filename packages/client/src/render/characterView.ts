@@ -1,19 +1,42 @@
 import Phaser from 'phaser';
-import type { Character, Facing, MapIndex, Pos } from '@jeu-iso/shared';
+import type { Creature, Facing, MapIndex, Pos } from '@jeu-iso/shared';
 import { DIRECTIONS, depthOf, gridToScreen } from '@jeu-iso/shared';
 import { STEP_MS, characterColor } from '../config.ts';
 import { PAWN, TEX } from './textures.ts';
 
 /** Profondeur des silhouettes : au-dessus de tout le décor. */
 const SILHOUETTE_DEPTH = 1_500_000;
+const ENEMY_COLOR = 0xb8403a;
+const BAR_W = 32;
 
-/** Pion d'un personnage : ombre, anneau de sélection, flèche d'orientation, corps et initiale. */
+/** Texte court des états d'une créature, affiché au-dessus de sa barre de PV. */
+export function statusText(c: Creature): string {
+  const parts: string[] = [];
+  if (c.dead) return 'Mort';
+  if (c.dying > 0) parts.push(`Mourant ${c.dying}`);
+  else if (c.unconscious) parts.push('Inconscient');
+  if (c.wounded > 0) parts.push(`Blessé ${c.wounded}`);
+  if (c.frightened > 0) parts.push(`Effrayé ${c.frightened}`);
+  if (c.raging) parts.push('Rage');
+  if (c.shieldRaised) parts.push('Bouclier');
+  if (c.cover === 'taken') parts.push('À l’abri');
+  return parts.join(' · ');
+}
+
+/**
+ * Pion d'une créature : ombre, anneau, flèche d'orientation, corps, initiale,
+ * barre de PV et états (en combat). Les ennemis sont rouges, avec « G1 », « G2 »…
+ */
 export class CharacterView {
   readonly id: string;
+  readonly side: Creature['side'];
   readonly container: Phaser.GameObjects.Container;
   private readonly silhouette: Phaser.GameObjects.Container;
   private readonly ring: Phaser.GameObjects.Image;
   private readonly arrow: Phaser.GameObjects.Image;
+  private readonly body: Phaser.GameObjects.Image;
+  private readonly bar: Phaser.GameObjects.Graphics;
+  private readonly status: Phaser.GameObjects.Text;
   private index: MapIndex;
 
   /** Case logique actuellement affichée (case de départ du pas en cours pendant un trajet). */
@@ -22,41 +45,56 @@ export class CharacterView {
   private path: Pos[] = [];
   private step = 0;
   private t = 0;
+  private down = false;
+  private gone = false;
   /** Position écran des pieds et profondeur, mises à jour à chaque image. */
   feet = { x: 0, y: 0 };
   depth = 0;
 
-  constructor(scene: Phaser.Scene, character: Character, index: MapIndex) {
-    this.id = character.id;
+  constructor(scene: Phaser.Scene, creature: Creature, index: MapIndex, label: string) {
+    this.id = creature.id;
+    this.side = creature.side;
     this.index = index;
-    this.pos = character.pos;
-    this.facing = character.facing;
-    const color = characterColor(character.id);
-    const initial = character.name.charAt(0).toUpperCase();
+    this.pos = creature.pos;
+    this.facing = creature.facing;
+    const color = creature.side === 'enemy' ? ENEMY_COLOR : characterColor(creature.id);
     const originY = PAWN.feetY / PAWN.h;
+    const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold' };
 
     const shadow = scene.add.image(0, 0, TEX.shadow);
     this.ring = scene.add.image(0, 0, TEX.ring).setTint(0xffe066).setVisible(false);
     this.arrow = scene.add.image(0, 0, TEX.arrow).setTint(0xffffff).setAlpha(0.9);
-    const body = scene.add.image(0, 0, TEX.pawn).setOrigin(0.5, originY).setTint(color);
+    this.body = scene.add.image(0, 0, TEX.pawn).setOrigin(0.5, originY).setTint(color);
     const letter = scene.add
-      .text(0, -20, initial, {
-        fontFamily: 'Arial, sans-serif',
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#111111',
+      .text(0, -20, label, {
+        ...font,
+        fontSize: label.length > 1 ? '11px' : '14px',
+        color: creature.side === 'enemy' ? '#ffffff' : '#111111',
       })
       .setOrigin(0.5);
-    this.container = scene.add.container(0, 0, [shadow, this.ring, this.arrow, body, letter]);
+    this.bar = scene.add.graphics().setVisible(false);
+    this.status = scene.add
+      .text(0, -60, '', {
+        fontFamily: 'Arial, sans-serif',
+        fontSize: '10px',
+        color: '#ffffff',
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 1);
+    this.container = scene.add.container(0, 0, [
+      shadow,
+      this.ring,
+      this.arrow,
+      this.body,
+      letter,
+      this.bar,
+      this.status,
+    ]);
 
     const outline = scene.add.image(0, 0, TEX.pawnOutline).setOrigin(0.5, originY).setTint(color);
     const ghostLetter = scene.add
-      .text(0, -20, initial, {
-        fontFamily: 'Arial, sans-serif',
-        fontSize: '14px',
-        fontStyle: 'bold',
-        color: '#ffffff',
-      })
+      .text(0, -20, label, { ...font, fontSize: '12px', color: '#ffffff' })
       .setOrigin(0.5);
     this.silhouette = scene.add
       .container(0, 0, [outline, ghostLetter])
@@ -72,21 +110,56 @@ export class CharacterView {
     return this.step < this.path.length - 1;
   }
 
-  /** Case de grille la plus proche de la position affichée. */
   get gridPos(): Pos {
     return this.pos;
+  }
+
+  get isGone(): boolean {
+    return this.gone;
   }
 
   setIndex(index: MapIndex): void {
     this.index = index;
   }
 
-  setSelected(selected: boolean): void {
-    this.ring.setVisible(selected);
+  /** Anneau : jaune pour la sélection en exploration, cyan pour le combattant actif. */
+  setRing(mode: 'none' | 'selected' | 'active'): void {
+    this.ring.setVisible(mode !== 'none').setTint(mode === 'active' ? 0x5fe3ff : 0xffe066);
   }
 
   setOccluded(occluded: boolean): void {
-    this.silhouette.setVisible(occluded);
+    this.silhouette.setVisible(occluded && !this.gone);
+  }
+
+  /** Met à jour PV, états et posture à partir de l'état ; `showBar` en combat. */
+  sync(c: Creature, hpMax: number, showBar: boolean): void {
+    this.bar.clear();
+    const showHp = showBar && !c.dead;
+    this.bar.setVisible(showHp);
+    if (showHp) {
+      const ratio = Math.max(0, Math.min(1, c.hp / Math.max(1, hpMax)));
+      const y = -54;
+      this.bar.fillStyle(0x000000, 0.7).fillRect(-BAR_W / 2 - 1, y - 1, BAR_W + 2, 6);
+      this.bar
+        .fillStyle(ratio > 0.5 ? 0x4fcf5a : ratio > 0.25 ? 0xe8c23a : 0xe0453a, 1)
+        .fillRect(-BAR_W / 2, y, BAR_W * ratio, 4);
+      if (c.tempHp > 0) {
+        this.bar
+          .fillStyle(0x6fb6ff, 1)
+          .fillRect(-BAR_W / 2, y - 3, Math.min(BAR_W, (BAR_W * c.tempHp) / hpMax), 2);
+      }
+    }
+    this.status.setText(showBar || c.dead || c.unconscious ? statusText(c) : '');
+    this.setDown(c.unconscious || c.dead, c.dead && c.side === 'enemy');
+  }
+
+  /** Inconscient : pion couché ; ennemi mort : pion effacé. */
+  private setDown(down: boolean, gone: boolean): void {
+    this.down = down;
+    this.gone = gone;
+    this.body.setScale(1, down ? 0.55 : 1).setAlpha(down ? 0.7 : 1);
+    this.container.setAlpha(gone ? 0 : 1);
+    if (gone) this.silhouette.setVisible(false);
   }
 
   /** Place le pion sans animation. */
@@ -131,6 +204,7 @@ export class CharacterView {
   }
 
   hitTest(wx: number, wy: number): boolean {
+    if (this.gone) return false;
     return (
       Math.abs(wx - this.feet.x) <= PAWN.w / 2 &&
       wy <= this.feet.y + 4 &&
@@ -141,6 +215,12 @@ export class CharacterView {
   destroy(): void {
     this.container.destroy();
     this.silhouette.destroy();
+  }
+
+  /** Oriente la flèche (par exemple vers la cible d'une Frappe). */
+  setFacing(facing: Facing): void {
+    this.facing = facing;
+    this.applyFacing();
   }
 
   private beginStep(): void {

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Character } from '@jeu-iso/shared';
+import type { Creature } from '@jeu-iso/shared';
 import { MAP_LABELS, UI_BAR_HEIGHT, characterColor } from '../config.ts';
 import type { Session } from '../session.ts';
 
@@ -8,12 +8,17 @@ const CARD_H = 56;
 const CARD_GAP = 12;
 
 const HELP =
-  'Clic gauche : déplacer · Clic sur un pion ou 1–4 : sélectionner (Maj : ajouter) · A : tout le groupe · Espace : centrer\n' +
-  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · G : grille de debug · P : images par seconde';
+  'Clic gauche : déplacer · Clic sur un pion ou 1–4 : sélectionner (Maj : ajouter) · A : tout le groupe · Clic sur un ennemi : combat\n' +
+  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · C : fiche · J : journal · G : grille · P : images/s';
+
+const HELP_COMBAT =
+  'Combat : clic sur une case = Marcher · clic sur un ennemi = Frapper · 1–9 : actions · Entrée : fin du tour · Échap : annuler\n' +
+  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · C : fiche · J : journal · G : grille · P : images/s';
 
 interface Card {
   id: string;
   box: Phaser.GameObjects.Rectangle;
+  hint: Phaser.GameObjects.Text;
   container: Phaser.GameObjects.Container;
 }
 
@@ -38,7 +43,9 @@ export class UIScene extends Phaser.Scene {
     const font = { fontFamily: 'Arial, sans-serif' };
 
     this.bar = this.add.rectangle(0, 0, 10, UI_BAR_HEIGHT, 0x0d1014, 0.82).setOrigin(0, 0);
-    this.session.state.characters.forEach((c, i) => this.cards.push(this.makeCard(c, i)));
+    this.session.state.creatures
+      .filter((c) => c.side === 'party')
+      .forEach((c, i) => this.cards.push(this.makeCard(c, i)));
 
     this.help = this.add
       .text(10, 10, HELP, {
@@ -108,7 +115,7 @@ export class UIScene extends Phaser.Scene {
     this.refreshCards();
   }
 
-  private makeCard(c: Character, i: number): Card {
+  private makeCard(c: Creature, i: number): Card {
     const font = { fontFamily: 'Arial, sans-serif' };
     const color = characterColor(c.id);
     const box = this.add
@@ -133,17 +140,33 @@ export class UIScene extends Phaser.Scene {
     });
     const container = this.add.container(0, 0, [box, disc, initial, name, hint]);
     box.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (this.session.state.combat) {
+        this.game.events.emit('open-sheet', c.id);
+        return;
+      }
       const shift = pointer.event instanceof MouseEvent && pointer.event.shiftKey;
       const current = this.session.state.selectedIds;
       if (!shift) this.session.select([c.id]);
       else if (current.includes(c.id)) this.session.select(current.filter((id) => id !== c.id));
       else this.session.select([...current, c.id]);
     });
-    return { id: c.id, box, container };
+    return { id: c.id, box, hint, container };
   }
 
   private refreshCards(): void {
-    const selected = this.session.state.selectedIds;
+    const state = this.session.state;
+    const selected = state.selectedIds;
+    this.help.setText(state.combat ? HELP_COMBAT : HELP);
+    this.cards.forEach((card, i) => {
+      const c = state.creatures.find((x) => x.id === card.id);
+      const max = c ? (this.session.world.templates[c.templateId]?.hpMax ?? 0) : 0;
+      const hp = c
+        ? c.dead
+          ? 'Mort'
+          : `${c.hp}/${max} PV${c.dying ? ` · mourant ${c.dying}` : ''}`
+        : '';
+      card.hint.setText(state.combat ? hp : `Touche ${i + 1} · ${hp}`);
+    });
     for (const card of this.cards) {
       const pos = selected.indexOf(card.id);
       if (pos === 0) card.box.setStrokeStyle(3, 0xffe066);

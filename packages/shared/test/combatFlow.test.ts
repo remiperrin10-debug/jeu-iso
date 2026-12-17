@@ -23,8 +23,13 @@ describe('Rage, Précision, Démoraliser', () => {
     const before = evaluateStrike(s, world, creature(s, 'g1'), creature(s, 'bram'), 'dogslicer').dc;
     const raged = apply(s, { type: 'rage', creatureId: 'bram' }, world);
     expect(creature(raged, 'bram').tempHp).toBe(3);
-    expect(evaluateStrike(raged, world, creature(raged, 'g1'), creature(raged, 'bram'), 'dogslicer').dc).toBe(before);
-    expect(evaluateStrike(raged, world, creature(raged, 'bram'), creature(raged, 'g1'), 'greataxe').averageHit).toBe(
+    expect(
+      evaluateStrike(raged, world, creature(raged, 'g1'), creature(raged, 'bram'), 'dogslicer').dc,
+    ).toBe(before);
+    expect(
+      evaluateStrike(raged, world, creature(raged, 'bram'), creature(raged, 'g1'), 'greataxe')
+        .averageHit,
+    ).toBe(
       evaluateStrike(s, world, creature(s, 'bram'), creature(s, 'g1'), 'greataxe').averageHit + 2,
     );
     const r = applyIntent(raged, { type: 'demoralize', creatureId: 'bram', targetId: 'g1' }, world);
@@ -54,9 +59,17 @@ describe('Rage, Précision, Démoraliser', () => {
     const ctx = ctxOf(world, s, scripted([13]));
     applyCombatIntent(ctx, { type: 'demoralize', creatureId: 'sora', targetId: 'g1' });
     expect(creature(ctx.s, 'g1').frightened).toBe(1);
-    const ev = evaluateStrike(ctx.s, world, creature(ctx.s, 'sora'), creature(ctx.s, 'g1'), 'rapier');
+    const ev = evaluateStrike(
+      ctx.s,
+      world,
+      creature(ctx.s, 'sora'),
+      creature(ctx.s, 'g1'),
+      'rapier',
+    );
     expect(ev.dcParts).toContainEqual({ label: 'effrayé', value: -1 });
-    expect(() => applyCombatIntent(ctx, { type: 'demoralize', creatureId: 'sora', targetId: 'g1' })).toThrow(/immunisé/);
+    expect(() =>
+      applyCombatIntent(ctx, { type: 'demoralize', creatureId: 'sora', targetId: 'g1' }),
+    ).toThrow(/immunisé/);
     // Fin du tour de Sora, puis tour du gobelin : effrayé diminue à la fin de SON tour.
     applyCombatIntent(ctx, { type: 'endTurn', creatureId: 'sora' });
     expect(creature(ctx.s, 'g1').frightened).toBe(1);
@@ -110,16 +123,31 @@ describe('refus d’intentions en combat', () => {
   const reject = (intent: Intent, st: GameState = s) => applyIntent(st, intent, world);
 
   it('hors de son tour, sans action, hors de portée, trop loin, déplacement libre', () => {
-    expect(reject({ type: 'raiseShield', creatureId: 'g1' })).toMatchObject({ reason: 'not_your_turn' });
-    const noActions: GameState = { ...s, combat: s.combat ? { ...s.combat, actionsLeft: 0 } : null };
-    expect(reject({ type: 'raiseShield', creatureId: 'kael' }, noActions)).toMatchObject({ reason: 'no_actions_left' });
-    expect(reject({ type: 'strike', creatureId: 'kael', targetId: 'g1', weaponId: 'longsword' })).toMatchObject({
+    expect(reject({ type: 'raiseShield', creatureId: 'g1' })).toMatchObject({
+      reason: 'not_your_turn',
+    });
+    const noActions: GameState = {
+      ...s,
+      combat: s.combat ? { ...s.combat, actionsLeft: 0 } : null,
+    };
+    expect(reject({ type: 'raiseShield', creatureId: 'kael' }, noActions)).toMatchObject({
+      reason: 'no_actions_left',
+    });
+    expect(
+      reject({ type: 'strike', creatureId: 'kael', targetId: 'g1', weaponId: 'longsword' }),
+    ).toMatchObject({
       reason: 'out_of_range',
     });
     const longPath = [P(2, 2), P(3, 2), P(4, 2), P(5, 2), P(6, 2), P(7, 2), P(8, 2)];
-    expect(reject({ type: 'stride', creatureId: 'kael', path: longPath })).toMatchObject({ reason: 'too_far' });
-    expect(reject({ type: 'move', characterId: 'kael', path: [P(2, 2), P(3, 2)] })).toMatchObject({ reason: 'in_combat' });
-    expect(reject({ type: 'strike', creatureId: 'kael', targetId: 'kael', weaponId: 'longsword' })).toMatchObject({
+    expect(reject({ type: 'stride', creatureId: 'kael', path: longPath })).toMatchObject({
+      reason: 'too_far',
+    });
+    expect(reject({ type: 'move', characterId: 'kael', path: [P(2, 2), P(3, 2)] })).toMatchObject({
+      reason: 'in_combat',
+    });
+    expect(
+      reject({ type: 'strike', creatureId: 'kael', targetId: 'kael', weaponId: 'longsword' }),
+    ).toMatchObject({
       reason: 'invalid_target',
     });
   });
@@ -134,7 +162,13 @@ describe('refus d’intentions en combat', () => {
       ],
       'exterieur',
     );
-    expect(applyIntent(st, { type: 'strike', creatureId: 'lyra', targetId: 'g1', weaponId: 'shortbow' }, w)).toMatchObject({
+    expect(
+      applyIntent(
+        st,
+        { type: 'strike', creatureId: 'lyra', targetId: 'g1', weaponId: 'shortbow' },
+        w,
+      ),
+    ).toMatchObject({
       reason: 'no_line_of_sight',
     });
   });
@@ -150,6 +184,12 @@ function simulate(seed: number): { final: GameState; states: GameState[]; rounds
     const intent = planNextAction(state, w);
     const r = applyIntent(state, intent, w);
     if (!r.ok) throw new Error(`graine ${seed} : IA refusée (${r.reason}) ${r.message}`);
+    for (const e of r.events) {
+      if (e.type !== 'turnStarted') continue;
+      // Mort avant l'intention : il ne doit plus jamais avoir de tour.
+      if (state.creatures.find((c) => c.id === e.creatureId)?.dead)
+        throw new Error(`graine ${seed} : un mort reçoit un tour (${e.creatureId})`);
+    }
     state = r.state;
     states.push(state);
   }
@@ -175,7 +215,9 @@ describe('combat complet', () => {
         const me = creature(st, d1.creatureId);
         const target = creature(st, d1.targetId);
         const ev = evaluateStrike(st, w, me, target, d1.weaponId);
-        expect(ev.chances.success + ev.chances.critSuccess).toBeGreaterThanOrEqual(AI_HIT_THRESHOLD);
+        expect(ev.chances.success + ev.chances.critSuccess).toBeGreaterThanOrEqual(
+          AI_HIT_THRESHOLD,
+        );
         expect(target.unconscious).toBe(false);
       }
     }
@@ -187,24 +229,32 @@ describe('combat complet', () => {
     }
   });
 
-  it('200 combats simulés se terminent sans erreur en moins de 30 rounds', { timeout: 120_000 }, () => {
-    let victories = 0;
-    for (let seed = 1; seed <= 200; seed++) {
-      const { final, rounds } = simulate(seed);
-      expect(final.combat === null || final.combat.outcome === 'defeat').toBe(true);
-      expect(rounds).toBeLessThan(30);
-      if (final.combat === null) victories++;
-    }
-    console.log(`Taux de victoire du groupe sur 200 combats simulés : ${victories / 2} %`);
-    expect(victories).toBeGreaterThan(100);
-  });
+  it(
+    '200 combats simulés se terminent sans erreur en moins de 30 rounds',
+    { timeout: 120_000 },
+    () => {
+      let victories = 0;
+      for (let seed = 1; seed <= 200; seed++) {
+        const { final, rounds } = simulate(seed);
+        expect(final.combat === null || final.combat.outcome === 'defeat').toBe(true);
+        expect(rounds).toBeLessThan(30);
+        if (final.combat === null) victories++;
+      }
+      console.log(`Taux de victoire du groupe sur 200 combats simulés : ${victories / 2} %`);
+      expect(victories).toBeGreaterThan(100);
+    },
+  );
 
   it('victoire : retour en exploration, groupe soigné, gobelins morts', () => {
     const { final } = simulate(5);
     if (final.combat !== null) return; // défaite rare : couvert par le test précédent
     const party = final.creatures.filter((c) => c.side === 'party' && !c.dead);
     for (const c of party) expect(c.hp).toBe(testWorld().templates[c.templateId]?.hpMax);
-    expect(final.creatures.filter((c) => c.side === 'enemy' && c.mapId === 'exterieur').every((c) => c.dead)).toBe(true);
+    expect(
+      final.creatures
+        .filter((c) => c.side === 'enemy' && c.mapId === 'exterieur')
+        .every((c) => c.dead),
+    ).toBe(true);
     // Et le groupe peut de nouveau se déplacer librement.
     const kael = creature(final, 'kael');
     expect(kael.dead).toBe(false);
@@ -212,11 +262,17 @@ describe('combat complet', () => {
 
   it('entrée en combat : initiative, rage gratuite de Bram, combattant actif', () => {
     const w = testWorld();
-    const st = apply(createInitialState(w, 'exterieur', 'depart', { seed: 3 }), { type: 'engage', targetId: 'gobelin-2' }, w);
+    const st = apply(
+      createInitialState(w, 'exterieur', 'depart', { seed: 3 }),
+      { type: 'engage', targetId: 'gobelin-2' },
+      w,
+    );
     expect(st.combat?.order).toHaveLength(8);
     expect(creature(st, 'bram').raging).toBe(true);
     expect(creature(st, 'bram').tempHp).toBe(3);
     expect(st.combat?.actionsLeft).toBe(3);
-    expect(applyIntent(st, { type: 'engage', targetId: 'gobelin-3' }, w)).toMatchObject({ reason: 'in_combat' });
+    expect(applyIntent(st, { type: 'engage', targetId: 'gobelin-3' }, w)).toMatchObject({
+      reason: 'in_combat',
+    });
   });
 });

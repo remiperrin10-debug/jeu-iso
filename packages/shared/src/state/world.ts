@@ -27,7 +27,9 @@ export function createWorld(
     for (const t of def.transitions) {
       const target = maps[t.targetMap];
       if (!target) {
-        throw new Error(`Carte ${def.id} : la transition ${t.id} vise la carte inconnue ${t.targetMap}.`);
+        throw new Error(
+          `Carte ${def.id} : la transition ${t.id} vise la carte inconnue ${t.targetMap}.`,
+        );
       }
       if (!target.def.spawns[t.targetSpawn]) {
         throw new Error(
@@ -37,7 +39,9 @@ export function createWorld(
     }
     for (const e of def.enemies) {
       if (!templates[e.templateId]) {
-        throw new Error(`Carte ${def.id} : l'ennemi ${e.id} utilise le profil inconnu ${e.templateId}.`);
+        throw new Error(
+          `Carte ${def.id} : l'ennemi ${e.id} utilise le profil inconnu ${e.templateId}.`,
+        );
       }
     }
   }

@@ -44,8 +44,15 @@ describe('personnages prêts à jouer (valeurs du cahier des charges)', () => {
     const v = Object.fromEntries(PREGENS.map((t) => [t.id, t]));
     expect([v.kael?.hpMax, v.lyra?.hpMax, v.sora?.hpMax, v.bram?.hpMax]).toEqual([20, 17, 15, 24]);
     expect([v.kael?.ac, v.lyra?.ac, v.sora?.ac, v.bram?.ac]).toEqual([18, 18, 18, 18]);
-    expect([v.kael?.speedFeet, v.lyra?.speedFeet, v.sora?.speedFeet, v.bram?.speedFeet]).toEqual([25, 30, 25, 20]);
-    expect([v.kael?.perception, v.lyra?.perception, v.sora?.perception, v.bram?.perception]).toEqual([6, 7, 6, 6]);
+    expect([v.kael?.speedFeet, v.lyra?.speedFeet, v.sora?.speedFeet, v.bram?.speedFeet]).toEqual([
+      25, 30, 25, 20,
+    ]);
+    expect([
+      v.kael?.perception,
+      v.lyra?.perception,
+      v.sora?.perception,
+      v.bram?.perception,
+    ]).toEqual([6, 7, 6, 6]);
     expect([v.kael?.fortitude, v.kael?.reflex, v.kael?.will]).toEqual([7, 7, 4]);
     expect([v.lyra?.fortitude, v.lyra?.reflex, v.lyra?.will]).toEqual([6, 9, 5]);
     expect([v.sora?.fortitude, v.sora?.reflex, v.sora?.will]).toEqual([4, 9, 6]);
@@ -58,9 +65,12 @@ describe('personnages prêts à jouer (valeurs du cahier des charges)', () => {
     expect(v.sora?.attacks).toEqual([{ weaponId: 'rapier', bonus: 7, damageBonus: 4 }]);
     expect(v.bram?.attacks).toEqual([{ weaponId: 'greataxe', bonus: 7, damageBonus: 4 }]);
     expect(v.bram?.rageTempHp).toBe(3);
-    expect([v.kael?.intimidation, v.lyra?.intimidation, v.sora?.intimidation, v.bram?.intimidation]).toEqual([
-      3, 3, 5, 3,
-    ]);
+    expect([
+      v.kael?.intimidation,
+      v.lyra?.intimidation,
+      v.sora?.intimidation,
+      v.bram?.intimidation,
+    ]).toEqual([3, 3, 5, 3]);
   });
 });
 
@@ -75,12 +85,19 @@ describe('Frappe', () => {
       return evaluateStrike(st, world, creature(st, 'lyra'), creature(st, 'g1'), weapon).modifier;
     };
     expect([mods(0, 'shortbow'), mods(1, 'shortbow'), mods(2, 'shortbow')]).toEqual([7, 2, -3]);
-    expect([mods(0, 'shortsword'), mods(1, 'shortsword'), mods(2, 'shortsword'), mods(3, 'shortsword')]).toEqual([
-      7, 3, -1, -1,
-    ]);
+    expect([
+      mods(0, 'shortsword'),
+      mods(1, 'shortsword'),
+      mods(2, 'shortsword'),
+      mods(3, 'shortsword'),
+    ]).toEqual([7, 3, -1, -1]);
     // Une réaction n'applique pas la pénalité.
     const st = { ...s, combat: s.combat ? { ...s.combat, attacksThisTurn: 2 } : null };
-    expect(evaluateStrike(st, world, creature(st, 'lyra'), creature(st, 'g1'), 'shortsword', { reaction: true }).modifier).toBe(7);
+    expect(
+      evaluateStrike(st, world, creature(st, 'lyra'), creature(st, 'g1'), 'shortsword', {
+        reaction: true,
+      }).modifier,
+    ).toBe(7);
   });
 
   it('critique : dégâts doublés (précision comprise), dé mortel ajouté après', () => {
@@ -96,7 +113,10 @@ describe('Frappe', () => {
     performStrike(ctx, creature(ctx.s, 'sora'), creature(ctx.s, 'g1'), 'rapier');
     // 2 × (1d6 3 + 4 Dex + 1d6 sournoise 4) + mortel d8 5 = 27
     expect(creature(ctx.s, 'g1').hp).toBe(100 - 27);
-    expect(ctx.events.find((e) => e.type === 'damage')).toMatchObject({ amount: 27, critical: true });
+    expect(ctx.events.find((e) => e.type === 'damage')).toMatchObject({
+      amount: 27,
+      critical: true,
+    });
   });
 
   it('attaque sournoise seulement contre une cible prise au dépourvu', () => {
@@ -161,7 +181,11 @@ describe('Frappe', () => {
 
   it('abri et ligne de vue sur la carte extérieure', () => {
     const w = testWorld();
-    const make = (a: [number, number, 0 | 1], b: [number, number, 0 | 1], extra: [number, number][] = []) =>
+    const make = (
+      a: [number, number, 0 | 1],
+      b: [number, number, 0 | 1],
+      extra: [number, number][] = [],
+    ) =>
       combatState(
         w,
         [
@@ -171,7 +195,8 @@ describe('Frappe', () => {
         ],
         'exterieur',
       );
-    const cov = (s: ReturnType<typeof make>): string => coverBetween(s, w, creature(s, 'lyra'), creature(s, 'g1'));
+    const cov = (s: ReturnType<typeof make>): string =>
+      coverBetween(s, w, creature(s, 'lyra'), creature(s, 'g1'));
     // Derrière la haie du chemin creux : abri standard.
     expect(cov(make([10, 12, 0], [10, 14, 0]))).toBe('standard');
     // Derrière un allié : abri inférieur.
@@ -200,7 +225,9 @@ describe('Frappe', () => {
     const ev = evaluateStrike(far, w, creature(far, 'lyra'), creature(far, 'g1'), 'shortbow');
     expect(ev.modifierParts).toContainEqual({ label: 'portée (2 facteurs)', value: -2 });
     creature(far, 'lyra').preyId = 'g1';
-    expect(evaluateStrike(far, w, creature(far, 'lyra'), creature(far, 'g1'), 'shortbow').modifier).toBe(7);
+    expect(
+      evaluateStrike(far, w, creature(far, 'lyra'), creature(far, 'g1'), 'shortbow').modifier,
+    ).toBe(7);
     expect(s.creatures).toHaveLength(2);
   });
 });
@@ -215,7 +242,9 @@ describe('réactions', () => {
     // Marcher : d20 du gobelin non utilisé, Kael frappe (d20 2 → échec), on garde le gobelin en vie.
     const ctx = ctxOf(world, base(), scripted([2]));
     applyCombatIntent(ctx, { type: 'stride', creatureId: 'g1', path: [P(4, 4), P(3, 4), P(2, 4)] });
-    expect(ctx.events.some((e) => e.type === 'reaction' && e.name === 'Frappe réactive')).toBe(true);
+    expect(ctx.events.some((e) => e.type === 'reaction' && e.name === 'Frappe réactive')).toBe(
+      true,
+    );
     expect(ctx.s.combat?.reactionAvailable['kael']).toBe(false);
     expect(ctx.s.combat?.attacksThisTurn).toBe(0);
     expect(creature(ctx.s, 'g1').pos).toEqual(P(2, 4));
@@ -232,7 +261,12 @@ describe('réactions', () => {
       { id: 'lyra', templateId: 'lyra', pos: P(4, 8) },
     ]);
     const ctx = ctxOf(world, s, scripted([15, 6]));
-    applyCombatIntent(ctx, { type: 'strike', creatureId: 'g1', targetId: 'lyra', weaponId: 'shortbow' });
+    applyCombatIntent(ctx, {
+      type: 'strike',
+      creatureId: 'g1',
+      targetId: 'lyra',
+      weaponId: 'shortbow',
+    });
     expect(creature(ctx.s, 'g1').dead).toBe(true);
     expect(creature(ctx.s, 'lyra').hp).toBe(17);
   });

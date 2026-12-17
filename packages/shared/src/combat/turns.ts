@@ -52,9 +52,20 @@ export function startCombat(ctx: Ctx, target: Creature): void {
     ctx.events.push({
       type: 'roll',
       creatureId: c.id,
-      detail: { label: 'Initiative', natural, modifier, total: natural + modifier, dc: 0, degree: 'success' },
+      detail: {
+        label: 'Initiative',
+        natural,
+        modifier,
+        total: natural + modifier,
+        dc: 0,
+        degree: 'success',
+      },
     });
-    log(ctx, 'roll', `Initiative de ${c.name} : d20 ${natural} + ${modifier} = ${natural + modifier}.`);
+    log(
+      ctx,
+      'roll',
+      `Initiative de ${c.name} : d20 ${natural} + ${modifier} = ${natural + modifier}.`,
+    );
   }
   const order = [...participants]
     .sort((a, b) => {
@@ -83,7 +94,11 @@ export function startCombat(ctx: Ctx, target: Creature): void {
   };
   s.combat = combat;
   ctx.events.push({ type: 'combatStarted', order: [...order], initiative: { ...totals } });
-  log(ctx, 'turn', `Ordre : ${order.map((id) => s.creatures.find((c) => c.id === id)?.name ?? id).join(', ')}.`);
+  log(
+    ctx,
+    'turn',
+    `Ordre : ${order.map((id) => s.creatures.find((c) => c.id === id)?.name ?? id).join(', ')}.`,
+  );
   // Quick-Tempered : le barbare entre en rage en lançant l'initiative.
   for (const c of participants) {
     const t = templateOf(ctx.world, c);
@@ -102,13 +117,25 @@ function recoveryCheck(ctx: Ctx, c: Creature): void {
     creatureId: c.id,
     detail: { label: 'Récupération', natural, modifier: 0, total: natural, dc, degree },
   });
-  log(ctx, 'roll', `Jet de récupération de ${c.name} : ${natural} contre DD ${dc} → ${DEGREE_LABELS[degree]}.`);
+  log(
+    ctx,
+    'roll',
+    `Jet de récupération de ${c.name} : ${natural} contre DD ${dc} → ${DEGREE_LABELS[degree]}.`,
+  );
   if (degree === 'critSuccess' || degree === 'success') {
     c.dying = Math.max(0, c.dying - (degree === 'critSuccess' ? 2 : 1));
     if (c.dying === 0) {
       c.wounded += 1;
-      ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `Stabilisé, blessé ${c.wounded}` });
-      log(ctx, 'info', `${c.name} n’est plus mourant (blessé ${c.wounded}) mais reste inconscient.`);
+      ctx.events.push({
+        type: 'conditionChanged',
+        creatureId: c.id,
+        text: `Stabilisé, blessé ${c.wounded}`,
+      });
+      log(
+        ctx,
+        'info',
+        `${c.name} n’est plus mourant (blessé ${c.wounded}) mais reste inconscient.`,
+      );
     } else {
       ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `Mourant ${c.dying}` });
     }
@@ -138,7 +165,11 @@ export function startTurn(ctx: Ctx, id: string): void {
 function endTurnEffects(ctx: Ctx, c: Creature): void {
   if (c.frightened > 0) {
     c.frightened -= 1;
-    ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: c.frightened > 0 ? `Effrayé ${c.frightened}` : 'N’est plus effrayé' });
+    ctx.events.push({
+      type: 'conditionChanged',
+      creatureId: c.id,
+      text: c.frightened > 0 ? `Effrayé ${c.frightened}` : 'N’est plus effrayé',
+    });
   }
   if (c.raging) {
     c.rageRoundsLeft -= 1;
@@ -159,12 +190,17 @@ export function endTurn(ctx: Ctx): void {
 function advance(ctx: Ctx): void {
   const combat = ctx.s.combat;
   if (!combat || combat.order.length === 0) return;
-  const i = combat.order.indexOf(combat.activeId);
-  let next = i + 1;
-  if (next >= combat.order.length) {
-    next = 0;
-    combat.round += 1;
-    combat.precisionUsedThisRound = {};
+  let next = combat.order.indexOf(combat.activeId);
+  // Les morts restent dans l'ordre (pour l'affichage du journal) mais n'ont plus de tour.
+  for (let step = 0; step <= combat.order.length; step++) {
+    next += 1;
+    if (next >= combat.order.length) {
+      next = 0;
+      combat.round += 1;
+      combat.precisionUsedThisRound = {};
+    }
+    const id = combat.order[next] ?? '';
+    if (!ctx.s.creatures.find((x) => x.id === id)?.dead) break;
   }
   startTurn(ctx, combat.order[next] ?? '');
 }
@@ -190,7 +226,9 @@ export function checkOutcome(ctx: Ctx): boolean {
   const s = ctx.s;
   const combat = s.combat;
   if (!combat || combat.outcome) return true;
-  const enemiesLeft = s.creatures.some((c) => c.side === 'enemy' && c.group === combat.group && !c.dead);
+  const enemiesLeft = s.creatures.some(
+    (c) => c.side === 'enemy' && c.group === combat.group && !c.dead,
+  );
   if (!enemiesLeft) {
     s.combat = null;
     for (const c of s.creatures) {

@@ -52,7 +52,9 @@ export function placeAround(
     occupied,
   );
   if (cells.length < count) {
-    throw new Error(`Carte ${index.def.id} : pas assez de place autour du spawn pour ${count} personnages.`);
+    throw new Error(
+      `Carte ${index.def.id} : pas assez de place autour du spawn pour ${count} personnages.`,
+    );
   }
   return cells.slice(0, count).map(toPos);
 }
@@ -86,7 +88,8 @@ export function planGroupMove(
 
   const occupiedBy = (cell: Cell, except: string): boolean =>
     living.some((c) => c.id !== except && samePos(c.pos, cell));
-  const enemyAt = (cell: Cell): boolean => living.some((c) => c.side === 'enemy' && samePos(c.pos, cell));
+  const enemyAt = (cell: Cell): boolean =>
+    living.some((c) => c.side === 'enemy' && samePos(c.pos, cell));
 
   const leaderPath = findPath(index, leader.pos, target, {
     isOccupied: (cell) => occupiedBy(cell, leader.id),

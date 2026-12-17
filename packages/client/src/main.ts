@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene.ts';
+import { CombatHud } from './scenes/CombatHud.ts';
 import { UIScene } from './scenes/UIScene.ts';
 import { WorldScene } from './scenes/WorldScene.ts';
 
@@ -21,7 +22,7 @@ const game = new Phaser.Game({
   },
   render: { antialias: true, roundPixels: false },
   disableContextMenu: true,
-  scene: [BootScene, WorldScene, UIScene],
+  scene: [BootScene, WorldScene, UIScene, CombatHud],
 });
 
 if (import.meta.env.DEV) window.jeuIso = game;

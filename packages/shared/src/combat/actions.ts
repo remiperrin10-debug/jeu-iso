@@ -7,7 +7,13 @@ import type { Cell, Pos } from '../grid/types.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
 import { isValidStep } from '../grid/neighbors.ts';
 import { DEGREE_LABELS, degreeOf } from '../rules/checks.ts';
-import { canAct, coverBetween, distanceFeet, mapOf, nextToCoverFeature } from '../rules/geometry.ts';
+import {
+  canAct,
+  coverBetween,
+  distanceFeet,
+  mapOf,
+  nextToCoverFeature,
+} from '../rules/geometry.ts';
 import { pathCost } from '../rules/movement.ts';
 import { chooseScuttleStep } from '../ai/enemyAi.ts';
 import type { Creature, Intent } from '../state/types.ts';
@@ -55,7 +61,13 @@ export function isEnemyCell(ctx: { s: Ctx['s'] }, mover: Creature, cell: Pos): b
 
 function emitMoved(ctx: Ctx, c: Creature, path: Pos[]): void {
   if (path.length < 2) return;
-  ctx.events.push({ type: 'moved', characterId: c.id, path: path.map(toPos), costFeet: 0, strides: 1 });
+  ctx.events.push({
+    type: 'moved',
+    characterId: c.id,
+    path: path.map(toPos),
+    costFeet: 0,
+    strides: 1,
+  });
 }
 
 /** Pas de côté gobelin : un gobelin dont un allié termine un déplacement à côté de lui fait un pas. */
@@ -92,24 +104,31 @@ function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {
   const combat = ctx.s.combat;
   if (!combat) return;
   const index = mapOf(ctx.world, c);
-  if (intent.path.length < 2) fail('path_too_short', 'Le chemin doit contenir au moins deux cases.');
+  if (intent.path.length < 2)
+    fail('path_too_short', 'Le chemin doit contenir au moins deux cases.');
   const cells: Cell[] = intent.path.map((p) => {
     const cell = index.cellAtPos(p);
     if (!cell) fail('unknown_cell', `Case inexistante (${p.x}, ${p.y}).`);
     return cell;
   });
-  if (!samePos(cells[0] as Cell, c.pos)) fail('bad_start', 'Le chemin ne part pas de la position de la créature.');
+  if (!samePos(cells[0] as Cell, c.pos))
+    fail('bad_start', 'Le chemin ne part pas de la position de la créature.');
   for (let i = 1; i < cells.length; i++) {
     const from = cells[i - 1] as Cell;
     const to = cells[i] as Cell;
-    if (!isValidStep(index, from, to)) fail('invalid_step', `Pas impossible vers (${to.x}, ${to.y}).`);
+    if (!isValidStep(index, from, to))
+      fail('invalid_step', `Pas impossible vers (${to.x}, ${to.y}).`);
     if (isEnemyCell(ctx, c, to)) fail('invalid_step', 'On ne traverse pas la case d’un ennemi.');
   }
   const last = cells[cells.length - 1] as Cell;
-  if (occupant(ctx.s, c.mapId, last, c.id)) fail('destination_occupied', 'La case d’arrivée est occupée.');
+  if (occupant(ctx.s, c.mapId, last, c.id))
+    fail('destination_occupied', 'La case d’arrivée est occupée.');
   const cost = pathCost(cells, combat.diagonalParity);
   if (cost.feet > c.speedFeet) {
-    fail('too_far', `Trop loin pour une action Marcher : ${cost.feet} ft pour une Vitesse de ${c.speedFeet} ft.`);
+    fail(
+      'too_far',
+      `Trop loin pour une action Marcher : ${cost.feet} ft pour une Vitesse de ${c.speedFeet} ft.`,
+    );
   }
   spend(ctx, 1);
   combat.diagonalParity = cost.parity;
@@ -144,7 +163,8 @@ function step(ctx: Ctx, intent: Extract<Intent, { type: 'step' }>): void {
   const to = index.cellAtPos(intent.to);
   if (!from || !to) fail('unknown_cell', 'Case inexistante.');
   if (!isValidStep(index, from, to)) fail('invalid_step', 'Pas impossible vers cette case.');
-  if (to.terrain !== 'normal') fail('invalid_step', 'On ne peut pas faire un pas en terrain difficile.');
+  if (to.terrain !== 'normal')
+    fail('invalid_step', 'On ne peut pas faire un pas en terrain difficile.');
   if (occupant(ctx.s, c.mapId, to, c.id)) fail('destination_occupied', 'La case est occupée.');
   spend(ctx, 1);
   const start = toPos(c.pos);
@@ -190,7 +210,10 @@ function takeCover(ctx: Ctx, intent: Extract<Intent, { type: 'takeCover' }>): vo
   const c = requireActive(ctx, intent.creatureId, 1);
   if (c.cover === 'taken') fail('not_allowed', `${c.name} est déjà à l’abri.`);
   if (!nextToCoverFeature(ctx.world, c)) {
-    fail('not_allowed', 'Il faut toucher un obstacle (mur, haie, meuble, relief) pour se mettre à l’abri.');
+    fail(
+      'not_allowed',
+      'Il faut toucher un obstacle (mur, haie, meuble, relief) pour se mettre à l’abri.',
+    );
   }
   spend(ctx, 1);
   c.cover = 'taken';
@@ -204,7 +227,8 @@ function demoralize(ctx: Ctx, intent: Extract<Intent, { type: 'demoralize' }>): 
   if (!combat) return;
   const target = requireEnemyTarget(ctx, c, intent.targetId);
   if (c.raging) fail('not_allowed', 'Pas d’action de concentration pendant la rage.');
-  if (distanceFeet(c.pos, target.pos) > 30) fail('out_of_range', `${target.name} est à plus de 30 ft.`);
+  if (distanceFeet(c.pos, target.pos) > 30)
+    fail('out_of_range', `${target.name} est à plus de 30 ft.`);
   if ((combat.demoralizeImmune[target.id] ?? []).includes(c.id)) {
     fail('not_allowed', `${target.name} est immunisé contre les tentatives de ${c.name}.`);
   }
@@ -222,7 +246,11 @@ function demoralize(ctx: Ctx, intent: Extract<Intent, { type: 'demoralize' }>): 
     targetId: target.id,
     detail: { label: 'Démoraliser', natural, modifier, total, dc, degree },
   });
-  log(ctx, 'roll', `${c.name} démoralise ${target.name} : d20 ${natural} + ${modifier} = ${total} contre DD ${dc} → ${DEGREE_LABELS[degree]}.`);
+  log(
+    ctx,
+    'roll',
+    `${c.name} démoralise ${target.name} : d20 ${natural} + ${modifier} = ${total} contre DD ${dc} → ${DEGREE_LABELS[degree]}.`,
+  );
   const value = degree === 'critSuccess' ? 2 : degree === 'success' ? 1 : 0;
   if (value > target.frightened) {
     target.frightened = value;
@@ -233,7 +261,8 @@ function demoralize(ctx: Ctx, intent: Extract<Intent, { type: 'demoralize' }>): 
 
 function rage(ctx: Ctx, intent: Extract<Intent, { type: 'rage' }>): void {
   const c = requireActive(ctx, intent.creatureId, 1);
-  if (!templateOf(ctx.world, c).abilities.rage) fail('not_allowed', `${c.name} ne sait pas entrer en rage.`);
+  if (!templateOf(ctx.world, c).abilities.rage)
+    fail('not_allowed', `${c.name} ne sait pas entrer en rage.`);
   if (c.raging) fail('not_allowed', `${c.name} est déjà en rage.`);
   spend(ctx, 1);
   enterRage(ctx, c);
@@ -241,7 +270,8 @@ function rage(ctx: Ctx, intent: Extract<Intent, { type: 'rage' }>): void {
 
 function huntPrey(ctx: Ctx, intent: Extract<Intent, { type: 'huntPrey' }>): void {
   const c = requireActive(ctx, intent.creatureId, 1);
-  if (!templateOf(ctx.world, c).abilities.huntPrey) fail('not_allowed', `${c.name} ne sait pas chasser une proie.`);
+  if (!templateOf(ctx.world, c).abilities.huntPrey)
+    fail('not_allowed', `${c.name} ne sait pas chasser une proie.`);
   if (c.raging) fail('not_allowed', 'Pas d’action de concentration pendant la rage.');
   const target = requireEnemyTarget(ctx, c, intent.targetId);
   if (coverBetween(ctx.s, ctx.world, c, target) === 'blocked') {

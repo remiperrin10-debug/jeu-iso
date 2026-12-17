@@ -20,7 +20,14 @@ import {
   inMeleeReach,
   isFlankedBy,
 } from '../rules/geometry.ts';
-import type { Creature, GameEvent, GameState, LogEntry, RejectReason, World } from '../state/types.ts';
+import type {
+  Creature,
+  GameEvent,
+  GameState,
+  LogEntry,
+  RejectReason,
+  World,
+} from '../state/types.ts';
 
 export const LOG_LIMIT = 200;
 
@@ -105,13 +112,19 @@ function sum(parts: ModifierPart[]): number {
 
 /** Bonus de circonstance à la CA : le plus élevé entre bouclier levé et abri (ils ne se cumulent pas). */
 function circumstanceAc(world: World, target: Creature, cover: CoverResult): ModifierPart | null {
-  const shield = target.shieldRaised && !target.shieldBroken ? (SHIELDS[templateOf(world, target).shieldId ?? '']?.acBonus ?? 0) : 0;
+  const shield =
+    target.shieldRaised && !target.shieldBroken
+      ? (SHIELDS[templateOf(world, target).shieldId ?? '']?.acBonus ?? 0)
+      : 0;
   let coverBonus = cover === 'lesser' ? 1 : cover === 'standard' ? 2 : 0;
   if (target.cover === 'taken') coverBonus = cover === 'standard' ? 4 : Math.max(coverBonus, 2);
   if (shield === 0 && coverBonus === 0) return null;
   return shield >= coverBonus
     ? { label: 'bouclier levé', value: shield }
-    : { label: coverBonus === 4 ? 'abri supérieur' : coverBonus === 2 ? 'abri' : 'abri inférieur', value: coverBonus };
+    : {
+        label: coverBonus === 4 ? 'abri supérieur' : coverBonus === 2 ? 'abri' : 'abri inférieur',
+        value: coverBonus,
+      };
 }
 
 export function evaluateStrike(
@@ -156,19 +169,26 @@ export function evaluateStrike(
       modifierParts.push({ label: 'balayage', value: 1 });
     }
   }
-  if (attacker.frightened > 0) modifierParts.push({ label: 'effrayé', value: -attacker.frightened });
+  if (attacker.frightened > 0)
+    modifierParts.push({ label: 'effrayé', value: -attacker.frightened });
 
   let cover: CoverResult = 'none';
   let offGuard = false;
   if (weapon.kind === 'melee') {
     if (!inMeleeReach(world, attacker, target)) {
-      deny('out_of_range', `${target.name} est hors d’allonge (case voisine, 1 niveau d’écart au plus).`);
+      deny(
+        'out_of_range',
+        `${target.name} est hors d’allonge (case voisine, 1 niveau d’écart au plus).`,
+      );
     }
     offGuard = possible && isFlankedBy(s, world, target, attacker);
   } else {
     cover = coverBetween(s, world, attacker, target);
     if (cover === 'blocked') deny('no_line_of_sight', `Pas de ligne de vue vers ${target.name}.`);
-    const inc = Math.max(1, Math.ceil(distanceFeet(attacker.pos, target.pos) / (weapon.rangeIncrement ?? 1)));
+    const inc = Math.max(
+      1,
+      Math.ceil(distanceFeet(attacker.pos, target.pos) / (weapon.rangeIncrement ?? 1)),
+    );
     if (inc > 6) deny('out_of_range', `${target.name} est au-delà de 6 facteurs de portée.`);
     let penalty = -2 * (inc - 1);
     if (inc === 2 && attacker.preyId === target.id && tAtt.abilities.huntPrey) penalty = 0;
@@ -225,7 +245,8 @@ function damageParts(
   const dice: DamageParts['dice'] = [{ count: 1, sides: weapon.die, label: weapon.name }];
   const flat: DamageParts['flat'] = [];
   if (attack.damageBonus !== 0) flat.push({ value: attack.damageBonus, label: 'modificateur' });
-  if (attacker.raging && weapon.kind === 'melee') flat.push({ value: weapon.agile ? 1 : 2, label: 'rage' });
+  if (attacker.raging && weapon.kind === 'melee')
+    flat.push({ value: weapon.agile ? 1 : 2, label: 'rage' });
   const sneakWeapon = weapon.kind === 'ranged' || weapon.agile || weapon.finesse;
   if (offGuard && sneakWeapon && (t.abilities.sneakAttackDice ?? 0) > 0) {
     dice.push({ count: t.abilities.sneakAttackDice ?? 0, sides: 6, label: 'attaque sournoise' });
@@ -252,7 +273,8 @@ function averageDamage(
 ): { hit: number; crit: number } {
   const parts = damageParts(s, world, attacker, target, weapon, attack, offGuard);
   const base =
-    parts.dice.reduce((t, d) => t + (d.count * (d.sides + 1)) / 2, 0) + parts.flat.reduce((t, f) => t + f.value, 0);
+    parts.dice.reduce((t, d) => t + (d.count * (d.sides + 1)) / 2, 0) +
+    parts.flat.reduce((t, f) => t + f.value, 0);
   const hit = Math.max(1, base);
   const crit = Math.max(1, 2 * base) + (weapon.deadly ? (weapon.deadly + 1) / 2 : 0);
   return { hit, crit };
@@ -275,7 +297,8 @@ function rollDamage(
     const v = rolls.reduce((a, b) => a + b, 0);
     base += v;
     texts.push(`${d.count}d${d.sides} ${d.label} (${rolls.join('+')})`);
-    if (d.label === 'précision (proie)' && ctx.s.combat) ctx.s.combat.precisionUsedThisRound[attacker.id] = true;
+    if (d.label === 'précision (proie)' && ctx.s.combat)
+      ctx.s.combat.precisionUsedThisRound[attacker.id] = true;
   }
   for (const f of parts.flat) {
     base += f.value;
@@ -338,12 +361,22 @@ function knockOut(ctx: Ctx, c: Creature, critical: boolean): void {
 }
 
 /** Applique des dégâts : PV temporaires d'abord, puis PV ; gère mourant, mort et inconscience. */
-export function applyDamage(ctx: Ctx, target: Creature, amount: number, critical: boolean, blocked = 0): void {
+export function applyDamage(
+  ctx: Ctx,
+  target: Creature,
+  amount: number,
+  critical: boolean,
+  blocked = 0,
+): void {
   ctx.events.push({ type: 'damage', creatureId: target.id, amount, critical, blocked });
   if (amount <= 0) return;
   if (target.side === 'party' && target.hp === 0 && !target.dead) {
     // Déjà à 0 PV : mourant +1 (+2 sur un critique) ; s'il était stabilisé, il redevient mourant.
-    increaseDying(ctx, target, target.dying > 0 ? (critical ? 2 : 1) : (critical ? 2 : 1) + target.wounded);
+    increaseDying(
+      ctx,
+      target,
+      target.dying > 0 ? (critical ? 2 : 1) : (critical ? 2 : 1) + target.wounded,
+    );
     return;
   }
   let rest = amount;
@@ -383,7 +416,11 @@ function tryShieldBlock(ctx: Ctx, target: Creature, damage: number): number {
   const rest = damage - blocked;
   target.shieldHp = Math.max(0, target.shieldHp - rest);
   ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Blocage au bouclier' });
-  log(ctx, 'reaction', `${target.name} bloque avec son bouclier : ${blocked} dégâts évités (bouclier ${target.shieldHp}/${shield.hp} PV).`);
+  log(
+    ctx,
+    'reaction',
+    `${target.name} bloque avec son bouclier : ${blocked} dégâts évités (bouclier ${target.shieldHp}/${shield.hp} PV).`,
+  );
   if (target.shieldHp <= shield.brokenThreshold) {
     target.shieldBroken = true;
     target.shieldRaised = false;
@@ -411,8 +448,15 @@ export function performStrike(
     targetId: target.id,
     detail: { label: ev.weapon.name, natural, modifier: ev.modifier, total, dc: ev.dc, degree },
   });
-  const mods = ev.modifierParts.map((p) => `${p.value >= 0 ? '+' : ''}${p.value} ${p.label}`).join(' ');
-  const dcs = ev.dcParts.map((p) => `${p.value >= 0 ? '+' : ''}${p.value} ${p.label}`).join(' ');
+  const mods = ev.modifierParts
+    .map((p) => `${p.value >= 0 ? '+' : ''}${p.value} ${p.label}`)
+    .join(' ');
+  // La première composante est la CA de base : « CA 16 », puis les modificateurs signés.
+  const dcs = ev.dcParts
+    .map((p, i) =>
+      i === 0 ? `${p.label} ${p.value}` : `${p.value >= 0 ? '+' : ''}${p.value} ${p.label}`,
+    )
+    .join(' ');
   log(
     ctx,
     'roll',
@@ -423,13 +467,18 @@ export function performStrike(
     const dmg = rollDamage(ctx, attacker, target, ev.weapon, ev.attack, ev.offGuard, critical);
     const blocked = tryShieldBlock(ctx, target, dmg.total);
     const taken = dmg.total - blocked;
-    log(ctx, 'damage', `Dégâts : ${dmg.text} = ${dmg.total}${blocked ? ` (−${blocked} bloqués)` : ''}.`);
+    log(
+      ctx,
+      'damage',
+      `Dégâts : ${dmg.text} = ${dmg.total}${blocked ? ` (−${blocked} bloqués)` : ''}.`,
+    );
     applyDamage(ctx, target, taken, critical, blocked);
   }
   const combat = ctx.s.combat;
   if (!opts.reaction && combat && combat.activeId === attacker.id) {
     combat.attacksThisTurn += 1;
-    if (!combat.targetsAttackedThisTurn.includes(target.id)) combat.targetsAttackedThisTurn.push(target.id);
+    if (!combat.targetsAttackedThisTurn.includes(target.id))
+      combat.targetsAttackedThisTurn.push(target.id);
   }
   // Une action d'attaque met fin à Se mettre à l'abri.
   attacker.cover = 'none';
@@ -466,7 +515,9 @@ export function tryReactiveStrikes(ctx: Ctx, trigger: Creature): boolean {
   if (!combat) return canAct(trigger);
   for (const r of reactiveStrikers(ctx.s, ctx.world, trigger)) {
     if (!canAct(trigger)) break;
-    const melee = templateOf(ctx.world, r).attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
+    const melee = templateOf(ctx.world, r).attacks.find(
+      (a) => weaponById(a.weaponId).kind === 'melee',
+    );
     if (!melee) continue;
     combat.reactionAvailable[r.id] = false;
     ctx.events.push({ type: 'reaction', creatureId: r.id, name: 'Frappe réactive' });
@@ -477,7 +528,12 @@ export function tryReactiveStrikes(ctx: Ctx, trigger: Creature): boolean {
 }
 
 /** Est-ce qu'une case est occupée par une créature vivante de cette carte ? */
-export function occupant(s: GameState, mapId: string, p: Pos, exceptId?: string): Creature | undefined {
+export function occupant(
+  s: GameState,
+  mapId: string,
+  p: Pos,
+  exceptId?: string,
+): Creature | undefined {
   return s.creatures.find(
     (c) =>
       c.mapId === mapId &&
