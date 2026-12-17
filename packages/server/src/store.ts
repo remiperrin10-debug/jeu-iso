@@ -17,15 +17,31 @@ export interface UserRow {
   lastSeen: string;
 }
 
+export type PartieMode = 'multi' | 'solo';
+
 export interface PartieRow {
   code: string;
   createdBy: number | null;
   createdAt: string;
   updatedAt: string;
   players: number[];
+  /** Lot 6 : en ligne (salle Colyseus) ou solo (jouée dans le navigateur, sauvegardée ici). */
+  mode: PartieMode;
   /** Données de la partie (voir game.ts), sérialisables en JSON. */
   data: unknown;
 }
+
+/** Lot 6 : point de sauvegarde d'une partie (sans ses données, pour les listes). */
+export interface PointRow {
+  id: number;
+  code: string;
+  name: string;
+  createdBy: number | null;
+  createdAt: string;
+}
+
+/** Points gardés par partie : au-delà, les plus anciens sont effacés. */
+export const MAX_POINTS = 20;
 
 export class DuplicateError extends Error {}
 
@@ -45,13 +61,18 @@ export interface Store {
   resumeSession(tokenHash: string, days: number): Promise<number | null>;
   deleteSession(tokenHash: string): Promise<void>;
   deleteSessionsOfUser(userId: number, exceptHash?: string): Promise<void>;
-  createPartie(code: string, createdBy: number, data: unknown): Promise<boolean>;
+  createPartie(code: string, createdBy: number, data: unknown, mode?: PartieMode): Promise<boolean>;
   getPartie(code: string): Promise<PartieRow | null>;
   savePartie(code: string, data: unknown, players: number[]): Promise<void>;
   listPartiesOf(userId: number): Promise<PartieRow[]>;
   listAllParties(): Promise<PartieRow[]>;
   deletePartie(code: string): Promise<void>;
   deleteOldParties(days: number): Promise<number>;
+  listPoints(code: string): Promise<PointRow[]>;
+  getPoint(id: number): Promise<(PointRow & { data: unknown }) | null>;
+  /** Crée un point et efface les plus anciens au-delà de MAX_POINTS ; renvoie son id. */
+  createPoint(code: string, name: string, createdBy: number, data: unknown): Promise<number>;
+  deletePoint(id: number): Promise<void>;
 }
 
 const nowIso = (): string => new Date().toISOString();
@@ -64,6 +85,8 @@ export class MemoryStore implements Store {
   private users: UserRow[] = [];
   private sessions = new Map<string, { userId: number; expires: number }>();
   private parties = new Map<string, PartieRow>();
+  private points: (PointRow & { data: unknown })[] = [];
+  private nextPointId = 1;
   private nextId = 1;
 
   async init(): Promise<void> {}
@@ -125,7 +148,12 @@ export class MemoryStore implements Store {
     for (const [k, v] of this.sessions)
       if (v.userId === userId && k !== exceptHash) this.sessions.delete(k);
   }
-  async createPartie(code: string, createdBy: number, data: unknown): Promise<boolean> {
+  async createPartie(
+    code: string,
+    createdBy: number,
+    data: unknown,
+    mode: PartieMode = 'multi',
+  ): Promise<boolean> {
     if (this.parties.has(code)) return false;
     const t = nowIso();
     this.parties.set(code, {
@@ -134,6 +162,7 @@ export class MemoryStore implements Store {
       createdAt: t,
       updatedAt: t,
       players: [createdBy],
+      mode,
       data,
     });
     return true;
@@ -162,16 +191,51 @@ export class MemoryStore implements Store {
   }
   async deletePartie(code: string): Promise<void> {
     this.parties.delete(code);
+    this.points = this.points.filter((p) => p.code !== code);
   }
   async deleteOldParties(days: number): Promise<number> {
     const limit = Date.now() - days * 86400e3;
     let n = 0;
     for (const [code, p] of this.parties)
       if (Date.parse(p.updatedAt) < limit) {
-        this.parties.delete(code);
+        await this.deletePartie(code);
         n += 1;
       }
     return n;
+  }
+  async listPoints(code: string): Promise<PointRow[]> {
+    return this.points
+      .filter((p) => p.code === code)
+      .sort((a, b) => b.id - a.id)
+      .map((p) => ({
+        id: p.id,
+        code: p.code,
+        name: p.name,
+        createdBy: p.createdBy,
+        createdAt: p.createdAt,
+      }));
+  }
+  async getPoint(id: number): Promise<(PointRow & { data: unknown }) | null> {
+    const p = this.points.find((x) => x.id === id);
+    return p ? structuredClone(p) : null;
+  }
+  async createPoint(code: string, name: string, createdBy: number, data: unknown): Promise<number> {
+    const id = this.nextPointId++;
+    this.points.push({
+      id,
+      code,
+      name,
+      createdBy,
+      createdAt: nowIso(),
+      data: structuredClone(data),
+    });
+    const mine = this.points.filter((p) => p.code === code).sort((a, b) => b.id - a.id);
+    const drop = new Set(mine.slice(MAX_POINTS).map((p) => p.id));
+    this.points = this.points.filter((p) => !drop.has(p.id));
+    return id;
+  }
+  async deletePoint(id: number): Promise<void> {
+    this.points = this.points.filter((p) => p.id !== id);
   }
 }
 
@@ -213,7 +277,18 @@ function toPartie(r: Record<string, unknown>): PartieRow {
     createdAt: iso(r.created_at),
     updatedAt: iso(r.updated_at),
     players: ((r.players as unknown[] | null) ?? []).map(Number),
+    mode: r.mode === 'solo' ? 'solo' : 'multi',
     data,
+  };
+}
+
+function toPoint(r: Record<string, unknown>): PointRow {
+  return {
+    id: Number(r.id),
+    code: String(r.partie_code),
+    name: String(r.name),
+    createdBy: r.created_by === null || r.created_by === undefined ? null : Number(r.created_by),
+    createdAt: iso(r.created_at),
   };
 }
 
@@ -324,11 +399,16 @@ export class SqlStore implements Store {
       exceptHash,
     ]);
   }
-  async createPartie(code: string, createdBy: number, data: unknown): Promise<boolean> {
+  async createPartie(
+    code: string,
+    createdBy: number,
+    data: unknown,
+    mode: PartieMode = 'multi',
+  ): Promise<boolean> {
     const r = await this.db.query(
-      `INSERT INTO jeu_iso.parties (code, created_by, players, data) VALUES ($1, $2, ARRAY[$2]::bigint[], $3)
+      `INSERT INTO jeu_iso.parties (code, created_by, players, data, mode) VALUES ($1, $2, ARRAY[$2]::bigint[], $3, $4)
        ON CONFLICT (code) DO NOTHING`,
-      [code, createdBy, JSON.stringify(data)],
+      [code, createdBy, JSON.stringify(data), mode],
     );
     return count(r) > 0;
   }
@@ -364,5 +444,34 @@ export class SqlStore implements Store {
         [days],
       ),
     );
+  }
+  async listPoints(code: string): Promise<PointRow[]> {
+    const r = await this.db.query(
+      'SELECT id, partie_code, name, created_by, created_at FROM jeu_iso.points WHERE partie_code = $1 ORDER BY id DESC',
+      [code],
+    );
+    return r.rows.map(toPoint);
+  }
+  async getPoint(id: number): Promise<(PointRow & { data: unknown }) | null> {
+    const r = await this.db.query('SELECT * FROM jeu_iso.points WHERE id = $1', [id]);
+    const row = r.rows[0];
+    if (!row) return null;
+    const data = typeof row.data === 'string' ? (JSON.parse(row.data) as unknown) : row.data;
+    return { ...toPoint(row), data };
+  }
+  async createPoint(code: string, name: string, createdBy: number, data: unknown): Promise<number> {
+    const r = await this.db.query(
+      'INSERT INTO jeu_iso.points (partie_code, name, created_by, data) VALUES ($1, $2, $3, $4) RETURNING id',
+      [code, name, createdBy, JSON.stringify(data)],
+    );
+    await this.db.query(
+      `DELETE FROM jeu_iso.points WHERE partie_code = $1 AND id NOT IN
+         (SELECT id FROM jeu_iso.points WHERE partie_code = $1 ORDER BY id DESC LIMIT $2)`,
+      [code, MAX_POINTS],
+    );
+    return Number(r.rows[0]?.id);
+  }
+  async deletePoint(id: number): Promise<void> {
+    await this.db.query('DELETE FROM jeu_iso.points WHERE id = $1', [id]);
   }
 }

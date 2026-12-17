@@ -1,4 +1,4 @@
-# Jeu iso — RPG tactique isométrique (lot 5)
+# Jeu iso — RPG tactique isométrique (lot 6)
 
 RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en ligne, sur les règles de Pathfinder 2e Remaster (licence ORC).
 
@@ -11,6 +11,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 **Lot 3** : le multijoueur. Un serveur Colyseus fait autorité : il reçoit les intentions des joueurs, les valide avec le même `applyIntent` et renvoie le nouvel état à tous ; il joue aussi les gobelins. Comptes (pseudo + mot de passe), écran d'accueil, parties à code de 4 lettres et lien d'invitation sont repris d'Epic Table. Chacun prend les héros libres qu'il veut ; un héros libre peut être joué par n'importe qui. Les parties sont sauvegardées (Postgres) et reprennent là où on les a laissées. Le jeu seul hors ligne reste disponible sans compte. On peut aussi frapper un allié ou frapper dans le vide.
 
 **Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
+
+**Lot 6** : sauvegardes et réactions en direct. Une partie solo se crée depuis l'accueil et se sauvegarde toute seule sur le compte du joueur ; elle reprend depuis « Mes parties » ou son lien. En solo comme en ligne, des points de sauvegarde nommés gardent un moment de la partie ; n'importe quel joueur en crée un ou en recharge un (après confirmation), et toute la partie revient alors à ce moment. Quand un héros peut réagir (Frappe réactive, Blocage au bouclier, Esquive agile…), la partie s'arrête et son joueur répond Oui ou Non dans les 10 secondes ; sans réponse, la case de la fiche décide.
 
 ## Lancer le jeu
 
@@ -65,7 +67,8 @@ Au survol, le chemin du premier personnage sélectionné est tracé avec son co�
 | Arc électrique sur 2 cibles    | Clic sur la 1re cible, puis la 2e (ou la même pour une seule)         |
 | Sauter                         | Bouton « Sauter », puis une case en surbrillance                      |
 | Charge soudaine (Kael, Bram)   | Bouton, puis clic sur l'ennemi : le trajet s'affiche au survol        |
-| Réactions automatiques         | Cases à cocher de la fiche (C)                                        |
+| Réagir (Frappe réactive…)      | Fenêtre au centre : Oui (O) ou Non (N), 10 secondes                   |
+| Réponse par défaut             | Cases à cocher de la fiche (C) : appliquées sans réponse à temps      |
 | Recommencer la rencontre       | Bouton en fin de combat (victoire ou défaite)                         |
 | Frapper un allié               | Bouton « Frapper » de la barre, puis clic sur l'allié                 |
 | Frapper dans le vide           | Bouton « Frapper », puis clic sur une case vide (1 action, aucun jet) |
@@ -97,7 +100,7 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Action                                | Commande                                                                   |
 | ------------------------------------- | -------------------------------------------------------------------------- |
 | Créer un compte, se connecter         | Écran d'accueil (le tout premier compte créé est administrateur)           |
-| Créer une partie                      | « Créer une partie » : un code de 4 lettres, par exemple `KQVB`            |
+| Créer une partie                      | « Partie en ligne » : un code de 4 lettres, par exemple `KQVB`             |
 | Inviter                               | Bouton « Inviter » en jeu ou « Lien » dans « Mes parties » : copie le lien |
 | Rejoindre                             | Ouvrir le lien, ou saisir le code dans « Rejoindre »                       |
 | Prendre un héros                      | Ligne « Libre · prendre » sous son portrait                                |
@@ -105,6 +108,17 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Reprendre le héros d'un joueur absent | Ligne « Pseudo (absent) · prendre »                                        |
 | Quitter (la partie reste sauvegardée) | Bouton « Quitter » en haut à droite                                        |
 | Mot de passe oublié                   | L'administrateur le réinitialise depuis « Administration »                 |
+
+### Sauvegardes (lot 6)
+
+| Action                       | Commande                                                                                 |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| Nouvelle partie solo         | Accueil : « Partie solo » (compte nécessaire) ; « Essai sans sauvegarde » reste possible |
+| Reprendre une partie solo    | « Mes parties » : ligne marquée « Solo », bouton « Reprendre » (ou son lien)             |
+| Sauvegarde courante          | Automatique : solo 1,5 s après chaque changement ; en ligne sur le serveur               |
+| Créer un point de sauvegarde | Bouton « Sauvegardes » (en bas à gauche), un nom, « Créer un point »                     |
+| Revenir à un point           | « Recharger » puis confirmer : toute la partie revient à ce moment (tous les joueurs)    |
+| Supprimer un point           | « Supprimer » puis confirmer                                                             |
 
 Une partie accueille 6 joueurs au plus. Chacun ne sélectionne et ne fait agir que ses héros et les héros libres ; pendant le tour d'un héros pris par un autre, la barre affiche « Tour de Kael — joué par Alice ». La sélection est propre à chaque joueur. Les messages en bleu disent ce que font les autres (« Alice prend Lyra », « Bob déclenche le combat ! »). Si la connexion coupe, le jeu se reconnecte seul et le serveur garde la place du joueur pendant une minute.
 
@@ -335,7 +349,7 @@ Pour ajouter un habitant : son profil dans `packages/shared/src/content/npcs.ts`
 | Héros libres                 | Jouables par tout joueur connecté ; un héros pris ne l'est que par son joueur                                |
 | Joueur absent                | Ses héros restent à lui ; un autre peut les prendre tant qu'il est hors ligne                                |
 | Coupure de connexion         | Place gardée 60 s, reconnexion automatique, état complet renvoyé                                             |
-| Réactions                    | Toujours automatiques (cases de la fiche) ; la fenêtre de choix en direct reste pour un lot suivant          |
+| Réactions                    | Demandées en direct depuis le lot 6 (voir plus bas) ; la case de la fiche donne la réponse par défaut        |
 | Recommencer la rencontre     | Pour toute la partie, par n'importe quel joueur                                                              |
 | Sauvegarde                   | 1,5 s après chaque changement et à la fermeture de la salle ; partie supprimée après 30 jours sans jeu       |
 | Comptes et parties sans base | Gardés en mémoire (perdus au redémarrage) ; l'accueil le signale                                             |
@@ -361,6 +375,22 @@ Pour ajouter un habitant : son profil dans `packages/shared/src/content/npcs.ts`
 | Multijoueur               | Seul le joueur qui a lancé la conversation choisit les répliques et commerce (s'il part, les autres prennent la main)             |
 | Jets de dialogue          | d20 + compétence du héros qui parle, avec les dés de la partie ; non entraîné : attribut seul                                     |
 | Parties d'avant le lot 5  | Mises à niveau au chargement (sacs de départ, habitants, coffres, quêtes vides)                                                   |
+
+## Hypothèses retenues au lot 6
+
+| Sujet                         | Choix                                                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Partie solo                   | Jouée dans le navigateur (IA comprise), état complet envoyé au serveur 1,5 s après chaque changement et en quittant l'onglet ; compte requis      |
+| Sauvegardes concurrentes      | Chaque état porte un numéro croissant ; une sauvegarde plus ancienne arrivée en retard est ignorée                                                |
+| Partie solo et serveur        | Le serveur vérifie la forme de l'état (carte connue, créatures) mais ne rejoue pas les règles : c'est la partie du joueur                         |
+| Points de sauvegarde          | 20 gardés par partie (les plus anciens s'effacent) ; effacés avec la partie ; pas pendant une réaction en attente                                 |
+| Recharger un point (en ligne) | Possible par tout joueur de la partie, après confirmation ; les héros pris et les joueurs restent ceux du moment ; message à tous                 |
+| Réactions concernées          | Celles des héros : Frappe réactive, Blocage au bouclier (et sort Bouclier), Esquive agile ; les réactions des ennemis restent automatiques        |
+| Question posée                | Toujours, même si la case de la fiche est décochée (elle donne alors « non » par défaut) ; le sort Bouclier n’est demandé que s’il change l’issue |
+| Délai                         | 10 s ; en solo le navigateur applique la réponse par défaut, en ligne le serveur (10,8 s, marge réseau)                                           |
+| Qui répond (en ligne)         | Le joueur du héros ; héros libre : le premier qui répond ; héros d'un joueur absent : réponse par défaut aussitôt                                 |
+| Pendant l'attente             | Toute autre action est refusée, l'IA ennemie attend ; l'action est rejouée depuis son début avec la réponse (mêmes dés)                           |
+| Esquive agile                 | La question dit si elle change la CA : elle ne se cumule pas avec un abri ou un bouclier (bonus de circonstance)                                  |
 
 ## Mise en ligne sur Render (service web)
 

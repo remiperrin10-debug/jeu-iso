@@ -2,7 +2,7 @@ import { applyCombatIntent } from '../combat/actions.ts';
 import { applyDialogueIntent, closeDialogueIfStale } from '../dialogue/engine.ts';
 import { applyItemIntent } from '../inventory/actions.ts';
 import type { Ctx } from '../combat/core.ts';
-import { RuleError, log } from '../combat/core.ts';
+import { NeedDecision, RuleError, log } from '../combat/core.ts';
 import { facingFromStep } from '../grid/directions.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
 import { isValidStep } from '../grid/neighbors.ts';
@@ -40,7 +40,22 @@ export function intentActor(intent: Intent): string | null {
  * lui envoie une intention ; il la valide et renvoie le nouvel état, sans jamais modifier
  * l'état reçu.
  */
-export function applyIntent(state: GameState, intent: Intent, world: World): IntentResult {
+export function applyIntent(
+  state: GameState,
+  intent: Intent,
+  world: World,
+  /** Réactions en direct : réponses déjà données (rejeu d'une intention en attente). */
+  answers: boolean[] = [],
+): IntentResult {
+  const pending = state.pendingReaction;
+  if (intent.type === 'react') return applyReact(state, intent, world);
+  if (pending) {
+    const who = state.creatures.find((c) => c.id === pending.question.creatureId)?.name ?? '';
+    return reject(
+      'not_allowed',
+      `En attente de la réaction de ${who} (${pending.question.title}).`,
+    );
+  }
   switch (intent.type) {
     case 'select':
       return applySelect(state, intent.characterIds);
@@ -68,17 +83,37 @@ export function applyIntent(state: GameState, intent: Intent, world: World): Int
     case 'takeItems':
     case 'buy':
     case 'sell':
-      return applyWithCtx(state, world, (ctx) => applyItemIntent(ctx, intent));
+      return applyWithCtx(state, world, (ctx) => applyItemIntent(ctx, intent), intent, answers);
     case 'talk':
     case 'dialogueChoose':
     case 'dialogueEnd':
-      return applyWithCtx(state, world, (ctx) => applyDialogueIntent(ctx, intent));
+      return applyWithCtx(state, world, (ctx) => applyDialogueIntent(ctx, intent), intent, answers);
     case 'engage':
       if (state.dialogue) return reject('not_allowed', 'Une conversation est en cours.');
-      return applyCombat(state, intent, world);
+      return applyCombat(state, intent, world, answers);
     default:
-      return applyCombat(state, intent, world);
+      return applyCombat(state, intent, world, answers);
   }
+}
+
+/**
+ * Réponse à une réaction en attente : l'intention est rejouée depuis l'état d'avant, avec toutes
+ * les réponses données. Elle peut s'arrêter sur une nouvelle question (autre réaction).
+ */
+function applyReact(
+  state: GameState,
+  intent: Extract<Intent, { type: 'react' }>,
+  world: World,
+): IntentResult {
+  const p = state.pendingReaction;
+  if (!p) return reject('not_allowed', 'Aucune réaction en attente.');
+  if (p.question.creatureId !== intent.creatureId) {
+    const who = state.creatures.find((c) => c.id === p.question.creatureId)?.name ?? '';
+    return reject('not_allowed', `C’est à ${who} de réagir.`);
+  }
+  const r = applyIntent(p.before, p.intent, world, [...p.answers, intent.use === true]);
+  if (!r.ok) return r;
+  return { ok: true, state: { ...r.state, rev: state.rev + 1 }, events: r.events };
 }
 
 /** Après un déplacement réussi : traitement complémentaire (conversation devenue sans objet…). */
@@ -92,28 +127,50 @@ function withCtx(result: IntentResult, world: World, fn: (ctx: Ctx) => void): In
 }
 
 /** Intentions de combat : résolues sur une copie de l'état, avec les dés de l'état. */
-function applyCombat(state: GameState, intent: Intent, world: World): IntentResult {
-  return applyWithCtx(state, world, (ctx) => applyCombatIntent(ctx, intent), intent);
+function applyCombat(
+  state: GameState,
+  intent: Intent,
+  world: World,
+  answers: boolean[] = [],
+): IntentResult {
+  return applyWithCtx(state, world, (ctx) => applyCombatIntent(ctx, intent), intent, answers);
 }
 
-/** Résout une intention sur une copie de l'état ; une RuleError devient un refus. */
+/**
+ * Résout une intention sur une copie de l'état ; une RuleError devient un refus. Si un héros peut
+ * réagir et que les réactions sont demandées, l'intention est mise en attente (rien ne change
+ * encore, sauf la question) : elle sera rejouée avec la réponse.
+ */
 function applyWithCtx(
   state: GameState,
   world: World,
   fn: (ctx: Ctx) => void,
   intent?: Intent,
+  answers: boolean[] = [],
 ): IntentResult {
   const ctx: Ctx = {
     s: JSON.parse(JSON.stringify(state)) as GameState,
     world,
     dice: createRoller(state.rng),
     events: [],
+    decisions: { answers, next: 0, ask: state.askReactions === true && !!intent },
   };
   const note = (intent as { note?: unknown } | undefined)?.note;
   try {
     if (typeof note === 'string' && note !== '') log(ctx, 'ai', note);
     fn(ctx);
   } catch (err) {
+    if (err instanceof NeedDecision && intent) {
+      return {
+        ok: true,
+        state: {
+          ...state,
+          rev: state.rev + 1,
+          pendingReaction: { intent, answers, question: err.question, before: state },
+        },
+        events: [{ type: 'reactionAsked', creatureId: err.question.creatureId }],
+      };
+    }
     if (err instanceof RuleError) return reject(err.reason, err.message);
     throw err;
   }

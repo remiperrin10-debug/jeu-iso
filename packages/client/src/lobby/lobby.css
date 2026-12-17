@@ -422,3 +422,13 @@
 .net-banner .hidden {
   display: none;
 }
+
+/* Lot 6 : « Partie en ligne » et « Partie solo » côte à côte. */
+.acc .acc-two {
+  display: flex;
+  gap: 8px;
+}
+.acc .acc-two .btn.big {
+  flex: 1;
+  width: auto;
+}

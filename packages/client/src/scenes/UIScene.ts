@@ -12,7 +12,7 @@ const HELP =
   'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · L : quêtes · C : fiche · J : journal · G : grille · P : images/s';
 
 const HELP_COMBAT =
-  'Combat : clic sur une case = Marcher · clic sur un ennemi = Frapper · 1–9 : actions · Entrée : fin du tour · Échap : annuler\n' +
+  'Combat : clic sur une case = Marcher · clic sur un ennemi = Frapper · 1–9 : actions · Entrée : fin du tour · Échap : annuler · Réaction : O / N\n' +
   'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · C : fiche · J : journal · G : grille · P : images/s';
 
 interface Card {

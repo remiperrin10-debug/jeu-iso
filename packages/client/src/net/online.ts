@@ -7,6 +7,9 @@ import type { Room } from '@colyseus/sdk';
 import type { InitMessage } from '@jeu-iso/shared';
 import { api, getToken, serverBase } from './api.ts';
 
+/** La partie demandée se joue en solo, pas en ligne. */
+export class SoloPartieError extends Error {}
+
 export interface OnlineConnection {
   room: Room;
   init: InitMessage;
@@ -17,7 +20,11 @@ export async function connectPartie(code: string): Promise<OnlineConnection> {
     method: 'POST',
     timeoutMs: 60000,
   });
-  if (!opened.ok) throw new Error(opened.error);
+  if (!opened.ok) {
+    // Lot 6 : une partie solo se reprend dans le navigateur (voir main.ts).
+    if ((opened as { solo?: boolean }).solo) throw new SoloPartieError(opened.error);
+    throw new Error(opened.error);
+  }
   const client = new Client(serverBase());
   client.auth.token = getToken() ?? '';
   let room: Room;

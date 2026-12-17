@@ -19,10 +19,10 @@ import {
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 
-type Child = Node | string | null | undefined | false;
+export type Child = Node | string | null | undefined | false;
 type Attrs = Record<string, string | boolean | ((e: Event) => void) | undefined>;
 
-function h(tag: string, attrs: Attrs = {}, ...children: Child[]): HTMLElement {
+export function h(tag: string, attrs: Attrs = {}, ...children: Child[]): HTMLElement {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v === undefined || v === false) continue;
@@ -35,7 +35,7 @@ function h(tag: string, attrs: Attrs = {}, ...children: Child[]): HTMLElement {
   return el;
 }
 
-function button(
+export function button(
   label: string,
   onClick: () => void,
   opts: { primary?: boolean; disabled?: string | false; title?: string } = {},
@@ -68,6 +68,7 @@ export class GamePanels {
   private readonly quests: HTMLElement;
   private readonly bagButton: HTMLElement;
   private readonly questButton: HTMLElement;
+  private readonly toolbar: HTMLElement;
   private invHero: string | null = null;
   private lootBox: { containerId: string; heroId: string } | null = null;
   private shownLines = 0;
@@ -83,6 +84,7 @@ export class GamePanels {
       title: 'Journal des quêtes',
     });
     const toolbar = h('div', { class: 'gp-toolbar' }, this.bagButton, this.questButton);
+    this.toolbar = toolbar;
     this.dialogue = h('div', { class: 'gp-panel gp-dialogue hidden' });
     this.inventory = h('div', { class: 'gp-panel gp-inventory hidden' });
     this.loot = h('div', { class: 'gp-panel gp-loot hidden' });
@@ -96,6 +98,11 @@ export class GamePanels {
 
   private get state(): GameState {
     return this.session.state;
+  }
+
+  /** Lot 6 : bouton supplémentaire dans la barre d'outils (Sauvegardes). */
+  addTool(el: HTMLElement): void {
+    this.toolbar.append(el);
   }
 
   private creature(id: string): Creature | undefined {

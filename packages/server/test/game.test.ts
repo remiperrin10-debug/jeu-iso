@@ -3,6 +3,7 @@ import type { Intent } from '@jeu-iso/shared';
 import { planGroupMove } from '@jeu-iso/shared';
 import { loadWorld } from '../src/context.ts';
 import { PartieGame, animationDelay, newPartieData } from '../src/game.ts';
+import { pendingReactionState } from './reaction-helper.ts';
 
 const world = loadWorld();
 const ALICE = 1;
@@ -75,7 +76,9 @@ describe('partie multijoueur (sans réseau)', () => {
     // Quelques tours : les héros (libres) passent, l'IA joue les gobelins.
     let aiActions = 0;
     for (let i = 0; i < 400 && g.state.combat && g.state.combat.round < 3; i++) {
-      if (g.aiPending()) {
+      if (g.pendingReaction) {
+        expect(g.answerReactionDefault().ok).toBe(true);
+      } else if (g.aiPending()) {
         expect(g.aiStep().changed).toBe(true);
         aiActions++;
       } else {
@@ -121,6 +124,43 @@ describe('partie multijoueur (sans réseau)', () => {
     const g = new PartieGame(world, old as unknown as typeof data);
     expect(g.state.npcs).toHaveLength(3);
     expect(g.state.money).toBe(1500);
+  });
+
+  it('réaction en direct : l’IA attend, seul le joueur du héros répond, sinon la fiche décide', () => {
+    const g = newGame();
+    g.data.state = pendingReactionState(world, g);
+    g.data.controllers.kael = ALICE;
+    expect(g.pendingReaction?.question.creatureId).toBe('kael');
+    expect(g.aiPending()).toBe(false);
+    // Bob ne répond pas pour Kael ; une autre action attend aussi.
+    const refused = g.apply(BOB, [{ type: 'react', creatureId: 'kael', use: false }]);
+    expect(refused).toMatchObject({ ok: false, error: 'Kael est joué par Alice.' });
+    const waiting = g.apply(ALICE, [{ type: 'endTurn', creatureId: 'kael' }]);
+    expect(waiting.error).toContain('En attente de la réaction de Kael');
+    // Personne ne répond : le serveur applique la case de la fiche (oui pour Kael).
+    const out = g.answerReactionDefault();
+    expect(out.ok).toBe(true);
+    expect(g.pendingReaction).toBeNull();
+    expect(g.state.log.some((l) => l.text.includes('Frappe réactive'))).toBe(true);
+    // Deuxième réponse arrivée trop tard : ignorée sans erreur.
+    expect(g.apply(ALICE, [{ type: 'react', creatureId: 'kael', use: true }]).ok).toBe(true);
+  });
+
+  it('points de sauvegarde : instantané, retour en arrière, héros pris conservés', () => {
+    const g = newGame();
+    g.data.controllers.kael = ALICE;
+    const snap = g.snapshot();
+    const goblin = g.state.creatures.find((c) => c.side === 'enemy');
+    expect(g.apply(ALICE, [{ type: 'engage', targetId: goblin?.id ?? '' }]).ok).toBe(true);
+    g.data.controllers.lyra = BOB;
+    const rev = g.state.rev;
+    const out = g.loadPoint(snap);
+    expect(out).toMatchObject({ ok: true, reset: true });
+    expect(g.state.combat).toBeNull();
+    expect(g.data.beforeCombat).toBeNull();
+    expect(g.state.rev).toBe(rev + 1);
+    expect(g.state.askReactions).toBe(true);
+    expect(g.data.controllers).toEqual({ kael: ALICE, lyra: BOB });
   });
 
   it('délai d’animation borné', () => {

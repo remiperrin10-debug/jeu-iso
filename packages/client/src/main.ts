@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
-import type { InitMessage, World } from '@jeu-iso/shared';
+import type { GameState, InitMessage, World } from '@jeu-iso/shared';
 import { createInitialState, createWorld, parseTmj } from '@jeu-iso/shared';
 import { MAP_FILES, START_MAP, START_SPAWN } from './config.ts';
 import { Lobby } from './lobby/lobby.ts';
+import { api } from './net/api.ts';
 import { connectPartie } from './net/online.ts';
 import { OnlinePanel } from './net/onlinePanel.ts';
+import { SoloSaver } from './net/soloSaver.ts';
 import { BootScene } from './scenes/BootScene.ts';
 import { CombatHud } from './scenes/CombatHud.ts';
 import { UIScene } from './scenes/UIScene.ts';
@@ -12,6 +14,8 @@ import { WorldScene } from './scenes/WorldScene.ts';
 import type { RemoteLink } from './session.ts';
 import { Session } from './session.ts';
 import { GamePanels } from './ui/gamePanels.ts';
+import { ReactionPrompt } from './ui/reactionPrompt.ts';
+import { SavesPanel } from './ui/savesPanel.ts';
 
 declare global {
   interface Window {
@@ -32,7 +36,13 @@ async function loadWorld(): Promise<World> {
   return createWorld(defs);
 }
 
-function startGame(session: Session): void {
+/** Lot 6 : partie gardée sur le serveur (solo avec son sauvegardeur, ou en ligne). */
+interface SavedPartie {
+  code: string;
+  saver: SoloSaver | null;
+}
+
+function startGame(session: Session, saved: SavedPartie | null = null): void {
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'jeu',
@@ -48,7 +58,11 @@ function startGame(session: Session): void {
   });
   game.registry.set('session', session);
   // Lot 5 : panneaux HTML (conversation, sac, fouille, journal).
-  game.registry.set('panels', new GamePanels(session, game));
+  const panels = new GamePanels(session, game);
+  game.registry.set('panels', panels);
+  // Lot 6 : réactions en direct et points de sauvegarde.
+  new ReactionPrompt(session, game);
+  if (saved) panels.addTool(new SavesPanel(session, game, saved.code, saved.saver).button);
   session.onNotice((message, kind) => game.events.emit('toast', message, kind));
   if (import.meta.env.DEV) window.jeuIso = game;
 }
@@ -70,7 +84,30 @@ function playSolo(world: World): void {
     Number.isFinite(param) && param > 0
       ? Math.floor(param)
       : Math.floor(Math.random() * 1_000_000) + 1;
-  startGame(new Session(world, createInitialState(world, START_MAP, START_SPAWN, { seed })));
+  startGame(
+    new Session(
+      world,
+      createInitialState(world, START_MAP, START_SPAWN, { seed, askReactions: true }),
+    ),
+  );
+}
+
+/** Lot 6 : partie solo gardée sur le compte, jouée dans ce navigateur. */
+async function playSaved(code: string): Promise<void> {
+  const world = await worldPromise;
+  const r = await api<{ code: string; state: GameState; beforeCombat: GameState | null }>(
+    `/api/parties/${code}/solo`,
+    { timeoutMs: 60000 },
+  );
+  if (!r.ok) throw new Error(r.error);
+  const session = new Session(world, { ...r.state, askReactions: true });
+  session.loadSaved({ ...r.state, askReactions: true }, r.beforeCombat);
+  const saver = new SoloSaver(session, r.code);
+  const url = new URL(window.location.href);
+  url.search = `?partie=${r.code}`;
+  window.history.replaceState(null, '', url.toString());
+  document.title = `Jeu iso — partie solo ${r.code}`;
+  startGame(session, { code: r.code, saver });
 }
 
 async function playOnline(code: string): Promise<void> {
@@ -88,12 +125,13 @@ async function playOnline(code: string): Promise<void> {
   });
   room.onMessage('membres', (m: { online: InitMessage['online'] }) => session.setMembers(m.online));
   room.onMessage('refus', (m: { message: string }) => session.notice(m.message, 'error'));
+  room.onMessage('info', (m: { message: string }) => session.notice(m.message, 'info'));
   const url = new URL(window.location.href);
   url.search = `?partie=${init.code}`;
   window.history.replaceState(null, '', url.toString());
   document.title = `Jeu iso — partie ${init.code}`;
   new OnlinePanel(session, room, init.code);
-  startGame(session);
+  startGame(session, { code: init.code, saver: null });
 }
 
 const params = new URLSearchParams(window.location.search);
@@ -103,5 +141,6 @@ if (params.has('solo') || params.has('graine')) {
   void new Lobby({
     playSolo: () => void worldPromise.then(playSolo),
     playOnline,
+    playSaved,
   }).start();
 }

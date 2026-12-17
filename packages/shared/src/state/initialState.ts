@@ -139,7 +139,11 @@ export function initialWorldObjects(world: World): Pick<GameState, 'npcs' | 'con
  */
 export function upgradeState(state: GameState, world: World): GameState {
   const partial = state as Partial<GameState> & GameState;
-  if (partial.npcs !== undefined && partial.creatures.every((c) => Array.isArray(c.inventory)))
+  if (
+    partial.npcs !== undefined &&
+    partial.askReactions !== undefined &&
+    partial.creatures.every((c) => Array.isArray(c.inventory))
+  )
     return state;
   const objects = initialWorldObjects(world);
   return {
@@ -160,12 +164,16 @@ export function upgradeState(state: GameState, world: World): GameState {
     flags: partial.flags ?? [],
     story: partial.story ?? null,
     dialogue: partial.dialogue ?? null,
+    askReactions: partial.askReactions ?? false,
+    pendingReaction: partial.pendingReaction ?? null,
   };
 }
 
 export interface InitialStateOptions {
   /** Graine des dés (1 par défaut). */
   seed?: number;
+  /** Demander aux joueurs avant chaque réaction (le jeu) ; non : cases de la fiche (tests). */
+  askReactions?: boolean;
 }
 
 /**
@@ -218,5 +226,7 @@ export function createInitialState(
     flags: [],
     story: null,
     dialogue: null,
+    askReactions: options.askReactions === true,
+    pendingReaction: null,
   };
 }

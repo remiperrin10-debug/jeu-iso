@@ -32,6 +32,7 @@ import {
   log,
   occupant,
   performStrike,
+  askingReactions,
   reactiveStrikers,
   rollCheck,
   rollDice,
@@ -164,11 +165,11 @@ function moveAlong(ctx: Ctx, c: Creature, cells: Cell[], label: string): boolean
         }
       }
     }
-    if (reactiveStrikers(ctx.s, ctx.world, c).length === 0) continue;
+    if (reactiveStrikers(ctx.s, ctx.world, c, askingReactions(ctx)).length === 0) continue;
     // Le déplacement jusqu'au point de déclenchement est animé avant la réaction.
     emitMoved(ctx, c, cells.slice(segmentStart, i + 1).map(toPos));
     segmentStart = i;
-    alive = tryReactiveStrikes(ctx, c);
+    alive = tryReactiveStrikes(ctx, c, 'quitte une case à son contact');
   }
   if (!alive) return false;
   const last = cells[stopAt] as Cell;
@@ -249,7 +250,7 @@ function stand(ctx: Ctx, intent: Extract<Intent, { type: 'stand' }>): void {
   const c = requireActive(ctx, intent.creatureId, 1);
   if (!c.prone) fail('not_allowed', `${c.name} n’est pas à terre.`);
   spend(ctx, 1);
-  if (tryReactiveStrikes(ctx, c)) {
+  if (tryReactiveStrikes(ctx, c, 'se relève à son contact')) {
     c.prone = false;
     ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Debout' });
     log(ctx, 'info', `${c.name} se relève.`);
@@ -313,7 +314,7 @@ function leap(ctx: Ctx, intent: Extract<Intent, { type: 'leap' }>): void {
   c.cover = 'none';
   const from = toPos(c.pos);
   const z0 = zOf(ctx.world, c);
-  if (!tryReactiveStrikes(ctx, c)) {
+  if (!tryReactiveStrikes(ctx, c, 'bondit hors de sa portée')) {
     settle(ctx);
     return;
   }
@@ -375,7 +376,7 @@ function strike(ctx: Ctx, intent: Extract<Intent, { type: 'strike' }>): void {
   }
   spend(ctx, 1);
   // Une attaque à distance à l'allonge d'un ennemi déclenche sa Frappe réactive.
-  if (weapon.kind === 'ranged' && !tryReactiveStrikes(ctx, c)) {
+  if (weapon.kind === 'ranged' && !tryReactiveStrikes(ctx, c, 'tire à distance à son contact')) {
     settle(ctx);
     return;
   }
@@ -414,7 +415,7 @@ function strikeCell(ctx: Ctx, intent: Extract<Intent, { type: 'strikeCell' }>): 
   }
   spend(ctx, 1);
   face(c, cell);
-  if (weapon.kind === 'ranged' && !tryReactiveStrikes(ctx, c)) {
+  if (weapon.kind === 'ranged' && !tryReactiveStrikes(ctx, c, 'tire à distance à son contact')) {
     settle(ctx);
     return;
   }
@@ -443,7 +444,7 @@ function huntedShot(ctx: Ctx, intent: Extract<Intent, { type: 'huntedShot' }>): 
   for (let i = 0; i < 2; i++) {
     const t = getCreature(ctx.s, prey.id);
     if (t.dead || !canAct(c)) break;
-    if (!tryReactiveStrikes(ctx, c)) break;
+    if (!tryReactiveStrikes(ctx, c, 'tire à distance à son contact')) break;
     performStrike(ctx, c, t, intent.weaponId);
   }
   settle(ctx);
@@ -465,7 +466,7 @@ function battleMedicine(ctx: Ctx, intent: Extract<Intent, { type: 'battleMedicin
       `${target.name} a déjà reçu la Médecine de guerre de ${c.name} aujourd’hui.`,
     );
   spend(ctx, 1);
-  if (!tryReactiveStrikes(ctx, c)) {
+  if (!tryReactiveStrikes(ctx, c, 'soigne (manipulation) à son contact')) {
     settle(ctx);
     return;
   }
@@ -493,7 +494,7 @@ function wake(ctx: Ctx, intent: Extract<Intent, { type: 'wake' }>): void {
   if (!inMeleeReach(ctx.world, c, target))
     fail('out_of_range', 'Il faut être au contact pour secouer un allié.');
   spend(ctx, 1);
-  if (tryReactiveStrikes(ctx, c)) {
+  if (tryReactiveStrikes(ctx, c, 'secoue un allié (manipulation) à son contact')) {
     target.asleep = false;
     ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Réveillé' });
     log(ctx, 'info', `${c.name} secoue ${target.name}, qui se réveille.`);

@@ -35,6 +35,7 @@ import type {
   GameEvent,
   GameState,
   LogEntry,
+  ReactionQuestion,
   RejectReason,
   World,
 } from '../state/types.ts';
@@ -46,6 +47,41 @@ export interface Ctx {
   world: World;
   dice: Roller;
   events: GameEvent[];
+  /** Réactions en direct : réponses déjà données, rejouées dans l'ordre. */
+  decisions?: Decisions;
+}
+
+export interface Decisions {
+  answers: boolean[];
+  next: number;
+  /** Poser la question (sinon : la case de la fiche décide). */
+  ask: boolean;
+}
+
+/** Levée quand une réaction attend la réponse du joueur : l'intention est mise en attente. */
+export class NeedDecision extends Error {
+  readonly question: ReactionQuestion;
+  constructor(question: ReactionQuestion) {
+    super(question.title);
+    this.question = question;
+  }
+}
+
+/** Les réactions des héros sont-elles demandées aux joueurs ? */
+export function askingReactions(ctx: Ctx): boolean {
+  return !!ctx.decisions?.ask;
+}
+
+/**
+ * Décision d'une réaction : réponse déjà donnée (rejeu), sinon question au joueur pour un héros,
+ * sinon la case de la fiche (ennemis, tests, réactions non demandées).
+ */
+export function decide(ctx: Ctx, q: ReactionQuestion): boolean {
+  const d = ctx.decisions;
+  const c = ctx.s.creatures.find((x) => x.id === q.creatureId);
+  if (!d || !d.ask || c?.side !== 'party') return q.defaultYes;
+  if (d.next < d.answers.length) return d.answers[d.next++] === true;
+  throw new NeedDecision(q);
 }
 
 export class RuleError extends Error {
@@ -797,7 +833,6 @@ export function tryShieldBlock(
   const t = templateOf(ctx.world, target);
   const combat = ctx.s.combat;
   if (!combat || !combat.reactionAvailable[target.id] || !canAct(target)) return 0;
-  if (!target.reactions.shieldBlock) return 0;
   const shield = SHIELDS[t.shieldId ?? ''];
   const real =
     !!shield &&
@@ -808,6 +843,18 @@ export function tryShieldBlock(
     damage >= shield.hardness;
   const spell = !real && target.shieldSpell && damage >= 5;
   if (!real && !spell) return 0;
+  const hardness = real && shield ? shield.hardness : 5;
+  const use = decide(ctx, {
+    creatureId: target.id,
+    reaction: 'shieldBlock',
+    title: real ? 'Blocage au bouclier' : 'Blocage (sort Bouclier)',
+    text:
+      real && shield
+        ? `${target.name} va subir ${damage} dégâts. Bloquer en évite ${Math.min(hardness, damage)} ; le bouclier perd ${Math.max(0, damage - hardness)} PV (il lui en reste ${target.shieldHp}/${shield.hp}).`
+        : `${target.name} va subir ${damage} dégâts. Le sort Bouclier en évite ${Math.min(5, damage)}, puis prend fin.`,
+    defaultYes: target.reactions.shieldBlock,
+  });
+  if (!use) return 0;
   combat.reactionAvailable[target.id] = false;
   if (real && shield) {
     const blocked = Math.min(shield.hardness, damage);
@@ -839,17 +886,36 @@ export function tryShieldBlock(
 }
 
 /** Esquive agile : +2 de circonstance à la CA contre l'attaque, au prix de la réaction. */
-export function tryNimbleDodge(ctx: Ctx, target: Creature): ModifierPart | null {
+export function tryNimbleDodge(
+  ctx: Ctx,
+  target: Creature,
+  by?: Creature,
+  /** CA de la cible contre cette attaque, sans puis avec l'esquive (pour la question posée). */
+  dc?: { without: number; with: number },
+): ModifierPart | null {
   const combat = ctx.s.combat;
   if (
     !combat ||
     !templateOf(ctx.world, target).abilities.nimbleDodge ||
-    !target.reactions.nimbleDodge ||
     !combat.reactionAvailable[target.id] ||
     !canAct(target)
   ) {
     return null;
   }
+  const use = decide(ctx, {
+    creatureId: target.id,
+    reaction: 'nimbleDodge',
+    title: 'Esquive agile',
+    text: `${by ? `${by.name} attaque ${target.name}` : `${target.name} est attaqué`}. ${
+      !dc
+        ? 'Esquiver donne +2 à la CA contre cette attaque (avant le jet).'
+        : dc.with > dc.without
+          ? `Esquiver fait passer sa CA de ${dc.without} à ${dc.with} contre cette attaque (avant le jet).`
+          : 'Esquiver ne changerait rien ici : un abri ou un bouclier donne déjà un bonus de circonstance au moins égal (ils ne se cumulent pas).'
+    }`,
+    defaultYes: target.reactions.nimbleDodge,
+  });
+  if (!use) return null;
   combat.reactionAvailable[target.id] = false;
   ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Esquive agile' });
   log(ctx, 'reaction', `${target.name} utilise Esquive agile (+2 CA contre cette attaque).`);
@@ -902,7 +968,11 @@ export function performStrike(
   if (!ev.possible) fail(ev.reasonCode ?? 'not_allowed', ev.reason ?? 'Frappe impossible.');
   face(attacker, target.pos);
   // Esquive agile : déclenchée quand la créature est ciblée, avant le jet.
-  const dodge = tryNimbleDodge(ctx, target);
+  const dodged = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, {
+    ...opts,
+    extraAc: { label: 'Esquive agile', value: 2 },
+  });
+  const dodge = tryNimbleDodge(ctx, target, attacker, { without: ev.dc, with: dodged.dc });
   if (dodge)
     ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, { ...opts, extraAc: dodge });
   const natural = ctx.dice.die(20);
@@ -973,7 +1043,6 @@ function tryReactiveShield(
   if (
     !combat ||
     !t.abilities.reactiveShield ||
-    !target.reactions.reactiveShield ||
     !t.shieldId ||
     target.shieldRaised ||
     target.shieldBroken ||
@@ -990,6 +1059,16 @@ function tryReactiveShield(
     target.shieldRaised = false;
     return null;
   }
+  target.shieldRaised = false;
+  const use = decide(ctx, {
+    creatureId: target.id,
+    reaction: 'reactiveShield',
+    title: 'Bouclier réactif',
+    text: `${attacker.name} touche ${target.name} (${total} contre CA ${ev.dc - (SHIELDS[t.shieldId]?.acBonus ?? 0)}). Lever le bouclier au dernier moment change le résultat en ${DEGREE_LABELS[better]}.`,
+    defaultYes: target.reactions.reactiveShield,
+  });
+  if (!use) return null;
+  target.shieldRaised = true;
   combat.reactionAvailable[target.id] = false;
   ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Bouclier réactif' });
   log(ctx, 'reaction', `${target.name} lève son bouclier au dernier moment (Bouclier réactif).`);
@@ -1004,7 +1083,13 @@ function tryReactiveShield(
  * de déplacement, fait une attaque à distance ou quitte une case pendant un déplacement.
  */
 /** Créatures qui feraient une Frappe réactive contre `trigger` à sa position actuelle. */
-export function reactiveStrikers(s: GameState, world: World, trigger: Creature): Creature[] {
+export function reactiveStrikers(
+  s: GameState,
+  world: World,
+  trigger: Creature,
+  /** Réactions en direct : un héros dont la case est décochée peut quand même choisir de réagir. */
+  ignoreHeroSettings = false,
+): Creature[] {
   const combat = s.combat;
   if (!combat) return [];
   return creaturesOnMap(s, trigger.mapId).filter((r) => {
@@ -1012,7 +1097,7 @@ export function reactiveStrikers(s: GameState, world: World, trigger: Creature):
     return (
       r.side !== trigger.side &&
       !!t.abilities.reactiveStrike &&
-      r.reactions.reactiveStrike &&
+      (r.reactions.reactiveStrike || (ignoreHeroSettings && r.side === 'party')) &&
       canAct(r) &&
       !!combat.reactionAvailable[r.id] &&
       inMeleeReach(world, r, trigger) &&
@@ -1022,13 +1107,25 @@ export function reactiveStrikers(s: GameState, world: World, trigger: Creature):
 }
 
 /** Renvoie true si la créature qui a déclenché la réaction peut encore agir. */
-export function tryReactiveStrikes(ctx: Ctx, trigger: Creature): boolean {
+export function tryReactiveStrikes(
+  ctx: Ctx,
+  trigger: Creature,
+  why = 'agit à son contact',
+): boolean {
   const combat = ctx.s.combat;
   if (!combat) return canAct(trigger);
-  for (const r of reactiveStrikers(ctx.s, ctx.world, trigger)) {
+  for (const r of reactiveStrikers(ctx.s, ctx.world, trigger, askingReactions(ctx))) {
     if (!canAct(trigger)) break;
     const melee = attacksOf(ctx.world, r).find((a) => weaponById(a.weaponId).kind === 'melee');
     if (!melee) continue;
+    const use = decide(ctx, {
+      creatureId: r.id,
+      reaction: 'reactiveStrike',
+      title: 'Frappe réactive',
+      text: `${trigger.name} ${why}. ${r.name} peut le frapper avec ${weaponById(melee.weaponId).name}, sans pénalité d’attaques multiples.`,
+      defaultYes: r.reactions.reactiveStrike,
+    });
+    if (!use) continue;
     combat.reactionAvailable[r.id] = false;
     ctx.events.push({ type: 'reaction', creatureId: r.id, name: 'Frappe réactive' });
     log(ctx, 'reaction', `${r.name} utilise Frappe réactive contre ${trigger.name}.`);

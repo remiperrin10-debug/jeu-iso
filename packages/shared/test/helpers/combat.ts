@@ -70,6 +70,8 @@ export function combatState(world: World, placements: Placement[], mapId = 'aren
     flags: [],
     story: null,
     dialogue: null,
+    askReactions: false,
+    pendingReaction: null,
     combat: {
       group: 'g',
       round: 1,

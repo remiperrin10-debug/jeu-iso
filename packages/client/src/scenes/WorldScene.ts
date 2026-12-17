@@ -555,6 +555,12 @@ export class WorldScene extends Phaser.Scene {
         this.syncProps();
         this.game.events.emit('toast', 'Du butin à fouiller sur le lieu du combat.', 'info');
         return next(0);
+      case 'reactionAsked': {
+        // Lot 6 : la question s'affiche (ui/reactionPrompt.ts) ; un repère au-dessus du héros.
+        this.float(this.creature(e.creatureId), 'Réaction ?', '#ffd23f', 14);
+        next(0);
+        break;
+      }
       case 'dialogueUpdated':
       case 'dialogueEnded':
         this.syncProps();
@@ -1255,14 +1261,22 @@ export class WorldScene extends Phaser.Scene {
     if (!this.session.drivesAi) return;
     const state = this.session.state;
     const combat = state.combat;
-    if (!combat || combat.outcome || this.busy || this.aiScheduled) return;
+    // Réaction en direct : la partie attend la réponse du joueur.
+    if (!combat || combat.outcome || this.busy || this.aiScheduled || state.pendingReaction) return;
     const active = this.creature(combat.activeId);
     if (!active || active.side !== 'enemy') return;
     this.aiScheduled = true;
     this.time.delayedCall(AI_DELAY_MS, () => {
       this.aiScheduled = false;
       const s = this.session.state;
-      if (!s.combat || s.combat.outcome || s.combat.activeId !== active.id || this.busy) return;
+      if (
+        !s.combat ||
+        s.combat.outcome ||
+        s.combat.activeId !== active.id ||
+        this.busy ||
+        s.pendingReaction
+      )
+        return;
       this.session.dispatch([planNextAction(s, this.session.world)]);
     });
   }

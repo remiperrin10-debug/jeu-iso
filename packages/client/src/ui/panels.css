@@ -301,3 +301,98 @@
   font-size: 12px;
   text-decoration: line-through;
 }
+
+/* Lot 6 : sauvegardes (en bas à gauche, au-dessus de la barre d'outils). */
+.gp-toolbar .gp-btn {
+  padding: 3px 7px;
+  width: 86px;
+}
+.gp-saves {
+  left: 12px;
+  bottom: 96px;
+  width: min(460px, 94vw);
+  max-height: calc(100vh - 200px);
+}
+.gp-saves .sv-error {
+  color: #ff9a8a;
+}
+.sv-new {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.sv-name {
+  flex: 1;
+  min-width: 0;
+  background: #0f1318;
+  border: 1px solid #3a424d;
+  border-radius: 6px;
+  color: #fff;
+  padding: 5px 8px;
+  font:
+    13px Arial,
+    sans-serif;
+}
+.sv-point {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px solid #232a33;
+}
+.sv-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sv-info b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv-info span {
+  color: #9aa3ad;
+  font-size: 12px;
+}
+
+/* Réactions en direct : au centre, en haut, au-dessus de tout. */
+.rp {
+  left: 50%;
+  top: 128px;
+  transform: translateX(-50%);
+  width: min(430px, 94vw);
+  z-index: 9;
+  border-color: #ffd23f;
+}
+.rp-left {
+  color: #ffd23f;
+  font-weight: bold;
+}
+.rp-text {
+  padding: 8px 12px 6px;
+  line-height: 1.4;
+}
+.rp-track {
+  height: 4px;
+  margin: 0 12px 4px;
+  background: #2a313a;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.rp-bar {
+  height: 100%;
+  width: 100%;
+  background: #ffd23f;
+}
+.rp-hint {
+  color: #9aa3ad;
+  font-size: 12px;
+  padding: 0 12px 10px;
+}
+.rp .gp-foot .gp-btn {
+  flex: 1;
+  text-align: center;
+  font-size: 14px;
+  padding: 8px;
+}

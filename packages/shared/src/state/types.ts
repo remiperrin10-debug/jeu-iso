@@ -131,6 +131,29 @@ export interface ReactionSettings {
   nimbleDodge: boolean;
 }
 
+/** Réactions en direct : question posée au joueur du héros qui peut réagir. */
+export interface ReactionQuestion {
+  creatureId: string;
+  reaction: keyof ReactionSettings;
+  /** « Blocage au bouclier » */
+  title: string;
+  /** Ce qui déclenche la réaction et son effet. */
+  text: string;
+  /** Réponse si le joueur ne répond pas à temps : la case cochée sur la fiche. */
+  defaultYes: boolean;
+}
+
+/**
+ * Intention en attente d'une réponse. Les règles sont rejouées depuis `before` avec les réponses
+ * déjà données : mêmes dés, même résultat jusqu'à la décision suivante.
+ */
+export interface PendingReaction {
+  intent: Intent;
+  answers: boolean[];
+  question: ReactionQuestion;
+  before: GameState;
+}
+
 export interface SpellSlot {
   spellId: string;
   kind: 'normal' | 'curriculum' | 'font';
@@ -214,6 +237,10 @@ export interface GameState {
   /** État du récit ink (variables, nombre de visites) sérialisé, ou null avant la 1re conversation. */
   story: string | null;
   dialogue: DialogueState | null;
+  // --- Réactions en direct ---
+  /** Demander aux joueurs avant chaque réaction de leurs héros (sinon : cases de la fiche). */
+  askReactions: boolean;
+  pendingReaction: PendingReaction | null;
 }
 
 export type Intent =
@@ -273,7 +300,9 @@ export type Intent =
   | { type: 'dialogueChoose'; creatureId: string; index: number }
   | { type: 'dialogueEnd'; creatureId: string }
   | { type: 'buy'; creatureId: string; itemId: string; qty: number }
-  | { type: 'sell'; creatureId: string; itemId: string; qty: number };
+  | { type: 'sell'; creatureId: string; itemId: string; qty: number }
+  /** Réponse à une réaction en attente (oui : le héros réagit). */
+  | { type: 'react'; creatureId: string; use: boolean };
 
 /**
  * Données statiques nécessaires pour valider une intention : cartes indexées et profils.
@@ -316,7 +345,9 @@ export type GameEvent =
   | { type: 'questUpdated'; questId: string; stage: string; status: QuestState['status'] }
   | { type: 'dialogueUpdated'; npcId: string; speakerId: string }
   | { type: 'dialogueEnded'; npcId: string }
-  | { type: 'lootDropped'; containerId: string };
+  | { type: 'lootDropped'; containerId: string }
+  /** Réactions en direct : une question attend la réponse du joueur de ce héros. */
+  | { type: 'reactionAsked'; creatureId: string };
 
 export type RejectReason =
   | 'unknown_map'

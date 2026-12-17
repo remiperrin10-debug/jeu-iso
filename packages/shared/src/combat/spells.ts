@@ -328,7 +328,10 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     `${caster.name} lance ${spell.name}${spell.actions.length > 1 ? ` (${intent.actions} action${intent.actions > 1 ? 's' : ''})` : ''} — ${resource}.`,
   );
   // Une action de manipulation (ou une attaque de sort) à l'allonge déclenche une Frappe réactive.
-  if (spell.manipulate && !tryReactiveStrikes(ctx, caster)) {
+  if (
+    spell.manipulate &&
+    !tryReactiveStrikes(ctx, caster, `lance ${spell.name} (manipulation) à son contact`)
+  ) {
     log(ctx, 'info', `Le sort de ${caster.name} échoue.`);
     return;
   }
@@ -355,7 +358,14 @@ function applySpellEffect(
       const dmg = spell.damage;
       if (!target || !dmg) return;
       let ev = evaluateSpellAttack(ctx.s, ctx.world, caster, target, spell.range);
-      const dodge: ModifierPart | null = tryNimbleDodge(ctx, target);
+      const dodged = evaluateSpellAttack(ctx.s, ctx.world, caster, target, spell.range, {
+        label: 'Esquive agile',
+        value: 2,
+      });
+      const dodge: ModifierPart | null = tryNimbleDodge(ctx, target, caster, {
+        without: ev.dc,
+        with: dodged.dc,
+      });
       if (dodge) ev = evaluateSpellAttack(ctx.s, ctx.world, caster, target, spell.range, dodge);
       const natural = ctx.dice.die(20);
       const total = natural + ev.modifier;

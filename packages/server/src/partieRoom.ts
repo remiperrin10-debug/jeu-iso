@@ -12,7 +12,7 @@ import type { EtatMessage, GameEvent, InitMessage, MembresMessage } from '@jeu-i
 import type { PublicUser } from './accounts.ts';
 import { context } from './context.ts';
 import type { Outcome, PartieData } from './game.ts';
-import { PartieGame, animationDelay } from './game.ts';
+import { PartieGame, REACTION_MS, animationDelay } from './game.ts';
 
 export const MAX_PLAYERS = 6;
 
@@ -31,6 +31,7 @@ export class PartieRoom extends Room {
   private readonly members = new Map<string, Member>();
   private saveTimer: { clear(): void } | null = null;
   private aiTimer: { clear(): void } | null = null;
+  private reactionTimer: { clear(): void } | null = null;
   private deleted = false;
 
   /** Le jeton de session arrive avec la demande de connexion (client.auth.token). */
@@ -44,6 +45,7 @@ export class PartieRoom extends Room {
     const code = String(options.code ?? '').toUpperCase();
     const row = await context().store.getPartie(code);
     if (!row) throw new ServerError(404, 'Partie introuvable.');
+    if (row.mode === 'solo') throw new ServerError(400, 'Cette partie se joue en solo.');
     this.roomId = code;
     this.code = code;
     this.players = [...row.players];
@@ -77,6 +79,7 @@ export class PartieRoom extends Room {
       this.after(this.game.restart(), m.pseudo, client);
     });
     this.scheduleAi(800);
+    this.scheduleReaction();
   }
 
   override async onJoin(client: Client, _options: unknown, auth: PublicUser): Promise<void> {
@@ -128,6 +131,7 @@ export class PartieRoom extends Room {
   override async onDispose(): Promise<void> {
     this.saveTimer?.clear();
     this.aiTimer?.clear();
+    this.reactionTimer?.clear();
     await this.save();
   }
 
@@ -146,9 +150,15 @@ export class PartieRoom extends Room {
     return { online };
   }
 
-  private etat(events: GameEvent[], by: string | null, reset: boolean): EtatMessage {
+  private etat(
+    events: GameEvent[],
+    by: string | null,
+    reset: boolean,
+    loaded?: string,
+  ): EtatMessage {
     const d = this.game.data;
     return {
+      ...(loaded ? { loaded } : {}),
       state: d.state,
       events,
       by,
@@ -164,10 +174,47 @@ export class PartieRoom extends Room {
   private after(out: Outcome, by: string | null, client?: Client): void {
     if (!out.ok && out.error && client) client.send('refus', { message: out.error });
     if (out.changed) {
-      this.broadcast('etat', this.etat(out.events, by, !!out.reset));
+      this.broadcast('etat', this.etat(out.events, by, !!out.reset, out.loaded));
       this.scheduleSave();
       this.scheduleAi(animationDelay(out.events));
+      this.scheduleReaction();
     }
+  }
+
+  /**
+   * Réactions en direct : sans réponse dans les 10 s (plus un peu de marge pour le réseau), le
+   * serveur applique la case cochée sur la fiche du héros.
+   */
+  private scheduleReaction(): void {
+    this.reactionTimer?.clear();
+    this.reactionTimer = null;
+    const p = this.game.pendingReaction;
+    if (!p) return;
+    const rev = this.game.state.rev;
+    // Héros d'un joueur absent : personne ne peut répondre, la case de la fiche décide aussitôt.
+    const owner = this.game.controllerOf(p.question.creatureId);
+    const nobody = owner !== null && !this.onlineUsers().has(owner);
+    this.reactionTimer = this.clock.setTimeout(
+      () => {
+        this.reactionTimer = null;
+        if (this.game.state.rev !== rev || !this.game.pendingReaction) return;
+        this.after(this.game.answerReactionDefault(), null);
+      },
+      nobody ? 600 : REACTION_MS + 800,
+    );
+  }
+
+  /** Lot 6 : revenir à un point de sauvegarde pour toute la partie. */
+  loadPoint(saved: Parameters<PartieGame['loadPoint']>[0], pseudo: string, name: string): void {
+    this.aiTimer?.clear();
+    this.reactionTimer?.clear();
+    this.broadcast('info', { message: `${pseudo} recharge le point « ${name} ».` });
+    this.after({ ...this.game.loadPoint(saved), loaded: name }, pseudo);
+  }
+
+  /** Lot 6 : données à enregistrer dans un point de sauvegarde. */
+  snapshot(): ReturnType<PartieGame['snapshot']> {
+    return this.game.snapshot();
   }
 
   private scheduleAi(delay: number): void {

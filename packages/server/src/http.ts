@@ -10,8 +10,11 @@ import type express from 'express';
 import { matchMaker } from '@colyseus/core';
 import type { PublicUser } from './accounts.ts';
 import { context, ROOT } from './context.ts';
+import type { GameState } from '@jeu-iso/shared';
+import { upgradeState } from '@jeu-iso/shared';
 import type { PartieData } from './game.ts';
 import { newPartieData } from './game.ts';
+import type { PartieMode, PartieRow } from './store.ts';
 import { MAX_PLAYERS, PartieRoom } from './partieRoom.ts';
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -93,12 +96,68 @@ async function ensureRoom(code: string): Promise<void> {
   await p;
 }
 
+/** Ce que le navigateur envoie et reçoit pour une partie solo ou un point de sauvegarde. */
+interface Saved {
+  state: GameState;
+  beforeCombat: GameState | null;
+}
+
+/** Lot 6 : vérifie (et met à jour) un état envoyé par un navigateur ; null s'il est invalide. */
+function checkState(x: unknown): GameState | null {
+  if (typeof x !== 'object' || x === null) return null;
+  const s = x as Partial<GameState>;
+  if (!Array.isArray(s.creatures) || typeof s.mapId !== 'string') return null;
+  if (!context().world.maps[s.mapId] || typeof s.rev !== 'number') return null;
+  try {
+    return { ...upgradeState(s as GameState, context().world), askReactions: true };
+  } catch {
+    return null;
+  }
+}
+
+function checkSaved(x: unknown): Saved | null {
+  const b = (x ?? {}) as { state?: unknown; beforeCombat?: unknown };
+  const state = checkState(b.state);
+  if (!state) return null;
+  if (b.beforeCombat === null || b.beforeCombat === undefined) return { state, beforeCombat: null };
+  const beforeCombat = checkState(b.beforeCombat);
+  return beforeCombat ? { state, beforeCombat } : null;
+}
+
+const cleanName = (x: unknown): string =>
+  [...String(x ?? '')]
+    .map((ch) => (ch.charCodeAt(0) < 32 ? ' ' : ch))
+    .join('')
+    .trim()
+    .slice(0, 40);
+
+/** Partie dont l'utilisateur est joueur (ou administrateur) ; sinon répond l'erreur et renvoie null. */
+async function myPartie(
+  req: express.Request & { user?: PublicUser },
+  res: express.Response,
+): Promise<PartieRow | null> {
+  const user = req.user as PublicUser;
+  const row = await context().store.getPartie(cleanCode(req.params.code));
+  if (!row) {
+    res.status(404).json({ ok: false, error: 'Partie introuvable.' });
+    return null;
+  }
+  const live = liveRoom(row.code);
+  const players = live ? live.playerIds() : row.players;
+  if (!players.includes(user.id) && !user.admin) {
+    res.status(403).json({ ok: false, error: 'Tu ne fais pas partie de cette partie.' });
+    return null;
+  }
+  return row;
+}
+
 function summary(
   row: {
     code: string;
     updatedAt: string;
     players: number[];
     createdBy: number | null;
+    mode?: PartieMode;
     data: unknown;
   },
   me: number,
@@ -109,6 +168,7 @@ function summary(
   const party = d.state.creatures.filter((c) => c.side === 'party');
   return {
     code: row.code,
+    mode: row.mode ?? 'multi',
     at: row.updatedAt,
     mine: row.createdBy === me,
     players: (live ? live.playerIds() : row.players).map((id) => names[String(id)] ?? '?'),
@@ -129,10 +189,15 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
   app.use('/api', (req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', 'content-type, authorization');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE');
     if (req.method === 'OPTIONS') res.status(204).end();
     else next();
   });
+  // Lot 6 : une partie solo (état complet) pèse plus lourd que les autres requêtes.
+  app.use(
+    ['/api/parties/:code/solo', '/api/parties/:code/points'],
+    expressLib.json({ limit: '3mb' }),
+  );
   app.use('/api', expressLib.json({ limit: '32kb' }));
   const ipOf = (req: express.Request): string => String(req.ip ?? '');
 
@@ -201,12 +266,17 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
         return res
           .status(400)
           .json({ ok: false, error: '20 parties créées au maximum : supprime-en une.' });
+      const mode: PartieMode = (req.body as { mode?: unknown })?.mode === 'solo' ? 'solo' : 'multi';
       const data = newPartieData(context().world, crypto.randomInt(1, 1_000_000));
       data.names[String(user.id)] = user.pseudo;
+      // En solo, le joueur mène tous les héros.
+      if (mode === 'solo')
+        for (const c of data.state.creatures)
+          if (c.side === 'party') data.controllers[c.id] = user.id;
       for (let attempt = 0; attempt < 20; attempt++) {
         const code = newCode();
-        if (await context().store.createPartie(code, user.id, data))
-          return res.json({ ok: true, code });
+        if (await context().store.createPartie(code, user.id, data, mode))
+          return res.json({ ok: true, code, mode });
       }
       res.status(500).json({ ok: false, error: 'Impossible de trouver un code libre, réessaie.' });
     }),
@@ -221,6 +291,12 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
         return res
           .status(404)
           .json({ ok: false, error: 'Partie introuvable (code erroné, ou partie supprimée).' });
+      if (row.mode === 'solo')
+        return res.status(400).json({
+          ok: false,
+          error: 'Cette partie se joue en solo : reprends-la depuis « Mes parties ».',
+          solo: true,
+        });
       const live = liveRoom(code);
       const players = live ? live.playerIds() : row.players;
       if (!players.includes(user.id) && players.length >= MAX_PLAYERS)
@@ -246,6 +322,131 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
       if (live) await live.close('La partie a été supprimée.');
       await context().store.deletePartie(code);
       console.log(`[parties] ${code} supprimée par ${user.pseudo}`);
+      res.json({ ok: true });
+    }),
+  );
+
+  // ---- lot 6 : parties solo (jouées dans le navigateur, gardées ici)
+  app.get(
+    '/api/parties/:code/solo',
+    route('user', async (req, res) => {
+      const row = await myPartie(req, res);
+      if (!row) return;
+      if (row.mode !== 'solo')
+        return res.status(400).json({ ok: false, error: 'Cette partie se joue en ligne.' });
+      const d = row.data as PartieData;
+      const saved = checkSaved({ state: d.state, beforeCombat: d.beforeCombat });
+      if (!saved) return res.status(500).json({ ok: false, error: 'Sauvegarde illisible.' });
+      res.json({ ok: true, code: row.code, ...saved });
+    }),
+  );
+  app.put(
+    '/api/parties/:code/solo',
+    route('user', async (req, res) => {
+      const row = await myPartie(req, res);
+      if (!row) return;
+      if (row.mode !== 'solo')
+        return res.status(400).json({ ok: false, error: 'Cette partie se joue en ligne.' });
+      const saved = checkSaved(req.body);
+      if (!saved) return res.status(400).json({ ok: false, error: 'Sauvegarde invalide.' });
+      const d = row.data as PartieData;
+      // Une sauvegarde plus ancienne arrivée en retard ne remplace pas la plus récente.
+      if (saved.state.rev < d.state.rev) return res.json({ ok: true, stale: true });
+      await context().store.savePartie(row.code, { ...d, ...saved }, row.players);
+      res.json({ ok: true });
+    }),
+  );
+
+  // ---- lot 6 : points de sauvegarde (solo et en ligne)
+  app.get(
+    '/api/parties/:code/points',
+    route('user', async (req, res) => {
+      const row = await myPartie(req, res);
+      if (!row) return;
+      const live = liveRoom(row.code);
+      const names = (live ? live.liveData() : (row.data as PartieData)).names ?? {};
+      const points = await context().store.listPoints(row.code);
+      res.json({
+        ok: true,
+        points: points.map((p) => ({
+          id: p.id,
+          name: p.name,
+          at: p.createdAt,
+          by: p.createdBy === null ? '?' : (names[String(p.createdBy)] ?? '?'),
+        })),
+      });
+    }),
+  );
+  app.post(
+    '/api/parties/:code/points',
+    route('user', async (req, res) => {
+      const user = req.user as PublicUser;
+      const row = await myPartie(req, res);
+      if (!row) return;
+      const body = (req.body ?? {}) as { name?: unknown; state?: unknown; beforeCombat?: unknown };
+      const name = cleanName(body.name);
+      if (!name) return res.status(400).json({ ok: false, error: 'Donne un nom au point.' });
+      let saved: Saved;
+      if (row.mode === 'solo') {
+        // Le navigateur envoie l'état du moment : il devient aussi la sauvegarde courante.
+        const s = checkSaved(body);
+        if (!s) return res.status(400).json({ ok: false, error: 'Sauvegarde invalide.' });
+        saved = s;
+        await context().store.savePartie(
+          row.code,
+          { ...(row.data as PartieData), ...s },
+          row.players,
+        );
+      } else {
+        const live = liveRoom(row.code);
+        const d = row.data as PartieData;
+        saved = live ? live.snapshot() : { state: d.state, beforeCombat: d.beforeCombat };
+      }
+      if (saved.state.pendingReaction)
+        return res
+          .status(400)
+          .json({ ok: false, error: 'Attends la fin de la réaction en cours pour sauvegarder.' });
+      const id = await context().store.createPoint(row.code, name, user.id, saved);
+      console.log(`[points] ${row.code} : point ${id} par ${user.pseudo}`);
+      res.json({ ok: true, id });
+    }),
+  );
+  app.post(
+    '/api/parties/:code/points/:id/charger',
+    route('user', async (req, res) => {
+      const user = req.user as PublicUser;
+      const row = await myPartie(req, res);
+      if (!row) return;
+      const point = await context().store.getPoint(Number(req.params.id));
+      if (!point || point.code !== row.code)
+        return res.status(404).json({ ok: false, error: 'Point de sauvegarde introuvable.' });
+      const saved = checkSaved(point.data);
+      if (!saved) return res.status(500).json({ ok: false, error: 'Point illisible.' });
+      const live = row.mode === 'multi' ? liveRoom(row.code) : undefined;
+      if (live) {
+        live.loadPoint(saved, user.pseudo, point.name);
+        return res.json({ ok: true });
+      }
+      // Partie fermée (ou solo) : on remplace la sauvegarde courante.
+      const d = row.data as PartieData;
+      const next: Saved = {
+        state: { ...saved.state, rev: d.state.rev + 1 },
+        beforeCombat: saved.beforeCombat,
+      };
+      await context().store.savePartie(row.code, { ...d, ...next, talker: null }, row.players);
+      console.log(`[points] ${row.code} : point ${point.id} rechargé par ${user.pseudo}`);
+      res.json({ ok: true, ...(row.mode === 'solo' ? next : {}) });
+    }),
+  );
+  app.delete(
+    '/api/parties/:code/points/:id',
+    route('user', async (req, res) => {
+      const row = await myPartie(req, res);
+      if (!row) return;
+      const point = await context().store.getPoint(Number(req.params.id));
+      if (!point || point.code !== row.code)
+        return res.status(404).json({ ok: false, error: 'Point de sauvegarde introuvable.' });
+      await context().store.deletePoint(point.id);
       res.json({ ok: true });
     }),
   );

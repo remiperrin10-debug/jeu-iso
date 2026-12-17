@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Accounts, checkPassword, hashPassword, resetLimits, sha } from '../src/accounts.ts';
 import type { Store } from '../src/store.ts';
-import { SqlStore } from '../src/store.ts';
+import { MAX_POINTS, SqlStore } from '../src/store.ts';
 import { STORES, pgliteQueryable } from './helpers.ts';
 
 describe('mots de passe', () => {
@@ -107,6 +107,34 @@ describe.each(STORES)('comptes et parties — %s', (_name, make) => {
     await store.deletePartie('ABCD');
     expect(await store.getPartie('ABCD')).toBeNull();
   });
+
+  it('lot 6 : parties solo et points de sauvegarde (20 gardés, effacés avec la partie)', async () => {
+    const a = await acc.register('Rémi', 'secret12', '1');
+    if (!a.ok) throw new Error();
+    expect(await store.createPartie('SOLO', a.user.id, { n: 1 }, 'solo')).toBe(true);
+    expect(await store.createPartie('MULT', a.user.id, { n: 1 })).toBe(true);
+    expect((await store.getPartie('SOLO'))?.mode).toBe('solo');
+    expect((await store.getPartie('MULT'))?.mode).toBe('multi');
+    const ids: number[] = [];
+    for (let i = 1; i <= MAX_POINTS + 2; i++)
+      ids.push(await store.createPoint('SOLO', `Point ${i}`, a.user.id, { i }));
+    await store.createPoint('MULT', 'Autre', a.user.id, { i: 0 });
+    const list = await store.listPoints('SOLO');
+    expect(list).toHaveLength(MAX_POINTS);
+    expect(list[0]).toMatchObject({
+      name: `Point ${MAX_POINTS + 2}`,
+      code: 'SOLO',
+      createdBy: a.user.id,
+    });
+    expect(list.at(-1)?.name).toBe('Point 3');
+    expect(await store.getPoint(ids[0] ?? 0)).toBeNull();
+    expect((await store.getPoint(ids.at(-1) ?? 0))?.data).toEqual({ i: MAX_POINTS + 2 });
+    await store.deletePoint(ids.at(-1) ?? 0);
+    expect(await store.listPoints('SOLO')).toHaveLength(MAX_POINTS - 1);
+    await store.deletePartie('SOLO');
+    expect(await store.listPoints('SOLO')).toEqual([]);
+    expect(await store.listPoints('MULT')).toHaveLength(1);
+  });
 });
 
 describe('migrations Postgres', () => {
@@ -115,6 +143,6 @@ describe('migrations Postgres', () => {
     await new SqlStore(q).init();
     await new SqlStore(q).init();
     const r = await q.query('SELECT count(*)::int AS n FROM jeu_iso.schema_migrations');
-    expect(r.rows[0]?.n).toBe(1);
+    expect(r.rows[0]?.n).toBe(2);
   });
 });

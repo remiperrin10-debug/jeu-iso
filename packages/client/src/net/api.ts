@@ -39,7 +39,13 @@ export type ApiResult<T> =
 /** Appel JSON ; ne lève jamais d'erreur : { ok: false, error } en cas de problème. */
 export async function api<T extends object = object>(
   path: string,
-  options: { method?: 'GET' | 'POST' | 'DELETE'; body?: unknown; timeoutMs?: number } = {},
+  options: {
+    method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+    body?: unknown;
+    timeoutMs?: number;
+    /** La requête survit à la fermeture de l'onglet (corps de moins de 64 ko). */
+    keepalive?: boolean;
+  } = {},
 ): Promise<ApiResult<T>> {
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), options.timeoutMs ?? 20000);
@@ -53,6 +59,7 @@ export async function api<T extends object = object>(
       },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: ctrl.signal,
+      keepalive: options.keepalive,
     });
     const type = r.headers.get('content-type') ?? '';
     if (!type.includes('application/json'))

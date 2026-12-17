@@ -6,16 +6,20 @@
 import './lobby.css';
 import type { PublicUser } from '../net/api.ts';
 import { api, copyText, getToken, inviteLink, setToken } from '../net/api.ts';
+import { SoloPartieError } from '../net/online.ts';
 
 export interface LobbyHooks {
   /** Lance le jeu seul, hors ligne. */
   playSolo(): void;
   /** Rejoint une partie en ligne ; lève une erreur lisible si c'est impossible. */
   playOnline(code: string): Promise<void>;
+  /** Lot 6 : reprend une partie solo gardée sur le compte. */
+  playSaved(code: string): Promise<void>;
 }
 
 interface PartieSummary {
   code: string;
+  mode: 'multi' | 'solo';
   at: string;
   mine: boolean;
   players: string[];
@@ -102,7 +106,7 @@ export class Lobby {
     this.card.replaceChildren(...nodes.filter((n): n is Node | string => !!n));
   }
 
-  private soloButton(cls = 'btn'): HTMLElement {
+  private soloButton(cls = 'btn', label = 'Jouer seul hors ligne'): HTMLElement {
     return h(
       'button',
       {
@@ -111,7 +115,7 @@ export class Lobby {
         title: 'Sans compte ni serveur ; la partie n’est pas sauvegardée',
         onclick: () => this.startSolo(),
       },
-      'Jouer seul hors ligne',
+      label,
     );
   }
 
@@ -304,6 +308,10 @@ export class Lobby {
       const code = this.urlCode;
       this.urlCode = '';
       this.renderHome();
+      // Lot 6 : lien vers une de ses parties solo : on la reprend directement.
+      const mine = await api<{ parties: PartieSummary[] }>('/api/parties');
+      if (mine.ok && mine.parties.some((p) => p.code === code && p.mode === 'solo'))
+        return this.resume(code);
       await this.join(code);
       return;
     }
@@ -338,8 +346,18 @@ export class Lobby {
     });
     const create = h(
       'button',
-      { class: 'btn primary big', type: 'button', onclick: () => void this.create() },
-      'Créer une partie',
+      { class: 'btn primary big', type: 'button', onclick: () => void this.create('multi') },
+      'Partie en ligne',
+    );
+    const createSolo = h(
+      'button',
+      {
+        class: 'btn big',
+        type: 'button',
+        title: 'Tu mènes les 6 héros ; la partie est sauvegardée sur ton compte',
+        onclick: () => void this.create('solo'),
+      },
+      'Partie solo',
     );
     this.homeMsg = h('p', { class: 'msg' });
     this.gamesBox = h('div', { class: 'acc-games' });
@@ -390,9 +408,9 @@ export class Lobby {
           h(
             'p',
             { class: 'hint' },
-            'Jusqu’à 6 joueurs. Chacun prend les héros libres qu’il veut ; les héros libres peuvent être joués par tout le monde.',
+            'En ligne : jusqu’à 6 joueurs, chacun prend les héros libres qu’il veut. Solo : toi seul avec les 6 héros. Les deux sont sauvegardées sur le serveur.',
           ),
-          create,
+          h('div', { class: 'acc-two' }, create, createSolo),
         ),
         h(
           'div',
@@ -416,7 +434,7 @@ export class Lobby {
           { class: 'hint' },
           'Parties sauvegardées sur le serveur · supprimées après 30 jours sans jouer',
         ),
-        this.soloButton(),
+        this.soloButton('btn', 'Essai sans sauvegarde'),
       ),
     );
     void this.refreshGames();
@@ -445,6 +463,7 @@ export class Lobby {
   }
 
   private gameRow(p: PartieSummary): HTMLElement {
+    if (p.mode === 'solo') return this.soloRow(p);
     const where = p.combat
       ? p.combat.outcome === 'defeat'
         ? 'Combat perdu'
@@ -509,11 +528,66 @@ export class Lobby {
     );
   }
 
-  private async create(): Promise<void> {
+  /** Lot 6 : partie solo (pas de lien d'invitation, pas d'autres joueurs). */
+  private soloRow(p: PartieSummary): HTMLElement {
+    const where = p.combat
+      ? p.combat.outcome === 'defeat'
+        ? 'Combat perdu'
+        : `En combat (round ${p.combat.round})`
+      : `Exploration · ${MAP_NAMES[p.map] ?? p.map}`;
+    return h(
+      'li',
+      { class: 'acc-game' },
+      h('span', { class: 'code' }, p.code),
+      h(
+        'div',
+        { class: 'info' },
+        h('span', { class: 'tag' }, 'Solo'),
+        ' ',
+        h('b', {}, where),
+        ` · ${when(p.at)}`,
+        h('br'),
+        'Toi seul avec les 6 héros',
+      ),
+      h(
+        'div',
+        { class: 'acts' },
+        h(
+          'button',
+          { class: 'btn sm primary', type: 'button', onclick: () => void this.resume(p.code) },
+          'Reprendre',
+        ),
+        h(
+          'button',
+          {
+            class: 'btn sm danger',
+            type: 'button',
+            onclick: () => void this.remove(p.code, false),
+          },
+          'Supprimer',
+        ),
+      ),
+    );
+  }
+
+  private async create(mode: 'multi' | 'solo'): Promise<void> {
     this.say('Création de la partie…', true);
-    const r = await api<{ code: string }>('/api/parties', { method: 'POST' });
+    const r = await api<{ code: string }>('/api/parties', { method: 'POST', body: { mode } });
     if (!r.ok) return this.say(r.error);
-    await this.join(r.code);
+    if (mode === 'solo') await this.resume(r.code);
+    else await this.join(r.code);
+  }
+
+  /** Lot 6 : reprend une partie solo. */
+  private async resume(code: string): Promise<void> {
+    this.say(`Chargement de la partie ${code}…`, true);
+    try {
+      await this.hooks.playSaved(code);
+      this.hide();
+    } catch (e) {
+      this.renderHome();
+      this.say((e as Error).message || 'Impossible de charger la partie.');
+    }
   }
 
   private async join(raw: string): Promise<void> {
@@ -524,6 +598,8 @@ export class Lobby {
       await this.hooks.playOnline(code);
       this.hide();
     } catch (e) {
+      // Lien vers une partie solo (la sienne) : on la reprend dans le navigateur.
+      if (e instanceof SoloPartieError) return this.resume(code);
       this.renderHome();
       this.say((e as Error).message || 'Impossible de rejoindre la partie.');
     }

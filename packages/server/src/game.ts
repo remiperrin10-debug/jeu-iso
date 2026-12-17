@@ -16,6 +16,8 @@ export const START_MAP = 'exterieur';
 export const START_SPAWN = 'depart';
 /** Intentions acceptées par message (un déplacement de groupe en envoie une par personnage). */
 export const MAX_INTENTS = 12;
+/** Réactions en direct : temps laissé au joueur pour répondre. */
+export const REACTION_MS = 10_000;
 
 export interface PartieData {
   version: 1;
@@ -38,14 +40,16 @@ export interface Outcome {
   events: GameEvent[];
   /** L'état a changé (à diffuser et à sauvegarder). */
   changed: boolean;
-  /** L'état a été remplacé d'un bloc (rencontre recommencée). */
+  /** L'état a été remplacé d'un bloc (rencontre recommencée, point rechargé). */
   reset?: boolean;
+  /** Lot 6 : nom du point de sauvegarde rechargé. */
+  loaded?: string;
 }
 
 export function newPartieData(world: World, seed: number): PartieData {
   return {
     version: 1,
-    state: createInitialState(world, START_MAP, START_SPAWN, { seed }),
+    state: createInitialState(world, START_MAP, START_SPAWN, { seed, askReactions: true }),
     beforeCombat: null,
     controllers: {},
     names: {},
@@ -65,7 +69,50 @@ export class PartieGame {
     // Parties sauvegardées avant le lot 5 : sacs, personnages non joueurs, quêtes…
     data.state = upgradeState(data.state, world);
     if (data.beforeCombat) data.beforeCombat = upgradeState(data.beforeCombat, world);
+    // Réactions en direct : toujours demandées dans les vraies parties.
+    data.state = { ...data.state, askReactions: true };
+    if (data.beforeCombat) data.beforeCombat = { ...data.beforeCombat, askReactions: true };
     this.data = data;
+  }
+
+  /** Réaction en attente (question posée au joueur d'un héros), ou null. */
+  get pendingReaction(): GameState['pendingReaction'] {
+    return this.state.pendingReaction;
+  }
+
+  /** Personne n'a répondu à temps : la case de la fiche décide (le serveur répond). */
+  answerReactionDefault(): Outcome {
+    const p = this.state.pendingReaction;
+    if (!p) return { ok: false, events: [], changed: false };
+    const r = applyIntent(
+      this.state,
+      { type: 'react', creatureId: p.question.creatureId, use: p.question.defaultYes },
+      this.world,
+    );
+    if (!r.ok) return { ok: false, error: r.message, events: [], changed: false };
+    this.data.state = r.state;
+    return { ok: true, events: r.events, changed: true };
+  }
+
+  /**
+   * Lot 6 : revenir à un point de sauvegarde. Les héros pris et les noms restent ceux d'aujourd'hui ;
+   * la conversation en cours, s'il y en avait une, est oubliée avec le reste.
+   */
+  loadPoint(saved: { state: GameState; beforeCombat: GameState | null }): Outcome {
+    const state = { ...upgradeState(saved.state, this.world), askReactions: true };
+    this.data.state = { ...state, rev: this.state.rev + 1 };
+    this.data.beforeCombat = saved.beforeCombat
+      ? { ...upgradeState(saved.beforeCombat, this.world), askReactions: true }
+      : null;
+    this.data.talker = null;
+    return { ok: true, events: [], changed: true, reset: true };
+  }
+
+  /** Ce qu'enregistre un point de sauvegarde. */
+  snapshot(): { state: GameState; beforeCombat: GameState | null } {
+    return JSON.parse(
+      JSON.stringify({ state: this.data.state, beforeCombat: this.data.beforeCombat }),
+    ) as { state: GameState; beforeCombat: GameState | null };
   }
 
   get talker(): number | null {
@@ -110,6 +157,8 @@ export class PartieGame {
     for (const intent of raw) {
       // La sélection est propre à chaque joueur : elle reste dans son navigateur.
       if (intent.type === 'select') continue;
+      // Deux joueurs ont répondu à la même réaction : la seconde réponse est simplement ignorée.
+      if (intent.type === 'react' && !this.state.pendingReaction) continue;
       const actor = intentActor(intent);
       if (actor !== null && !this.canControl(userId, actor))
         return { ok: false, error: this.refusal(userId, actor), events, changed };
@@ -186,7 +235,7 @@ export class PartieGame {
   /** Un ennemi doit-il jouer ? */
   aiPending(): boolean {
     const combat = this.state.combat;
-    if (!combat || combat.outcome) return false;
+    if (!combat || combat.outcome || this.state.pendingReaction) return false;
     const active = this.state.creatures.find((c) => c.id === combat.activeId);
     return !!active && active.side === 'enemy';
   }

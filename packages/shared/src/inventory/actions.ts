@@ -32,7 +32,7 @@ function manipulate(ctx: Ctx, c: Creature, actions: number): boolean {
   if (!inCombat(ctx, c)) return true;
   requireActive(ctx, c.id, actions);
   spend(ctx, actions);
-  return tryReactiveStrikes(ctx, c);
+  return tryReactiveStrikes(ctx, c, 'manipule un objet à son contact');
 }
 
 function hero(ctx: Ctx, id: string): Creature {

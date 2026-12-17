@@ -1,7 +1,7 @@
 /**
  * Messages échangés entre le serveur (salle « partie ») et les navigateurs, en partie en ligne.
  * Client → serveur : intents { intents }, prendre { id }, rendre { id }, recommencer.
- * Serveur → client : init, etat, membres, refus { message }, ferme { message }.
+ * Serveur → client : init, etat, membres, refus { message }, ferme { message }, info { message }.
  */
 import type { GameEvent, GameState } from '../state/types.ts';
 
@@ -19,6 +19,8 @@ export interface EtatMessage {
   canRestart: boolean;
   /** Lot 5 : joueur qui mène la conversation en cours (null : aucune). */
   talker: number | null;
+  /** Lot 6 : nom du point de sauvegarde qui vient d'être rechargé (avec reset). */
+  loaded?: string;
 }
 
 export interface MembresMessage {

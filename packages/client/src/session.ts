@@ -101,6 +101,24 @@ export class Session {
     return this.link?.me ?? null;
   }
 
+  /** Lot 6 : état d'avant le combat (hors ligne), gardé dans les sauvegardes solo. */
+  get beforeCombatState(): GameState | null {
+    return this.beforeCombat;
+  }
+
+  /** Lot 6 : partie solo reprise ou point rechargé : tout l'état est remplacé. */
+  loadSaved(state: GameState, beforeCombat: GameState | null): void {
+    this.current = state;
+    this.beforeCombat = beforeCombat;
+    this.notify([], { reset: true });
+  }
+
+  /** Réaction en direct : ce joueur répond-il pour ce héros ? */
+  answersReaction(): boolean {
+    const p = this.current.pendingReaction;
+    return !!p && this.canControl(p.question.creatureId);
+  }
+
   get canRestartEncounter(): boolean {
     return this.link ? this.remoteCanRestart : this.beforeCombat !== null;
   }
@@ -218,6 +236,8 @@ export class Session {
       if (result.ok) {
         this.current = result.state;
         events.push(...result.events);
+        // Réaction en direct : la suite attend la réponse du joueur.
+        if (result.state.pendingReaction) break;
       } else {
         rejected.push(result.message);
         console.warn(`Intention refusée (${result.reason}) : ${result.message}`);
@@ -260,6 +280,8 @@ export class Session {
       }
       scratch = r.state;
       toSend.push(intent);
+      // Réaction en direct : on envoie ce qui précède ; la suite attendra la réponse.
+      if (scratch.pendingReaction) break;
     }
     if (rejected.length === 0 && toSend.length > 0) link.send('intents', { intents: toSend });
     if (events.length > 0) this.notify(events);
@@ -299,6 +321,8 @@ export class Session {
     }
     const myPseudo = me === undefined ? null : u.names[String(me)];
     if (u.by && u.by !== myPseudo) {
+      // Point rechargé : le serveur l'annonce à tous (message « info »).
+      if (u.reset && u.loaded) return;
       if (u.reset) this.notice(`${u.by} recommence la rencontre.`, 'info');
       else if (u.events.some((e) => e.type === 'combatStarted'))
         this.notice(`${u.by} déclenche le combat !`, 'info');
@@ -342,7 +366,8 @@ export class Session {
       return;
     }
     if (!this.beforeCombat) return;
-    this.current = this.beforeCombat;
+    // Numéro de version toujours croissant : la sauvegarde solo garde la plus récente.
+    this.current = { ...this.beforeCombat, rev: this.current.rev + 1 };
     this.notify([], { reset: true });
   }
 

@@ -9,6 +9,10 @@ import { startServer } from '../src/index.ts';
 import type { EtatMessage, InitMessage } from '@jeu-iso/shared';
 import { MemoryStore } from '../src/store.ts';
 import { resetLimits } from '../src/accounts.ts';
+import { loadWorld } from '../src/context.ts';
+import type { PartieData } from '../src/game.ts';
+import { PartieGame } from '../src/game.ts';
+import { pendingReactionState } from './reaction-helper.ts';
 
 const PORT = 2600 + Math.floor(Math.random() * 300);
 const BASE = `http://localhost:${PORT}`;
@@ -180,4 +184,122 @@ describe('serveur multijoueur', () => {
     expect((await api(`/api/parties/${code}`, alice.token, 'DELETE')).body.ok).toBe(true);
     expect((await api(`/api/parties/${code}/ouvrir`, alice.token, 'POST')).status).toBe(404);
   }, 60000);
+
+  it('lot 6 : partie solo gardée sur le compte, points de sauvegarde', async () => {
+    const chloe = await register('Chloé');
+    const dan = await register('Dan');
+    const created = await api('/api/parties', chloe.token, 'POST', { mode: 'solo' });
+    expect(created.body).toMatchObject({ ok: true, mode: 'solo' });
+    const code = created.body.code as string;
+    // Une partie solo ne s'ouvre pas en ligne ; elle n'est lisible que par sa joueuse.
+    expect((await api(`/api/parties/${code}/ouvrir`, chloe.token, 'POST')).body.solo).toBe(true);
+    expect((await api(`/api/parties/${code}/solo`, dan.token)).status).toBe(403);
+    const got = await api(`/api/parties/${code}/solo`, chloe.token);
+    const state = got.body.state as EtatMessage['state'];
+    expect(state.askReactions).toBe(true);
+    expect(got.body.beforeCombat).toBeNull();
+
+    // Sauvegarde automatique : la plus récente gagne, une ancienne arrivée en retard est ignorée.
+    const richer = { ...state, rev: state.rev + 5, money: 99 };
+    expect(
+      (await api(`/api/parties/${code}/solo`, chloe.token, 'PUT', { state: richer })).body.ok,
+    ).toBe(true);
+    const late = await api(`/api/parties/${code}/solo`, chloe.token, 'PUT', { state });
+    expect(late.body.stale).toBe(true);
+    expect(
+      (await api(`/api/parties/${code}/solo`, chloe.token, 'PUT', { state: { x: 1 } })).status,
+    ).toBe(400);
+    expect(
+      ((await api(`/api/parties/${code}/solo`, chloe.token)).body.state as { money: number }).money,
+    ).toBe(99);
+
+    // Point de sauvegarde : l'état envoyé devient aussi la sauvegarde courante.
+    const point = await api(`/api/parties/${code}/points`, chloe.token, 'POST', {
+      name: '  Avant la forêt ',
+      state: { ...richer, rev: richer.rev + 1 },
+      beforeCombat: null,
+    });
+    expect(point.body.ok).toBe(true);
+    await api(`/api/parties/${code}/solo`, chloe.token, 'PUT', {
+      state: { ...richer, rev: richer.rev + 2, money: 1 },
+    });
+    const points = await api(`/api/parties/${code}/points`, chloe.token);
+    expect(points.body.points).toMatchObject([{ name: 'Avant la forêt', by: 'Chloé' }]);
+    expect((await api(`/api/parties/${code}/points`, dan.token)).status).toBe(403);
+    const loaded = await api(
+      `/api/parties/${code}/points/${point.body.id}/charger`,
+      chloe.token,
+      'POST',
+    );
+    expect((loaded.body.state as { money: number; rev: number }).money).toBe(99);
+    expect((loaded.body.state as { rev: number }).rev).toBe(richer.rev + 3);
+    expect(
+      ((await api(`/api/parties/${code}/solo`, chloe.token)).body.state as { money: number }).money,
+    ).toBe(99);
+    expect(
+      (await api(`/api/parties/${code}/points/${point.body.id}`, chloe.token, 'DELETE')).body.ok,
+    ).toBe(true);
+    expect((await api(`/api/parties/${code}/points`, chloe.token)).body.points).toEqual([]);
+    const list = await api('/api/parties', chloe.token);
+    expect(list.body.parties).toMatchObject([{ code, mode: 'solo' }]);
+  }, 30000);
+
+  it('lot 6 en ligne : réaction en direct, point de sauvegarde rechargé pour tous', async () => {
+    const eva = await register('Eva');
+    const fred = await register('Fred');
+    const code = (await api('/api/parties', eva.token, 'POST')).body.code as string;
+    // Préparation : un gobelin quitte le contact de Kael, joué par Eva ; Kael doit répondre.
+    const row = await store.getPartie(code);
+    const data = row?.data as PartieData;
+    const world = loadWorld();
+    data.state = pendingReactionState(world, new PartieGame(world, structuredClone(data)));
+    data.controllers = { kael: eva.id };
+    await store.savePartie(code, data, [eva.id]);
+
+    const e = await join(code, eva);
+    const f = await join(code, fred);
+    const init = last(e, 'init') as InitMessage;
+    expect(init.state.pendingReaction?.question.title).toBe('Frappe réactive');
+    // Fred ne répond pas pour Kael ; Eva répond non : le gobelin passe.
+    f.room.send('intents', { intents: [{ type: 'react', creatureId: 'kael', use: true }] });
+    await until(() => last(f, 'refus') !== undefined);
+    e.room.send('intents', { intents: [{ type: 'react', creatureId: 'kael', use: false }] });
+    await until(() => (last(f, 'etat') as EtatMessage | undefined)?.state.pendingReaction === null);
+    expect((last(f, 'etat') as EtatMessage).by).toBe('Eva');
+
+    // Un point pris en direct, puis rechargé par Fred : tout le monde revient en arrière.
+    const point = await api(`/api/parties/${code}/points`, fred.token, 'POST', {
+      name: 'Gobelin parti',
+    });
+    expect(point.body.ok).toBe(true);
+    const rev = (last(e, 'etat') as EtatMessage).state.rev;
+    await api(`/api/parties/${code}/points/${point.body.id}/charger`, fred.token, 'POST');
+    await until(() => (last(e, 'info') as { message?: string } | undefined) !== undefined);
+    expect((last(e, 'info') as { message: string }).message).toBe(
+      'Fred recharge le point « Gobelin parti ».',
+    );
+    await until(() => (last(e, 'etat') as EtatMessage).state.rev > rev);
+    expect((last(e, 'etat') as EtatMessage).reset).toBe(true);
+
+    // Point (glissé directement en base) où une réaction attend : Kael est à Fred, qui est parti.
+    // Personne ne peut répondre : le serveur applique la fiche sans attendre les 10 secondes.
+    const id = await store.createPoint(code, 'Piège', eva.id, {
+      state: data.state,
+      beforeCombat: null,
+    });
+    e.room.send('rendre', { id: 'kael' });
+    await until(() => (last(f, 'etat') as EtatMessage).controllers.kael === undefined);
+    f.room.send('prendre', { id: 'kael' });
+    await until(() => (last(e, 'etat') as EtatMessage).controllers.kael === fred.id);
+    await f.room.leave();
+    await api(`/api/parties/${code}/points/${id}/charger`, eva.token, 'POST');
+    await until(() => !!(last(e, 'etat') as EtatMessage).state.pendingReaction);
+    const t0 = Date.now();
+    await until(() => (last(e, 'etat') as EtatMessage).state.pendingReaction === null, 4000);
+    expect(Date.now() - t0).toBeLessThan(3000);
+    const after = last(e, 'etat') as EtatMessage;
+    expect(after.by).toBeNull();
+    expect(after.state.log.some((l) => l.text.includes('Frappe réactive'))).toBe(true);
+    await e.room.leave();
+  }, 40000);
 });
