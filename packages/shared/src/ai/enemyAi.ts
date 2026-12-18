@@ -230,7 +230,8 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   if (targets.length === 0) return { ...end, note: `${me.name} ne trouve aucune cible.` };
   // Lot 7 (survie) : un garde tient le fortin : il ne sort pas de la cour pour aller au contact
   // (il tire à l'arbalète sur ce qui est dehors).
-  const holdFort = !!me.npcAlly && !!s.survival;
+  // Étape 4 : le magicien du mode survie joué par l'ordinateur (simulations) tient aussi le fortin.
+  const holdFort = !!s.survival && (!!me.npcAlly || me.id === s.survival.heroId);
   const approachTargets = holdFort ? targets.filter((x) => withinFortWalls(x.pos)) : targets;
   const cellOk = holdFort ? (cell: Cell): boolean => insideFort(cell) : undefined;
   const t = templateOf(world, me);
@@ -478,7 +479,7 @@ function bestArea(
 ): { point: Pos; hits: number } | null {
   const spell = spellById(spellId);
   const candidates: Pos[] = [];
-  if (spell.targeting === 'cone') {
+  if (spell.targeting === 'cone' || spell.targeting === 'line') {
     for (const d of DIRECTIONS)
       candidates.push({ x: me.pos.x + d.dx, y: me.pos.y + d.dy, layer: 0 });
   } else {
@@ -549,7 +550,11 @@ function planSpell(
   // Zones : Sommeil (3 ennemis éveillés), Souffle de feu, Graisse, Explosion caustique (2).
   if (left >= 2) {
     const areas: { id: string; min: number; sleeping: boolean }[] = [
+      // Lot 7, étape 4 : Boule de feu et Vrilles sinistres (magicien du mode survie).
+      { id: 'fireball', min: 3, sleeping: true },
       { id: 'sleep', min: 3, sleeping: false },
+      { id: 'fireball', min: 2, sleeping: true },
+      { id: 'grimTendrils', min: 2, sleeping: true },
       { id: 'breatheFire', min: 2, sleeping: true },
       { id: 'grease', min: 3, sleeping: false },
       { id: 'causticBlast', min: 2, sleeping: true },
@@ -568,6 +573,52 @@ function planSpell(
           },
         );
     }
+  }
+
+  // Lot 7, étape 4 : sorts du magicien du mode survie sur l'ennemi le plus dangereux.
+  if (left >= 2) {
+    const strongest = [...targets]
+      .filter((x) => !x.structure)
+      .sort(
+        (a, b) =>
+          templateOf(world, b).level - templateOf(world, a).level ||
+          b.hp - a.hp ||
+          a.id.localeCompare(b.id),
+      );
+    const tryOn = (spellId: string, ok: (x: Creature) => boolean): PlannedIntent | null => {
+      if (!canCast(world, me, spellId)) return null;
+      const tg = strongest.find((x) => ok(x) && resolveSpell(s, world, me, spellId, 2, [x.id]).ok);
+      return tg
+        ? castIntent(
+            me,
+            spellId,
+            2,
+            `${me.name} lance ${spellById(spellId).name} sur ${tg.name}.`,
+            {
+              targetIds: [tg.id],
+            },
+          )
+        : null;
+    };
+    const big = (x: Creature): boolean =>
+      templateOf(world, x).level >= templateOf(world, me).level - 1;
+    const plan =
+      tryOn('slow', (x) => big(x) && !(x.effects ?? []).some((e) => e.kind === 'slowed')) ??
+      tryOn('vampiricFeast', () => true) ??
+      tryOn(
+        'fear',
+        (x) =>
+          big(x) && x.frightened === 0 && !(templateOf(world, x).traits ?? []).includes('mindless'),
+      ) ??
+      tryOn(
+        'scrambleBody',
+        (x) => big(x) && !(x.effects ?? []).some((e) => e.kind === 'sickened'),
+      ) ??
+      tryOn('forceBarrage', () => true) ??
+      tryOn('spiderSting', () => true) ??
+      tryOn('gougingClaw', () => true) ??
+      tryOn('voidWarp', () => true);
+    if (plan) return plan;
   }
 
   // Tours de magie à cible : Arc électrique (2 cibles), puis attaques de sort.

@@ -67,6 +67,19 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
   if (session.state.survival)
     new SurvivalPanel(session, game, {
       ...(saved?.saver ? { newRun: () => void newSurvivalRun() } : {}),
+      // Étape 4 : place de la run au tableau des scores (après le dernier enregistrement).
+      ...(saved?.saver
+        ? {
+            rank: async () => {
+              const saver = saved.saver;
+              if (saver) await saver.flush(false);
+              const r = await api<{ score: { rank: number; total: number } | null }>(
+                `/api/parties/${saved.code}/score`,
+              );
+              return r.ok ? r.score : null;
+            },
+          }
+        : {}),
       home: () => window.location.assign(window.location.pathname),
     });
   else if (saved) panels.addTool(new SavesPanel(session, game, saved.code, saved.saver).button);

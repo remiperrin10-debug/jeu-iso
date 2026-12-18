@@ -1,0 +1,390 @@
+/**
+ * Lot 7, étape 4 : simulations du mode survie, pour régler la difficulté des vagues.
+ *
+ * L'ordinateur joue des runs complètes : il crée le magicien (chaque école × chaque ascendance),
+ * le fait jouer avec l'IA du jeu (qui tient le fortin), choisit les récompenses, achète, pose des
+ * chausse-trappes et monte de niveau selon une politique simple, décrite plus bas. Il note
+ * jusqu'où va chaque run.
+ *
+ * Usage :
+ *   node tools/sim-survival.ts [--seeds 6] [--workers 2] [--out sim.json]
+ *                              [--budgets 40,50,60,...] [--only battle-elf]
+ *
+ * Limites (un joueur humain fait mieux) : l'IA ne convoque pas de créatures, n'utilise ni la
+ * métamagie ni les parchemins et baguettes, ne boit pas de potion, et ne se place pas : elle reste
+ * dans la cour et vise ce qui est à portée.
+ */
+import { writeFileSync } from 'node:fs';
+import { cpus } from 'node:os';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import type {
+  AncestryId,
+  GameState,
+  HeroSpec,
+  Intent,
+  LevelUpChoices,
+  SchoolId,
+  SpellcastingProfile,
+  World,
+} from '../packages/shared/src/index.ts';
+import {
+  ARCANE_CANTRIPS,
+  GUARD_PRICE,
+  MAX_TRAPS,
+  SCHOOLS,
+  WAVES,
+  applyIntent,
+  buildHeroTemplate,
+  buildTestMaps,
+  createSurvivalState,
+  createWorld,
+  defaultHeroSpec,
+  heroSpecProblem,
+  planNextAction,
+  preparableSpells,
+  slotLayout,
+  worldFor,
+} from '../packages/shared/src/index.ts';
+
+export interface Build {
+  id: string;
+  school: SchoolId;
+  ancestry: AncestryId;
+}
+
+export interface RunResult {
+  build: string;
+  seed: number;
+  won: boolean;
+  /** Dernière vague jouée (10 et won : victoire). */
+  wave: number;
+  reason: string | null;
+  level: number;
+  kills: number;
+  xp: number;
+  rounds: number[];
+  ms: number;
+}
+
+const SCHOOL_IDS: SchoolId[] = ['battle', 'boundary', 'protean'];
+const ANCESTRY_IDS: AncestryId[] = ['elf', 'human', 'goblin', 'orc'];
+
+export const BUILDS: Build[] = SCHOOL_IDS.flatMap((school) =>
+  ANCESTRY_IDS.map((ancestry) => ({ id: `${school}-${ancestry}`, school, ancestry })),
+);
+
+const FIRST_FEAT: Record<AncestryId, string> = {
+  elf: 'nimble-elf',
+  human: 'natural-ambition',
+  goblin: 'burn-it',
+  orc: 'orc-ferocity',
+};
+
+/** Magicien d'une combinaison : dons simples et tours de magie offensifs d'abord. */
+export function buildSpec(b: Build): HeroSpec {
+  const school = SCHOOLS[b.school];
+  const curriculumCantrip = school.cantrips[0] ?? 'shield';
+  const order = [
+    'electricArc',
+    'telekineticProjectile',
+    'gougingClaw',
+    'voidWarp',
+    'tangleVine',
+    'causticBlast',
+    'shield',
+  ];
+  const cantrips = order.filter((id) => id !== curriculumCantrip).slice(0, 5);
+  const ancestryFeats = [FIRST_FEAT[b.ancestry]];
+  const classFeats = ['reach-spell', ...(b.ancestry === 'human' ? ['widen-spell'] : [])];
+  return {
+    ...defaultHeroSpec(),
+    name: `${b.school}-${b.ancestry}`,
+    ancestry: b.ancestry,
+    school: b.school,
+    ancestryFeats,
+    classFeats,
+    generalFeats: ['toughness'],
+    cantrips,
+    curriculumCantrip,
+  };
+}
+
+/** Sorts préférés par rang d'emplacement (ceux que l'IA sait lancer). */
+const PRIORITY: Record<number, string[]> = {
+  1: ['forceBarrage', 'fear', 'breatheFire', 'sleep', 'grimTendrils', 'spiderSting', 'grease'],
+  2: ['breatheFire', 'fear', 'forceBarrage', 'grimTendrils', 'spiderSting', 'sleep'],
+  3: ['fireball', 'slow', 'vampiricFeast', 'breatheFire', 'grimTendrils', 'fear'],
+};
+
+export function preparePolicy(sc: SpellcastingProfile): string[] {
+  const used: Record<number, string[]> = {};
+  return slotLayout(sc).map((slot) => {
+    const options = preparableSpells(sc, slot);
+    const pri = PRIORITY[slot.rank] ?? [];
+    const taken = used[slot.rank] ?? [];
+    const pick =
+      pri.find((id) => options.includes(id) && !taken.includes(id)) ??
+      pri.find((id) => options.includes(id)) ??
+      options[0] ??
+      '';
+    used[slot.rank] = [...taken, pick];
+    return pick;
+  });
+}
+
+function levelUpChoices(spec: HeroSpec, level: number): LevelUpChoices {
+  const base: Omit<LevelUpChoices, 'prepared'> =
+    level === 4
+      ? { classFeat: spec.classFeats.includes('widen-spell') ? 'cantrip-expansion' : 'widen-spell' }
+      : spec.ancestry === 'elf'
+        ? { ancestryFeat: 'otherworldly-magic' }
+        : spec.ancestry === 'human'
+          ? { ancestryFeat: 'general-training', generalFeat: 'fleet' }
+          : spec.ancestry === 'goblin'
+            ? { ancestryFeat: 'goblin-weapon-familiarity' }
+            : { ancestryFeat: 'undying-ferocity' };
+  const next: HeroSpec = {
+    ...spec,
+    classFeats: base.classFeat ? [...spec.classFeats, base.classFeat] : spec.classFeats,
+    ancestryFeats: base.ancestryFeat
+      ? [...spec.ancestryFeats, base.ancestryFeat]
+      : spec.ancestryFeats,
+    generalFeats: base.generalFeat ? [...spec.generalFeats, base.generalFeat] : spec.generalFeats,
+  };
+  const extra: Partial<LevelUpChoices> = {};
+  if (base.ancestryFeat === 'otherworldly-magic') {
+    const innate = ARCANE_CANTRIPS.find(
+      (id) => id !== spec.curriculumCantrip && !spec.cantrips.includes(id),
+    );
+    if (innate) {
+      extra.innateCantrip = innate;
+      next.innateCantrip = innate;
+    } else {
+      extra.innateCantrip = 'shield';
+      next.innateCantrip = 'shield';
+      next.cantrips = spec.cantrips.filter((id) => id !== 'shield');
+    }
+  }
+  if (base.classFeat === 'cantrip-expansion') {
+    const more = ARCANE_CANTRIPS.filter(
+      (id) =>
+        id !== spec.curriculumCantrip && id !== spec.innateCantrip && !spec.cantrips.includes(id),
+    );
+    next.cantrips = [...spec.cantrips, ...more].slice(0, 7);
+  }
+  if (next.cantrips.join() !== spec.cantrips.join()) extra.cantrips = next.cantrips;
+  const problem = heroSpecProblem(next, level);
+  if (problem) throw new Error(`Montée de niveau impossible (${spec.name}) : ${problem}`);
+  const sc = buildHeroTemplate(next, level).spellcasting;
+  return { ...base, ...extra, prepared: sc ? preparePolicy(sc) : [] };
+}
+
+/** Cases où poser les chausse-trappes : devant la porte et les barricades, puis le long des murs. */
+const TRAP_SPOTS: [number, number][] = [
+  [20, 14],
+  [20, 15],
+  [21, 14],
+  [21, 15],
+  [14, 9],
+  [9, 15],
+  [14, 8],
+  [8, 15],
+  [15, 9],
+  [9, 14],
+  [20, 13],
+  [20, 16],
+];
+
+function tryApply(s: GameState, intent: Intent, world: World): GameState | null {
+  const r = applyIntent(s, intent, world);
+  return r.ok ? r.state : null;
+}
+
+function apply(s: GameState, intent: Intent, world: World): GameState {
+  const r = applyIntent(s, intent, world);
+  if (!r.ok) throw new Error(`${intent.type} refusé : ${r.message}`);
+  return r.state;
+}
+
+/** Entre deux vagues : niveau, récompense, achats, pièges. */
+function betweenWaves(s0: GameState, world: World): GameState {
+  let s = s0;
+  const run = s.survival;
+  if (!run) return s;
+  if (run.pendingLevel && run.hero)
+    s = apply(s, { type: 'levelUp', choices: levelUpChoices(run.hero, run.pendingLevel) }, world);
+  const guards = (): number => s.creatures.filter((c) => c.npcAlly && !c.dead).length;
+  const offer = s.survival?.offer;
+  if (offer?.length) {
+    const pref =
+      guards() < 4
+        ? ['reinforcement', 'permanent', 'consumable']
+        : ['permanent', 'reinforcement', 'consumable'];
+    const pick = pref
+      .map((k) => offer.findIndex((r) => r.kind === k && r.id !== 'or'))
+      .find((i) => i >= 0);
+    s = apply(s, { type: 'chooseReward', index: pick ?? 0 }, world);
+  }
+  // Achats : habits +1 dès que possible, puis des gardes (jusqu'à 5), puis des chausse-trappes.
+  if (!s.survival?.hero?.permanent?.includes('habits-explorateur-1') && s.money >= 16000)
+    s = tryApply(s, { type: 'survivalBuy', itemId: 'habits-explorateur-1' }, world) ?? s;
+  while (guards() < 5 && s.money >= GUARD_PRICE + 500) {
+    const next = tryApply(s, { type: 'survivalBuy', itemId: 'garde' }, world);
+    if (!next) break;
+    s = next;
+  }
+  for (const [x, y] of TRAP_SPOTS) {
+    if ((s.traps ?? []).length >= Math.min(MAX_TRAPS, 8)) break;
+    if ((s.traps ?? []).some((t) => t.pos.x === x && t.pos.y === y)) continue;
+    if ((s.survival?.stock?.caltrops ?? 0) < 1) {
+      const bought = tryApply(s, { type: 'survivalBuy', itemId: 'chausse-trappes' }, world);
+      if (!bought) break;
+      s = bought;
+    }
+    s = tryApply(s, { type: 'placeTrap', kind: 'caltrops', pos: { x, y, layer: 0 } }, world) ?? s;
+  }
+  return s;
+}
+
+export function playRun(world: World, b: Build, seed: number): RunResult {
+  const t0 = Date.now();
+  let s = createSurvivalState(world, { seed, setup: true });
+  const spec = buildSpec(b);
+  const sc = buildHeroTemplate(spec, 3).spellcasting;
+  s = apply(s, { type: 'configureHero', spec, prepared: sc ? preparePolicy(sc) : [] }, world);
+  const rounds: number[] = [];
+  let lastRound = 0;
+  let steps = 0;
+  while (s.survival && (s.survival.phase === 'prep' || s.survival.phase === 'fight')) {
+    if (++steps > 40000) throw new Error(`run ${b.id}/${seed} trop longue`);
+    if (!s.combat) {
+      if (lastRound > 0) rounds.push(lastRound);
+      lastRound = 0;
+      s = betweenWaves(s, world);
+      s = apply(s, { type: 'nextWave' }, world);
+      continue;
+    }
+    lastRound = s.combat.round;
+    const plan = planNextAction(s, worldFor(world, s));
+    const r = applyIntent(s, plan, world);
+    s = r.ok ? r.state : apply(s, { type: 'endTurn', creatureId: s.combat.activeId }, world);
+  }
+  if (lastRound > 0) rounds.push(lastRound);
+  const run = s.survival;
+  return {
+    build: b.id,
+    seed,
+    won: run?.phase === 'won',
+    wave: run?.wave ?? 0,
+    reason: run?.lostReason ?? null,
+    level: run?.level ?? 3,
+    kills: run?.kills ?? 0,
+    xp: run?.xp ?? 0,
+    rounds,
+    ms: Date.now() - t0,
+  };
+}
+
+function applyBudgets(budgets: number[] | null): void {
+  if (!budgets) return;
+  const waves = WAVES as unknown as { budget: number }[];
+  budgets.forEach((b, i) => {
+    const w = waves[i];
+    if (w) waves[i] = { ...w, budget: b };
+  });
+}
+
+interface Job {
+  build: Build;
+  seed: number;
+}
+
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+/** Tableau de synthèse : victoires, vague moyenne, vague de défaite, par combinaison. */
+export function summarize(results: RunResult[]): string {
+  const lines: string[] = [];
+  const pct = (n: number, d: number): string => `${Math.round((100 * n) / Math.max(1, d))} %`;
+  const group = (key: (r: RunResult) => string): Map<string, RunResult[]> => {
+    const m = new Map<string, RunResult[]>();
+    for (const r of results) m.set(key(r), [...(m.get(key(r)) ?? []), r]);
+    return m;
+  };
+  const row = (label: string, rs: RunResult[]): string => {
+    const wins = rs.filter((r) => r.won).length;
+    const avg = rs.reduce((a, r) => a + r.wave, 0) / Math.max(1, rs.length);
+    const sorted = rs.map((r) => (r.won ? 11 : r.wave)).sort((a, b) => a - b);
+    const med = sorted[Math.floor(sorted.length / 2)] ?? 0;
+    return `${label.padEnd(18)} ${String(rs.length).padStart(4)}  victoires ${pct(wins, rs.length).padStart(5)}  vague moy. ${avg.toFixed(1).padStart(4)}  médiane ${med === 11 ? 'victoire' : med}`;
+  };
+  lines.push(row('TOUT', results));
+  for (const [k, rs] of group((r) => r.build.split('-')[0] ?? ''))
+    lines.push(row(`école ${k}`, rs));
+  for (const [k, rs] of group((r) => r.build.split('-')[1] ?? '')) lines.push(row(`asc. ${k}`, rs));
+  for (const [k, rs] of group((r) => r.build)) lines.push(row(k, rs));
+  // Vague de la défaite.
+  const lost = results.filter((r) => !r.won);
+  const byWave = Array.from({ length: 10 }, (_, i) => lost.filter((r) => r.wave === i + 1).length);
+  lines.push(`défaites par vague : ${byWave.map((n, i) => `${i + 1}:${n}`).join(' ')}`);
+  const reasons = group((r) =>
+    r.won ? 'victoire' : (r.reason ?? '?').replace(/^.* est mort\.$/, 'magicien mort'),
+  );
+  lines.push(`issues : ${[...reasons].map(([k, v]) => `${k} ${v.length}`).join(' · ')}`);
+  const rounds = results.flatMap((r) => r.rounds);
+  lines.push(
+    `rounds par vague : moyenne ${(rounds.reduce((a, b) => a + b, 0) / Math.max(1, rounds.length)).toFixed(1)}`,
+  );
+  return lines.join('\n');
+}
+
+if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
+  const seeds = Number(arg('seeds') ?? 4);
+  const workers = Math.max(1, Math.min(Number(arg('workers') ?? cpus().length), 8));
+  const only = arg('only');
+  const budgets = arg('budgets')?.split(',').map(Number) ?? null;
+  const builds = only
+    ? BUILDS.filter((b) => b.id === only || b.school === only || b.ancestry === only)
+    : BUILDS;
+  const jobs: Job[] = builds.flatMap((build) =>
+    Array.from({ length: seeds }, (_, i) => ({ build, seed: 1000 + i * 7919 })),
+  );
+  const t0 = Date.now();
+  const results: RunResult[] = [];
+  const chunks = Array.from({ length: workers }, (_, w) =>
+    jobs.filter((_, i) => i % workers === w),
+  );
+  await Promise.all(
+    chunks.map(
+      (chunk) =>
+        new Promise<void>((resolve, reject) => {
+          const worker = new Worker(new URL(import.meta.url), {
+            workerData: { jobs: chunk, budgets },
+          });
+          worker.on('message', (r: RunResult) => {
+            results.push(r);
+            if (results.length % 10 === 0)
+              console.error(
+                `${results.length}/${jobs.length} runs (${Math.round((Date.now() - t0) / 1000)} s)`,
+              );
+          });
+          worker.on('error', reject);
+          worker.on('exit', () => resolve());
+        }),
+    ),
+  );
+  console.log(
+    `budgets : ${(WAVES as readonly { budget: number }[]).map((w, i) => budgets?.[i] ?? w.budget).join(', ')}`,
+  );
+  console.log(summarize(results));
+  console.log(`${results.length} runs en ${Math.round((Date.now() - t0) / 1000)} s`);
+  const out = arg('out');
+  if (out) writeFileSync(out, JSON.stringify({ budgets, results }, null, 1));
+} else if (!isMainThread) {
+  const data = workerData as { jobs: Job[]; budgets: number[] | null };
+  applyBudgets(data.budgets);
+  const world = createWorld(buildTestMaps());
+  for (const j of data.jobs) parentPort?.postMessage(playRun(world, j.build, j.seed));
+}

@@ -31,7 +31,7 @@ import { canAct } from '../rules/geometry.ts';
 import { cellsByDistance } from '../state/formation.ts';
 import { FORT_MAP, createInitialState, newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, Trap, World } from '../state/types.ts';
-import { WAVE_COUNT, creatureXp, waveDef, waveRoster } from './waves.ts';
+import { WAVE_COUNT, WAVE_REFERENCE_LEVEL, creatureXp, waveDef, waveRoster } from './waves.ts';
 import { LEVEL_UPS, rollRewards, waveGold } from './shop.ts';
 import { formatMoney } from '../data/equipment.ts';
 
@@ -143,7 +143,8 @@ export function startNextWave(ctx: Ctx): void {
   const wave = run.wave + 1;
   const def = waveDef(wave);
   const partyLevel = templateOf(ctx.world, hero).level;
-  const roster = waveRoster(ctx.world, wave, partyLevel, ctx.dice);
+  // Étape 4 : composition au niveau de départ du magicien (les vagues ne suivent pas ses niveaux).
+  const roster = waveRoster(ctx.world, wave, WAVE_REFERENCE_LEVEL, ctx.dice);
   // Côtés d'arrivée : tirés au hasard, sans doublon.
   const sides: string[] = [];
   const left = [...WAVE_SPAWNS] as string[];

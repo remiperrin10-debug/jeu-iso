@@ -436,3 +436,47 @@
 .acc-cols .acc-survie {
   grid-column: 1 / -1;
 }
+
+/* Lot 7, étape 4 : tableau des meilleurs scores du mode survie. */
+.acc-scores {
+  margin-top: 18px;
+}
+.acc-score-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  background: #161b22;
+  border: 1px solid #2a313a;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.acc-score-table th {
+  text-align: left;
+  font-weight: normal;
+  color: #8b949e;
+  padding: 6px 10px;
+  border-bottom: 1px solid #2a313a;
+}
+.acc-score-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid #20262e;
+  color: #c9d1d9;
+}
+.acc-score-table tr:last-child td {
+  border-bottom: none;
+}
+.acc-score-table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.acc-score-table .rank {
+  font-weight: bold;
+  color: #ffe9a8;
+  width: 3em;
+}
+.acc-score-table tr.mine td {
+  background: #1f2a1d;
+}
+.acc-score-table .won {
+  color: #8fe39b;
+}

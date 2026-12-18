@@ -1,4 +1,4 @@
-# Jeu iso — RPG tactique isométrique (lot 7, étape 3)
+# Jeu iso — RPG tactique isométrique (lot 7, étape 4)
 
 RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en ligne, sur les règles de Pathfinder 2e Remaster (licence ORC).
 
@@ -18,25 +18,28 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Lot 7, étape 3** : les écrans de choix du mode survie. Avant la run, on crée son magicien de niveau 3 : nom et couleur, ascendance (elfe, humain, gobelin, orc), école (magie de bataille, frontière, forme protéenne), dons d'ascendance, de magicien et généraux, arme, tours de magie et sorts préparés, avec la fiche calculée en direct. 12 nouveaux sorts du Player Core (dont Boule de feu, Lenteur, Festin vampirique, les sorts d'école Fortification de convocation et Corps chamboulé) et les états qu'ils posent (affaibli, nauséeux, lent, immobilisé…). Entre deux vagues, le panneau « Intendance » : de l'or (10 po + 5 po par vague), une récompense à choisir parmi trois (consommable, renfort, objet permanent), l'intendant (potions, parchemins, baguettes, runes +1, gardes, chausse-trappes), et les chausse-trappes à poser d'un clic sur la carte. Le magicien passe au niveau 4 après la vague 3 et au niveau 5 (sorts de rang 3) après la vague 7.
 
+**Lot 7, étape 4** : le tableau des meilleurs scores et l'équilibrage. Chaque run terminée sur un compte entre au tableau commun à tous les joueurs, affiché sur l'accueil : rang, joueur, vague atteinte (ou victoire) et cause de la défaite, ennemis vaincus, XP. Le classement se fait sur la vague atteinte (une victoire d'abord), puis sur l'XP ; la fenêtre de fin de run donne la place obtenue. Les vagues ont été réglées par simulation : `npm run sim` fait jouer des runs complètes par l'ordinateur pour les 12 combinaisons école × ascendance. Les vagues gardent maintenant la même taille quand le magicien monte de niveau ; les dernières amènent des ennemis d'élite (Monster Core).
+
 **Lot 6** : sauvegardes et réactions en direct. Une partie solo se crée depuis l'accueil et se sauvegarde toute seule sur le compte du joueur ; elle reprend depuis « Mes parties » ou son lien. En solo comme en ligne, des points de sauvegarde nommés gardent un moment de la partie ; n'importe quel joueur en crée un ou en recharge un (après confirmation), et toute la partie revient alors à ce moment. Quand un héros peut réagir (Frappe réactive, Blocage au bouclier, Esquive agile…), la partie s'arrête et son joueur répond Oui ou Non dans les 10 secondes ; sans réponse, la case de la fiche décide.
 
 ## Lancer le jeu
 
 Prérequis : **Node.js 22.18 ou plus récent** (il exécute directement le TypeScript du serveur et du script de cartes).
 
-| Commande             | Effet                                                                        |
-| -------------------- | ---------------------------------------------------------------------------- |
-| `npm install`        | Installe les dépendances (une seule fois)                                    |
-| `npm run dev`        | Lance le jeu en développement sur http://localhost:5173                      |
-| `npm run dev:server` | Lance le serveur en développement sur le port 2567 (à côté de `npm run dev`) |
-| `npm start`          | Lance le serveur, qui distribue aussi le jeu construit (`dist`)              |
-| `npm test`           | Lance les tests unitaires (Vitest)                                           |
-| `npm run build`      | Produit le dossier `dist`, autonome, à servir comme site statique            |
-| `npm run preview`    | Sert le dossier `dist` en local pour le vérifier                             |
-| `npm run lint`       | ESLint + Prettier (interdit notamment tout import de Phaser dans `shared`)   |
-| `npm run typecheck`  | Vérifie les types de tout le dépôt (TypeScript strict)                       |
-| `npm run maps`       | Régénère les deux cartes de test (`packages/client/public/maps`)             |
-| `npm run dialogues`  | Recompile les dialogues ink (`packages/shared/ink` vers `story.gen.ts`)      |
+| Commande             | Effet                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `npm install`        | Installe les dépendances (une seule fois)                                                                          |
+| `npm run dev`        | Lance le jeu en développement sur http://localhost:5173                                                            |
+| `npm run dev:server` | Lance le serveur en développement sur le port 2567 (à côté de `npm run dev`)                                       |
+| `npm start`          | Lance le serveur, qui distribue aussi le jeu construit (`dist`)                                                    |
+| `npm test`           | Lance les tests unitaires (Vitest)                                                                                 |
+| `npm run build`      | Produit le dossier `dist`, autonome, à servir comme site statique                                                  |
+| `npm run preview`    | Sert le dossier `dist` en local pour le vérifier                                                                   |
+| `npm run lint`       | ESLint + Prettier (interdit notamment tout import de Phaser dans `shared`)                                         |
+| `npm run typecheck`  | Vérifie les types de tout le dépôt (TypeScript strict)                                                             |
+| `npm run maps`       | Régénère les deux cartes de test (`packages/client/public/maps`)                                                   |
+| `npm run sim`        | Simule des runs du mode survie (`npm run sim -- --seeds 8` : 96 runs ; options en tête de `tools/sim-survival.ts`) |
+| `npm run dialogues`  | Recompile les dialogues ink (`packages/shared/ink` vers `story.gen.ts`)                                            |
 
 ## Commandes de jeu
 
@@ -139,6 +142,7 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Monter de niveau                 | Après les vagues 3 et 7 : fenêtre de montée de niveau (« Plus tard » possible, avant la vague suivante)                                        |
 | Métamagie, parchemins, baguettes | Combat, menu « Sorts ▸ » : Allonge / Élargissement de sort, puis le sort ; « Parchemin : … », « Baguette : … »                                 |
 | Nauséeux, immobilisé             | Boutons « Vomir » et « S’échapper » dans la barre d'actions                                                                                    |
+| Meilleurs scores                 | Accueil, sous « Mes parties » ; la fenêtre de fin de run donne la place de la run                                                              |
 | Lancer la vague suivante         | Bandeau du haut : « Lancer la vague N » (nom de la vague et nombre de côtés d'arrivée affichés)                                                |
 | Fiche d'un ouvrage ou d'un garde | Clic dessus hors combat : PV, Solidité                                                                                                         |
 | Reprendre une run                | « Mes parties » : ligne marquée « Survie » (vague atteinte, ennemis vaincus), « Reprendre »                                                    |
@@ -478,6 +482,19 @@ Pour ajouter un habitant : son profil dans `packages/shared/src/content/npcs.ts`
 | États                 | Affaibli, nauséeux, lent, immobilisé, malus de Vitesse, bonus de statut « fortifié » ; un même effet relancé remplace l'ancien ; fin au début du tour du lanceur une fois la durée écoulée, ou à la fin de la vague                                                                                                                                                                           |
 | IA                    | Les ennemis vomissent (nauséeux 2, ou lents tant qu'ils sont nauséeux) et s'échappent d'une liane ; l'IA des magiciens n'utilise pas encore les nouveaux sorts                                                                                                                                                                                                                                |
 | Non codé              | Fuite de Terreur, cibles supplémentaires de Terreur intensifiée, surcharge des baguettes, déchiffrer un parchemin, Liane entravante intensifiée au rang 4 n'est jamais atteinte                                                                                                                                                                                                               |
+
+## Hypothèses retenues au lot 7 (étape 4)
+
+| Sujet                   | Choix                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Classement              | Victoire d'abord, puis vague atteinte, puis XP ; ex æquo au même rang ; une ligne par run, gardée même si la run est supprimée                                                                                                                                                                                                                  |
+| Qui entre au tableau    | Toute run terminée (victoire ou défaite) sur un compte ; pas les runs d'essai sans compte. Une run terminée ne peut plus être modifiée                                                                                                                                                                                                          |
+| Vérification            | La run se joue dans le navigateur : le serveur ne la rejoue pas, il vérifie seulement que les chiffres sont plausibles (vague 1 à 10, victoire seulement à la 10e, ennemis et XP bornés)                                                                                                                                                        |
+| Taille des vagues       | Budget d'XP calculé au niveau 3 (celui du magicien au départ) : les vagues ne grossissent plus quand il monte de niveau                                                                                                                                                                                                                         |
+| Ennemis d'élite         | Ajustement d'élite du Monster Core (niveau +1, +2 partout, +2 aux dégâts, PV +10) : kobold éclaireur et zombi pestiféré (vague 8), orques et loups (vagues 9 et 10) ; deux orques vétérans d'élite gardent le chef                                                                                                                              |
+| Budgets                 | 40, 60, 80, 120, 150, 150, 115, 210, 150, 130 : réglés par simulation ; ils ne croissent pas toujours, car à XP égale les orques pèsent bien plus que gobelins et morts-vivants contre le fortin                                                                                                                                                |
+| Simulation de référence | 96 runs (12 magiciens × 8 graines) : 28 % de victoires ; la défaite devient plus probable vague après vague (≈ 7 % aux vagues 5 et 6, 10 à 12 % aux vagues 7 et 8, 24 % à la 9e, 46 % au chef) ; aucune défaite aux vagues 1 à 4                                                                                                                |
+| Joueur simulé           | L'IA du jeu : elle reste dans la cour, lance ses sorts sur l'ennemi le plus fort ou la meilleure zone, prend des gardes et des chausse-trappes. Elle ne convoque pas, n'utilise ni métamagie, ni parchemins, ni potions : un joueur humain fait mieux, surtout avec l'école Frontière (16 % de victoires simulées), qui vit de ses convocations |
 
 ## Mise en ligne sur Render (service web)
 

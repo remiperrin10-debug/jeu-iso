@@ -11,11 +11,11 @@ import { matchMaker } from '@colyseus/core';
 import type { PublicUser } from './accounts.ts';
 import { context, ROOT } from './context.ts';
 import type { GameState } from '@jeu-iso/shared';
-import { upgradeState } from '@jeu-iso/shared';
+import { WAVE_COUNT, upgradeState } from '@jeu-iso/shared';
 import type { PartieData } from './game.ts';
 import { newPartieData, newSurvivalData } from './game.ts';
-import type { PartieMode, PartieRow } from './store.ts';
-import { playedInBrowser } from './store.ts';
+import type { NewScore, PartieMode, PartieRow } from './store.ts';
+import { better, playedInBrowser } from './store.ts';
 import { MAX_PLAYERS, PartieRoom } from './partieRoom.ts';
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -123,6 +123,43 @@ function checkSaved(x: unknown): Saved | null {
   if (b.beforeCombat === null || b.beforeCombat === undefined) return { state, beforeCombat: null };
   const beforeCombat = checkState(b.beforeCombat);
   return beforeCombat ? { state, beforeCombat } : null;
+}
+
+/**
+ * Lot 7, étape 4 : score d'une run terminée (victoire ou défaite), d'après l'état envoyé par le
+ * navigateur. Hypothèse : la run se joue dans le navigateur, le serveur ne la rejoue pas ; il
+ * vérifie seulement que les chiffres sont plausibles.
+ */
+function scoreOf(code: string, user: PublicUser, state: GameState): NewScore | null {
+  const run = state.survival;
+  if (!run || (run.phase !== 'won' && run.phase !== 'lost')) return null;
+  const won = run.phase === 'won';
+  const int = (v: unknown, max: number): number | null =>
+    Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : null;
+  const wave = int(run.wave, WAVE_COUNT);
+  const kills = int(run.kills, 500);
+  const xp = int(run.xp, 20000);
+  if (wave === null || kills === null || xp === null || wave < 1) return null;
+  if (won && wave !== WAVE_COUNT) return null;
+  const hero = run.hero
+    ? {
+        name: cleanName(run.hero.name).slice(0, 24),
+        ancestry: String(run.hero.ancestry).slice(0, 12),
+        school: String(run.hero.school).slice(0, 12),
+        level: int(run.level, 20) ?? 3,
+      }
+    : null;
+  return {
+    code,
+    userId: user.id,
+    pseudo: user.pseudo,
+    wave,
+    won,
+    reason: won ? null : cleanName(run.lostReason ?? '').slice(0, 80) || null,
+    kills,
+    xp,
+    hero,
+  };
 }
 
 /** Lot 7 : la survie s'enregistre toute seule, sans retour en arrière. */
@@ -385,8 +422,57 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
       const d = row.data as PartieData;
       // Une sauvegarde plus ancienne arrivée en retard ne remplace pas la plus récente.
       if (saved.state.rev < d.state.rev) return res.json({ ok: true, stale: true });
+      // Étape 4 : une run terminée le reste (son score est déjà au tableau).
+      const ended = (p: string | undefined): boolean => p === 'won' || p === 'lost';
+      if (
+        row.mode === 'survie' &&
+        ended(d.state.survival?.phase) &&
+        saved.state.survival?.phase !== d.state.survival?.phase
+      )
+        return res.status(400).json({ ok: false, error: 'Cette run est terminée.' });
       await context().store.savePartie(row.code, { ...d, ...saved }, row.players);
+      // Étape 4 : run terminée : son score entre au tableau (une seule fois).
+      if (row.mode === 'survie') {
+        const score = scoreOf(row.code, req.user as PublicUser, saved.state);
+        if (score) await context().store.addScore(score);
+      }
       res.json({ ok: true });
+    }),
+  );
+
+  // ---- lot 7, étape 4 : tableau des meilleurs scores du mode survie
+  app.get(
+    '/api/scores',
+    route('user', async (req, res) => {
+      const me = (req.user as PublicUser).id;
+      const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+      const rows = await context().store.listScores(limit);
+      let rank = 0;
+      const scores = rows.map((r, i) => {
+        const prev = rows[i - 1];
+        if (!prev || better(prev, r)) rank = i + 1;
+        return {
+          rank,
+          pseudo: r.pseudo,
+          wave: r.wave,
+          won: r.won,
+          reason: r.reason,
+          kills: r.kills,
+          xp: r.xp,
+          at: r.createdAt,
+          mine: r.userId === me,
+        };
+      });
+      res.json({ ok: true, scores });
+    }),
+  );
+  app.get(
+    '/api/parties/:code/score',
+    route('user', async (req, res) => {
+      const row = await myPartie(req, res);
+      if (!row) return;
+      const s = await context().store.scoreOf(row.code);
+      res.json({ ok: true, score: s ? { rank: s.rank, total: s.total } : null });
     }),
   );
 

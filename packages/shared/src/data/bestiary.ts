@@ -358,6 +358,53 @@ export const BESTIARY: readonly CreatureTemplate[] = [
 ];
 
 /**
+ * Lot 7, étape 4 : ajustement d'élite (Monster Core p. 6) : niveau +1 ; +2 à la CA, aux jets
+ * d'attaque, aux DD, aux jets de sauvegarde, à la Perception et aux compétences ; +2 aux dégâts
+ * des Frappes ; PV +10 (niveau de départ 1 ou moins), +15 (2 à 4), +20 (5 et plus).
+ */
+export function eliteOf(t: CreatureTemplate): CreatureTemplate {
+  const hp = t.level <= 1 ? 10 : t.level <= 4 ? 15 : 20;
+  const skills = t.skills
+    ? Object.fromEntries(Object.entries(t.skills).map(([k, v]) => [k, (v ?? 0) + 2]))
+    : undefined;
+  const { summon: _summon, ...rest } = t;
+  void _summon;
+  const breath = t.abilities.breath;
+  return {
+    ...rest,
+    id: `${t.id}-elite`,
+    name: `${t.name} d’élite`,
+    level: t.level + 1,
+    side: 'enemy',
+    summary: `${t.name} d’élite, créature ${t.level + 1} (Monster Core p. 6)`,
+    hpMax: t.hpMax + hp,
+    ac: t.ac + 2,
+    perception: t.perception + 2,
+    fortitude: t.fortitude + 2,
+    reflex: t.reflex + 2,
+    will: t.will + 2,
+    intimidation: t.intimidation + 2,
+    ...(t.athletics !== undefined ? { athletics: t.athletics + 2 } : {}),
+    ...(skills ? { skills } : {}),
+    attacks: t.attacks.map((a) => ({ ...a, bonus: a.bonus + 2, damageBonus: a.damageBonus + 2 })),
+    abilities: { ...t.abilities, ...(breath ? { breath: { ...breath, dc: breath.dc + 2 } } : {}) },
+  };
+}
+
+/** Lot 7, étape 4 : ennemis d'élite des dernières vagues du mode survie. */
+export const SURVIVAL_ELITES: readonly CreatureTemplate[] = [
+  'orc-scrapper',
+  'orc-veteran',
+  'wolf',
+  'kobold-scout',
+  'plague-zombie',
+].map((id) => {
+  const t = BESTIARY.find((x) => x.id === id);
+  if (!t) throw new Error(`Profil inconnu : ${id}`);
+  return eliteOf(t);
+});
+
+/**
  * Lot 7, étape 2 : ennemis des vagues du mode survie (Monster Core, remaster ORC). Les loups,
  * squelettes et zombis des vagues reprennent les profils des créatures convocables (camp ennemi à
  * leur apparition).

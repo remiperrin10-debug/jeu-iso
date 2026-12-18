@@ -19,6 +19,18 @@ export interface LobbyHooks {
   playEssai(): void;
 }
 
+/** Lot 7, étape 4 : une ligne du tableau des meilleurs scores. */
+interface ScoreLine {
+  rank: number;
+  pseudo: string;
+  wave: number;
+  won: boolean;
+  reason: string | null;
+  kills: number;
+  xp: number;
+  mine: boolean;
+}
+
 interface PartieSummary {
   code: string;
   mode: 'multi' | 'solo' | 'survie';
@@ -334,6 +346,7 @@ export class Lobby {
 
   private homeMsg: HTMLElement | null = null;
   private gamesBox: HTMLElement | null = null;
+  private scoresBox: HTMLElement | null = null;
 
   private say(text: string, ok = false): void {
     if (!this.homeMsg) return;
@@ -375,6 +388,7 @@ export class Lobby {
     );
     this.homeMsg = h('p', { class: 'msg' });
     this.gamesBox = h('div', { class: 'acc-games' });
+    this.scoresBox = h('div', { class: 'acc-scores' });
     this.render(
       false,
       ...this.head(),
@@ -444,7 +458,7 @@ export class Lobby {
           h(
             'p',
             { class: 'hint' },
-            'Seul avec Fenn, magicien de niveau 3, et ses convocations : défends ton fortin contre 10 vagues d’ennemis de plus en plus forts, jusqu’au chef de guerre. Sauvegarde automatique, sans retour en arrière.',
+            'Crée ton magicien de niveau 3 (ascendance, école, dons, sorts) et défends ton fortin contre 10 vagues d’ennemis de plus en plus forts, jusqu’au chef de guerre. Sauvegarde automatique, sans retour en arrière ; les runs terminées entrent au tableau des scores.',
           ),
           h(
             'button',
@@ -459,6 +473,7 @@ export class Lobby {
       ),
       this.homeMsg,
       this.gamesBox,
+      this.scoresBox,
       h(
         'div',
         { class: 'acc-foot' },
@@ -487,7 +502,75 @@ export class Lobby {
     this.refreshTimer = window.setInterval(() => void this.refreshGames(), 10000);
   }
 
+  /** Lot 7, étape 4 : tableau des meilleurs scores du mode survie (tous les joueurs). */
+  private async refreshScores(): Promise<void> {
+    const box = this.scoresBox;
+    if (!box) return;
+    const r = await api<{ scores: ScoreLine[] }>('/api/scores?limit=20');
+    if (!r.ok) return;
+    const title = h('h2', {}, 'Meilleurs scores — mode survie');
+    if (r.scores.length === 0) {
+      box.replaceChildren(
+        title,
+        h(
+          'p',
+          { class: 'hint' },
+          'Aucune run terminée pour l’instant : à toi d’ouvrir le tableau !',
+        ),
+      );
+      return;
+    }
+    const plural = (n: number, w: string): string => `${n} ${w}${n > 1 ? 's' : ''}`;
+    box.replaceChildren(
+      title,
+      h(
+        'table',
+        { class: 'acc-score-table' },
+        h(
+          'thead',
+          {},
+          h(
+            'tr',
+            {},
+            h('th', {}, 'Rang'),
+            h('th', {}, 'Joueur'),
+            h('th', {}, 'Résultat'),
+            h('th', { class: 'num' }, 'Ennemis'),
+            h('th', { class: 'num' }, 'XP'),
+          ),
+        ),
+        h(
+          'tbody',
+          {},
+          ...r.scores.map((s) =>
+            h(
+              'tr',
+              { class: s.mine ? 'mine' : '' },
+              h('td', { class: 'rank' }, `${s.rank}`),
+              h('td', {}, s.pseudo),
+              h(
+                'td',
+                {},
+                s.won
+                  ? h('b', { class: 'won' }, 'Victoire : 10 vagues')
+                  : h('span', {}, h('b', {}, `Vague ${s.wave}`), s.reason ? ` — ${s.reason}` : ''),
+              ),
+              h('td', { class: 'num' }, plural(s.kills, 'ennemi')),
+              h('td', { class: 'num' }, `${s.xp}`),
+            ),
+          ),
+        ),
+      ),
+      h(
+        'p',
+        { class: 'hint' },
+        'Classement : la vague atteinte (une victoire d’abord), puis l’XP gagnée. Les runs d’essai sans compte n’y entrent pas.',
+      ),
+    );
+  }
+
   private async refreshGames(): Promise<void> {
+    void this.refreshScores();
     const box = this.gamesBox;
     if (!box) return;
     const r = await api<{ parties: PartieSummary[] }>('/api/parties');

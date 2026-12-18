@@ -135,6 +135,50 @@ describe.each(STORES)('comptes et parties — %s', (_name, make) => {
     expect(await store.listPoints('SOLO')).toEqual([]);
     expect(await store.listPoints('MULT')).toHaveLength(1);
   });
+
+  it('lot 7, étape 4 : tableau des scores (vague, puis XP ; une seule ligne par run)', async () => {
+    const a = await acc.register('Rémi', 'secret12', '1');
+    const b = await acc.register('Bob', 'secret12', '1');
+    if (!a.ok || !b.ok) throw new Error();
+    const base = { hero: { name: 'Fenn' }, reason: 'Le cœur du fortin est détruit.' };
+    const add = (
+      code: string,
+      userId: number,
+      pseudo: string,
+      wave: number,
+      xp: number,
+      won = false,
+    ) =>
+      store.addScore({
+        ...base,
+        code,
+        userId,
+        pseudo,
+        wave,
+        xp,
+        won,
+        kills: wave * 4,
+        ...(won ? { reason: null } : {}),
+      });
+    expect(await add('AAAA', a.user.id, 'Rémi', 7, 500)).toBe(true);
+    expect(await add('AAAA', a.user.id, 'Rémi', 9, 900)).toBe(false);
+    expect(await add('BBBB', b.user.id, 'Bob', 7, 650)).toBe(true);
+    expect(await add('CCCC', b.user.id, 'Bob', 10, 1200, true)).toBe(true);
+    expect(await add('DDDD', a.user.id, 'Rémi', 10, 1500)).toBe(true);
+    expect(await add('EEEE', a.user.id, 'Rémi', 7, 650)).toBe(true);
+    const list = await store.listScores(10);
+    expect(list.map((x) => x.code)).toEqual(['CCCC', 'DDDD', 'BBBB', 'EEEE', 'AAAA']);
+    expect(list[0]).toMatchObject({
+      won: true,
+      reason: null,
+      pseudo: 'Bob',
+      hero: { name: 'Fenn' },
+    });
+    expect(await store.scoreOf('EEEE')).toMatchObject({ rank: 3, total: 5 });
+    expect(await store.scoreOf('AAAA')).toMatchObject({ rank: 5, total: 5 });
+    expect(await store.scoreOf('ZZZZ')).toBeNull();
+    expect(await store.listScores(2)).toHaveLength(2);
+  });
 });
 
 describe('migrations Postgres', () => {
@@ -143,6 +187,6 @@ describe('migrations Postgres', () => {
     await new SqlStore(q).init();
     await new SqlStore(q).init();
     const r = await q.query('SELECT count(*)::int AS n FROM jeu_iso.schema_migrations');
-    expect(r.rows[0]?.n).toBe(2);
+    expect(r.rows[0]?.n).toBe(3);
   });
 });

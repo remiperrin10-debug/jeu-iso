@@ -284,6 +284,46 @@ describe('serveur multijoueur', () => {
     expect(list.body.parties).toMatchObject([
       { code, mode: 'survie', survival: { wave: 0, phase: 'setup', hero: null } },
     ]);
+    // Étape 4 : la run se termine : son score entre au tableau, une seule fois, et elle reste finie.
+    expect((await api(`/api/parties/${code}/score`, gil.token)).body.score).toBeNull();
+    const run = next.survival;
+    if (!run) throw new Error('run');
+    const lost = {
+      ...next,
+      rev: next.rev + 5,
+      survival: {
+        ...run,
+        wave: 6,
+        phase: 'lost',
+        kills: 31,
+        xp: 520,
+        lostReason: 'Le cœur du fortin est détruit.',
+      },
+    };
+    expect(
+      (await api(`/api/parties/${code}/solo`, gil.token, 'PUT', { state: lost })).body.ok,
+    ).toBe(true);
+    expect((await api(`/api/parties/${code}/score`, gil.token)).body.score).toEqual({
+      rank: 1,
+      total: 1,
+    });
+    const again = { ...lost, rev: lost.rev + 1, survival: { ...lost.survival, phase: 'prep' } };
+    expect(
+      (await api(`/api/parties/${code}/solo`, gil.token, 'PUT', { state: again })).status,
+    ).toBe(400);
+    const scores = await api('/api/scores', gil.token);
+    expect(scores.body.scores).toMatchObject([
+      { rank: 1, pseudo: 'Gil', wave: 6, won: false, kills: 31, xp: 520, mine: true },
+    ]);
+    // Une victoire invraisemblable (vague 4) n'entre pas au tableau.
+    const code2 = (await api('/api/parties', gil.token, 'POST', { mode: 'survie' })).body
+      .code as string;
+    await api(`/api/parties/${code2}/ouvrir`, gil.token, 'POST');
+    const st2 = (await api(`/api/parties/${code2}/solo`, gil.token)).body
+      .state as EtatMessage['state'];
+    const fake = { ...st2, rev: st2.rev + 1, survival: { ...st2.survival, wave: 4, phase: 'won' } };
+    await api(`/api/parties/${code2}/solo`, gil.token, 'PUT', { state: fake });
+    expect((await api(`/api/parties/${code2}/score`, gil.token)).body.score).toBeNull();
   }, 30000);
 
   it('lot 6 en ligne : réaction en direct, point de sauvegarde rechargé pour tous', async () => {

@@ -27,6 +27,8 @@ export interface SurvivalLinks {
   newRun?: () => void;
   /** Retour à l'accueil. */
   home: () => void;
+  /** Étape 4 : place de la run terminée au tableau des scores (absent hors ligne). */
+  rank?: () => Promise<{ rank: number; total: number } | null>;
 }
 
 const CATEGORY: Readonly<Record<ShopEntry['category'], string>> = {
@@ -383,6 +385,25 @@ export class SurvivalPanel {
     if (this.shownEnd === key) return;
     this.shownEnd = key;
     const won = run.phase === 'won';
+    // Étape 4 : place au tableau des scores (runs sur le compte seulement).
+    const rankLine = h(
+      'p',
+      { class: 'sv-rank' },
+      this.links.rank
+        ? 'Tableau des scores : enregistrement…'
+        : 'Run d’essai sans compte : elle n’entre pas au tableau des scores.',
+    );
+    const rank = this.links.rank;
+    if (rank) {
+      // Laisser la sauvegarde automatique partir avant de demander la place.
+      window.setTimeout(() => {
+        void rank().then((r) => {
+          rankLine.textContent = r
+            ? `Tableau des scores : ${r.rank === 1 ? '1re' : `${r.rank}e`} place sur ${r.total} run${r.total > 1 ? 's' : ''} terminée${r.total > 1 ? 's' : ''}.`
+            : 'Tableau des scores : pas encore enregistrée (réessayez depuis l’accueil).';
+        });
+      }, 1200);
+    }
     this.end.replaceChildren(
       h(
         'div',
@@ -400,10 +421,11 @@ export class SurvivalPanel {
             : `${run.lostReason ?? 'Défaite.'} Vague atteinte : ${run.wave}/${WAVE_COUNT}.`,
         ),
         h('p', {}, `Ennemis vaincus : ${run.kills} · XP gagnés : ${run.xp}.`),
+        rankLine,
         h(
           'p',
           { class: 'gp-hint' },
-          'Pas de retour en arrière en mode survie : cette run est terminée. Le tableau des meilleurs scores arrivera à l’étape 4.',
+          'Pas de retour en arrière en mode survie : cette run est terminée.',
         ),
         h(
           'div',

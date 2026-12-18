@@ -51,6 +51,40 @@ export const MAX_POINTS = 20;
 
 export class DuplicateError extends Error {}
 
+/** Lot 7, étape 4 : une run de survie terminée, pour le tableau des meilleurs scores. */
+export interface NewScore {
+  code: string;
+  userId: number | null;
+  pseudo: string;
+  wave: number;
+  won: boolean;
+  reason: string | null;
+  kills: number;
+  xp: number;
+  hero: unknown;
+}
+
+export interface ScoreRow extends NewScore {
+  id: number;
+  createdAt: string;
+}
+
+/** Ordre du tableau : victoire, vague atteinte, XP ; à égalité, la plus ancienne d'abord. */
+export function compareScores(a: ScoreRow, b: ScoreRow): number {
+  return (
+    Number(b.won) - Number(a.won) ||
+    b.wave - a.wave ||
+    b.xp - a.xp ||
+    a.createdAt.localeCompare(b.createdAt) ||
+    a.id - b.id
+  );
+}
+
+/** Rang d'un score : 1 + le nombre de scores strictement meilleurs (ex æquo au même rang). */
+export function better(a: Pick<NewScore, 'won' | 'wave' | 'xp'>, b: typeof a): boolean {
+  return a.won !== b.won ? a.won : a.wave !== b.wave ? a.wave > b.wave : a.xp > b.xp;
+}
+
 export interface Store {
   readonly kind: 'postgres' | 'memoire';
   init(): Promise<void>;
@@ -79,6 +113,12 @@ export interface Store {
   /** Crée un point et efface les plus anciens au-delà de MAX_POINTS ; renvoie son id. */
   createPoint(code: string, name: string, createdBy: number, data: unknown): Promise<number>;
   deletePoint(id: number): Promise<void>;
+  /** Lot 7, étape 4 : enregistre une run terminée ; false si elle l'est déjà. */
+  addScore(score: NewScore): Promise<boolean>;
+  /** Les meilleurs scores, dans l'ordre du tableau. */
+  listScores(limit: number): Promise<ScoreRow[]>;
+  /** Score d'une run, avec son rang et le nombre de runs classées. */
+  scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null>;
 }
 
 const nowIso = (): string => new Date().toISOString();
@@ -94,6 +134,7 @@ export class MemoryStore implements Store {
   private points: (PointRow & { data: unknown })[] = [];
   private nextPointId = 1;
   private nextId = 1;
+  private scores: ScoreRow[] = [];
 
   async init(): Promise<void> {}
 
@@ -243,6 +284,20 @@ export class MemoryStore implements Store {
   async deletePoint(id: number): Promise<void> {
     this.points = this.points.filter((p) => p.id !== id);
   }
+  async addScore(score: NewScore): Promise<boolean> {
+    if (this.scores.some((x) => x.code === score.code)) return false;
+    this.scores.push({ ...score, id: this.scores.length + 1, createdAt: nowIso() });
+    return true;
+  }
+  async listScores(limit: number): Promise<ScoreRow[]> {
+    return [...this.scores].sort(compareScores).slice(0, limit);
+  }
+  async scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null> {
+    const score = this.scores.find((x) => x.code === code);
+    if (!score) return null;
+    const rank = 1 + this.scores.filter((x) => better(x, score)).length;
+    return { score, rank, total: this.scores.length };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -294,6 +349,23 @@ function toPoint(r: Record<string, unknown>): PointRow {
     code: String(r.partie_code),
     name: String(r.name),
     createdBy: r.created_by === null || r.created_by === undefined ? null : Number(r.created_by),
+    createdAt: iso(r.created_at),
+  };
+}
+
+function toScore(r: Record<string, unknown>): ScoreRow {
+  const hero = typeof r.hero === 'string' ? (JSON.parse(r.hero) as unknown) : (r.hero ?? null);
+  return {
+    id: Number(r.id),
+    code: String(r.partie_code),
+    userId: r.user_id === null || r.user_id === undefined ? null : Number(r.user_id),
+    pseudo: String(r.pseudo),
+    wave: Number(r.wave),
+    won: !!r.won,
+    reason: r.reason === null || r.reason === undefined ? null : String(r.reason),
+    kills: Number(r.kills),
+    xp: Number(r.xp),
+    hero,
     createdAt: iso(r.created_at),
   };
 }
@@ -479,5 +551,49 @@ export class SqlStore implements Store {
   }
   async deletePoint(id: number): Promise<void> {
     await this.db.query('DELETE FROM jeu_iso.points WHERE id = $1', [id]);
+  }
+  async addScore(score: NewScore): Promise<boolean> {
+    const r = await this.db.query(
+      `INSERT INTO jeu_iso.scores (partie_code, user_id, pseudo, wave, won, reason, kills, xp, hero)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (partie_code) DO NOTHING RETURNING id`,
+      [
+        score.code,
+        score.userId,
+        score.pseudo,
+        score.wave,
+        score.won,
+        score.reason,
+        score.kills,
+        score.xp,
+        score.hero === undefined || score.hero === null ? null : JSON.stringify(score.hero),
+      ],
+    );
+    return r.rows.length > 0;
+  }
+  async listScores(limit: number): Promise<ScoreRow[]> {
+    const r = await this.db.query(
+      'SELECT * FROM jeu_iso.scores ORDER BY won DESC, wave DESC, xp DESC, created_at ASC, id ASC LIMIT $1',
+      [limit],
+    );
+    return r.rows.map(toScore);
+  }
+  async scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null> {
+    const r = await this.db.query('SELECT * FROM jeu_iso.scores WHERE partie_code = $1', [code]);
+    const row = r.rows[0];
+    if (!row) return null;
+    const score = toScore(row);
+    const n = await this.db.query(
+      `SELECT
+         (SELECT count(*) FROM jeu_iso.scores) AS total,
+         (SELECT count(*) FROM jeu_iso.scores
+           WHERE (won::int, wave, xp) > ($1::int, $2::int, $3::int)) AS better`,
+      [score.won ? 1 : 0, score.wave, score.xp],
+    );
+    return {
+      score,
+      rank: 1 + Number(n.rows[0]?.better ?? 0),
+      total: Number(n.rows[0]?.total ?? 0),
+    };
   }
 }

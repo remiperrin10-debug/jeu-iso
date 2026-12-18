@@ -696,3 +696,7 @@
 .sv-camp-level {
   margin: 6px 0;
 }
+.sv-rank {
+  color: #ffe9a8;
+  font-weight: bold;
+}
