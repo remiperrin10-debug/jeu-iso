@@ -21,7 +21,14 @@ export interface LobbyHooks {
 
 interface PartieSummary {
   code: string;
-  mode: 'multi' | 'solo';
+  mode: 'multi' | 'solo' | 'survie';
+  /** Lot 7 : où en est la run du mode survie. */
+  survival?: {
+    wave: number;
+    phase: 'prep' | 'fight' | 'won' | 'lost';
+    kills: number;
+    xp: number;
+  } | null;
   at: string;
   mine: boolean;
   players: string[];
@@ -57,7 +64,11 @@ function h(tag: string, attrs: Attrs = {}, ...children: Child[]): HTMLElement {
   return el;
 }
 
-const MAP_NAMES: Record<string, string> = { exterieur: 'Extérieur', interieur: 'Maison' };
+const MAP_NAMES: Record<string, string> = {
+  exterieur: 'Extérieur',
+  interieur: 'Maison',
+  fortin: 'Fortin',
+};
 
 function cleanCode(s: string): string {
   return s
@@ -425,6 +436,25 @@ export class Lobby {
             'Rejoindre',
           ),
         ),
+        h(
+          'div',
+          { class: 'acc-box acc-survie' },
+          h('h2', {}, 'Mode survie'),
+          h(
+            'p',
+            { class: 'hint' },
+            'Seul avec Fenn, magicien de niveau 3, et ses convocations : défends ton fortin contre 10 vagues d’ennemis de plus en plus forts, jusqu’au chef de guerre. Sauvegarde automatique, sans retour en arrière.',
+          ),
+          h(
+            'button',
+            {
+              class: 'btn primary big',
+              type: 'button',
+              onclick: () => void this.create('survie'),
+            },
+            'Nouvelle run de survie',
+          ),
+        ),
       ),
       this.homeMsg,
       this.gamesBox,
@@ -478,7 +508,7 @@ export class Lobby {
   }
 
   private gameRow(p: PartieSummary): HTMLElement {
-    if (p.mode === 'solo') return this.soloRow(p);
+    if (p.mode === 'solo' || p.mode === 'survie') return this.soloRow(p);
     const where = p.combat
       ? p.combat.outcome === 'defeat'
         ? 'Combat perdu'
@@ -543,13 +573,24 @@ export class Lobby {
     );
   }
 
-  /** Lot 6 : partie solo (pas de lien d'invitation, pas d'autres joueurs). */
+  /** Lot 6 : partie solo (pas de lien d'invitation, pas d'autres joueurs) ; lot 7 : run de survie. */
   private soloRow(p: PartieSummary): HTMLElement {
-    const where = p.combat
-      ? p.combat.outcome === 'defeat'
-        ? 'Combat perdu'
-        : `En combat (round ${p.combat.round})`
-      : `Exploration · ${MAP_NAMES[p.map] ?? p.map}`;
+    const run = p.mode === 'survie' ? p.survival : null;
+    const where = run
+      ? run.phase === 'lost'
+        ? `Perdue à la vague ${run.wave}`
+        : run.phase === 'won'
+          ? 'Gagnée : 10 vagues repoussées'
+          : run.phase === 'fight'
+            ? `Vague ${run.wave}/10 en cours`
+            : run.wave === 0
+              ? 'Avant la 1re vague'
+              : `Vague ${run.wave}/10 repoussée`
+      : p.combat
+        ? p.combat.outcome === 'defeat'
+          ? 'Combat perdu'
+          : `En combat (round ${p.combat.round})`
+        : `Exploration · ${MAP_NAMES[p.map] ?? p.map}`;
     return h(
       'li',
       { class: 'acc-game' },
@@ -557,12 +598,14 @@ export class Lobby {
       h(
         'div',
         { class: 'info' },
-        h('span', { class: 'tag' }, 'Solo'),
+        h('span', { class: 'tag' }, run ? 'Survie' : 'Solo'),
         ' ',
         h('b', {}, where),
         ` · ${when(p.at)}`,
         h('br'),
-        'Toi seul avec les 6 héros',
+        run
+          ? `Fenn, magicien niveau 3 · ${run.kills} ennemi${run.kills > 1 ? 's' : ''} vaincu${run.kills > 1 ? 's' : ''} · ${run.xp} XP`
+          : 'Toi seul avec les 6 héros',
       ),
       h(
         'div',
@@ -585,11 +628,11 @@ export class Lobby {
     );
   }
 
-  private async create(mode: 'multi' | 'solo'): Promise<void> {
-    this.say('Création de la partie…', true);
+  private async create(mode: 'multi' | 'solo' | 'survie'): Promise<void> {
+    this.say(mode === 'survie' ? 'Préparation du fortin…' : 'Création de la partie…', true);
     const r = await api<{ code: string }>('/api/parties', { method: 'POST', body: { mode } });
     if (!r.ok) return this.say(r.error);
-    if (mode === 'solo') await this.resume(r.code);
+    if (mode !== 'multi') await this.resume(r.code);
     else await this.join(r.code);
   }
 

@@ -1,4 +1,4 @@
-import type { CreatureTemplate, Side } from '../data/templates.ts';
+import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Facing, Pos } from '../grid/types.ts';
 import type { Degree } from '../rules/checks.ts';
@@ -57,7 +57,13 @@ export interface Creature {
   /** Soigneurs dont la Médecine de guerre ne marche plus sur cette créature (1 jour). */
   battleMedicineFrom: string[];
   /** Dégâts persistants (Explosion caustique). */
-  persistent: { amount: number; type: string; dice?: { count: number; sides: number } }[];
+  persistent: {
+    amount: number;
+    type: string;
+    dice?: { count: number; sides: number };
+    /** Lot 7 : saignement des chausse-trappes : −5 ft de Vitesse tant qu'il dure. */
+    slowFeet?: number;
+  }[];
   halflingLuckUsed: boolean;
   /** Activité d'exploration : Chercher (initiative en Perception) ou Éviter d'être remarqué (Discrétion). */
   exploration: 'search' | 'avoidNotice';
@@ -75,6 +81,15 @@ export interface Creature {
   summon?: SummonInfo;
   /** Souffle de nouveau disponible à partir de ce round (diablotins). */
   breathReadyRound?: number;
+  // --- Lot 7, étape 2 : mode survie ---
+  /** Ouvrage du fortin (palissade, porte, barricade, cœur) : copie du profil, pour l'affichage. */
+  structure?: StructureKind;
+  /** Garde du fortin : allié mené par l'IA, que les joueurs ne contrôlent pas. */
+  npcAlly?: boolean;
+  /** Armes à recharger (arbalète, fronde) avant le prochain tir. */
+  unloaded?: string[];
+  /** Sous l'effet du Cri de guerre de cette créature (commandant orque). */
+  battleCryBy?: string;
 }
 
 /** Lot 7 : affliction en cours (poison) : stade atteint et rounds restants. */
@@ -303,6 +318,37 @@ export interface GameState {
   /** Demander aux joueurs avant chaque réaction de leurs héros (sinon : cases de la fiche). */
   askReactions: boolean;
   pendingReaction: PendingReaction | null;
+  // --- Lot 7, étape 2 ---
+  /** Mode survie : la run en cours (absent dans la campagne). */
+  survival?: SurvivalState | null;
+  /** Pièges posés sur les cartes (chausse-trappes). */
+  traps?: Trap[];
+}
+
+/** Lot 7 : run du mode survie (défendre le fortin contre 10 vagues). */
+export interface SurvivalState {
+  /** Vague en cours (combat) ou dernière vague repoussée (préparation) ; 0 avant la première. */
+  wave: number;
+  /** prep : entre deux vagues ; fight : vague en cours ; won : 10 vagues repoussées ; lost : perdu. */
+  phase: 'prep' | 'fight' | 'won' | 'lost';
+  /** Héros de la run (le magicien). */
+  heroId: string;
+  /** Cœur du fortin. */
+  heartId: string;
+  /** Ennemis vaincus depuis le début de la run. */
+  kills: number;
+  /** Total des XP des ennemis vaincus (score provisoire, avant le tableau de l'étape 4). */
+  xp: number;
+  /** Pourquoi la run est perdue. */
+  lostReason: string | null;
+}
+
+/** Lot 7 : piège posé sur une case (chausse-trappes, Player Core p. 287). */
+export interface Trap {
+  id: string;
+  kind: 'caltrops';
+  mapId: string;
+  pos: Pos;
 }
 
 export type Intent =
@@ -348,6 +394,10 @@ export type Intent =
   | { type: 'breath'; creatureId: string; point: Pos }
   /** Lot 7 : le sbire rend la main à son lanceur avant d'avoir tout dépensé. */
   | { type: 'endMinion'; creatureId: string }
+  /** Lot 7 : Cri de guerre du commandant orque (1 action). */
+  | { type: 'battleCry'; creatureId: string }
+  /** Lot 7 (survie) : lancer la vague suivante. */
+  | { type: 'nextWave' }
   | { type: 'stand'; creatureId: string }
   | { type: 'leap'; creatureId: string; to: Pos }
   | { type: 'suddenCharge'; creatureId: string; path: Pos[]; targetId: string; weaponId: string }
@@ -431,7 +481,13 @@ export type GameEvent =
   /** Le sbire prend la main (début) ou la rend à son lanceur (fin). */
   | { type: 'minionTurn'; creatureId: string; casterId: string; started: boolean }
   /** Une créature est poussée (souffle de sirocco). */
-  | { type: 'pushed'; creatureId: string; path: Pos[] };
+  | { type: 'pushed'; creatureId: string; path: Pos[] }
+  /** Lot 7 (survie) : une vague arrive (ses ennemis viennent d'apparaître). */
+  | { type: 'waveStarted'; wave: number; creatureIds: string[] }
+  /** Lot 7 (survie) : la vague est repoussée, la run gagnée ou perdue. */
+  | { type: 'waveEnded'; wave: number; result: 'repelled' | 'won' | 'lost' }
+  /** Lot 7 : un piège se déclenche (et disparaît s'il a fait des dégâts). */
+  | { type: 'trapTriggered'; trapId: string; creatureId: string; spent: boolean };
 
 export type RejectReason =
   | 'unknown_map'

@@ -11,6 +11,7 @@ import {
   QUESTS,
   canAct,
   formatMoney,
+  isHero,
   inMeleeReach,
   itemById,
   nextTo,
@@ -342,7 +343,7 @@ export class GamePanels {
   }
 
   private heroes(): Creature[] {
-    return this.state.creatures.filter((c) => c.side === 'party' && !c.summon);
+    return this.state.creatures.filter((c) => isHero(c));
   }
 
   /** Pourquoi ce héros ne peut pas utiliser ses objets maintenant (null : il peut). */

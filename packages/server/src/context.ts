@@ -13,7 +13,7 @@ import type { Store } from './store.ts';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 /** Mêmes fichiers Tiled que ceux lus par le navigateur : une seule source pour les cartes. */
 export const MAPS_DIR = path.join(ROOT, 'packages', 'client', 'public', 'maps');
-export const MAP_FILES = ['exterieur', 'interieur'] as const;
+export const MAP_FILES = ['exterieur', 'interieur', 'fortin'] as const;
 
 export function loadWorld(dir = MAPS_DIR): World {
   return createWorld(

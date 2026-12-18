@@ -28,7 +28,8 @@ export function zOf(world: World, c: Creature): number {
 
 /** Une créature consciente et vivante, capable d'agir. */
 export function canAct(c: Creature): boolean {
-  return !c.dead && !c.unconscious && !c.asleep && c.hp > 0;
+  // Lot 7 : un ouvrage du fortin (palissade, porte…) n'agit jamais.
+  return !c.dead && !c.unconscious && !c.asleep && c.hp > 0 && !c.structure;
 }
 
 /**
@@ -64,6 +65,8 @@ export function isFlankedBy(
   attacker: Creature,
 ): boolean {
   if (
+    // Lot 7 : un objet (ouvrage du fortin) n'est jamais pris en tenaille.
+    target.structure ||
     !canAct(attacker) ||
     !inMeleeReach(world, attacker, target) ||
     !hasMeleeAttack(world, attacker)
@@ -184,17 +187,28 @@ export function coverOnLine(
     return obstacle ? ground.z : null;
   };
   const { crossed, grazed } = lineCells(a, b);
+  // Lot 7 : un ouvrage du fortin (palissade, porte, barricade) donne un abri standard, comme un
+  // muret (hypothèse : on tire par-dessus, il ne bloque pas la vue) ; une créature, un abri inférieur.
+  const coverAt = (p: { x: number; y: number }): 'standard' | 'lesser' | null => {
+    const o = others.find((c) => c.pos.x === p.x && c.pos.y === p.y);
+    if (!o) return null;
+    return o.structure && o.structure !== 'heart' ? 'standard' : 'lesser';
+  };
   for (const p of crossed) {
     const z = isObstacle(p);
     if (z !== null) {
       if (z >= high + 2) return 'blocked';
       standard = true;
     }
-    if (others.some((c) => c.pos.x === p.x && c.pos.y === p.y)) lesser = true;
+    const c = coverAt(p);
+    if (c === 'standard') standard = true;
+    else if (c === 'lesser') lesser = true;
   }
   for (const p of grazed) {
     if (isObstacle(p) !== null) standard = true;
-    if (others.some((c) => c.pos.x === p.x && c.pos.y === p.y)) lesser = true;
+    const c = coverAt(p);
+    if (c === 'standard') standard = true;
+    else if (c === 'lesser') lesser = true;
   }
   if (standard) return 'standard';
   return lesser ? 'lesser' : 'none';

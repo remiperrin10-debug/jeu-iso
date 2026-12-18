@@ -48,6 +48,10 @@ export interface Abilities {
   huntPrey?: boolean;
   precisionEdge?: boolean;
   sneakAttackDice?: number;
+  /** Lot 7 : taille du dé d'attaque sournoise (6 par défaut ; 4 pour le kobold guerrier). */
+  sneakAttackDie?: number;
+  /** Lot 7 : attaque sournoise d'une créature (Monster Core) : avec n'importe quelle arme. */
+  sneakAttackAnyWeapon?: boolean;
   goblinScuttle?: boolean;
   // Lot 2b : dons et capacités de niveau 1
   suddenCharge?: boolean;
@@ -73,7 +77,20 @@ export interface Abilities {
   fastHealing?: number;
   /** Robustesse (don général) : PV max + niveau (déjà compté dans hpMax). */
   toughness?: boolean;
+  /**
+   * Lot 7 : Férocité (Monster Core p. 359) : réduite à 0 PV, la créature reste à 1 PV et
+   * blessé augmente de 1 (réaction ; plus possible à blessé 3).
+   */
+  ferocity?: boolean;
+  /**
+   * Lot 7 : Cri de guerre (commandant orque, Monster Core p. 259) : +1 de statut aux attaques et
+   * aux dégâts pour lui et ses alliés orques à 60 ft, jusqu'au début de son prochain tour.
+   */
+  battleCry?: boolean;
 }
+
+/** Lot 7 : ouvrages du fortin (mode survie). */
+export type StructureKind = 'palisade' | 'gate' | 'barricade' | 'heart';
 
 /** Lot 7 : souffle d'un diablotin élémentaire (Monster Core p. 146-147). */
 export interface BreathAbility {
@@ -181,6 +198,15 @@ export interface CreatureTemplate {
   weaknesses?: Record<string, number>;
   /** Lot 7 : Athlétisme (croc-en-jambe, empoignade, s'échapper). Absent : Force seule. */
   athletics?: number;
+  /**
+   * Lot 7 : objet ou ouvrage (porte, pieux, cœur du fortin, barricade) : Solidité retranchée de
+   * chaque dégât (Player Core p. 269 ; GM Core p. 252).
+   */
+  hardness?: number;
+  /** Lot 7 : ouvrage du fortin (pas de tour, bloque le passage, ne se déplace pas). */
+  structure?: StructureKind;
+  /** Lot 7 : allié non joueur (garde du fortin), mené par l'IA. */
+  npcAlly?: boolean;
   /** Lot 7 : identifiant du héros en jeu quand il diffère du profil (fenn-3 → fenn). */
   heroId?: string;
   /** Lot 7 : profil réservé au mode survie (jamais dans le groupe de la campagne). */

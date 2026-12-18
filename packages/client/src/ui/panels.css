@@ -396,3 +396,60 @@
   font-size: 14px;
   padding: 8px;
 }
+
+/* Lot 7 : mode survie (bandeau de la run, fin de run). */
+.sv-run {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  max-width: min(760px, calc(100vw - 40px));
+  background: rgba(17, 22, 28, 0.9);
+  border: 1px solid #3a424d;
+  border-radius: 8px;
+  padding: 6px 12px;
+  color: #e8e8e8;
+  font:
+    13px Arial,
+    sans-serif;
+  text-align: center;
+  pointer-events: auto;
+}
+.sv-run.in-combat {
+  top: 116px;
+}
+.sv-run.hidden {
+  display: none;
+}
+.sv-run b {
+  color: #ffe9a8;
+}
+.sv-run-next {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.sv-run-next:not(:empty) {
+  margin-top: 6px;
+}
+.sv-run-next .gp-sub {
+  margin-right: 0;
+}
+.sv-run-end {
+  left: 50%;
+  top: 30%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 40px));
+  z-index: 8;
+}
+.sv-run-end p {
+  margin: 0 0 8px;
+}
+.sv-run-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}

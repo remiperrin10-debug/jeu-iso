@@ -81,15 +81,18 @@ export function planGroupMove(
   if (!index) return null;
   const living = livingOnMap(state, state.mapId);
   const members = memberIds
-    .map((id) => living.find((c) => c.id === id && c.side === 'party' && !c.unconscious))
+    .map((id) =>
+      living.find((c) => c.id === id && c.side === 'party' && !c.npcAlly && !c.unconscious),
+    )
     .filter((c): c is Creature => c !== undefined);
   const leader = members[0];
   if (!leader) return null;
 
   const occupiedBy = (cell: Cell, except: string): boolean =>
     living.some((c) => c.id !== except && samePos(c.pos, cell));
+  // Lot 7 : un ouvrage du fortin bloque aussi le passage.
   const enemyAt = (cell: Cell): boolean =>
-    living.some((c) => c.side === 'enemy' && samePos(c.pos, cell));
+    living.some((c) => (c.side === 'enemy' || !!c.structure) && samePos(c.pos, cell));
 
   const leaderPath = findPath(index, leader.pos, target, {
     isOccupied: (cell) => occupiedBy(cell, leader.id),

@@ -217,7 +217,8 @@ export function resolveSpell(
     if (caster.shieldSpell) return no('not_allowed', 'Le Bouclier est déjà actif.');
   }
 
-  const living = s.creatures.filter((c) => c.mapId === caster.mapId && !c.dead);
+  // Lot 7 : les sorts visent des créatures : les ouvrages du fortin n'en sont pas (objets).
+  const living = s.creatures.filter((c) => c.mapId === caster.mapId && !c.dead && !c.structure);
   const lineOk = (t: Creature): boolean =>
     t.id === caster.id || coverBetween(s, world, caster, t) !== 'blocked';
 
@@ -301,6 +302,8 @@ export function resolveSpell(
   for (const id of targetIds) {
     const t = s.creatures.find((c) => c.id === id);
     if (!t || t.dead || t.mapId !== caster.mapId) return no('invalid_target', 'Cible invalide.');
+    if (t.structure)
+      return no('invalid_target', `${t.name} est un objet : ce sort vise des créatures.`);
     // Lot 3 : un sort offensif peut viser un allié, un soin un ennemi ; seul soi-même est exclu
     // des sorts offensifs.
     if (spell.targeting === 'enemy' && t.id === caster.id)

@@ -1,0 +1,117 @@
+/**
+ * Lot 7, étape 2 : le fortin du mode survie — ses ouvrages (palissade, porte, barricades, cœur)
+ * et ses gardes.
+ *
+ * Ouvrages : des « créatures » du camp du groupe qui n'agissent jamais (pas d'initiative), bloquent
+ * le passage de tout le monde et ne sont pas visées par les sorts (qui visent des créatures).
+ * Solidité et PV (GM Core p. 252, table des matériaux) :
+ *  - palissade : structure en bois (« mur en bois ») : Solidité 10, 40 PV ;
+ *  - porte : bois (« porte simple ») : Solidité 5, 20 PV ;
+ *  - barricade : bois mince (planches, meubles) : Solidité 3, 12 PV ;
+ *  - cœur du fortin : sans équivalent dans les règles (choix de jeu) : Solidité 5, 60 PV.
+ * Les règles ne donnent pas de CA aux objets (le MJ décide) : CA 10 pour tous (hypothèse).
+ * Immunités des objets (Player Core p. 269) : saignement, effets de mort, maladie, soins, effets
+ * mentaux, attaques non létales, poison, esprit, vital, vide.
+ */
+import type { CreatureTemplate, StructureKind } from './templates.ts';
+
+const OBJECT_IMMUNITIES = [
+  'bleed',
+  'death',
+  'disease',
+  'healing',
+  'mental',
+  'nonlethal',
+  'poison',
+  'spirit',
+  'vitality',
+  'void',
+  'sleep',
+];
+
+function structure(
+  id: string,
+  kind: StructureKind,
+  name: string,
+  hardness: number,
+  hpMax: number,
+  summary: string,
+): CreatureTemplate {
+  return {
+    id,
+    name,
+    level: 0,
+    side: 'party',
+    summary,
+    attributes: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
+    hpMax,
+    ac: 10,
+    speedFeet: 0,
+    perception: 0,
+    fortitude: 0,
+    reflex: 0,
+    will: 0,
+    intimidation: 0,
+    attacks: [],
+    abilities: {},
+    traits: ['object'],
+    immunities: OBJECT_IMMUNITIES,
+    hardness,
+    structure: kind,
+    survivalOnly: true,
+  };
+}
+
+export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
+  structure(
+    'palissade',
+    'palisade',
+    'Palissade',
+    10,
+    40,
+    'Pieux de bois (structure en bois : Solidité 10, 40 PV)',
+  ),
+  structure('porte-fortin', 'gate', 'Porte', 5, 20, 'Porte du fortin (bois : Solidité 5, 20 PV)'),
+  structure(
+    'barricade',
+    'barricade',
+    'Barricade',
+    3,
+    12,
+    'Barricade de planches (bois mince : Solidité 3, 12 PV)',
+  ),
+  structure(
+    'coeur-fortin',
+    'heart',
+    'Cœur du fortin',
+    5,
+    60,
+    'Cœur du fortin : s’il est détruit, la run est perdue (Solidité 5, 60 PV, choix de jeu)',
+  ),
+  {
+    // Garde (NPC Core p. 110, créature 1). Matraque et poing non létaux ; arbalète à recharger.
+    id: 'garde-fortin',
+    name: 'Garde',
+    level: 1,
+    side: 'party',
+    summary: 'Garde du fortin, créature 1 (NPC Core p. 110), mené par l’ordinateur',
+    attributes: { str: 3, dex: 2, con: 2, int: 0, wis: 2, cha: -1 },
+    hpMax: 20,
+    ac: 16,
+    speedFeet: 25,
+    perception: 7,
+    fortitude: 7,
+    reflex: 5,
+    will: 5,
+    intimidation: 5,
+    athletics: 7,
+    attacks: [
+      { weaponId: 'sap', bonus: 7, damageBonus: 3 },
+      { weaponId: 'crossbow', bonus: 6, damageBonus: 0 },
+    ],
+    abilities: { reactiveStrike: true },
+    traits: ['humanoid', 'human'],
+    npcAlly: true,
+    survivalOnly: true,
+  },
+];

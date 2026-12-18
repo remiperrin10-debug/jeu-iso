@@ -1,7 +1,7 @@
 import type { Cell } from '@jeu-iso/shared';
 
 /** Cartes chargées au démarrage (fichiers public/maps/<id>.tmj). */
-export const MAP_FILES = ['exterieur', 'interieur'] as const;
+export const MAP_FILES = ['exterieur', 'interieur', 'fortin'] as const;
 export const START_MAP = 'exterieur';
 export const START_SPAWN = 'depart';
 
@@ -9,6 +9,7 @@ export const START_SPAWN = 'depart';
 export const MAP_LABELS: Readonly<Record<string, string>> = {
   exterieur: 'Extérieur',
   interieur: 'Intérieur de la maison',
+  fortin: 'Le fortin (mode survie)',
 };
 
 /** Durée d'un pas animé, en millisecondes. */

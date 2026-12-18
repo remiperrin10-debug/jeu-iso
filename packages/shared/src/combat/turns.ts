@@ -7,6 +7,7 @@
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
 import { groupDefeated } from '../inventory/loot.ts';
+import { survivalLoss, survivalLost, waveRepelled } from '../survival/run.ts';
 import { SHIELDS } from '../data/items.ts';
 import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import { canAct } from '../rules/geometry.ts';
@@ -65,6 +66,8 @@ export function startCombat(ctx: Ctx, target: Creature): void {
     (c) =>
       c.mapId === s.mapId &&
       !c.dead &&
+      // Lot 7 : les ouvrages du fortin n'ont pas de tour.
+      !c.structure &&
       ((c.side === 'party' && !c.unconscious) || (c.side === 'enemy' && c.group === target.group)),
   );
   const totals: Record<string, number> = {};
@@ -193,6 +196,8 @@ export function startTurn(ctx: Ctx, id: string): void {
   combat.flourishUsed = false;
   combat.reactionAvailable[id] = true;
   if (!combat.acted.includes(id)) combat.acted.push(id);
+  // Lot 7 : le Cri de guerre de cette créature prend fin au début de son tour.
+  for (const x of ctx.s.creatures) if (x.battleCryBy === id) delete x.battleCryBy;
   // Lever un bouclier (ou le sort Bouclier) dure jusqu'au début du tour suivant.
   c.shieldRaised = false;
   c.shieldSpell = false;
@@ -246,6 +251,8 @@ function endTurnEffects(ctx: Ctx, c: Creature): void {
     const natural = ctx.dice.die(20);
     if (natural >= 15) {
       c.persistent = c.persistent.filter((x) => x !== p);
+      // Lot 7 : la Vitesse perdue avec le saignement des chausse-trappes revient.
+      if (p.slowFeet) c.speedFeet += p.slowFeet;
       log(ctx, 'info', `Jet plat ${natural} contre DD 15 : le ${label} sur ${c.name} cesse.`);
     }
   }
@@ -324,8 +331,10 @@ export function checkOutcome(ctx: Ctx): boolean {
   const s = ctx.s;
   const combat = s.combat;
   if (!combat || combat.outcome) return true;
+  // Lot 7 : un ennemi assommé (attaque non létale) est hors de combat.
   const enemiesLeft = s.creatures.some(
-    (c) => c.side === 'enemy' && c.group === combat.group && !c.dead,
+    (c) =>
+      c.side === 'enemy' && c.group === combat.group && !c.dead && !(c.unconscious && c.hp === 0),
   );
   if (!enemiesLeft) {
     // Lot 7 : les créatures convoquées s'en vont avec la fin du combat.
@@ -365,10 +374,21 @@ export function checkOutcome(ctx: Ctx): boolean {
       });
     }
     s.zones = [];
-    // Lot 5 : drapeau « vaincu:<groupe> » (quêtes) et tas de butin à fouiller.
-    groupDefeated(ctx, combat.group);
+    // Lot 7 : mode survie : vague repoussée ; sinon (lot 5) drapeau « vaincu:<groupe> » (quêtes)
+    // et tas de butin à fouiller.
+    if (s.survival) waveRepelled(ctx, combat.group);
+    else groupDefeated(ctx, combat.group);
     ctx.events.push({ type: 'combatEnded', result: 'victory' });
     log(ctx, 'turn', 'Victoire ! Le groupe reprend son souffle et récupère ses PV.');
+    return true;
+  }
+  // Lot 7 : mode survie : cœur détruit, magicien mort, ou plus aucun défenseur.
+  if (s.survival) {
+    const reason = survivalLoss(s);
+    if (!reason) return false;
+    combat.outcome = 'defeat';
+    ctx.events.push({ type: 'combatEnded', result: 'defeat' });
+    survivalLost(ctx, reason);
     return true;
   }
   // Lot 7 : les créatures convoquées ne comptent pas (sans leur lanceur, elles disparaissent).

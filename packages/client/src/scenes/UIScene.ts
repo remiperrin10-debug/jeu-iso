@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Creature } from '@jeu-iso/shared';
+import { isHero } from '@jeu-iso/shared';
 import { MAP_LABELS, UI_BAR_HEIGHT, characterColor } from '../config.ts';
 import type { Session } from '../session.ts';
 
@@ -46,7 +47,7 @@ export class UIScene extends Phaser.Scene {
 
     this.bar = this.add.rectangle(0, 0, 10, UI_BAR_HEIGHT, 0x0d1014, 0.82).setOrigin(0, 0);
     this.session.state.creatures
-      .filter((c) => c.side === 'party' && !c.summon)
+      .filter((c) => isHero(c))
       .forEach((c, i) => this.cards.push(this.makeCard(c, i)));
 
     this.help = this.add

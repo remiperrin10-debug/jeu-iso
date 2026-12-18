@@ -13,8 +13,9 @@ import { context, ROOT } from './context.ts';
 import type { GameState } from '@jeu-iso/shared';
 import { upgradeState } from '@jeu-iso/shared';
 import type { PartieData } from './game.ts';
-import { newPartieData } from './game.ts';
+import { newPartieData, newSurvivalData } from './game.ts';
 import type { PartieMode, PartieRow } from './store.ts';
+import { playedInBrowser } from './store.ts';
 import { MAX_PLAYERS, PartieRoom } from './partieRoom.ts';
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -124,6 +125,10 @@ function checkSaved(x: unknown): Saved | null {
   return beforeCombat ? { state, beforeCombat } : null;
 }
 
+/** Lot 7 : la survie s'enregistre toute seule, sans retour en arrière. */
+const NO_POINTS =
+  'Pas de point de sauvegarde en mode survie : la run s’enregistre toute seule, sans retour en arrière.';
+
 const cleanName = (x: unknown): string =>
   [...String(x ?? '')]
     .map((ch) => (ch.charCodeAt(0) < 32 ? ' ' : ch))
@@ -176,6 +181,15 @@ function summary(
     map: d.state.mapId,
     combat: d.state.combat
       ? { round: d.state.combat.round, outcome: d.state.combat.outcome }
+      : null,
+    // Lot 7 : où en est la run de survie.
+    survival: d.state.survival
+      ? {
+          wave: d.state.survival.wave,
+          phase: d.state.survival.phase,
+          kills: d.state.survival.kills,
+          xp: d.state.survival.xp,
+        }
       : null,
     myCharacters: party.filter((c) => d.controllers[c.id] === me).map((c) => c.name),
     free: party.filter((c) => d.controllers[c.id] === undefined).length,
@@ -266,11 +280,17 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
         return res
           .status(400)
           .json({ ok: false, error: '20 parties créées au maximum : supprime-en une.' });
-      const mode: PartieMode = (req.body as { mode?: unknown })?.mode === 'solo' ? 'solo' : 'multi';
-      const data = newPartieData(context().world, crypto.randomInt(1, 1_000_000));
+      const asked = (req.body as { mode?: unknown })?.mode;
+      const mode: PartieMode = asked === 'solo' || asked === 'survie' ? asked : 'multi';
+      const seed = crypto.randomInt(1, 1_000_000);
+      // Lot 7 : une run du mode survie part du fortin, avec le magicien niveau 3.
+      const data =
+        mode === 'survie'
+          ? newSurvivalData(context().world, seed)
+          : newPartieData(context().world, seed);
       data.names[String(user.id)] = user.pseudo;
-      // En solo, le joueur mène tous les héros.
-      if (mode === 'solo')
+      // En solo (et en survie), le joueur mène tous les héros.
+      if (playedInBrowser(mode))
         for (const c of data.state.creatures)
           if (c.side === 'party') data.controllers[c.id] = user.id;
       for (let attempt = 0; attempt < 20; attempt++) {
@@ -291,10 +311,13 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
         return res
           .status(404)
           .json({ ok: false, error: 'Partie introuvable (code erroné, ou partie supprimée).' });
-      if (row.mode === 'solo')
+      if (playedInBrowser(row.mode))
         return res.status(400).json({
           ok: false,
-          error: 'Cette partie se joue en solo : reprends-la depuis « Mes parties ».',
+          error:
+            row.mode === 'survie'
+              ? 'C’est une run du mode survie : reprends-la depuis « Mes parties ».'
+              : 'Cette partie se joue en solo : reprends-la depuis « Mes parties ».',
           solo: true,
         });
       const live = liveRoom(code);
@@ -332,7 +355,7 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
     route('user', async (req, res) => {
       const row = await myPartie(req, res);
       if (!row) return;
-      if (row.mode !== 'solo')
+      if (!playedInBrowser(row.mode))
         return res.status(400).json({ ok: false, error: 'Cette partie se joue en ligne.' });
       const d = row.data as PartieData;
       const saved = checkSaved({ state: d.state, beforeCombat: d.beforeCombat });
@@ -345,10 +368,16 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
     route('user', async (req, res) => {
       const row = await myPartie(req, res);
       if (!row) return;
-      if (row.mode !== 'solo')
+      if (!playedInBrowser(row.mode))
         return res.status(400).json({ ok: false, error: 'Cette partie se joue en ligne.' });
       const saved = checkSaved(req.body);
       if (!saved) return res.status(400).json({ ok: false, error: 'Sauvegarde invalide.' });
+      // Lot 7 : en survie, pas de retour en arrière : rien n'est gardé d'avant le combat.
+      if (row.mode === 'survie') {
+        if (!saved.state.survival)
+          return res.status(400).json({ ok: false, error: 'Ce n’est pas une run de survie.' });
+        saved.beforeCombat = null;
+      }
       const d = row.data as PartieData;
       // Une sauvegarde plus ancienne arrivée en retard ne remplace pas la plus récente.
       if (saved.state.rev < d.state.rev) return res.json({ ok: true, stale: true });
@@ -383,6 +412,7 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
       const user = req.user as PublicUser;
       const row = await myPartie(req, res);
       if (!row) return;
+      if (row.mode === 'survie') return res.status(400).json({ ok: false, error: NO_POINTS });
       const body = (req.body ?? {}) as { name?: unknown; state?: unknown; beforeCombat?: unknown };
       const name = cleanName(body.name);
       if (!name) return res.status(400).json({ ok: false, error: 'Donne un nom au point.' });
@@ -417,6 +447,7 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
       const user = req.user as PublicUser;
       const row = await myPartie(req, res);
       if (!row) return;
+      if (row.mode === 'survie') return res.status(400).json({ ok: false, error: NO_POINTS });
       const point = await context().store.getPoint(Number(req.params.id));
       if (!point || point.code !== row.code)
         return res.status(404).json({ ok: false, error: 'Point de sauvegarde introuvable.' });

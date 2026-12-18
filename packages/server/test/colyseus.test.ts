@@ -244,6 +244,47 @@ describe('serveur multijoueur', () => {
     expect(list.body.parties).toMatchObject([{ code, mode: 'solo' }]);
   }, 30000);
 
+  it('lot 7 : run du mode survie gardée sur le compte, sans point de sauvegarde', async () => {
+    const gil = await register('Gil');
+    const created = await api('/api/parties', gil.token, 'POST', { mode: 'survie' });
+    expect(created.body).toMatchObject({ ok: true, mode: 'survie' });
+    const code = created.body.code as string;
+    expect((await api(`/api/parties/${code}/ouvrir`, gil.token, 'POST')).body.solo).toBe(true);
+    const got = await api(`/api/parties/${code}/solo`, gil.token);
+    const state = got.body.state as EtatMessage['state'];
+    expect(state.mapId).toBe('fortin');
+    expect(state.survival).toMatchObject({ wave: 0, phase: 'prep', heroId: 'fenn' });
+    // Sauvegarde automatique : l'état d'avant le combat n'est jamais gardé (pas de retour arrière).
+    const next = { ...state, rev: state.rev + 3 };
+    expect(
+      (
+        await api(`/api/parties/${code}/solo`, gil.token, 'PUT', {
+          state: next,
+          beforeCombat: state,
+        })
+      ).body.ok,
+    ).toBe(true);
+    expect((await api(`/api/parties/${code}/solo`, gil.token)).body.beforeCombat).toBeNull();
+    // Une partie de campagne ne remplace pas une run.
+    expect(
+      (
+        await api(`/api/parties/${code}/solo`, gil.token, 'PUT', {
+          state: { ...next, rev: next.rev + 1, survival: null },
+        })
+      ).status,
+    ).toBe(400);
+    const point = await api(`/api/parties/${code}/points`, gil.token, 'POST', {
+      name: 'Avant la vague',
+      state: next,
+      beforeCombat: null,
+    });
+    expect(point.status).toBe(400);
+    const list = await api('/api/parties', gil.token);
+    expect(list.body.parties).toMatchObject([
+      { code, mode: 'survie', survival: { wave: 0, phase: 'prep' } },
+    ]);
+  }, 30000);
+
   it('lot 6 en ligne : réaction en direct, point de sauvegarde rechargé pour tous', async () => {
     const eva = await register('Eva');
     const fred = await register('Fred');

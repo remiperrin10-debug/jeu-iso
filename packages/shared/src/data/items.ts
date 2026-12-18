@@ -43,6 +43,10 @@ export interface WeaponDef {
   natural?: boolean;
   /** Lot 7 : allonge en pieds (5 par défaut ; 0 pour les crocs d'une vipère, traitée comme 5). */
   reach?: number;
+  /** Lot 7 : rechargement (arbalète, fronde) : 1 action d'Interagir avant le tir suivant. */
+  reload?: number;
+  /** Lot 7 : non létale (matraque) : une créature mise à 0 PV est assommée, pas tuée. */
+  nonlethal?: boolean;
 }
 
 export interface ArmorDef {
@@ -259,6 +263,72 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
     finesse: true,
   }),
   'scamp-body': natural({ id: 'scamp-body', name: 'Corps', die: 6, damageType: 'bludgeoning' }),
+  // Lot 7, étape 2 : armes des ennemis des vagues et des gardes (Monster Core, NPC Core).
+  'kobold-spear': natural({ id: 'kobold-spear', name: 'Lance', die: 6, damageType: 'piercing' }),
+  sling: natural({
+    id: 'sling',
+    name: 'Fronde',
+    kind: 'ranged',
+    die: 4,
+    damageType: 'bludgeoning',
+    rangeIncrement: 50,
+    reload: 1,
+  }),
+  crossbow: natural({
+    id: 'crossbow',
+    name: 'Arbalète',
+    kind: 'ranged',
+    die: 8,
+    damageType: 'piercing',
+    rangeIncrement: 120,
+    reload: 1,
+  }),
+  sap: natural({
+    id: 'sap',
+    name: 'Matraque',
+    die: 6,
+    damageType: 'bludgeoning',
+    agile: true,
+    nonlethal: true,
+  }),
+  javelin: natural({
+    id: 'javelin',
+    name: 'Javeline',
+    kind: 'ranged',
+    die: 6,
+    damageType: 'piercing',
+    rangeIncrement: 30,
+  }),
+  'knuckle-dagger': natural({
+    id: 'knuckle-dagger',
+    name: 'Dague à poing orque',
+    die: 6,
+    damageType: 'piercing',
+    agile: true,
+  }),
+  necksplitter: natural({
+    id: 'necksplitter',
+    name: 'Tranche-cou orque',
+    die: 8,
+    damageType: 'slashing',
+    sweep: true,
+  }),
+  'orc-shortsword': natural({
+    id: 'orc-shortsword',
+    name: 'Épée courte',
+    die: 6,
+    damageType: 'slashing',
+    agile: true,
+  }),
+  greatclub: natural({ id: 'greatclub', name: 'Massue', die: 10, damageType: 'bludgeoning' }),
+  'scout-shortsword': natural({
+    id: 'scout-shortsword',
+    name: 'Épée courte',
+    die: 6,
+    damageType: 'piercing',
+    agile: true,
+    finesse: true,
+  }),
 };
 
 export const ARMORS: Readonly<Record<string, ArmorDef>> = {

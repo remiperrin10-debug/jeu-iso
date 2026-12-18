@@ -353,8 +353,139 @@ export const BESTIARY: readonly CreatureTemplate[] = [
     armorId: 'leather',
     abilities: { goblinScuttle: true },
   },
+  ...survivalEnemies(),
   ...summonables(),
 ];
+
+/**
+ * Lot 7, étape 2 : ennemis des vagues du mode survie (Monster Core, remaster ORC). Les loups,
+ * squelettes et zombis des vagues reprennent les profils des créatures convocables (camp ennemi à
+ * leur apparition).
+ * Non repris : Détaler (kobold guerrier), Construire un piège (kobold éclaireur), et les traits
+ * d'armes sans règle dans le jeu (désarmement, poussée, élan, revers, propulsion).
+ */
+function survivalEnemies(): CreatureTemplate[] {
+  return [
+    {
+      id: 'kobold-warrior',
+      name: 'Kobold guerrier',
+      level: -1,
+      side: 'enemy',
+      summary: 'Kobold guerrier, créature −1 (Monster Core p. 210)',
+      attributes: { str: 1, dex: 3, con: -1, int: 0, wis: 1, cha: 1 },
+      hpMax: 7,
+      ac: 16,
+      speedFeet: 25,
+      perception: 3,
+      fortitude: 3,
+      reflex: 7,
+      will: 3,
+      intimidation: 1,
+      skills: { acrobatics: 5, stealth: 5 },
+      attacks: [
+        { weaponId: 'kobold-spear', bonus: 3, damageBonus: 1 },
+        { weaponId: 'sling', bonus: 5, damageBonus: 0 },
+      ],
+      abilities: { sneakAttackDice: 1, sneakAttackDie: 4, sneakAttackAnyWeapon: true },
+      traits: ['humanoid', 'kobold'],
+    },
+    {
+      id: 'kobold-scout',
+      name: 'Kobold éclaireur',
+      level: 1,
+      side: 'enemy',
+      summary: 'Kobold éclaireur, créature 1 (Monster Core p. 210)',
+      attributes: { str: 0, dex: 4, con: 1, int: 0, wis: 3, cha: 1 },
+      hpMax: 16,
+      ac: 16,
+      speedFeet: 25,
+      perception: 8,
+      fortitude: 5,
+      reflex: 9,
+      will: 6,
+      intimidation: 1,
+      skills: { acrobatics: 7, stealth: 7 },
+      attacks: [
+        { weaponId: 'scout-shortsword', bonus: 9, damageBonus: 0 },
+        { weaponId: 'crossbow', bonus: 9, damageBonus: 0 },
+      ],
+      abilities: {},
+      traits: ['humanoid', 'kobold'],
+    },
+    {
+      id: 'orc-scrapper',
+      name: 'Orque bagarreur',
+      level: 0,
+      side: 'enemy',
+      summary: 'Orque bagarreur, créature 0 (Monster Core p. 258)',
+      attributes: { str: 3, dex: 2, con: 2, int: 0, wis: 1, cha: 0 },
+      hpMax: 18,
+      ac: 14,
+      speedFeet: 25,
+      perception: 5,
+      fortitude: 5,
+      reflex: 4,
+      will: 2,
+      intimidation: 2,
+      athletics: 5,
+      attacks: [
+        { weaponId: 'knuckle-dagger', bonus: 7, damageBonus: 3 },
+        { weaponId: 'javelin', bonus: 4, damageBonus: 3 },
+      ],
+      abilities: { ferocity: true },
+      traits: ['humanoid', 'orc'],
+    },
+    {
+      id: 'orc-veteran',
+      name: 'Orque vétéran',
+      level: 1,
+      side: 'enemy',
+      summary: 'Orque vétéran, créature 1 (Monster Core p. 258)',
+      attributes: { str: 4, dex: 2, con: 3, int: -1, wis: 1, cha: 0 },
+      hpMax: 23,
+      ac: 18,
+      speedFeet: 25,
+      perception: 6,
+      fortitude: 8,
+      reflex: 7,
+      will: 4,
+      intimidation: 4,
+      athletics: 7,
+      attacks: [
+        { weaponId: 'necksplitter', bonus: 7, damageBonus: 4 },
+        { weaponId: 'javelin', bonus: 5, damageBonus: 4 },
+      ],
+      abilities: { ferocity: true, reactiveStrike: true },
+      traits: ['humanoid', 'orc'],
+    },
+    {
+      // Commandant orque (Monster Core p. 259) avec l'ajustement d'élite (Monster Core p. 6) :
+      // +2 à la CA, aux attaques, aux jets de sauvegarde, à la Perception et aux compétences ;
+      // +2 aux dégâts des Frappes ; +15 PV (niveau de départ 2–4) ; niveau 2 → 3.
+      id: 'orc-warchief',
+      name: 'Chef de guerre orque',
+      level: 3,
+      side: 'enemy',
+      summary: 'Commandant orque d’élite, créature 3 (Monster Core p. 6 et p. 259)',
+      attributes: { str: 4, dex: 2, con: 1, int: -1, wis: 1, cha: 2 },
+      hpMax: 47,
+      ac: 21,
+      speedFeet: 25,
+      perception: 10,
+      fortitude: 9,
+      reflex: 8,
+      will: 9,
+      intimidation: 8,
+      athletics: 10,
+      attacks: [
+        { weaponId: 'greatclub', bonus: 12, damageBonus: 6 },
+        { weaponId: 'javelin', bonus: 10, damageBonus: 6 },
+      ],
+      abilities: { ferocity: true, reactiveStrike: true, battleCry: true },
+      traits: ['humanoid', 'orc'],
+    },
+  ];
+}
 
 /** Lot 7 : créatures convocables par un sort de ce type au rang donné (niveau max du trait summon). */
 export function summonOptions(

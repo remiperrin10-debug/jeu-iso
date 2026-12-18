@@ -7,6 +7,7 @@ import type { GameEvent, GameState, Intent, World } from '@jeu-iso/shared';
 import {
   applyIntent,
   createInitialState,
+  createSurvivalState,
   intentActor,
   planNextAction,
   upgradeState,
@@ -44,6 +45,17 @@ export interface Outcome {
   reset?: boolean;
   /** Lot 6 : nom du point de sauvegarde rechargé. */
   loaded?: string;
+}
+
+/** Lot 7 : nouvelle run du mode survie (le magicien niveau 3 dans son fortin). */
+export function newSurvivalData(world: World, seed: number): PartieData {
+  return {
+    version: 1,
+    state: createSurvivalState(world, { seed, askReactions: true }),
+    beforeCombat: null,
+    controllers: {},
+    names: {},
+  };
 }
 
 export function newPartieData(world: World, seed: number): PartieData {
@@ -242,7 +254,7 @@ export class PartieGame {
     const combat = this.state.combat;
     if (!combat || combat.outcome || this.state.pendingReaction) return false;
     const active = this.state.creatures.find((c) => c.id === combat.activeId);
-    return !!active && active.side === 'enemy';
+    return !!active && (active.side === 'enemy' || !!active.npcAlly);
   }
 
   /** Une action de l'IA ennemie. */

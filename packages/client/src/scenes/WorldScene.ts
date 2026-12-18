@@ -29,8 +29,10 @@ import {
   evaluateStrike,
   findPath,
   inMeleeReach,
+  isHero,
   leapFeet,
   leapTargets,
+  blocksMovement,
   occupant,
   pickCell,
   planNextAction,
@@ -61,7 +63,7 @@ import { MapView } from '../render/mapView.ts';
 import { isOccluded } from '../render/occlusion.ts';
 import { PathPreview } from '../render/pathPreview.ts';
 import { RangeOverlay } from '../render/rangeOverlay.ts';
-import { ContainerView, NpcView } from '../render/propViews.ts';
+import { ContainerView, NpcView, TrapView } from '../render/propViews.ts';
 import { TileOverlay } from '../render/tileOverlay.ts';
 import type { Session, SessionMeta } from '../session.ts';
 import type { GamePanels } from '../ui/gamePanels.ts';
@@ -111,6 +113,7 @@ export class WorldScene extends Phaser.Scene {
   /** Lot 5 : personnages non joueurs et coffres de la carte affichée. */
   private readonly npcViews = new Map<string, NpcView>();
   private readonly boxViews = new Map<string, ContainerView>();
+  private readonly trapViews = new Map<string, TrapView>();
   private preview!: PathPreview;
   private debug!: DebugOverlay;
   private cameraCtl!: CameraController;
@@ -203,6 +206,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private labelOf(c: Creature): string {
+    // Lot 7 : ouvrages sans lettre ; gardes « Ga1 », « Ga2 ».
+    if (c.structure) return '';
+    if (c.npcAlly) return `Ga${c.name.match(/(\d+)$/)?.[1] ?? ''}`;
     if (c.side === 'party') return c.name.charAt(0).toUpperCase();
     const n = c.name.match(/(\d+)$/)?.[1] ?? '';
     return `${c.name.charAt(0).toUpperCase()}${n}`;
@@ -227,6 +233,8 @@ export class WorldScene extends Phaser.Scene {
     this.npcViews.clear();
     for (const v of this.boxViews.values()) v.destroy();
     this.boxViews.clear();
+    for (const v of this.trapViews.values()) v.destroy();
+    this.trapViews.clear();
     this.syncProps();
     this.syncAll(true);
     this.debug.refresh(index);
@@ -269,6 +277,15 @@ export class WorldScene extends Phaser.Scene {
       this.boxViews.set(b.id, v);
       v.setEmpty(b.items.length === 0 && b.money === 0);
     }
+    // Lot 7 : pièges (chausse-trappes).
+    const traps = (s.traps ?? []).filter((t) => t.mapId === this.displayedMapId);
+    for (const [id, v] of this.trapViews) {
+      if (traps.some((t) => t.id === id)) continue;
+      v.destroy();
+      this.trapViews.delete(id);
+    }
+    for (const t of traps)
+      if (!this.trapViews.has(t.id)) this.trapViews.set(t.id, new TrapView(this, t, index));
   }
 
   private npcAt(wx: number, wy: number, cell: Cell | undefined): NpcState | undefined {
@@ -313,7 +330,8 @@ export class WorldScene extends Phaser.Scene {
             continue;
           const r = findPath(this.index, hero.pos, cell, {
             isOccupied: (c) => living.some((ch) => ch.id !== hero.id && samePos(ch.pos, c)),
-            isBlocked: (c) => living.some((ch) => ch.side === 'enemy' && samePos(ch.pos, c)),
+            isBlocked: (c) =>
+              living.some((ch) => (ch.side === 'enemy' || !!ch.structure) && samePos(ch.pos, c)),
             speedFeet: hero.speedFeet,
           });
           if (r && (!best || r.costFeet < best.cost)) best = { cell, cost: r.costFeet };
@@ -412,7 +430,11 @@ export class WorldScene extends Phaser.Scene {
       const v = this.views.get(c.id);
       if (!v) continue;
       const t = this.session.world.templates[c.templateId];
-      v.sync(c, t?.hpMax ?? 1, !!combat && (combat.order.includes(c.id) || !!c.summon));
+      v.sync(
+        c,
+        t?.hpMax ?? 1,
+        !!combat && (combat.order.includes(c.id) || !!c.summon || !!c.structure),
+      );
       if ((snap || !v.moving) && !samePos(v.gridPos, c.pos)) v.snapTo(c.pos, c.facing);
       else if (!v.moving) v.setFacing(c.facing);
       v.setRing(
@@ -538,8 +560,32 @@ export class WorldScene extends Phaser.Scene {
       }
       case 'creatureDown': {
         this.syncAll();
-        this.float(this.creature(e.creatureId), e.dead ? 'Mort' : 'Hors de combat', '#ff8a80', 14);
+        const c = this.creature(e.creatureId);
+        this.float(
+          c,
+          c?.structure ? 'Détruit !' : e.dead ? 'Mort' : 'Hors de combat',
+          '#ff8a80',
+          14,
+        );
         return next(400);
+      }
+      // Lot 7 : mode survie.
+      case 'waveStarted': {
+        this.addMissingViews();
+        this.syncAll();
+        this.game.events.emit('banner', `Vague ${e.wave} !`);
+        return next(1100);
+      }
+      case 'waveEnded': {
+        this.removeGoneViews();
+        this.syncProps();
+        this.syncAll();
+        return next(300);
+      }
+      case 'trapTriggered': {
+        this.syncProps();
+        this.float(this.creature(e.creatureId), 'Chausse-trappes !', '#c4c9d0', 13);
+        return next(350);
       }
       case 'conditionChanged':
         this.syncAll();
@@ -651,7 +697,7 @@ export class WorldScene extends Phaser.Scene {
   // Sélection (F6)
 
   private selectIndex(i: number, add: boolean): void {
-    const party = this.session.state.creatures.filter((c) => c.side === 'party' && !c.summon);
+    const party = this.session.state.creatures.filter((c) => isHero(c));
     const c = party[i];
     if (c) this.selectCharacter(c.id, add);
   }
@@ -738,6 +784,18 @@ export class WorldScene extends Phaser.Scene {
       if (target?.side === 'enemy') {
         const err = this.session.engage(target.id);
         if (err) this.game.events.emit('toast', err);
+        return;
+      }
+      // Lot 7 : un ouvrage ou un garde du fortin : sa fiche en une ligne.
+      if (target && (target.structure || target.npcAlly)) {
+        const t = this.session.world.templates[target.templateId];
+        const hard = t?.hardness ? `, Solidité ${t.hardness}` : '';
+        this.game.events.emit(
+          'toast',
+          target.dead
+            ? `${target.name} : détruit (reconstruit après la vague).`
+            : `${target.name} : ${target.hp}/${t?.hpMax ?? '?'} PV${hard}${target.npcAlly ? ' — mené par l’ordinateur' : ''}.`,
+        );
         return;
       }
       if (target?.side === 'party') {
@@ -1160,7 +1218,8 @@ export class WorldScene extends Phaser.Scene {
     }
     const result = findPath(this.index, leader.pos, cell, {
       isOccupied,
-      isBlocked: (c) => living.some((ch) => ch.side === 'enemy' && samePos(ch.pos, c)),
+      isBlocked: (c) =>
+        living.some((ch) => (ch.side === 'enemy' || !!ch.structure) && samePos(ch.pos, c)),
       speedFeet: leader.speedFeet,
     });
     if (!result) {
@@ -1363,10 +1422,7 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const index = this.index;
-    const blocked = (c: Cell): boolean => {
-      const o = occupant(state, me.mapId, c, me.id);
-      return !!o && o.side !== me.side;
-    };
+    const blocked = (c: Cell): boolean => blocksMovement(state, me, c);
     const occupied = (c: Cell): boolean => !!occupant(state, me.mapId, c, me.id);
     const tree = shortestPathTree(index, me.pos, {
       isBlocked: blocked,
@@ -1413,7 +1469,8 @@ export class WorldScene extends Phaser.Scene {
     // Réaction en direct : la partie attend la réponse du joueur.
     if (!combat || combat.outcome || this.busy || this.aiScheduled || state.pendingReaction) return;
     const active = this.creature(combat.activeId);
-    if (!active || active.side !== 'enemy') return;
+    // Lot 7 : l'ordinateur mène aussi les gardes du fortin.
+    if (!active || (active.side !== 'enemy' && !active.npcAlly)) return;
     this.aiScheduled = true;
     this.time.delayedCall(AI_DELAY_MS, () => {
       this.aiScheduled = false;
@@ -1426,7 +1483,10 @@ export class WorldScene extends Phaser.Scene {
         s.pendingReaction
       )
         return;
-      this.session.dispatch([planNextAction(s, this.session.world)]);
+      const r = this.session.dispatch([planNextAction(s, this.session.world)]);
+      // Une action refusée ne doit pas bloquer la partie : le combattant finit son tour.
+      if (r.rejected.length > 0 && this.session.state.combat?.activeId === active.id)
+        this.session.dispatch([{ type: 'endTurn', creatureId: active.id }]);
     });
   }
 

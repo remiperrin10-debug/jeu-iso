@@ -694,12 +694,20 @@ export class CombatHud extends Phaser.Scene {
           .rectangle(x, 8, cardW, 50, color, 0.95)
           .setOrigin(0, 0)
           .setStrokeStyle(active ? 3 : 1, active ? 0x5fe3ff : 0x3a424d);
-        const short = c.side === 'enemy' ? `G${c.name.match(/(\d+)$/)?.[1] ?? ''}` : c.name;
+        // Initiale et numéro (« G1 » pour Gobelin 1, « O2 » pour Orque bagarreur 2…).
+        const num = c.name.match(/(\d+)$/)?.[1] ?? '';
+        const short =
+          c.side === 'enemy' ? `${c.name.charAt(0)}${num}` : c.npcAlly ? `Ga${num}` : c.name;
         const name = this.add
           .text(x + cardW / 2, 12, cardW < 70 ? short : c.name, {
             ...FONT,
             fontSize: '11px',
-            color: c.side === 'enemy' ? '#ffb3ab' : cssColor(characterColor(c.id)),
+            color:
+              c.side === 'enemy'
+                ? '#ffb3ab'
+                : c.npcAlly
+                  ? '#b9c8dc'
+                  : cssColor(characterColor(c.id)),
           })
           .setOrigin(0.5, 0);
         const hp = this.add
@@ -886,6 +894,21 @@ export class CombatHud extends Phaser.Scene {
 
   /** Fin de combat (C12). */
   private showEnd(result: 'victory' | 'defeat'): void {
+    // Lot 7 : en survie, pas de « Recommencer la rencontre » (pas de retour en arrière) : le
+    // panneau de la run (ui/survivalPanel.ts) prend le relais.
+    const run = this.state.survival;
+    if (run) {
+      this.showBanner(
+        run.phase === 'won'
+          ? 'Le fortin a tenu !'
+          : result === 'victory'
+            ? `Vague ${run.wave} repoussée !`
+            : 'Le fortin est tombé…',
+      );
+      this.endPanel.setVisible(false);
+      this.refresh();
+      return;
+    }
     this.showBanner(result === 'victory' ? 'Victoire !' : 'Défaite…');
     this.endPanel.removeAll(true);
     const bg = this.add

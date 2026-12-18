@@ -432,3 +432,7 @@
   flex: 1;
   width: auto;
 }
+/* Lot 7 : mode survie, sur toute la largeur sous les deux cadres. */
+.acc-cols .acc-survie {
+  grid-column: 1 / -1;
+}

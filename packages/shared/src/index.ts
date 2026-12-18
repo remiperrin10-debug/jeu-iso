@@ -31,6 +31,7 @@ export * from './data/afflictions.ts';
 export * from './ai/enemyAi.ts';
 export * from './maps/builder.ts';
 export * from './maps/testMaps.ts';
+export * from './maps/fortMap.ts';
 export * from './net/messages.ts';
 // Lot 5
 export * from './data/equipment.ts';
@@ -43,3 +44,7 @@ export * from './dialogue/engine.ts';
 export * from './content/npcs.ts';
 export * from './content/containers.ts';
 export * from './content/quests.ts';
+export * from './survival/waves.ts';
+export * from './survival/run.ts';
+export * from './data/fort.ts';
+export * from './combat/traps.ts';

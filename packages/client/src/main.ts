@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { GameState, InitMessage, World } from '@jeu-iso/shared';
-import { createInitialState, createWorld, parseTmj } from '@jeu-iso/shared';
+import { createInitialState, createSurvivalState, createWorld, parseTmj } from '@jeu-iso/shared';
 import { MAP_FILES, START_MAP, START_SPAWN } from './config.ts';
 import { Lobby } from './lobby/lobby.ts';
 import { api } from './net/api.ts';
@@ -16,6 +16,7 @@ import { Session } from './session.ts';
 import { GamePanels } from './ui/gamePanels.ts';
 import { ReactionPrompt } from './ui/reactionPrompt.ts';
 import { SavesPanel } from './ui/savesPanel.ts';
+import { SurvivalPanel } from './ui/survivalPanel.ts';
 
 declare global {
   interface Window {
@@ -62,7 +63,13 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
   game.registry.set('panels', panels);
   // Lot 6 : réactions en direct et points de sauvegarde.
   new ReactionPrompt(session, game);
-  if (saved) panels.addTool(new SavesPanel(session, game, saved.code, saved.saver).button);
+  // Lot 7 : mode survie : bandeau de la run, sans points de sauvegarde (pas de retour en arrière).
+  if (session.state.survival)
+    new SurvivalPanel(session, game, {
+      ...(saved?.saver ? { newRun: () => void newSurvivalRun() } : {}),
+      home: () => window.location.assign(window.location.pathname),
+    });
+  else if (saved) panels.addTool(new SavesPanel(session, game, saved.code, saved.saver).button);
   session.onNotice((message, kind) => game.events.emit('toast', message, kind));
   if (import.meta.env.DEV) window.jeuIso = game;
 }
@@ -116,6 +123,26 @@ function playEssai(world: World): void {
   );
 }
 
+/** Lot 7 : nouvelle run de survie sur le compte, puis rechargement de la page sur elle. */
+async function newSurvivalRun(): Promise<void> {
+  const r = await api<{ code: string }>('/api/parties', {
+    method: 'POST',
+    body: { mode: 'survie' },
+  });
+  if (!r.ok) {
+    window.alert(r.error);
+    return;
+  }
+  window.location.assign(`${window.location.pathname}?partie=${r.code}`);
+}
+
+/** Lot 7 : run de survie hors ligne, sans sauvegarde (?survie=essai) : pour les essais. */
+function playSurvivalTrial(world: World): void {
+  const seed = Math.floor(Math.random() * 1_000_000) + 1;
+  document.title = 'Jeu iso — survie (essai sans sauvegarde)';
+  startGame(new Session(world, createSurvivalState(world, { seed, askReactions: true })));
+}
+
 /** Lot 6 : partie solo gardée sur le compte, jouée dans ce navigateur. */
 async function playSaved(code: string): Promise<void> {
   const world = await worldPromise;
@@ -130,7 +157,9 @@ async function playSaved(code: string): Promise<void> {
   const url = new URL(window.location.href);
   url.search = `?partie=${r.code}`;
   window.history.replaceState(null, '', url.toString());
-  document.title = `Jeu iso — partie solo ${r.code}`;
+  document.title = r.state.survival
+    ? `Jeu iso — survie ${r.code}`
+    : `Jeu iso — partie solo ${r.code}`;
   startGame(session, { code: r.code, saver });
 }
 
@@ -161,6 +190,8 @@ async function playOnline(code: string): Promise<void> {
 const params = new URLSearchParams(window.location.search);
 if (params.get('essai') === 'magicien') {
   void worldPromise.then(playEssai);
+} else if (params.get('survie') === 'essai') {
+  void worldPromise.then(playSurvivalTrial);
 } else if (params.has('solo') || params.has('graine')) {
   void worldPromise.then(playSolo);
 } else {

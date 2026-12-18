@@ -3,6 +3,8 @@ import { applyDialogueIntent, closeDialogueIfStale } from '../dialogue/engine.ts
 import { applyItemIntent } from '../inventory/actions.ts';
 import type { Ctx } from '../combat/core.ts';
 import { NeedDecision, RuleError, log } from '../combat/core.ts';
+import { isHero } from '../combat/summons.ts';
+import { startNextWave } from '../survival/run.ts';
 import { facingFromStep } from '../grid/directions.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
 import { isValidStep } from '../grid/neighbors.ts';
@@ -31,7 +33,8 @@ function reject(reason: RejectReason, message: string): IntentResult {
  */
 export function intentActor(intent: Intent): string | null {
   if (intent.type === 'move') return intent.characterId;
-  if (intent.type === 'select' || intent.type === 'engage') return null;
+  if (intent.type === 'select' || intent.type === 'engage' || intent.type === 'nextWave')
+    return null;
   return intent.creatureId;
 }
 
@@ -90,7 +93,11 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => applyDialogueIntent(ctx, intent), intent, answers);
     case 'engage':
       if (state.dialogue) return reject('not_allowed', 'Une conversation est en cours.');
+      if (state.survival)
+        return reject('not_allowed', 'En mode survie, les ennemis arrivent par vagues.');
       return applyCombat(state, intent, world, answers);
+    case 'nextWave':
+      return applyWithCtx(state, world, (ctx) => startNextWave(ctx), intent, answers);
     default:
       return applyCombat(state, intent, world, answers);
   }
@@ -182,7 +189,8 @@ function applyWithCtx(
 function applySelect(state: GameState, characterIds: readonly string[]): IntentResult {
   const unique: string[] = [];
   for (const id of characterIds) {
-    if (!state.creatures.some((c) => c.id === id && c.side === 'party')) {
+    // Lot 7 : seuls les héros se sélectionnent (pas les gardes ni les ouvrages du fortin).
+    if (!state.creatures.some((c) => c.id === id && isHero(c))) {
       return reject('invalid_selection', `Personnage inconnu : ${id}.`);
     }
     if (!unique.includes(id)) unique.push(id);
@@ -276,7 +284,7 @@ function applyMove(
   if (state.combat) return reject('in_combat', 'En combat, on se déplace avec l’action Marcher.');
   const index = world.maps[state.mapId];
   if (!index) return reject('unknown_map', `Carte inconnue : ${state.mapId}.`);
-  const mover = state.creatures.find((c) => c.id === intent.characterId && c.side === 'party');
+  const mover = state.creatures.find((c) => c.id === intent.characterId && isHero(c));
   if (!mover || mover.mapId !== state.mapId) {
     return reject('unknown_character', `Personnage inconnu : ${intent.characterId}.`);
   }
@@ -312,6 +320,9 @@ function applyMove(
     if (living.some((c) => c.side === 'enemy' && samePos(c.pos, to))) {
       return reject('invalid_step', 'Un ennemi bloque le passage.');
     }
+    if (living.some((c) => c.structure && samePos(c.pos, to))) {
+      return reject('invalid_step', 'Un ouvrage du fortin bloque le passage.');
+    }
   }
   if (living.some((c) => c.id !== mover.id && samePos(c.pos, last))) {
     return reject('destination_occupied', 'La case d’arrivée est occupée.');
@@ -342,7 +353,7 @@ function applyMove(
     if (!transition || !target || !spawn) {
       return reject('bad_transition', `Transition ${last.transitionId} mal définie.`);
     }
-    const party = creatures.filter((c) => c.side === 'party');
+    const party = creatures.filter((c) => isHero(c));
     const order = [moved, ...party.filter((c) => c.id !== mover.id)];
     const enemiesThere = creatures.filter(
       (c) => c.side === 'enemy' && c.mapId === target.def.id && !c.dead,
@@ -352,9 +363,7 @@ function applyMove(
     );
     const placed = new Map(order.map((c, i) => [c.id, spots[i] ?? spawn]));
     creatures = creatures.map((c) =>
-      c.side === 'party'
-        ? { ...c, mapId: target.def.id, pos: toPos(placed.get(c.id) ?? spawn) }
-        : c,
+      isHero(c) ? { ...c, mapId: target.def.id, pos: toPos(placed.get(c.id) ?? spawn) } : c,
     );
     events.push({
       type: 'mapChanged',

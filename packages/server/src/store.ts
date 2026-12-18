@@ -17,7 +17,13 @@ export interface UserRow {
   lastSeen: string;
 }
 
-export type PartieMode = 'multi' | 'solo';
+/** Lot 7 : « survie » = run du mode survie, jouée dans le navigateur comme une partie solo. */
+export type PartieMode = 'multi' | 'solo' | 'survie';
+
+/** Parties jouées dans le navigateur et gardées sur le serveur (solo et survie). */
+export function playedInBrowser(mode: PartieMode | undefined): boolean {
+  return mode === 'solo' || mode === 'survie';
+}
 
 export interface PartieRow {
   code: string;
@@ -277,7 +283,7 @@ function toPartie(r: Record<string, unknown>): PartieRow {
     createdAt: iso(r.created_at),
     updatedAt: iso(r.updated_at),
     players: ((r.players as unknown[] | null) ?? []).map(Number),
-    mode: r.mode === 'solo' ? 'solo' : 'multi',
+    mode: r.mode === 'solo' || r.mode === 'survie' ? r.mode : 'multi',
     data,
   };
 }

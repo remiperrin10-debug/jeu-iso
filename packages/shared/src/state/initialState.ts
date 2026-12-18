@@ -121,6 +121,9 @@ export function newCreature(
     held: [...(t.kit?.held ?? [])],
     afflictions: [],
     restraint: null,
+    // Lot 7 (survie) : ouvrages et gardes du fortin.
+    ...(t.structure ? { structure: t.structure } : {}),
+    ...(t.npcAlly ? { npcAlly: true } : {}),
   };
 }
 
@@ -221,7 +224,12 @@ export interface InitialStateOptions {
   party?: string[];
   /** Lot 7 : ennemis gardés (identifiants) ; par défaut, tous ceux des cartes. */
   enemies?: (id: string) => boolean;
+  /** Lot 7 : cartes dont on pose les créatures ; par défaut, toutes sauf le fortin. */
+  maps?: string[];
 }
+
+/** Lot 7 : la carte du mode survie, à part de la campagne. */
+export const FORT_MAP = 'fortin';
 
 /**
  * État de départ : le groupe (profils « party » du monde, dans leur ordre) placé autour du spawn,
@@ -250,6 +258,7 @@ export function createInitialState(
 
   const enemies: Creature[] = [];
   for (const m of Object.values(world.maps)) {
+    if (options.maps ? !options.maps.includes(m.def.id) : m.def.id === FORT_MAP) continue;
     m.def.enemies.forEach((e, i) => {
       if (options.enemies && !options.enemies(e.id)) return;
       const t = world.templates[e.templateId];
@@ -285,5 +294,7 @@ export function createInitialState(
     dialogue: null,
     askReactions: options.askReactions === true,
     pendingReaction: null,
+    survival: null,
+    traps: [],
   };
 }

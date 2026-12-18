@@ -81,7 +81,8 @@ export function askingReactions(ctx: Ctx): boolean {
 export function decide(ctx: Ctx, q: ReactionQuestion): boolean {
   const d = ctx.decisions;
   const c = ctx.s.creatures.find((x) => x.id === q.creatureId);
-  if (!d || !d.ask || c?.side !== 'party') return q.defaultYes;
+  // Lot 7 : les gardes du fortin (alliés menés par l'IA) réagissent seuls, comme les ennemis.
+  if (!d || !d.ask || c?.side !== 'party' || c.npcAlly) return q.defaultYes;
   if (d.next < d.answers.length) return d.answers[d.next++] === true;
   throw new NeedDecision(q);
 }
@@ -178,6 +179,8 @@ export function offGuardReasons(
   melee: boolean,
 ): string[] {
   const out: string[] = [];
+  // Lot 7 : un objet n'est jamais « pris au dépourvu ».
+  if (target.structure) return out;
   if (melee && isFlankedBy(s, world, target, attacker)) out.push('tenaille');
   if (target.prone) out.push('à terre');
   if (target.asleep) out.push('endormi');
@@ -285,8 +288,17 @@ function attackParts(
   }
   if (attacker.frightened > 0) parts.push({ label: 'effrayé', value: -attacker.frightened });
   if (attacker.prone) parts.push({ label: 'à terre', value: -2 });
+  // Bonus de statut : ils ne se cumulent pas (Bénédiction ou Cri de guerre).
   if (blessedBy(s, attacker)) parts.push({ label: 'Bénédiction', value: 1 });
+  else if (battleCryActive(s, attacker)) parts.push({ label: 'Cri de guerre', value: 1 });
   return parts;
+}
+
+/** Lot 7 : la créature profite-t-elle du Cri de guerre d'un commandant orque ? */
+export function battleCryActive(s: GameState, c: Creature): boolean {
+  if (!c.battleCryBy) return false;
+  const by = s.creatures.find((x) => x.id === c.battleCryBy);
+  return !!by && !by.dead;
 }
 
 // ---------------------------------------------------------------------------
@@ -625,10 +637,19 @@ function damageParts(
     const rage = t.abilities.rageDamage ?? 2;
     flat.push({ value: weapon.agile ? Math.floor(rage / 2) : rage, label: 'rage' });
   }
-  const sneakWeapon = weapon.kind === 'ranged' || weapon.agile || weapon.finesse;
+  // Attaque sournoise : arme agile, de finesse ou à distance (roublard) ; n'importe quelle arme
+  // pour une créature qui a la capacité de monstre (kobold guerrier : 1d4).
+  const sneakWeapon =
+    t.abilities.sneakAttackAnyWeapon || weapon.kind === 'ranged' || weapon.agile || weapon.finesse;
   if (offGuard && sneakWeapon && (t.abilities.sneakAttackDice ?? 0) > 0) {
-    dice.push({ count: t.abilities.sneakAttackDice ?? 0, sides: 6, label: 'attaque sournoise' });
+    dice.push({
+      count: t.abilities.sneakAttackDice ?? 0,
+      sides: t.abilities.sneakAttackDie ?? 6,
+      label: 'attaque sournoise',
+    });
   }
+  // Lot 7 : Cri de guerre : +1 de statut aux dégâts (pas avec la Bénédiction, qui n'en donne pas).
+  if (battleCryActive(s, attacker)) flat.push({ value: 1, label: 'cri de guerre' });
   if (
     t.abilities.precisionEdge &&
     attacker.preyId === target.id &&
@@ -751,7 +772,49 @@ function die(ctx: Ctx, c: Creature): void {
   c.persistent = [];
   // La créature reste dans l'ordre d'initiative : son tour est simplement sauté.
   ctx.events.push({ type: 'creatureDown', creatureId: c.id, dead: true });
-  log(ctx, 'damage', `${c.name} meurt.`);
+  log(ctx, 'damage', c.structure ? `${c.name} est détruit.` : `${c.name} meurt.`);
+}
+
+/**
+ * Lot 7 : meurt (ou est détruit) à 0 PV : ennemis, ouvrages du fortin et gardes (personnages non
+ * joueurs ordinaires) ; les héros tombent mourants.
+ */
+export function diesAtZero(c: Creature): boolean {
+  return c.side === 'enemy' || !!c.structure || !!c.npcAlly;
+}
+
+/** Lot 7 : assommé par une attaque non létale (matraque d'un garde) : hors de combat, vivant. */
+function knockOutNpc(ctx: Ctx, c: Creature): void {
+  c.hp = 0;
+  c.unconscious = true;
+  c.asleep = false;
+  c.persistent = [];
+  ctx.events.push({ type: 'creatureDown', creatureId: c.id, dead: false });
+  log(ctx, 'damage', `${c.name} est assommé (attaque non létale).`);
+}
+
+/**
+ * Lot 7 : Férocité (Monster Core p. 359), réaction : réduite à 0 PV, la créature reste à 1 PV et
+ * blessé augmente de 1 ; plus possible à blessé 3.
+ */
+function tryFerocity(ctx: Ctx, c: Creature): boolean {
+  const combat = ctx.s.combat;
+  if (
+    !templateOf(ctx.world, c).abilities.ferocity ||
+    c.wounded >= 3 ||
+    c.asleep ||
+    c.unconscious ||
+    !combat ||
+    !combat.reactionAvailable[c.id]
+  )
+    return false;
+  combat.reactionAvailable[c.id] = false;
+  c.hp = 1;
+  c.wounded += 1;
+  ctx.events.push({ type: 'reaction', creatureId: c.id, name: 'Férocité' });
+  ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `Blessé ${c.wounded}` });
+  log(ctx, 'reaction', `${c.name} refuse de tomber (Férocité) : 1 PV, blessé ${c.wounded}.`);
+  return true;
 }
 
 /** Mourant : augmentation, avec mort à mourant 4. */
@@ -857,8 +920,22 @@ export function applyDamage(
   blocked = 0,
   /** Lot 7 : type de dégâts (immunités, résistances, faiblesses). */
   type?: string,
+  /** Lot 7 : attaque non létale (assomme au lieu de tuer). */
+  nonlethal = false,
 ): void {
-  const amount = type === undefined ? amount0 : adjustDamage(ctx, target, amount0, type);
+  let amount = type === undefined ? amount0 : adjustDamage(ctx, target, amount0, type);
+  // Lot 7 : ouvrages du fortin : immunisés aux attaques non létales (Player Core p. 269), et leur
+  // Solidité est retranchée de chaque dégât.
+  if (target.structure && nonlethal && amount > 0) {
+    log(ctx, 'damage', `${target.name} est immunisé aux attaques non létales.`);
+    amount = 0;
+  }
+  const hardness = templateOf(ctx.world, target).hardness ?? 0;
+  if (hardness > 0 && amount > 0) {
+    const after = Math.max(0, amount - hardness);
+    log(ctx, 'damage', `Solidité ${hardness} de ${target.name} : ${amount} → ${after}.`);
+    amount = after;
+  }
   ctx.events.push({ type: 'damage', creatureId: target.id, amount, critical, blocked });
   if (amount <= 0 || target.dead) return;
   // Lot 7 : une créature convoquée renvoyée à 0 PV (trait summoned).
@@ -869,7 +946,7 @@ export function applyDamage(
     if (target.hp === 0) banishCreature(ctx, target, `${target.name} est renvoyé (0 PV).`);
     return;
   }
-  if (target.side === 'party' && target.hp === 0) {
+  if (!diesAtZero(target) && target.hp === 0) {
     // Déjà à 0 PV : mourant +1 (+2 sur un critique) ; s'il était stabilisé, il redevient mourant.
     increaseDying(
       ctx,
@@ -884,8 +961,10 @@ export function applyDamage(
   rest -= absorbed;
   target.hp = Math.max(0, target.hp - rest);
   if (target.hp === 0) {
-    if (target.side === 'enemy') die(ctx, target);
-    else knockOut(ctx, target, critical);
+    if (!diesAtZero(target)) knockOut(ctx, target, critical);
+    else if (tryFerocity(ctx, target)) return;
+    else if (nonlethal && !target.structure && !target.unconscious) knockOutNpc(ctx, target);
+    else die(ctx, target);
   } else if (target.asleep) {
     target.asleep = false;
     ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Réveillé' });
@@ -1190,7 +1269,7 @@ export function performStrike(
       'damage',
       `Dégâts : ${dmg.text} = ${dmg.total}${typed !== dmg.total ? ` → ${typed}` : ''}${blocked ? ` (−${blocked} bloqués)` : ''}.`,
     );
-    applyDamage(ctx, target, taken, critical, blocked);
+    applyDamage(ctx, target, taken, critical, blocked, undefined, !!ev.weapon.nonlethal);
     // Lot 7 : poison inoculé si la Frappe a fait des dégâts.
     const t = ctx.s.creatures.find((x) => x.id === target.id);
     if (t && !t.dead && taken > 0 && ev.attack.afflictionId)
@@ -1198,6 +1277,9 @@ export function performStrike(
   }
   if (!opts.reaction) countAttack(ctx, attacker, target);
   else attacker.cover = 'none';
+  // Lot 7 : arbalète, fronde : il faudra recharger (Interagir) avant le prochain tir.
+  if (ev.weapon.reload && !(attacker.unloaded ?? []).includes(weaponId))
+    attacker.unloaded = [...(attacker.unloaded ?? []), weaponId];
   // Lot 7 : renversement ou empoignade possibles juste après une Frappe réussie.
   const combat = ctx.s.combat;
   const effects = (ev.attack.effects ?? []).filter((e) => e === 'knockdown' || e === 'grab');
@@ -1414,4 +1496,19 @@ export function occupant(
       c.pos.y === p.y &&
       c.pos.layer === p.layer,
   );
+}
+
+/**
+ * Lot 7 : la case bloque-t-elle le passage de `mover` ? Un ennemi vivant, ou un ouvrage du fortin
+ * (palissade, porte, barricade, cœur), qui ne se traverse jamais, même par son propre camp.
+ * Les alliés se traversent (sans s'arrêter sur leur case).
+ */
+export function blocksMovement(s: GameState, mover: Creature, cell: Pos): boolean {
+  const o = occupant(s, mover.mapId, cell, mover.id);
+  return !!o && (o.side !== mover.side || !!o.structure);
+}
+
+/** Lot 7 : l'arme doit-elle être rechargée avant de tirer (arbalète, fronde) ? */
+export function needsReload(c: Creature, weaponId: string): boolean {
+  return (c.unloaded ?? []).includes(weaponId);
 }

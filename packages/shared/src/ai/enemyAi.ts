@@ -13,11 +13,19 @@ import { shortestPathTree } from '../pathfinding/dijkstra.ts';
 import { canAct, distanceFeet, inMeleeReach, isFlankedBy, mapOf } from '../rules/geometry.ts';
 import { pathCost } from '../rules/movement.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
-import { evaluateSpellAttack, evaluateStrike, occupant, templateOf } from '../combat/core.ts';
+import {
+  blocksMovement,
+  evaluateSpellAttack,
+  evaluateStrike,
+  needsReload,
+  occupant,
+  templateOf,
+} from '../combat/core.ts';
 import type { StrikeEvaluation } from '../combat/core.ts';
 import { resolveSpell, spellAvailability } from '../combat/spells.ts';
 import { spellById } from '../data/spells.ts';
 import { distanceFeet as dist } from '../rules/geometry.ts';
+import { insideFort, withinFortWalls } from '../maps/fortMap.ts';
 
 /** L'IA ne frappe que si la chance de toucher atteint ce seuil (10 %). */
 export const AI_HIT_THRESHOLD = 0.1;
@@ -38,8 +46,16 @@ function withPos(s: GameState, c: Creature, pos: Pos): { s: GameState; c: Creatu
 }
 
 function isEnemyCellFor(s: GameState, mover: Creature, cell: Pos): boolean {
-  const o = occupant(s, mover.mapId, cell, mover.id);
-  return !!o && o.side !== mover.side;
+  return blocksMovement(s, mover, cell);
+}
+
+/**
+ * Lot 7 (survie) : priorité des cibles : le cœur du fortin d'abord, puis les créatures, puis les
+ * ouvrages (palissade, porte, barricade), qu'on n'attaque que pour se frayer un passage.
+ */
+function targetRank(c: Creature): number {
+  if (c.structure === 'heart') return 0;
+  return c.structure ? 2 : 1;
 }
 
 function flanksSomeone(s: GameState, world: World, c: Creature): boolean {
@@ -124,6 +140,8 @@ function planApproach(
   me: Creature,
   targets: Creature[],
   maxStrides: number,
+  /** Lot 7 : cases d'arrivée permises (un garde ne sort pas du fortin). */
+  cellOk: (cell: Cell) => boolean = () => true,
 ): Approach | null {
   const combat = s.combat;
   const index = mapOf(world, me);
@@ -136,7 +154,7 @@ function planApproach(
   for (const target of targets) {
     for (const d of DIRECTIONS) {
       for (const cell of index.cellsAt(target.pos.x + d.dx, target.pos.y + d.dy)) {
-        if (!cell.walkable || occupant(s, me.mapId, cell, me.id)) continue;
+        if (!cell.walkable || !cellOk(cell) || occupant(s, me.mapId, cell, me.id)) continue;
         const moved = withPos(s, me, cell);
         if (!inMeleeReach(world, moved.c, target)) continue;
         const path = tree.pathTo(cell);
@@ -161,6 +179,7 @@ function planApproach(
   }
   candidates.sort(
     (a, b) =>
+      targetRank(a.target) - targetRank(b.target) ||
       hpRatio(world, a.target) - hpRatio(world, b.target) ||
       Number(b.flank) - Number(a.flank) ||
       a.strides.length - b.strides.length ||
@@ -178,6 +197,7 @@ function pickTarget<T extends { target: Creature }>(
 ): T | undefined {
   return [...options].sort(
     (a, b) =>
+      targetRank(a.target) - targetRank(b.target) ||
       hpRatio(world, a.target) - hpRatio(world, b.target) ||
       distanceFeet(me.pos, a.target.pos) - distanceFeet(me.pos, b.target.pos) ||
       a.target.id.localeCompare(b.target.id),
@@ -193,10 +213,24 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   const end: PlannedIntent = { type: 'endTurn', creatureId: me.id };
   if (combat.actionsLeft <= 0 || !canAct(me)) return end;
   // Les cibles endormies restent des cibles (elles sont même prises au dépourvu).
-  const targets = s.creatures.filter(
+  const all = s.creatures.filter(
     (c) => c.mapId === me.mapId && c.side !== me.side && !c.dead && !c.unconscious && c.hp > 0,
   );
+  // Lot 7 (survie) : les ouvrages (sauf le cœur) ne sont visés que si aucune autre cible n'est
+  // accessible : il faut alors forcer le passage.
+  const foes = all.filter((c) => !c.structure || c.structure === 'heart');
+  const obstacles = all.filter((c) => c.structure && c.structure !== 'heart');
+  const foeReachable =
+    obstacles.length === 0 ||
+    foes.some((x) => inMeleeReach(world, me, x)) ||
+    planApproach(s, world, me, foes, Infinity) !== null;
+  const targets = foeReachable ? foes : obstacles;
   if (targets.length === 0) return { ...end, note: `${me.name} ne trouve aucune cible.` };
+  // Lot 7 (survie) : un garde tient le fortin : il ne sort pas de la cour pour aller au contact
+  // (il tire à l'arbalète sur ce qui est dehors).
+  const holdFort = !!me.npcAlly && !!s.survival;
+  const approachTargets = holdFort ? targets.filter((x) => withinFortWalls(x.pos)) : targets;
+  const cellOk = holdFort ? (cell: Cell): boolean => insideFort(cell) : undefined;
   const t = templateOf(world, me);
   const attacks = attacksOf(world, me);
   const melee = attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
@@ -217,6 +251,15 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
       targetId: sleeper.id,
       note: `${me.name} secoue ${sleeper.name}.`,
     };
+
+  // 0 bis (lot 7). Commandant orque : Cri de guerre en début de tour, un adversaire à 60 ft.
+  if (
+    t.abilities.battleCry &&
+    combat.actionsLeft >= 3 &&
+    me.battleCryBy !== me.id &&
+    foes.some((x) => !x.structure && dist(me.pos, x.pos) <= 60)
+  )
+    return { type: 'battleCry', creatureId: me.id, note: `${me.name} galvanise ses troupes.` };
 
   // 0 bis. Lanceurs de sorts : soins, Bénédiction, zones, tours de magie.
   if (t.spellcasting) {
@@ -316,7 +359,7 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
 
   // 2 bis. Charge soudaine : deux Marcher et une Frappe pour 2 actions.
   if (melee && t.abilities.suddenCharge && !combat.flourishUsed && combat.actionsLeft >= 2) {
-    const plan = planApproach(s, world, me, targets, 2);
+    const plan = planApproach(s, world, me, approachTargets, 2, cellOk);
     if (plan && plan.strides.length === 2) {
       const path = plan.strides.flatMap((st, i) => (i === 0 ? st : st.slice(1)));
       return {
@@ -332,7 +375,7 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
 
   // 2. Se rapprocher pour frapper ce tour-ci (en gardant une action pour la Frappe).
   if (melee && combat.actionsLeft >= 2 && !t.spellcasting) {
-    const plan = planApproach(s, world, me, targets, combat.actionsLeft - 1);
+    const plan = planApproach(s, world, me, approachTargets, combat.actionsLeft - 1, cellOk);
     const first = plan?.strides[0];
     if (plan && first) {
       return {
@@ -344,9 +387,11 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
     }
   }
 
-  // 3. Tir à distance.
-  if (ranged) {
+  // 3. Tir à distance (lot 7 : jamais sur un ouvrage ; arbalète à recharger : 2 actions).
+  const canShoot = !!ranged && (!needsReload(me, ranged.weaponId) || combat.actionsLeft >= 2);
+  if (ranged && canShoot) {
     const options = targets
+      .filter((x) => !x.structure)
       .map((x) => ({ target: x, ev: evaluateStrike(s, world, me, x, ranged.weaponId) }))
       .filter((o) => o.ev.possible && hitChance(o.ev) >= AI_HIT_THRESHOLD);
     const best = pickTarget(world, me, options);
@@ -381,7 +426,7 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
       return { ...end, note: `${me.name} garde ses distances.` };
     }
   }
-  const plan = planApproach(s, world, me, targets, Infinity);
+  const plan = planApproach(s, world, me, approachTargets, Infinity, cellOk);
   const first = plan?.strides[0];
   if (plan && first) {
     return {

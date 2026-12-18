@@ -25,7 +25,9 @@ import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import {
   applyDamage,
+  blocksMovement,
   face,
+  needsReload,
   fail,
   getCreature,
   heal,
@@ -41,6 +43,7 @@ import {
   tryReactiveStrikes,
 } from './core.ts';
 import { castSpell, greaseAt, greaseCheck, sustainSpell } from './spells.ts';
+import { trapAt, triggerTrap } from './traps.ts';
 import {
   afterCombatAction,
   breathAttack,
@@ -74,10 +77,12 @@ function requireEnemyTarget(ctx: Ctx, actor: Creature, targetId: string): Creatu
   return t;
 }
 
-/** Les cases des ennemis vivants bloquent le passage ; celles des alliés se traversent. */
+/**
+ * Les cases des ennemis vivants bloquent le passage ; celles des alliés se traversent.
+ * Lot 7 : un ouvrage du fortin bloque tout le monde.
+ */
 export function isEnemyCell(ctx: { s: Ctx['s'] }, mover: Creature, cell: Pos): boolean {
-  const o = occupant(ctx.s, mover.mapId, cell, mover.id);
-  return !!o && o.side !== mover.side;
+  return blocksMovement(ctx.s, mover, cell);
 }
 
 function emitMoved(ctx: Ctx, c: Creature, path: Pos[]): void {
@@ -143,7 +148,13 @@ function pathCells(ctx: Ctx, c: Creature, path: Pos[]): Cell[] {
     const to = cells[i] as Cell;
     if (!isValidStep(index, from, to))
       fail('invalid_step', `Pas impossible vers (${to.x}, ${to.y}).`);
-    if (isEnemyCell(ctx, c, to)) fail('invalid_step', 'On ne traverse pas la case d’un ennemi.');
+    if (isEnemyCell(ctx, c, to))
+      fail(
+        'invalid_step',
+        occupant(ctx.s, c.mapId, to, c.id)?.structure
+          ? 'On ne traverse pas un ouvrage du fortin.'
+          : 'On ne traverse pas la case d’un ennemi.',
+      );
   }
   const last = cells[cells.length - 1] as Cell;
   if (occupant(ctx.s, c.mapId, last, c.id))
@@ -175,6 +186,17 @@ function moveAlong(ctx: Ctx, c: Creature, cells: Cell[], label: string): boolean
           break;
         }
       }
+      // Lot 7 : chausse-trappes (on continue d'avancer, sauf si on tombe).
+      const trap = trapAt(ctx.s, c.mapId, cells[i] as Cell);
+      if (trap) {
+        emitMoved(ctx, c, cells.slice(segmentStart, i + 1).map(toPos));
+        segmentStart = i;
+        triggerTrap(ctx, c, trap);
+        if (!canAct(c)) {
+          alive = false;
+          break;
+        }
+      }
     }
     if (reactiveStrikers(ctx.s, ctx.world, c, askingReactions(ctx)).length === 0) continue;
     // Le déplacement jusqu'au point de déclenchement est animé avant la réaction.
@@ -193,7 +215,14 @@ function moveAlong(ctx: Ctx, c: Creature, cells: Cell[], label: string): boolean
       segmentStart = stopAt;
       greaseCheck(ctx, c, dc);
     }
+    const trap = trapAt(ctx.s, c.mapId, last);
+    if (trap) {
+      emitMoved(ctx, c, cells.slice(segmentStart).map(toPos));
+      segmentStart = stopAt;
+      triggerTrap(ctx, c, trap);
+    }
   }
+  if (c.dead || !ctx.s.creatures.includes(c)) return false;
   c.pos = toPos(last);
   const prev = cells[Math.max(0, stopAt - 1)] as Cell;
   face(c, { x: last.x + (last.x - prev.x), y: last.y + (last.y - prev.y), layer: last.layer });
@@ -302,7 +331,11 @@ export function leapTargets(s: GameState, world: World, c: Creature): Cell[] {
       if (wallHigher) break;
       const enemy = s.creatures.some(
         (o) =>
-          !o.dead && o.mapId === c.mapId && o.side !== c.side && o.pos.x === x && o.pos.y === y,
+          !o.dead &&
+          o.mapId === c.mapId &&
+          (o.side !== c.side || !!o.structure) &&
+          o.pos.x === x &&
+          o.pos.y === y,
       );
       if (enemy) break;
       const landing = column
@@ -349,7 +382,9 @@ function leap(ctx: Ctx, intent: Extract<Intent, { type: 'leap' }>): void {
   }
   const dc = greaseAt(ctx.s, c.mapId, c.pos);
   if (dc !== null && canAct(c)) greaseCheck(ctx, c, dc);
-  goblinScuttle(ctx, c);
+  const trap = trapAt(ctx.s, c.mapId, c.pos);
+  if (trap && canAct(c)) triggerTrap(ctx, c, trap);
+  if (canAct(c)) goblinScuttle(ctx, c);
   settle(ctx);
 }
 
@@ -371,19 +406,32 @@ function step(ctx: Ctx, intent: Extract<Intent, { type: 'step' }>): void {
   c.cover = 'none';
   emitMoved(ctx, c, [start, c.pos]);
   log(ctx, 'info', `${c.name} fait un pas.`);
-  goblinScuttle(ctx, c);
+  const trap = trapAt(ctx.s, c.mapId, c.pos);
+  if (trap) triggerTrap(ctx, c, trap);
+  if (canAct(c)) goblinScuttle(ctx, c);
   settle(ctx);
 }
 
 function strike(ctx: Ctx, intent: Extract<Intent, { type: 'strike' }>): void {
-  const c = requireActive(ctx, intent.creatureId, 1);
-  const target = requireEnemyTarget(ctx, c, intent.targetId);
   const weapon = weaponById(intent.weaponId);
+  // Lot 7 : recharger (Interagir, 1 action de manipulation) fait partie du tir.
+  const reload = needsReload(getCreature(ctx.s, intent.creatureId), intent.weaponId);
+  const c = requireActive(ctx, intent.creatureId, reload ? 2 : 1);
+  const target = requireEnemyTarget(ctx, c, intent.targetId);
   if (!attacksOf(ctx.world, c).some((a) => a.weaponId === intent.weaponId)) {
     fail(
       'not_allowed',
       strikeBlocker(ctx.world, c, intent.weaponId) ?? `${c.name} n’a pas cette arme.`,
     );
+  }
+  if (reload) {
+    spend(ctx, 1);
+    c.unloaded = (c.unloaded ?? []).filter((w) => w !== intent.weaponId);
+    log(ctx, 'info', `${c.name} recharge (${weapon.name}).`);
+    if (!tryReactiveStrikes(ctx, c, 'recharge (manipulation) à son contact')) {
+      settle(ctx);
+      return;
+    }
   }
   spend(ctx, 1);
   // Une attaque à distance à l'allonge d'un ennemi déclenche sa Frappe réactive.
@@ -528,7 +576,15 @@ function raiseShield(ctx: Ctx, intent: Extract<Intent, { type: 'raiseShield' }>)
 function takeCover(ctx: Ctx, intent: Extract<Intent, { type: 'takeCover' }>): void {
   const c = requireActive(ctx, intent.creatureId, 1);
   if (c.cover === 'taken') fail('not_allowed', `${c.name} est déjà à l’abri.`);
-  if (!nextToCoverFeature(ctx.world, c)) {
+  const besideStructure = ctx.s.creatures.some(
+    (o) =>
+      !!o.structure &&
+      o.structure !== 'heart' &&
+      !o.dead &&
+      o.mapId === c.mapId &&
+      Math.max(Math.abs(o.pos.x - c.pos.x), Math.abs(o.pos.y - c.pos.y)) === 1,
+  );
+  if (!besideStructure && !nextToCoverFeature(ctx.world, c)) {
     fail(
       'not_allowed',
       'Il faut toucher un obstacle (mur, haie, meuble, relief) pour se mettre à l’abri.',
@@ -545,6 +601,8 @@ function demoralize(ctx: Ctx, intent: Extract<Intent, { type: 'demoralize' }>): 
   const combat = ctx.s.combat;
   if (!combat) return;
   const target = requireEnemyTarget(ctx, c, intent.targetId);
+  if (target.structure)
+    fail('invalid_target', `${target.name} est un objet : on ne l’effraie pas (effet mental).`);
   if (c.raging) fail('not_allowed', 'Pas d’action de concentration pendant la rage.');
   if (distanceFeet(c.pos, target.pos) > 30)
     fail('out_of_range', `${target.name} est à plus de 30 ft.`);
@@ -600,6 +658,35 @@ function huntPrey(ctx: Ctx, intent: Extract<Intent, { type: 'huntPrey' }>): void
   c.preyId = target.id;
   ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Proie' });
   log(ctx, 'info', `${c.name} désigne ${target.name} comme proie.`);
+}
+
+/**
+ * Lot 7 : Cri de guerre du commandant orque (1 action ; auditif, concentration, émotion, mental) :
+ * +1 de statut aux attaques et aux dégâts pour lui et ses alliés orques à 60 ft, jusqu'au début de
+ * son prochain tour.
+ */
+function battleCry(ctx: Ctx, intent: Extract<Intent, { type: 'battleCry' }>): void {
+  const c = requireActive(ctx, intent.creatureId, 1);
+  if (!templateOf(ctx.world, c).abilities.battleCry)
+    fail('not_allowed', `${c.name} ne connaît pas Cri de guerre.`);
+  spend(ctx, 1);
+  const allies = ctx.s.creatures.filter(
+    (x) =>
+      x.id === c.id ||
+      (x.side === c.side &&
+        !x.dead &&
+        x.mapId === c.mapId &&
+        (templateOf(ctx.world, x).traits ?? []).includes('orc') &&
+        distanceFeet(c.pos, x.pos) <= 60),
+  );
+  for (const x of allies) x.battleCryBy = c.id;
+  ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Cri de guerre' });
+  log(
+    ctx,
+    'info',
+    `${c.name} pousse un cri de guerre : +1 aux attaques et aux dégâts pour ${allies.length} orque${allies.length > 1 ? 's' : ''}.`,
+  );
+  settle(ctx);
 }
 
 function engage(ctx: Ctx, intent: Extract<Intent, { type: 'engage' }>): void {
@@ -684,6 +771,8 @@ function dispatchCombatIntent(
       return settle(ctx);
     case 'endMinion':
       return endMinion(ctx, intent);
+    case 'battleCry':
+      return battleCry(ctx, intent);
     default:
       fail('not_allowed', 'Intention non gérée en combat.');
   }

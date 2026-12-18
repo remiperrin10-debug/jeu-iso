@@ -60,7 +60,8 @@ export const MAX_MINIONS = 4;
 
 /** Un héros de la campagne ou du mode survie (pas une créature convoquée). */
 export function isHero(c: Creature): boolean {
-  return c.side === 'party' && !c.summon;
+  // Lot 7 : ni les créatures convoquées, ni les gardes et ouvrages du fortin.
+  return c.side === 'party' && !c.summon && !c.npcAlly && !c.structure;
 }
 
 /** Créatures convoquées par ce lanceur (encore présentes). */
@@ -425,6 +426,7 @@ export function breathAttack(ctx: Ctx, intent: Extract<Intent, { type: 'breath' 
     (t) =>
       t.mapId === c.mapId &&
       !t.dead &&
+      !t.structure &&
       t.id !== c.id &&
       inColumns(cols, t.pos) &&
       coverBetween(ctx.s, ctx.world, c, t) !== 'blocked',

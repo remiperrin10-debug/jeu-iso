@@ -13,6 +13,7 @@ import {
   applyIntent,
   inMeleeReach,
   intentActor,
+  blocksMovement,
   occupant,
   planGroupMove,
   shortestPathTree,
@@ -127,6 +128,8 @@ export class Session {
   canControl(id: string): boolean {
     const c = this.current.creatures.find((x) => x.id === id);
     if (!c || c.side !== 'party') return false;
+    // Lot 7 : les gardes et les ouvrages du fortin ne se contrôlent pas.
+    if (c.npcAlly || c.structure) return false;
     // Lot 7 : une créature convoquée obéit au joueur de son lanceur.
     if (c.summon) return this.canControl(c.summon.casterId);
     if (!this.link) return true;
@@ -149,6 +152,8 @@ export class Session {
     const owner = this.controllerOf(id);
     if (!c) return 'Personnage inconnu.';
     if (c.side !== 'party') return 'Les ennemis sont joués par le serveur.';
+    if (c.npcAlly) return `${c.name} est mené par l’ordinateur.`;
+    if (c.structure) return `${c.name} est un ouvrage du fortin.`;
     return owner ? `${c.name} est joué par ${owner.pseudo}.` : '';
   }
 
@@ -383,10 +388,7 @@ export class Session {
     const index = me ? this.world.maps[me.mapId] : undefined;
     if (!combat || !me || !index || me.prone) return null;
     if (occupant(s, me.mapId, target)) return null;
-    const blocked = (c: Cell): boolean => {
-      const o = occupant(s, me.mapId, c, me.id);
-      return !!o && o.side !== me.side;
-    };
+    const blocked = (c: Cell): boolean => blocksMovement(s, me, c);
     const tree = shortestPathTree(index, me.pos, {
       isBlocked: blocked,
       startParity: combat.diagonalParity,
@@ -415,10 +417,7 @@ export class Session {
     const target = s.creatures.find((c) => c.id === targetId);
     const index = me ? this.world.maps[me.mapId] : undefined;
     if (!combat || !me || !target || !index || me.prone) return null;
-    const blocked = (c: Cell): boolean => {
-      const o = occupant(s, me.mapId, c, me.id);
-      return !!o && o.side !== me.side;
-    };
+    const blocked = (c: Cell): boolean => blocksMovement(s, me, c);
     const tree = shortestPathTree(index, me.pos, {
       isBlocked: blocked,
       startParity: combat.diagonalParity,

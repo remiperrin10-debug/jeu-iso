@@ -1,0 +1,296 @@
+/**
+ * Lot 7, étape 2 : déroulement d'une run du mode survie.
+ *
+ * Le magicien (niveau 3) défend le fortin avec deux gardes. Entre deux vagues (phase « prep »), il
+ * se déplace dans la cour et prépare ses sorts ; l'intention « nextWave » fait arriver la vague
+ * suivante par un ou plusieurs bords de la carte, et le combat commence aussitôt.
+ *
+ * Vague repoussée : tout est récupéré (PV, emplacements de sorts, focalisation), les ouvrages sont
+ * reconstruits et les chausse-trappes reposées ; les ennemis tombés disparaissent. Provisoire (étape
+ * 2) : la réparation et les pièges seront des choix de l'écran entre les vagues à l'étape 3 ; un garde
+ * mort le reste.
+ * Défaite : le cœur du fortin est détruit, le magicien meurt, ou plus personne ne peut se battre.
+ * Victoire : la 10e vague (le chef de guerre) est repoussée.
+ */
+import { FENN_LEVEL3 } from '../data/pregens.ts';
+import type { Ctx } from '../combat/core.ts';
+import { log, templateOf } from '../combat/core.ts';
+import { fail } from '../combat/core.ts';
+import { startCombat } from '../combat/turns.ts';
+import { toPos } from '../grid/mapIndex.ts';
+import type { Pos } from '../grid/types.ts';
+import {
+  FORT_CALTROPS,
+  FORT_GUARDS,
+  FORT_HEART,
+  WAVE_SPAWNS,
+  insideFort,
+} from '../maps/fortMap.ts';
+import { canAct } from '../rules/geometry.ts';
+import { cellsByDistance } from '../state/formation.ts';
+import { FORT_MAP, createInitialState, newCreature } from '../state/initialState.ts';
+import type { Creature, GameState, Trap, World } from '../state/types.ts';
+import { WAVE_COUNT, creatureXp, waveDef, waveRoster } from './waves.ts';
+
+export const SURVIVAL_HERO = FENN_LEVEL3.id;
+
+const STRUCTURE_NAMES: Readonly<Record<string, string>> = {
+  palisade: 'Palissade',
+  gate: 'Porte',
+  barricade: 'Barricade',
+  heart: 'Cœur du fortin',
+};
+
+export interface SurvivalOptions {
+  seed?: number;
+  askReactions?: boolean;
+}
+
+function startingCaltrops(): Trap[] {
+  return FORT_CALTROPS.map(([x, y], i) => ({
+    id: `chausse-trappes-${i + 1}`,
+    kind: 'caltrops' as const,
+    mapId: FORT_MAP,
+    pos: { x, y, layer: 0 as const },
+  }));
+}
+
+/** Nouvelle run : le magicien niveau 3 dans la cour du fortin, avant la première vague. */
+export function createSurvivalState(world: World, options: SurvivalOptions = {}): GameState {
+  const base = createInitialState(world, FORT_MAP, 'depart', {
+    seed: options.seed ?? 1,
+    askReactions: options.askReactions === true,
+    party: [SURVIVAL_HERO],
+    maps: [],
+  });
+  const index = world.maps[FORT_MAP];
+  if (!index) throw new Error('Carte du fortin absente.');
+  const fort: Creature[] = [];
+  let guards = 0;
+  for (const e of index.def.enemies) {
+    const t = world.templates[e.templateId];
+    if (!t) throw new Error(`Profil inconnu : ${e.templateId}`);
+    const name = t.structure
+      ? (STRUCTURE_NAMES[t.structure] ?? t.name)
+      : `${t.name} ${t.npcAlly ? ++guards : ''}`.trim();
+    fort.push(newCreature(t, e.id, name, FORT_MAP, e.pos, e.group));
+  }
+  const heart = fort.find((c) => c.structure === 'heart');
+  const hero = base.creatures[0];
+  if (!heart || !hero) throw new Error('Fortin incomplet : cœur ou héros absent.');
+  return {
+    ...base,
+    creatures: [...base.creatures, ...fort],
+    traps: startingCaltrops(),
+    survival: {
+      wave: 0,
+      phase: 'prep',
+      heroId: hero.id,
+      heartId: heart.id,
+      kills: 0,
+      xp: 0,
+      lostReason: null,
+    },
+    log: [
+      {
+        kind: 'info',
+        text: `Mode survie : défendez le fortin pendant ${WAVE_COUNT} vagues. Préparez vos sorts, puis lancez la première vague.`,
+      },
+    ],
+  };
+}
+
+/** Cases libres où faire apparaître les ennemis autour d'un point d'arrivée. */
+function freeCellsAround(ctx: Ctx, anchor: Pos): Pos[] {
+  const index = ctx.world.maps[FORT_MAP];
+  if (!index) return [];
+  const taken = (p: Pos): boolean =>
+    ctx.s.creatures.some(
+      (c) => c.mapId === FORT_MAP && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
+    ) || (ctx.s.traps ?? []).some((t) => t.pos.x === p.x && t.pos.y === p.y);
+  return cellsByDistance(
+    index,
+    anchor,
+    (cell) => cell.walkable && cell.layer === 0 && !taken(cell),
+    (cell) => taken(cell),
+  ).map(toPos);
+}
+
+/** Intention « nextWave » : la vague suivante arrive, le combat commence. */
+export function startNextWave(ctx: Ctx): void {
+  const s = ctx.s;
+  const run = s.survival;
+  if (!run) fail('not_allowed', 'Pas de run de survie en cours.');
+  if (s.combat) fail('in_combat', 'Une vague est déjà en cours.');
+  if (run.phase !== 'prep') fail('not_allowed', 'La run est terminée.');
+  if (s.dialogue) fail('not_allowed', 'Une conversation est en cours.');
+  const hero = s.creatures.find((c) => c.id === run.heroId);
+  if (!hero || hero.dead) fail('not_allowed', 'Le magicien n’est plus là.');
+  const wave = run.wave + 1;
+  const def = waveDef(wave);
+  const partyLevel = templateOf(ctx.world, hero).level;
+  const roster = waveRoster(ctx.world, wave, partyLevel, ctx.dice);
+  // Côtés d'arrivée : tirés au hasard, sans doublon.
+  const sides: string[] = [];
+  const left = [...WAVE_SPAWNS] as string[];
+  while (sides.length < Math.min(def.sides, WAVE_SPAWNS.length)) {
+    const i = ctx.dice.die(left.length) - 1;
+    sides.push(...left.splice(i, 1));
+  }
+  const index = ctx.world.maps[FORT_MAP];
+  if (!index) fail('unknown_map', 'Carte du fortin absente.');
+  const group = `vague-${wave}`;
+  const counts: Record<string, number> = {};
+  const spawned: Creature[] = [];
+  roster.forEach((templateId, i) => {
+    const t = ctx.world.templates[templateId];
+    const anchorName = sides[i % sides.length] ?? 'vague-a';
+    const anchor = index.def.spawns[anchorName];
+    if (!t || !anchor) return;
+    const cell = freeCellsAround(ctx, anchor)[0];
+    if (!cell) return;
+    counts[t.id] = (counts[t.id] ?? 0) + 1;
+    const c = newCreature(
+      t,
+      `v${wave}-${i + 1}`,
+      `${t.name} ${counts[t.id]}`,
+      FORT_MAP,
+      cell,
+      group,
+    );
+    c.side = 'enemy';
+    c.facing = 3;
+    s.creatures.push(c);
+    spawned.push(c);
+  });
+  const first = spawned[0];
+  if (!first) fail('not_allowed', 'Impossible de placer les ennemis de la vague.');
+  run.wave = wave;
+  run.phase = 'fight';
+  const xp = spawned.reduce(
+    (n, c) => n + creatureXp(templateOf(ctx.world, c).level, partyLevel),
+    0,
+  );
+  ctx.events.push({ type: 'waveStarted', wave, creatureIds: spawned.map((c) => c.id) });
+  log(
+    ctx,
+    'turn',
+    `Vague ${wave}/${WAVE_COUNT} — ${def.name} : ${spawned.length} ennemis (${xp} XP), par ${sides.length} côté${sides.length > 1 ? 's' : ''}.`,
+  );
+  startCombat(ctx, first);
+}
+
+/**
+ * Vague repoussée (appelé à la victoire, à la place du butin de la campagne) : décompte, retrait
+ * des ennemis tombés, reconstruction du fortin, sorts récupérés, phase suivante.
+ */
+export function waveRepelled(ctx: Ctx, group: string): void {
+  const s = ctx.s;
+  const run = s.survival;
+  if (!run) return;
+  const hero = s.creatures.find((c) => c.id === run.heroId);
+  const partyLevel = hero ? templateOf(ctx.world, hero).level : 1;
+  const fallen = s.creatures.filter((c) => c.side === 'enemy' && c.group === group);
+  run.kills += fallen.length;
+  run.xp += fallen.reduce((n, c) => n + creatureXp(templateOf(ctx.world, c).level, partyLevel), 0);
+  s.creatures = s.creatures.filter((c) => !(c.side === 'enemy' && c.group === group));
+  // Ouvrages reconstruits (provisoire, étape 2), chausse-trappes reposées.
+  for (const c of s.creatures) {
+    if (!c.structure) continue;
+    if (c.dead) log(ctx, 'info', `${c.name} est reconstruit.`);
+    c.dead = false;
+    c.unconscious = false;
+    c.hp = templateOf(ctx.world, c).hpMax;
+  }
+  s.traps = startingCaltrops();
+  regroupInside(ctx);
+  // Sorts : emplacements, objet lié et focalisation reviennent (« tout est récupéré »).
+  for (const c of s.creatures) {
+    if (c.side !== 'party' || c.dead) continue;
+    const t = templateOf(ctx.world, c);
+    c.speedFeet = t.speedFeet;
+    c.unloaded = [];
+    delete c.battleCryBy;
+    if (c.spellcasting) {
+      c.spellcasting.slots = c.spellcasting.slots.map((x) => ({ ...x, used: false }));
+      c.spellcasting.bondUsed = false;
+      c.spellcasting.focusPoints = t.spellcasting?.focus?.points ?? 0;
+    }
+  }
+  const won = run.wave >= WAVE_COUNT;
+  run.phase = won ? 'won' : 'prep';
+  ctx.events.push({ type: 'waveEnded', wave: run.wave, result: won ? 'won' : 'repelled' });
+  log(
+    ctx,
+    'turn',
+    won
+      ? `Le chef de guerre est vaincu : le fortin a tenu ${WAVE_COUNT} vagues ! (${run.kills} ennemis, ${run.xp} XP)`
+      : `Vague ${run.wave} repoussée ! Tout le monde récupère ; le fortin est réparé.`,
+  );
+}
+
+/**
+ * Après une vague : les gardes reprennent leur poste, et quiconque est resté dehors (ou sur une
+ * brèche qu'on vient de refermer) rentre dans la cour, sur la case libre la plus proche.
+ */
+function regroupInside(ctx: Ctx): void {
+  const s = ctx.s;
+  const index = ctx.world.maps[FORT_MAP];
+  if (!index) return;
+  const occupied = (p: Pos, except: string): boolean =>
+    s.creatures.some(
+      (c) =>
+        c.id !== except && c.mapId === FORT_MAP && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
+    );
+  const freeInside = (from: Pos, who: string): Pos | undefined =>
+    cellsByDistance(
+      index,
+      from,
+      (cell) => cell.walkable && insideFort(cell) && !occupied(cell, who),
+    ).map(toPos)[0];
+  let guard = 0;
+  for (const c of s.creatures) {
+    if (c.side !== 'party' || c.structure || c.dead || c.mapId !== FORT_MAP) continue;
+    if (c.npcAlly) {
+      const post = FORT_GUARDS[guard++];
+      const p = post ? { x: post[0], y: post[1], layer: 0 as const } : null;
+      if (p && !occupied(p, c.id)) {
+        c.pos = p;
+        continue;
+      }
+    }
+    if (insideFort(c.pos) && !occupied(c.pos, c.id)) continue;
+    const spot =
+      freeInside(c.pos, c.id) ?? freeInside({ x: FORT_HEART[0], y: FORT_HEART[1], layer: 0 }, c.id);
+    if (spot) c.pos = spot;
+  }
+}
+
+/** Raison de la défaite, ou null si la vague continue. */
+export function survivalLoss(s: GameState): string | null {
+  const run = s.survival;
+  if (!run) return null;
+  const heart = s.creatures.find((c) => c.id === run.heartId);
+  if (!heart || heart.dead) return 'Le cœur du fortin est détruit.';
+  const hero = s.creatures.find((c) => c.id === run.heroId);
+  if (!hero || hero.dead) return `${hero?.name ?? 'Le magicien'} est mort.`;
+  const defenders = s.creatures.some(
+    (c) => c.side === 'party' && !c.structure && c.mapId === hero.mapId && canAct(c),
+  );
+  if (!defenders) return 'Plus personne ne peut défendre le fortin.';
+  return null;
+}
+
+/** Fin de run par défaite : appelé par la vérification de l'issue du combat. */
+export function survivalLost(ctx: Ctx, reason: string): void {
+  const run = ctx.s.survival;
+  if (!run) return;
+  run.phase = 'lost';
+  run.lostReason = reason;
+  ctx.events.push({ type: 'waveEnded', wave: run.wave, result: 'lost' });
+  log(
+    ctx,
+    'turn',
+    `Défaite à la vague ${run.wave} : ${reason} (${run.kills} ennemis vaincus, ${run.xp} XP).`,
+  );
+}

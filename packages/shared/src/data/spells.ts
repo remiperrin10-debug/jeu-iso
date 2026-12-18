@@ -395,4 +395,5 @@ export const DAMAGE_TYPE_LABELS: Readonly<Record<string, string>> = {
   poison: 'poison',
   cold: 'froid',
   void: 'vide',
+  bleed: 'saignement',
 };

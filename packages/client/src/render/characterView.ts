@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { Creature, Facing, MapIndex, Pos } from '@jeu-iso/shared';
+import type { Creature, Facing, MapIndex, Pos, StructureKind } from '@jeu-iso/shared';
 import { DIRECTIONS, depthOf, gridToScreen } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, summonColor } from '../config.ts';
 import { PAWN, TEX } from './textures.ts';
@@ -7,7 +7,124 @@ import { PAWN, TEX } from './textures.ts';
 /** Profondeur des silhouettes : au-dessus de tout le décor. */
 const SILHOUETTE_DEPTH = 1_500_000;
 const ENEMY_COLOR = 0xb8403a;
+/** Lot 7 : gardes du fortin (alliés menés par l'ordinateur). */
+const GUARD_COLOR = 0x8fa3bf;
 const BAR_W = 32;
+
+type Pt = [number, number];
+
+/** Lot 7 : prisme isométrique sur la case (s : taille relative de la base, h : hauteur en px). */
+function prism(
+  g: Phaser.GameObjects.Graphics,
+  cx: number,
+  cy: number,
+  s: number,
+  h: number,
+  color: number,
+): void {
+  const w = 32 * s;
+  const d = 16 * s;
+  const shade = (c: number, k: number): number => {
+    const r = Math.round(((c >> 16) & 0xff) * k);
+    const gg = Math.round(((c >> 8) & 0xff) * k);
+    const b = Math.round((c & 0xff) * k);
+    return (Math.min(255, r) << 16) | (Math.min(255, gg) << 8) | Math.min(255, b);
+  };
+  const poly = (pts: Pt[], c: number): void => {
+    g.fillStyle(c, 1)
+      .beginPath()
+      .moveTo(pts[0]?.[0] ?? 0, pts[0]?.[1] ?? 0);
+    for (const [x, y] of pts.slice(1)) g.lineTo(x, y);
+    g.closePath().fillPath();
+  };
+  poly(
+    [
+      [cx - w, cy],
+      [cx, cy + d],
+      [cx, cy + d - h],
+      [cx - w, cy - h],
+    ],
+    shade(color, 0.75),
+  );
+  poly(
+    [
+      [cx, cy + d],
+      [cx + w, cy],
+      [cx + w, cy - h],
+      [cx, cy + d - h],
+    ],
+    shade(color, 0.55),
+  );
+  poly(
+    [
+      [cx, cy - d - h],
+      [cx + w, cy - h],
+      [cx, cy + d - h],
+      [cx - w, cy - h],
+    ],
+    shade(color, 1.1),
+  );
+}
+
+/** Lot 7 : dessin d'un ouvrage du fortin (intact, abîmé ou détruit). */
+function drawStructure(
+  g: Phaser.GameObjects.Graphics,
+  kind: StructureKind,
+  ratio: number,
+  destroyed: boolean,
+): void {
+  g.clear();
+  if (destroyed) {
+    // Débris.
+    prism(g, -8, 2, 0.28, 4, 0x6e6259);
+    prism(g, 9, -1, 0.22, 3, 0x7a5a36);
+    prism(g, 2, 7, 0.2, 3, 0x5c4a3a);
+    return;
+  }
+  const worn = ratio <= 0.5;
+  if (kind === 'palisade' || kind === 'gate') {
+    const wood = kind === 'gate' ? (worn ? 0x4f341c : 0x6b4423) : worn ? 0x6a4824 : 0x8a5a2b;
+    const h = 30;
+    prism(g, 0, 0, 0.8, h, wood);
+    // Pieux pointus (palissade) ou ferrures (porte).
+    if (kind === 'palisade') {
+      g.fillStyle(worn ? 0x5a3c1e : 0x7a4f25, 1);
+      for (let i = 0; i < 4; i++) {
+        const x = -22 + i * 15;
+        const y = -h - 2 + Math.abs(x) * 0.25;
+        g.fillTriangle(x - 5, y + 4, x + 5, y + 4, x, y - 6);
+      }
+    } else {
+      g.lineStyle(2, 0x2f2f33, 1);
+      for (const k of [0.3, 0.7]) {
+        const y = -h * k;
+        g.lineBetween(-25, y, 0, y + 13).lineBetween(0, y + 13, 25, y);
+      }
+    }
+    if (worn) {
+      g.lineStyle(1.5, 0x1f1408, 0.9);
+      g.lineBetween(-12, -22, -6, -12).lineBetween(-6, -12, -10, -4);
+      g.lineBetween(10, -20, 6, -9);
+    }
+    return;
+  }
+  if (kind === 'barricade') {
+    const c = worn ? 0x7c5a35 : 0xa07040;
+    prism(g, -4, 3, 0.55, 14, c);
+    prism(g, 8, -2, 0.35, 22, c);
+    g.lineStyle(1, 0x3d2a14, 0.8).lineBetween(-20, -6, 10, 8);
+    return;
+  }
+  // Cœur du fortin : socle de pierre et cristal (rougit quand il faiblit).
+  prism(g, 0, 0, 0.45, 8, 0x8a8f99);
+  const crystal = ratio > 0.5 ? 0x6fd3ff : ratio > 0.25 ? 0xe8c23a : 0xe0453a;
+  g.fillStyle(crystal, 0.25).fillCircle(0, -30, 16);
+  g.fillStyle(crystal, 1);
+  g.fillTriangle(0, -52, 11, -30, -11, -30);
+  g.fillStyle(crystal, 0.75);
+  g.fillTriangle(-11, -30, 11, -30, 0, -12);
+  g.lineStyle(1, 0xffffff, 0.8).lineBetween(0, -52, 0, -12);
+}
 
 /** Texte court des états d'une créature, affiché au-dessus de sa barre de PV. */
 export function statusText(c: Creature): string {
@@ -25,7 +142,11 @@ export function statusText(c: Creature): string {
   if (c.cover === 'taken') parts.push('À l’abri');
   if (c.bless) parts.push(`Bénédiction ${c.bless.radius} ft`);
   if (c.healersBlessingEnds > 0) parts.push('Soins +2');
-  if (c.persistent.length > 0) parts.push('Acide');
+  for (const p of c.persistent)
+    parts.push(p.type === 'bleed' ? 'Saigne' : p.type === 'fire' ? 'Brûle' : 'Acide');
+  // Lot 7
+  if (c.battleCryBy) parts.push('Cri de guerre');
+  if ((c.unloaded ?? []).length > 0) parts.push('À recharger');
   return parts.join(' · ');
 }
 
@@ -44,6 +165,10 @@ export class CharacterView {
   private readonly bar: Phaser.GameObjects.Graphics;
   private readonly status: Phaser.GameObjects.Text;
   private index: MapIndex;
+  /** Lot 7 : ouvrage du fortin (dessiné à part, sans pion). */
+  private readonly structure: StructureKind | undefined;
+  private readonly structureGfx: Phaser.GameObjects.Graphics | null = null;
+  private structureLook = '';
 
   /** Case logique actuellement affichée (case de départ du pas en cours pendant un trajet). */
   private pos: Pos;
@@ -63,12 +188,15 @@ export class CharacterView {
     this.index = index;
     this.pos = creature.pos;
     this.facing = creature.facing;
+    this.structure = creature.structure;
     const color =
       creature.side === 'enemy'
         ? ENEMY_COLOR
         : creature.summon
           ? summonColor(creature.summon.casterId)
-          : characterColor(creature.id);
+          : creature.npcAlly
+            ? GUARD_COLOR
+            : characterColor(creature.id);
     const originY = PAWN.feetY / PAWN.h;
     const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold' };
 
@@ -102,6 +230,13 @@ export class CharacterView {
       this.bar,
       this.status,
     ]);
+    if (this.structure) {
+      // Lot 7 : pas de pion pour un ouvrage : un dessin à la place, sous la barre de PV.
+      for (const o of [shadow, this.arrow, this.body, letter]) o.setVisible(false);
+      this.structureGfx = scene.add.graphics();
+      this.container.addAt(this.structureGfx, 1);
+      this.status.setY(-44);
+    }
 
     const outline = scene.add.image(0, 0, TEX.pawnOutline).setOrigin(0.5, originY).setTint(color);
     const ghostLetter = scene.add
@@ -139,11 +274,15 @@ export class CharacterView {
   }
 
   setOccluded(occluded: boolean): void {
-    this.silhouette.setVisible(occluded && !this.gone);
+    this.silhouette.setVisible(occluded && !this.gone && !this.structure);
   }
 
   /** Met à jour PV, états et posture à partir de l'état ; `showBar` en combat. */
   sync(c: Creature, hpMax: number, showBar: boolean): void {
+    if (this.structure && this.structureGfx) {
+      this.syncStructure(c, hpMax, showBar);
+      return;
+    }
     this.bar.clear();
     const showHp = showBar && !c.dead;
     this.bar.setVisible(showHp);
@@ -162,6 +301,32 @@ export class CharacterView {
     }
     this.status.setText(showBar || c.dead || c.unconscious ? statusText(c) : '');
     this.setDown(c.unconscious || c.dead, c.dead && c.side === 'enemy', c.prone || c.asleep);
+  }
+
+  /**
+   * Lot 7 : ouvrage : dessin selon son état ; barre de PV s'il est abîmé (et toujours pour le cœur
+   * pendant une vague).
+   */
+  private syncStructure(c: Creature, hpMax: number, inCombat: boolean): void {
+    const ratio = Math.max(0, Math.min(1, c.hp / Math.max(1, hpMax)));
+    const look = `${c.dead ? 'x' : ratio <= 0.5 ? 'w' : 'ok'}${this.structure === 'heart' ? Math.ceil(ratio * 4) : ''}`;
+    if (look !== this.structureLook && this.structureGfx && this.structure) {
+      this.structureLook = look;
+      drawStructure(this.structureGfx, this.structure, ratio, c.dead);
+    }
+    this.bar.clear();
+    const show = !c.dead && (ratio < 1 || (this.structure === 'heart' && inCombat));
+    this.bar.setVisible(show);
+    if (show) {
+      const y = this.structure === 'heart' ? -62 : -40;
+      this.bar.fillStyle(0x000000, 0.7).fillRect(-BAR_W / 2 - 1, y - 1, BAR_W + 2, 6);
+      this.bar
+        .fillStyle(ratio > 0.5 ? 0x4fcf5a : ratio > 0.25 ? 0xe8c23a : 0xe0453a, 1)
+        .fillRect(-BAR_W / 2, y, BAR_W * ratio, 4);
+    }
+    this.status.setText(c.dead ? 'Détruit' : '');
+    this.gone = false;
+    this.container.setAlpha(1);
   }
 
   /** Inconscient : pion couché ; à terre ou endormi : pion tassé ; ennemi mort : pion effacé. */
@@ -216,6 +381,8 @@ export class CharacterView {
 
   hitTest(wx: number, wy: number): boolean {
     if (this.gone) return false;
+    if (this.structure)
+      return Math.abs(wx - this.feet.x) <= 28 && wy <= this.feet.y + 14 && wy >= this.feet.y - 46;
     return (
       Math.abs(wx - this.feet.x) <= PAWN.w / 2 &&
       wy <= this.feet.y + 4 &&

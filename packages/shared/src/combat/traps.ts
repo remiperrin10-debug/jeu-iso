@@ -1,0 +1,50 @@
+/**
+ * Lot 7 (mode survie) : pièges posés sur la carte.
+ *
+ * Chausse-trappes (Player Core p. 287) : la première créature qui entre dans la case doit réussir
+ * un test d'Acrobaties DD 14, sinon elle subit 1d4 dégâts perforants et 1 dégât de saignement
+ * persistant ; tant qu'elle saigne ainsi, sa Vitesse baisse de 5 ft. Dès qu'elles ont fait des
+ * dégâts, les chausse-trappes sont trop abîmées : la case redevient sûre.
+ *
+ * Hypothèses : le piège vaut pour tout le monde (alliés compris) ; le déplacement continue après le
+ * test ; l'IA ne contourne pas les chausse-trappes.
+ */
+import type { Pos } from '../grid/types.ts';
+import { isSuccess } from '../rules/checks.ts';
+import type { Creature, GameState, Trap } from '../state/types.ts';
+import type { Ctx } from './core.ts';
+import { adjustDamage, applyDamage, log, rollCheck, rollDice, templateOf } from './core.ts';
+
+export const CALTROPS_DC = 14;
+
+export function trapAt(s: GameState, mapId: string, p: Pos): Trap | undefined {
+  return (s.traps ?? []).find((t) => t.mapId === mapId && t.pos.x === p.x && t.pos.y === p.y);
+}
+
+/** La créature entre dans la case d'un piège. */
+export function triggerTrap(ctx: Ctx, c: Creature, trap: Trap): void {
+  const t = templateOf(ctx.world, c);
+  const acrobatics = t.skills?.acrobatics ?? t.attributes.dex;
+  const degree = rollCheck(ctx, c, [{ label: 'Acrobaties', value: acrobatics }], CALTROPS_DC, {
+    label: 'Acrobaties (chausse-trappes)',
+  });
+  if (isSuccess(degree)) {
+    log(ctx, 'info', `${c.name} évite les chausse-trappes.`);
+    ctx.events.push({ type: 'trapTriggered', trapId: trap.id, creatureId: c.id, spent: false });
+    return;
+  }
+  const roll = rollDice(ctx, 1, 4);
+  const dealt = adjustDamage(ctx, c, roll.total, 'piercing');
+  log(ctx, 'damage', `${c.name} marche sur des chausse-trappes : ${roll.text} = ${dealt} dégâts.`);
+  const spent = dealt > 0;
+  if (spent) ctx.s.traps = (ctx.s.traps ?? []).filter((x) => x.id !== trap.id);
+  ctx.events.push({ type: 'trapTriggered', trapId: trap.id, creatureId: c.id, spent });
+  applyDamage(ctx, c, dealt, false);
+  if (c.dead || !ctx.s.creatures.includes(c) || dealt <= 0) return;
+  // Saignement persistant (sauf immunité), et −5 ft de Vitesse tant qu'il dure.
+  if (t.immunities?.includes('bleed') || c.persistent.some((p) => p.type === 'bleed')) return;
+  c.persistent.push({ amount: 1, type: 'bleed', slowFeet: 5 });
+  c.speedFeet = Math.max(5, c.speedFeet - 5);
+  ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Saigne (−5 ft)' });
+  log(ctx, 'info', `${c.name} saigne (1 dégât persistant, −5 ft de Vitesse).`);
+}

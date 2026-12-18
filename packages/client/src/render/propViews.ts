@@ -3,7 +3,7 @@
  * les concerne) et objets posés sur la carte (coffre, caisse, tas de butin).
  */
 import type Phaser from 'phaser';
-import type { ContainerState, Facing, MapIndex, NpcState } from '@jeu-iso/shared';
+import type { ContainerState, Facing, MapIndex, NpcState, Trap } from '@jeu-iso/shared';
 import { DIRECTIONS, depthOf, gridToScreen, npcDef } from '@jeu-iso/shared';
 import { PAWN, TEX } from './textures.ts';
 
@@ -118,5 +118,37 @@ export class ContainerView {
 
   destroy(): void {
     this.image.destroy();
+  }
+}
+
+/** Lot 7 : chausse-trappes posées sur une case (petites pointes métalliques au sol). */
+export class TrapView {
+  readonly id: string;
+  private readonly gfx: Phaser.GameObjects.Graphics;
+
+  constructor(scene: Phaser.Scene, trap: Trap, index: MapIndex) {
+    this.id = trap.id;
+    const f = feetOf(index, trap.pos);
+    this.gfx = scene.add.graphics().setPosition(f.x, f.y);
+    this.gfx.setDepth(depthOf(trap.pos.x, trap.pos.y, f.z, true) - 2);
+    const spikes: [number, number][] = [
+      [-14, -2],
+      [-4, -6],
+      [7, -3],
+      [15, 1],
+      [-8, 4],
+      [3, 5],
+      [-1, 0],
+    ];
+    this.gfx.lineStyle(1.5, 0x1b1d21, 0.9);
+    this.gfx.fillStyle(0xc4c9d0, 1);
+    for (const [x, y] of spikes) {
+      this.gfx.fillTriangle(x - 3, y + 2, x + 3, y + 2, x, y - 4);
+      this.gfx.strokeTriangle(x - 3, y + 2, x + 3, y + 2, x, y - 4);
+    }
+  }
+
+  destroy(): void {
+    this.gfx.destroy();
   }
 }

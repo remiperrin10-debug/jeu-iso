@@ -1,4 +1,4 @@
-# Jeu iso — RPG tactique isométrique (lot 7, étape 1)
+# Jeu iso — RPG tactique isométrique (lot 7, étape 2)
 
 RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en ligne, sur les règles de Pathfinder 2e Remaster (licence ORC).
 
@@ -13,6 +13,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 **Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
 
 **Lot 7, étape 1** (mode survie en préparation) : le magicien de niveau 3 et les convocations. Les fiches se calculent désormais à tout niveau ; les emplacements de sorts ont un rang ; un sort préparé dans un emplacement plus haut est intensifié, comme les tours de magie (rang = moitié du niveau). Trois sorts de convocation du Player Core : Convocation d'animal, de mort-vivant (rang 1) et d'élémentaire (rang 2), avec 2 à 4 créatures du Monster Core au choix selon le rang. La créature apparaît à 30 ft, agit aussitôt (2 actions), puis à chaque Maintenir ; c'est le joueur qui la fait agir. S'ajoutent les capacités de ces créatures : renversement, empoignade et S'échapper, attaque en meute, venin, toile, souffle des diablotins, lenteur des zombis, résistances, faiblesses et immunités. Accueil → « Essai : magicien niveau 3 » (ou `?essai=magicien`) : Fenn seul au niveau 3 contre 4 gobelins.
+
+**Lot 7, étape 2** : le mode survie jouable de bout en bout. Accueil → « Nouvelle run de survie » : Fenn, magicien de niveau 3, défend un fortin avec deux gardes (NPC Core) contre 10 vagues de plus en plus fortes, dosées par le budget d'XP du GM Core : gobelins, loups, kobolds, morts-vivants, orques, puis le chef de guerre orque et sa garde. Le fortin a une palissade, une porte et deux barricades qui ont de la Solidité et des PV et peuvent céder, un cœur à protéger au centre et des chausse-trappes devant ses entrées. La run est perdue si le cœur est détruit, si Fenn meurt ou si plus personne ne peut se battre. Après chaque vague, tout est récupéré (PV, sorts) et le fortin est réparé. La run s'enregistre toute seule sur le compte, sans point de sauvegarde ni retour en arrière ; elle reprend depuis « Mes parties ». `?survie=essai` lance une run hors ligne, sans sauvegarde. Les écrans de choix (avant la run et entre les vagues) arrivent à l'étape 3, le tableau des scores à l'étape 4.
 
 **Lot 6** : sauvegardes et réactions en direct. Une partie solo se crée depuis l'accueil et se sauvegarde toute seule sur le compte du joueur ; elle reprend depuis « Mes parties » ou son lien. En solo comme en ligne, des points de sauvegarde nommés gardent un moment de la partie ; n'importe quel joueur en crée un ou en recharge un (après confirmation), et toute la partie revient alors à ce moment. Quand un héros peut réagir (Frappe réactive, Blocage au bouclier, Esquive agile…), la partie s'arrête et son joueur répond Oui ou Non dans les 10 secondes ; sans réponse, la case de la fiche décide.
 
@@ -124,6 +126,17 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Quitter (la partie reste sauvegardée) | Bouton « Quitter » en haut à droite                                        |
 | Mot de passe oublié                   | L'administrateur le réinitialise depuis « Administration »                 |
 
+### Mode survie (lot 7)
+
+| Action                           | Commande                                                                                        |
+| -------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Nouvelle run                     | Accueil : « Nouvelle run de survie » (compte nécessaire) ; `?survie=essai` sans sauvegarde      |
+| Préparer la vague                | Entre deux vagues : se déplacer dans la cour, préparer ses sorts (C : fiche)                    |
+| Lancer la vague suivante         | Bandeau du haut : « Lancer la vague N » (nom de la vague et nombre de côtés d'arrivée affichés) |
+| Fiche d'un ouvrage ou d'un garde | Clic dessus hors combat : PV, Solidité                                                          |
+| Reprendre une run                | « Mes parties » : ligne marquée « Survie » (vague atteinte, ennemis vaincus), « Reprendre »     |
+| Fin de run                       | Fenêtre « Le fortin est tombé » ou « Le fortin a tenu ! » : nouvelle run ou accueil             |
+
 ### Sauvegardes (lot 6)
 
 | Action                       | Commande                                                                                 |
@@ -146,15 +159,16 @@ jeu-iso/
 │  │  ├─ src/grid/          types, projection, index des cases, voisinage, lecture/écriture .tmj
 │  │  ├─ src/pathfinding/   A* (états case + parité des diagonales), Dijkstra de référence, tas
 │  │  ├─ src/rules/         déplacement PF2e, dés à graine, degrés de réussite, géométrie, zones (cône, explosion)
-│  │  ├─ src/combat/        core (attaques, sauvegardes, dégâts, soins), turns, actions, spells (Lancer un sort)
+│  │  ├─ src/combat/        core (attaques, sauvegardes, dégâts, soins), turns, actions, spells (Lancer un sort), summons, traps
+│  │  ├─ src/survival/      mode survie : vagues (budget d'XP) et déroulement d'une run
 │  │  ├─ src/ai/            enemyAi.ts : IA simple des ennemis
-│  │  ├─ src/data/          armes, armures, bouclier, sorts, personnages prétirés, bestiaire
+│  │  ├─ src/data/          armes, armures, bouclier, sorts, personnages prétirés, bestiaire, fortin (ouvrages, gardes)
 │  │  ├─ src/state/         GameState, Intent, applyIntent, formation de groupe, état initial
 │  │  ├─ src/inventory/     armes en main, sacs, actions d'inventaire, butin des groupes vaincus
 │  │  ├─ src/dialogue/      moteur de conversation (inkjs) et fonctions du jeu appelées par ink
 │  │  ├─ src/story/         drapeaux et quêtes (avancement automatique)
 │  │  ├─ src/content/       habitants, coffres, butins, quêtes ; story.gen.ts (dialogues compilés)
-│  │  ├─ src/maps/          description en code des deux cartes de test
+│  │  ├─ src/maps/          description en code des cartes (deux cartes de test, le fortin)
 │  │  ├─ ink/               dialogues en ink : main.ink, aldric.ink, mira.ink, brunehilde.ink
 │  │  └─ test/              tests Vitest
 │  ├─ client/        Phaser 3 + Vite : affiche l'état et envoie des intentions
@@ -165,7 +179,7 @@ jeu-iso/
 │  │  ├─ src/ui/            panneaux HTML : conversation et boutique, sac, fouille, journal des quêtes
 │  │  ├─ src/render/        textures, blocs, pions, silhouettes, chemin, portée, zones, textes flottants, debug
 │  │  ├─ src/input/         caméra, raccourcis clavier
-│  │  └─ public/maps/       exterieur.tmj, interieur.tmj et images de tuiles pour Tiled
+│  │  └─ public/maps/       exterieur.tmj, interieur.tmj, fortin.tmj et images de tuiles pour Tiled
 │  └─ server/        Node + Express + Colyseus : comptes, parties, salle de jeu autoritaire
 │     ├─ src/index.ts       démarrage (un seul port : jeu, API et WebSocket)
 │     ├─ src/http.ts        routes /api (comptes, parties, administration) et fichiers du jeu
@@ -420,6 +434,24 @@ Pour ajouter un habitant : son profil dans `packages/shared/src/content/npcs.ts`
 | Empoigné                  | Immobilisé et pris au dépourvu jusqu'à la fin du tour suivant du lanceur (ou de l'ennemi qui empoigne), ou si celui qui empoigne s'éloigne                                                                              |
 | Venins                    | Règle des afflictions : jet de Vigueur au coup, puis à la fin de chaque tour de la victime ; maladroit réduit CA et Réflexes                                                                                            |
 | Non codé                  | Maladies (sur des jours), sorts innés des diablotins, vol, fouissement, escalade, Glissement de la vipère, Ruée du squelette de loup, Ample ; allonge 0 de la vipère traitée comme le contact                           |
+
+## Hypothèses retenues au lot 7 (étape 2)
+
+| Sujet             | Choix                                                                                                                                                                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sources           | GM Core (budget d'XP des rencontres, matériaux et Solidité), Player Core (objets, chausse-trappes), Monster Core (kobolds, orques, ajustement d'élite), NPC Core (garde), relevés sur Archives of Nethys                                       |
+| Budget des vagues | XP par ennemi selon son niveau face à celui de Fenn (−4 : 10 … +4 : 160) ; budgets de 40 à 160, soit de « triviale » à « extrême » pour 4 personnages, car Fenn a ses gardes, ses convocations et sa palissade ; réglage revu à l'étape 4      |
+| Composition       | Tirée au hasard (dés de la partie) dans la réserve de la vague jusqu'à épuiser le budget, 14 ennemis au plus ; arrivée par 1 à 3 bords tirés au hasard                                                                                         |
+| Chef de guerre    | Commandant orque (créature 2) avec l'ajustement d'élite : créature 3, 47 PV, CA 21, massue +12 (1d10+6), Cri de guerre ; deux orques vétérans en garde                                                                                         |
+| Ouvrages          | Palissade : structure en bois (Solidité 10, 40 PV) ; porte : bois (5, 20) ; barricade : bois mince (3, 12) ; cœur : choix de jeu (5, 60). CA 10 (les règles n'en donnent pas aux objets). Immunités des objets ; pas de tenaille, pas de sorts |
+| Palissade         | Bloque le passage de tous ; ne bloque pas la vue ; donne un abri standard (+2) aux tirs qui la traversent ; on peut s'y mettre à l'abri                                                                                                        |
+| IA de siège       | Le cœur d'abord, puis les défenseurs ; un ouvrage n'est frappé que si aucun autre chemin n'existe ; pas de tir sur les ouvrages. Les gardes restent dans la cour : ils tirent sur ce qui est dehors, frappent ce qui entre                     |
+| Gardes            | Meurent à 0 PV (personnages non joueurs ordinaires) ; un garde mort le reste jusqu'à l'étape 3 (recrutement) ; matraque non létale : l'ennemi est assommé, il ne compte plus                                                                   |
+| Défaite           | Cœur détruit, Fenn mort, ou plus aucun défenseur debout. Fenn à terre ne fait pas perdre tant que les gardes tiennent                                                                                                                          |
+| Après une vague   | PV, emplacements de sorts et focalisation récupérés ; ouvrages reconstruits et chausse-trappes reposées (provisoire : ce seront des choix à l'étape 3) ; gardes et défenseurs restés dehors ramenés dans la cour                               |
+| Chausse-trappes   | DD 14 d'Acrobaties en entrant dans la case : sinon 1d4 perforants et 1 saignement persistant (−5 ft) ; usées dès qu'elles ont blessé ; elles valent pour tous ; l'IA ne les évite pas                                                          |
+| Armes à recharger | Arbalète, fronde : recharger (Interagir, manipulation) fait partie du tir suivant, qui coûte alors 2 actions                                                                                                                                   |
+| Non codé          | Détaler (kobold guerrier), Construire un piège (kobold éclaireur), traits d'armes désarmement, poussée, élan, revers et propulsion                                                                                                             |
 
 ## Mise en ligne sur Render (service web)
 

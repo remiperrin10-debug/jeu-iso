@@ -14,6 +14,7 @@ import {
   finalizeDraft,
   patchRect,
 } from './builder.ts';
+import { buildFortin } from './fortMap.ts';
 
 /**
  * Carte extérieure 30 × 30 (x vers le bas-droite de l'écran, y vers le bas-gauche) :
@@ -120,5 +121,5 @@ export function buildInterieur(): MapDef {
 }
 
 export function buildTestMaps(): MapDef[] {
-  return [buildExterieur(), buildInterieur()];
+  return [buildExterieur(), buildInterieur(), buildFortin()];
 }
