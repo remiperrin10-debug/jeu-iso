@@ -1,7 +1,8 @@
 import { CONTAINER_DEFS } from '../content/containers.ts';
 import { npcDef } from '../content/npcs.ts';
 import { SHIELDS } from '../data/items.ts';
-import type { CreatureTemplate } from '../data/templates.ts';
+import { spellById } from '../data/spells.ts';
+import type { CreatureTemplate, SpellcastingProfile } from '../data/templates.ts';
 import type { Pos } from '../grid/types.ts';
 import { seedState } from '../rules/dice.ts';
 import { placeAround } from './formation.ts';
@@ -14,26 +15,49 @@ import type {
   World,
 } from './types.ts';
 
-/** Emplacements préparés à partir d'une liste (normaux, puis programme), plus la source divine. */
+/** Lot 7 : un emplacement préparable : rang et nature (normal ou programme d'école). */
+export interface SlotSpec {
+  rank: number;
+  kind: 'normal' | 'curriculum';
+}
+
+/**
+ * Lot 7 : emplacements préparables, rang par rang : les normaux, puis celui du programme
+ * (magicien). C'est l'ordre de la liste des sorts préparés.
+ */
+export function slotLayout(sc: SpellcastingProfile): SlotSpec[] {
+  const out: SlotSpec[] = [];
+  sc.slotsByRank.forEach((n, i) => {
+    for (let k = 0; k < n; k++) out.push({ rank: i + 1, kind: 'normal' });
+    if (sc.curriculum && n > 0) out.push({ rank: i + 1, kind: 'curriculum' });
+  });
+  return out;
+}
+
+/** Sorts qu'on peut préparer dans un emplacement : du livre (ou du programme), de rang ≤. */
+export function preparableSpells(sc: SpellcastingProfile, slot: SlotSpec): string[] {
+  const pool = slot.kind === 'normal' ? sc.repertoire : (sc.curriculum?.spells ?? []);
+  return pool.filter((id) => {
+    const r = spellById(id).rank;
+    return r >= 1 && r <= slot.rank;
+  });
+}
+
+/** Emplacements préparés à partir d'une liste (dans l'ordre de slotLayout), plus la source divine. */
 export function prepareSlots(
   t: CreatureTemplate,
   prepared: readonly string[],
 ): SpellcastingState['slots'] {
   const sc = t.spellcasting;
   if (!sc) return [];
-  const slots: SpellcastingState['slots'] = [];
-  for (let i = 0; i < sc.normalSlots; i++) {
-    slots.push({ spellId: prepared[i] ?? sc.repertoire[0] ?? '', kind: 'normal', used: false });
-  }
-  for (let i = 0; i < (sc.curriculum?.count ?? 0); i++) {
-    slots.push({
-      spellId: prepared[sc.normalSlots + i] ?? sc.curriculum?.spells[0] ?? '',
-      kind: 'curriculum',
-      used: false,
-    });
-  }
+  const slots: SpellcastingState['slots'] = slotLayout(sc).map((l, i) => ({
+    spellId: prepared[i] ?? preparableSpells(sc, l)[0] ?? '',
+    kind: l.kind,
+    rank: l.rank,
+    used: false,
+  }));
   for (let i = 0; i < (sc.font?.count ?? 0); i++) {
-    slots.push({ spellId: sc.font?.spellId ?? 'heal', kind: 'font', used: false });
+    slots.push({ spellId: sc.font?.spellId ?? 'heal', kind: 'font', rank: 1, used: false });
   }
   return slots;
 }
@@ -95,6 +119,8 @@ export function newCreature(
     exploration: t.defaultExploration ?? 'search',
     inventory: (t.kit?.items ?? []).map((i) => ({ ...i })),
     held: [...(t.kit?.held ?? [])],
+    afflictions: [],
+    restraint: null,
   };
 }
 
@@ -142,13 +168,30 @@ export function upgradeState(state: GameState, world: World): GameState {
   if (
     partial.npcs !== undefined &&
     partial.askReactions !== undefined &&
-    partial.creatures.every((c) => Array.isArray(c.inventory))
+    partial.creatures.every(
+      (c) =>
+        Array.isArray(c.inventory) &&
+        (c.spellcasting?.slots ?? []).every((x) => typeof x.rank === 'number') &&
+        Array.isArray(c.afflictions),
+    )
   )
     return state;
   const objects = initialWorldObjects(world);
   return {
     ...state,
-    creatures: state.creatures.map((c) => {
+    creatures: state.creatures.map((c0) => {
+      // Lot 7 : rang des emplacements (rang 1 avant ce lot), afflictions, entraves.
+      const c: Creature = {
+        ...c0,
+        spellcasting: c0.spellcasting
+          ? {
+              ...c0.spellcasting,
+              slots: c0.spellcasting.slots.map((x) => ({ ...x, rank: x.rank ?? 1 })),
+            }
+          : null,
+        afflictions: c0.afflictions ?? [],
+        restraint: c0.restraint ?? null,
+      };
       if (Array.isArray(c.inventory)) return c;
       const t = world.templates[c.templateId];
       return {
@@ -174,6 +217,10 @@ export interface InitialStateOptions {
   seed?: number;
   /** Demander aux joueurs avant chaque réaction (le jeu) ; non : cases de la fiche (tests). */
   askReactions?: boolean;
+  /** Lot 7 : profils du groupe (mode survie) ; par défaut, les héros de la campagne. */
+  party?: string[];
+  /** Lot 7 : ennemis gardés (identifiants) ; par défaut, tous ceux des cartes. */
+  enemies?: (id: string) => boolean;
 }
 
 /**
@@ -190,11 +237,21 @@ export function createInitialState(
   if (!index) throw new Error(`Carte inconnue : ${mapId}.`);
   const spawn = index.def.spawns[spawnName];
   if (!spawn) throw new Error(`Spawn inconnu sur ${mapId} : ${spawnName}.`);
-  const party = Object.values(world.templates).filter((t) => t.side === 'party');
+  // Lot 7 : groupe choisi (mode survie), sinon les héros de la campagne.
+  const party = options.party
+    ? options.party.map((id) => {
+        const t = world.templates[id];
+        if (!t) throw new Error(`Profil inconnu : ${id}`);
+        return t;
+      })
+    : Object.values(world.templates).filter(
+        (t) => t.side === 'party' && !t.summon && !t.survivalOnly,
+      );
 
   const enemies: Creature[] = [];
   for (const m of Object.values(world.maps)) {
     m.def.enemies.forEach((e, i) => {
+      if (options.enemies && !options.enemies(e.id)) return;
       const t = world.templates[e.templateId];
       if (!t) throw new Error(`Profil inconnu : ${e.templateId}`);
       enemies.push(newCreature(t, e.id, `${t.name} ${i + 1}`, m.def.id, e.pos, e.group));
@@ -211,10 +268,10 @@ export function createInitialState(
     rev: 0,
     mapId,
     creatures: [
-      ...party.map((t, i) => newCreature(t, t.id, t.name, mapId, spots[i] ?? spawn)),
+      ...party.map((t, i) => newCreature(t, t.heroId ?? t.id, t.name, mapId, spots[i] ?? spawn)),
       ...enemies,
     ],
-    selectedIds: party[0] ? [party[0].id] : [],
+    selectedIds: party[0] ? [party[0].heroId ?? party[0].id] : [],
     rng: seedState(seed),
     seed,
     combat: null,

@@ -165,7 +165,7 @@ function summary(
   const live = liveRoom(row.code);
   const d = live ? live.liveData() : (row.data as PartieData);
   const names = d.names ?? {};
-  const party = d.state.creatures.filter((c) => c.side === 'party');
+  const party = d.state.creatures.filter((c) => c.side === 'party' && !c.summon);
   return {
     code: row.code,
     mode: row.mode ?? 'multi',

@@ -4,7 +4,13 @@
  * resolveSpell() sert à la fois à la résolution, à l'aperçu de l'interface et à l'IA.
  */
 import type { SpellDef } from '../data/spells.ts';
-import { DAMAGE_TYPE_LABELS, spellById } from '../data/spells.ts';
+import {
+  DAMAGE_TYPE_LABELS,
+  autoHeightenRank,
+  heightenSteps,
+  spellById,
+  spellDamageAt,
+} from '../data/spells.ts';
 import type { Pos } from '../grid/types.ts';
 import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import type { Column } from '../rules/areas.ts';
@@ -26,6 +32,7 @@ import {
 } from '../rules/geometry.ts';
 import type { Creature, GameState, Intent, RejectReason, World } from '../state/types.ts';
 import type { Ctx, ModifierPart } from './core.ts';
+import { summonCellProblem, summonChoices, summonCreature, sustainSummon } from './summons.ts';
 import {
   applyDamage,
   areaCoverBonus,
@@ -55,8 +62,16 @@ export interface SpellAvailability {
   reason?: string;
 }
 
-/** D'où viendrait ce sort s'il était lancé maintenant (tour de magie, focalisation, emplacement…). */
-export function spellAvailability(world: World, c: Creature, spellId: string): SpellAvailability {
+/**
+ * D'où viendrait ce sort s'il était lancé maintenant (tour de magie, focalisation, emplacement…).
+ * Lot 7 : `rank` : emplacement de ce rang seulement.
+ */
+export function spellAvailability(
+  world: World,
+  c: Creature,
+  spellId: string,
+  rank?: number,
+): SpellAvailability {
   const sc = templateOf(world, c).spellcasting;
   const st = c.spellcasting;
   if (!sc || !st) return { source: null, reason: `${c.name} ne lance pas de sorts.` };
@@ -66,7 +81,9 @@ export function spellAvailability(world: World, c: Creature, spellId: string): S
       ? { source: 'focus' }
       : { source: null, reason: 'Plus de point de focalisation.' };
   }
-  const prepared = st.slots.filter((x) => x.spellId === spellId);
+  const prepared = st.slots.filter(
+    (x) => x.spellId === spellId && (rank === undefined || x.rank === rank),
+  );
   if (prepared.some((x) => !x.used)) return { source: 'slot' };
   if (prepared.length > 0 && sc.bondedItem && !st.bondUsed) return { source: 'bond' };
   if (prepared.length > 0)
@@ -86,6 +103,41 @@ export function knownSpells(world: World, c: Creature): string[] {
   sc.focus?.spells.forEach(add);
   c.spellcasting.slots.forEach((x) => add(x.spellId));
   return out;
+}
+
+/**
+ * Lot 7 : rangs auxquels ce sort peut être lancé maintenant (emplacements préparés non dépensés),
+ * du plus bas au plus haut. Tour de magie ou focalisation : le rang automatique.
+ */
+export function castableRanks(world: World, c: Creature, spellId: string): number[] {
+  const t = templateOf(world, c);
+  const sc = t.spellcasting;
+  const st = c.spellcasting;
+  if (!sc || !st) return [];
+  if (sc.cantrips.includes(spellId) || sc.focus?.spells.includes(spellId))
+    return [autoHeightenRank(t.level)];
+  const ranks = st.slots
+    .filter((x) => x.spellId === spellId && !x.used)
+    .map((x) => x.rank)
+    .filter((r, i, a) => a.indexOf(r) === i)
+    .sort((a, b) => a - b);
+  if (ranks.length > 0) return ranks;
+  // Lien arcanique : relance au rang d'un emplacement déjà dépensé.
+  const used = st.slots.filter((x) => x.spellId === spellId).map((x) => x.rank);
+  if (used.length > 0 && sc.bondedItem && !st.bondUsed) return [Math.max(...used)];
+  return [];
+}
+
+/** Lot 7 : rang effectif d'un lancement (celui demandé s'il est possible, sinon le plus bas). */
+export function castRank(
+  world: World,
+  c: Creature,
+  spellId: string,
+  wanted?: number,
+): number | null {
+  const ranks = castableRanks(world, c, spellId);
+  if (wanted === undefined) return ranks[0] ?? null;
+  return ranks.includes(wanted) ? wanted : null;
 }
 
 export interface SpellResolution {
@@ -120,6 +172,7 @@ export function resolveSpell(
   targetIds: readonly string[] = [],
   point?: Pos,
   checkResources = true,
+  rank?: number,
 ): SpellResolution {
   const spell = spellById(spellId);
   const base: SpellResolution = {
@@ -144,6 +197,14 @@ export function resolveSpell(
       return no('no_actions_left', `Il faut ${actions} action(s).`);
     const av = spellAvailability(world, caster, spellId);
     if (!av.source) return no('not_allowed', av.reason ?? 'Sort indisponible.');
+    if (rank !== undefined && castRank(world, caster, spellId, rank) === null)
+      return no('not_allowed', `Aucun emplacement de rang ${rank} pour ${spell.name}.`);
+  }
+  // Lot 7 : convocation : une case libre à 30 ft.
+  if (spell.targeting === 'summon') {
+    const problem = summonCellProblem(s, world, caster, spell, point);
+    if (problem) return no('invalid_target', problem);
+    return { ...base, ok: true, cells: point ? [point] : [] };
   }
   if (caster.raging && spell.concentrate)
     return no('not_allowed', 'Pas d’action de concentration pendant la rage.');
@@ -269,23 +330,25 @@ function basicSaveFactor(degree: string): number {
 }
 
 /** Dépense la ressource du sort (emplacement, point de focalisation ou lien arcanique). */
-function spendResource(ctx: Ctx, c: Creature, spellId: string): string {
-  const av = spellAvailability(ctx.world, c, spellId);
+function spendResource(ctx: Ctx, c: Creature, spellId: string, rank: number): string {
+  const av = spellAvailability(ctx.world, c, spellId, rank);
+  const any = av.source ? av : spellAvailability(ctx.world, c, spellId);
   const st = c.spellcasting;
-  if (!av.source || !st) fail('not_allowed', av.reason ?? 'Sort indisponible.');
-  if (av.source === 'focus') {
+  if (!any.source || !st) fail('not_allowed', any.reason ?? 'Sort indisponible.');
+  if (any.source === 'focus') {
     st.focusPoints -= 1;
     return 'point de focalisation';
   }
-  if (av.source === 'slot') {
+  if (any.source === 'slot') {
     // Les emplacements de source divine d'abord (ils ne servent qu'à Guérison).
     const slot =
-      st.slots.find((x) => x.spellId === spellId && !x.used && x.kind === 'font') ??
-      st.slots.find((x) => x.spellId === spellId && !x.used);
+      st.slots.find(
+        (x) => x.spellId === spellId && !x.used && x.kind === 'font' && x.rank === rank,
+      ) ?? st.slots.find((x) => x.spellId === spellId && !x.used && x.rank === rank);
     if (slot) slot.used = true;
-    return 'emplacement';
+    return `emplacement de rang ${rank}`;
   }
-  if (av.source === 'bond') {
+  if (any.source === 'bond') {
     st.bondUsed = true;
     ctx.events.push({ type: 'reaction', creatureId: c.id, name: 'Drainer l’objet lié' });
     log(
@@ -305,6 +368,14 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
   if (combat.activeId !== caster.id)
     fail('not_your_turn', `Ce n’est pas le tour de ${caster.name}.`);
   if (!canAct(caster)) fail('not_allowed', `${caster.name} ne peut pas agir.`);
+  const rank = castRank(ctx.world, caster, intent.spellId, intent.rank);
+  if (rank === null)
+    fail(
+      'not_allowed',
+      intent.rank !== undefined
+        ? `Aucun emplacement de rang ${intent.rank} pour ce sort.`
+        : (spellAvailability(ctx.world, caster, intent.spellId).reason ?? 'Sort indisponible.'),
+    );
   const r = resolveSpell(
     ctx.s,
     ctx.world,
@@ -313,19 +384,25 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     intent.actions,
     intent.targetIds ?? [],
     intent.point,
+    true,
+    rank,
   );
   if (!r.ok) fail(r.reasonCode ?? 'not_allowed', r.reason ?? 'Sort impossible.');
   const spell = r.spell;
-  const resource = spendResource(ctx, caster, spell.id);
+  // Lot 7 : la créature convoquée doit être permise à ce rang (vérifié avant de rien dépenser).
+  if (spell.summon && !summonChoices(spell, rank).some((t) => t.id === intent.summonId))
+    fail('invalid_target', `Choisissez une créature convocable au rang ${rank}.`);
+  const resource = spendResource(ctx, caster, spell.id, rank);
   combat.actionsLeft -= intent.actions;
   const first = r.targets[0];
   if (first && first.id !== caster.id) face(caster, first.pos);
   else if (intent.point) face(caster, intent.point);
   ctx.events.push({ type: 'spellCast', creatureId: caster.id, spellId: spell.id, cells: r.cells });
+  const heightened = spell.rank === 0 || rank > spell.rank ? ` au rang ${rank}` : '';
   log(
     ctx,
     'info',
-    `${caster.name} lance ${spell.name}${spell.actions.length > 1 ? ` (${intent.actions} action${intent.actions > 1 ? 's' : ''})` : ''} — ${resource}.`,
+    `${caster.name} lance ${spell.name}${heightened}${spell.actions.length > 1 ? ` (${intent.actions} action${intent.actions > 1 ? 's' : ''})` : ''} — ${resource}.`,
   );
   // Une action de manipulation (ou une attaque de sort) à l'allonge déclenche une Frappe réactive.
   if (
@@ -335,9 +412,14 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     log(ctx, 'info', `Le sort de ${caster.name} échoue.`);
     return;
   }
+  // Lot 7 : convocation.
+  if (spell.summon) {
+    summonCreature(ctx, caster, spell, rank, intent.summonId, intent.point);
+    return;
+  }
   // Les cibles relues dans l'état courant (une réaction a pu les modifier).
   const targets = r.targets.map((t) => getCreature(ctx.s, t.id)).filter((t) => !t.dead);
-  applySpellEffect(ctx, caster, spell, intent.actions, targets, r);
+  applySpellEffect(ctx, caster, spell, intent.actions, targets, r, rank);
 }
 
 function applySpellEffect(
@@ -347,7 +429,10 @@ function applySpellEffect(
   actions: number,
   targets: Creature[],
   r: SpellResolution,
+  rank: number,
 ): void {
+  const steps = heightenSteps(spell, rank);
+  const dmgAt = spellDamageAt(spell, rank);
   const combat = ctx.s.combat;
   const round = combat?.round ?? 0;
   const dmgLabel = (type: string): string => DAMAGE_TYPE_LABELS[type] ?? type;
@@ -355,7 +440,7 @@ function applySpellEffect(
     case 'divineLance':
     case 'telekineticProjectile': {
       const target = targets[0];
-      const dmg = spell.damage;
+      const dmg = dmgAt;
       if (!target || !dmg) return;
       let ev = evaluateSpellAttack(ctx.s, ctx.world, caster, target, spell.range);
       const dodged = evaluateSpellAttack(ctx.s, ctx.world, caster, target, spell.range, {
@@ -399,7 +484,7 @@ function applySpellEffect(
           'damage',
           `Dégâts : ${critical ? `2 × [${roll.text}]` : roll.text} ${dmgLabel(dmg.type)} = ${amount}${blocked ? ` (−${blocked} bloqués)` : ''}.`,
         );
-        applyDamage(ctx, target, amount - blocked, critical, blocked);
+        applyDamage(ctx, target, amount - blocked, critical, blocked, dmg.type);
       }
       countAttack(ctx, caster, target);
       return;
@@ -407,9 +492,11 @@ function applySpellEffect(
     case 'forceBarrage':
     case 'forceBolt': {
       const target = targets[0];
-      const dmg = spell.damage;
+      const dmg = dmgAt;
       if (!target || !dmg) return;
-      const shards = spell.id === 'forceBarrage' ? actions : 1;
+      // Lot 7 : Projectile magique intensifié (+2) : un projectile de plus par action.
+      const shards =
+        spell.id === 'forceBarrage' ? actions * (1 + (spell.heighten?.shards ?? 0) * steps) : 1;
       let amount = 0;
       const texts: string[] = [];
       for (let i = 0; i < shards; i++) {
@@ -423,13 +510,13 @@ function applySpellEffect(
         'damage',
         `${spell.name} touche ${target.name} automatiquement : ${texts.join(' + ')} force = ${amount}${blocked ? ` (−${blocked} bloqués)` : ''}.`,
       );
-      applyDamage(ctx, target, amount - blocked, false, blocked);
+      applyDamage(ctx, target, amount - blocked, false, blocked, 'force');
       return;
     }
     case 'electricArc':
     case 'causticBlast':
     case 'breatheFire': {
-      const dmg = spell.damage;
+      const dmg = dmgAt;
       if (!dmg) return;
       // Les dégâts d'un sort sont lancés une seule fois pour toutes les cibles.
       const roll = rollDice(ctx, dmg.count, dmg.sides, dmg.flat ?? 0);
@@ -452,7 +539,7 @@ function applySpellEffect(
         const amount = Math.floor(roll.total * basicSaveFactor(degree));
         if (amount > 0) {
           const blocked = tryShieldBlock(ctx, t, amount, false);
-          applyDamage(ctx, t, amount - blocked, degree === 'critFailure', blocked);
+          applyDamage(ctx, t, amount - blocked, degree === 'critFailure', blocked, dmg.type);
         } else {
           ctx.events.push({
             type: 'damage',
@@ -462,12 +549,15 @@ function applySpellEffect(
             blocked: 0,
           });
         }
-        if (spell.id === 'causticBlast' && degree === 'critFailure' && !t.dead) {
-          t.persistent.push({ amount: 1, type: 'acid' });
+        const still = ctx.s.creatures.find((x) => x.id === t.id);
+        if (spell.id === 'causticBlast' && degree === 'critFailure' && still && !still.dead) {
+          // Lot 7 : intensifié (+2) : +1 acide persistant.
+          const p = 1 + (spell.heighten?.persistent ?? 0) * steps;
+          still.persistent.push({ amount: p, type: 'acid' });
           ctx.events.push({
             type: 'conditionChanged',
-            creatureId: t.id,
-            text: '1 acide persistant',
+            creatureId: still.id,
+            text: `${p} acide persistant`,
           });
         }
       }
@@ -476,6 +566,11 @@ function applySpellEffect(
     case 'sleep': {
       for (const t of targets) {
         if (t.dead || t.unconscious || t.asleep) continue;
+        // Lot 7 : morts-vivants et élémentaires sont immunisés au sommeil.
+        if (templateOf(ctx.world, t).immunities?.includes('sleep')) {
+          log(ctx, 'info', `${t.name} est immunisé au sommeil.`);
+          continue;
+        }
         const degree = rollCheck(ctx, t, saveParts(ctx.world, t, 'will'), r.dc, {
           label: 'Volonté contre Sommeil',
           incapacitationRank: 1,
@@ -537,6 +632,12 @@ function applySpellEffect(
         creatureId: caster.id,
         text: 'Bouclier (+1 CA)',
       });
+      if (steps > 0)
+        log(
+          ctx,
+          'info',
+          `Bouclier au rang ${rank} : Solidité ${5 + (spell.heighten?.hardness ?? 0) * steps}.`,
+        );
       return;
     }
     case 'bless': {
@@ -586,6 +687,11 @@ export function sustainSpell(ctx: Ctx, intent: Extract<Intent, { type: 'sustain'
   if (combat.activeId !== c.id) fail('not_your_turn', `Ce n’est pas le tour de ${c.name}.`);
   if (!canAct(c)) fail('not_allowed', `${c.name} ne peut pas agir.`);
   if (combat.actionsLeft < 1) fail('no_actions_left', `${c.name} n’a plus d’action.`);
+  // Lot 7 : maintenir une convocation fait agir la créature.
+  if (spellById(intent.spellId).summon) {
+    sustainSummon(ctx, c, intent.summonId);
+    return;
+  }
   if (intent.spellId !== 'bless' || !c.bless) fail('not_allowed', 'Aucun sort à maintenir.');
   if (c.bless.sustainedRound >= combat.round)
     fail('not_allowed', 'Bénédiction a déjà été lancée ou maintenue ce round-ci.');

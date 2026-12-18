@@ -15,6 +15,8 @@ export interface LobbyHooks {
   playOnline(code: string): Promise<void>;
   /** Lot 6 : reprend une partie solo gardée sur le compte. */
   playSaved(code: string): Promise<void>;
+  /** Lot 7 : essai du magicien de niveau 3 et des convocations (hors ligne). */
+  playEssai(): void;
 }
 
 interface PartieSummary {
@@ -435,6 +437,19 @@ export class Lobby {
           'Parties sauvegardées sur le serveur · supprimées après 30 jours sans jouer',
         ),
         this.soloButton('btn', 'Essai sans sauvegarde'),
+        h(
+          'button',
+          {
+            class: 'btn',
+            type: 'button',
+            title: 'Fenn seul au niveau 3, avec ses sorts de convocation, contre 4 gobelins',
+            onclick: () => {
+              this.hide();
+              this.hooks.playEssai();
+            },
+          },
+          'Essai : magicien niveau 3',
+        ),
       ),
     );
     void this.refreshGames();

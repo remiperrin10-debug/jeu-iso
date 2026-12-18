@@ -2,14 +2,18 @@ import { CONTAINER_DEFS } from '../content/containers.ts';
 import { NPC_DEFS } from '../content/npcs.ts';
 import { STORY_JSON } from '../content/story.gen.ts';
 import { BESTIARY } from '../data/bestiary.ts';
-import { PREGENS } from '../data/pregens.ts';
+import { FENN_LEVEL3, PREGENS } from '../data/pregens.ts';
 import type { CreatureTemplate } from '../data/templates.ts';
 import { indexMap } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { MapDef } from '../grid/types.ts';
 import type { World } from './types.ts';
 
-export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [...PREGENS, ...BESTIARY];
+export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
+  ...PREGENS,
+  FENN_LEVEL3,
+  ...BESTIARY,
+];
 
 /**
  * Indexe les cartes, enregistre les profils et le récit ink, et vérifie que transitions, spawns,

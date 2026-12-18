@@ -204,6 +204,9 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
 
   // 0. À terre : se relever d'abord. Un allié endormi au contact : le réveiller.
   if (me.prone) return { type: 'stand', creatureId: me.id, note: `${me.name} se relève.` };
+  // Lot 7 : empoigné ou pris dans une toile, sans adversaire au contact : se libérer.
+  if (me.restraint && !targets.some((x) => inMeleeReach(world, me, x)))
+    return { type: 'escape', creatureId: me.id, note: `${me.name} tente de se libérer.` };
   const sleeper = s.creatures.find(
     (c) => c.side === me.side && c.asleep && !c.dead && inMeleeReach(world, me, c),
   );

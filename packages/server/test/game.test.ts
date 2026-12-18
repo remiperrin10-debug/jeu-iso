@@ -163,6 +163,36 @@ describe('partie multijoueur (sans réseau)', () => {
     expect(g.data.controllers).toEqual({ kael: ALICE, lyra: BOB });
   });
 
+  it('lot 7 : une créature convoquée obéit au joueur de son lanceur', () => {
+    const g = newGame();
+    g.data.controllers.fenn = ALICE;
+    const fenn = g.state.creatures.find((c) => c.id === 'fenn');
+    if (!fenn) throw new Error('fenn');
+    g.data.state = {
+      ...g.state,
+      creatures: [
+        ...g.state.creatures,
+        {
+          ...fenn,
+          id: 'invoc-1',
+          name: 'Loup',
+          templateId: 'wolf',
+          summon: {
+            casterId: 'fenn',
+            spellId: 'summonAnimal',
+            rank: 2,
+            endsRound: 11,
+            sustainedRound: 1,
+          },
+        },
+      ],
+    };
+    expect(g.canControl(ALICE, 'invoc-1')).toBe(true);
+    expect(g.canControl(BOB, 'invoc-1')).toBe(false);
+    // On ne « prend » pas une créature convoquée.
+    expect(g.claim(BOB, 'invoc-1', new Set([ALICE, BOB])).ok).toBe(false);
+  });
+
   it('délai d’animation borné', () => {
     expect(animationDelay([])).toBe(450);
     const long = Array.from({ length: 50 }, () => ({

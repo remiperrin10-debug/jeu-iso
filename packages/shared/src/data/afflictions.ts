@@ -1,0 +1,54 @@
+/**
+ * Lot 7 : poisons des créatures convoquées (Monster Core, licence ORC).
+ * Vipère : https://2e.aonprd.com/Monsters.aspx?ID=379 (p. 316)
+ * Araignée chasseresse : https://2e.aonprd.com/Monsters.aspx?ID=3207 (p. 320)
+ *
+ * Règle des afflictions (Player Core p. 430) : sur un coup qui inflige des dégâts, jet de Vigueur.
+ * Réussite : aucun effet ; échec : stade 1 ; échec critique : stade 2. À la fin de chaque tour de
+ * la victime, nouveau jet : réussite critique −2 stades, réussite −1, échec +1, échec critique +2.
+ * Au stade 0, ou après la durée maximale, l'affliction prend fin.
+ */
+
+export interface AfflictionStage {
+  damage?: { count: number; sides: number; type: string };
+  /** Prise au dépourvu tant que ce stade dure. */
+  offGuard?: boolean;
+  /** Maladroit N : −N à la CA et aux jets de Réflexes. */
+  clumsy?: number;
+}
+
+export interface AfflictionDef {
+  id: string;
+  name: string;
+  dc: number;
+  /** Durée maximale en rounds. */
+  maxRounds: number;
+  stages: AfflictionStage[];
+}
+
+export const AFFLICTIONS: Readonly<Record<string, AfflictionDef>> = {
+  'viper-venom': {
+    id: 'viper-venom',
+    name: 'Venin de vipère',
+    dc: 16,
+    maxRounds: 4,
+    stages: [{ damage: { count: 1, sides: 8, type: 'poison' } }],
+  },
+  'spider-venom': {
+    id: 'spider-venom',
+    name: 'Venin d’araignée chasseresse',
+    dc: 16,
+    maxRounds: 6,
+    stages: [
+      { damage: { count: 1, sides: 4, type: 'poison' }, offGuard: true },
+      { damage: { count: 1, sides: 6, type: 'poison' }, offGuard: true, clumsy: 1 },
+      { damage: { count: 1, sides: 6, type: 'poison' }, offGuard: true, clumsy: 2 },
+    ],
+  },
+};
+
+export function afflictionById(id: string): AfflictionDef {
+  const a = AFFLICTIONS[id];
+  if (!a) throw new Error(`Affliction inconnue : ${id}`);
+  return a;
+}

@@ -12,7 +12,25 @@ import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import { canAct } from '../rules/geometry.ts';
 import type { Creature, CombatState } from '../state/types.ts';
 import type { Ctx } from './core.ts';
-import { applyDamage, increaseDying, log, rollCheck, signed, templateOf } from './core.ts';
+import { DAMAGE_TYPE_LABELS } from '../data/spells.ts';
+import {
+  applyDamage,
+  endMinionActivation,
+  increaseDying,
+  log,
+  rollCheck,
+  rollDice,
+  signed,
+  templateOf,
+} from './core.ts';
+import {
+  conditionsAtTurnEnd,
+  dismissAllSummons,
+  fastHealingAtTurnStart,
+  isHero,
+  summonsAtTurnEnd,
+  turnActions,
+} from './summons.ts';
 
 /** DD du test de Perception d'une créature endormie au milieu d'un combat (hypothèse du lot 2b). */
 export const NOISE_DC = 10;
@@ -105,6 +123,8 @@ export function startCombat(ctx: Ctx, target: Creature): void {
     flourishUsed: false,
     acted: [],
     initiativeSkill: skills,
+    minion: null,
+    lastStrike: null,
   };
   s.combat = combat;
   ctx.events.push({ type: 'combatStarted', order: [...order], initiative: { ...totals } });
@@ -164,7 +184,9 @@ export function startTurn(ctx: Ctx, id: string): void {
   const c = ctx.s.creatures.find((x) => x.id === id);
   if (!c) return;
   combat.activeId = id;
-  combat.actionsLeft = 3;
+  // Lot 7 : ralenti en permanence (zombis) : moins d'actions.
+  combat.actionsLeft = turnActions(ctx.world, c, false);
+  combat.minion = null;
   combat.attacksThisTurn = 0;
   combat.targetsAttackedThisTurn = [];
   combat.diagonalParity = 0;
@@ -177,6 +199,7 @@ export function startTurn(ctx: Ctx, id: string): void {
   ctx.events.push({ type: 'turnStarted', creatureId: id, round: combat.round });
   log(ctx, 'turn', `— Round ${combat.round}, tour de ${c.name}.`);
   expireEffects(ctx, c, combat.round);
+  fastHealingAtTurnStart(ctx, c);
   if (!c.dead && c.dying > 0) recoveryCheck(ctx, c);
   if (!c.dead && c.asleep) {
     const t = templateOf(ctx.world, c);
@@ -214,14 +237,21 @@ function endTurnEffects(ctx: Ctx, c: Creature): void {
   // Dégâts persistants : on les subit, puis un jet plat DD 15 y met fin.
   for (const p of [...c.persistent]) {
     if (c.dead) break;
-    log(ctx, 'damage', `${c.name} subit ${p.amount} dégât(s) d’acide persistant(s).`);
-    applyDamage(ctx, c, p.amount, false);
+    const label = DAMAGE_TYPE_LABELS[p.type] ?? p.type;
+    // Lot 7 : dés de dégâts persistants (1d4 feu), relancés à chaque tour.
+    const amount = p.dice ? rollDice(ctx, p.dice.count, p.dice.sides).total : p.amount;
+    log(ctx, 'damage', `${c.name} subit ${amount} dégât(s) de ${label} persistant(s).`);
+    applyDamage(ctx, c, amount, false, 0, p.type);
+    if (!ctx.s.creatures.includes(c)) return;
     const natural = ctx.dice.die(20);
     if (natural >= 15) {
       c.persistent = c.persistent.filter((x) => x !== p);
-      log(ctx, 'info', `Jet plat ${natural} contre DD 15 : l’acide sur ${c.name} cesse.`);
+      log(ctx, 'info', `Jet plat ${natural} contre DD 15 : le ${label} sur ${c.name} cesse.`);
     }
   }
+  // Lot 7 : poisons, empoignades, convocations non maintenues.
+  conditionsAtTurnEnd(ctx, c);
+  summonsAtTurnEnd(ctx, c);
   if (c.frightened > 0) {
     // Ténacité naine : effrayé diminue de 2 au lieu de 1.
     const by = templateOf(ctx.world, c).abilities.dwarvenDoughtiness ? 2 : 1;
@@ -275,6 +305,13 @@ export function settle(ctx: Ctx): void {
     if (checkOutcome(ctx)) return;
     const combat = ctx.s.combat;
     if (!combat) return;
+    // Lot 7 : un sbire agit pendant le tour de son lanceur ; il rend la main quand il ne peut plus.
+    if (combat.minion) {
+      const m = ctx.s.creatures.find((c) => c.id === combat.minion?.id);
+      if (m && canAct(m) && combat.actionsLeft > 0) return;
+      endMinionActivation(ctx);
+      continue;
+    }
     const active = ctx.s.creatures.find((c) => c.id === combat.activeId);
     if (active && canAct(active) && combat.order.includes(active.id)) return;
     if (active && !active.dead) endTurnEffects(ctx, active);
@@ -291,10 +328,15 @@ export function checkOutcome(ctx: Ctx): boolean {
     (c) => c.side === 'enemy' && c.group === combat.group && !c.dead,
   );
   if (!enemiesLeft) {
+    // Lot 7 : les créatures convoquées s'en vont avec la fin du combat.
+    dismissAllSummons(ctx);
     s.combat = null;
     for (const c of s.creatures) {
       if (c.side !== 'party' || c.dead) continue;
       const t = templateOf(ctx.world, c);
+      // Lot 7 : poisons et entraves cessent avec le combat.
+      c.afflictions = [];
+      c.restraint = null;
       // Simplification du lot 2 (Soigner les blessures hors périmètre) : le groupe récupère tout.
       // Lot 2b : les points de focalisation reviennent (Refocaliser, 10 minutes), pas les emplacements.
       if (c.spellcasting) c.spellcasting.focusPoints = t.spellcasting?.focus?.points ?? 0;
@@ -329,7 +371,8 @@ export function checkOutcome(ctx: Ctx): boolean {
     log(ctx, 'turn', 'Victoire ! Le groupe reprend son souffle et récupère ses PV.');
     return true;
   }
-  const partyUp = s.creatures.some((c) => c.side === 'party' && c.mapId === s.mapId && canAct(c));
+  // Lot 7 : les créatures convoquées ne comptent pas (sans leur lanceur, elles disparaissent).
+  const partyUp = s.creatures.some((c) => isHero(c) && c.mapId === s.mapId && canAct(c));
   if (!partyUp) {
     combat.outcome = 'defeat';
     ctx.events.push({ type: 'combatEnded', result: 'defeat' });

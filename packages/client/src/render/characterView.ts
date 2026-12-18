@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Creature, Facing, MapIndex, Pos } from '@jeu-iso/shared';
 import { DIRECTIONS, depthOf, gridToScreen } from '@jeu-iso/shared';
-import { STEP_MS, characterColor } from '../config.ts';
+import { STEP_MS, characterColor, summonColor } from '../config.ts';
 import { PAWN, TEX } from './textures.ts';
 
 /** Profondeur des silhouettes : au-dessus de tout le décor. */
@@ -63,7 +63,12 @@ export class CharacterView {
     this.index = index;
     this.pos = creature.pos;
     this.facing = creature.facing;
-    const color = creature.side === 'enemy' ? ENEMY_COLOR : characterColor(creature.id);
+    const color =
+      creature.side === 'enemy'
+        ? ENEMY_COLOR
+        : creature.summon
+          ? summonColor(creature.summon.casterId)
+          : characterColor(creature.id);
     const originY = PAWN.feetY / PAWN.h;
     const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold' };
 

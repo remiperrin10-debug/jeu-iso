@@ -67,6 +67,16 @@ export function characterColor(id: string): number {
   return CHARACTER_COLORS[id] ?? 0xcccccc;
 }
 
+/** Lot 7 : couleur d'une créature convoquée : celle de son lanceur, éclaircie. */
+export function summonColor(casterId: string): number {
+  const c = characterColor(casterId);
+  const mix = (shift: number): number => {
+    const v = (c >> shift) & 0xff;
+    return Math.round(v + (255 - v) * 0.45);
+  };
+  return (mix(16) << 16) | (mix(8) << 8) | mix(0);
+}
+
 export function cssColor(color: number): string {
   return `#${color.toString(16).padStart(6, '0')}`;
 }

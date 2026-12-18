@@ -127,6 +127,8 @@ export class Session {
   canControl(id: string): boolean {
     const c = this.current.creatures.find((x) => x.id === id);
     if (!c || c.side !== 'party') return false;
+    // Lot 7 : une créature convoquée obéit au joueur de son lanceur.
+    if (c.summon) return this.canControl(c.summon.casterId);
     if (!this.link) return true;
     const owner = this.controllers[id];
     return owner === undefined || owner === this.link.me;
@@ -134,6 +136,8 @@ export class Session {
 
   /** Joueur qui a pris ce personnage : null s'il est libre (ou hors ligne). */
   controllerOf(id: string): { userId: number; pseudo: string; me: boolean } | null {
+    const summon = this.current.creatures.find((x) => x.id === id)?.summon;
+    if (summon) return this.controllerOf(summon.casterId);
     const owner = this.link ? this.controllers[id] : undefined;
     if (owner === undefined) return null;
     return { userId: owner, pseudo: this.names[String(owner)] ?? '?', me: owner === this.link?.me };

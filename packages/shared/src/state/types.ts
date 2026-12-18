@@ -57,7 +57,7 @@ export interface Creature {
   /** Soigneurs dont la Médecine de guerre ne marche plus sur cette créature (1 jour). */
   battleMedicineFrom: string[];
   /** Dégâts persistants (Explosion caustique). */
-  persistent: { amount: number; type: string }[];
+  persistent: { amount: number; type: string; dice?: { count: number; sides: number } }[];
   halflingLuckUsed: boolean;
   /** Activité d'exploration : Chercher (initiative en Perception) ou Éviter d'être remarqué (Discrétion). */
   exploration: 'search' | 'avoidNotice';
@@ -66,6 +66,46 @@ export interface Creature {
   inventory: ItemStack[];
   /** Armes tenues en main (identifiants d'objets du sac). Les ennemis n'en tiennent pas compte. */
   held: string[];
+  // --- Lot 7 ---
+  /** Poisons en cours (venin de vipère…). */
+  afflictions: AfflictionState[];
+  /** Empoigné (immobilisé, pris au dépourvu) ou pris dans une toile (immobilisé). */
+  restraint: Restraint | null;
+  /** Créature convoquée (sbire du lanceur), absent sinon. */
+  summon?: SummonInfo;
+  /** Souffle de nouveau disponible à partir de ce round (diablotins). */
+  breathReadyRound?: number;
+}
+
+/** Lot 7 : affliction en cours (poison) : stade atteint et rounds restants. */
+export interface AfflictionState {
+  id: string;
+  stage: number;
+  roundsLeft: number;
+}
+
+/** Lot 7 : entrave dont on se libère avec l'action S'échapper. */
+export interface Restraint {
+  kind: 'grabbed' | 'webbed';
+  /** Créature qui empoigne (null pour une toile). */
+  by: string | null;
+  /** DD pour s'échapper. */
+  dc: number;
+  /** Empoignade : prend fin à la fin du prochain tour de cette créature (le lanceur d'un sbire). */
+  endsAfterTurnOf: string | null;
+  /** Ce tour-là a-t-il commencé ? (l'empoignade tient jusqu'à la fin de ce tour) */
+  turnStarted: boolean;
+}
+
+/** Lot 7 : créature convoquée par un sort (trait summoned : sbire du lanceur). */
+export interface SummonInfo {
+  casterId: string;
+  spellId: string;
+  rank: number;
+  /** Round à partir duquel le sort ne peut plus être maintenu (1 minute). */
+  endsRound: number;
+  /** Dernier round où le sort a été lancé ou maintenu. */
+  sustainedRound: number;
 }
 
 /** Lot 5 : une pile d'objets identiques. */
@@ -157,6 +197,8 @@ export interface PendingReaction {
 export interface SpellSlot {
   spellId: string;
   kind: 'normal' | 'curriculum' | 'font';
+  /** Lot 7 : rang de l'emplacement (un sort de rang inférieur y est intensifié). */
+  rank: number;
   used: boolean;
 }
 
@@ -200,8 +242,28 @@ export interface CombatState {
   flourishUsed: boolean;
   /** Créatures qui ont déjà commencé un tour (Attaque surprise du round 1). */
   acted: string[];
+  /**
+   * Lot 7 : un sbire agit pendant le tour de son lanceur (2 actions). Le tour du lanceur est
+   * suspendu, puis repris avec ce qui lui restait.
+   */
+  minion: MinionTurn | null;
+  /** Lot 7 : dernière Frappe réussie (renversement, empoignade juste après). */
+  lastStrike: { attackerId: string; targetId: string; effects: string[] } | null;
   /** Compétence utilisée pour l'initiative de chacun. */
   initiativeSkill: Record<string, 'perception' | 'stealth'>;
+}
+
+/** Lot 7 : activation d'un sbire : ce qu'il faut rendre au lanceur ensuite. */
+export interface MinionTurn {
+  id: string;
+  casterId: string;
+  resume: {
+    actionsLeft: number;
+    attacksThisTurn: number;
+    targetsAttackedThisTurn: string[];
+    diagonalParity: 0 | 1;
+    flourishUsed: boolean;
+  };
 }
 
 export interface LogEntry {
@@ -271,8 +333,21 @@ export type Intent =
       targetIds?: string[];
       /** Case visée : coin nord de l'explosion, case de direction du cône. */
       point?: Pos;
+      /** Lot 7 : rang de l'emplacement dépensé (sinon le plus bas qui contient ce sort). */
+      rank?: number;
+      /** Lot 7 : profil de la créature convoquée (sorts de convocation). */
+      summonId?: string;
     }
-  | { type: 'sustain'; creatureId: string; spellId: string }
+  /** Maintenir un sort (Bénédiction, ou une convocation : `summonId` = la créature). */
+  | { type: 'sustain'; creatureId: string; spellId: string; summonId?: string }
+  /** Lot 7 : renversement ou empoignade juste après une Frappe réussie (1 action). */
+  | { type: 'followUp'; creatureId: string; kind: 'knockdown' | 'grab' }
+  /** Lot 7 : s'échapper d'une empoignade ou d'une toile (1 action). */
+  | { type: 'escape'; creatureId: string }
+  /** Lot 7 : souffle d'un diablotin (2 actions, cône vers la case visée). */
+  | { type: 'breath'; creatureId: string; point: Pos }
+  /** Lot 7 : le sbire rend la main à son lanceur avant d'avoir tout dépensé. */
+  | { type: 'endMinion'; creatureId: string }
   | { type: 'stand'; creatureId: string }
   | { type: 'leap'; creatureId: string; to: Pos }
   | { type: 'suddenCharge'; creatureId: string; path: Pos[]; targetId: string; weaponId: string }
@@ -347,7 +422,16 @@ export type GameEvent =
   | { type: 'dialogueEnded'; npcId: string }
   | { type: 'lootDropped'; containerId: string }
   /** Réactions en direct : une question attend la réponse du joueur de ce héros. */
-  | { type: 'reactionAsked'; creatureId: string };
+  | { type: 'reactionAsked'; creatureId: string }
+  // Lot 7
+  /** Une créature convoquée apparaît. */
+  | { type: 'summoned'; creatureId: string; casterId: string }
+  /** Une créature convoquée disparaît (0 PV ou fin du sort). */
+  | { type: 'banished'; creatureId: string }
+  /** Le sbire prend la main (début) ou la rend à son lanceur (fin). */
+  | { type: 'minionTurn'; creatureId: string; casterId: string; started: boolean }
+  /** Une créature est poussée (souffle de sirocco). */
+  | { type: 'pushed'; creatureId: string; path: Pos[] };
 
 export type RejectReason =
   | 'unknown_map'

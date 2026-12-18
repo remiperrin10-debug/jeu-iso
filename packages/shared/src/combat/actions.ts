@@ -41,6 +41,14 @@ import {
   tryReactiveStrikes,
 } from './core.ts';
 import { castSpell, greaseAt, greaseCheck, sustainSpell } from './spells.ts';
+import {
+  afterCombatAction,
+  breathAttack,
+  endMinion,
+  escape,
+  followUp,
+  immobilizedReason,
+} from './summons.ts';
 import { endTurn, enterRage, settle, startCombat } from './turns.ts';
 
 export function requireActive(ctx: Ctx, id: string, cost: number): Creature {
@@ -114,6 +122,9 @@ function goblinScuttle(ctx: Ctx, mover: Creature): void {
 
 function notProne(c: Creature): void {
   if (c.prone) fail('not_allowed', `${c.name} est à terre : il faut d’abord Se relever.`);
+  // Lot 7 : empoigné ou pris dans une toile : immobilisé.
+  const why = immobilizedReason(c);
+  if (why) fail('not_allowed', why);
 }
 
 /** Valide un chemin de déplacement (cases existantes, pas valides, pas de case ennemie). */
@@ -604,6 +615,19 @@ function engage(ctx: Ctx, intent: Extract<Intent, { type: 'engage' }>): void {
 }
 
 export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
+  // Lot 7 : renversement et empoignade ne suivent que l'action juste précédente.
+  const combat = ctx.s.combat;
+  const lastStrike = combat?.lastStrike ?? null;
+  if (combat) combat.lastStrike = null;
+  dispatchCombatIntent(ctx, intent, lastStrike);
+  afterCombatAction(ctx);
+}
+
+function dispatchCombatIntent(
+  ctx: Ctx,
+  intent: Intent,
+  lastStrike: NonNullable<GameState['combat']>['lastStrike'],
+): void {
   switch (intent.type) {
     case 'engage':
       return engage(ctx, intent);
@@ -643,9 +667,23 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
     case 'wake':
       return wake(ctx, intent);
     case 'endTurn': {
+      // Lot 7 : « fin du tour » d'un sbire = rendre la main à son lanceur.
+      if (ctx.s.combat?.minion?.id === intent.creatureId)
+        return endMinion(ctx, { type: 'endMinion', creatureId: intent.creatureId });
       requireActive(ctx, intent.creatureId, 0);
       return endTurn(ctx);
     }
+    case 'followUp':
+      followUp(ctx, intent, lastStrike);
+      return settle(ctx);
+    case 'escape':
+      escape(ctx, intent);
+      return settle(ctx);
+    case 'breath':
+      breathAttack(ctx, intent);
+      return settle(ctx);
+    case 'endMinion':
+      return endMinion(ctx, intent);
     default:
       fail('not_allowed', 'Intention non gérée en combat.');
   }

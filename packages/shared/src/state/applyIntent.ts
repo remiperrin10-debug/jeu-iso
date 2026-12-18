@@ -10,7 +10,7 @@ import type { Cell } from '../grid/types.ts';
 import { createRoller } from '../rules/dice.ts';
 import { pathCostFeet, stridesNeeded } from '../rules/movement.ts';
 import { livingOnMap, placeAround } from './formation.ts';
-import { prepareSlots } from './initialState.ts';
+import { prepareSlots, preparableSpells, slotLayout } from './initialState.ts';
 import type {
   Creature,
   GameEvent,
@@ -239,13 +239,15 @@ function applySetPrepared(
   const sc = t?.spellcasting;
   if (!c || !t || !sc || !c.spellcasting)
     return reject('not_allowed', 'Ce personnage ne prépare pas de sorts.');
-  const curriculum = sc.curriculum?.count ?? 0;
-  if (intent.prepared.length !== sc.normalSlots + curriculum)
+  // Lot 7 : un sort par emplacement, rang par rang ; un sort de rang inférieur est intensifié.
+  const layout = slotLayout(sc);
+  if (intent.prepared.length !== layout.length)
     return reject('not_allowed', 'Nombre de sorts préparés incorrect.');
   for (let i = 0; i < intent.prepared.length; i++) {
     const id = intent.prepared[i] ?? '';
-    const allowed = i < sc.normalSlots ? sc.repertoire : (sc.curriculum?.spells ?? []);
-    if (!allowed.includes(id)) return reject('not_allowed', `Sort non disponible : ${id}.`);
+    const slot = layout[i];
+    if (!slot || !preparableSpells(sc, slot).includes(id))
+      return reject('not_allowed', `Sort non disponible dans cet emplacement : ${id}.`);
   }
   if (c.spellcasting.slots.some((x) => x.used && x.kind !== 'font'))
     return reject('not_allowed', 'Des emplacements ont déjà servi aujourd’hui.');

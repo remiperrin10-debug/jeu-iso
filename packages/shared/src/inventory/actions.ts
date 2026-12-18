@@ -37,7 +37,7 @@ function manipulate(ctx: Ctx, c: Creature, actions: number): boolean {
 
 function hero(ctx: Ctx, id: string): Creature {
   const c = getCreature(ctx.s, id);
-  if (c.side !== 'party') fail('not_allowed', `${c.name} n’a pas de sac.`);
+  if (c.side !== 'party' || c.summon) fail('not_allowed', `${c.name} n’a pas de sac.`);
   if (c.dead) fail('not_allowed', `${c.name} est mort.`);
   return c;
 }

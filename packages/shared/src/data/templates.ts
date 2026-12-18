@@ -11,12 +11,31 @@ export interface Attributes {
   cha: number;
 }
 
+/** Lot 7 : effet d'une Frappe de créature (Monster Core). */
+export type StrikeEffect =
+  /** Renversement : après une Frappe réussie, 1 action pour Croc-en-jambe (sans malus). */
+  | 'knockdown'
+  /** Empoignade : après une Frappe réussie, 1 action pour empoigner automatiquement. */
+  | 'grab'
+  /** Toile : la cible touchée est immobilisée jusqu'à ce qu'elle s'Échappe. */
+  | 'webTrap';
+
 export interface AttackProfile {
   weaponId: string;
   /** Bonus total au jet d'attaque (hors pénalités de situation). */
   bonus: number;
   /** Bonus fixe aux dégâts (Force, ou Dextérité pour le voleur avec une arme de finesse). */
   damageBonus: number;
+  /** Lot 7 (créatures) : dégâts en plus (1d4 feu de la mâchoire du diablotin de feu). */
+  extraDamage?: { count: number; sides: number; type: string };
+  /** Lot 7 : effets de la Frappe (renversement, empoignade, toile). */
+  effects?: StrikeEffect[];
+  /** Lot 7 : poison inoculé par une Frappe qui inflige des dégâts (identifiant dans AFFLICTIONS). */
+  afflictionId?: string;
+  /** Lot 7 : la Frappe n'est possible que contre une créature déjà empoignée (Morsure de zombi). */
+  requiresGrabbed?: boolean;
+  /** Lot 7 : la Frappe ne fait pas de dégâts (toile). */
+  noDamage?: boolean;
 }
 
 export interface Abilities {
@@ -43,6 +62,30 @@ export interface Abilities {
   catFallFeet?: number;
   /** Mains guérisseuses : Guérison lance des d10 au lieu de d8. */
   healingHands?: boolean;
+  // --- Lot 7 : capacités de créatures (Monster Core) ---
+  /** Attaque en meute : +dé de dégâts si la cible est à l'allonge d'au moins 2 alliés. */
+  packAttackDie?: number;
+  /** Souffle (diablotins) : cône, jet de Réflexes basique, recharge 1d4 rounds. */
+  breath?: BreathAbility;
+  /** Lent : ralenti 1 en permanence (zombis), pas de réaction. */
+  permanentlySlowed?: number;
+  /** Guérison accélérée au début de chaque tour. */
+  fastHealing?: number;
+  /** Robustesse (don général) : PV max + niveau (déjà compté dans hpMax). */
+  toughness?: boolean;
+}
+
+/** Lot 7 : souffle d'un diablotin élémentaire (Monster Core p. 146-147). */
+export interface BreathAbility {
+  name: string;
+  /** Longueur du cône en pieds. */
+  range: number;
+  dc: number;
+  damage: { count: number; sides: number; type: string };
+  /** Échec : dégâts persistants (feu). */
+  persistentOnFail?: { count: number; sides: number; type: string };
+  /** Échec : repoussé de tant de pieds (air). */
+  pushOnFail?: number;
 }
 
 /** Compétences utiles au combat et aux dialogues (bonus total). */
@@ -83,11 +126,15 @@ export interface SpellcastingProfile {
   attack: number;
   dc: number;
   cantrips: string[];
-  /** Sorts de rang 1 que le personnage peut préparer (livre de sorts, liste retenue). */
+  /** Sorts que le personnage peut préparer (livre de sorts, liste retenue), tous rangs confondus. */
   repertoire: string[];
-  normalSlots: number;
-  /** Emplacement du programme d'école (magicien), limité à certains sorts. */
-  curriculum?: { count: number; spells: string[] };
+  /** Lot 7 : emplacements normaux par rang (index 0 = rang 1). */
+  slotsByRank: number[];
+  /**
+   * Emplacement du programme d'école (magicien) : un par rang où le magicien a des emplacements,
+   * limité aux sorts du programme.
+   */
+  curriculum?: { spells: string[] };
   /** Source divine : emplacements supplémentaires réservés à Guérison. */
   font?: { count: number; spellId: string };
   focus?: { points: number; spells: string[] };
@@ -125,6 +172,21 @@ export interface CreatureTemplate {
   feats?: FeatInfo[];
   /** Activité d'exploration par défaut (Éviter d'être remarqué : initiative en Discrétion). */
   defaultExploration?: 'search' | 'avoidNotice';
+  /** Lot 7 : traits utiles aux règles (animal, mort-vivant, élémentaire, sans esprit…). */
+  traits?: string[];
+  /** Lot 7 : immunités (types de dégâts ou effets : poison, sommeil, inconscient…). */
+  immunities?: string[];
+  /** Lot 7 : résistances et faiblesses par type de dégâts. */
+  resistances?: Record<string, number>;
+  weaknesses?: Record<string, number>;
+  /** Lot 7 : Athlétisme (croc-en-jambe, empoignade, s'échapper). Absent : Force seule. */
+  athletics?: number;
+  /** Lot 7 : identifiant du héros en jeu quand il diffère du profil (fenn-3 → fenn). */
+  heroId?: string;
+  /** Lot 7 : profil réservé au mode survie (jamais dans le groupe de la campagne). */
+  survivalOnly?: boolean;
+  /** Lot 7 : créature convocable (sort de convocation et source). */
+  summon?: { trait: 'animal' | 'undead' | 'elemental'; source: string };
   /** Lot 5 (personnages) : de quoi calculer l'attaque avec n'importe quelle arme ramassée. */
   weaponProficiency?: WeaponProficiency;
   /** Racket du voleur : Dextérité aux dégâts avec une arme de finesse. */

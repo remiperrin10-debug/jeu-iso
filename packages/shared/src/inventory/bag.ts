@@ -15,7 +15,7 @@ export function countIn(stacks: readonly ItemStack[], itemId: string): number {
 /** Nombre d'exemplaires dans les sacs de tout le groupe (vivants ou non). */
 export function partyCount(s: GameState, itemId: string): number {
   return s.creatures
-    .filter((c) => c.side === 'party')
+    .filter((c) => c.side === 'party' && !c.summon)
     .reduce((n, c) => n + countIn(c.inventory, itemId), 0);
 }
 

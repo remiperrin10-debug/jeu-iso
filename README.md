@@ -1,4 +1,4 @@
-# Jeu iso — RPG tactique isométrique (lot 6)
+# Jeu iso — RPG tactique isométrique (lot 7, étape 1)
 
 RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en ligne, sur les règles de Pathfinder 2e Remaster (licence ORC).
 
@@ -11,6 +11,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 **Lot 3** : le multijoueur. Un serveur Colyseus fait autorité : il reçoit les intentions des joueurs, les valide avec le même `applyIntent` et renvoie le nouvel état à tous ; il joue aussi les gobelins. Comptes (pseudo + mot de passe), écran d'accueil, parties à code de 4 lettres et lien d'invitation sont repris d'Epic Table. Chacun prend les héros libres qu'il veut ; un héros libre peut être joué par n'importe qui. Les parties sont sauvegardées (Postgres) et reprennent là où on les a laissées. Le jeu seul hors ligne reste disponible sans compte. On peut aussi frapper un allié ou frapper dans le vide.
 
 **Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
+
+**Lot 7, étape 1** (mode survie en préparation) : le magicien de niveau 3 et les convocations. Les fiches se calculent désormais à tout niveau ; les emplacements de sorts ont un rang ; un sort préparé dans un emplacement plus haut est intensifié, comme les tours de magie (rang = moitié du niveau). Trois sorts de convocation du Player Core : Convocation d'animal, de mort-vivant (rang 1) et d'élémentaire (rang 2), avec 2 à 4 créatures du Monster Core au choix selon le rang. La créature apparaît à 30 ft, agit aussitôt (2 actions), puis à chaque Maintenir ; c'est le joueur qui la fait agir. S'ajoutent les capacités de ces créatures : renversement, empoignade et S'échapper, attaque en meute, venin, toile, souffle des diablotins, lenteur des zombis, résistances, faiblesses et immunités. Accueil → « Essai : magicien niveau 3 » (ou `?essai=magicien`) : Fenn seul au niveau 3 contre 4 gobelins.
 
 **Lot 6** : sauvegardes et réactions en direct. Une partie solo se crée depuis l'accueil et se sauvegarde toute seule sur le compte du joueur ; elle reprend depuis « Mes parties » ou son lien. En solo comme en ligne, des points de sauvegarde nommés gardent un moment de la partie ; n'importe quel joueur en crée un ou en recharge un (après confirmation), et toute la partie revient alors à ce moment. Quand un héros peut réagir (Frappe réactive, Blocage au bouclier, Esquive agile…), la partie s'arrête et son joueur répond Oui ou Non dans les 10 secondes ; sans réponse, la case de la fiche décide.
 
@@ -78,6 +80,19 @@ Au survol d'un ennemi, une infobulle donne les chances de toucher et de critique
 **Graine des dés** : les jets viennent d'un générateur pseudo-aléatoire. La graine est affichée en tête du journal. Pour rejouer exactement une partie, ouvrez l'adresse avec `?graine=1234` (par exemple `https://…onrender.com/?graine=4242`) et refaites les mêmes actions.
 
 Codes de la grille de debug : chiffre = hauteur z, P = pont (couche 1), X = bloquée, E = escalier, B = boue (difficile), R = ronces (très difficile), T = transition.
+
+### Convocations (lot 7)
+
+| Action                                | Commande                                                                                        |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Lancer une convocation                | « Sorts ▸ », la convocation (un bouton par rang disponible), la créature, puis une case à 30 ft |
+| Fiche d'une créature avant de choisir | Survol de son bouton : PV, CA, Vitesse, attaques, capacités, page du Monster Core               |
+| Faire agir la créature                | Elle a la main aussitôt (2 actions, 1 pour un zombi lent) : mêmes commandes qu'un héros         |
+| Rendre la main au lanceur             | « Rendre la main (Entrée) »                                                                     |
+| Maintenir (tours suivants)            | « Maintenir : Loup ◆ » dans la barre du lanceur : la créature agit de nouveau                   |
+| Renversement, Empoignade              | Bouton qui apparaît juste après une Frappe réussie qui le permet (1 action)                     |
+| S'échapper                            | Bouton quand le personnage est empoigné ou pris dans une toile (1 action)                       |
+| Souffle (diablotins)                  | « Souffle … ◆◆ », puis une direction (cône de 15 ft)                                            |
 
 ### Dialogues, quêtes et inventaire
 
@@ -391,6 +406,20 @@ Pour ajouter un habitant : son profil dans `packages/shared/src/content/npcs.ts`
 | Qui répond (en ligne)         | Le joueur du héros ; héros libre : le premier qui répond ; héros d'un joueur absent : réponse par défaut aussitôt                                 |
 | Pendant l'attente             | Toute autre action est refusée, l'IA ennemie attend ; l'action est rejouée depuis son début avec la réponse (mêmes dés)                           |
 | Esquive agile                 | La question dit si elle change la CA : elle ne se cumule pas avec un abri ou un bouclier (bonus de circonstance)                                  |
+
+## Hypothèses retenues au lot 7 (étape 1)
+
+| Sujet                     | Choix                                                                                                                                                                                                                   |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sources                   | Player Core (classe de magicien, sorts, traits summon, summoned, minion) et Monster Core / Monster Core 2 (créatures), relevés sur Archives of Nethys                                                                   |
+| Fenn niveau 3             | 27 PV (Robustesse), CA 17, sorts +9 / DD 19 ; 3 emplacements de rang 1 et 2 de rang 2, plus un du programme par rang ; tours de magie au rang 2                                                                         |
+| Créatures au choix        | Animal : rat géant, vipère (−1) ; loup, araignée chasseresse (1). Mort-vivant : squelette garde, zombi titubant (−1) ; zombi pestiféré (1), squelette de loup (0). Élémentaire : diablotins d'air, de terre, de feu (1) |
+| Sbire                     | Agit pendant le tour du lanceur, juste après la convocation puis après chaque Maintenir ; le tour du lanceur est suspendu et repris ensuite ; aucune réaction                                                           |
+| Durée                     | Maintenir une fois par round ; sans cela, la créature disparaît à la fin du tour du lanceur ; 1 minute au plus ; 4 sbires au plus ; disparition à 0 PV et à la fin du combat                                            |
+| Renversement / Empoignade | Version Monster Core : 1 action juste après une Frappe réussie, Croc-en-jambe ou Saisir (Athlétisme), sans malus d'attaques multiples                                                                                   |
+| Empoigné                  | Immobilisé et pris au dépourvu jusqu'à la fin du tour suivant du lanceur (ou de l'ennemi qui empoigne), ou si celui qui empoigne s'éloigne                                                                              |
+| Venins                    | Règle des afflictions : jet de Vigueur au coup, puis à la fin de chaque tour de la victime ; maladroit réduit CA et Réflexes                                                                                            |
+| Non codé                  | Maladies (sur des jours), sorts innés des diablotins, vol, fouissement, escalade, Glissement de la vipère, Ruée du squelette de loup, Ample ; allonge 0 de la vipère traitée comme le contact                           |
 
 ## Mise en ligne sur Render (service web)
 

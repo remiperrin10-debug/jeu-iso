@@ -92,6 +92,30 @@ function playSolo(world: World): void {
   );
 }
 
+/**
+ * Lot 7 (étape 1) : essai des convocations : Fenn seul, au niveau 3, contre 4 gobelins de la
+ * carte Extérieur. Hors ligne, sans sauvegarde.
+ */
+const ESSAI_GOBLINS = ['gobelin-1', 'gobelin-2', 'gobelin-3', 'gobelin-4'];
+function playEssai(world: World): void {
+  const seed = Math.floor(Math.random() * 1_000_000) + 1;
+  const url = new URL(window.location.href);
+  url.search = '?essai=magicien';
+  window.history.replaceState(null, '', url.toString());
+  document.title = 'Jeu iso — essai du magicien niveau 3';
+  startGame(
+    new Session(
+      world,
+      createInitialState(world, START_MAP, START_SPAWN, {
+        seed,
+        askReactions: true,
+        party: ['fenn-3'],
+        enemies: (id) => !id.startsWith('gobelin-') || ESSAI_GOBLINS.includes(id),
+      }),
+    ),
+  );
+}
+
 /** Lot 6 : partie solo gardée sur le compte, jouée dans ce navigateur. */
 async function playSaved(code: string): Promise<void> {
   const world = await worldPromise;
@@ -135,11 +159,14 @@ async function playOnline(code: string): Promise<void> {
 }
 
 const params = new URLSearchParams(window.location.search);
-if (params.has('solo') || params.has('graine')) {
+if (params.get('essai') === 'magicien') {
+  void worldPromise.then(playEssai);
+} else if (params.has('solo') || params.has('graine')) {
   void worldPromise.then(playSolo);
 } else {
   void new Lobby({
     playSolo: () => void worldPromise.then(playSolo),
+    playEssai: () => void worldPromise.then(playEssai),
     playOnline,
     playSaved,
   }).start();

@@ -8,6 +8,8 @@ import { attackFor, attacksOf, strikeBlocker } from '../inventory/hands.ts';
 import { SHIELDS, weaponById } from '../data/items.ts';
 import type { WeaponDef } from '../data/items.ts';
 import type { SaveType } from '../data/spells.ts';
+import { autoHeightenRank, heightenSteps, spellById } from '../data/spells.ts';
+import { AFFLICTIONS } from '../data/afflictions.ts';
 import type { AttackProfile, CreatureTemplate } from '../data/templates.ts';
 import { facingFromStep } from '../grid/directions.ts';
 import type { Pos } from '../grid/types.ts';
@@ -181,6 +183,8 @@ export function offGuardReasons(
   if (target.asleep) out.push('endormi');
   else if (target.unconscious) out.push('inconscient');
   if (surpriseAttack(s, world, attacker, target)) out.push('attaque surprise');
+  if (target.restraint?.kind === 'grabbed') out.push('empoigné');
+  if (poisonedOffGuard(target)) out.push('venin');
   return out;
 }
 
@@ -213,12 +217,37 @@ function circumstanceAc(
   return options.reduce((best, o) => (o.value > best.value ? o : best));
 }
 
-/** Malus de statut : le pire entre effrayé et inconscient (−4), ils ne se cumulent pas. */
-function statusPenalty(c: Creature, unconsciousPenalty = true): ModifierPart | null {
+/**
+ * Malus de statut : le pire entre effrayé, inconscient (−4) et maladroit (CA et Réflexes
+ * seulement) ; ils ne se cumulent pas.
+ */
+function statusPenalty(
+  c: Creature,
+  unconsciousPenalty = true,
+  dexBased = false,
+): ModifierPart | null {
   const asleep = unconsciousPenalty && (c.asleep || c.unconscious) ? 4 : 0;
-  const v = Math.max(c.frightened, asleep);
+  const clumsy = dexBased ? clumsyOf(c) : 0;
+  const v = Math.max(c.frightened, asleep, clumsy);
   if (v === 0) return null;
-  return { label: asleep >= c.frightened ? 'inconscient' : 'effrayé', value: -v };
+  const label =
+    v === asleep ? 'inconscient' : v === c.frightened ? 'effrayé' : `maladroit ${clumsy}`;
+  return { label, value: -v };
+}
+
+/** Lot 7 : maladroit N dû à un venin (le stade le plus fort). */
+export function clumsyOf(c: Creature): number {
+  let n = 0;
+  for (const a of c.afflictions ?? []) {
+    const def = AFFLICTIONS[a.id];
+    n = Math.max(n, def?.stages[a.stage - 1]?.clumsy ?? 0);
+  }
+  return n;
+}
+
+/** Lot 7 : pris au dépourvu par un venin. */
+function poisonedOffGuard(c: Creature): boolean {
+  return (c.afflictions ?? []).some((a) => !!AFFLICTIONS[a.id]?.stages[a.stage - 1]?.offGuard);
 }
 
 /** Composantes de la CA de la cible face à une attaque. */
@@ -234,7 +263,7 @@ export function defenseParts(
   if (circ) parts.push(circ);
   if (offGuard.length > 0)
     parts.push({ label: `pris au dépourvu (${offGuard.join(', ')})`, value: -2 });
-  const st = statusPenalty(target);
+  const st = statusPenalty(target, true, true);
   if (st) parts.push(st);
   return parts;
 }
@@ -310,6 +339,8 @@ export function evaluateStrike(
   // Lot 3 : on peut frapper un allié (rien ne l'interdit dans les règles), mais pas soi-même.
   if (target.id === attacker.id) deny('invalid_target', 'On ne se frappe pas soi-même.');
   if (target.mapId !== attacker.mapId) deny('invalid_target', 'Cible sur une autre carte.');
+  if (attack.requiresGrabbed && target.restraint?.by !== attacker.id)
+    deny('not_allowed', `${weapon.name} : seulement contre une créature qu’il empoigne.`);
 
   const modifierParts = attackParts(
     s,
@@ -471,7 +502,7 @@ export function saveParts(
     useAcrobatics && acro !== undefined && acro > t.reflex
       ? [{ label: 'Acrobaties', value: acro }]
       : [{ label: SAVE_LABELS[save], value: t[save] }];
-  const st = statusPenalty(c, save === 'reflex');
+  const st = statusPenalty(c, save === 'reflex', save === 'reflex');
   if (st) parts.push(st);
   if (coverBonus > 0 && save === 'reflex')
     parts.push({ label: coverBonus === 4 ? 'abri supérieur' : 'abri', value: coverBonus });
@@ -555,8 +586,26 @@ export function rollCheck(
 
 interface DamageParts {
   /** Dés et bonus doublés sur un critique (dé d'arme, bonus fixes, précision). */
-  dice: { count: number; sides: number; label: string }[];
+  dice: { count: number; sides: number; label: string; type?: string }[];
   flat: { value: number; label: string }[];
+}
+
+/** Lot 7 : la cible est-elle à l'allonge d'au moins deux alliés de l'attaquant (meute) ? */
+function packAttackApplies(
+  s: GameState,
+  world: World,
+  attacker: Creature,
+  target: Creature,
+): boolean {
+  const allies = s.creatures.filter(
+    (c) =>
+      c.id !== attacker.id &&
+      c.id !== target.id &&
+      c.side === attacker.side &&
+      canAct(c) &&
+      inMeleeReach(world, c, target),
+  );
+  return allies.length >= 2;
 }
 
 function damageParts(
@@ -588,8 +637,29 @@ function damageParts(
     dice.push({ count: 1, sides: 8, label: 'précision (proie)' });
   }
   if (offGuard && weapon.backstabber) flat.push({ value: 1, label: 'poignardeur' });
+  // Lot 7 : dégâts en plus de la Frappe (feu du diablotin), attaque en meute.
+  if (attack.extraDamage) {
+    const x = attack.extraDamage;
+    dice.push({
+      count: x.count,
+      sides: x.sides,
+      label: DAMAGE_LABEL[x.type] ?? x.type,
+      type: x.type,
+    });
+  }
+  const pack = t.abilities.packAttackDie;
+  if (pack && packAttackApplies(s, world, attacker, target))
+    dice.push({ count: 1, sides: pack, label: 'meute' });
   return { dice, flat };
 }
+
+const DAMAGE_LABEL: Readonly<Record<string, string>> = {
+  fire: 'feu',
+  poison: 'poison',
+  cold: 'froid',
+  acid: 'acide',
+  electricity: 'électricité',
+};
 
 function averageDamage(
   s: GameState,
@@ -617,14 +687,17 @@ function rollDamage(
   attack: AttackProfile,
   offGuard: boolean,
   critical: boolean,
-): { total: number; text: string } {
+): { total: number; text: string; byType: Record<string, number> } {
   const parts = damageParts(ctx.s, ctx.world, attacker, target, weapon, attack, offGuard);
   const texts: string[] = [];
   let base = 0;
+  // Lot 7 : dégâts d'un autre type que l'arme (feu…), comptés à part pour les résistances.
+  const other: Record<string, number> = {};
   for (const d of parts.dice) {
     const rolls = ctx.dice.dice(d.count, d.sides);
     const v = rolls.reduce((a, b) => a + b, 0);
-    base += v;
+    if (d.type && d.type !== weapon.damageType) other[d.type] = (other[d.type] ?? 0) + v;
+    else base += v;
     texts.push(`${d.count}d${d.sides} ${d.label} (${rolls.join('+')})`);
     if (d.label === 'précision (proie)' && ctx.s.combat)
       ctx.s.combat.precisionUsedThisRound[attacker.id] = true;
@@ -633,18 +706,22 @@ function rollDamage(
     base += f.value;
     texts.push(`${signed(f.value)} ${f.label}`);
   }
-  let total = Math.max(1, base);
+  const extra = Object.values(other).reduce((a, b) => a + b, 0);
+  let main = Math.max(1, base);
   let text = texts.join(', ');
+  const mult = critical ? 2 : 1;
   if (critical) {
-    total = Math.max(1, 2 * base);
+    main = Math.max(1, 2 * base);
     text = `2 × [${text}]`;
     if (weapon.deadly) {
       const d = ctx.dice.die(weapon.deadly);
-      total += d;
+      main += d;
       text += ` + mortel 1d${weapon.deadly} (${d})`;
     }
   }
-  return { total, text };
+  const byType: Record<string, number> = { [weapon.damageType]: main };
+  for (const [k, v] of Object.entries(other)) byType[k] = (byType[k] ?? 0) + v * mult;
+  return { total: main + extra * mult, text, byType };
 }
 
 /** Lance des dés de dégâts simples (sorts) : renvoie le total et le détail. */
@@ -708,16 +785,90 @@ function knockOut(ctx: Ctx, c: Creature, critical: boolean): void {
   increaseDying(ctx, c, (critical ? 2 : 1) + c.wounded);
 }
 
+/**
+ * Lot 7 : immunité, résistance et faiblesse de la cible à ce type de dégâts (Player Core p. 408).
+ * Renvoie les dégâts après ajustement, et l'écrit au journal quand ils changent.
+ */
+export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: string): number {
+  if (amount <= 0) return amount;
+  const t = templateOf(ctx.world, target);
+  const label = DAMAGE_LABEL[type] ?? type;
+  if (t.immunities?.includes(type)) {
+    log(ctx, 'damage', `${target.name} est immunisé aux dégâts de ${label}.`);
+    return 0;
+  }
+  let out = amount;
+  const res = t.resistances?.[type] ?? 0;
+  if (res > 0) {
+    out = Math.max(0, out - res);
+    log(ctx, 'damage', `Résistance ${res} de ${target.name} : ${amount} → ${out}.`);
+  }
+  const weak = t.weaknesses?.[type] ?? 0;
+  if (weak > 0 && out > 0) {
+    log(ctx, 'damage', `Faiblesse ${weak} de ${target.name} : ${out} → ${out + weak}.`);
+    out += weak;
+  }
+  return out;
+}
+
+/**
+ * Lot 7 : une créature convoquée disparaît (0 PV, sort non maintenu, fin du combat). Elle est
+ * retirée de la partie ; ceux qu'elle empoignait sont libérés.
+ */
+export function banishCreature(ctx: Ctx, c: Creature, reason: string): void {
+  const combat = ctx.s.combat;
+  c.dead = true;
+  c.hp = 0;
+  ctx.events.push({ type: 'banished', creatureId: c.id });
+  log(ctx, 'info', reason);
+  for (const x of ctx.s.creatures)
+    if (x.restraint?.by === c.id) {
+      x.restraint = null;
+      ctx.events.push({ type: 'conditionChanged', creatureId: x.id, text: 'Libéré' });
+    }
+  if (combat?.minion?.id === c.id) endMinionActivation(ctx);
+  ctx.s.creatures = ctx.s.creatures.filter((x) => x.id !== c.id);
+}
+
+/**
+ * Lot 7 : fin de l'activation d'un sbire : son lanceur reprend la main avec ce qui lui restait
+ * (actions, attaques du tour).
+ */
+export function endMinionActivation(ctx: Ctx): void {
+  const combat = ctx.s.combat;
+  const m = combat?.minion;
+  if (!combat || !m) return;
+  combat.minion = null;
+  combat.activeId = m.casterId;
+  combat.actionsLeft = m.resume.actionsLeft;
+  combat.attacksThisTurn = m.resume.attacksThisTurn;
+  combat.targetsAttackedThisTurn = [...m.resume.targetsAttackedThisTurn];
+  combat.diagonalParity = m.resume.diagonalParity;
+  combat.flourishUsed = m.resume.flourishUsed;
+  ctx.events.push({ type: 'minionTurn', creatureId: m.id, casterId: m.casterId, started: false });
+}
+
 /** Applique des dégâts : PV temporaires d'abord, puis PV ; gère mourant, mort, réveil. */
 export function applyDamage(
   ctx: Ctx,
   target: Creature,
-  amount: number,
+  amount0: number,
   critical: boolean,
   blocked = 0,
+  /** Lot 7 : type de dégâts (immunités, résistances, faiblesses). */
+  type?: string,
 ): void {
+  const amount = type === undefined ? amount0 : adjustDamage(ctx, target, amount0, type);
   ctx.events.push({ type: 'damage', creatureId: target.id, amount, critical, blocked });
   if (amount <= 0 || target.dead) return;
+  // Lot 7 : une créature convoquée renvoyée à 0 PV (trait summoned).
+  if (target.summon) {
+    const absorbed0 = Math.min(target.tempHp, amount);
+    target.tempHp -= absorbed0;
+    target.hp = Math.max(0, target.hp - (amount - absorbed0));
+    if (target.hp === 0) banishCreature(ctx, target, `${target.name} est renvoyé (0 PV).`);
+    return;
+  }
   if (target.side === 'party' && target.hp === 0) {
     // Déjà à 0 PV : mourant +1 (+2 sur un critique) ; s'il était stabilisé, il redevient mourant.
     increaseDying(
@@ -820,6 +971,13 @@ export function setProne(ctx: Ctx, c: Creature, why: string): void {
 // ---------------------------------------------------------------------------
 // Frappe
 
+/** Lot 7 : Solidité du sort Bouclier au rang des tours de magie du lanceur. */
+export function shieldSpellHardness(t: CreatureTemplate): number {
+  const spell = spellById('shield');
+  const rank = autoHeightenRank(t.level);
+  return 5 + (spell.heighten?.hardness ?? 0) * heightenSteps(spell, rank);
+}
+
 /**
  * Blocage au bouclier (bouclier réel ou sort Bouclier) : réduit les dégâts de la Solidité.
  * Le bouclier réel et la créature subissent le reste ; le sort Bouclier prend fin.
@@ -841,9 +999,11 @@ export function tryShieldBlock(
     !target.shieldBroken &&
     physical &&
     damage >= shield.hardness;
-  const spell = !real && target.shieldSpell && damage >= 5;
+  // Lot 7 : Solidité du sort Bouclier intensifiée (+5 tous les 2 rangs).
+  const spellHardness = shieldSpellHardness(t);
+  const spell = !real && target.shieldSpell && damage >= spellHardness;
   if (!real && !spell) return 0;
-  const hardness = real && shield ? shield.hardness : 5;
+  const hardness = real && shield ? shield.hardness : spellHardness;
   const use = decide(ctx, {
     creatureId: target.id,
     reaction: 'shieldBlock',
@@ -851,7 +1011,7 @@ export function tryShieldBlock(
     text:
       real && shield
         ? `${target.name} va subir ${damage} dégâts. Bloquer en évite ${Math.min(hardness, damage)} ; le bouclier perd ${Math.max(0, damage - hardness)} PV (il lui en reste ${target.shieldHp}/${shield.hp}).`
-        : `${target.name} va subir ${damage} dégâts. Le sort Bouclier en évite ${Math.min(5, damage)}, puis prend fin.`,
+        : `${target.name} va subir ${damage} dégâts. Le sort Bouclier en évite ${Math.min(hardness, damage)}, puis prend fin.`,
     defaultYes: target.reactions.shieldBlock,
   });
   if (!use) return 0;
@@ -873,7 +1033,7 @@ export function tryShieldBlock(
     }
     return blocked;
   }
-  const blocked = Math.min(5, damage);
+  const blocked = Math.min(hardness, damage);
   target.shieldSpell = false;
   target.shieldSpellSpent = true;
   ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Blocage (sort Bouclier)' });
@@ -1012,20 +1172,124 @@ export function performStrike(
     dcParts,
     degree,
   );
-  if (isSuccess(degree)) {
+  if (isSuccess(degree) && ev.attack.noDamage) {
+    // Lot 7 : toile de l'araignée : pas de dégâts, la cible est immobilisée.
+    if (ev.attack.effects?.includes('webTrap')) webTrap(ctx, target);
+  } else if (isSuccess(degree)) {
     const critical = degree === 'critSuccess';
     const dmg = rollDamage(ctx, attacker, target, ev.weapon, ev.attack, ev.offGuard, critical);
-    const blocked = tryShieldBlock(ctx, target, dmg.total, true);
-    const taken = dmg.total - blocked;
+    // Lot 7 : immunités, résistances et faiblesses, type par type, avant le blocage.
+    const typed = Object.entries(dmg.byType).reduce(
+      (t, [k, v]) => t + adjustDamage(ctx, target, v, k),
+      0,
+    );
+    const blocked = tryShieldBlock(ctx, target, typed, true);
+    const taken = typed - blocked;
     log(
       ctx,
       'damage',
-      `Dégâts : ${dmg.text} = ${dmg.total}${blocked ? ` (−${blocked} bloqués)` : ''}.`,
+      `Dégâts : ${dmg.text} = ${dmg.total}${typed !== dmg.total ? ` → ${typed}` : ''}${blocked ? ` (−${blocked} bloqués)` : ''}.`,
     );
     applyDamage(ctx, target, taken, critical, blocked);
+    // Lot 7 : poison inoculé si la Frappe a fait des dégâts.
+    const t = ctx.s.creatures.find((x) => x.id === target.id);
+    if (t && !t.dead && taken > 0 && ev.attack.afflictionId)
+      exposeToAffliction(ctx, t, ev.attack.afflictionId, attacker);
   }
   if (!opts.reaction) countAttack(ctx, attacker, target);
   else attacker.cover = 'none';
+  // Lot 7 : renversement ou empoignade possibles juste après une Frappe réussie.
+  const combat = ctx.s.combat;
+  const effects = (ev.attack.effects ?? []).filter((e) => e === 'knockdown' || e === 'grab');
+  if (combat && !opts.reaction && isSuccess(degree) && effects.length > 0)
+    combat.lastStrike = { attackerId: attacker.id, targetId: target.id, effects };
+}
+
+/** Lot 7 : la cible touchée par une toile est immobilisée jusqu'à ce qu'elle s'Échappe (DD 17). */
+function webTrap(ctx: Ctx, target: Creature): void {
+  target.restraint = {
+    kind: 'webbed',
+    by: null,
+    dc: 17,
+    endsAfterTurnOf: null,
+    turnStarted: false,
+  };
+  ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Pris dans la toile' });
+  log(ctx, 'info', `${target.name} est pris dans la toile (S’échapper : DD 17).`);
+}
+
+/**
+ * Lot 7 : exposition à un poison (Player Core p. 430). Vigueur contre le DD : réussite, aucun
+ * effet ; échec : stade 1 ; échec critique : stade 2. Les immunisés au poison l'ignorent.
+ */
+export function exposeToAffliction(
+  ctx: Ctx,
+  target: Creature,
+  id: string,
+  source?: Creature,
+): void {
+  const def = AFFLICTIONS[id];
+  if (!def) return;
+  const t = templateOf(ctx.world, target);
+  if (t.immunities?.includes('poison')) {
+    log(ctx, 'info', `${target.name} est immunisé au poison.`);
+    return;
+  }
+  if (target.afflictions.some((a) => a.id === id)) {
+    // Déjà empoisonné : nouvelle exposition = nouveau jet, qui peut aggraver le stade.
+    const cur = target.afflictions.find((a) => a.id === id);
+    const degree = rollCheck(ctx, target, saveParts(ctx.world, target, 'fortitude'), def.dc, {
+      label: `Vigueur contre ${def.name}`,
+      ...(source ? { sourceId: source.id } : {}),
+    });
+    if (cur && (degree === 'failure' || degree === 'critFailure')) {
+      setAfflictionStage(ctx, target, cur, cur.stage + (degree === 'critFailure' ? 2 : 1));
+    }
+    return;
+  }
+  const degree = rollCheck(ctx, target, saveParts(ctx.world, target, 'fortitude'), def.dc, {
+    label: `Vigueur contre ${def.name}`,
+    ...(source ? { sourceId: source.id } : {}),
+  });
+  if (degree === 'success' || degree === 'critSuccess') return;
+  const a = { id, stage: 0, roundsLeft: def.maxRounds };
+  target.afflictions.push(a);
+  setAfflictionStage(ctx, target, a, degree === 'critFailure' ? 2 : 1);
+}
+
+/** Lot 7 : passe une affliction à un nouveau stade et applique ses effets (dégâts). */
+export function setAfflictionStage(
+  ctx: Ctx,
+  target: Creature,
+  a: { id: string; stage: number; roundsLeft: number },
+  stage: number,
+): void {
+  const def = AFFLICTIONS[a.id];
+  if (!def) return;
+  const next = Math.min(def.stages.length, stage);
+  if (next <= 0) {
+    target.afflictions = target.afflictions.filter((x) => x.id !== a.id);
+    ctx.events.push({
+      type: 'conditionChanged',
+      creatureId: target.id,
+      text: `${def.name} : guéri`,
+    });
+    log(ctx, 'info', `${target.name} se remet du ${def.name.toLowerCase()}.`);
+    return;
+  }
+  a.stage = next;
+  const st = def.stages[next - 1];
+  ctx.events.push({
+    type: 'conditionChanged',
+    creatureId: target.id,
+    text: `${def.name} (stade ${next})`,
+  });
+  log(ctx, 'info', `${target.name} : ${def.name}, stade ${next}.`);
+  if (st?.damage) {
+    const roll = rollDice(ctx, st.damage.count, st.damage.sides);
+    log(ctx, 'damage', `${def.name} : ${roll.text} poison.`);
+    applyDamage(ctx, target, roll.total, false, 0, st.damage.type);
+  }
 }
 
 function tryReactiveShield(

@@ -36,6 +36,12 @@ import {
   planNextAction,
   resolveSpell,
   samePos,
+  castRank,
+  columnsToCells,
+  coneColumns,
+  heightenSteps,
+  spellDamageAt,
+  summonCellProblem,
   saveParts,
   shortestPathTree,
   spellAvailability,
@@ -70,7 +76,18 @@ export type CombatMode =
   | { kind: 'leap' }
   | { kind: 'suddenCharge'; weaponId: string }
   | { kind: 'battleMedicine' }
-  | { kind: 'spell'; spellId: string; actions: number; picks: string[] };
+  | {
+      kind: 'spell';
+      spellId: string;
+      actions: number;
+      picks: string[];
+      /** Lot 7 : rang de l'emplacement dépensé (sorts intensifiés). */
+      rank?: number;
+      /** Lot 7 : créature choisie pour une convocation. */
+      summonId?: string;
+    }
+  /** Lot 7 : souffle d'un diablotin (cône de 15 ft). */
+  | { kind: 'breath' };
 
 /** Couleurs des zones : aperçu d'un sort, cases de Bond, graisse posée. */
 const AREA_COLOR = 0xc77dff;
@@ -205,6 +222,7 @@ export class WorldScene extends Phaser.Scene {
       if (c.mapId !== state.mapId || (c.dead && c.side === 'enemy')) continue;
       this.views.set(c.id, new CharacterView(this, c, index, this.labelOf(c)));
     }
+    this.addMissingViews();
     for (const v of this.npcViews.values()) v.destroy();
     this.npcViews.clear();
     for (const v of this.boxViews.values()) v.destroy();
@@ -365,15 +383,36 @@ export class WorldScene extends Phaser.Scene {
     else this.zones.show(this.index, cells, GREASE_COLOR, 0.55);
   }
 
+  /** Lot 7 : pions des créatures convoquées apparues depuis (ou présentes au chargement). */
+  private addMissingViews(): void {
+    const state = this.session.state;
+    if (!this.mapView || this.displayedMapId !== state.mapId) return;
+    for (const c of state.creatures) {
+      if (c.mapId !== state.mapId || c.dead || this.views.has(c.id)) continue;
+      this.views.set(c.id, new CharacterView(this, c, this.index, this.labelOf(c)));
+    }
+  }
+
+  /** Lot 7 : les pions des créatures qui ont quitté la partie (convocations renvoyées). */
+  private removeGoneViews(): void {
+    const ids = new Set(this.session.state.creatures.map((c) => c.id));
+    for (const [id, v] of this.views) {
+      if (ids.has(id)) continue;
+      v.destroy();
+      this.views.delete(id);
+    }
+  }
+
   /** Aligne tous les pions sur l'état (PV, états, positions des pions immobiles, anneaux). */
   private syncAll(snap = false): void {
     const state = this.session.state;
     const combat = state.combat;
+    this.removeGoneViews();
     for (const c of state.creatures) {
       const v = this.views.get(c.id);
       if (!v) continue;
       const t = this.session.world.templates[c.templateId];
-      v.sync(c, t?.hpMax ?? 1, !!combat && combat.order.includes(c.id));
+      v.sync(c, t?.hpMax ?? 1, !!combat && (combat.order.includes(c.id) || !!c.summon));
       if ((snap || !v.moving) && !samePos(v.gridPos, c.pos)) v.snapTo(c.pos, c.facing);
       else if (!v.moving) v.setFacing(c.facing);
       v.setRing(
@@ -485,7 +524,12 @@ export class WorldScene extends Phaser.Scene {
       }
       case 'spellCast': {
         const c = this.creature(e.creatureId);
-        this.float(c, spellById(e.spellId).name, '#d7b6ff', 15);
+        const name =
+          e.spellId === 'breath'
+            ? (templateOf(this.session.world, c ?? ({} as Creature)).abilities.breath?.name ??
+              'Souffle')
+            : spellById(e.spellId).name;
+        this.float(c, name, '#d7b6ff', 15);
         if (e.cells.length > 0) {
           this.flash.show(this.index, e.cells, AREA_COLOR, 0.6);
           this.time.delayedCall(650, () => this.flash.clear());
@@ -555,6 +599,40 @@ export class WorldScene extends Phaser.Scene {
         this.syncProps();
         this.game.events.emit('toast', 'Du butin à fouiller sur le lieu du combat.', 'info');
         return next(0);
+      // Lot 7 : convocations.
+      case 'summoned': {
+        this.addMissingViews();
+        this.syncAll();
+        const c = this.creature(e.creatureId);
+        const v = c ? this.views.get(c.id) : undefined;
+        if (v) this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
+        this.float(c, 'Convoqué !', '#9fd8ff', 14);
+        return next(500);
+      }
+      case 'banished': {
+        const v = this.views.get(e.creatureId);
+        if (v) floatText(this, v.feet.x, v.feet.y - FLOAT_Y, 'Disparaît', '#9fd8ff', { size: 13 });
+        this.time.delayedCall(250, () => this.removeGoneViews());
+        return next(350);
+      }
+      case 'minionTurn': {
+        this.syncAll();
+        this.setMode({ kind: 'auto' });
+        if (e.started) {
+          const v = this.views.get(e.creatureId);
+          if (v) this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
+        }
+        return next(e.started ? 250 : 0);
+      }
+      case 'pushed': {
+        const v = this.views.get(e.creatureId);
+        v?.startPath(e.path);
+        if (v) {
+          this.anyMoving = true;
+          this.waitingMove = true;
+        } else next(0);
+        return;
+      }
       case 'reactionAsked': {
         // Lot 6 : la question s'affiche (ui/reactionPrompt.ts) ; un repère au-dessus du héros.
         this.float(this.creature(e.creatureId), 'Réaction ?', '#ffd23f', 14);
@@ -573,7 +651,7 @@ export class WorldScene extends Phaser.Scene {
   // Sélection (F6)
 
   private selectIndex(i: number, add: boolean): void {
-    const party = this.session.state.creatures.filter((c) => c.side === 'party');
+    const party = this.session.state.creatures.filter((c) => c.side === 'party' && !c.summon);
     const c = party[i];
     if (c) this.selectCharacter(c.id, add);
   }
@@ -679,6 +757,14 @@ export class WorldScene extends Phaser.Scene {
       const r = this.castFromMode(me, mode, target, cell);
       if (r === 'keep') return;
       err = r;
+    } else if (mode.kind === 'breath') {
+      err = cell
+        ? this.session.act({
+            type: 'breath',
+            creatureId: me.id,
+            point: { x: cell.x, y: cell.y, layer: cell.layer },
+          })
+        : 'Choisissez une direction.';
     } else if (mode.kind === 'battleMedicine') {
       err =
         target && target.side === 'party'
@@ -763,7 +849,17 @@ export class WorldScene extends Phaser.Scene {
       creatureId: me.id,
       spellId: mode.spellId,
       actions: mode.actions,
+      ...(mode.rank !== undefined ? { rank: mode.rank } : {}),
     };
+    // Lot 7 : convocation : la case où la créature apparaît.
+    if (spellById(mode.spellId).targeting === 'summon') {
+      if (!cell) return 'Choisissez une case libre à 30 ft.';
+      return this.session.act({
+        ...base,
+        point: { x: cell.x, y: cell.y, layer: cell.layer },
+        ...(mode.summonId ? { summonId: mode.summonId } : {}),
+      });
+    }
     if (this.isAreaSpell(mode)) {
       const point = this.spellPoint(mode, cell);
       const t = spellById(mode.spellId).targeting;
@@ -776,7 +872,17 @@ export class WorldScene extends Phaser.Scene {
     if (mode.picks.includes(target.id)) return this.session.act({ ...base, targetIds: mode.picks });
     const picks = [...mode.picks, target.id];
     const s = this.session.state;
-    const r = resolveSpell(s, this.session.world, me, mode.spellId, mode.actions, picks);
+    const r = resolveSpell(
+      s,
+      this.session.world,
+      me,
+      mode.spellId,
+      mode.actions,
+      picks,
+      undefined,
+      true,
+      mode.rank,
+    );
     if (!r.ok) return r.reason ?? 'Cible invalide.';
     if (picks.length < max) {
       // Une autre cible possible ? Sinon on lance tout de suite.
@@ -808,7 +914,25 @@ export class WorldScene extends Phaser.Scene {
     const s = this.session.state;
     const spell = spellById(mode.spellId);
     const av = spellAvailability(world, me, spell.id);
-    const head = `${spell.name} (${mode.actions} action${mode.actions > 1 ? 's' : ''})${av.source === 'bond' ? ' — objet lié' : ''}`;
+    const rank = mode.rank ?? castRank(world, me, spell.id) ?? Math.max(1, spell.rank);
+    const head = `${spell.name}${spell.rank === 0 || rank > spell.rank ? ` (rang ${rank})` : ''} (${mode.actions} action${mode.actions > 1 ? 's' : ''})${av.source === 'bond' ? ' — objet lié' : ''}`;
+    // Lot 7 : convocation : la créature choisie et la case d'arrivée.
+    if (spell.targeting === 'summon') {
+      const t = mode.summonId ? world.templates[mode.summonId] : undefined;
+      const point = cell ? { x: cell.x, y: cell.y, layer: cell.layer } : undefined;
+      const problem = summonCellProblem(s, world, me, spell, point);
+      return {
+        lines: [
+          head,
+          t ? `${t.name} — ${t.summary}` : spell.summary,
+          problem
+            ? `Impossible : ${problem}`
+            : 'Cliquez : la créature apparaît ici et agit aussitôt.',
+        ],
+        cells: point ? [point] : [],
+        ok: !problem,
+      };
+    }
     const pct = (x: number): string => `${Math.round(x * 100)} %`;
     const area = this.isAreaSpell(mode);
     const picks = area
@@ -824,12 +948,14 @@ export class WorldScene extends Phaser.Scene {
       mode.actions,
       picks,
       this.spellPoint(mode, cell),
+      true,
+      mode.rank,
     );
     if (!area && !target) return { lines: [head, spell.summary], cells: [], ok: false };
     if (!r.ok)
       return { lines: [head, `Impossible : ${r.reason ?? ''}`], cells: r.cells, ok: false };
     const lines = [head];
-    const dmg = spell.damage;
+    const dmg = spellDamageAt(spell, rank);
     const dmgText = dmg
       ? `${dmg.count}d${dmg.sides}${dmg.flat ? `+${dmg.flat}` : ''} ${DAMAGE_TYPE_LABELS[dmg.type] ?? dmg.type}`
       : '';
@@ -839,10 +965,15 @@ export class WorldScene extends Phaser.Scene {
         `Toucher ${pct(ev.chances.success + ev.chances.critSuccess)} · critique ${pct(ev.chances.critSuccess)} · ${dmgText}`,
         `Jet : ${ev.modifierParts.map((p) => `${p.value >= 0 ? '+' : '−'}${Math.abs(p.value)} ${p.label}`).join(', ')} contre ${ev.dc}`,
       );
-    } else if (spell.id === 'forceBarrage' || spell.id === 'forceBolt') {
-      const n = spell.id === 'forceBarrage' ? mode.actions : 1;
+    } else if ((spell.id === 'forceBarrage' || spell.id === 'forceBolt') && dmg) {
+      const steps = heightenSteps(spell, rank);
+      const n =
+        spell.id === 'forceBarrage'
+          ? mode.actions * (1 + (spell.heighten?.shards ?? 0) * steps)
+          : 1;
+      const avg = n * ((dmg.count * (dmg.sides + 1)) / 2 + (dmg.flat ?? 0));
       lines.push(
-        `Touche automatiquement : ${n} × 1d4+1 force (moyenne ${(n * 3.5).toFixed(1).replace('.', ',')})`,
+        `Touche automatiquement : ${n} × ${dmg.count}d${dmg.sides}+${dmg.flat ?? 0} force (moyenne ${avg.toFixed(1).replace('.', ',')})`,
       );
     } else if (spell.id === 'heal') {
       const sides = templateOf(world, me).abilities.healingHands ? 10 : 8;
@@ -1052,6 +1183,24 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const mode = this.mode;
+    if (mode.kind === 'breath') {
+      this.preview.clear();
+      this.preview.showHover(cell, true);
+      const b = templateOf(this.session.world, me).abilities.breath;
+      if (!b || !cell) {
+        this.area.clear();
+        this.game.events.emit('hud-tooltip', ['Souffle : visez une direction']);
+        return;
+      }
+      const cols = coneColumns(me.pos, cell, b.range);
+      this.area.show(this.index, columnsToCells(this.index, cols), AREA_COLOR, 0.5);
+      this.game.events.emit('hud-tooltip', [
+        `${b.name} (2 actions) : cône de ${b.range} ft`,
+        `${b.damage.count}d${b.damage.sides} ${DAMAGE_TYPE_LABELS[b.damage.type] ?? b.damage.type}, Réflexes basique DD ${b.dc}${b.persistentOnFail ? ' ; échec : feu persistant' : ''}${b.pushOnFail ? ` ; échec : repoussé de ${b.pushOnFail} ft` : ''}`,
+        'Touche aussi les alliés ; recharge 1d4 rounds.',
+      ]);
+      return;
+    }
     if (mode.kind === 'spell') {
       this.preview.clear();
       this.preview.showHover(cell, true);

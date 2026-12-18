@@ -46,7 +46,7 @@ export class UIScene extends Phaser.Scene {
 
     this.bar = this.add.rectangle(0, 0, 10, UI_BAR_HEIGHT, 0x0d1014, 0.82).setOrigin(0, 0);
     this.session.state.creatures
-      .filter((c) => c.side === 'party')
+      .filter((c) => c.side === 'party' && !c.summon)
       .forEach((c, i) => this.cards.push(this.makeCard(c, i)));
 
     this.help = this.add

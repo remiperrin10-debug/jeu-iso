@@ -342,7 +342,7 @@ export class GamePanels {
   }
 
   private heroes(): Creature[] {
-    return this.state.creatures.filter((c) => c.side === 'party');
+    return this.state.creatures.filter((c) => c.side === 'party' && !c.summon);
   }
 
   /** Pourquoi ce héros ne peut pas utiliser ses objets maintenant (null : il peut). */

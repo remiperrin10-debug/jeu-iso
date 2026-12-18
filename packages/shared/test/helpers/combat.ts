@@ -88,6 +88,8 @@ export function combatState(world: World, placements: Placement[], mapId = 'aren
       outcome: null,
       flourishUsed: false,
       acted: placements.slice(0, 1).map((p) => p.id),
+      minion: null,
+      lastStrike: null,
       initiativeSkill: Object.fromEntries(placements.map((p) => [p.id, 'perception' as const])),
     },
   };

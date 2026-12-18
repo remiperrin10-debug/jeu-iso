@@ -1,7 +1,9 @@
 /**
  * Les 6 personnages prêts à jouer, niveau 1, calculés avec les règles du Player Core :
  * attaque = modificateur + maîtrise ; CA = 10 + Dex plafonnée + maîtrise + armure ;
- * PV = ascendance + classe + Constitution. Maîtrise : entraîné = niveau + 2, expert = niveau + 4.
+ * PV = ascendance + (classe + Constitution) par niveau. Maîtrise : entraîné = niveau + 2,
+ * expert = niveau + 4.
+ * Lot 7 : le niveau est un paramètre (magicien de niveau 3 à 5 du mode survie).
  */
 import type {
   Abilities,
@@ -51,12 +53,12 @@ interface PregenSpec {
   abilities: Abilities;
   skills?: Skills;
   feats?: FeatInfo[];
+  /** Lot 7 : Robustesse (don général) : +1 PV par niveau. */
+  toughness?: boolean;
   /** Lanceur de sorts : caractéristique clé, et le reste du profil sans attaque ni DD. */
   spellcasting?: { key: keyof Attributes } & Omit<SpellcastingProfile, 'attack' | 'dc'>;
   defaultExploration?: 'search' | 'avoidNotice';
 }
-
-const LEVEL = 1;
 
 /**
  * Attaque avec une arme : attribut (Dextérité à distance, la meilleure de Force et Dextérité avec
@@ -75,9 +77,9 @@ export function attackProfile(
   return { weaponId, bonus: attackAttr + proficiency[w.category], damageBonus };
 }
 
-export function buildPregen(spec: PregenSpec): CreatureTemplate {
+export function buildPregen(spec: PregenSpec, level = 1): CreatureTemplate {
   const a = spec.attributes;
-  const r = (rank: Rank): number => rankBonus(rank, LEVEL);
+  const r = (rank: Rank): number => rankBonus(rank, level);
   const armor = ARMORS[spec.armorId];
   if (!armor) throw new Error(`Armure inconnue : ${spec.armorId}`);
   if (spec.shieldId && !SHIELDS[spec.shieldId])
@@ -96,11 +98,11 @@ export function buildPregen(spec: PregenSpec): CreatureTemplate {
   return {
     id: spec.id,
     name: spec.name,
-    level: LEVEL,
+    level,
     side: 'party',
     summary: spec.summary,
     attributes: a,
-    hpMax: spec.ancestry.hp + spec.classHp + a.con,
+    hpMax: spec.ancestry.hp + (spec.classHp + a.con) * level + (spec.toughness ? level : 0),
     ac: 10 + Math.min(a.dex, armor.dexCap) + r(spec.ranks.armor) + armor.acBonus,
     speedFeet: spec.ancestry.speed + (spec.speedBonus ?? 0) - speedPenalty,
     perception: a.wis + r(spec.ranks.perception),
@@ -112,11 +114,11 @@ export function buildPregen(spec: PregenSpec): CreatureTemplate {
     armorId: spec.armorId,
     ...(spec.shieldId ? { shieldId: spec.shieldId } : {}),
     abilities: spec.abilities,
-    ...(spec.abilities.rage ? { rageTempHp: LEVEL + a.con } : {}),
+    ...(spec.abilities.rage ? { rageTempHp: level + a.con } : {}),
     ...(spec.skills ? { skills: spec.skills } : {}),
     ...(spec.feats ? { feats: spec.feats } : {}),
     ...(spec.defaultExploration ? { defaultExploration: spec.defaultExploration } : {}),
-    ...(spec.spellcasting ? { spellcasting: spellProfile(spec.spellcasting, a) } : {}),
+    ...(spec.spellcasting ? { spellcasting: spellProfile(spec.spellcasting, a, level) } : {}),
     weaponProficiency,
     ...(spec.thiefRacket ? { thiefRacket: true } : {}),
     kit: spec.kit,
@@ -129,9 +131,10 @@ const potion = { itemId: 'potion-soins-mineure', qty: 1 };
 function spellProfile(
   sc: NonNullable<PregenSpec['spellcasting']>,
   a: Attributes,
+  level: number,
 ): SpellcastingProfile {
   const { key, ...rest } = sc;
-  const attack = a[key] + rankBonus('trained', LEVEL);
+  const attack = a[key] + rankBonus('trained', level);
   return { ...rest, attack, dc: 10 + attack };
 }
 
@@ -369,7 +372,7 @@ export const PREGENS: readonly CreatureTemplate[] = [
       tradition: 'divine',
       cantrips: ['divineLance', 'shield', 'stabilize'],
       repertoire: ['bless', 'heal'],
-      normalSlots: 2,
+      slotsByRank: [2],
       font: { count: 4, spellId: 'heal' },
       focus: { points: 1, spells: ['healersBlessing'] },
       defaultPrepared: ['bless', 'heal'],
@@ -422,8 +425,8 @@ export const PREGENS: readonly CreatureTemplate[] = [
       tradition: 'arcane',
       cantrips: ['electricArc', 'causticBlast', 'telekineticProjectile', 'shield'],
       repertoire: ['forceBarrage', 'breatheFire', 'sleep', 'grease'],
-      normalSlots: 2,
-      curriculum: { count: 1, spells: ['breatheFire', 'forceBarrage'] },
+      slotsByRank: [2],
+      curriculum: { spells: ['breatheFire', 'forceBarrage'] },
       focus: { points: 1, spells: ['forceBolt'] },
       bondedItem: true,
       defaultPrepared: ['sleep', 'forceBarrage', 'breatheFire'],
@@ -445,3 +448,97 @@ export const PREGENS: readonly CreatureTemplate[] = [
     ],
   }),
 ];
+
+/**
+ * Lot 7 : Fenn au niveau 3 (mode survie, essai des convocations). Progression du magicien
+ * (Player Core p. 192-197) : emplacements 3 au rang 1 et 2 au rang 2, plus un emplacement du
+ * programme par rang ; tours de magie intensifiés au rang 2 ; don de magicien 2 et don général 3.
+ * PV : 6 (elfe) + (6 + Con 0) × 3 + Robustesse 3 = 27. Attaque des sorts +9, DD 19.
+ */
+export const FENN_LEVEL3: CreatureTemplate = {
+  ...fennLevel3(),
+  heroId: 'fenn',
+  survivalOnly: true,
+};
+
+function fennLevel3(): CreatureTemplate {
+  return buildPregen(
+    {
+      id: 'fenn-3',
+      name: 'Fenn',
+      summary: 'Elfe, magicien niveau 3 (magie de bataille)',
+      ancestry: { hp: 6, speed: 30 },
+      speedBonus: 5,
+      classHp: 6,
+      toughness: true,
+      attributes: { str: 1, dex: 2, con: 0, int: 4, wis: 1, cha: 1 },
+      ranks: {
+        perception: 'trained',
+        fortitude: 'trained',
+        reflex: 'trained',
+        will: 'expert',
+        weapons: 'trained',
+        armor: 'trained',
+        intimidation: 'untrained',
+      },
+      armorId: 'clothing',
+      weapons: ['staff'],
+      weaponCategories: ['simple'],
+      kit: {
+        items: [
+          { itemId: 'staff', qty: 1 },
+          { itemId: 'clothing', qty: 1 },
+          { itemId: 'potion-soins-mineure', qty: 1 },
+        ],
+        held: ['staff'],
+      },
+      abilities: { toughness: true },
+      skills: { acrobatics: 2 },
+      spellcasting: {
+        key: 'int',
+        tradition: 'arcane',
+        cantrips: ['electricArc', 'causticBlast', 'telekineticProjectile', 'shield'],
+        repertoire: [
+          'forceBarrage',
+          'breatheFire',
+          'sleep',
+          'grease',
+          'summonAnimal',
+          'summonUndead',
+          'summonElemental',
+        ],
+        slotsByRank: [3, 2],
+        curriculum: { spells: ['breatheFire', 'forceBarrage'] },
+        focus: { points: 1, spells: ['forceBolt'] },
+        bondedItem: true,
+        // Rang 1 : 3 normaux puis le programme ; rang 2 : 2 normaux puis le programme.
+        defaultPrepared: [
+          'summonAnimal',
+          'summonUndead',
+          'sleep',
+          'forceBarrage',
+          'summonElemental',
+          'summonAnimal',
+          'breatheFire',
+        ],
+      },
+      feats: [
+        {
+          name: 'École de magie de bataille : Trait de force, programme (Souffle de feu, Projectile magique)',
+          source: 'magicien',
+          coded: true,
+        },
+        { name: 'Lien arcanique (Drain Bonded Item)', source: 'magicien', coded: true },
+        { name: 'Elfe agile (Nimble Elf) : +5 ft de Vitesse', source: 'don d’elfe 1', coded: true },
+        { name: 'Robustesse (Toughness) : +3 PV', source: 'don général 3', coded: true },
+        {
+          name: 'Extension de tours de magie (Cantrip Expansion)',
+          source: 'don de magicien 2',
+          coded: false,
+          note: 'deux tours de magie de plus dans le livre : sans effet ici',
+        },
+      ],
+    },
+    3,
+  );
+}

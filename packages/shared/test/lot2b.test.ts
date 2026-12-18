@@ -292,7 +292,7 @@ describe('Graisse, à terre, Se relever', () => {
       { id: 'kael', templateId: 'kael', pos: P(3, 4) },
     ]);
     const prepared = creature(s, 'fenn').spellcasting;
-    if (prepared) prepared.slots[0] = { spellId: 'grease', kind: 'normal', used: false };
+    if (prepared) prepared.slots[0] = { spellId: 'grease', kind: 'normal', rank: 1, used: false };
     const ctx = run(world, s, [2], cast('fenn', 'grease', 2, { point: P(4, 4) }));
     expect(creature(ctx.s, 'g1').prone).toBe(true);
     expect(ctx.s.zones).toHaveLength(1);
@@ -577,7 +577,7 @@ describe('dons de niveau 1', () => {
       { id: 'sora', templateId: 'sora', pos: P(4, 4) },
     ]);
     const prepared = creature(s, 'fenn').spellcasting;
-    if (prepared) prepared.slots[0] = { spellId: 'grease', kind: 'normal', used: false };
+    if (prepared) prepared.slots[0] = { spellId: 'grease', kind: 'normal', rank: 1, used: false };
     const ctx = run(world, s, [1, 20], cast('fenn', 'grease', 2, { point: P(4, 4) }));
     expect(creature(ctx.s, 'sora').prone).toBe(false);
     expect(creature(ctx.s, 'sora').halflingLuckUsed).toBe(true);

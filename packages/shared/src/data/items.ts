@@ -7,7 +7,17 @@
 export type DamageType = 'slashing' | 'piercing' | 'bludgeoning';
 
 /** Types de dégâts des sorts du lot 2b. */
-export type EnergyType = 'fire' | 'electricity' | 'acid' | 'force' | 'spirit' | 'vitality';
+export type EnergyType =
+  | 'fire'
+  | 'electricity'
+  | 'acid'
+  | 'force'
+  | 'spirit'
+  | 'vitality'
+  // Lot 7
+  | 'poison'
+  | 'cold'
+  | 'void';
 
 export interface WeaponDef {
   id: string;
@@ -29,6 +39,10 @@ export interface WeaponDef {
   category: 'simple' | 'martial' | 'unarmed';
   /** Mains : 1, 2, ou « 1+ » (un arc se tient d'une main, il en faut deux pour tirer). */
   hands: 1 | 2 | '1+';
+  /** Lot 7 : arme naturelle d'une créature (mâchoire, griffe…) : jamais dans un sac. */
+  natural?: boolean;
+  /** Lot 7 : allonge en pieds (5 par défaut ; 0 pour les crocs d'une vipère, traitée comme 5). */
+  reach?: number;
 }
 
 export interface ArmorDef {
@@ -159,6 +173,94 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
 };
 
+/**
+ * Lot 7 : armes naturelles des créatures convoquées (Monster Core). Les dés viennent des fiches ;
+ * le bonus d'attaque et les dégâts fixes sont dans le profil d'attaque de la créature.
+ */
+const natural = (
+  w: Pick<WeaponDef, 'id' | 'name' | 'die' | 'damageType'> & Partial<WeaponDef>,
+): WeaponDef => weapon({ kind: 'melee', category: 'unarmed', natural: true, ...w });
+
+export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
+  'rat-jaws': natural({
+    id: 'rat-jaws',
+    name: 'Mâchoire',
+    die: 6,
+    damageType: 'piercing',
+    agile: true,
+    finesse: true,
+  }),
+  'viper-fangs': natural({
+    id: 'viper-fangs',
+    name: 'Crocs',
+    die: 8,
+    damageType: 'piercing',
+    agile: true,
+    finesse: true,
+    reach: 0,
+  }),
+  'wolf-jaws': natural({ id: 'wolf-jaws', name: 'Mâchoire', die: 6, damageType: 'piercing' }),
+  'spider-fangs': natural({
+    id: 'spider-fangs',
+    name: 'Crocs',
+    die: 6,
+    damageType: 'piercing',
+    finesse: true,
+  }),
+  'spider-web': natural({
+    id: 'spider-web',
+    name: 'Toile',
+    kind: 'ranged',
+    die: 4,
+    damageType: 'bludgeoning',
+    rangeIncrement: 30,
+  }),
+  'skeleton-scimitar': natural({
+    id: 'skeleton-scimitar',
+    name: 'Cimeterre',
+    die: 6,
+    damageType: 'slashing',
+    sweep: true,
+    category: 'martial',
+  }),
+  'skeleton-claw': natural({
+    id: 'skeleton-claw',
+    name: 'Griffe',
+    die: 4,
+    damageType: 'slashing',
+    agile: true,
+    finesse: true,
+  }),
+  'skeleton-shortbow': natural({
+    id: 'skeleton-shortbow',
+    name: 'Arc court',
+    kind: 'ranged',
+    die: 6,
+    damageType: 'piercing',
+    deadly: 10,
+    rangeIncrement: 60,
+    category: 'martial',
+  }),
+  'zombie-fist': natural({ id: 'zombie-fist', name: 'Poing', die: 6, damageType: 'bludgeoning' }),
+  'zombie-bite': natural({ id: 'zombie-bite', name: 'Morsure', die: 8, damageType: 'piercing' }),
+  'plague-fist': natural({ id: 'plague-fist', name: 'Poing', die: 8, damageType: 'bludgeoning' }),
+  'plague-bite': natural({ id: 'plague-bite', name: 'Morsure', die: 12, damageType: 'piercing' }),
+  'wolfskel-jaws': natural({
+    id: 'wolfskel-jaws',
+    name: 'Mâchoire',
+    die: 4,
+    damageType: 'piercing',
+  }),
+  'scamp-jaws': natural({
+    id: 'scamp-jaws',
+    name: 'Mâchoire',
+    die: 6,
+    damageType: 'piercing',
+    finesse: true,
+  }),
+  'scamp-body': natural({ id: 'scamp-body', name: 'Corps', die: 6, damageType: 'bludgeoning' }),
+};
+
 export const ARMORS: Readonly<Record<string, ArmorDef>> = {
   clothing: {
     id: 'clothing',
@@ -210,7 +312,7 @@ export const SHIELDS: Readonly<Record<string, ShieldDef>> = {
 };
 
 export function weaponById(id: string): WeaponDef {
-  const w = WEAPONS[id];
+  const w = WEAPONS[id] ?? NATURAL_WEAPONS[id];
   if (!w) throw new Error(`Arme inconnue : ${id}`);
   return w;
 }

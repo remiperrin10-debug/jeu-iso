@@ -131,6 +131,8 @@ export class PartieGame {
   canControl(userId: number, creatureId: string): boolean {
     const c = this.state.creatures.find((x) => x.id === creatureId);
     if (!c || c.side !== 'party') return false;
+    // Lot 7 : une créature convoquée obéit au joueur de son lanceur.
+    if (c.summon) return this.canControl(userId, c.summon.casterId);
     const owner = this.controllerOf(creatureId);
     return owner === null || owner === userId;
   }
@@ -139,6 +141,7 @@ export class PartieGame {
     const c = this.state.creatures.find((x) => x.id === creatureId);
     if (!c) return 'Personnage inconnu.';
     if (c.side !== 'party') return 'Les ennemis sont joués par le serveur.';
+    if (c.summon) return this.refusal(userId, c.summon.casterId);
     const owner = this.controllerOf(creatureId);
     const who = owner === null ? '' : (this.data.names[String(owner)] ?? 'un autre joueur');
     return owner === userId ? '' : `${c.name} est joué par ${who}.`;
@@ -204,7 +207,9 @@ export class PartieGame {
 
   /** Prendre un personnage libre, ou celui d'un joueur absent. */
   claim(userId: number, characterId: string, online: ReadonlySet<number>): Outcome {
-    const c = this.state.creatures.find((x) => x.id === characterId && x.side === 'party');
+    const c = this.state.creatures.find(
+      (x) => x.id === characterId && x.side === 'party' && !x.summon,
+    );
     if (!c) return { ok: false, error: 'Personnage inconnu.', events: [], changed: false };
     const owner = this.controllerOf(characterId);
     if (owner === userId) return { ok: true, events: [], changed: false };
