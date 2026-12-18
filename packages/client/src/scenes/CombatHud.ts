@@ -7,6 +7,7 @@ import {
   attacksOf,
   canAct,
   castableRanks,
+  itemById,
   knownSpells,
   preparableSpells,
   slotLayout,
@@ -71,7 +72,7 @@ export class CombatHud extends Phaser.Scene {
   /** Barre des sorts ouverte à la place des actions. */
   private spellMenu = false;
   /** Lot 7 : choix de la créature d'une convocation (sous-menu des sorts). */
-  private summonMenu: { spellId: string; rank: number } | null = null;
+  private summonMenu: { spellId: string; rank: number; itemId?: string } | null = null;
   /** Hauteur courante de la barre d'actions (elle passe sur plusieurs lignes si besoin). */
   private barHeight = ACTION_BAR_H;
   private lastActiveId = '';
@@ -286,6 +287,70 @@ export class CombatHud extends Phaser.Scene {
     const list: ActionButton[] = [
       { label: '◂ Actions', enabled: true, run: () => this.toggleSpellMenu(false) },
     ];
+    // Lot 7, étape 3 : métamagie (dons de magicien), puis le sort.
+    const ab = templateOf(world, me).abilities;
+    const left = this.state.combat?.actionsLeft ?? 0;
+    const shapes: { kind: 'reach' | 'widen'; has: boolean; label: string; tip: string }[] = [
+      {
+        kind: 'reach',
+        has: !!ab.reachSpell,
+        label: 'Allonge de sort ◆',
+        tip: 'Le prochain sort a +30 ft de portée (un sort de contact : 30 ft). Perdu si l’action suivante n’est pas un sort.',
+      },
+      {
+        kind: 'widen',
+        has: !!ab.widenSpell,
+        label: 'Élargissement de sort ◆',
+        tip: 'Explosion de 10 ft ou plus : +5 ft ; cône ou ligne de 15 ft ou moins : +5 ft, plus long : +10 ft. Sorts sans durée.',
+      },
+    ];
+    for (const sh of shapes) {
+      if (!sh.has) continue;
+      const why = me.spellshape
+        ? 'Une métamagie est déjà prête'
+        : left < 2
+          ? 'Il faut une action de plus pour le sort'
+          : undefined;
+      list.push({
+        label: sh.label,
+        enabled: !why,
+        ...(why ? { why } : {}),
+        tip: sh.tip,
+        run: () => this.act({ type: 'spellshape', creatureId: me.id, kind: sh.kind }),
+      });
+    }
+    // Parchemins et baguettes du sac.
+    for (const stack of me.inventory) {
+      const def = itemById(stack.itemId);
+      const src = def.scroll ?? def.wand;
+      if (!src) continue;
+      const spell = spellById(src.spellId);
+      for (const actions of spell.actions) {
+        const why =
+          left < actions
+            ? `Il faut ${actions} action${actions > 1 ? 's' : ''}`
+            : def.wand && (me.wandsUsed ?? []).includes(def.id)
+              ? 'Baguette déjà utilisée depuis la dernière vague'
+              : undefined;
+        const immediate = spell.targeting === 'self';
+        list.push({
+          label: `${def.wand ? 'Baguette' : 'Parchemin'} : ${spell.name} ${'◆'.repeat(actions)} · rang ${src.rank}${def.scroll && stack.qty > 1 ? ` · ×${stack.qty}` : ''}`,
+          enabled: !why,
+          ...(why ? { why } : {}),
+          tip: `${def.name} — ${spell.summary}`,
+          run: () => {
+            if (spell.summon) {
+              this.summonMenu = { spellId: spell.id, rank: src.rank, itemId: def.id };
+              this.setMode({ kind: 'auto' });
+              return;
+            }
+            const base = { spellId: spell.id, actions, rank: src.rank, itemId: def.id };
+            if (immediate) this.act({ type: 'castSpell', creatureId: me.id, ...base });
+            else this.setMode({ kind: 'spell', picks: [], ...base });
+          },
+        });
+      }
+    }
     for (const id of knownSpells(world, me)) {
       const spell = spellById(id);
       // Lot 7 : un bouton par rang d'emplacement encore disponible (sort intensifié).
@@ -323,7 +388,10 @@ export class CombatHud extends Phaser.Scene {
   }
 
   /** Lot 7 : choix de la créature convoquée (2 ou 3 par sort et par rang, Monster Core). */
-  private summonButtons(me: Creature, m: { spellId: string; rank: number }): ActionButton[] {
+  private summonButtons(
+    me: Creature,
+    m: { spellId: string; rank: number; itemId?: string },
+  ): ActionButton[] {
     const spell = spellById(m.spellId);
     const list: ActionButton[] = [
       {
@@ -364,6 +432,7 @@ export class CombatHud extends Phaser.Scene {
             picks: [],
             rank: m.rank,
             summonId: t.id,
+            ...(m.itemId ? { itemId: m.itemId } : {}),
           }),
       });
     }
@@ -385,13 +454,23 @@ export class CombatHud extends Phaser.Scene {
     };
     const summoned = !!me.summon;
     if (me.prone) add('Se relever', noAction, () => this.act({ type: 'stand', creatureId: me.id }));
-    // Lot 7 : empoigné ou pris dans une toile.
-    if (me.restraint)
+    // Lot 7 : empoigné ou pris dans une toile ; étape 3 : immobilisé par un sort.
+    const held = (me.effects ?? []).find((e) => e.kind === 'immobilized');
+    if (me.restraint || held)
       add(
-        `S’échapper ◆ (DD ${me.restraint.dc})`,
+        `S’échapper ◆ (DD ${me.restraint?.dc ?? held?.dc ?? 15})`,
         noAction,
         () => this.act({ type: 'escape', creatureId: me.id }),
         'Athlétisme ou Acrobaties contre le DD ; compte comme une attaque.',
+      );
+    // Lot 7, étape 3 : nauséeux : vomir pour s'en remettre.
+    const sick = (me.effects ?? []).find((e) => e.kind === 'sickened');
+    if (sick)
+      add(
+        `Vomir ◆ (DD ${sick.dc ?? 15})`,
+        noAction,
+        () => this.act({ type: 'retch', creatureId: me.id }),
+        'Vigueur contre le DD : réussite, nauséeux −1 ; réussite critique, −2.',
       );
     // Lot 7 : renversement ou empoignade, juste après une Frappe réussie.
     const last = combat?.lastStrike;
@@ -631,15 +710,22 @@ export class CombatHud extends Phaser.Scene {
         const what =
           spell.targeting === 'cone'
             ? 'visez une direction'
-            : spell.targeting === 'burst2x2'
-              ? 'visez une case (la zone couvre 4 cases)'
-              : spell.targeting === 'emanation' || (spell.id === 'heal' && this.mode.actions === 3)
-                ? 'cliquez pour confirmer la zone'
-                : spell.targeting === 'ally' || spell.targeting === 'dying'
-                  ? 'cliquez sur un allié'
-                  : this.mode.picks.length > 0
-                    ? 'cliquez une 2e cible, ou la même pour une seule'
-                    : 'cliquez sur une créature (alliés compris)';
+            : spell.targeting === 'line'
+              ? 'visez une direction (ligne)'
+              : spell.targeting === 'burst'
+                ? `visez une case (explosion de ${spell.areaFeet ?? 20} ft autour de son coin)`
+                : spell.targeting === 'mySummon'
+                  ? 'cliquez sur une de vos créatures convoquées'
+                  : spell.targeting === 'burst2x2'
+                    ? 'visez une case (la zone couvre 4 cases)'
+                    : spell.targeting === 'emanation' ||
+                        (spell.id === 'heal' && this.mode.actions === 3)
+                      ? 'cliquez pour confirmer la zone'
+                      : spell.targeting === 'ally' || spell.targeting === 'dying'
+                        ? 'cliquez sur un allié'
+                        : this.mode.picks.length > 0
+                          ? 'cliquez une 2e cible, ou la même pour une seule'
+                          : 'cliquez sur une créature (alliés compris)';
         return `${spell.name} : ${what} (Échap pour annuler)`;
       }
     }

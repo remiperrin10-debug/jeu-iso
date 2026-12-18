@@ -8,7 +8,7 @@ import type { CreatureTemplate } from '../data/templates.ts';
 import { indexMap } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { MapDef } from '../grid/types.ts';
-import type { World } from './types.ts';
+import type { GameState, World } from './types.ts';
 
 export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
   ...PREGENS,
@@ -62,4 +62,20 @@ export function createWorld(
     }
   }
   return { maps, templates, story };
+}
+
+/**
+ * Lot 7, étape 3 : profils propres à une partie (le magicien créé par le joueur), ajoutés à ceux
+ * du monde. Toute la logique passe par `templateOf(world, c)` : il suffit de lui donner ce monde.
+ */
+const merged = new WeakMap<object, { base: World; world: World }>();
+
+export function worldFor(world: World, s: Pick<GameState, 'customTemplates'>): World {
+  const ct = s.customTemplates;
+  if (!ct || Object.keys(ct).length === 0) return world;
+  const hit = merged.get(ct);
+  if (hit && hit.base === world) return hit.world;
+  const out: World = { ...world, templates: { ...world.templates, ...ct } };
+  merged.set(ct, { base: world, world: out });
+  return out;
 }

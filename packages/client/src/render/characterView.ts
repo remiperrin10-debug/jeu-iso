@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Creature, Facing, MapIndex, Pos, StructureKind } from '@jeu-iso/shared';
 import { DIRECTIONS, depthOf, gridToScreen } from '@jeu-iso/shared';
-import { STEP_MS, characterColor, summonColor } from '../config.ts';
+import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
 import { PAWN, TEX } from './textures.ts';
 
 /** Profondeur des silhouettes : au-dessus de tout le décor. */
@@ -147,6 +147,9 @@ export function statusText(c: Creature): string {
   // Lot 7
   if (c.battleCryBy) parts.push('Cri de guerre');
   if ((c.unloaded ?? []).length > 0) parts.push('À recharger');
+  // Lot 7, étape 3 : états à durée et métamagie.
+  for (const e of c.effects ?? []) parts.push(e.label);
+  if (c.spellshape) parts.push(c.spellshape === 'reach' ? 'Allonge' : 'Élargissement');
   return parts.join(' · ');
 }
 
@@ -162,6 +165,9 @@ export class CharacterView {
   private readonly ring: Phaser.GameObjects.Image;
   private readonly arrow: Phaser.GameObjects.Image;
   private readonly body: Phaser.GameObjects.Image;
+  private readonly outline: Phaser.GameObjects.Image;
+  private readonly letter: Phaser.GameObjects.Text;
+  private tint: number;
   private readonly bar: Phaser.GameObjects.Graphics;
   private readonly status: Phaser.GameObjects.Text;
   private index: MapIndex;
@@ -203,6 +209,8 @@ export class CharacterView {
     const shadow = scene.add.image(0, 0, TEX.shadow);
     this.ring = scene.add.image(0, 0, TEX.ring).setTint(0xffe066).setVisible(false);
     this.arrow = scene.add.image(0, 0, TEX.arrow).setTint(0xffffff).setAlpha(0.9);
+    setCustomColor(creature.id, creature.color);
+    this.tint = color;
     this.body = scene.add.image(0, 0, TEX.pawn).setOrigin(0.5, originY).setTint(color);
     const letter = scene.add
       .text(0, -20, label, {
@@ -239,6 +247,8 @@ export class CharacterView {
     }
 
     const outline = scene.add.image(0, 0, TEX.pawnOutline).setOrigin(0.5, originY).setTint(color);
+    this.outline = outline;
+    this.letter = letter;
     const ghostLetter = scene.add
       .text(0, -20, label, { ...font, fontSize: '12px', color: '#ffffff' })
       .setOrigin(0.5);
@@ -282,6 +292,18 @@ export class CharacterView {
     if (this.structure && this.structureGfx) {
       this.syncStructure(c, hpMax, showBar);
       return;
+    }
+    // Lot 7, étape 3 : le magicien créé par le joueur : sa couleur et son initiale.
+    if (c.color) {
+      setCustomColor(c.id, c.color);
+      const tint = characterColor(c.id);
+      if (tint !== this.tint) {
+        this.tint = tint;
+        this.body.setTint(tint);
+        this.outline.setTint(tint);
+      }
+      const initial = c.name.charAt(0).toUpperCase();
+      if (this.letter.text !== initial) this.letter.setText(initial);
     }
     this.bar.clear();
     const showHp = showBar && !c.dead;

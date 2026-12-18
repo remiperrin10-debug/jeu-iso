@@ -1,0 +1,470 @@
+/**
+ * Lot 7, étape 3 : l'écran entre deux vagues du mode survie.
+ *
+ *  - Création du magicien (phase « setup ») : intention configureHero.
+ *  - Après chaque vague repoussée : de l'or (10 po + 5 po par vague), une récompense à choisir
+ *    parmi trois (un consommable, un renfort, un objet permanent), et une montée de niveau après
+ *    les vagues 3 (niveau 4) et 7 (niveau 5).
+ *  - L'intendant du fortin vend potions, parchemins, baguettes, runes +1, chausse-trappes, et
+ *    engage des gardes. Les chausse-trappes achetées se posent d'un clic sur la carte.
+ *
+ * Hypothèses (à revoir à l'étape 4, équilibrage) : un garde coûte 10 po pour toute la run (pas de
+ * prix dans les règles) ; 6 gardes au plus ; 16 pièges posés au plus ; les baguettes et la
+ * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
+ * comme le repos complet). La réparation du fortin reste gratuite et automatique.
+ */
+import type { Ctx } from '../combat/core.ts';
+import { fail, log } from '../combat/core.ts';
+import { formatMoney, itemById } from '../data/equipment.ts';
+import { toPos } from '../grid/mapIndex.ts';
+import type { Pos } from '../grid/types.ts';
+import { FORT_HEART, insideFort } from '../maps/fortMap.ts';
+import { cellsByDistance } from '../state/formation.ts';
+import {
+  FORT_MAP,
+  newCreature,
+  preparableSpells,
+  prepareSlots,
+  slotLayout,
+} from '../state/initialState.ts';
+import type { Creature, GameState, Intent, ItemStack } from '../state/types.ts';
+import { worldFor } from '../state/world.ts';
+import type { HeroSpec, LevelUpChoices, Reward } from './hero.ts';
+import {
+  ANCESTRIES,
+  HERO_TEMPLATE_ID,
+  SCHOOLS,
+  buildHeroTemplate,
+  heroSpecProblem,
+} from './hero.ts';
+
+export const GUARD_TEMPLATE = 'garde-fortin';
+/** Hypothèse : engager un garde pour la run. */
+export const GUARD_PRICE = 1000;
+export const CALTROPS_PRICE = 30;
+export const MAX_GUARDS = 6;
+export const MAX_TRAPS = 16;
+/** Vague repoussée → niveau atteint. */
+export const LEVEL_UPS: Readonly<Record<number, number>> = { 3: 4, 7: 5 };
+
+/** Or gagné en repoussant la vague (pièces de cuivre). */
+export function waveGold(wave: number): number {
+  return (10 + 5 * wave) * 100;
+}
+
+export interface ShopEntry {
+  id: string;
+  kind: 'item' | 'guard' | 'caltrops';
+  name: string;
+  description: string;
+  price: number;
+  /** Proposé à partir de cette vague repoussée. */
+  minWave: number;
+  category: 'consumable' | 'reinforcement' | 'permanent' | 'trap';
+}
+
+const itemEntry = (id: string, minWave: number): ShopEntry => {
+  const def = itemById(id);
+  return {
+    id,
+    kind: 'item',
+    name: def.name,
+    description: def.description,
+    price: def.price,
+    minWave,
+    category: def.wand || def.permanent ? 'permanent' : 'consumable',
+  };
+};
+
+/** Catalogue de l'intendant. */
+export const SHOP: readonly ShopEntry[] = [
+  itemEntry('potion-soins-mineure', 0),
+  itemEntry('potion-soins-inferieure', 3),
+  itemEntry('parchemin-terreur', 0),
+  itemEntry('parchemin-graisse', 0),
+  itemEntry('parchemin-sommeil', 0),
+  itemEntry('parchemin-armure-mystique', 0),
+  itemEntry('parchemin-vrilles', 0),
+  itemEntry('parchemin-piqure', 0),
+  itemEntry('parchemin-elementaire', 3),
+  itemEntry('parchemin-animal-2', 3),
+  itemEntry('parchemin-boule-de-feu', 6),
+  itemEntry('parchemin-lenteur', 6),
+  itemEntry('baguette-projectile', 0),
+  itemEntry('baguette-terreur', 0),
+  itemEntry('baguette-souffle', 0),
+  itemEntry('baguette-elementaire', 4),
+  itemEntry('rune-arme-1', 0),
+  itemEntry('habits-explorateur-1', 0),
+  {
+    id: 'garde',
+    kind: 'guard',
+    name: 'Engager un garde',
+    description:
+      'Un garde du fortin (niveau 1, matraque et arbalète) rejoint la défense pour la run. Prix : hypothèse du jeu.',
+    price: GUARD_PRICE,
+    minWave: 0,
+    category: 'reinforcement',
+  },
+  {
+    id: 'chausse-trappes',
+    kind: 'caltrops',
+    name: 'Chausse-trappes',
+    description:
+      'À poser d’un clic dans la cour ou devant les murs : Acrobaties DD 14, sinon 1d4 perforants, saignement 1 et −5 ft (Player Core p. 287).',
+    price: CALTROPS_PRICE,
+    minWave: 0,
+    category: 'trap',
+  },
+];
+
+function heroOf(s: GameState): Creature | undefined {
+  const run = s.survival;
+  return run ? s.creatures.find((c) => c.id === run.heroId) : undefined;
+}
+
+function owns(s: GameState, itemId: string): boolean {
+  const hero = heroOf(s);
+  return (
+    !!hero?.inventory.some((i) => i.itemId === itemId) ||
+    !!s.survival?.hero?.permanent?.includes(itemId)
+  );
+}
+
+function aliveGuards(s: GameState): number {
+  return s.creatures.filter((c) => c.npcAlly && !c.dead && c.mapId === FORT_MAP).length;
+}
+
+/** Raison pour laquelle l'entrée n'est pas en vente maintenant, ou null. */
+export function shopProblem(s: GameState, e: ShopEntry): string | null {
+  const run = s.survival;
+  if (!run) return 'Pas de run de survie.';
+  if (run.wave < e.minWave) return `Disponible après la vague ${e.minWave}.`;
+  if (e.kind === 'guard' && aliveGuards(s) >= MAX_GUARDS) return `${MAX_GUARDS} gardes au plus.`;
+  if (e.kind === 'item') {
+    const def = itemById(e.id);
+    if ((def.wand || def.permanent) && owns(s, e.id)) return 'Déjà possédé.';
+    if (def.permanent && !run.hero) return 'Pas pour le magicien de l’essai de l’étape 2.';
+  }
+  if (s.money < e.price) return 'Pas assez d’or.';
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Récompenses
+// ---------------------------------------------------------------------------------------------
+
+function pick<T>(ctx: Ctx, list: readonly T[]): T | undefined {
+  if (list.length === 0) return undefined;
+  return list[ctx.dice.die(list.length) - 1];
+}
+
+const itemReward = (kind: Reward['kind'], id: string, qty = 1): Reward => {
+  const def = itemById(id);
+  return {
+    kind,
+    id,
+    qty,
+    label: qty > 1 ? `${def.name} ×${qty}` : def.name,
+    description: def.description,
+  };
+};
+
+const goldReward = (kind: Reward['kind'], po: number): Reward => ({
+  kind,
+  id: 'or',
+  qty: po * 100,
+  label: `Bourse de ${po} po`,
+  description: 'De l’or pour l’intendant.',
+});
+
+/** Trois récompenses (une par catégorie) après la vague `wave`. */
+export function rollRewards(ctx: Ctx, wave: number): Reward[] {
+  const s = ctx.s;
+  const consumables: Reward[] = [
+    itemReward('consumable', wave >= 3 ? 'potion-soins-inferieure' : 'potion-soins-mineure', 2),
+    ...SHOP.filter((e) => e.id.startsWith('parchemin-') && wave >= e.minWave).map((e) =>
+      itemReward('consumable', e.id),
+    ),
+    {
+      kind: 'consumable',
+      id: 'chausse-trappes',
+      qty: 4,
+      label: 'Chausse-trappes ×4',
+      description: 'Quatre pièges à poser d’un clic avant la prochaine vague.',
+    },
+  ];
+  const room = MAX_GUARDS - aliveGuards(s);
+  const recruits = Math.min(room, wave >= 6 ? 2 : 1);
+  const reinforcement: Reward =
+    recruits > 0
+      ? {
+          kind: 'reinforcement',
+          id: 'garde',
+          qty: recruits,
+          label: recruits > 1 ? 'Deux recrues' : 'Une recrue',
+          description: `${recruits > 1 ? 'Deux gardes' : 'Un garde'} du fortin (niveau 1, matraque et arbalète) rejoi${recruits > 1 ? 'gnent' : 'nt'} la défense.`,
+        }
+      : goldReward('reinforcement', 25);
+  const permanents = SHOP.filter(
+    (e) => e.category === 'permanent' && wave >= e.minWave && !owns(s, e.id),
+  )
+    .filter((e) => !itemById(e.id).permanent || !!s.survival?.hero)
+    .map((e) => itemReward('permanent', e.id));
+  return [
+    pick(ctx, consumables) ?? goldReward('consumable', 10),
+    reinforcement,
+    pick(ctx, permanents) ?? goldReward('permanent', 30),
+  ];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Effets d'un achat ou d'une récompense
+// ---------------------------------------------------------------------------------------------
+
+function addItem(ctx: Ctx, hero: Creature, itemId: string, qty: number): void {
+  const stack = hero.inventory.find((i: ItemStack) => i.itemId === itemId);
+  if (stack) stack.qty += qty;
+  else hero.inventory.push({ itemId, qty });
+  ctx.events.push({ type: 'itemsChanged', creatureId: hero.id, text: itemById(itemId).name });
+  const def = itemById(itemId);
+  const run = ctx.s.survival;
+  if (def.permanent && run?.hero) {
+    run.hero = { ...run.hero, permanent: [...(run.hero.permanent ?? []), itemId] };
+    rebuildHero(ctx, false);
+  }
+}
+
+/** Un garde de plus, à son poste s'il est libre, sinon dans la cour près du cœur. */
+function recruitGuard(ctx: Ctx): void {
+  const s = ctx.s;
+  const t = ctx.world.templates[GUARD_TEMPLATE];
+  const index = ctx.world.maps[FORT_MAP];
+  if (!t || !index) fail('not_allowed', 'Garde introuvable.');
+  const taken = (p: Pos): boolean =>
+    s.creatures.some(
+      (c) => c.mapId === FORT_MAP && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
+    ) || (s.traps ?? []).some((tr) => tr.pos.x === p.x && tr.pos.y === p.y);
+  const spot = cellsByDistance(
+    index,
+    { x: FORT_HEART[0], y: FORT_HEART[1], layer: 0 },
+    (cell) => cell.walkable && cell.layer === 0 && insideFort(cell) && !taken(cell),
+  ).map(toPos)[0];
+  if (!spot) fail('not_allowed', 'Plus de place dans la cour.');
+  let n = 1;
+  while (s.creatures.some((c) => c.id === `garde-${n}`)) n++;
+  const g = newCreature(t, `garde-${n}`, `${t.name} ${n}`, FORT_MAP, spot);
+  s.creatures.push(g);
+  log(ctx, 'info', `${g.name} rejoint la défense du fortin.`);
+}
+
+function grant(ctx: Ctx, kind: 'item' | 'guard' | 'caltrops' | 'gold', id: string, qty: number) {
+  const run = ctx.s.survival;
+  const hero = heroOf(ctx.s);
+  if (!run || !hero) fail('not_allowed', 'Pas de magicien.');
+  if (kind === 'gold') {
+    ctx.s.money += qty;
+    ctx.events.push({ type: 'moneyChanged', delta: qty });
+    return;
+  }
+  if (kind === 'guard') {
+    for (let i = 0; i < qty; i++) recruitGuard(ctx);
+    return;
+  }
+  if (kind === 'caltrops') {
+    run.stock = { caltrops: (run.stock?.caltrops ?? 0) + qty };
+    log(ctx, 'info', `Chausse-trappes à poser : ${run.stock.caltrops}.`);
+    return;
+  }
+  addItem(ctx, hero, id, qty);
+}
+
+function requirePrep(ctx: Ctx): NonNullable<GameState['survival']> {
+  const run = ctx.s.survival;
+  if (!run) fail('not_allowed', 'Pas de run de survie en cours.');
+  if (ctx.s.combat) fail('in_combat', 'Pendant une vague, on se bat.');
+  if (run.phase !== 'prep') fail('not_allowed', 'Pas entre deux vagues.');
+  return run;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Intentions
+// ---------------------------------------------------------------------------------------------
+
+export function chooseReward(ctx: Ctx, intent: Extract<Intent, { type: 'chooseReward' }>): void {
+  const run = requirePrep(ctx);
+  const r = run.offer?.[intent.index];
+  if (!r) fail('not_allowed', 'Aucune récompense à choisir.');
+  run.offer = null;
+  const kind =
+    r.id === 'or'
+      ? 'gold'
+      : r.id === 'garde'
+        ? 'guard'
+        : r.id === 'chausse-trappes'
+          ? 'caltrops'
+          : 'item';
+  grant(ctx, kind, r.id, r.qty);
+  log(ctx, 'info', `Récompense choisie : ${r.label}.`);
+}
+
+export function survivalBuy(ctx: Ctx, intent: Extract<Intent, { type: 'survivalBuy' }>): void {
+  requirePrep(ctx);
+  const e = SHOP.find((x) => x.id === intent.itemId);
+  if (!e) fail('not_allowed', 'Article inconnu.');
+  const problem = shopProblem(ctx.s, e);
+  if (problem) fail('not_allowed', `${e.name} : ${problem}`);
+  ctx.s.money -= e.price;
+  ctx.events.push({ type: 'moneyChanged', delta: -e.price });
+  grant(ctx, e.kind, e.id, 1);
+  log(ctx, 'info', `Acheté : ${e.name} (${formatMoney(e.price)}).`);
+}
+
+export function placeTrap(ctx: Ctx, intent: Extract<Intent, { type: 'placeTrap' }>): void {
+  const run = requirePrep(ctx);
+  const s = ctx.s;
+  if (intent.kind !== 'caltrops') fail('not_allowed', 'Piège inconnu.');
+  if ((run.stock?.caltrops ?? 0) < 1) fail('not_allowed', 'Plus de chausse-trappes à poser.');
+  if ((s.traps ?? []).length >= MAX_TRAPS) fail('not_allowed', `${MAX_TRAPS} pièges au plus.`);
+  const index = ctx.world.maps[FORT_MAP];
+  const p = intent.pos;
+  const cell = index?.cellsAt(p.x, p.y)[0];
+  if (!cell || !cell.walkable || cell.layer !== 0)
+    fail('invalid_target', 'On pose les chausse-trappes sur le sol praticable.');
+  if (
+    s.creatures.some((c) => c.mapId === FORT_MAP && !c.dead && c.pos.x === p.x && c.pos.y === p.y)
+  )
+    fail('destination_occupied', 'La case est occupée.');
+  if ((s.traps ?? []).some((t) => t.mapId === FORT_MAP && t.pos.x === p.x && t.pos.y === p.y))
+    fail('destination_occupied', 'Il y a déjà un piège ici.');
+  let n = 1;
+  while ((s.traps ?? []).some((t) => t.id === `piege-${n}`)) n++;
+  s.traps = [
+    ...(s.traps ?? []),
+    { id: `piege-${n}`, kind: 'caltrops', mapId: FORT_MAP, pos: { x: p.x, y: p.y, layer: 0 } },
+  ];
+  run.stock = { caltrops: (run.stock?.caltrops ?? 0) - 1 };
+  log(ctx, 'info', `Chausse-trappes posées en (${p.x}, ${p.y}).`);
+}
+
+/** Copie propre d'une fiche envoyée par le client (seulement les champs connus). */
+function cleanSpec(x: HeroSpec): HeroSpec {
+  const list = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((i): i is string => typeof i === 'string') : [];
+  return {
+    name: String(x?.name ?? '').trim(),
+    color: String(x?.color ?? ''),
+    ancestry: x?.ancestry,
+    school: x?.school,
+    ancestryFeats: list(x?.ancestryFeats),
+    classFeats: list(x?.classFeats),
+    generalFeats: list(x?.generalFeats),
+    cantrips: list(x?.cantrips),
+    curriculumCantrip: String(x?.curriculumCantrip ?? ''),
+    ...(typeof x?.innateCantrip === 'string' && x.innateCantrip
+      ? { innateCantrip: x.innateCantrip }
+      : {}),
+    weapon: String(x?.weapon ?? ''),
+    ...(x?.permanent ? { permanent: list(x.permanent) } : {}),
+  };
+}
+
+function checkPrepared(t: ReturnType<typeof buildHeroTemplate>, prepared: unknown): string[] {
+  const sc = t.spellcasting;
+  if (!sc) fail('not_allowed', 'Profil sans sorts.');
+  const layout = slotLayout(sc);
+  if (!Array.isArray(prepared) || prepared.length !== layout.length)
+    fail('not_allowed', `Préparez ${layout.length} sorts.`);
+  layout.forEach((slot, i) => {
+    const id = prepared[i];
+    if (typeof id !== 'string' || !preparableSpells(sc, slot).includes(id))
+      fail(
+        'not_allowed',
+        `Emplacement ${i + 1} (rang ${slot.rank}${slot.kind === 'curriculum' ? ', programme' : ''}) : sort non disponible.`,
+      );
+  });
+  return prepared as string[];
+}
+
+/**
+ * Le profil du magicien est recalculé (niveau, dons, runes) ; `refill` : PV et sorts au maximum
+ * (création, montée de niveau).
+ */
+function rebuildHero(ctx: Ctx, refill: boolean, prepared?: string[]): void {
+  const s = ctx.s;
+  const run = s.survival;
+  const hero = heroOf(s);
+  if (!run?.hero || !hero) return;
+  const t = buildHeroTemplate(run.hero, run.level ?? 3);
+  s.customTemplates = { ...(s.customTemplates ?? {}), [HERO_TEMPLATE_ID]: t };
+  ctx.world = worldFor(ctx.world, s);
+  hero.templateId = t.id;
+  hero.name = run.hero.name;
+  hero.color = run.hero.color;
+  hero.speedFeet = t.speedFeet;
+  if (refill) {
+    hero.hp = t.hpMax;
+    hero.spellcasting = {
+      slots: prepareSlots(t, prepared ?? t.spellcasting?.defaultPrepared ?? []),
+      focusPoints: t.spellcasting?.focus?.points ?? 0,
+      bondUsed: false,
+    };
+  } else {
+    hero.hp = Math.min(hero.hp, t.hpMax);
+  }
+}
+
+export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configureHero' }>): void {
+  const s = ctx.s;
+  const run = s.survival;
+  if (!run || run.phase !== 'setup') fail('not_allowed', 'Le magicien est déjà créé.');
+  const hero = heroOf(s);
+  if (!hero) fail('not_allowed', 'Magicien introuvable.');
+  const spec = cleanSpec(intent.spec);
+  const problem = heroSpecProblem(spec, 3);
+  if (problem) fail('not_allowed', problem);
+  const t = buildHeroTemplate(spec, 3);
+  const prepared = checkPrepared(t, intent.prepared);
+  const fresh = newCreature(t, hero.id, spec.name, hero.mapId, hero.pos);
+  Object.assign(hero, fresh, { facing: hero.facing });
+  run.hero = spec;
+  run.level = 3;
+  run.pendingLevel = null;
+  run.offer = null;
+  run.stock = { caltrops: 0 };
+  run.phase = 'prep';
+  rebuildHero(ctx, true, prepared);
+  const anc = ANCESTRIES[spec.ancestry];
+  log(
+    ctx,
+    'turn',
+    `${spec.name}, ${anc.name.toLowerCase()} magicien de niveau 3 (${SCHOOLS[spec.school].name}), prend la défense du fortin.`,
+  );
+}
+
+export function levelUp(ctx: Ctx, intent: Extract<Intent, { type: 'levelUp' }>): void {
+  const run = requirePrep(ctx);
+  const level = run.pendingLevel;
+  if (!level || !run.hero) fail('not_allowed', 'Pas de montée de niveau en attente.');
+  const c: LevelUpChoices = intent.choices;
+  const base = run.hero;
+  const spec = cleanSpec({
+    ...base,
+    classFeats: c.classFeat ? [...base.classFeats, c.classFeat] : base.classFeats,
+    ancestryFeats: c.ancestryFeat ? [...base.ancestryFeats, c.ancestryFeat] : base.ancestryFeats,
+    generalFeats: c.generalFeat ? [...base.generalFeats, c.generalFeat] : base.generalFeats,
+    ...(c.cantrips ? { cantrips: c.cantrips } : {}),
+    ...(c.innateCantrip ? { innateCantrip: c.innateCantrip } : {}),
+  });
+  const problem = heroSpecProblem(spec, level);
+  if (problem) fail('not_allowed', problem);
+  const t = buildHeroTemplate(spec, level);
+  const prepared = checkPrepared(t, c.prepared);
+  run.hero = spec;
+  run.level = level;
+  run.pendingLevel = null;
+  rebuildHero(ctx, true, prepared);
+  const hero = heroOf(ctx.s);
+  const rank3 = level === 5 ? ' Sorts de rang 3 !' : '';
+  log(ctx, 'turn', `${hero?.name ?? 'Le magicien'} passe au niveau ${level}.${rank3}`);
+}

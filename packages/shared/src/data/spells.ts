@@ -28,7 +28,20 @@ export type SpellId =
   // Lot 7
   | 'summonAnimal'
   | 'summonUndead'
-  | 'summonElemental';
+  | 'summonElemental'
+  // Lot 7, étape 3 : sorts des écoles du mode survie (Player Core).
+  | 'gougingClaw'
+  | 'tangleVine'
+  | 'voidWarp'
+  | 'mysticArmor'
+  | 'grimTendrils'
+  | 'spiderSting'
+  | 'fear'
+  | 'fireball'
+  | 'slow'
+  | 'vampiricFeast'
+  | 'fortifySummoning'
+  | 'scrambleBody';
 
 /**
  * Comment le sort choisit ce qu'il touche.
@@ -48,7 +61,13 @@ export type SpellTargeting =
   | 'burst2x2'
   | 'emanation'
   /** Lot 7 : une case libre à portée, où apparaît la créature convoquée. */
-  | 'summon';
+  | 'summon'
+  /** Lot 7, étape 3 : ligne partant du lanceur (longueur `areaFeet`), vers une case choisie. */
+  | 'line'
+  /** Lot 7, étape 3 : explosion de rayon `areaFeet` centrée sur un coin de case, à portée. */
+  | 'burst'
+  /** Lot 7, étape 3 : une créature convoquée par le lanceur (Fortification de convocation). */
+  | 'mySummon';
 
 export type SaveType = 'fortitude' | 'reflex' | 'will';
 
@@ -94,11 +113,23 @@ export interface SpellDef {
     persistent?: number;
     shards?: number;
     hardness?: number;
+    /** Lot 7, étape 3 : saignement persistant ajouté par palier. */
+    bleed?: number;
   };
   /** Lot 7 : convocation (trait de la créature convoquée). */
   summon?: 'animal' | 'undead' | 'elemental';
   /** Lot 7 : maintenu (Maintenir, 1 action par tour), jusqu'à `durationRounds`. */
   sustained?: boolean;
+  /** Lot 7, étape 3 : taille de la zone en pieds (rayon d'une explosion, longueur d'une ligne). */
+  areaFeet?: number;
+  /** Lot 7, étape 3 : sort de contact (cible au contact ; 30 ft avec Allonge de sort). */
+  touch?: boolean;
+  /** Lot 7, étape 3 : ne touche que les créatures vivantes (vide). */
+  livingOnly?: boolean;
+  /** Lot 7, étape 3 : dégâts persistants de saignement (par palier d'intensification : +bleed). */
+  bleed?: number;
+  /** Lot 7, étape 3 : sort de focalisation propre à une école (pas d'emplacement). */
+  focus?: boolean;
 }
 
 export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
@@ -339,7 +370,195 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     summary:
       'Un élémentaire apparaît à 30 ft (niveau 1 ; 2 au rang 3) et agit aussitôt (2 actions). Maintenir (1 action) : il agit à nouveau. 1 minute au plus.',
   },
+  // Lot 7, étape 3 (Player Core) : sorts des écoles de bataille, de la frontière et de la forme
+  // protéenne, et quelques sorts arcaniques de rang 1 à 3.
+  gougingClaw: {
+    id: 'gougingClaw',
+    name: 'Griffe lacérante',
+    rank: 0,
+    actions: [2],
+    targeting: 'enemy',
+    range: 0,
+    touch: true,
+    concentrate: true,
+    manipulate: true,
+    attack: true,
+    damage: { count: 2, sides: 6, type: 'slashing' },
+    bleed: 2,
+    summary:
+      'Contact : attaque de sort au corps à corps, 2d6 tranchants et 2 saignement persistant (double sur un critique). Player Core p. 333.',
+    heighten: { every: 1, dice: 1, bleed: 1 },
+  },
+  tangleVine: {
+    id: 'tangleVine',
+    name: 'Liane entravante',
+    rank: 0,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    attack: true,
+    summary:
+      '30 ft : attaque de sort. Réussite : −10 ft de Vitesse ; critique : immobilisé en plus. 1 round (2 rounds au rang 2). Player Core p. 362.',
+  },
+  voidWarp: {
+    id: 'voidWarp',
+    name: 'Distorsion du vide',
+    rank: 0,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    livingOnly: true,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    basicSave: true,
+    damage: { count: 2, sides: 4, type: 'void' },
+    summary:
+      '30 ft, une créature vivante : 2d4 vide, Vigueur basique ; échec critique : affaibli 1 jusqu’à votre prochain tour. Player Core p. 366.',
+    heighten: { every: 1, dice: 1 },
+  },
+  mysticArmor: {
+    id: 'mysticArmor',
+    name: 'Armure mystique',
+    rank: 1,
+    actions: [2],
+    targeting: 'self',
+    range: 0,
+    concentrate: true,
+    manipulate: true,
+    summary:
+      '+1 d’objet à la CA jusqu’aux prochains préparatifs (ici : jusqu’à la fin de la vague). Ne se cumule pas avec une armure magique. Player Core p. 346.',
+  },
+  grimTendrils: {
+    id: 'grimTendrils',
+    name: 'Vrilles sinistres',
+    rank: 1,
+    actions: [2],
+    targeting: 'line',
+    range: 30,
+    areaFeet: 30,
+    livingOnly: true,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    damage: { count: 2, sides: 4, type: 'void' },
+    bleed: 1,
+    summary:
+      'Ligne de 30 ft, créatures vivantes : 2d4 vide et 1 saignement persistant ; Vigueur : réussite = moitié sans saignement, échec critique = double. Player Core p. 334.',
+    heighten: { every: 1, dice: 2, bleed: 1 },
+  },
+  spiderSting: {
+    id: 'spiderSting',
+    name: 'Piqûre d’araignée',
+    rank: 1,
+    actions: [2],
+    targeting: 'enemy',
+    range: 0,
+    touch: true,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    damage: { count: 1, sides: 4, type: 'piercing' },
+    summary:
+      'Contact : 1d4 perforants et venin d’araignée (Vigueur : réussite = 1d4 poison ; échec = stade 1 ; échec critique = stade 2 ; stades : 1d4 poison et affaibli 1 ou 2). Player Core p. 358.',
+  },
+  fear: {
+    id: 'fear',
+    name: 'Terreur',
+    rank: 1,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    save: 'will',
+    summary:
+      '30 ft : Volonté ; réussite = effrayé 1, échec = effrayé 2, échec critique = effrayé 3 (la fuite n’est pas codée). Player Core p. 331.',
+  },
+  fireball: {
+    id: 'fireball',
+    name: 'Boule de feu',
+    rank: 3,
+    actions: [2],
+    targeting: 'burst',
+    range: 500,
+    areaFeet: 20,
+    concentrate: true,
+    manipulate: true,
+    save: 'reflex',
+    basicSave: true,
+    damage: { count: 6, sides: 6, type: 'fire' },
+    summary: 'Explosion de 20 ft à 500 ft : 6d6 feu, Réflexes basique. Touche aussi les alliés.',
+    heighten: { every: 1, dice: 2 },
+  },
+  slow: {
+    id: 'slow',
+    name: 'Lenteur',
+    rank: 3,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    summary:
+      '30 ft : Vigueur ; réussite = lent 1 pendant 1 round ; échec = lent 1 pendant 1 minute ; échec critique = lent 2 pendant 1 minute. Player Core p. 357.',
+  },
+  vampiricFeast: {
+    id: 'vampiricFeast',
+    name: 'Festin vampirique',
+    rank: 3,
+    actions: [2],
+    targeting: 'enemy',
+    range: 0,
+    touch: true,
+    livingOnly: true,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    basicSave: true,
+    damage: { count: 6, sides: 6, type: 'void' },
+    summary:
+      'Contact, une créature vivante : 6d6 vide, Vigueur basique ; vous gagnez des PV temporaires égaux à la moitié des dégâts subis (1 minute). Player Core p. 365.',
+    heighten: { every: 1, dice: 2 },
+  },
+  fortifySummoning: {
+    id: 'fortifySummoning',
+    name: 'Fortification de convocation',
+    rank: 1,
+    actions: [1],
+    targeting: 'mySummon',
+    range: 30,
+    focus: true,
+    concentrate: true,
+    manipulate: false,
+    summary:
+      'Sort d’école (frontière), 30 ft : une de vos créatures convoquées gagne +1 de statut à tous ses tests et DD (CA comprise) tant qu’elle reste. Player Core p. 387.',
+  },
+  scrambleBody: {
+    id: 'scrambleBody',
+    name: 'Corps chamboulé',
+    rank: 1,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    livingOnly: true,
+    focus: true,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    summary:
+      'Sort d’école (forme protéenne), 30 ft, une créature vivante : Vigueur ; échec = nauséeux 1 ; échec critique = nauséeux 2 et lent 1 tant qu’elle est nauséeuse. Player Core p. 388.',
+  },
 };
+
+/** Lot 7, étape 3 : saignement persistant du sort au rang donné. */
+export function spellBleedAt(spell: SpellDef, rank: number): number {
+  if (!spell.bleed) return 0;
+  return spell.bleed + (spell.heighten?.bleed ?? 0) * heightenSteps(spell, rank);
+}
 
 /**
  * Rang maximal de créature convocable selon le rang du sort (trait summon, Player Core p. 360) :

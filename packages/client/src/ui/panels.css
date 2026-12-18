@@ -453,3 +453,246 @@
   gap: 8px;
   margin-top: 10px;
 }
+
+/* Lot 7, étape 3 : création du magicien et montée de niveau (fenêtre centrale). */
+.hb-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: rgba(5, 8, 12, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.hb-backdrop.hidden {
+  display: none;
+}
+.hb-panel {
+  position: relative;
+  width: min(980px, 100%);
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+}
+.hb-body {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  overflow-y: auto;
+}
+@media (max-width: 760px) {
+  .hb-body {
+    grid-template-columns: 1fr;
+  }
+}
+.hb-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.hb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hb-label {
+  font-size: 12px;
+  font-weight: bold;
+  color: #ffe9a8;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.hb-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.hb-name {
+  flex: 1;
+  background: #0f1318;
+  border: 1px solid #3a424d;
+  border-radius: 6px;
+  color: #fff;
+  padding: 6px 8px;
+  font: inherit;
+}
+.hb-row input[type='color'] {
+  width: 44px;
+  height: 32px;
+  border: 1px solid #3a424d;
+  border-radius: 6px;
+  background: #0f1318;
+  padding: 2px;
+}
+.hb-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+}
+.hb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  background: #1a2028;
+  border: 1px solid #3a424d;
+  border-radius: 8px;
+  color: #d8dee6;
+  padding: 6px 8px;
+  cursor: pointer;
+  font: inherit;
+}
+.hb-card span {
+  font-size: 11px;
+  color: #9aa3ad;
+}
+.hb-card:hover {
+  border-color: #6b7685;
+}
+.hb-card.on {
+  border-color: #ffd35c;
+  background: #2a2618;
+}
+.hb-help {
+  font-size: 12px;
+  color: #9aa3ad;
+  line-height: 1.35;
+}
+.hb-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+.hb-stats b {
+  color: #fff;
+}
+.hb-count {
+  font-size: 12px;
+  color: #9fe39a;
+}
+.hb-count.bad {
+  color: #ffb36b;
+}
+.hb-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 10px;
+}
+.hb-check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  cursor: pointer;
+}
+.hb-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hb-slot {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 6px;
+  align-items: center;
+}
+.hb-slot-rank {
+  font-size: 12px;
+  color: #9aa3ad;
+}
+.hb-slot-rank.cur {
+  color: #c9a7ff;
+}
+.hb-foot {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.hb-error {
+  flex: 1;
+  color: #ffb36b;
+  font-size: 12px;
+}
+
+/* Lot 7, étape 3 : intendance du fortin entre deux vagues. */
+.sv-camp {
+  right: 12px;
+  top: 120px;
+  width: min(340px, calc(100vw - 24px));
+  max-height: calc(100vh - 200px);
+  display: flex;
+  flex-direction: column;
+}
+.sv-camp .gp-head .gp-btn {
+  margin-left: auto;
+  padding: 2px 8px;
+}
+.sv-camp-body {
+  overflow-y: auto;
+}
+.sv-camp h3 {
+  margin-top: 10px;
+}
+.sv-rewards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sv-reward {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  background: #1a2028;
+  border: 1px solid #3a424d;
+  border-left: 4px solid #6b7685;
+  border-radius: 8px;
+  color: #e6ebf0;
+  padding: 6px 8px;
+  cursor: pointer;
+  font: inherit;
+}
+.sv-reward:hover {
+  border-color: #ffd35c;
+}
+.sv-reward.consumable {
+  border-left-color: #5fb0ff;
+}
+.sv-reward.reinforcement {
+  border-left-color: #6fd36a;
+}
+.sv-reward.permanent {
+  border-left-color: #c9a7ff;
+}
+.sv-reward .kind {
+  font-size: 11px;
+  color: #9aa3ad;
+  text-transform: uppercase;
+}
+.sv-reward .desc {
+  font-size: 12px;
+  color: #9aa3ad;
+}
+.sv-traps {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.sv-shop-title .gp-btn {
+  width: 100%;
+  text-align: left;
+}
+.sv-shop-cat {
+  margin: 8px 0 2px;
+  font-size: 12px;
+  color: #ffe9a8;
+}
+.sv-camp-level {
+  margin: 6px 0;
+}

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Creature } from '@jeu-iso/shared';
 import { isHero } from '@jeu-iso/shared';
-import { MAP_LABELS, UI_BAR_HEIGHT, characterColor } from '../config.ts';
+import { MAP_LABELS, UI_BAR_HEIGHT, characterColor, setCustomColor } from '../config.ts';
 import type { Session } from '../session.ts';
 
 const CARD_W = 150;
@@ -23,6 +23,9 @@ interface Card {
   /** En ligne : qui joue ce héros (clic : le prendre ou le rendre). */
   owner: Phaser.GameObjects.Text | null;
   container: Phaser.GameObjects.Container;
+  disc: Phaser.GameObjects.Arc;
+  initial: Phaser.GameObjects.Text;
+  name: Phaser.GameObjects.Text;
 }
 
 /** Interface : barre de portraits (F6), aide, nom de la carte, compteur d'images (F11), messages. */
@@ -177,7 +180,7 @@ export class UIScene extends Phaser.Scene {
       else if (current.includes(c.id)) this.session.select(current.filter((id) => id !== c.id));
       else this.session.select([...current, c.id]);
     });
-    return { id: c.id, box, hint, owner, container };
+    return { id: c.id, box, hint, owner, container, disc, initial, name };
   }
 
   /** Prendre un héros libre (ou celui d'un joueur absent), rendre le sien. */
@@ -210,6 +213,13 @@ export class UIScene extends Phaser.Scene {
           : `${c.hp}/${max} PV${c.dying ? ` · mourant ${c.dying}` : ''}`
         : '';
       card.hint.setText(state.combat ? hp : `[${i + 1}] ${hp}`);
+      // Lot 7, étape 3 : le magicien créé par le joueur (nom et couleur choisis).
+      if (c?.color) {
+        setCustomColor(c.id, c.color);
+        card.disc.setFillStyle(characterColor(c.id));
+        if (card.name.text !== c.name) card.name.setText(c.name);
+        if (card.initial.text !== c.name.charAt(0)) card.initial.setText(c.name.charAt(0));
+      }
       if (card.owner) {
         const label = this.ownerLabel(card.id);
         card.owner.setText(label.text).setColor(label.color);

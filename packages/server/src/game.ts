@@ -11,6 +11,7 @@ import {
   intentActor,
   planNextAction,
   upgradeState,
+  worldFor,
 } from '@jeu-iso/shared';
 
 export const START_MAP = 'exterieur';
@@ -51,7 +52,7 @@ export interface Outcome {
 export function newSurvivalData(world: World, seed: number): PartieData {
   return {
     version: 1,
-    state: createSurvivalState(world, { seed, askReactions: true }),
+    state: createSurvivalState(world, { seed, askReactions: true, setup: true }),
     beforeCombat: null,
     controllers: {},
     names: {},
@@ -260,7 +261,8 @@ export class PartieGame {
   /** Une action de l'IA ennemie. */
   aiStep(): Outcome {
     if (!this.aiPending()) return { ok: false, events: [], changed: false };
-    const intent = planNextAction(this.state, this.world);
+    // Lot 7, étape 3 : profils propres à la partie (magicien du mode survie).
+    const intent = planNextAction(this.state, worldFor(this.world, this.state));
     const r = applyIntent(this.state, intent, this.world);
     if (!r.ok) {
       // Ne devrait pas arriver : on finit le tour pour ne jamais bloquer la partie.

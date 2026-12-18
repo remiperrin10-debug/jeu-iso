@@ -16,11 +16,17 @@ import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import type { Column } from '../rules/areas.ts';
 import {
   burstColumns,
+  burstRadiusColumns,
   coneColumns,
   columnsToCells,
   emanationColumns,
   inColumns,
+  lineColumns,
 } from '../rules/areas.ts';
+import { itemById } from '../data/equipment.ts';
+import { spellBleedAt } from '../data/spells.ts';
+import type { Degree } from '../rules/checks.ts';
+import { addEffect, addPersistent } from './effects.ts';
 import {
   canAct,
   coverBetween,
@@ -36,6 +42,7 @@ import { summonCellProblem, summonChoices, summonCreature, sustainSummon } from 
 import {
   applyDamage,
   areaCoverBonus,
+  casterDcPenalty,
   countAttack,
   evaluateSpellAttack,
   face,
@@ -47,6 +54,7 @@ import {
   rollCheck,
   rollDice,
   saveParts,
+  setAfflictionStage,
   setProne,
   stabilize,
   templateOf,
@@ -153,10 +161,44 @@ export interface SpellResolution {
   columns: Column[];
   /** DD des sorts du lanceur (effrayé compris). */
   dc: number;
+  /** Lot 7, étape 3 : portée effective (contact : distance de la cible ; Allonge de sort : +30). */
+  range: number;
+  /** Lot 7, étape 3 : métamagie appliquée à ce lancement. */
+  shaped: 'reach' | 'widen' | null;
+}
+
+/** Lot 7, étape 3 : créature vivante (le vide ne touche ni morts-vivants ni objets). */
+export function isLiving(world: World, c: Creature): boolean {
+  if (c.structure) return false;
+  const traits = templateOf(world, c).traits ?? [];
+  return !traits.includes('undead') && !traits.includes('construct');
+}
+
+/** Lot 7, étape 3 : le sort a-t-il une portée (Allonge de sort) ? */
+export function spellHasRange(spell: SpellDef): boolean {
+  if (spell.touch) return true;
+  return (
+    spell.range > 0 &&
+    ['enemy', 'ally', 'dying', 'mySummon', 'burst', 'burst2x2'].includes(spell.targeting)
+  );
+}
+
+/** Lot 7, étape 3 : zone élargissable (Élargissement de sort) : sans durée, assez grande. */
+export function spellWidenable(spell: SpellDef): boolean {
+  if (spell.durationRounds || spell.sustained) return false;
+  if (spell.targeting === 'burst') return (spell.areaFeet ?? 0) >= 10;
+  return spell.targeting === 'cone' || spell.targeting === 'line';
+}
+
+/** Lot 7, étape 3 : taille de zone après Élargissement de sort (Player Core p. 211). */
+export function widenedFeet(spell: SpellDef, feet: number, widen: boolean): number {
+  if (!widen || !spellWidenable(spell)) return feet;
+  if (spell.targeting === 'burst') return feet + 5;
+  return feet <= 15 ? feet + 5 : feet + 10;
 }
 
 function spellDc(world: World, c: Creature): number {
-  return (templateOf(world, c).spellcasting?.dc ?? 10) - c.frightened;
+  return (templateOf(world, c).spellcasting?.dc ?? 10) - casterDcPenalty(c);
 }
 
 /**
@@ -173,8 +215,14 @@ export function resolveSpell(
   point?: Pos,
   checkResources = true,
   rank?: number,
+  /** Lot 7, étape 3 : lancé depuis un parchemin ou une baguette (pas d'emplacement). */
+  fromItem = false,
 ): SpellResolution {
   const spell = spellById(spellId);
+  const shape = caster.spellshape ?? null;
+  const reach = shape === 'reach' && spellHasRange(spell);
+  const widen = shape === 'widen' && spellWidenable(spell);
+  const range = spell.touch ? (reach ? 30 : 0) : spell.range + (reach ? 30 : 0);
   const base: SpellResolution = {
     ok: false,
     spell,
@@ -182,6 +230,8 @@ export function resolveSpell(
     cells: [],
     columns: [],
     dc: spellDc(world, caster),
+    range,
+    shaped: reach ? 'reach' : widen ? 'widen' : null,
   };
   const no = (reasonCode: RejectReason, reason: string): SpellResolution => ({
     ...base,
@@ -195,10 +245,12 @@ export function resolveSpell(
     const combat = s.combat;
     if (combat && combat.actionsLeft < actions)
       return no('no_actions_left', `Il faut ${actions} action(s).`);
-    const av = spellAvailability(world, caster, spellId);
-    if (!av.source) return no('not_allowed', av.reason ?? 'Sort indisponible.');
-    if (rank !== undefined && castRank(world, caster, spellId, rank) === null)
-      return no('not_allowed', `Aucun emplacement de rang ${rank} pour ${spell.name}.`);
+    if (!fromItem) {
+      const av = spellAvailability(world, caster, spellId);
+      if (!av.source) return no('not_allowed', av.reason ?? 'Sort indisponible.');
+      if (rank !== undefined && castRank(world, caster, spellId, rank) === null)
+        return no('not_allowed', `Aucun emplacement de rang ${rank} pour ${spell.name}.`);
+    }
   }
   // Lot 7 : convocation : une case libre à 30 ft.
   if (spell.targeting === 'summon') {
@@ -227,9 +279,31 @@ export function resolveSpell(
   let originForCover: { pos: Pos; z: number } | null = null;
   if (spell.targeting === 'cone') {
     if (!point) return no('invalid_target', 'Choisissez une direction.');
-    columns = coneColumns(caster.pos, point, spell.range);
+    columns = coneColumns(caster.pos, point, widenedFeet(spell, spell.range, widen));
     if (columns.length === 0) return no('invalid_target', 'Choisissez une direction.');
     originForCover = { pos: caster.pos, z: zOf(world, caster) };
+  } else if (spell.targeting === 'line') {
+    // Lot 7, étape 3 : ligne (Vrilles sinistres) depuis le lanceur, vers la case visée.
+    if (!point) return no('invalid_target', 'Choisissez une direction.');
+    columns = lineColumns(caster.pos, point, widenedFeet(spell, spell.areaFeet ?? 30, widen));
+    if (columns.length === 0) return no('invalid_target', 'Choisissez une direction.');
+    originForCover = { pos: caster.pos, z: zOf(world, caster) };
+  } else if (spell.targeting === 'burst') {
+    // Lot 7, étape 3 : explosion centrée sur le coin sud-est de la case visée (Boule de feu).
+    if (!point) return no('invalid_target', 'Choisissez où lancer le sort.');
+    if (distanceFeet(caster.pos, point) > range)
+      return no('out_of_range', `Zone à plus de ${range} ft.`);
+    const cell = index.cellsAt(point.x, point.y)[0];
+    if (!cell) return no('invalid_target', 'Case hors de la carte.');
+    const pointPos = { x: point.x, y: point.y, layer: cell.layer };
+    if (
+      coverOnLine(s, world, caster.mapId, caster.pos, zOf(world, caster), pointPos, cell.z, [
+        caster.id,
+      ]) === 'blocked'
+    )
+      return no('no_line_of_sight', 'Pas de ligne d’effet vers ce point.');
+    columns = burstRadiusColumns(point, widenedFeet(spell, spell.areaFeet ?? 20, widen));
+    originForCover = { pos: pointPos, z: cell.z };
   } else if (spell.targeting === 'burst2x2') {
     if (!point) return no('invalid_target', 'Choisissez où lancer le sort.');
     columns = burstColumns(point);
@@ -237,7 +311,7 @@ export function resolveSpell(
       (best, col) => Math.min(best, distanceFeet(caster.pos, { ...col, layer: 0 })),
       Infinity,
     );
-    if (near > spell.range) return no('out_of_range', `Zone à plus de ${spell.range} ft.`);
+    if (near > range) return no('out_of_range', `Zone à plus de ${range} ft.`);
     const cell = index.cellsAt(point.x, point.y)[0];
     const z = cell?.z ?? 0;
     const visible = columns.some((col) => {
@@ -278,6 +352,7 @@ export function resolveSpell(
       );
     }
     if (spellId === 'bless') targets = targets.filter((t) => t.side === caster.side);
+    if (spell.livingOnly) targets = targets.filter((t) => isLiving(world, t));
     if (spellId === 'grease') {
       // Graisse ne couvre que le sol praticable.
       columns = cols.filter((col) => index.cellsAt(col.x, col.y).some((c) => c.walkable));
@@ -310,19 +385,28 @@ export function resolveSpell(
       return no('invalid_target', `${spell.name} ne se lance pas sur soi-même.`);
     if (spell.targeting === 'dying' && t.dying === 0)
       return no('invalid_target', `${t.name} n’est pas mourant.`);
-    // Portée : Guérison à 1 action = contact.
-    if (spellId === 'heal' && actions === 1) {
+    if (spell.livingOnly && !isLiving(world, t))
+      return no('invalid_target', `${spell.name} ne touche que les créatures vivantes.`);
+    if (spell.targeting === 'mySummon' && t.summon?.casterId !== caster.id)
+      return no('invalid_target', `${spell.name} vise une créature que vous avez convoquée.`);
+    // Portée : Guérison à 1 action = contact ; sorts de contact (sauf Allonge de sort).
+    if (spell.touch && !reach) {
+      if (!inMeleeReach(world, caster, t))
+        return no('out_of_range', `${spell.name} : il faut toucher la cible (case voisine).`);
+    } else if (spellId === 'heal' && actions === 1) {
       if (t.id !== caster.id && !inMeleeReach(world, caster, t))
         return no('out_of_range', 'Guérison à 1 action : il faut toucher la cible (case voisine).');
-    } else if (distanceFeet(caster.pos, t.pos) > spell.range) {
-      return no('out_of_range', `${t.name} est à plus de ${spell.range} ft.`);
+    } else if (distanceFeet(caster.pos, t.pos) > range) {
+      return no('out_of_range', `${t.name} est à plus de ${range} ft.`);
     }
     if (!lineOk(t)) return no('no_line_of_sight', `Pas de ligne d’effet vers ${t.name}.`);
     if (spellId === 'healersBlessing' && t.side !== caster.side)
       return no('invalid_target', 'Bénédiction du guérisseur : cible consentante (un allié).');
     targets.push(t);
   }
-  return { ...base, ok: true, targets };
+  const first = targets[0];
+  const touchRange = spell.touch && !reach && first ? distanceFeet(caster.pos, first.pos) : range;
+  return { ...base, ok: true, targets, range: touchRange };
 }
 
 function basicSaveFactor(degree: string): number {
@@ -359,6 +443,17 @@ function spendResource(ctx: Ctx, c: Creature, spellId: string, rank: number): st
       'reaction',
       `${c.name} draine son objet lié pour relancer ${spellById(spellId).name}.`,
     );
+    // Lot 7, étape 3 : Focalisation liée : un sort du programme rend 1 point de focalisation.
+    const t = templateOf(ctx.world, c);
+    const max = t.spellcasting?.focus?.points ?? 0;
+    if (
+      t.abilities.linkedFocus &&
+      t.spellcasting?.curriculum?.spells.includes(spellId) &&
+      st.focusPoints < max
+    ) {
+      st.focusPoints += 1;
+      log(ctx, 'reaction', `Focalisation liée : ${c.name} regagne 1 point de focalisation.`);
+    }
     return 'objet lié';
   }
   return 'tour de magie';
@@ -371,7 +466,9 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
   if (combat.activeId !== caster.id)
     fail('not_your_turn', `Ce n’est pas le tour de ${caster.name}.`);
   if (!canAct(caster)) fail('not_allowed', `${caster.name} ne peut pas agir.`);
-  const rank = castRank(ctx.world, caster, intent.spellId, intent.rank);
+  // Lot 7, étape 3 : parchemin ou baguette du sac.
+  const item = intent.itemId ? itemSpellSource(ctx, caster, intent.itemId, intent.spellId) : null;
+  const rank = item ? item.rank : castRank(ctx.world, caster, intent.spellId, intent.rank);
   if (rank === null)
     fail(
       'not_allowed',
@@ -389,23 +486,32 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     intent.point,
     true,
     rank,
+    !!item,
   );
   if (!r.ok) fail(r.reasonCode ?? 'not_allowed', r.reason ?? 'Sort impossible.');
   const spell = r.spell;
   // Lot 7 : la créature convoquée doit être permise à ce rang (vérifié avant de rien dépenser).
   if (spell.summon && !summonChoices(spell, rank).some((t) => t.id === intent.summonId))
     fail('invalid_target', `Choisissez une créature convocable au rang ${rank}.`);
-  const resource = spendResource(ctx, caster, spell.id, rank);
+  const resource = item ? spendItem(ctx, caster, item) : spendResource(ctx, caster, spell.id, rank);
   combat.actionsLeft -= intent.actions;
+  // Lot 7, étape 3 : la métamagie en attente est consommée par ce sort.
+  if (caster.spellshape) {
+    const name = caster.spellshape === 'reach' ? 'Allonge de sort' : 'Élargissement de sort';
+    if (!r.shaped) log(ctx, 'info', `${name} n’a pas d’effet sur ${spell.name}.`);
+    caster.spellshape = null;
+  }
   const first = r.targets[0];
   if (first && first.id !== caster.id) face(caster, first.pos);
   else if (intent.point) face(caster, intent.point);
   ctx.events.push({ type: 'spellCast', creatureId: caster.id, spellId: spell.id, cells: r.cells });
   const heightened = spell.rank === 0 || rank > spell.rank ? ` au rang ${rank}` : '';
+  const shapedText =
+    r.shaped === 'reach' ? ' (Allonge de sort)' : r.shaped === 'widen' ? ' (Élargissement)' : '';
   log(
     ctx,
     'info',
-    `${caster.name} lance ${spell.name}${heightened}${spell.actions.length > 1 ? ` (${intent.actions} action${intent.actions > 1 ? 's' : ''})` : ''} — ${resource}.`,
+    `${caster.name} lance ${spell.name}${heightened}${shapedText}${spell.actions.length > 1 ? ` (${intent.actions} action${intent.actions > 1 ? 's' : ''})` : ''} — ${resource}.`,
   );
   // Une action de manipulation (ou une attaque de sort) à l'allonge déclenche une Frappe réactive.
   if (
@@ -518,17 +624,25 @@ function applySpellEffect(
     }
     case 'electricArc':
     case 'causticBlast':
-    case 'breatheFire': {
+    case 'breatheFire':
+    case 'fireball': {
       const dmg = dmgAt;
       if (!dmg) return;
       // Les dégâts d'un sort sont lancés une seule fois pour toutes les cibles.
       const roll = rollDice(ctx, dmg.count, dmg.sides, dmg.flat ?? 0);
-      log(ctx, 'damage', `${spell.name} : ${roll.text} ${dmgLabel(dmg.type)} = ${roll.total}.`);
+      // Lot 7, étape 3 : Brûle-le ! (gobelin) : bonus de statut aux dégâts de feu des sorts.
+      const burn = burnItBonus(ctx, caster, dmg.type, rank);
+      if (burn > 0) roll.total += burn;
+      log(
+        ctx,
+        'damage',
+        `${spell.name} : ${roll.text}${burn > 0 ? ` + ${burn} (Brûle-le !)` : ''} ${dmgLabel(dmg.type)} = ${roll.total}.`,
+      );
       const area = spell.targeting !== 'enemy';
       for (const t of targets) {
         if (t.dead) continue;
         const cover = area
-          ? spell.targeting === 'cone'
+          ? spell.targeting === 'cone' || spell.targeting === 'burst'
             ? coverBetween(ctx.s, ctx.world, caster, t)
             : 'none'
           : 'none';
@@ -658,8 +772,363 @@ function applySpellEffect(
       return;
     }
     default:
+      applyStage3Spell(ctx, caster, spell, targets, r, rank);
+  }
+}
+
+/** Lot 7, étape 3 : bonus de Brûle-le ! (moitié du rang, minimum 1) aux dégâts de feu. */
+function burnItBonus(ctx: Ctx, caster: Creature, type: string, rank: number): number {
+  if (type !== 'fire' || !templateOf(ctx.world, caster).abilities.burnIt) return 0;
+  return Math.max(1, Math.floor(rank / 2));
+}
+
+/** Lot 7, étape 3 : jet d'attaque de sort (Esquive agile comprise), journal compris. */
+function spellAttackRoll(
+  ctx: Ctx,
+  caster: Creature,
+  target: Creature,
+  spell: SpellDef,
+  range: number,
+): Degree {
+  let ev = evaluateSpellAttack(ctx.s, ctx.world, caster, target, range);
+  const dodged = evaluateSpellAttack(ctx.s, ctx.world, caster, target, range, {
+    label: 'Esquive agile',
+    value: 2,
+  });
+  const dodge = tryNimbleDodge(ctx, target, caster, { without: ev.dc, with: dodged.dc });
+  if (dodge) ev = evaluateSpellAttack(ctx.s, ctx.world, caster, target, range, dodge);
+  const natural = ctx.dice.die(20);
+  const total = natural + ev.modifier;
+  const degree = degreeOf(total, ev.dc, natural);
+  ctx.events.push({
+    type: 'roll',
+    creatureId: caster.id,
+    targetId: target.id,
+    detail: { label: spell.name, natural, modifier: ev.modifier, total, dc: ev.dc, degree },
+  });
+  logAttack(
+    ctx,
+    caster,
+    target,
+    `vise (${spell.name})`,
+    natural,
+    ev.modifierParts,
+    total,
+    ev.dc,
+    ev.dcParts,
+    degree,
+  );
+  return degree;
+}
+
+/** La créature, relue dans l'état courant, si elle est toujours là et vivante. */
+function alive(ctx: Ctx, id: string): Creature | null {
+  const c = ctx.s.creatures.find((x) => x.id === id);
+  return c && !c.dead ? c : null;
+}
+
+/** Points de vie (temporaires compris) perdus par une cible : pour Festin vampirique. */
+function hpPool(ctx: Ctx, id: string): number {
+  const c = alive(ctx, id);
+  return c ? c.hp + c.tempHp : 0;
+}
+
+/** Jet de sauvegarde contre un sort. */
+function spellSave(
+  ctx: Ctx,
+  caster: Creature,
+  t: Creature,
+  spell: SpellDef,
+  dc: number,
+  coverBonus = 0,
+): Degree {
+  const save = spell.save ?? 'fortitude';
+  const name = { fortitude: 'Vigueur', reflex: 'Réflexes', will: 'Volonté' }[save];
+  return rollCheck(ctx, t, saveParts(ctx.world, t, save, coverBonus), dc, {
+    label: `${name} contre ${spell.name}`,
+    sourceId: caster.id,
+  });
+}
+
+/** Lot 7, étape 3 : les nouveaux sorts (Player Core, Remaster). */
+function applyStage3Spell(
+  ctx: Ctx,
+  caster: Creature,
+  spell: SpellDef,
+  targets: Creature[],
+  r: SpellResolution,
+  rank: number,
+): void {
+  const dmg = spellDamageAt(spell, rank);
+  const round = ctx.s.combat?.round ?? 0;
+  const dmgLabel = (type: string): string => DAMAGE_TYPE_LABELS[type] ?? type;
+  const bleed = spellBleedAt(spell, rank);
+  const first = targets[0];
+  switch (spell.id) {
+    case 'gougingClaw': {
+      if (!first || !dmg) return;
+      const degree = spellAttackRoll(ctx, caster, first, spell, r.range);
+      if (isSuccess(degree)) {
+        const crit = degree === 'critSuccess';
+        const roll = rollDice(ctx, dmg.count, dmg.sides);
+        const amount = crit ? roll.total * 2 : roll.total;
+        const blocked = tryShieldBlock(ctx, first, amount, true);
+        log(
+          ctx,
+          'damage',
+          `Dégâts : ${crit ? `2 × [${roll.text}]` : roll.text} ${dmgLabel(dmg.type)} = ${amount}${blocked ? ` (−${blocked} bloqués)` : ''}.`,
+        );
+        applyDamage(ctx, first, amount - blocked, crit, blocked, dmg.type);
+        const still = alive(ctx, first.id);
+        if (still) addPersistent(ctx, still, crit ? bleed * 2 : bleed, 'bleed');
+      }
+      countAttack(ctx, caster, first);
+      return;
+    }
+    case 'tangleVine': {
+      if (!first) return;
+      const degree = spellAttackRoll(ctx, caster, first, spell, r.range);
+      if (isSuccess(degree)) {
+        // 1 round ; intensifié au rang 2 : 2 rounds ; au rang 4 : 1 minute.
+        const endsRound = round + (rank >= 4 ? 10 : rank >= 2 ? 2 : 1);
+        addEffect(ctx, first, {
+          kind: 'speed',
+          value: -10,
+          label: 'Liane : −10 ft',
+          sourceId: caster.id,
+          endsRound,
+        });
+        if (degree === 'critSuccess') {
+          addEffect(ctx, first, {
+            kind: 'immobilized',
+            value: 1,
+            label: 'Immobilisé (liane)',
+            sourceId: caster.id,
+            endsRound,
+            dc: r.dc,
+          });
+        }
+      }
+      countAttack(ctx, caster, first);
+      return;
+    }
+    case 'voidWarp':
+    case 'vampiricFeast': {
+      if (!first || !dmg) return;
+      const roll = rollDice(ctx, dmg.count, dmg.sides);
+      log(ctx, 'damage', `${spell.name} : ${roll.text} ${dmgLabel(dmg.type)} = ${roll.total}.`);
+      const degree = spellSave(ctx, caster, first, spell, r.dc);
+      const amount = Math.floor(roll.total * basicSaveFactor(degree));
+      const before = hpPool(ctx, first.id);
+      if (amount > 0) applyDamage(ctx, first, amount, degree === 'critFailure', 0, dmg.type);
+      const lost = Math.max(0, before - hpPool(ctx, first.id));
+      if (spell.id === 'voidWarp' && degree === 'critFailure') {
+        const still = alive(ctx, first.id);
+        if (still)
+          addEffect(ctx, still, {
+            kind: 'enfeebled',
+            value: 1,
+            label: 'Affaibli 1',
+            sourceId: caster.id,
+            endsRound: round + 1,
+          });
+      }
+      if (spell.id === 'vampiricFeast' && lost > 0) {
+        const gain = Math.floor(lost / 2);
+        if (gain > caster.tempHp) {
+          caster.tempHp = gain;
+          ctx.events.push({
+            type: 'conditionChanged',
+            creatureId: caster.id,
+            text: `${gain} PV temporaires`,
+          });
+          log(ctx, 'info', `${caster.name} gagne ${gain} PV temporaires (Festin vampirique).`);
+        }
+      }
+      return;
+    }
+    case 'mysticArmor': {
+      addEffect(ctx, caster, { kind: 'itemAc', value: 1, label: 'Armure mystique (+1 CA)' });
+      if ((templateOf(ctx.world, caster).acItemBonus ?? 0) >= 1)
+        log(ctx, 'info', 'Armure mystique ne se cumule pas avec une armure magique +1.');
+      return;
+    }
+    case 'grimTendrils': {
+      if (!dmg) return;
+      const roll = rollDice(ctx, dmg.count, dmg.sides);
+      log(ctx, 'damage', `${spell.name} : ${roll.text} ${dmgLabel(dmg.type)} = ${roll.total}.`);
+      for (const t of targets) {
+        if (t.dead) continue;
+        const degree = spellSave(ctx, caster, t, spell, r.dc);
+        const factor = basicSaveFactor(degree);
+        const amount = Math.floor(roll.total * factor);
+        if (amount > 0) applyDamage(ctx, t, amount, degree === 'critFailure', 0, dmg.type);
+        const still = alive(ctx, t.id);
+        if (still && (degree === 'failure' || degree === 'critFailure'))
+          addPersistent(ctx, still, degree === 'critFailure' ? bleed * 2 : bleed, 'bleed');
+      }
+      return;
+    }
+    case 'spiderSting': {
+      if (!first || !dmg) return;
+      const degree = spellSave(ctx, caster, first, spell, r.dc);
+      if (degree === 'critSuccess') return;
+      const pierce = rollDice(ctx, dmg.count, dmg.sides);
+      log(ctx, 'damage', `${spell.name} : ${pierce.text} perforants.`);
+      applyDamage(ctx, first, pierce.total, false, 0, dmg.type);
+      const still = alive(ctx, first.id);
+      if (!still) return;
+      if (templateOf(ctx.world, still).immunities?.includes('poison')) {
+        log(ctx, 'info', `${still.name} est immunisé au poison.`);
+        return;
+      }
+      if (degree === 'success') {
+        const p = rollDice(ctx, 1, 4);
+        log(ctx, 'damage', `Venin : ${p.text} poison.`);
+        applyDamage(ctx, still, p.total, false, 0, 'poison');
+        return;
+      }
+      const by = degree === 'critFailure' ? 2 : 1;
+      const cur = still.afflictions.find((a) => a.id === 'spider-sting-venom');
+      if (cur) {
+        cur.dc = Math.max(cur.dc ?? 0, r.dc);
+        setAfflictionStage(ctx, still, cur, cur.stage + by);
+      } else {
+        const a = { id: 'spider-sting-venom', stage: 0, roundsLeft: 4, dc: r.dc };
+        still.afflictions.push(a);
+        setAfflictionStage(ctx, still, a, by);
+      }
+      return;
+    }
+    case 'fear': {
+      if (!first) return;
+      if ((templateOf(ctx.world, first).traits ?? []).includes('mindless')) {
+        log(ctx, 'info', `${first.name}, sans esprit, est immunisé à la terreur.`);
+        return;
+      }
+      const degree = spellSave(ctx, caster, first, spell, r.dc);
+      const value = { critSuccess: 0, success: 1, failure: 2, critFailure: 3 }[degree];
+      if (value > first.frightened) {
+        first.frightened = value;
+        ctx.events.push({
+          type: 'conditionChanged',
+          creatureId: first.id,
+          text: `Effrayé ${value}`,
+        });
+        log(ctx, 'info', `${first.name} est effrayé ${value}.`);
+      }
+      return;
+    }
+    case 'slow': {
+      if (!first) return;
+      const degree = spellSave(ctx, caster, first, spell, r.dc);
+      if (degree === 'critSuccess') return;
+      const value = degree === 'critFailure' ? 2 : 1;
+      addEffect(ctx, first, {
+        kind: 'slowed',
+        value,
+        label: `Lent ${value}`,
+        sourceId: caster.id,
+        endsRound: round + (degree === 'success' ? 1 : 10),
+      });
+      log(ctx, 'info', `${first.name} est lent ${value}.`);
+      return;
+    }
+    case 'fortifySummoning': {
+      if (!first) return;
+      addEffect(ctx, first, { kind: 'fortified', value: 1, label: 'Fortifié (+1)' });
+      log(ctx, 'info', `${first.name} est fortifié : +1 à tous ses tests et DD.`);
+      return;
+    }
+    case 'scrambleBody': {
+      if (!first) return;
+      const degree = spellSave(ctx, caster, first, spell, r.dc);
+      if (isSuccess(degree)) return;
+      const value = degree === 'critFailure' ? 2 : 1;
+      addEffect(ctx, first, {
+        kind: 'sickened',
+        value,
+        label: `Nauséeux ${value}`,
+        sourceId: caster.id,
+        dc: r.dc,
+      });
+      if (degree === 'critFailure')
+        addEffect(ctx, first, {
+          kind: 'slowed',
+          value: 1,
+          label: 'Lent 1 (tant qu’il est nauséeux)',
+          sourceId: caster.id,
+          whileSickened: true,
+        });
+      log(ctx, 'info', `${first.name} est nauséeux ${value}.`);
+      return;
+    }
+    default:
       fail('not_allowed', `Effet de ${spell.name} non codé.`);
   }
+}
+
+/** Lot 7, étape 3 : parchemin ou baguette d'où lancer le sort. */
+interface ItemSpellSource {
+  itemId: string;
+  kind: 'scroll' | 'wand';
+  rank: number;
+}
+
+function itemSpellSource(
+  ctx: Ctx,
+  caster: Creature,
+  itemId: string,
+  spellId: string,
+): ItemSpellSource {
+  const stack = caster.inventory.find((i) => i.itemId === itemId && i.qty > 0);
+  if (!stack) fail('not_allowed', `${caster.name} n’a pas cet objet.`);
+  const def = itemById(itemId);
+  const src = def.scroll ?? def.wand;
+  if (!src || src.spellId !== spellId)
+    fail('not_allowed', `${def.name} ne permet pas de lancer ce sort.`);
+  const sc = templateOf(ctx.world, caster).spellcasting;
+  if (sc?.tradition !== 'arcane')
+    fail('not_allowed', `${caster.name} ne lance pas de sorts arcaniques.`);
+  if (def.wand && (caster.wandsUsed ?? []).includes(itemId))
+    fail('not_allowed', `${def.name} a déjà servi depuis les derniers préparatifs.`);
+  return { itemId, kind: def.wand ? 'wand' : 'scroll', rank: src.rank };
+}
+
+function spendItem(ctx: Ctx, caster: Creature, src: ItemSpellSource): string {
+  const def = itemById(src.itemId);
+  if (src.kind === 'wand') {
+    caster.wandsUsed = [...(caster.wandsUsed ?? []), src.itemId];
+  } else {
+    const stack = caster.inventory.find((i) => i.itemId === src.itemId);
+    if (stack) stack.qty -= 1;
+    caster.inventory = caster.inventory.filter((i) => i.qty > 0);
+  }
+  ctx.events.push({ type: 'itemsChanged', creatureId: caster.id, text: def.name });
+  return src.kind === 'wand' ? `${def.name} (une fois par jour)` : `${def.name} (consommé)`;
+}
+
+/**
+ * Lot 7, étape 3 : métamagie (1 action) : Allonge de sort (concentration) ou Élargissement de
+ * sort (manipulation). Le bénéfice est perdu si l'action suivante n'est pas de lancer un sort.
+ */
+export function spellshape(ctx: Ctx, intent: Extract<Intent, { type: 'spellshape' }>): void {
+  const combat = ctx.s.combat;
+  if (!combat || combat.outcome) fail('not_in_combat', 'Aucun combat en cours.');
+  const c = getCreature(ctx.s, intent.creatureId);
+  if (combat.activeId !== c.id) fail('not_your_turn', `Ce n’est pas le tour de ${c.name}.`);
+  if (!canAct(c)) fail('not_allowed', `${c.name} ne peut pas agir.`);
+  if (combat.actionsLeft < 2)
+    fail('no_actions_left', 'Il faut une action pour la métamagie et au moins une pour le sort.');
+  const ab = templateOf(ctx.world, c).abilities;
+  const has = intent.kind === 'reach' ? ab.reachSpell : ab.widenSpell;
+  const name = intent.kind === 'reach' ? 'Allonge de sort' : 'Élargissement de sort';
+  if (!has) fail('not_allowed', `${c.name} n’a pas le don ${name}.`);
+  if (c.spellshape) fail('not_allowed', 'Une métamagie est déjà prête.');
+  combat.actionsLeft -= 1;
+  c.spellshape = intent.kind;
+  ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: name });
+  log(ctx, 'info', `${c.name} prépare ${name} pour son prochain sort.`);
 }
 
 /** Jet contre la Graisse : Réflexes ou Acrobaties (le meilleur), échec = à terre. */

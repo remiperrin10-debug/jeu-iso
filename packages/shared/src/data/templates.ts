@@ -87,6 +87,21 @@ export interface Abilities {
    * aux dégâts pour lui et ses alliés orques à 60 ft, jusqu'au début de son prochain tour.
    */
   battleCry?: boolean;
+  // --- Lot 7, étape 3 : dons du magicien du mode survie ---
+  /** Allonge de sort (don de magicien 1) : métamagie, +30 ft de portée. */
+  reachSpell?: boolean;
+  /** Élargissement de sort (don de magicien 1) : métamagie, zone plus grande. */
+  widenSpell?: boolean;
+  /** Focalisation liée (don de magicien 4) : +1 point de focalisation en drainant l'objet lié. */
+  linkedFocus?: boolean;
+  /** Brûle-le ! (don de gobelin 1) : sorts de feu, bonus de statut aux dégâts. */
+  burnIt?: boolean;
+  /** Férocité orque (don d'orque 1) : réduit à 0 PV, reste à 1 PV, une fois par jour. */
+  orcFerocity?: boolean;
+  /** Férocité éternelle (don d'orque 5) : PV temporaires = niveau avec la Férocité orque. */
+  undyingFerocity?: boolean;
+  /** Initiative incroyable (don général 1) : +2 à l'initiative. */
+  incredibleInitiative?: boolean;
 }
 
 /** Lot 7 : ouvrages du fortin (mode survie). */
@@ -203,6 +218,8 @@ export interface CreatureTemplate {
    * chaque dégât (Player Core p. 269 ; GM Core p. 252).
    */
   hardness?: number;
+  /** Lot 7, étape 3 : bonus d'objet à la CA déjà compté (armure magique +1). */
+  acItemBonus?: number;
   /** Lot 7 : ouvrage du fortin (pas de tour, bloque le passage, ne se déplace pas). */
   structure?: StructureKind;
   /** Lot 7 : allié non joueur (garde du fortin), mené par l'IA. */

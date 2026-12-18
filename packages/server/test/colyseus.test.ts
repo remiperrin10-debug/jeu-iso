@@ -253,7 +253,8 @@ describe('serveur multijoueur', () => {
     const got = await api(`/api/parties/${code}/solo`, gil.token);
     const state = got.body.state as EtatMessage['state'];
     expect(state.mapId).toBe('fortin');
-    expect(state.survival).toMatchObject({ wave: 0, phase: 'prep', heroId: 'fenn' });
+    // Lot 7, étape 3 : une nouvelle run commence par la création du magicien.
+    expect(state.survival).toMatchObject({ wave: 0, phase: 'setup', heroId: 'fenn' });
     // Sauvegarde automatique : l'état d'avant le combat n'est jamais gardé (pas de retour arrière).
     const next = { ...state, rev: state.rev + 3 };
     expect(
@@ -281,7 +282,7 @@ describe('serveur multijoueur', () => {
     expect(point.status).toBe(400);
     const list = await api('/api/parties', gil.token);
     expect(list.body.parties).toMatchObject([
-      { code, mode: 'survie', survival: { wave: 0, phase: 'prep' } },
+      { code, mode: 'survie', survival: { wave: 0, phase: 'setup', hero: null } },
     ]);
   }, 30000);
 

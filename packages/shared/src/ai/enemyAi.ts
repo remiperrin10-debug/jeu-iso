@@ -7,6 +7,8 @@ import { weaponById } from '../data/items.ts';
 import { attacksOf } from '../inventory/hands.ts';
 import { DIRECTIONS } from '../grid/directions.ts';
 import { isValidStep } from '../grid/neighbors.ts';
+import { immobilizedByEffect, sickenedOf } from '../combat/effects.ts';
+import { turnActions } from '../combat/summons.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import { shortestPathTree } from '../pathfinding/dijkstra.ts';
@@ -239,8 +241,16 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   // 0. À terre : se relever d'abord. Un allié endormi au contact : le réveiller.
   if (me.prone) return { type: 'stand', creatureId: me.id, note: `${me.name} se relève.` };
   // Lot 7 : empoigné ou pris dans une toile, sans adversaire au contact : se libérer.
-  if (me.restraint && !targets.some((x) => inMeleeReach(world, me, x)))
+  if ((me.restraint || immobilizedByEffect(me)) && !targets.some((x) => inMeleeReach(world, me, x)))
     return { type: 'escape', creatureId: me.id, note: `${me.name} tente de se libérer.` };
+  // Lot 7, étape 3 : nauséeux 2 (ou ralenti tant qu'il l'est) : vomir, en première action.
+  const sick = sickenedOf(me);
+  if (
+    sick > 0 &&
+    (sick >= 2 || (me.effects ?? []).some((e) => e.whileSickened)) &&
+    combat.actionsLeft >= turnActions(world, me, false)
+  )
+    return { type: 'retch', creatureId: me.id, note: `${me.name} tente de se remettre (vomir).` };
   const sleeper = s.creatures.find(
     (c) => c.side === me.side && c.asleep && !c.dead && inMeleeReach(world, me, c),
   );

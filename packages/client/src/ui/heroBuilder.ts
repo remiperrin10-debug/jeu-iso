@@ -1,0 +1,741 @@
+/**
+ * Lot 7, étape 3 : écrans de création du magicien (avant la run) et de montée de niveau (après
+ * les vagues 3 et 7). Tout est vérifié par le moteur commun (heroSpecProblem, configureHero,
+ * levelUp) ; l'écran ne fait que proposer les choix permis et montrer le profil obtenu.
+ */
+import type { CreatureTemplate, HeroSpec, SpellcastingProfile } from '@jeu-iso/shared';
+import {
+  ANCESTRIES,
+  ARCANE_CANTRIPS,
+  FEATS,
+  HERO_WEAPONS,
+  SCHOOLS,
+  buildHeroTemplate,
+  cantripCount,
+  defaultHeroSpec,
+  featChoices,
+  heroSpecProblem,
+  preparableSpells,
+  slotLayout,
+  spellById,
+} from '@jeu-iso/shared';
+import type { AncestryId, FeatKind, SchoolId } from '@jeu-iso/shared';
+import { button, h } from './gamePanels.ts';
+
+const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
+
+function tryTemplate(spec: HeroSpec, level: number): CreatureTemplate | null {
+  try {
+    return buildHeroTemplate(spec, level);
+  } catch {
+    return null;
+  }
+}
+
+/** Fiche résumée du profil obtenu. */
+function statBlock(t: CreatureTemplate | null): HTMLElement {
+  if (!t) return h('p', { class: 'gp-hint' }, 'Profil incomplet.');
+  const sc = t.spellcasting;
+  return h(
+    'div',
+    { class: 'hb-stats' },
+    h('div', {}, h('b', {}, `${t.hpMax}`), ' PV'),
+    h('div', {}, h('b', {}, `${t.ac}`), ' CA'),
+    h('div', {}, h('b', {}, `${t.speedFeet}`), ' ft'),
+    h('div', {}, 'Vig ', h('b', {}, signed(t.fortitude))),
+    h('div', {}, 'Réf ', h('b', {}, signed(t.reflex))),
+    h('div', {}, 'Vol ', h('b', {}, signed(t.will))),
+    h('div', {}, 'Perception ', h('b', {}, signed(t.perception))),
+    sc ? h('div', {}, 'Sorts ', h('b', {}, `${signed(sc.attack)} / DD ${sc.dc}`)) : null,
+    sc
+      ? h(
+          'div',
+          {},
+          'Emplacements ',
+          h('b', {}, sc.slotsByRank.map((n, i) => `${n}+1 (rang ${i + 1})`).join(', ')),
+        )
+      : null,
+  );
+}
+
+function select(
+  options: { value: string; label: string; title?: string }[],
+  value: string,
+  onChange: (v: string) => void,
+): HTMLElement {
+  const el = h('select', {
+    onchange: (e: Event) => onChange((e.target as HTMLSelectElement).value),
+  }) as HTMLSelectElement;
+  for (const o of options) {
+    const opt = h('option', { value: o.value, title: o.title }, o.label) as HTMLOptionElement;
+    if (o.value === value) opt.selected = true;
+    el.append(opt);
+  }
+  return el;
+}
+
+const featOption = (id: string): { value: string; label: string; title?: string } => {
+  const f = FEATS[id];
+  return { value: id, label: f ? f.name : id, ...(f ? { title: f.summary } : {}) };
+};
+
+function featHelp(id: string | undefined): HTMLElement | null {
+  const f = id ? FEATS[id] : undefined;
+  return f ? h('div', { class: 'hb-help' }, `${f.summary} (${f.source})`) : null;
+}
+
+/** Choix des sorts préparés, emplacement par emplacement. */
+function preparedEditor(
+  sc: SpellcastingProfile,
+  prepared: string[],
+  onChange: (list: string[]) => void,
+): HTMLElement {
+  const layout = slotLayout(sc);
+  const rows = layout.map((slot, i) => {
+    const options = preparableSpells(sc, slot);
+    const value = options.includes(prepared[i] ?? '') ? (prepared[i] ?? '') : (options[0] ?? '');
+    return h(
+      'div',
+      { class: 'hb-slot' },
+      h(
+        'span',
+        { class: `hb-slot-rank${slot.kind === 'curriculum' ? ' cur' : ''}` },
+        `Rang ${slot.rank}${slot.kind === 'curriculum' ? ' · programme' : ''}`,
+      ),
+      select(
+        options.map((id) => {
+          const sp = spellById(id);
+          return {
+            value: id,
+            label: `${sp.name}${sp.rank < slot.rank ? ` (rang ${sp.rank}, intensifié)` : ''}`,
+            title: sp.summary,
+          };
+        }),
+        value,
+        (v) => onChange(layout.map((_, j) => (j === i ? v : (prepared[j] ?? '')))),
+      ),
+    );
+  });
+  return h('div', { class: 'hb-slots' }, ...rows);
+}
+
+/** Préparation valide pour ce profil : les choix gardés quand c'est possible. */
+export function fitPrepared(sc: SpellcastingProfile | undefined, prepared: string[]): string[] {
+  if (!sc) return [];
+  return slotLayout(sc).map((slot, i) => {
+    const options = preparableSpells(sc, slot);
+    const want = prepared[i];
+    return want && options.includes(want) ? want : (sc.defaultPrepared[i] ?? options[0] ?? '');
+  });
+}
+
+/** Cases à cocher des tours de magie préparés. */
+function cantripPicker(spec: HeroSpec, onChange: (list: string[]) => void): HTMLElement {
+  const need = cantripCount(spec);
+  const reserved = [spec.curriculumCantrip, spec.innateCantrip].filter(Boolean);
+  const boxes = ARCANE_CANTRIPS.filter((id) => !reserved.includes(id)).map((id) => {
+    const sp = spellById(id);
+    const on = spec.cantrips.includes(id);
+    const input = h('input', {
+      type: 'checkbox',
+      checked: on,
+      onchange: () => onChange(on ? spec.cantrips.filter((x) => x !== id) : [...spec.cantrips, id]),
+    });
+    return h('label', { class: 'hb-check', title: sp.summary }, input, sp.name);
+  });
+  return h(
+    'div',
+    {},
+    h(
+      'div',
+      { class: `hb-count${spec.cantrips.length === need ? '' : ' bad'}` },
+      `Tours de magie préparés : ${spec.cantrips.length}/${need} (plus celui du programme)`,
+    ),
+    h('div', { class: 'hb-checks' }, ...boxes),
+  );
+}
+
+function field(label: string, ...content: (HTMLElement | string | null)[]): HTMLElement {
+  return h('div', { class: 'hb-field' }, h('label', { class: 'hb-label' }, label), ...content);
+}
+
+/** Corrige une fiche après un changement (dons, tours de magie, arme permis). */
+function normalize(spec: HeroSpec, level: number, firstFeats: Record<FeatKind, number>): HeroSpec {
+  const s: HeroSpec = { ...spec };
+  const anc = ANCESTRIES[s.ancestry];
+  const school = SCHOOLS[s.school];
+  // Dons d'ascendance du niveau 1 : de cette ascendance.
+  s.ancestryFeats = s.ancestryFeats.map((id, i) =>
+    FEATS[id]?.ancestry === s.ancestry ? id : i === 0 ? (anc.feats[0] ?? '') : id,
+  );
+  if (!school.cantrips.includes(s.curriculumCantrip))
+    s.curriculumCantrip = school.cantrips[0] ?? '';
+  const otherworldly = s.ancestryFeats.includes('otherworldly-magic');
+  if (!otherworldly) delete s.innateCantrip;
+  else if (!s.innateCantrip || s.innateCantrip === s.curriculumCantrip)
+    s.innateCantrip = ARCANE_CANTRIPS.find((id) => id !== s.curriculumCantrip) ?? '';
+  // Dons accordés par l'ascendance : ajouter ou retirer les choix qui en dépendent.
+  const na = s.ancestryFeats.filter((f) => f === 'natural-ambition').length;
+  const gt = s.ancestryFeats.filter((f) => f === 'general-training').length;
+  const classWanted = firstFeats.class + na;
+  while (s.classFeats.length > classWanted) s.classFeats = s.classFeats.slice(0, -1);
+  while (s.classFeats.length < classWanted) {
+    const free = ['reach-spell', 'widen-spell'].find((x) => !s.classFeats.includes(x));
+    s.classFeats = [...s.classFeats, free ?? 'reach-spell'];
+  }
+  const generalWanted = firstFeats.general + gt;
+  while (s.generalFeats.length > generalWanted) s.generalFeats = s.generalFeats.slice(0, -1);
+  while (s.generalFeats.length < generalWanted) {
+    const free = ['toughness', 'fleet', 'incredible-initiative'].find(
+      (x) => !s.generalFeats.includes(x),
+    );
+    s.generalFeats = [...s.generalFeats, free ?? 'toughness'];
+  }
+  const w = HERO_WEAPONS[s.weapon];
+  if (!w || (w.feat && !s.ancestryFeats.includes(w.feat))) s.weapon = 'staff';
+  // Tours de magie : sans ceux réservés, au bon nombre.
+  const reserved = [s.curriculumCantrip, s.innateCantrip];
+  let list = s.cantrips.filter((id, i, a) => !reserved.includes(id) && a.indexOf(id) === i);
+  const need = cantripCount(s);
+  for (const id of ARCANE_CANTRIPS) {
+    if (list.length >= need) break;
+    if (!reserved.includes(id) && !list.includes(id)) list.push(id);
+  }
+  list = list.slice(0, need);
+  s.cantrips = list;
+  void level;
+  return s;
+}
+
+export interface SetupFormHandlers {
+  submit: (spec: HeroSpec, prepared: string[]) => string | null;
+}
+
+/** Écran de création du magicien (niveau 3). */
+export class HeroSetupForm {
+  readonly el: HTMLElement;
+  private spec: HeroSpec;
+  private prepared: string[];
+  private readonly handlers: SetupFormHandlers;
+  private error = '';
+
+  constructor(handlers: SetupFormHandlers, initial?: HeroSpec) {
+    this.handlers = handlers;
+    this.spec = initial ?? defaultHeroSpec();
+    this.prepared = buildHeroTemplate(this.spec, 3).spellcasting?.defaultPrepared ?? [];
+    this.el = h('div', { class: 'gp-panel hb-panel' });
+    this.render();
+  }
+
+  private update(patch: Partial<HeroSpec>): void {
+    this.spec = normalize({ ...this.spec, ...patch }, 3, { ancestry: 1, class: 1, general: 1 });
+    this.prepared = fitPrepared(tryTemplate(this.spec, 3)?.spellcasting, this.prepared);
+    this.error = '';
+    this.render();
+  }
+
+  private render(): void {
+    const s = this.spec;
+    const t = tryTemplate(s, 3);
+    const problem = heroSpecProblem(s, 3);
+    const school = SCHOOLS[s.school];
+    const ancestryCards = (Object.keys(ANCESTRIES) as AncestryId[]).map((id) => {
+      const a = ANCESTRIES[id];
+      return h(
+        'button',
+        {
+          type: 'button',
+          class: `hb-card${s.ancestry === id ? ' on' : ''}`,
+          onclick: () => this.update({ ancestry: id, ancestryFeats: [a.feats[0] ?? ''] }),
+        },
+        h('b', {}, a.name),
+        h('span', {}, a.summary),
+      );
+    });
+    const schoolCards = (Object.keys(SCHOOLS) as SchoolId[]).map((id) => {
+      const sc = SCHOOLS[id];
+      return h(
+        'button',
+        {
+          type: 'button',
+          class: `hb-card${s.school === id ? ' on' : ''}`,
+          onclick: () => this.update({ school: id }),
+        },
+        h('b', {}, sc.name),
+        h('span', {}, sc.summary),
+      );
+    });
+    const curriculum = [
+      ...school.cantrips.map((id) => spellById(id).name),
+      ...Object.values(school.spells)
+        .flat()
+        .map((id) => `${spellById(id).name} (rang ${spellById(id).rank})`),
+    ];
+    const na = s.ancestryFeats.includes('natural-ambition');
+    const gt = s.ancestryFeats.includes('general-training');
+    const classL2 = featChoices('class', 2, s.ancestry).map((f) => f.id);
+    const classL1 = featChoices('class', 1, s.ancestry).map((f) => f.id);
+    const general = featChoices('general', 3, s.ancestry).map((f) => f.id);
+    const setClass = (i: number, v: string): void => {
+      const list = [...s.classFeats];
+      list[i] = v;
+      this.update({ classFeats: list });
+    };
+    const setGeneral = (i: number, v: string): void => {
+      const list = [...s.generalFeats];
+      list[i] = v;
+      this.update({ generalFeats: list });
+    };
+    const weapons = Object.entries(HERO_WEAPONS)
+      .filter(([, w]) => !w.feat || s.ancestryFeats.includes(w.feat))
+      .map(([id, w]) => ({ value: id, label: w.name }));
+    const book = t?.spellcasting?.repertoire ?? [];
+
+    this.el.replaceChildren(
+      h(
+        'div',
+        { class: 'gp-head' },
+        h('span', { class: 'gp-title' }, 'Mode survie — votre magicien'),
+        h('span', { class: 'gp-sub' }, 'Niveau 3 · Player Core (Remaster)'),
+      ),
+      h(
+        'div',
+        { class: 'gp-body hb-body' },
+        h(
+          'div',
+          { class: 'hb-col' },
+          field(
+            'Nom et couleur',
+            h(
+              'div',
+              { class: 'hb-row' },
+              h('input', {
+                class: 'hb-name',
+                type: 'text',
+                maxlength: '24',
+                value: s.name,
+                onchange: (e: Event) => this.update({ name: (e.target as HTMLInputElement).value }),
+              }),
+              h('input', {
+                type: 'color',
+                value: s.color,
+                onchange: (e: Event) =>
+                  this.update({ color: (e.target as HTMLInputElement).value }),
+              }),
+            ),
+          ),
+          field('Ascendance', h('div', { class: 'hb-cards' }, ...ancestryCards)),
+          field(
+            'Don d’ascendance (niveau 1)',
+            select(
+              ANCESTRIES[s.ancestry].feats
+                .filter((id) => (FEATS[id]?.level ?? 1) <= 1)
+                .map(featOption),
+              s.ancestryFeats[0] ?? '',
+              (v) => this.update({ ancestryFeats: [v, ...s.ancestryFeats.slice(1)] }),
+            ),
+            featHelp(s.ancestryFeats[0]),
+          ),
+          s.innateCantrip !== undefined
+            ? field(
+                'Magie d’un autre monde : tour de magie inné',
+                select(
+                  ARCANE_CANTRIPS.filter((id) => id !== s.curriculumCantrip).map((id) => ({
+                    value: id,
+                    label: spellById(id).name,
+                  })),
+                  s.innateCantrip,
+                  (v) =>
+                    this.update({
+                      innateCantrip: v,
+                      cantrips: s.cantrips.filter((x) => x !== v),
+                    }),
+                ),
+              )
+            : null,
+          field('École de magie', h('div', { class: 'hb-cards' }, ...schoolCards)),
+          h(
+            'div',
+            { class: 'hb-help' },
+            `Programme codé : ${curriculum.join(', ')}. Sort d’école : ${spellById(school.focusSpell).name}. Non codé : ${school.notCoded}.`,
+          ),
+          field(
+            'Don de magicien (niveau 2)',
+            select(classL2.map(featOption), s.classFeats[0] ?? '', (v) => setClass(0, v)),
+            featHelp(s.classFeats[0]),
+          ),
+          na
+            ? field(
+                'Ambition naturelle : don de magicien de niveau 1',
+                select(
+                  classL1.filter((id) => id !== s.classFeats[0]).map(featOption),
+                  s.classFeats[1] ?? '',
+                  (v) => setClass(1, v),
+                ),
+                featHelp(s.classFeats[1]),
+              )
+            : null,
+          field(
+            'Don général (niveau 3)',
+            select(general.map(featOption), s.generalFeats[0] ?? '', (v) => setGeneral(0, v)),
+            featHelp(s.generalFeats[0]),
+          ),
+          gt
+            ? field(
+                'Formation générale : don général',
+                select(
+                  general.filter((id) => id !== s.generalFeats[0]).map(featOption),
+                  s.generalFeats[1] ?? '',
+                  (v) => setGeneral(1, v),
+                ),
+                featHelp(s.generalFeats[1]),
+              )
+            : null,
+          field(
+            'Arme',
+            select(weapons, s.weapon, (v) => this.update({ weapon: v })),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'hb-col' },
+          field('Profil', statBlock(t)),
+          field(
+            'Tour de magie du programme',
+            select(
+              school.cantrips.map((id) => ({ value: id, label: spellById(id).name })),
+              s.curriculumCantrip,
+              (v) =>
+                this.update({ curriculumCantrip: v, cantrips: s.cantrips.filter((x) => x !== v) }),
+            ),
+          ),
+          cantripPicker(s, (list) => {
+            this.spec = { ...s, cantrips: list };
+            this.error = '';
+            this.render();
+          }),
+          field(
+            'Livre de sorts',
+            h(
+              'div',
+              { class: 'hb-help' },
+              book.map((id) => spellById(id).name).join(', '),
+              h(
+                'div',
+                {},
+                'Le livre contient tous les sorts arcaniques que le jeu code jusqu’au rang permis : les règles en donnent davantage.',
+              ),
+            ),
+          ),
+          t?.spellcasting
+            ? field(
+                'Sorts préparés (repris à chaque repos entre deux vagues)',
+                preparedEditor(t.spellcasting, this.prepared, (list) => {
+                  this.prepared = list;
+                  this.render();
+                }),
+              )
+            : null,
+        ),
+      ),
+      h(
+        'div',
+        { class: 'gp-foot hb-foot' },
+        h('span', { class: 'hb-error' }, this.error || problem || ''),
+        button('Défendre le fortin', () => this.submit(), {
+          primary: true,
+          disabled: problem ?? false,
+        }),
+      ),
+    );
+  }
+
+  private submit(): void {
+    const err = this.handlers.submit(this.spec, this.prepared);
+    if (err) {
+      this.error = err;
+      this.render();
+    }
+  }
+}
+
+export interface LevelUpHandlers {
+  submit: (choices: {
+    classFeat?: string;
+    ancestryFeat?: string;
+    generalFeat?: string;
+    cantrips?: string[];
+    innateCantrip?: string;
+    prepared: string[];
+  }) => string | null;
+  cancel: () => void;
+}
+
+/** Sorts préparés repris d'un niveau à l'autre, emplacement par emplacement (rang et nature). */
+export function carryPrepared(
+  sc: SpellcastingProfile | undefined,
+  slots: readonly { spellId: string; rank: number; kind: string }[],
+): string[] {
+  if (!sc) return [];
+  const queues = new Map<string, string[]>();
+  for (const x of slots) {
+    const k = `${x.rank}${x.kind}`;
+    queues.set(k, [...(queues.get(k) ?? []), x.spellId]);
+  }
+  return slotLayout(sc).map((slot, i) => {
+    const options = preparableSpells(sc, slot);
+    const q = queues.get(`${slot.rank}${slot.kind}`) ?? [];
+    const want = q.shift();
+    return want && options.includes(want) ? want : (sc.defaultPrepared[i] ?? options[0] ?? '');
+  });
+}
+
+/** Écran de montée de niveau (4 : don de magicien ; 5 : don d'ascendance, rang 3). */
+export class LevelUpForm {
+  readonly el: HTMLElement;
+  private readonly base: HeroSpec;
+  private readonly level: number;
+  private readonly handlers: LevelUpHandlers;
+  private classFeat: string | undefined;
+  private ancestryFeat: string | undefined;
+  private generalFeat: string | undefined;
+  private innate: string | undefined;
+  private cantrips: string[];
+  private prepared: string[];
+  private error = '';
+
+  constructor(
+    base: HeroSpec,
+    level: number,
+    current: readonly { spellId: string; rank: number; kind: string }[],
+    handlers: LevelUpHandlers,
+  ) {
+    this.base = base;
+    this.level = level;
+    this.handlers = handlers;
+    this.cantrips = [...base.cantrips];
+    this.fixChoices();
+    this.prepared = carryPrepared(tryTemplate(this.spec(), level)?.spellcasting, current);
+    this.el = h('div', { class: 'gp-panel hb-panel hb-level' });
+    this.render();
+  }
+
+  private taken(id: string): boolean {
+    const b = this.base;
+    return (
+      [...b.ancestryFeats, ...b.classFeats, ...b.generalFeats].includes(id) &&
+      !FEATS[id]?.repeatable
+    );
+  }
+
+  private classOptions(): string[] {
+    const lvl = this.level === 4 ? 4 : 1;
+    return featChoices('class', lvl, this.base.ancestry)
+      .filter((f) => !this.taken(f.id))
+      .map((f) => f.id);
+  }
+
+  private ancestryOptions(): string[] {
+    return featChoices('ancestry', 5, this.base.ancestry)
+      .filter(
+        (f) => !this.taken(f.id) && (!f.requires || this.base.ancestryFeats.includes(f.requires)),
+      )
+      .map((f) => f.id);
+  }
+
+  private generalOptions(): string[] {
+    return featChoices('general', this.level, this.base.ancestry)
+      .filter((f) => !this.taken(f.id))
+      .map((f) => f.id);
+  }
+
+  /** Choix par défaut, et ceux qu'un don d'ascendance fait apparaître ou disparaître. */
+  private fixChoices(): void {
+    if (this.level === 5) {
+      const anc = this.ancestryOptions();
+      if (!this.ancestryFeat || !anc.includes(this.ancestryFeat)) this.ancestryFeat = anc[0];
+    }
+    const wantsClass =
+      this.level === 4 || (this.level === 5 && this.ancestryFeat === 'natural-ambition');
+    if (wantsClass) {
+      const opts = this.classOptions();
+      if (!this.classFeat || !opts.includes(this.classFeat)) this.classFeat = opts[0];
+    } else this.classFeat = undefined;
+    if (this.level === 5 && this.ancestryFeat === 'general-training') {
+      const opts = this.generalOptions();
+      if (!this.generalFeat || !opts.includes(this.generalFeat)) this.generalFeat = opts[0];
+    } else this.generalFeat = undefined;
+    const spec = this.spec();
+    const newInnate = spec.ancestryFeats.includes('otherworldly-magic') && !this.base.innateCantrip;
+    if (newInnate) {
+      const opts = ARCANE_CANTRIPS.filter((id) => id !== spec.curriculumCantrip);
+      if (!this.innate || !opts.includes(this.innate as (typeof opts)[number]))
+        this.innate = opts.find((id) => !this.cantrips.includes(id)) ?? opts[0];
+    } else this.innate = undefined;
+    // Tours de magie : sans le tour inné, au bon nombre (Extension de tours de magie).
+    const need = cantripCount(this.spec());
+    let list = this.cantrips.filter((id) => id !== this.innate && id !== spec.curriculumCantrip);
+    for (const id of ARCANE_CANTRIPS) {
+      if (list.length >= need) break;
+      if (id !== this.innate && id !== spec.curriculumCantrip && !list.includes(id)) list.push(id);
+    }
+    list = list.slice(0, need);
+    this.cantrips = list;
+  }
+
+  /** Fiche avec les choix en cours. */
+  private spec(): HeroSpec {
+    const b = this.base;
+    const ancestryFeats = this.ancestryFeat
+      ? [...b.ancestryFeats, this.ancestryFeat]
+      : b.ancestryFeats;
+    const innate = b.innateCantrip ?? this.innate;
+    return {
+      ...b,
+      ancestryFeats,
+      classFeats: this.classFeat ? [...b.classFeats, this.classFeat] : b.classFeats,
+      generalFeats: this.generalFeat ? [...b.generalFeats, this.generalFeat] : b.generalFeats,
+      cantrips: this.cantrips,
+      ...(innate ? { innateCantrip: innate } : {}),
+    };
+  }
+
+  private render(): void {
+    const spec = this.spec();
+    const t = tryTemplate(spec, this.level);
+    const problem = heroSpecProblem(spec, this.level);
+    const before = tryTemplate(this.base, this.level - 1);
+    const rows: (HTMLElement | null)[] = [];
+    if (this.level === 5)
+      rows.push(
+        field(
+          'Don d’ascendance (niveau 5)',
+          select(this.ancestryOptions().map(featOption), this.ancestryFeat ?? '', (v) => {
+            this.ancestryFeat = v;
+            this.refit();
+          }),
+          featHelp(this.ancestryFeat),
+        ),
+      );
+    if (this.classFeat !== undefined)
+      rows.push(
+        field(
+          this.level === 4
+            ? 'Don de magicien (niveau 4)'
+            : 'Ambition naturelle : don de magicien de niveau 1',
+          select(this.classOptions().map(featOption), this.classFeat, (v) => {
+            this.classFeat = v;
+            this.refit();
+          }),
+          featHelp(this.classFeat),
+        ),
+      );
+    if (this.generalFeat !== undefined)
+      rows.push(
+        field(
+          'Formation générale : don général',
+          select(this.generalOptions().map(featOption), this.generalFeat, (v) => {
+            this.generalFeat = v;
+            this.refit();
+          }),
+          featHelp(this.generalFeat),
+        ),
+      );
+    if (this.innate !== undefined)
+      rows.push(
+        field(
+          'Magie d’un autre monde : tour de magie inné',
+          select(
+            ARCANE_CANTRIPS.filter((id) => id !== spec.curriculumCantrip).map((id) => ({
+              value: id,
+              label: spellById(id).name,
+            })),
+            this.innate,
+            (v) => {
+              this.innate = v;
+              this.cantrips = this.cantrips.filter((x) => x !== v);
+              this.refit();
+            },
+          ),
+        ),
+      );
+    if (cantripCount(spec) !== cantripCount(this.base) || this.innate !== undefined)
+      rows.push(
+        cantripPicker(spec, (list) => {
+          this.cantrips = list;
+          this.error = '';
+          this.render();
+        }),
+      );
+    const gains =
+      this.level === 4
+        ? 'Niveau 4 : un emplacement de rang 2 de plus et un don de magicien.'
+        : 'Niveau 5 : sorts de rang 3 (2 emplacements + programme), primes de caractéristiques (Dextérité, Constitution, Sagesse), Réflexes expert et un don d’ascendance.';
+    this.el.replaceChildren(
+      h(
+        'div',
+        { class: 'gp-head' },
+        h('span', { class: 'gp-title' }, `${this.base.name} passe au niveau ${this.level}`),
+      ),
+      h(
+        'div',
+        { class: 'gp-body hb-body' },
+        h(
+          'div',
+          { class: 'hb-col' },
+          h('p', { class: 'hb-help' }, gains),
+          ...rows,
+          field(`Niveau ${this.level - 1}`, statBlock(before)),
+          field(`Niveau ${this.level}`, statBlock(t)),
+        ),
+        h(
+          'div',
+          { class: 'hb-col' },
+          t?.spellcasting
+            ? field(
+                'Sorts préparés',
+                preparedEditor(t.spellcasting, this.prepared, (list) => {
+                  this.prepared = list;
+                  this.render();
+                }),
+              )
+            : null,
+        ),
+      ),
+      h(
+        'div',
+        { class: 'gp-foot hb-foot' },
+        h('span', { class: 'hb-error' }, this.error || problem || ''),
+        button('Plus tard', () => this.handlers.cancel()),
+        button(`Passer au niveau ${this.level}`, () => this.submit(), {
+          primary: true,
+          disabled: problem ?? false,
+        }),
+      ),
+    );
+  }
+
+  private refit(): void {
+    this.fixChoices();
+    const t = tryTemplate(this.spec(), this.level);
+    this.prepared = fitPrepared(t?.spellcasting, this.prepared);
+    this.error = '';
+    this.render();
+  }
+
+  private submit(): void {
+    const spec = this.spec();
+    const err = this.handlers.submit({
+      ...(this.classFeat ? { classFeat: this.classFeat } : {}),
+      ...(this.ancestryFeat ? { ancestryFeat: this.ancestryFeat } : {}),
+      ...(this.generalFeat ? { generalFeat: this.generalFeat } : {}),
+      ...(spec.cantrips.join() !== this.base.cantrips.join() ? { cantrips: spec.cantrips } : {}),
+      ...(this.innate ? { innateCantrip: this.innate } : {}),
+      prepared: this.prepared,
+    });
+    if (err) {
+      this.error = err;
+      this.render();
+    }
+  }
+}

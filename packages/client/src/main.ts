@@ -140,7 +140,9 @@ async function newSurvivalRun(): Promise<void> {
 function playSurvivalTrial(world: World): void {
   const seed = Math.floor(Math.random() * 1_000_000) + 1;
   document.title = 'Jeu iso — survie (essai sans sauvegarde)';
-  startGame(new Session(world, createSurvivalState(world, { seed, askReactions: true })));
+  startGame(
+    new Session(world, createSurvivalState(world, { seed, askReactions: true, setup: true })),
+  );
 }
 
 /** Lot 6 : partie solo gardée sur le compte, jouée dans ce navigateur. */

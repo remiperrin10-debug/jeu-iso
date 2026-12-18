@@ -10,6 +10,7 @@ import type { WeaponDef } from '../data/items.ts';
 import type { SaveType } from '../data/spells.ts';
 import { autoHeightenRank, heightenSteps, spellById } from '../data/spells.ts';
 import { AFFLICTIONS } from '../data/afflictions.ts';
+import { effectValue, enfeebledOf, fortifiedOf, sickenedOf } from './effects.ts';
 import type { AttackProfile, CreatureTemplate } from '../data/templates.ts';
 import { facingFromStep } from '../grid/directions.ts';
 import type { Pos } from '../grid/types.ts';
@@ -228,14 +229,37 @@ function statusPenalty(
   c: Creature,
   unconsciousPenalty = true,
   dexBased = false,
+  strBased = false,
 ): ModifierPart | null {
   const asleep = unconsciousPenalty && (c.asleep || c.unconscious) ? 4 : 0;
   const clumsy = dexBased ? clumsyOf(c) : 0;
-  const v = Math.max(c.frightened, asleep, clumsy);
+  // Lot 7, étape 3 : nauséeux (tous les tests et DD), affaibli (Force).
+  const sick = sickenedOf(c);
+  const weak = strBased ? enfeebledOf(c) : 0;
+  const v = Math.max(c.frightened, asleep, clumsy, sick, weak);
   if (v === 0) return null;
   const label =
-    v === asleep ? 'inconscient' : v === c.frightened ? 'effrayé' : `maladroit ${clumsy}`;
+    v === asleep
+      ? 'inconscient'
+      : v === c.frightened
+        ? 'effrayé'
+        : v === sick
+          ? `nauséeux ${sick}`
+          : v === weak
+            ? `affaibli ${weak}`
+            : `maladroit ${clumsy}`;
   return { label, value: -v };
+}
+
+/** Lot 7, étape 3 : bonus de statut à tous les tests et DD (Fortification de convocation). */
+function statusBonusAll(c: Creature): ModifierPart | null {
+  const f = fortifiedOf(c);
+  return f > 0 ? { label: 'fortifié', value: f } : null;
+}
+
+/** Lot 7, étape 3 : malus de statut d'un lanceur à son DD de sorts (effrayé, nauséeux). */
+export function casterDcPenalty(c: Creature): number {
+  return Math.max(c.frightened, sickenedOf(c));
 }
 
 /** Lot 7 : maladroit N dû à un venin (le stade le plus fort). */
@@ -268,6 +292,11 @@ export function defenseParts(
     parts.push({ label: `pris au dépourvu (${offGuard.join(', ')})`, value: -2 });
   const st = statusPenalty(target, true, true);
   if (st) parts.push(st);
+  const bonus = statusBonusAll(target);
+  if (bonus) parts.push(bonus);
+  // Lot 7, étape 3 : Armure mystique (+1 d'objet), sans cumul avec une armure magique.
+  const mystic = effectValue(target, 'itemAc') - (templateOf(world, target).acItemBonus ?? 0);
+  if (mystic > 0) parts.push({ label: 'armure mystique', value: mystic });
   return parts;
 }
 
@@ -278,6 +307,8 @@ function attackParts(
   base: ModifierPart,
   agile: boolean,
   reaction: boolean,
+  /** Lot 7, étape 3 : attaque fondée sur la Force (affaibli s'applique). */
+  strBased = false,
 ): ModifierPart[] {
   const parts: ModifierPart[] = [base];
   const combat = s.combat;
@@ -286,11 +317,14 @@ function attackParts(
     const map = n === 1 ? (agile ? -4 : -5) : agile ? -8 : -10;
     parts.push({ label: 'attaques multiples', value: map });
   }
-  if (attacker.frightened > 0) parts.push({ label: 'effrayé', value: -attacker.frightened });
+  // Malus de statut : le pire (effrayé, nauséeux, affaibli pour une attaque de Force).
+  const st = statusPenalty(attacker, false, false, strBased);
+  if (st) parts.push(st);
   if (attacker.prone) parts.push({ label: 'à terre', value: -2 });
-  // Bonus de statut : ils ne se cumulent pas (Bénédiction ou Cri de guerre).
+  // Bonus de statut : ils ne se cumulent pas (Bénédiction, Cri de guerre, fortifié).
   if (blessedBy(s, attacker)) parts.push({ label: 'Bénédiction', value: 1 });
   else if (battleCryActive(s, attacker)) parts.push({ label: 'Cri de guerre', value: 1 });
+  else if (fortifiedOf(attacker) > 0) parts.push({ label: 'fortifié', value: 1 });
   return parts;
 }
 
@@ -360,6 +394,7 @@ export function evaluateStrike(
     { label: 'attaque', value: attack.bonus },
     weapon.agile,
     !!opts.reaction,
+    strBasedWeapon(tAtt, weapon),
   );
   const combat = s.combat;
   if (
@@ -516,6 +551,8 @@ export function saveParts(
       : [{ label: SAVE_LABELS[save], value: t[save] }];
   const st = statusPenalty(c, save === 'reflex', save === 'reflex');
   if (st) parts.push(st);
+  const bonus = statusBonusAll(c);
+  if (bonus) parts.push(bonus);
   if (coverBonus > 0 && save === 'reflex')
     parts.push({ label: coverBonus === 4 ? 'abri supérieur' : 'abri', value: coverBonus });
   return parts;
@@ -650,6 +687,9 @@ function damageParts(
   }
   // Lot 7 : Cri de guerre : +1 de statut aux dégâts (pas avec la Bénédiction, qui n'en donne pas).
   if (battleCryActive(s, attacker)) flat.push({ value: 1, label: 'cri de guerre' });
+  // Lot 7, étape 3 : affaibli : malus aux dégâts d'une arme de Force.
+  const weak = enfeebledOf(attacker);
+  if (weak > 0 && strBasedWeapon(t, weapon)) flat.push({ value: -weak, label: `affaibli ${weak}` });
   if (
     t.abilities.precisionEdge &&
     attacker.preyId === target.id &&
@@ -799,8 +839,11 @@ function knockOutNpc(ctx: Ctx, c: Creature): void {
  */
 function tryFerocity(ctx: Ctx, c: Creature): boolean {
   const combat = ctx.s.combat;
+  const t = templateOf(ctx.world, c);
+  // Lot 7, étape 3 : Férocité orque (don d'orque 1) : une fois par jour (ici : par vague).
+  const orc = !t.abilities.ferocity && !!t.abilities.orcFerocity && !c.ferocityUsed;
   if (
-    !templateOf(ctx.world, c).abilities.ferocity ||
+    (!t.abilities.ferocity && !orc) ||
     c.wounded >= 3 ||
     c.asleep ||
     c.unconscious ||
@@ -811,9 +854,16 @@ function tryFerocity(ctx: Ctx, c: Creature): boolean {
   combat.reactionAvailable[c.id] = false;
   c.hp = 1;
   c.wounded += 1;
-  ctx.events.push({ type: 'reaction', creatureId: c.id, name: 'Férocité' });
+  if (orc) c.ferocityUsed = true;
+  const name = orc ? 'Férocité orque' : 'Férocité';
+  ctx.events.push({ type: 'reaction', creatureId: c.id, name });
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `Blessé ${c.wounded}` });
-  log(ctx, 'reaction', `${c.name} refuse de tomber (Férocité) : 1 PV, blessé ${c.wounded}.`);
+  log(ctx, 'reaction', `${c.name} refuse de tomber (${name}) : 1 PV, blessé ${c.wounded}.`);
+  // Férocité éternelle (don d'orque 5) : PV temporaires égaux au niveau.
+  if (orc && t.abilities.undyingFerocity && c.tempHp < t.level) {
+    c.tempHp = t.level;
+    log(ctx, 'reaction', `${c.name} gagne ${t.level} PV temporaires (Férocité éternelle).`);
+  }
   return true;
 }
 
@@ -961,6 +1011,8 @@ export function applyDamage(
   rest -= absorbed;
   target.hp = Math.max(0, target.hp - rest);
   if (target.hp === 0) {
+    // Lot 7, étape 3 : Férocité orque d'un héros (« pas tué sur le coup »).
+    if (!diesAtZero(target) && !target.unconscious && tryFerocity(ctx, target)) return;
     if (!diesAtZero(target)) knockOut(ctx, target, critical);
     else if (tryFerocity(ctx, target)) return;
     else if (nonlethal && !target.structure && !target.unconscious) knockOutNpc(ctx, target);
@@ -1511,4 +1563,13 @@ export function blocksMovement(s: GameState, mover: Creature, cell: Pos): boolea
 /** Lot 7 : l'arme doit-elle être rechargée avant de tirer (arbalète, fronde) ? */
 export function needsReload(c: Creature, weaponId: string): boolean {
   return (c.unloaded ?? []).includes(weaponId);
+}
+
+/**
+ * Lot 7, étape 3 : arme de Force (affaibli s'applique) : corps à corps, sauf une arme de finesse
+ * maniée avec une meilleure Dextérité.
+ */
+export function strBasedWeapon(t: CreatureTemplate, weapon: WeaponDef): boolean {
+  if (weapon.kind !== 'melee') return false;
+  return !(weapon.finesse && t.attributes.dex > t.attributes.str);
 }

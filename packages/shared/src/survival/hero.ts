@@ -1,0 +1,670 @@
+/**
+ * Lot 7, étape 3 : le magicien du mode survie, créé par le joueur avant la run.
+ *
+ * Règles : Player Core (Remaster), chapitre 3 (magicien, p. 190-205) et chapitre 2 (ascendances).
+ *  - Valeurs de caractéristiques : répartition type d'un magicien (Intelligence +4 au niveau 1),
+ *    une par ascendance ; au niveau 5, quatre primes : Dextérité, Constitution, Sagesse et
+ *    Intelligence (prime partielle à +4 : sans effet).
+ *  - PV : ascendance + (6 + Constitution) par niveau ; Robustesse : +1 par niveau.
+ *  - Emplacements : niveau 3 : 3 au rang 1, 2 au rang 2 ; niveau 4 : 3 et 3 ; niveau 5 : 3, 3 et
+ *    2 au rang 3 ; plus un emplacement du programme d'école par rang.
+ *  - Tours de magie préparés : 5 (7 avec Extension de tours de magie), plus celui du programme.
+ *  - Réflexes expert au niveau 5 (Expertise en Réflexes).
+ *  - Dons : ascendance au niveau 1 et 5 ; magicien aux niveaux 2 et 4 ; général au niveau 3.
+ *
+ * Hypothèse : le livre de sorts contient tous les sorts arcaniques codés que le magicien peut
+ * lancer (les règles lui en donnent davantage — 5 au niveau 1, puis 2 par niveau — que le jeu n'en
+ * code) ; le vrai choix est celui des sorts préparés, repris entre chaque vague.
+ */
+import type { Attributes, CreatureTemplate, FeatInfo } from '../data/templates.ts';
+import { buildPregen } from '../data/pregens.ts';
+import { spellById } from '../data/spells.ts';
+
+export type AncestryId = 'elf' | 'human' | 'goblin' | 'orc';
+export type SchoolId = 'battle' | 'boundary' | 'protean';
+
+/** Identifiant du profil du magicien créé (dans `GameState.customTemplates`). */
+export const HERO_TEMPLATE_ID = 'magicien-survie';
+export const HERO_MIN_LEVEL = 3;
+export const HERO_MAX_LEVEL = 5;
+
+export interface AncestryDef {
+  id: AncestryId;
+  name: string;
+  hp: number;
+  speed: number;
+  /** Caractéristiques au niveau 1 (ascendance, historique, classe, 4 primes libres). */
+  attributes: Attributes;
+  /** Dons d'ascendance proposés (niveau 1 ; au niveau 5 : ceux-ci et ceux du niveau 5). */
+  feats: string[];
+  summary: string;
+}
+
+export const ANCESTRIES: Readonly<Record<AncestryId, AncestryDef>> = {
+  elf: {
+    id: 'elf',
+    name: 'Elfe',
+    hp: 6,
+    speed: 30,
+    attributes: { str: 0, dex: 2, con: 1, int: 4, wis: 2, cha: 0 },
+    feats: ['nimble-elf', 'otherworldly-magic'],
+    summary: '6 PV d’ascendance, 30 ft. Dextérité et Sagesse, Constitution faible.',
+  },
+  human: {
+    id: 'human',
+    name: 'Humain',
+    hp: 8,
+    speed: 25,
+    attributes: { str: 0, dex: 2, con: 2, int: 4, wis: 1, cha: 0 },
+    feats: ['natural-ambition', 'general-training'],
+    summary: '8 PV d’ascendance, 25 ft. Polyvalent : un don de plus.',
+  },
+  goblin: {
+    id: 'goblin',
+    name: 'Gobelin',
+    hp: 6,
+    speed: 25,
+    attributes: { str: 0, dex: 2, con: 2, int: 4, wis: 0, cha: 1 },
+    feats: ['burn-it', 'goblin-weapon-familiarity'],
+    summary: '6 PV d’ascendance, 25 ft. Dextérité et Charisme, Sagesse faible.',
+  },
+  orc: {
+    id: 'orc',
+    name: 'Orc',
+    hp: 10,
+    speed: 25,
+    attributes: { str: 1, dex: 1, con: 2, int: 4, wis: 1, cha: 0 },
+    feats: ['orc-ferocity', 'orc-weapon-familiarity', 'undying-ferocity'],
+    summary: '10 PV d’ascendance, 25 ft, vision dans le noir (sans effet ici).',
+  },
+};
+
+export interface SchoolDef {
+  id: SchoolId;
+  name: string;
+  /** Tours de magie du programme codés. */
+  cantrips: string[];
+  /** Sorts du programme codés, par rang. */
+  spells: Readonly<Record<number, string[]>>;
+  /** Sort d'école (focalisation). */
+  focusSpell: string;
+  /** Sorts du programme que le jeu ne code pas (affichés pour mémoire). */
+  notCoded: string;
+  summary: string;
+}
+
+export const SCHOOLS: Readonly<Record<SchoolId, SchoolDef>> = {
+  battle: {
+    id: 'battle',
+    name: 'Magie de bataille',
+    cantrips: ['shield', 'telekineticProjectile'],
+    spells: { 1: ['breatheFire', 'forceBarrage', 'mysticArmor'], 3: ['fireball'] },
+    focusSpell: 'forceBolt',
+    notCoded: 'Brume, Résistance à l’énergie (rang 2), Lien terrestre (rang 3)',
+    summary: 'Dégâts directs et protection : Trait de force, Boule de feu au rang 3.',
+  },
+  boundary: {
+    id: 'boundary',
+    name: 'Frontière',
+    cantrips: ['voidWarp'],
+    spells: { 1: ['grimTendrils', 'summonUndead'] },
+    focusSpell: 'fortifySummoning',
+    notCoded:
+      'Main télékinétique, Sbire fantasmagorique, Ténèbres, Voir l’invisible (rang 2), Lier un mort-vivant, Arme spectrale (rang 3)',
+    summary: 'Vide et morts-vivants : Fortification de convocation renforce vos créatures.',
+  },
+  protean: {
+    id: 'protean',
+    name: 'Forme protéenne',
+    cantrips: ['gougingClaw', 'tangleVine'],
+    spells: { 1: ['spiderSting'], 3: ['vampiricFeast'] },
+    focusSpell: 'scrambleBody',
+    notCoded:
+      'Saut, Forme de nuisible (rang 1), Agrandissement, Forme humanoïde (rang 2), Pieds palmés (rang 3)',
+    summary: 'Corps changeants : griffes, lianes, venin ; Corps chamboulé rend nauséeux.',
+  },
+};
+
+export type FeatKind = 'ancestry' | 'class' | 'general';
+
+export interface FeatDef {
+  id: string;
+  name: string;
+  kind: FeatKind;
+  level: number;
+  ancestry?: AncestryId;
+  /** Don requis. */
+  requires?: string;
+  /** Peut être pris plusieurs fois. */
+  repeatable?: boolean;
+  summary: string;
+  source: string;
+}
+
+const feat = (f: FeatDef): [string, FeatDef] => [f.id, f];
+
+export const FEATS: Readonly<Record<string, FeatDef>> = Object.fromEntries([
+  // Ascendances (Player Core, chapitre 2)
+  feat({
+    id: 'nimble-elf',
+    name: 'Elfe agile (Nimble Elf)',
+    kind: 'ancestry',
+    level: 1,
+    ancestry: 'elf',
+    summary: '+5 ft de Vitesse.',
+    source: 'Player Core p. 49',
+  }),
+  feat({
+    id: 'otherworldly-magic',
+    name: 'Magie d’un autre monde (Otherworldly Magic)',
+    kind: 'ancestry',
+    level: 1,
+    ancestry: 'elf',
+    summary: 'Un tour de magie arcanique inné de plus.',
+    source: 'Player Core p. 49',
+  }),
+  feat({
+    id: 'natural-ambition',
+    name: 'Ambition naturelle (Natural Ambition)',
+    kind: 'ancestry',
+    level: 1,
+    ancestry: 'human',
+    summary: 'Un don de magicien de niveau 1 de plus.',
+    source: 'Player Core p. 57',
+  }),
+  feat({
+    id: 'general-training',
+    name: 'Formation générale (General Training)',
+    kind: 'ancestry',
+    level: 1,
+    ancestry: 'human',
+    repeatable: true,
+    summary: 'Un don général de niveau 1 de plus.',
+    source: 'Player Core p. 57',
+  }),
+  feat({
+    id: 'burn-it',
+    name: 'Brûle-le ! (Burn It!)',
+    kind: 'ancestry',
+    level: 1,
+    ancestry: 'goblin',
+    summary: 'Sorts de feu : bonus de statut aux dégâts égal à la moitié du rang (minimum 1).',
+    source: 'Player Core p. 53',
+  }),
+  feat({
+    id: 'goblin-weapon-familiarity',
+    name: 'Familiarité avec les armes gobelines',
+    kind: 'ancestry',
+    level: 1,
+    ancestry: 'goblin',
+    summary: 'Maîtrise du coupe-chien (agile, finesse, poignardeur).',
+    source: 'Player Core p. 53',
+  }),
+  feat({
+    id: 'orc-ferocity',
+    name: 'Férocité orque (Orc Ferocity)',
+    kind: 'ancestry',
+    level: 1,
+    ancestry: 'orc',
+    summary:
+      'Réaction, une fois par jour (ici : par vague) : réduit à 0 PV, vous restez à 1 PV et blessé augmente de 1.',
+    source: 'Player Core p. 61',
+  }),
+  feat({
+    id: 'orc-weapon-familiarity',
+    name: 'Familiarité avec les armes orques',
+    kind: 'ancestry',
+    level: 1,
+    ancestry: 'orc',
+    summary: 'Maîtrise de la grande hache (1d12, à deux mains, balayage).',
+    source: 'Player Core p. 61',
+  }),
+  feat({
+    id: 'undying-ferocity',
+    name: 'Férocité éternelle (Undying Ferocity)',
+    kind: 'ancestry',
+    level: 5,
+    ancestry: 'orc',
+    requires: 'orc-ferocity',
+    summary: 'Avec la Férocité orque, vous gagnez des PV temporaires égaux à votre niveau.',
+    source: 'Player Core p. 62',
+  }),
+  // Magicien (Player Core p. 198-200)
+  feat({
+    id: 'reach-spell',
+    name: 'Allonge de sort (Reach Spell)',
+    kind: 'class',
+    level: 1,
+    summary: 'Métamagie, 1 action : +30 ft de portée au prochain sort (contact → 30 ft).',
+    source: 'Player Core p. 198',
+  }),
+  feat({
+    id: 'widen-spell',
+    name: 'Élargissement de sort (Widen Spell)',
+    kind: 'class',
+    level: 1,
+    summary:
+      'Métamagie, 1 action : explosion de 10 ft ou plus +5 ft ; cône ou ligne de 15 ft ou moins +5 ft, plus long +10 ft.',
+    source: 'Player Core p. 199',
+  }),
+  feat({
+    id: 'cantrip-expansion',
+    name: 'Extension de tours de magie (Cantrip Expansion)',
+    kind: 'class',
+    level: 2,
+    summary: 'Deux tours de magie préparés de plus.',
+    source: 'Player Core p. 199',
+  }),
+  feat({
+    id: 'linked-focus',
+    name: 'Focalisation liée (Linked Focus)',
+    kind: 'class',
+    level: 4,
+    summary:
+      'Quand vous drainez votre objet lié pour un sort du programme, vous regagnez 1 point de focalisation.',
+    source: 'Player Core p. 200',
+  }),
+  // Dons généraux (Player Core, chapitre 5)
+  feat({
+    id: 'toughness',
+    name: 'Robustesse (Toughness)',
+    kind: 'general',
+    level: 1,
+    summary: '+1 PV par niveau.',
+    source: 'Player Core p. 264',
+  }),
+  feat({
+    id: 'fleet',
+    name: 'Pied léger (Fleet)',
+    kind: 'general',
+    level: 1,
+    summary: '+5 ft de Vitesse.',
+    source: 'Player Core p. 258',
+  }),
+  feat({
+    id: 'incredible-initiative',
+    name: 'Initiative incroyable (Incredible Initiative)',
+    kind: 'general',
+    level: 1,
+    summary: '+2 aux jets d’initiative.',
+    source: 'Player Core p. 259',
+  }),
+  feat({
+    id: 'canny-acumen-fortitude',
+    name: 'Perspicacité (Canny Acumen) : Vigueur',
+    kind: 'general',
+    level: 1,
+    summary: 'Expert en Vigueur.',
+    source: 'Player Core p. 255',
+  }),
+  feat({
+    id: 'canny-acumen-reflex',
+    name: 'Perspicacité (Canny Acumen) : Réflexes',
+    kind: 'general',
+    level: 1,
+    summary: 'Expert en Réflexes (vous le devenez de toute façon au niveau 5).',
+    source: 'Player Core p. 255',
+  }),
+  feat({
+    id: 'canny-acumen-perception',
+    name: 'Perspicacité (Canny Acumen) : Perception',
+    kind: 'general',
+    level: 1,
+    summary: 'Expert en Perception (initiative comprise).',
+    source: 'Player Core p. 255',
+  }),
+]);
+
+/** Tours de magie arcaniques codés (le livre les contient tous). */
+export const ARCANE_CANTRIPS = [
+  'electricArc',
+  'causticBlast',
+  'telekineticProjectile',
+  'shield',
+  'gougingClaw',
+  'tangleVine',
+  'voidWarp',
+] as const;
+
+/** Sorts arcaniques codés de rang 1 et plus (hors sorts d'école). */
+export const ARCANE_SPELLS = [
+  'forceBarrage',
+  'breatheFire',
+  'sleep',
+  'grease',
+  'mysticArmor',
+  'grimTendrils',
+  'spiderSting',
+  'fear',
+  'summonAnimal',
+  'summonUndead',
+  'summonElemental',
+  'fireball',
+  'slow',
+  'vampiricFeast',
+] as const;
+
+/** Armes proposées : armes simples, plus celles des familiarités d'ascendance. */
+export const HERO_WEAPONS: Readonly<Record<string, { name: string; feat?: string }>> = {
+  staff: { name: 'Bâton' },
+  dagger: { name: 'Dague' },
+  mace: { name: 'Masse d’armes' },
+  dogslicer: { name: 'Coupe-chien', feat: 'goblin-weapon-familiarity' },
+  greataxe: { name: 'Grande hache', feat: 'orc-weapon-familiarity' },
+};
+
+export interface HeroSpec {
+  name: string;
+  /** Couleur du pion (#rrggbb). */
+  color: string;
+  ancestry: AncestryId;
+  school: SchoolId;
+  /** Dons d'ascendance : celui du niveau 1, puis celui du niveau 5. */
+  ancestryFeats: string[];
+  /** Dons de magicien : niveau 2, niveau 4, et celui d'Ambition naturelle (niveau 1). */
+  classFeats: string[];
+  /** Dons généraux : niveau 3, et un par Formation générale. */
+  generalFeats: string[];
+  /** Tours de magie préparés (hors programme). */
+  cantrips: string[];
+  /** Tour de magie du programme préparé. */
+  curriculumCantrip: string;
+  /** Magie d'un autre monde (elfe) : tour de magie inné. */
+  innateCantrip?: string;
+  weapon: string;
+  /** Objets permanents gagnés ou achetés pendant la run (runes +1). */
+  permanent?: string[];
+}
+
+/** Choix d'une montée de niveau (niveau 4 : don de magicien ; niveau 5 : don d'ascendance). */
+export interface LevelUpChoices {
+  classFeat?: string;
+  ancestryFeat?: string;
+  /** Tours de magie (s'il en faut davantage : Extension de tours de magie). */
+  cantrips?: string[];
+  /** Tour de magie inné (Magie d'un autre monde prise au niveau 5). */
+  innateCantrip?: string;
+  /** Don général de plus (Formation générale prise au niveau 5). */
+  generalFeat?: string;
+  /** Sorts préparés dans les nouveaux emplacements (ordre de slotLayout). */
+  prepared: string[];
+}
+
+/** Récompense proposée après une vague (on en garde une sur trois). */
+export interface Reward {
+  kind: 'consumable' | 'reinforcement' | 'permanent';
+  /** Objet du catalogue, « garde » ou « chausse-trappes ». */
+  id: string;
+  qty: number;
+  label: string;
+  description: string;
+}
+
+export function slotsAtLevel(level: number): number[] {
+  if (level >= 5) return [3, 3, 2];
+  if (level >= 4) return [3, 3];
+  return [3, 2];
+}
+
+export function maxSpellRank(level: number): number {
+  return Math.ceil(level / 2);
+}
+
+/** Nombre de dons attendus par catégorie, à ce niveau, avec ces dons d'ascendance. */
+export function featCounts(
+  level: number,
+  ancestryFeats: readonly string[],
+): Record<FeatKind, number> {
+  const na = ancestryFeats.filter((f) => f === 'natural-ambition').length;
+  const gt = ancestryFeats.filter((f) => f === 'general-training').length;
+  return {
+    ancestry: level >= 5 ? 2 : 1,
+    class: (level >= 2 ? 1 : 0) + (level >= 4 ? 1 : 0) + na,
+    general: (level >= 3 ? 1 : 0) + gt,
+  };
+}
+
+/** Sorts du programme (rang 1 et plus) codés, jusqu'au rang donné. */
+export function curriculumSpells(school: SchoolId, maxRank: number): string[] {
+  const out: string[] = [];
+  for (const [rank, ids] of Object.entries(SCHOOLS[school].spells)) {
+    if (Number(rank) <= maxRank) out.push(...ids);
+  }
+  return out;
+}
+
+/** Livre de sorts : sorts arcaniques codés lançables à ce niveau, programme compris. */
+export function spellbook(school: SchoolId, level: number): string[] {
+  const max = maxSpellRank(level);
+  const ids = ARCANE_SPELLS.filter((id) => spellById(id).rank <= max) as string[];
+  for (const id of curriculumSpells(school, max)) if (!ids.includes(id)) ids.push(id);
+  return ids;
+}
+
+/** Nombre de tours de magie préparés hors programme (et hors tour inné). */
+export function cantripCount(spec: Pick<HeroSpec, 'classFeats' | 'ancestryFeats'>): number {
+  const wanted = 5 + (spec.classFeats.includes('cantrip-expansion') ? 2 : 0);
+  // Le jeu code 7 tours de magie (programme et tour inné compris) : pas plus qu'il n'en reste.
+  const innate = spec.ancestryFeats.includes('otherworldly-magic') ? 1 : 0;
+  const available = ARCANE_CANTRIPS.length - 1 - innate;
+  return Math.min(wanted, available);
+}
+
+function attributesAt(a: AncestryDef, level: number): Attributes {
+  const at = { ...a.attributes };
+  if (level >= 5) {
+    // Quatre primes : Dextérité, Constitution, Sagesse, Intelligence (partielle à +4).
+    for (const k of ['dex', 'con', 'wis', 'int'] as const) if (at[k] < 4) at[k] += 1;
+  }
+  return at;
+}
+
+const featNames = (ids: readonly string[]): FeatInfo[] =>
+  ids.map((id) => {
+    const f = FEATS[id];
+    return {
+      name: f ? `${f.name} : ${f.summary}` : id,
+      source: f
+        ? `don ${f.kind === 'ancestry' ? 'd’ascendance' : f.kind === 'class' ? 'de magicien' : 'général'} ${f.level} (${f.source})`
+        : 'don',
+      coded: true,
+    };
+  });
+
+/** Profil du magicien (niveau 3 à 5) d'après les choix du joueur. */
+export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTemplate {
+  const anc = ANCESTRIES[spec.ancestry];
+  const school = SCHOOLS[spec.school];
+  const feats = [...spec.ancestryFeats, ...spec.classFeats, ...spec.generalFeats];
+  const has = (id: string): boolean => feats.includes(id);
+  const attributes = attributesAt(anc, level);
+  const weaponFamiliar = !!HERO_WEAPONS[spec.weapon]?.feat;
+  const maxRank = maxSpellRank(level);
+  const curriculum = curriculumSpells(spec.school, maxRank);
+  const repertoire = spellbook(spec.school, level);
+  const cantrips = [spec.curriculumCantrip, ...spec.cantrips];
+  if (spec.innateCantrip) cantrips.push(spec.innateCantrip);
+  const prepared = defaultPrepared(repertoire, curriculum, slotsAtLevel(level));
+  const t = buildPregen(
+    {
+      id: HERO_TEMPLATE_ID,
+      name: spec.name,
+      summary: `${anc.name}, magicien niveau ${level} (${school.name})`,
+      ancestry: { hp: anc.hp, speed: anc.speed },
+      speedBonus: (has('nimble-elf') ? 5 : 0) + (has('fleet') ? 5 : 0),
+      classHp: 6,
+      toughness: has('toughness'),
+      attributes,
+      ranks: {
+        perception: has('canny-acumen-perception') ? 'expert' : 'trained',
+        fortitude: has('canny-acumen-fortitude') ? 'expert' : 'trained',
+        reflex: level >= 5 || has('canny-acumen-reflex') ? 'expert' : 'trained',
+        will: 'expert',
+        weapons: 'trained',
+        armor: 'trained',
+        intimidation: 'untrained',
+      },
+      armorId: 'clothing',
+      weapons: [spec.weapon],
+      // Familiarité : les armes de guerre de l'ascendance comptent comme simples.
+      weaponCategories: weaponFamiliar ? ['simple', 'martial'] : ['simple'],
+      kit: {
+        items: [
+          { itemId: spec.weapon, qty: 1 },
+          { itemId: 'clothing', qty: 1 },
+          { itemId: 'potion-soins-mineure', qty: 1 },
+        ],
+        held: [spec.weapon],
+      },
+      abilities: {
+        ...(has('toughness') ? { toughness: true } : {}),
+        ...(has('reach-spell') ? { reachSpell: true } : {}),
+        ...(has('widen-spell') ? { widenSpell: true } : {}),
+        ...(has('linked-focus') ? { linkedFocus: true } : {}),
+        ...(has('burn-it') ? { burnIt: true } : {}),
+        ...(has('orc-ferocity') ? { orcFerocity: true } : {}),
+        ...(has('undying-ferocity') ? { undyingFerocity: true } : {}),
+        ...(has('incredible-initiative') ? { incredibleInitiative: true } : {}),
+      },
+      skills: { acrobatics: attributes.dex + 2 + level },
+      spellcasting: {
+        key: 'int',
+        tradition: 'arcane',
+        cantrips,
+        repertoire,
+        slotsByRank: slotsAtLevel(level),
+        curriculum: { spells: curriculum },
+        focus: { points: 1, spells: [school.focusSpell] },
+        bondedItem: true,
+        defaultPrepared: prepared,
+      },
+      feats: [
+        {
+          name: `École : ${school.name}, sort d’école ${spellById(school.focusSpell).name}`,
+          source: 'magicien',
+          coded: true,
+          note: `programme non codé : ${school.notCoded}`,
+        },
+        { name: 'Lien arcanique (Drainer l’objet lié)', source: 'magicien', coded: true },
+        ...featNames(feats),
+      ],
+    },
+    level,
+  );
+  // Runes +1 (objets permanents de la run).
+  const runes = spec.permanent ?? [];
+  const armorRune = runes.includes('habits-explorateur-1') ? 1 : 0;
+  const weaponRune = runes.includes('rune-arme-1') ? 1 : 0;
+  return {
+    ...t,
+    ac: t.ac + armorRune,
+    ...(armorRune ? { acItemBonus: armorRune } : {}),
+    attacks: weaponRune
+      ? t.attacks.map((a) => (a.weaponId === spec.weapon ? { ...a, bonus: a.bonus + 1 } : a))
+      : t.attacks,
+    survivalOnly: true,
+  };
+}
+
+/** Préparation par défaut : des sorts différents rang par rang, puis le programme. */
+export function defaultPrepared(
+  repertoire: readonly string[],
+  curriculum: readonly string[],
+  slotsByRank: readonly number[],
+): string[] {
+  const out: string[] = [];
+  slotsByRank.forEach((n, i) => {
+    const rank = i + 1;
+    const fit = (ids: readonly string[]): string[] => {
+      const exact = ids.filter((id) => spellById(id).rank === rank);
+      const lower = ids.filter((id) => spellById(id).rank < rank && spellById(id).rank >= 1);
+      return [...exact, ...lower];
+    };
+    const pool = fit(repertoire);
+    for (let k = 0; k < n; k++) out.push(pool[k % Math.max(1, pool.length)] ?? '');
+    const cur = fit(curriculum);
+    if (n > 0) out.push(cur[0] ?? pool[0] ?? '');
+  });
+  return out;
+}
+
+/** Magicien proposé par défaut à l'écran de création. */
+export function defaultHeroSpec(): HeroSpec {
+  return {
+    name: 'Fenn',
+    color: '#7b5cd6',
+    ancestry: 'elf',
+    school: 'battle',
+    ancestryFeats: ['nimble-elf'],
+    classFeats: ['reach-spell'],
+    generalFeats: ['toughness'],
+    cantrips: ['electricArc', 'causticBlast', 'shield', 'tangleVine', 'voidWarp'],
+    curriculumCantrip: 'telekineticProjectile',
+    weapon: 'staff',
+  };
+}
+
+/** Dons proposés à ce niveau (choix d'ascendance ou de classe), pour l'interface. */
+export function featChoices(kind: FeatKind, level: number, ancestry: AncestryId): FeatDef[] {
+  return Object.values(FEATS).filter(
+    (f) => f.kind === kind && f.level <= level && (kind !== 'ancestry' || f.ancestry === ancestry),
+  );
+}
+
+/** Problème de la création (ou de la montée de niveau), ou null si tout est valide. */
+export function heroSpecProblem(spec: HeroSpec, level: number): string | null {
+  if (typeof spec.name !== 'string' || spec.name.trim().length === 0)
+    return 'Donnez un nom au magicien.';
+  if (spec.name.length > 24) return 'Nom trop long (24 caractères au plus).';
+  if (!/^#[0-9a-fA-F]{6}$/.test(spec.color)) return 'Couleur invalide.';
+  const anc = ANCESTRIES[spec.ancestry];
+  if (!anc) return 'Ascendance inconnue.';
+  const school = SCHOOLS[spec.school];
+  if (!school) return 'École inconnue.';
+  const counts = featCounts(level, spec.ancestryFeats);
+  const check = (ids: readonly string[], kind: FeatKind, label: string): string | null => {
+    if (!Array.isArray(ids)) return `Dons ${label} invalides.`;
+    if (ids.length !== counts[kind])
+      return `Il faut ${counts[kind]} don(s) ${label} au niveau ${level}.`;
+    const seen = new Set<string>();
+    for (const id of ids) {
+      const f = FEATS[id];
+      if (!f || f.kind !== kind) return `Don inconnu : ${id}.`;
+      if (f.level > level) return `${f.name} demande le niveau ${f.level}.`;
+      if (kind === 'ancestry' && f.ancestry !== spec.ancestry)
+        return `${f.name} n’est pas un don de cette ascendance.`;
+      if (f.requires && !ids.includes(f.requires))
+        return `${f.name} demande ${FEATS[f.requires]?.name ?? f.requires}.`;
+      if (seen.has(id) && !f.repeatable) return `${f.name} ne se prend qu’une fois.`;
+      seen.add(id);
+    }
+    return null;
+  };
+  const p =
+    check(spec.ancestryFeats, 'ancestry', 'd’ascendance') ??
+    check(spec.classFeats, 'class', 'de magicien') ??
+    check(spec.generalFeats, 'general', 'généraux');
+  if (p) return p;
+  // Ambition naturelle : autant de dons de magicien de niveau 1 que de dons qu'elle donne.
+  const na = spec.ancestryFeats.filter((f) => f === 'natural-ambition').length;
+  if (spec.classFeats.filter((id) => FEATS[id]?.level === 1).length < na)
+    return 'Ambition naturelle : choisissez un don de magicien de niveau 1.';
+  if (!school.cantrips.includes(spec.curriculumCantrip))
+    return 'Choisissez le tour de magie du programme de votre école.';
+  if (!Array.isArray(spec.cantrips) || spec.cantrips.length !== cantripCount(spec))
+    return `Préparez ${cantripCount(spec)} tours de magie.`;
+  const all = [spec.curriculumCantrip, ...spec.cantrips];
+  if (spec.innateCantrip) all.push(spec.innateCantrip);
+  if (new Set(all).size !== all.length) return 'Un tour de magie est en double.';
+  if (!all.every((id) => (ARCANE_CANTRIPS as readonly string[]).includes(id)))
+    return 'Tour de magie inconnu.';
+  const otherworldly = spec.ancestryFeats.includes('otherworldly-magic');
+  if (otherworldly && !spec.innateCantrip)
+    return 'Magie d’un autre monde : choisissez un tour de magie inné.';
+  if (!otherworldly && spec.innateCantrip) return 'Tour de magie inné sans le don.';
+  const w = HERO_WEAPONS[spec.weapon];
+  if (!w) return 'Arme inconnue.';
+  if (w.feat && !spec.ancestryFeats.includes(w.feat))
+    return `${w.name} demande ${FEATS[w.feat]?.name ?? w.feat}.`;
+  return null;
+}

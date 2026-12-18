@@ -5,6 +5,8 @@ import type { Ctx } from '../combat/core.ts';
 import { NeedDecision, RuleError, log } from '../combat/core.ts';
 import { isHero } from '../combat/summons.ts';
 import { startNextWave } from '../survival/run.ts';
+import { chooseReward, configureHero, levelUp, placeTrap, survivalBuy } from '../survival/shop.ts';
+import { worldFor } from './world.ts';
 import { facingFromStep } from '../grid/directions.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
 import { isValidStep } from '../grid/neighbors.ts';
@@ -33,8 +35,7 @@ function reject(reason: RejectReason, message: string): IntentResult {
  */
 export function intentActor(intent: Intent): string | null {
   if (intent.type === 'move') return intent.characterId;
-  if (intent.type === 'select' || intent.type === 'engage' || intent.type === 'nextWave')
-    return null;
+  if (!('creatureId' in intent)) return null;
   return intent.creatureId;
 }
 
@@ -50,6 +51,8 @@ export function applyIntent(
   /** Réactions en direct : réponses déjà données (rejeu d'une intention en attente). */
   answers: boolean[] = [],
 ): IntentResult {
+  // Lot 7, étape 3 : le magicien créé par le joueur est un profil propre à la partie.
+  world = worldFor(world, state);
   const pending = state.pendingReaction;
   if (intent.type === 'react') return applyReact(state, intent, world);
   if (pending) {
@@ -98,6 +101,17 @@ export function applyIntent(
       return applyCombat(state, intent, world, answers);
     case 'nextWave':
       return applyWithCtx(state, world, (ctx) => startNextWave(ctx), intent, answers);
+    // Lot 7, étape 3 : écran de création et écran entre deux vagues.
+    case 'configureHero':
+      return applyWithCtx(state, world, (ctx) => configureHero(ctx, intent), intent, answers);
+    case 'chooseReward':
+      return applyWithCtx(state, world, (ctx) => chooseReward(ctx, intent), intent, answers);
+    case 'survivalBuy':
+      return applyWithCtx(state, world, (ctx) => survivalBuy(ctx, intent), intent, answers);
+    case 'placeTrap':
+      return applyWithCtx(state, world, (ctx) => placeTrap(ctx, intent), intent, answers);
+    case 'levelUp':
+      return applyWithCtx(state, world, (ctx) => levelUp(ctx, intent), intent, answers);
     default:
       return applyCombat(state, intent, world, answers);
   }

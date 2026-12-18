@@ -18,6 +18,7 @@ import {
   planGroupMove,
   shortestPathTree,
   splitStrides,
+  worldFor,
 } from '@jeu-iso/shared';
 
 export interface SessionMeta {
@@ -54,7 +55,8 @@ export type RemoteUpdate = EtatMessage;
  *   reste propre à chaque joueur.
  */
 export class Session {
-  readonly world: World;
+  /** Monde commun ; `world` y ajoute les profils propres à la partie (magicien du mode survie). */
+  private readonly baseWorld: World;
   private current: GameState;
   private beforeCombat: GameState | null = null;
   private readonly listeners: SessionListener[] = [];
@@ -69,7 +71,7 @@ export class Session {
   private readonly memberListeners: (() => void)[] = [];
 
   constructor(world: World, initial: GameState, link: RemoteLink | null = null) {
-    this.world = world;
+    this.baseWorld = world;
     this.current = initial;
     this.link = link;
   }
@@ -87,6 +89,11 @@ export class Session {
 
   get state(): GameState {
     return this.current;
+  }
+
+  /** Lot 7, étape 3 : monde de la partie (profils propres compris). */
+  get world(): World {
+    return worldFor(this.baseWorld, this.current);
   }
 
   get online(): boolean {
@@ -241,7 +248,7 @@ export class Session {
     const events: GameEvent[] = [];
     const rejected: string[] = [];
     for (const intent of intents) {
-      const result: IntentResult = applyIntent(this.current, intent, this.world);
+      const result: IntentResult = applyIntent(this.current, intent, this.baseWorld);
       if (result.ok) {
         this.current = result.state;
         events.push(...result.events);
@@ -282,7 +289,7 @@ export class Session {
         rejected.push(this.refusal(actor));
         break;
       }
-      const r = applyIntent(scratch, intent, this.world);
+      const r = applyIntent(scratch, intent, this.baseWorld);
       if (!r.ok) {
         rejected.push(r.message);
         break;

@@ -48,3 +48,7 @@ export * from './survival/waves.ts';
 export * from './survival/run.ts';
 export * from './data/fort.ts';
 export * from './combat/traps.ts';
+// Lot 7, étape 3
+export * from './combat/effects.ts';
+export * from './survival/hero.ts';
+export * from './survival/shop.ts';

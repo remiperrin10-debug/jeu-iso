@@ -54,6 +54,51 @@ export function burstColumns(corner: Column): Column[] {
   ];
 }
 
+/**
+ * Lot 7, étape 3 : explosion de rayon quelconque centrée sur le coin désigné comme
+ * `burstColumns` (coin bas-droit de la case nord). Une case en fait partie si la distance du coin
+ * à cette case (mesure des déplacements, 5-10-5) ne dépasse pas le rayon.
+ */
+export function burstRadiusColumns(corner: Column, radiusFeet: number): Column[] {
+  const ix = corner.x + 1;
+  const iy = corner.y + 1;
+  const reach = Math.ceil(radiusFeet / 5);
+  const out: Column[] = [];
+  for (let y = iy - reach; y < iy + reach; y++) {
+    for (let x = ix - reach; x < ix + reach; x++) {
+      const a = x >= ix ? x - ix + 1 : ix - x;
+      const b = y >= iy ? y - iy + 1 : iy - y;
+      const d = 5 * (Math.max(a, b) + Math.floor(Math.min(a, b) / 2));
+      if (d <= radiusFeet) out.push({ x, y });
+    }
+  }
+  return out;
+}
+
+/**
+ * Lot 7, étape 3 : ligne partant du lanceur vers une case : les cases que traverse le segment
+ * tracé depuis le centre de la case du lanceur, sur la longueur donnée (sans la case du lanceur).
+ */
+export function lineColumns(origin: Column, toward: Column, lengthFeet: number): Column[] {
+  const vx = toward.x - origin.x;
+  const vy = toward.y - origin.y;
+  const len = Math.hypot(vx, vy);
+  if (len === 0) return [];
+  const ux = vx / len;
+  const uy = vy / len;
+  // Longueur mesurée comme un déplacement : une diagonale vaut 1,5 case en moyenne.
+  const diag = Math.min(Math.abs(ux), Math.abs(uy)) / Math.max(Math.abs(ux), Math.abs(uy));
+  const cells = (lengthFeet / 5) * (Math.hypot(1, diag) / (1 + diag / 2));
+  const out: Column[] = [];
+  for (let t = 0.5; t <= cells + 1e-9; t += 0.05) {
+    const x = Math.floor(origin.x + 0.5 + ux * t);
+    const y = Math.floor(origin.y + 0.5 + uy * t);
+    if (x === origin.x && y === origin.y) continue;
+    if (!out.some((c) => c.x === x && c.y === y)) out.push({ x, y });
+  }
+  return out;
+}
+
 export function emanationColumns(origin: Column, rangeFeet: number): Column[] {
   const reach = Math.ceil(rangeFeet / 5);
   const out: Column[] = [];

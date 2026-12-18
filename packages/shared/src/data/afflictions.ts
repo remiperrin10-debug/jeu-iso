@@ -15,6 +15,8 @@ export interface AfflictionStage {
   offGuard?: boolean;
   /** Maladroit N : −N à la CA et aux jets de Réflexes. */
   clumsy?: number;
+  /** Lot 7, étape 3 : affaibli N : −N aux jets et dégâts fondés sur la Force. */
+  enfeebled?: number;
 }
 
 export interface AfflictionDef {
@@ -43,6 +45,17 @@ export const AFFLICTIONS: Readonly<Record<string, AfflictionDef>> = {
       { damage: { count: 1, sides: 4, type: 'poison' }, offGuard: true },
       { damage: { count: 1, sides: 6, type: 'poison' }, offGuard: true, clumsy: 1 },
       { damage: { count: 1, sides: 6, type: 'poison' }, offGuard: true, clumsy: 2 },
+    ],
+  },
+  // Lot 7, étape 3 : venin du sort Piqûre d'araignée (Player Core p. 358) ; DD du lanceur.
+  'spider-sting-venom': {
+    id: 'spider-sting-venom',
+    name: 'Venin d’araignée',
+    dc: 15,
+    maxRounds: 4,
+    stages: [
+      { damage: { count: 1, sides: 4, type: 'poison' }, enfeebled: 1 },
+      { damage: { count: 1, sides: 4, type: 'poison' }, enfeebled: 2 },
     ],
   },
 };

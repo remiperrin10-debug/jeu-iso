@@ -14,6 +14,7 @@ import { canAct } from '../rules/geometry.ts';
 import type { Creature, CombatState } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import { DAMAGE_TYPE_LABELS } from '../data/spells.ts';
+import { clearEffects, expireTimedEffects } from './effects.ts';
 import {
   applyDamage,
   endMinionActivation,
@@ -79,7 +80,11 @@ export function startCombat(ctx: Ctx, target: Creature): void {
     const stealth =
       c.side === 'party' && c.exploration === 'avoidNotice' && t.skills?.stealth !== undefined;
     skills[c.id] = stealth ? 'stealth' : 'perception';
-    const modifier = (stealth ? (t.skills?.stealth ?? 0) : t.perception) - c.frightened;
+    // Lot 7, étape 3 : Initiative incroyable : +2 de circonstance.
+    const modifier =
+      (stealth ? (t.skills?.stealth ?? 0) : t.perception) -
+      c.frightened +
+      (t.abilities.incredibleInitiative ? 2 : 0);
     totals[c.id] = natural + modifier;
     ctx.events.push({
       type: 'roll',
@@ -204,6 +209,8 @@ export function startTurn(ctx: Ctx, id: string): void {
   ctx.events.push({ type: 'turnStarted', creatureId: id, round: combat.round });
   log(ctx, 'turn', `— Round ${combat.round}, tour de ${c.name}.`);
   expireEffects(ctx, c, combat.round);
+  // Lot 7, étape 3 : états posés par cette créature (Liane entravante, Distorsion du vide…).
+  expireTimedEffects(ctx, c.id, combat.round);
   fastHealingAtTurnStart(ctx, c);
   if (!c.dead && c.dying > 0) recoveryCheck(ctx, c);
   if (!c.dead && c.asleep) {
@@ -239,6 +246,8 @@ function expireEffects(ctx: Ctx, c: Creature, round: number): void {
 }
 
 function endTurnEffects(ctx: Ctx, c: Creature): void {
+  // Lot 7, étape 3 : une métamagie inutilisée est perdue à la fin du tour.
+  c.spellshape = null;
   // Dégâts persistants : on les subit, puis un jet plat DD 15 y met fin.
   for (const p of [...c.persistent]) {
     if (c.dead) break;
@@ -346,6 +355,8 @@ export function checkOutcome(ctx: Ctx): boolean {
       // Lot 7 : poisons et entraves cessent avec le combat.
       c.afflictions = [];
       c.restraint = null;
+      // Lot 7, étape 3 : et les états à durée (armure mystique comprise).
+      clearEffects(c);
       // Simplification du lot 2 (Soigner les blessures hors périmètre) : le groupe récupère tout.
       // Lot 2b : les points de focalisation reviennent (Refocaliser, 10 minutes), pas les emplacements.
       if (c.spellcasting) c.spellcasting.focusPoints = t.spellcasting?.focus?.points ?? 0;

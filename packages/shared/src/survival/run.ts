@@ -5,10 +5,11 @@
  * se déplace dans la cour et prépare ses sorts ; l'intention « nextWave » fait arriver la vague
  * suivante par un ou plusieurs bords de la carte, et le combat commence aussitôt.
  *
- * Vague repoussée : tout est récupéré (PV, emplacements de sorts, focalisation), les ouvrages sont
- * reconstruits et les chausse-trappes reposées ; les ennemis tombés disparaissent. Provisoire (étape
- * 2) : la réparation et les pièges seront des choix de l'écran entre les vagues à l'étape 3 ; un garde
- * mort le reste.
+ * Vague repoussée : tout est récupéré (PV, emplacements de sorts, focalisation, baguettes), les
+ * ouvrages sont reconstruits (gratuitement) ; les ennemis tombés disparaissent ; un garde mort le
+ * reste. Étape 3 : de l'or, une récompense à choisir, une montée de niveau après les vagues 3 et 7
+ * (survival/shop.ts) ; les chausse-trappes ne sont plus reposées : on les achète et on les pose.
+ * Une nouvelle run commence par la création du magicien (phase « setup »).
  * Défaite : le cœur du fortin est détruit, le magicien meurt, ou plus personne ne peut se battre.
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
@@ -31,6 +32,8 @@ import { cellsByDistance } from '../state/formation.ts';
 import { FORT_MAP, createInitialState, newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, Trap, World } from '../state/types.ts';
 import { WAVE_COUNT, creatureXp, waveDef, waveRoster } from './waves.ts';
+import { LEVEL_UPS, rollRewards, waveGold } from './shop.ts';
+import { formatMoney } from '../data/equipment.ts';
 
 export const SURVIVAL_HERO = FENN_LEVEL3.id;
 
@@ -44,6 +47,11 @@ const STRUCTURE_NAMES: Readonly<Record<string, string>> = {
 export interface SurvivalOptions {
   seed?: number;
   askReactions?: boolean;
+  /**
+   * Étape 3 : commencer par l'écran de création du magicien. Sans cette option (tests, essai de
+   * l'étape 2), Fenn niveau 3 est prêt tout de suite, sans montée de niveau.
+   */
+  setup?: boolean;
 }
 
 function startingCaltrops(): Trap[] {
@@ -84,17 +92,20 @@ export function createSurvivalState(world: World, options: SurvivalOptions = {})
     traps: startingCaltrops(),
     survival: {
       wave: 0,
-      phase: 'prep',
+      phase: options.setup ? 'setup' : 'prep',
       heroId: hero.id,
       heartId: heart.id,
       kills: 0,
       xp: 0,
       lostReason: null,
+      ...(options.setup ? { pendingLevel: null, offer: null, stock: { caltrops: 0 } } : {}),
     },
     log: [
       {
         kind: 'info',
-        text: `Mode survie : défendez le fortin pendant ${WAVE_COUNT} vagues. Préparez vos sorts, puis lancez la première vague.`,
+        text: options.setup
+          ? `Mode survie : créez votre magicien, puis défendez le fortin pendant ${WAVE_COUNT} vagues.`
+          : `Mode survie : défendez le fortin pendant ${WAVE_COUNT} vagues. Préparez vos sorts, puis lancez la première vague.`,
       },
     ],
   };
@@ -122,7 +133,10 @@ export function startNextWave(ctx: Ctx): void {
   const run = s.survival;
   if (!run) fail('not_allowed', 'Pas de run de survie en cours.');
   if (s.combat) fail('in_combat', 'Une vague est déjà en cours.');
+  if (run.phase === 'setup') fail('not_allowed', 'Créez d’abord votre magicien.');
   if (run.phase !== 'prep') fail('not_allowed', 'La run est terminée.');
+  if (run.pendingLevel) fail('not_allowed', `Montez d’abord au niveau ${run.pendingLevel}.`);
+  if (run.offer?.length) fail('not_allowed', 'Choisissez d’abord une récompense.');
   if (s.dialogue) fail('not_allowed', 'Une conversation est en cours.');
   const hero = s.creatures.find((c) => c.id === run.heroId);
   if (!hero || hero.dead) fail('not_allowed', 'Le magicien n’est plus là.');
@@ -202,7 +216,6 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     c.unconscious = false;
     c.hp = templateOf(ctx.world, c).hpMax;
   }
-  s.traps = startingCaltrops();
   regroupInside(ctx);
   // Sorts : emplacements, objet lié et focalisation reviennent (« tout est récupéré »).
   for (const c of s.creatures) {
@@ -211,6 +224,9 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     c.speedFeet = t.speedFeet;
     c.unloaded = [];
     delete c.battleCryBy;
+    // Étape 3 : « une fois par jour » : baguettes et Férocité orque reviennent.
+    c.wandsUsed = [];
+    c.ferocityUsed = false;
     if (c.spellcasting) {
       c.spellcasting.slots = c.spellcasting.slots.map((x) => ({ ...x, used: false }));
       c.spellcasting.bondUsed = false;
@@ -219,13 +235,22 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   }
   const won = run.wave >= WAVE_COUNT;
   run.phase = won ? 'won' : 'prep';
+  if (!won) {
+    // Étape 3 : or, récompense à choisir, montée de niveau.
+    const gold = waveGold(run.wave);
+    s.money += gold;
+    ctx.events.push({ type: 'moneyChanged', delta: gold });
+    run.offer = rollRewards(ctx, run.wave);
+    const next = LEVEL_UPS[run.wave];
+    if (run.hero && next) run.pendingLevel = next;
+  }
   ctx.events.push({ type: 'waveEnded', wave: run.wave, result: won ? 'won' : 'repelled' });
   log(
     ctx,
     'turn',
     won
       ? `Le chef de guerre est vaincu : le fortin a tenu ${WAVE_COUNT} vagues ! (${run.kills} ennemis, ${run.xp} XP)`
-      : `Vague ${run.wave} repoussée ! Tout le monde récupère ; le fortin est réparé.`,
+      : `Vague ${run.wave} repoussée ! Tout le monde récupère ; le fortin est réparé ; +${formatMoney(waveGold(run.wave))}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
   );
 }
 

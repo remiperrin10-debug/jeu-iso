@@ -25,9 +25,10 @@ interface PartieSummary {
   /** Lot 7 : où en est la run du mode survie. */
   survival?: {
     wave: number;
-    phase: 'prep' | 'fight' | 'won' | 'lost';
+    phase: 'setup' | 'prep' | 'fight' | 'won' | 'lost';
     kills: number;
     xp: number;
+    hero?: { name: string; level: number } | null;
   } | null;
   at: string;
   mine: boolean;
@@ -583,9 +584,11 @@ export class Lobby {
           ? 'Gagnée : 10 vagues repoussées'
           : run.phase === 'fight'
             ? `Vague ${run.wave}/10 en cours`
-            : run.wave === 0
-              ? 'Avant la 1re vague'
-              : `Vague ${run.wave}/10 repoussée`
+            : run.phase === 'setup'
+              ? 'Création du magicien'
+              : run.wave === 0
+                ? 'Avant la 1re vague'
+                : `Vague ${run.wave}/10 repoussée`
       : p.combat
         ? p.combat.outcome === 'defeat'
           ? 'Combat perdu'
@@ -604,7 +607,7 @@ export class Lobby {
         ` · ${when(p.at)}`,
         h('br'),
         run
-          ? `Fenn, magicien niveau 3 · ${run.kills} ennemi${run.kills > 1 ? 's' : ''} vaincu${run.kills > 1 ? 's' : ''} · ${run.xp} XP`
+          ? `${run.hero ? `${run.hero.name}, magicien niveau ${run.hero.level}` : run.phase === 'setup' ? 'Magicien à créer' : 'Fenn, magicien niveau 3'} · ${run.kills} ennemi${run.kills > 1 ? 's' : ''} vaincu${run.kills > 1 ? 's' : ''} · ${run.xp} XP`
           : 'Toi seul avec les 6 héros',
       ),
       h(

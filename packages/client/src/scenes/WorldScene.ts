@@ -87,6 +87,8 @@ export type CombatMode =
       rank?: number;
       /** Lot 7 : créature choisie pour une convocation. */
       summonId?: string;
+      /** Lot 7, étape 3 : parchemin ou baguette utilisé. */
+      itemId?: string;
     }
   /** Lot 7 : souffle d'un diablotin (cône de 15 ft). */
   | { kind: 'breath' };
@@ -128,6 +130,8 @@ export class WorldScene extends Phaser.Scene {
   private pendingTransition = false;
   private transitioning = false;
   private hoverKey = '';
+  /** Lot 7, étape 3 : pose de chausse-trappes au clic (panneau Intendance). */
+  private trapMode = false;
   private rangeKey = '';
   private areaKey = '';
   private readonly queue: GameEvent[] = [];
@@ -178,9 +182,15 @@ export class WorldScene extends Phaser.Scene {
       this.rangeKey = '#';
     };
     this.game.events.on('combat-mode', onMode);
+    const onTrapMode = (on: boolean): void => {
+      this.trapMode = on;
+      this.hoverKey = '';
+    };
+    this.game.events.on('trap-mode', onTrapMode);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribe();
       this.game.events.off('combat-mode', onMode);
+      this.game.events.off('trap-mode', onTrapMode);
     });
   }
 
@@ -769,6 +779,17 @@ export class WorldScene extends Phaser.Scene {
     const shift = pointer.event instanceof MouseEvent && pointer.event.shiftKey;
     const state = this.session.state;
 
+    if (!state.combat && this.trapMode) {
+      if (!cell) return;
+      const err = this.session.act({
+        type: 'placeTrap',
+        kind: 'caltrops',
+        pos: { x: cell.x, y: cell.y, layer: cell.layer },
+      });
+      if (err) this.game.events.emit('toast', err);
+      return;
+    }
+
     if (!state.combat) {
       if (this.busy) return;
       const npc = target ? undefined : this.npcAt(world.x, world.y, cell);
@@ -877,6 +898,8 @@ export class WorldScene extends Phaser.Scene {
     return (
       t === 'cone' ||
       t === 'burst2x2' ||
+      t === 'line' ||
+      t === 'burst' ||
       t === 'emanation' ||
       (mode.spellId === 'heal' && mode.actions === 3)
     );
@@ -887,7 +910,7 @@ export class WorldScene extends Phaser.Scene {
     cell: Cell | undefined,
   ): Pos | undefined {
     const t = spellById(mode.spellId).targeting;
-    if ((t === 'cone' || t === 'burst2x2') && cell)
+    if ((t === 'cone' || t === 'burst2x2' || t === 'line' || t === 'burst') && cell)
       return { x: cell.x, y: cell.y, layer: cell.layer };
     return undefined;
   }
@@ -908,6 +931,7 @@ export class WorldScene extends Phaser.Scene {
       spellId: mode.spellId,
       actions: mode.actions,
       ...(mode.rank !== undefined ? { rank: mode.rank } : {}),
+      ...(mode.itemId ? { itemId: mode.itemId } : {}),
     };
     // Lot 7 : convocation : la case où la créature apparaît.
     if (spellById(mode.spellId).targeting === 'summon') {
@@ -921,7 +945,8 @@ export class WorldScene extends Phaser.Scene {
     if (this.isAreaSpell(mode)) {
       const point = this.spellPoint(mode, cell);
       const t = spellById(mode.spellId).targeting;
-      if ((t === 'cone' || t === 'burst2x2') && !point) return 'Choisissez une case.';
+      if ((t === 'cone' || t === 'burst2x2' || t === 'line' || t === 'burst') && !point)
+        return 'Choisissez une case.';
       return this.session.act({ ...base, ...(point ? { point } : {}) });
     }
     if (!target) return 'Choisissez une cible.';
@@ -940,6 +965,7 @@ export class WorldScene extends Phaser.Scene {
       undefined,
       true,
       mode.rank,
+      !!mode.itemId,
     );
     if (!r.ok) return r.reason ?? 'Cible invalide.';
     if (picks.length < max) {
@@ -947,7 +973,18 @@ export class WorldScene extends Phaser.Scene {
       const other = s.creatures.some(
         (c) =>
           !picks.includes(c.id) &&
-          resolveSpell(s, this.session.world, me, mode.spellId, mode.actions, [...picks, c.id]).ok,
+          resolveSpell(
+            s,
+            this.session.world,
+            me,
+            mode.spellId,
+            mode.actions,
+            [...picks, c.id],
+            undefined,
+            true,
+            mode.rank,
+            !!mode.itemId,
+          ).ok,
       );
       if (other) {
         this.setMode({ ...mode, picks });
@@ -973,7 +1010,18 @@ export class WorldScene extends Phaser.Scene {
     const spell = spellById(mode.spellId);
     const av = spellAvailability(world, me, spell.id);
     const rank = mode.rank ?? castRank(world, me, spell.id) ?? Math.max(1, spell.rank);
-    const head = `${spell.name}${spell.rank === 0 || rank > spell.rank ? ` (rang ${rank})` : ''} (${mode.actions} action${mode.actions > 1 ? 's' : ''})${av.source === 'bond' ? ' — objet lié' : ''}`;
+    const source = mode.itemId
+      ? ` — ${itemById(mode.itemId).name}`
+      : av.source === 'bond'
+        ? ' — objet lié'
+        : '';
+    const shaped =
+      me.spellshape === 'reach'
+        ? ' · Allonge de sort'
+        : me.spellshape === 'widen'
+          ? ' · Élargissement'
+          : '';
+    const head = `${spell.name}${spell.rank === 0 || rank > spell.rank ? ` (rang ${rank})` : ''} (${mode.actions} action${mode.actions > 1 ? 's' : ''})${source}${shaped}`;
     // Lot 7 : convocation : la créature choisie et la case d'arrivée.
     if (spell.targeting === 'summon') {
       const t = mode.summonId ? world.templates[mode.summonId] : undefined;
@@ -1008,17 +1056,23 @@ export class WorldScene extends Phaser.Scene {
       this.spellPoint(mode, cell),
       true,
       mode.rank,
+      !!mode.itemId,
     );
     if (!area && !target) return { lines: [head, spell.summary], cells: [], ok: false };
     if (!r.ok)
       return { lines: [head, `Impossible : ${r.reason ?? ''}`], cells: r.cells, ok: false };
     const lines = [head];
     const dmg = spellDamageAt(spell, rank);
+    // Lot 7, étape 3 : Brûle-le ! (gobelin) : bonus aux dégâts de feu des sorts.
+    const burn =
+      dmg?.type === 'fire' && templateOf(world, me).abilities.burnIt
+        ? Math.max(1, Math.floor(rank / 2))
+        : 0;
     const dmgText = dmg
-      ? `${dmg.count}d${dmg.sides}${dmg.flat ? `+${dmg.flat}` : ''} ${DAMAGE_TYPE_LABELS[dmg.type] ?? dmg.type}`
+      ? `${dmg.count}d${dmg.sides}${dmg.flat ? `+${dmg.flat}` : ''}${burn ? ` +${burn} (Brûle-le !)` : ''} ${DAMAGE_TYPE_LABELS[dmg.type] ?? dmg.type}`
       : '';
     if (spell.attack && target) {
-      const ev = evaluateSpellAttack(s, world, me, target, spell.range);
+      const ev = evaluateSpellAttack(s, world, me, target, r.range);
       lines.push(
         `Toucher ${pct(ev.chances.success + ev.chances.critSuccess)} · critique ${pct(ev.chances.critSuccess)} · ${dmgText}`,
         `Jet : ${ev.modifierParts.map((p) => `${p.value >= 0 ? '+' : '−'}${Math.abs(p.value)} ${p.label}`).join(', ')} contre ${ev.dc}`,
@@ -1144,10 +1198,21 @@ export class WorldScene extends Phaser.Scene {
       cell = pickCell(this.index, wx, wy);
     }
     const target = cell || wx ? this.creatureAt(wx, wy, cell) : undefined;
-    const key = `${cell ? this.index.keyOf(cell) : -1}|${target?.id ?? ''}|${state.rev}|${this.busy}|${this.mode.kind}|${cam.zoom.toFixed(3)}`;
+    const key = `${cell ? this.index.keyOf(cell) : -1}|${target?.id ?? ''}|${state.rev}|${this.busy}|${this.mode.kind}|${cam.zoom.toFixed(3)}|${this.trapMode}`;
     if (key === this.hoverKey) return;
     this.hoverKey = key;
     this.game.events.emit('hud-tooltip', null);
+
+    if (!state.combat && this.trapMode) {
+      this.preview.clear();
+      const free = !!cell && cell.walkable && cell.layer === 0 && !target;
+      this.preview.showHover(cell, free);
+      this.game.events.emit('hud-tooltip', [
+        'Chausse-trappes : Acrobaties DD 14, sinon 1d4 perforants, saignement 1 et −5 ft.',
+        free ? 'Clic : poser ici · Échap : terminer' : 'Case impossible (occupée ou hors du sol).',
+      ]);
+      return;
+    }
 
     if (state.combat) {
       this.updateCombatHover(cell, target);

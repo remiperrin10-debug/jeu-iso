@@ -1,13 +1,26 @@
 /**
- * Lot 7, étape 2 : bandeau du mode survie (vague, cœur du fortin, ennemis vaincus), bouton
- * « Lancer la vague » entre deux vagues, et fenêtre de fin de run (défaite ou victoire).
- * La run s'enregistre toute seule (SoloSaver), sans point de sauvegarde ni retour en arrière.
+ * Lot 7 : mode survie.
+ *  - Étape 2 : bandeau (vague, cœur du fortin, ennemis vaincus), bouton « Lancer la vague », et
+ *    fenêtre de fin de run (défaite ou victoire). La run s'enregistre toute seule (SoloSaver).
+ *  - Étape 3 : écran de création du magicien (phase « setup ») ; entre deux vagues, le panneau
+ *    « Intendance » : récompense à choisir (une sur trois), montée de niveau, intendant (achats),
+ *    chausse-trappes à poser d'un clic sur la carte.
  */
 import type Phaser from 'phaser';
-import type { GameState } from '@jeu-iso/shared';
-import { WAVE_COUNT, templateOf, waveDef } from '@jeu-iso/shared';
+import type { GameState, HeroSpec, Intent, ShopEntry } from '@jeu-iso/shared';
+import {
+  LEVEL_UPS,
+  MAX_TRAPS,
+  SHOP,
+  WAVE_COUNT,
+  formatMoney,
+  shopProblem,
+  templateOf,
+  waveDef,
+} from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 import { button, h } from './gamePanels.ts';
+import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 
 export interface SurvivalLinks {
   /** Nouvelle run (sur le compte) ; absent hors ligne. */
@@ -16,30 +29,73 @@ export interface SurvivalLinks {
   home: () => void;
 }
 
+const CATEGORY: Readonly<Record<ShopEntry['category'], string>> = {
+  consumable: 'Consommables',
+  permanent: 'Objets permanents',
+  reinforcement: 'Renforts',
+  trap: 'Pièges',
+};
+
+const REWARD_KIND: Readonly<Record<string, string>> = {
+  consumable: 'Consommable',
+  reinforcement: 'Renfort',
+  permanent: 'Objet permanent',
+};
+
 export class SurvivalPanel {
   private readonly session: Session;
+  private readonly game: Phaser.Game;
   private readonly bar: HTMLElement;
   private readonly info: HTMLElement;
   private readonly next: HTMLElement;
   private readonly end: HTMLElement;
+  private readonly camp: HTMLElement;
+  private readonly modal: HTMLElement;
   private readonly links: SurvivalLinks;
   private busy = false;
   private shownEnd = '';
+  private setupForm: HeroSetupForm | null = null;
+  private levelForm: { level: number; form: LevelUpForm } | null = null;
+  private levelLater = 0;
+  private trapMode = false;
+  private campOpen = true;
+  private shopOpen = false;
+  private campKey = '';
 
   constructor(session: Session, game: Phaser.Game, links: SurvivalLinks) {
     this.session = session;
+    this.game = game;
     this.links = links;
     this.info = h('div', { class: 'sv-run-info' });
     this.next = h('div', { class: 'sv-run-next' });
     this.bar = h('div', { class: 'sv-run' }, this.info, this.next);
     this.end = h('div', { class: 'gp-panel sv-run-end hidden' });
-    document.body.append(this.bar, this.end);
+    this.camp = h('div', { class: 'gp-panel sv-camp hidden' });
+    this.modal = h('div', { class: 'hb-backdrop hidden' });
+    document.body.append(this.bar, this.camp, this.end, this.modal);
     session.subscribe(() => this.refresh());
     // Pendant les animations, on ne lance pas la vague suivante.
     game.events.on('combat-busy', (b: boolean) => {
       this.busy = b;
       this.refresh();
     });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.trapMode) this.setTrapMode(false);
+    });
+    this.refresh();
+  }
+
+  private act(intent: Intent): string | null {
+    const err = this.session.act(intent);
+    if (err) this.game.events.emit('toast', err, 'error');
+    return err;
+  }
+
+  private setTrapMode(on: boolean): void {
+    if (this.trapMode === on) return;
+    this.trapMode = on;
+    this.game.events.emit('trap-mode', on);
+    this.campKey = '';
     this.refresh();
   }
 
@@ -50,7 +106,8 @@ export class SurvivalPanel {
       this.bar.classList.add('hidden');
       return;
     }
-    this.bar.classList.remove('hidden');
+    this.refreshSetup(s);
+    this.bar.classList.toggle('hidden', run.phase === 'setup');
     this.bar.classList.toggle('in-combat', !!s.combat);
     const heart = s.creatures.find((c) => c.id === run.heartId);
     const heartMax = heart ? templateOf(this.session.world, heart).hpMax : 0;
@@ -66,30 +123,252 @@ export class SurvivalPanel {
               : `Vague ${run.wave}/${WAVE_COUNT} repoussée`;
     this.info.replaceChildren(
       h('b', {}, wave),
-      ` · Cœur du fortin : ${heart && !heart.dead ? heart.hp : 0}/${heartMax} PV · Ennemis vaincus : ${run.kills} · XP : ${run.xp}`,
+      ` · Cœur du fortin : ${heart && !heart.dead ? heart.hp : 0}/${heartMax} PV · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
     );
     this.next.replaceChildren();
-    if (run.phase === 'prep' && !s.combat) {
+    const prep = run.phase === 'prep' && !s.combat;
+    if (prep) {
       const n = run.wave + 1;
       const def = waveDef(n);
+      const wait = this.busy
+        ? 'Attendez la fin des animations.'
+        : run.pendingLevel
+          ? `Montez d’abord au niveau ${run.pendingLevel} (panneau Intendance).`
+          : run.offer?.length
+            ? 'Choisissez d’abord une récompense (panneau Intendance).'
+            : false;
       this.next.append(
         h(
           'span',
           { class: 'gp-sub' },
           `Prochaine : ${def.name}${n === WAVE_COUNT ? ' (le chef)' : ''}, par ${def.sides} côté${def.sides > 1 ? 's' : ''}. Préparez vos sorts (C : fiche) et placez-vous.`,
         ),
-        button(`Lancer la vague ${n}`, () => this.launch(), {
-          primary: true,
-          disabled: this.busy ? 'Attendez la fin des animations.' : false,
-        }),
+        button(`Lancer la vague ${n}`, () => this.launch(), { primary: true, disabled: wait }),
       );
     }
+    if (!prep || (run.stock?.caltrops ?? 0) === 0) this.setTrapMode(false);
+    this.refreshCamp(s, prep);
+    this.refreshLevelUp(s, prep);
     this.showEnd(s);
   }
 
+  // ------------------------------------------------------------------------------------------
+  // Création du magicien
+  // ------------------------------------------------------------------------------------------
+
+  private refreshSetup(s: GameState): void {
+    const setup = s.survival?.phase === 'setup';
+    if (!setup) {
+      if (this.setupForm) {
+        this.setupForm.el.remove();
+        this.setupForm = null;
+      }
+      if (!this.levelForm) this.modal.classList.add('hidden');
+      return;
+    }
+    if (this.setupForm) return;
+    this.setupForm = new HeroSetupForm({
+      submit: (spec: HeroSpec, prepared: string[]) =>
+        this.session.act({ type: 'configureHero', spec, prepared }),
+    });
+    this.modal.replaceChildren(this.setupForm.el);
+    this.modal.classList.remove('hidden');
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Montée de niveau
+  // ------------------------------------------------------------------------------------------
+
+  private refreshLevelUp(s: GameState, prep: boolean): void {
+    const run = s.survival;
+    const level = prep && run?.hero ? (run.pendingLevel ?? 0) : 0;
+    if (!level || this.levelLater === level) {
+      if (this.levelForm) {
+        this.levelForm.form.el.remove();
+        this.levelForm = null;
+        if (!this.setupForm) this.modal.classList.add('hidden');
+      }
+      return;
+    }
+    if (this.levelForm?.level === level) return;
+    const hero = s.creatures.find((c) => c.id === run?.heroId);
+    const base = run?.hero;
+    if (!hero || !base) return;
+    const slots = (hero.spellcasting?.slots ?? []).filter((x) => x.kind !== 'font');
+    const form = new LevelUpForm(base, level, slots, {
+      submit: (choices) => this.session.act({ type: 'levelUp', choices }),
+      cancel: () => {
+        this.levelLater = level;
+        this.refresh();
+      },
+    });
+    this.levelForm = { level, form };
+    this.modal.replaceChildren(form.el);
+    this.modal.classList.remove('hidden');
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Intendance (entre deux vagues)
+  // ------------------------------------------------------------------------------------------
+
+  private refreshCamp(s: GameState, prep: boolean): void {
+    const run = s.survival;
+    if (!run || !prep) {
+      this.camp.classList.add('hidden');
+      this.campKey = '';
+      return;
+    }
+    const key = `${s.rev}|${this.campOpen}|${this.shopOpen}|${this.trapMode}|${this.levelLater}`;
+    if (key === this.campKey) return;
+    this.campKey = key;
+    this.camp.classList.remove('hidden');
+    const head = h(
+      'div',
+      { class: 'gp-head' },
+      h('span', { class: 'gp-title' }, 'Intendance du fortin'),
+      h('span', { class: 'gp-money' }, formatMoney(s.money)),
+      button(this.campOpen ? '▾' : '▸', () => {
+        this.campOpen = !this.campOpen;
+        this.refresh();
+      }),
+    );
+    if (!this.campOpen) {
+      this.camp.replaceChildren(head);
+      return;
+    }
+    const body = h('div', { class: 'gp-body sv-camp-body' });
+    // Niveau
+    const nextLevel = Object.entries(LEVEL_UPS).find(([w]) => Number(w) > run.wave);
+    if (run.hero) {
+      body.append(
+        h(
+          'p',
+          { class: 'gp-hint' },
+          `${run.hero.name}, niveau ${run.level ?? 3}${nextLevel ? ` — niveau ${nextLevel[1]} après la vague ${nextLevel[0]}` : ''}.`,
+        ),
+      );
+    }
+    if (run.pendingLevel && run.hero)
+      body.append(
+        h(
+          'div',
+          { class: 'sv-camp-level' },
+          button(
+            `Monter au niveau ${run.pendingLevel}`,
+            () => {
+              this.levelLater = 0;
+              this.campKey = '';
+              this.refresh();
+            },
+            { primary: true },
+          ),
+        ),
+      );
+    // Récompense
+    if (run.offer?.length) {
+      body.append(
+        h('h3', {}, `Récompense de la vague ${run.wave} : choisissez-en une`),
+        h(
+          'div',
+          { class: 'sv-rewards' },
+          ...run.offer.map((r, i) =>
+            h(
+              'button',
+              {
+                type: 'button',
+                class: `sv-reward ${r.kind}`,
+                title: r.description,
+                onclick: () => this.act({ type: 'chooseReward', index: i }),
+              },
+              h('span', { class: 'kind' }, REWARD_KIND[r.kind] ?? r.kind),
+              h('b', {}, r.label),
+              h('span', { class: 'desc' }, r.description),
+            ),
+          ),
+        ),
+      );
+    }
+    // Pièges
+    const stock = run.stock?.caltrops ?? 0;
+    const placed = (s.traps ?? []).length;
+    body.append(
+      h('h3', {}, 'Pièges'),
+      h(
+        'div',
+        { class: 'sv-traps' },
+        h('span', {}, `Chausse-trappes à poser : ${stock} · posées : ${placed}/${MAX_TRAPS}`),
+        stock > 0
+          ? this.trapMode
+            ? button('Terminer', () => this.setTrapMode(false), { primary: true })
+            : button('Poser sur la carte', () => this.setTrapMode(true), {
+                disabled: placed >= MAX_TRAPS ? `${MAX_TRAPS} pièges au plus.` : false,
+              })
+          : null,
+      ),
+    );
+    if (this.trapMode)
+      body.append(
+        h(
+          'p',
+          { class: 'gp-hint' },
+          'Cliquez sur des cases libres du sol (Échap : terminer). Elles touchent aussi vos alliés !',
+        ),
+      );
+    // Intendant
+    body.append(
+      h(
+        'h3',
+        { class: 'sv-shop-title' },
+        button(this.shopOpen ? 'Intendant ▾' : 'Intendant ▸', () => {
+          this.shopOpen = !this.shopOpen;
+          this.refresh();
+        }),
+      ),
+    );
+    if (this.shopOpen) {
+      const groups: ShopEntry['category'][] = ['reinforcement', 'trap', 'consumable', 'permanent'];
+      for (const g of groups) {
+        const entries = SHOP.filter((e) => e.category === g && run.wave >= e.minWave);
+        if (entries.length === 0) continue;
+        body.append(
+          h('div', { class: 'sv-shop-cat' }, CATEGORY[g]),
+          h(
+            'table',
+            { class: 'gp-items sv-shop' },
+            ...entries.map((e) => {
+              const why = shopProblem(s, e);
+              return h(
+                'tr',
+                { title: e.description },
+                h('td', {}, e.name),
+                h('td', { class: 'qty' }, formatMoney(e.price)),
+                h(
+                  'td',
+                  { class: 'acts' },
+                  button('Acheter', () => this.act({ type: 'survivalBuy', itemId: e.id }), {
+                    disabled: why ?? false,
+                  }),
+                ),
+              );
+            }),
+          ),
+        );
+      }
+      body.append(
+        h(
+          'p',
+          { class: 'gp-hint' },
+          'Prix du GM Core (parchemins, baguettes, runes) et du Player Core (chausse-trappes) ; le prix d’un garde est une hypothèse du jeu. Parchemins et baguettes se lancent depuis le menu Sorts.',
+        ),
+      );
+    }
+    this.camp.replaceChildren(head, body);
+  }
+
   private launch(): void {
+    this.setTrapMode(false);
     const r = this.session.dispatch([{ type: 'nextWave' }]);
-    if (r.rejected[0]) console.warn(r.rejected[0]);
+    if (r.rejected[0]) this.game.events.emit('toast', r.rejected[0], 'error');
   }
 
   /** Fenêtre de fin de run, une seule fois par issue. */

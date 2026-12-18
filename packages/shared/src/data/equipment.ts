@@ -19,6 +19,12 @@ export interface ItemDef {
   fixed?: boolean;
   /** Potions : PV rendus (nombre de dés, taille, bonus). */
   heal?: { dice: number; die: 4 | 6 | 8 | 10; bonus: number };
+  /** Lot 7, étape 3 : parchemin (consommé) : sort et rang. */
+  scroll?: { spellId: string; rank: number };
+  /** Lot 7, étape 3 : baguette (une fois par jour) : sort et rang. */
+  wand?: { spellId: string; rank: number };
+  /** Lot 7, étape 3 : objet permanent du mode survie (rune d'armure +1…). */
+  permanent?: 'armor-potency' | 'weapon-potency';
 }
 
 const fromWeapons: ItemDef[] = Object.values(WEAPONS)
@@ -77,6 +83,47 @@ const OTHERS: ItemDef[] = [
     description: 'Rend 2d8+5 PV. En combat : 2 actions (la sortir, la boire ou la faire boire).',
     heal: { dice: 2, die: 8, bonus: 5 },
   },
+  // --- Lot 7, étape 3 : mode survie. Prix du GM Core (Remaster) : parchemin de rang 1 : 4 po,
+  // rang 2 : 12 po, rang 3 : 30 po ; baguette de rang 1 : 60 po, rang 2 : 160 po ; rune de
+  // puissance d'armure +1 : 160 po ; rune de puissance d'arme +1 : 35 po ; chausse-trappes : 3 pa.
+  ...scroll('parchemin-terreur', 'Parchemin de Terreur', 'fear', 1),
+  ...scroll('parchemin-graisse', 'Parchemin de Graisse', 'grease', 1),
+  ...scroll('parchemin-sommeil', 'Parchemin de Sommeil', 'sleep', 1),
+  ...scroll('parchemin-armure-mystique', 'Parchemin d’Armure mystique', 'mysticArmor', 1),
+  ...scroll('parchemin-vrilles', 'Parchemin de Vrilles sinistres', 'grimTendrils', 1),
+  ...scroll('parchemin-piqure', 'Parchemin de Piqûre d’araignée', 'spiderSting', 1),
+  ...scroll(
+    'parchemin-elementaire',
+    'Parchemin de Convocation d’élémentaire',
+    'summonElemental',
+    2,
+  ),
+  ...scroll('parchemin-animal-2', 'Parchemin de Convocation d’animal (rang 2)', 'summonAnimal', 2),
+  ...scroll('parchemin-boule-de-feu', 'Parchemin de Boule de feu', 'fireball', 3),
+  ...scroll('parchemin-lenteur', 'Parchemin de Lenteur', 'slow', 3),
+  ...wand('baguette-projectile', 'Baguette de Projectile magique', 'forceBarrage', 1),
+  ...wand('baguette-terreur', 'Baguette de Terreur', 'fear', 1),
+  ...wand('baguette-souffle', 'Baguette de Souffle de feu', 'breatheFire', 1),
+  ...wand('baguette-elementaire', 'Baguette de Convocation d’élémentaire', 'summonElemental', 2),
+  {
+    id: 'habits-explorateur-1',
+    name: 'Habits d’explorateur +1',
+    kind: 'valuable',
+    price: 16000,
+    description:
+      'Rune de puissance d’armure +1 (GM Core) : +1 d’objet à la CA. Ne se cumule pas avec Armure mystique.',
+    permanent: 'armor-potency',
+    fixed: true,
+  },
+  {
+    id: 'rune-arme-1',
+    name: 'Rune de puissance d’arme +1',
+    kind: 'valuable',
+    price: 3500,
+    description: 'Gravée sur votre arme : +1 d’objet aux jets d’attaque avec elle (GM Core).',
+    permanent: 'weapon-potency',
+    fixed: true,
+  },
   {
     id: 'amulette-mira',
     name: 'Amulette de Mira',
@@ -99,6 +146,37 @@ const OTHERS: ItemDef[] = [
     description: 'Une bague sans valeur particulière, sinon celle du métal.',
   },
 ];
+
+/** Lot 7, étape 3 : parchemin (un sort, consommé à l'usage). */
+function scroll(id: string, name: string, spellId: string, rank: number): ItemDef[] {
+  const price = { 1: 400, 2: 1200, 3: 3000 }[rank] ?? 0;
+  return [
+    {
+      id,
+      name,
+      kind: 'consumable',
+      price,
+      description: `Lance le sort au rang ${rank} (actions du sort), puis le parchemin tombe en poussière.`,
+      scroll: { spellId, rank },
+    },
+  ];
+}
+
+/** Lot 7, étape 3 : baguette (le sort une fois par jour ; ici : une fois par vague). */
+function wand(id: string, name: string, spellId: string, rank: number): ItemDef[] {
+  const price = { 1: 6000, 2: 16000 }[rank] ?? 0;
+  return [
+    {
+      id,
+      name,
+      kind: 'valuable',
+      price,
+      description: `Lance le sort au rang ${rank} une fois par jour (ici : une fois par vague). Surcharge non codée.`,
+      wand: { spellId, rank },
+      fixed: true,
+    },
+  ];
+}
 
 export const ITEMS: Readonly<Record<string, ItemDef>> = Object.fromEntries(
   [...fromWeapons, ...fromArmors, ...fromShields, ...OTHERS].map((i) => [i.id, i]),

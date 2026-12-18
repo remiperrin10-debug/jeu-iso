@@ -35,6 +35,7 @@ import {
 } from '../rules/geometry.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
+import { immobilizedByEffect, slowedOf } from './effects.ts';
 import type { Ctx, ModifierPart } from './core.ts';
 import {
   applyDamage,
@@ -77,6 +78,9 @@ export function summonChoices(spell: SpellDef, rank: number): CreatureTemplate[]
 
 /** Une créature immobilisée (empoignée, prise dans une toile) ne peut pas se déplacer. */
 export function immobilizedReason(c: Creature): string | null {
+  // Lot 7, étape 3 : immobilisé par un sort (Liane entravante).
+  if (!c.restraint && immobilizedByEffect(c))
+    return `${c.name} est immobilisé : il faut d’abord S’échapper.`;
   if (!c.restraint) return null;
   return c.restraint.kind === 'grabbed'
     ? `${c.name} est empoigné : il faut d’abord S’échapper.`
@@ -85,7 +89,8 @@ export function immobilizedReason(c: Creature): string | null {
 
 /** Nombre d'actions d'un tour : 3 (2 pour un sbire), moins ralenti. */
 export function turnActions(world: World, c: Creature, minion: boolean): number {
-  const slowed = templateOf(world, c).abilities.permanentlySlowed ?? 0;
+  // Lot 7, étape 3 : lent (Lenteur, Corps chamboulé) : on garde la plus forte valeur.
+  const slowed = Math.max(templateOf(world, c).abilities.permanentlySlowed ?? 0, slowedOf(c));
   return Math.max(0, (minion ? 2 : 3) - slowed);
 }
 
@@ -262,7 +267,7 @@ export function conditionsAtTurnEnd(ctx: Ctx, c: Creature): void {
       ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `${def.name} : fin` });
       continue;
     }
-    const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'fortitude'), def.dc, {
+    const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'fortitude'), a.dc ?? def.dc, {
       label: `Vigueur contre ${def.name}`,
     });
     const delta =
@@ -383,8 +388,10 @@ export function escape(ctx: Ctx, intent: Extract<Intent, { type: 'escape' }>): v
   if (combat.activeId !== c.id) fail('not_your_turn', `Ce n’est pas le tour de ${c.name}.`);
   if (!canAct(c)) fail('not_allowed', `${c.name} ne peut pas agir.`);
   if (combat.actionsLeft < 1) fail('no_actions_left', `${c.name} n’a plus d’action.`);
-  const r = c.restraint;
-  if (!r) fail('not_allowed', `${c.name} n’est ni empoigné ni pris dans une toile.`);
+  // Lot 7, étape 3 : immobilisé par un sort : S'échapper contre le DD du lanceur.
+  const held = (c.effects ?? []).find((e) => e.kind === 'immobilized');
+  const r = c.restraint ?? (held ? { dc: held.dc ?? 15 } : null);
+  if (!r) fail('not_allowed', `${c.name} n’est ni empoigné ni immobilisé.`);
   combat.actionsLeft -= 1;
   const t = templateOf(ctx.world, c);
   const options: ModifierPart[] = [
@@ -398,7 +405,8 @@ export function escape(ctx: Ctx, intent: Extract<Intent, { type: 'escape' }>): v
   const degree = rollCheck(ctx, c, parts, r.dc, { label: 'S’échapper' });
   combat.attacksThisTurn += 1;
   if (isSuccess(degree)) {
-    c.restraint = null;
+    if (c.restraint) c.restraint = null;
+    else c.effects = (c.effects ?? []).filter((e) => e.kind !== 'immobilized');
     ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Libéré' });
     log(ctx, 'info', `${c.name} se libère.`);
   } else {

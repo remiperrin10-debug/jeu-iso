@@ -64,8 +64,16 @@ const CHARACTER_COLORS: Readonly<Record<string, number>> = {
   fenn: 0xb27cf0,
 };
 
+/** Lot 7, étape 3 : couleurs choisies par les joueurs (magicien du mode survie). */
+const CUSTOM_COLORS: Record<string, number> = {};
+
+export function setCustomColor(id: string, css: string | undefined): void {
+  if (css && /^#[0-9a-fA-F]{6}$/.test(css)) CUSTOM_COLORS[id] = parseInt(css.slice(1), 16);
+  else delete CUSTOM_COLORS[id];
+}
+
 export function characterColor(id: string): number {
-  return CHARACTER_COLORS[id] ?? 0xcccccc;
+  return CUSTOM_COLORS[id] ?? CHARACTER_COLORS[id] ?? 0xcccccc;
 }
 
 /** Lot 7 : couleur d'une créature convoquée : celle de son lanceur, éclaircie. */

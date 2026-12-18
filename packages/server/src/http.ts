@@ -189,6 +189,10 @@ function summary(
           phase: d.state.survival.phase,
           kills: d.state.survival.kills,
           xp: d.state.survival.xp,
+          // Lot 7, étape 3 : le magicien créé par le joueur.
+          hero: d.state.survival.hero
+            ? { name: d.state.survival.hero.name, level: d.state.survival.level ?? 3 }
+            : null,
         }
       : null,
     myCharacters: party.filter((c) => d.controllers[c.id] === me).map((c) => c.name),

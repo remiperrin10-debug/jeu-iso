@@ -1,4 +1,5 @@
 import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts';
+import type { HeroSpec, LevelUpChoices, Reward } from '../survival/hero.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Facing, Pos } from '../grid/types.ts';
 import type { Degree } from '../rules/checks.ts';
@@ -90,6 +91,36 @@ export interface Creature {
   unloaded?: string[];
   /** Sous l'effet du Cri de guerre de cette créature (commandant orque). */
   battleCryBy?: string;
+  // --- Lot 7, étape 3 ---
+  /** États à durée (affaibli, nauséeux, lent, immobilisé, Vitesse, armure mystique…). */
+  effects?: TimedEffect[];
+  /** Action de métamagie en attente (Allonge de sort, Élargissement de sort). */
+  spellshape?: 'reach' | 'widen' | null;
+  /** Baguettes déjà utilisées depuis les derniers préparatifs (fin de la vague). */
+  wandsUsed?: string[];
+  /** Férocité orque déjà utilisée depuis les derniers préparatifs. */
+  ferocityUsed?: boolean;
+  /** Couleur choisie par le joueur (#rrggbb), pour le pion et la fiche. */
+  color?: string;
+}
+
+/**
+ * Lot 7, étape 3 : état à durée. Il prend fin au début du tour de `sourceId` une fois le round
+ * `endsRound` atteint (« jusqu'au début de votre prochain tour » : le round suivant ; 1 minute :
+ * 10 rounds), ou avec la rencontre (fin de la vague).
+ */
+export interface TimedEffect {
+  kind: 'enfeebled' | 'sickened' | 'slowed' | 'immobilized' | 'speed' | 'itemAc' | 'fortified';
+  /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
+  value: number;
+  /** Nom de l'effet, pour la fiche et le journal. */
+  label: string;
+  sourceId?: string;
+  endsRound?: number;
+  /** Lent tant que la créature reste nauséeuse (Corps chamboulé). */
+  whileSickened?: boolean;
+  /** DD pour s'en défaire (nauséeux : vomir ; immobilisé : S'échapper). */
+  dc?: number;
 }
 
 /** Lot 7 : affliction en cours (poison) : stade atteint et rounds restants. */
@@ -97,6 +128,8 @@ export interface AfflictionState {
   id: string;
   stage: number;
   roundsLeft: number;
+  /** Lot 7, étape 3 : DD propre à cette exposition (venin d'un sort : DD du lanceur). */
+  dc?: number;
 }
 
 /** Lot 7 : entrave dont on se libère avec l'action S'échapper. */
@@ -323,14 +356,30 @@ export interface GameState {
   survival?: SurvivalState | null;
   /** Pièges posés sur les cartes (chausse-trappes). */
   traps?: Trap[];
+  /** Lot 7, étape 3 : profils propres à cette partie (le magicien créé par le joueur). */
+  customTemplates?: Record<string, CreatureTemplate>;
 }
 
 /** Lot 7 : run du mode survie (défendre le fortin contre 10 vagues). */
 export interface SurvivalState {
   /** Vague en cours (combat) ou dernière vague repoussée (préparation) ; 0 avant la première. */
   wave: number;
-  /** prep : entre deux vagues ; fight : vague en cours ; won : 10 vagues repoussées ; lost : perdu. */
-  phase: 'prep' | 'fight' | 'won' | 'lost';
+  /**
+   * setup : création du magicien (étape 3) ; prep : entre deux vagues ; fight : vague en cours ;
+   * won : 10 vagues repoussées ; lost : perdu.
+   */
+  phase: 'setup' | 'prep' | 'fight' | 'won' | 'lost';
+  // --- Lot 7, étape 3 (absents des runs commencées à l'étape 2) ---
+  /** Le magicien tel que le joueur l'a créé (le profil se recalcule à chaque niveau). */
+  hero?: HeroSpec;
+  /** Niveau actuel du magicien (3 à 5). */
+  level?: number;
+  /** Niveau atteint, en attente des choix du joueur (dons, sorts). */
+  pendingLevel?: number | null;
+  /** Récompenses proposées après la vague (on en garde une), ou null. */
+  offer?: Reward[] | null;
+  /** Pièges achetés, pas encore posés. */
+  stock?: { caltrops: number };
   /** Héros de la run (le magicien). */
   heroId: string;
   /** Cœur du fortin. */
@@ -383,6 +432,8 @@ export type Intent =
       rank?: number;
       /** Lot 7 : profil de la créature convoquée (sorts de convocation). */
       summonId?: string;
+      /** Lot 7, étape 3 : lancé depuis un parchemin ou une baguette du sac (identifiant d'objet). */
+      itemId?: string;
     }
   /** Maintenir un sort (Bénédiction, ou une convocation : `summonId` = la créature). */
   | { type: 'sustain'; creatureId: string; spellId: string; summonId?: string }
@@ -398,6 +449,20 @@ export type Intent =
   | { type: 'battleCry'; creatureId: string }
   /** Lot 7 (survie) : lancer la vague suivante. */
   | { type: 'nextWave' }
+  /** Lot 7, étape 3 : vomir pour se remettre de l'état nauséeux (1 action). */
+  | { type: 'retch'; creatureId: string }
+  /** Lot 7, étape 3 : métamagie (1 action) : Allonge de sort ou Élargissement de sort. */
+  | { type: 'spellshape'; creatureId: string; kind: 'reach' | 'widen' }
+  /** Lot 7, étape 3 (survie) : création du magicien avant la run. */
+  | { type: 'configureHero'; spec: HeroSpec; prepared: string[] }
+  /** Lot 7, étape 3 (survie) : garder une des récompenses proposées après la vague. */
+  | { type: 'chooseReward'; index: number }
+  /** Lot 7, étape 3 (survie) : acheter à l'intendant du fortin (objet, garde, piège). */
+  | { type: 'survivalBuy'; itemId: string }
+  /** Lot 7, étape 3 (survie) : poser un piège ou une barricade du stock sur une case. */
+  | { type: 'placeTrap'; kind: 'caltrops' | 'barricade'; pos: Pos }
+  /** Lot 7, étape 3 (survie) : monter de niveau (dons, sorts appris, sorts préparés). */
+  | { type: 'levelUp'; choices: LevelUpChoices }
   | { type: 'stand'; creatureId: string }
   | { type: 'leap'; creatureId: string; to: Pos }
   | { type: 'suddenCharge'; creatureId: string; path: Pos[]; targetId: string; weaponId: string }

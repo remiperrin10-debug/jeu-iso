@@ -42,7 +42,8 @@ import {
   templateOf,
   tryReactiveStrikes,
 } from './core.ts';
-import { castSpell, greaseAt, greaseCheck, sustainSpell } from './spells.ts';
+import { castSpell, greaseAt, greaseCheck, spellshape, sustainSpell } from './spells.ts';
+import { retch } from './effects.ts';
 import { trapAt, triggerTrap } from './traps.ts';
 import {
   afterCombatAction,
@@ -706,6 +707,14 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
   const combat = ctx.s.combat;
   const lastStrike = combat?.lastStrike ?? null;
   if (combat) combat.lastStrike = null;
+  // Lot 7, étape 3 : une métamagie ne vaut que pour l'action suivante, si c'est un sort.
+  if (intent.type !== 'spellshape' && intent.type !== 'castSpell' && 'creatureId' in intent) {
+    const c = ctx.s.creatures.find((x) => x.id === intent.creatureId);
+    if (c?.spellshape) {
+      c.spellshape = null;
+      log(ctx, 'info', `${c.name} perd sa métamagie (l’action suivante n’est pas un sort).`);
+    }
+  }
   dispatchCombatIntent(ctx, intent, lastStrike);
   afterCombatAction(ctx);
 }
@@ -773,6 +782,11 @@ function dispatchCombatIntent(
       return endMinion(ctx, intent);
     case 'battleCry':
       return battleCry(ctx, intent);
+    case 'retch':
+      retch(ctx, intent);
+      return settle(ctx);
+    case 'spellshape':
+      return spellshape(ctx, intent);
     default:
       fail('not_allowed', 'Intention non gérée en combat.');
   }

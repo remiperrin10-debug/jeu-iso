@@ -138,7 +138,7 @@ describe('mode survie : la run', () => {
     expect(applyIntent(s, { type: 'nextWave' }, world).ok).toBe(false);
   });
 
-  it('vague repoussée : ennemis retirés, fortin reconstruit, sorts et pièges récupérés', () => {
+  it('vague repoussée : ennemis retirés, fortin reconstruit, sorts récupérés, or et récompenses', () => {
     const s = startRun();
     const ctx = ctxOf(world, s, createRoller(5));
     const slot = creature(ctx.s, 'fenn').spellcasting?.slots[0];
@@ -156,9 +156,19 @@ describe('mode survie : la run', () => {
     expect(creature(after, 'palissade-1')).toMatchObject({ dead: false, hp: 40 });
     expect(creature(after, 'porte-1').hp).toBe(20);
     expect(creature(after, 'fenn').spellcasting?.slots.every((x) => !x.used)).toBe(true);
-    expect(after.traps).toHaveLength(4);
-    // La vague suivante peut partir.
-    expect(apply(after, { type: 'nextWave' }, world).survival?.wave).toBe(2);
+    // Étape 3 : les chausse-trappes ne reviennent plus seules ; 15 po et trois récompenses.
+    expect(after.traps).toHaveLength(0);
+    expect(after.money).toBe(s.money + 1500);
+    expect(after.survival?.offer?.map((r) => r.kind)).toEqual([
+      'consumable',
+      'reinforcement',
+      'permanent',
+    ]);
+    // Il faut choisir une récompense avant la vague suivante.
+    expect(applyIntent(after, { type: 'nextWave' }, world).ok).toBe(false);
+    const chosen = apply(after, { type: 'chooseReward', index: 1 }, world);
+    expect(chosen.creatures.filter((c) => c.npcAlly && !c.dead)).toHaveLength(3);
+    expect(apply(chosen, { type: 'nextWave' }, world).survival?.wave).toBe(2);
   });
 
   it('après la vague, les gardes reprennent leur poste ; qui est dehors rentre dans la cour', () => {
@@ -510,6 +520,7 @@ describe('une run jouée par l’ordinateur', () => {
       while (s.survival && (s.survival.phase === 'prep' || s.survival.phase === 'fight')) {
         if (++steps > 6000) throw new Error(`run ${seed} trop longue`);
         if (!s.combat) {
+          if (s.survival.offer?.length) s = apply(s, { type: 'chooseReward', index: 0 }, world);
           s = apply(s, { type: 'nextWave' }, world);
           continue;
         }
