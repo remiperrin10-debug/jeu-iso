@@ -253,6 +253,15 @@ export const FEATS: Readonly<Record<string, FeatDef>> = Object.fromEntries([
     source: 'Player Core p. 199',
   }),
   feat({
+    id: 'counterspell',
+    name: 'Contresort (Counterspell)',
+    kind: 'class',
+    level: 1,
+    summary:
+      'Réaction : un ennemi lance un sort que vous avez préparé ; vous dépensez ce sort et tentez de contrer le sien (test de contre-action).',
+    source: 'Player Core p. 186',
+  }),
+  feat({
     id: 'cantrip-expansion',
     name: 'Extension de tours de magie (Cantrip Expansion)',
     kind: 'class',
@@ -365,6 +374,12 @@ export const ARCANE_SPELLS = [
   'haste',
   'blindness',
   'lightningBolt',
+  // Lot 10, étape 2 : vision et contre-magie.
+  'invisibility',
+  'seeTheUnseen',
+  'darkvision',
+  'darkness',
+  'dispelMagic',
 ] as const;
 
 /** Armes proposées : armes simples, plus celles des familiarités d'ascendance. */
@@ -545,6 +560,7 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
         ...(has('toughness') ? { toughness: true } : {}),
         ...(has('reach-spell') ? { reachSpell: true } : {}),
         ...(has('widen-spell') ? { widenSpell: true } : {}),
+        ...(has('counterspell') ? { counterspell: true } : {}),
         ...(has('linked-focus') ? { linkedFocus: true } : {}),
         ...(has('burn-it') ? { burnIt: true } : {}),
         ...(has('orc-ferocity') ? { orcFerocity: true } : {}),

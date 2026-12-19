@@ -3,7 +3,7 @@
  * choix des cibles et des zones, jets d'attaque de sort, jets de sauvegarde, soins.
  * resolveSpell() sert à la fois à la résolution, à l'aperçu de l'interface et à l'IA.
  */
-import { applyLot10Spell, heldWeaponOf } from './spells10.ts';
+import { applyLot10Spell, dispelTargetAt, heldWeaponOf, tryCounterspell } from './spells10.ts';
 import { offerReroll } from './heroPoints.ts';
 import { detectionOf, knowsWhere } from '../vision/detection.ts';
 import type { SpellDef } from '../data/spells.ts';
@@ -203,7 +203,7 @@ export function widenedFeet(spell: SpellDef, feet: number, widen: boolean): numb
   return feet <= 15 ? feet + 5 : feet + 10;
 }
 
-function spellDc(world: World, c: Creature): number {
+export function spellDc(world: World, c: Creature): number {
   return (templateOf(world, c).spellcasting?.dc ?? 10) - casterDcPenalty(c);
 }
 
@@ -382,6 +382,10 @@ export function resolveSpell(
     }
     if (spellId === 'bless') targets = targets.filter((t) => t.side === caster.side);
     if (spell.livingOnly) targets = targets.filter((t) => isLiving(world, t));
+    // Lot 10, étape 2 : Dissipation de la magie : il faut un effet de sort sur la case.
+    const col0 = cols[0];
+    if (spellId === 'dispelMagic' && (!col0 || !dispelTargetAt(s, world, caster, col0)))
+      return no('invalid_target', 'Aucun effet de sort à dissiper sur cette case.');
     if (spellId === 'grease') {
       // Graisse ne couvre que le sol praticable.
       columns = cols.filter((col) => index.cellsAt(col.x, col.y).some((c) => c.walkable));
@@ -427,6 +431,12 @@ export function resolveSpell(
     // Lot 10 : immunité temporaire (Assistance divine, Cécité).
     if (spell.oncePerCombat && (t.spellImmunities ?? []).includes(spellId))
       return no('invalid_target', `${t.name} est déjà passé par ${spell.name} pendant ce combat.`);
+    // Lot 10, étape 2 : Vision dans le noir : sur soi seulement avant le rang 3.
+    if (spell.othersFromRank && t.id !== caster.id && (rank ?? spell.rank) < spell.othersFromRank)
+      return no(
+        'invalid_target',
+        `Au rang ${rank ?? spell.rank}, ${spell.name} ne vise que le lanceur (allié : rang ${spell.othersFromRank}).`,
+      );
     // Lot 10 : Arme runique : il faut une arme en main.
     if (spellId === 'runicWeapon' && !heldWeaponOf(t))
       return no('invalid_target', `${t.name} n’a pas d’arme en main.`);
@@ -618,6 +628,8 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     log(ctx, 'info', `Le sort de ${caster.name} échoue.`);
     return;
   }
+  // Lot 10, étape 2 : Contresort d'un magicien ennemi qui a préparé ce sort.
+  if (tryCounterspell(ctx, caster, spell, rank)) return;
   // Lot 7 : convocation.
   if (spell.summon) {
     summonCreature(ctx, caster, spell, rank, intent.summonId, intent.point);
@@ -638,9 +650,18 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
   if (spell.oncePerCombat)
     for (const t of targets)
       t.spellImmunities = [...(t.spellImmunities ?? []).filter((x) => x !== spell.id), spell.id];
+  // Lot 10, étape 2 : les effets posés par ce sort en gardent le rang et le DD (contre-action).
+  const already = new Set(ctx.s.creatures.flatMap((c) => c.effects ?? []));
   applySpellEffect(ctx, caster, spell, intent.actions, targets, r, rank, {
     ...(intent.energy ? { energy: intent.energy } : {}),
   });
+  for (const c of ctx.s.creatures)
+    for (const e of c.effects ?? [])
+      if (!already.has(e) && e.spellRank === undefined) {
+        e.spellId = spell.id;
+        e.spellRank = rank;
+        e.dc ??= r.dc;
+      }
 }
 
 function applySpellEffect(
@@ -858,6 +879,7 @@ function applySpellEffect(
         dc: r.dc,
         casterId: caster.id,
         endsRound: round + (spell.durationRounds ?? 10),
+        rank,
       });
       for (const t of targets) greaseCheck(ctx, t, r.dc);
       return;

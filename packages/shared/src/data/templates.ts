@@ -98,6 +98,8 @@ export interface Abilities {
   reachSpell?: boolean;
   /** Élargissement de sort (don de magicien 1) : métamagie, zone plus grande. */
   widenSpell?: boolean;
+  /** Lot 10 : Contresort (don de magicien 1, réaction) : contrer un sort qu'on a préparé. */
+  counterspell?: boolean;
   /** Focalisation liée (don de magicien 4) : +1 point de focalisation en drainant l'objet lié. */
   linkedFocus?: boolean;
   /** Brûle-le ! (don de gobelin 1) : sorts de feu, bonus de statut aux dégâts. */

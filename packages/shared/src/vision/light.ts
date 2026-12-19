@@ -57,6 +57,51 @@ export function lightSources(state: GameState, world: World, mapId: string): Lig
 }
 
 const lightCache = new WeakMap<object, Map<string, Uint8Array>>();
+const darkCache = new WeakMap<object, Map<string, Uint8Array | null>>();
+
+/**
+ * Lot 10, étape 2 : cases (x, y) couvertes par le sort Ténèbres (1), ou null s'il n'y en a pas.
+ * Aucune lumière n'y entre ni n'en sort (Player Core p. 322).
+ */
+export function darknessGrid(state: GameState, world: World, mapId: string): Uint8Array | null {
+  const zones = (state.zones ?? []).filter((z) => z.kind === 'darkness' && z.mapId === mapId);
+  if (zones.length === 0) return null;
+  let byMap = darkCache.get(state);
+  const hit = byMap?.get(mapId);
+  if (hit !== undefined) return hit;
+  const index = world.maps[mapId];
+  if (!index) return null;
+  const grid = new Uint8Array(index.width * index.height);
+  for (const z of zones)
+    for (const c of z.cells)
+      if (c.x >= 0 && c.y >= 0 && c.x < index.width && c.y < index.height)
+        grid[c.y * index.width + c.x] = 1;
+  if (!byMap) {
+    byMap = new Map();
+    darkCache.set(state, byMap);
+  }
+  byMap.set(mapId, grid);
+  return grid;
+}
+
+/** Lot 10, étape 2 : la ligne entre deux cases traverse-t-elle des Ténèbres (extrémités exclues) ? */
+export function crossesDarkness(
+  dark: Uint8Array,
+  width: number,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): boolean {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const steps = Math.max(Math.abs(dx), Math.abs(dy)) * 2;
+  for (let i = 1; i < steps; i++) {
+    const x = Math.round(from.x + (dx * i) / steps);
+    const y = Math.round(from.y + (dy * i) / steps);
+    if ((x === from.x && y === from.y) || (x === to.x && y === to.y)) continue;
+    if (dark[y * width + x]) return true;
+  }
+  return false;
+}
 
 /**
  * Niveau de lumière de chaque case (x, y) de la carte : 0 ténèbres, 1 faible, 2 vive.
@@ -103,12 +148,21 @@ export function lightGrid(state: GameState, world: World, mapId: string): Uint8A
       }
     }
   }
+  // Lot 10, étape 2 : Ténèbres : la lumière n'entre pas dans la zone.
+  const dark = darknessGrid(state, world, mapId);
+  if (dark) for (let i = 0; i < grid.length; i++) if (dark[i]) grid[i] = LIGHT_DARK;
   if (!byMap) {
     byMap = new Map();
     lightCache.set(state, byMap);
   }
   byMap.set(mapId, grid);
   return grid;
+}
+
+/** Lot 10, étape 2 : l'éclairage de cet état a changé (Ténèbres posées ou dissipées). */
+export function forgetLight(state: GameState): void {
+  lightCache.delete(state);
+  darkCache.delete(state);
 }
 
 /** Niveau de lumière d'une case. */

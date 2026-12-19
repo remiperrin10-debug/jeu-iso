@@ -19,6 +19,7 @@
  * personnage est caché.
  */
 import { perceptionBonus, perceptionStatusPenalty } from './conditions.ts';
+import { hasEffect } from './flags.ts';
 import { degreeOf } from '../rules/checks.ts';
 import type { Degree } from '../rules/checks.ts';
 import { canAct, coverBetween, coverOnLine, distanceFeet, mapOf, zOf } from '../rules/geometry.ts';
@@ -209,6 +210,8 @@ export function revealAfter(ctx: Ctx, intent: Intent): void {
   if (QUIET.has(intent.type) || !('creatureId' in intent)) return;
   const c = ctx.s.creatures.find((x) => x.id === intent.creatureId);
   if (!c?.stealth) return;
+  // Lot 10, étape 2 : invisible, elle reste non détectée (ou cachée) : il faut la Chercher.
+  if (hasEffect(c, 'invisible')) return;
   dropStealth(c);
   if (canAct(c)) log(ctx, 'info', `${c.name} n’est plus caché.`);
 }

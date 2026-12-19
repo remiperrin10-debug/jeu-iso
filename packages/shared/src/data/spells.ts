@@ -63,7 +63,13 @@ export type SpellId =
   | 'haste'
   | 'blindness'
   | 'lightningBolt'
-  | 'heroism';
+  | 'heroism'
+  // Lot 10, étape 2 : vision et contre-magie.
+  | 'invisibility'
+  | 'seeTheUnseen'
+  | 'darkvision'
+  | 'darkness'
+  | 'dispelMagic';
 
 /** Lot 10 : les quatre traditions de la magie (Player Core p. 298). */
 export type Tradition = 'arcane' | 'divine' | 'occult' | 'primal';
@@ -178,6 +184,8 @@ export interface SpellDef {
   oncePerCombat?: boolean;
   /** Lot 10 : il faut choisir un type d'énergie (Résistance aux énergies). */
   energyChoice?: boolean;
+  /** Lot 10, étape 2 : sur soi seulement en dessous de ce rang (Vision dans le noir : 3). */
+  othersFromRank?: number;
 }
 
 export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
@@ -959,6 +967,80 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     durationRounds: 100,
     summary:
       'Contact, 10 minutes : +1 de statut aux jets d’attaque, de Perception, de sauvegarde et de compétence. Player Core p. 335.',
+  },
+  // --- Lot 10, étape 2 : vision et contre-magie (Player Core) ---
+  invisibility: {
+    id: 'invisibility',
+    traditions: ['arcane', 'occult'],
+    name: 'Invisibilité',
+    rank: 2,
+    actions: [2],
+    targeting: 'ally',
+    range: 0,
+    touch: true,
+    concentrate: false,
+    manipulate: true,
+    durationRounds: 100,
+    summary:
+      'Contact, 10 minutes : la cible est invisible : non détectée de tous (Chercher la rend cachée). Le sort cesse après sa première action hostile. Player Core p. 339.',
+  },
+  seeTheUnseen: {
+    id: 'seeTheUnseen',
+    traditions: ['arcane', 'divine', 'occult'],
+    name: 'Voir l’invisible',
+    rank: 2,
+    actions: [2],
+    targeting: 'self',
+    range: 0,
+    concentrate: true,
+    manipulate: true,
+    durationRounds: 100,
+    summary:
+      '10 minutes : vous voyez les créatures invisibles, qui vous sont masquées (test nu DD 5). Player Core p. 355.',
+  },
+  darkvision: {
+    id: 'darkvision',
+    traditions: ['arcane', 'divine', 'occult', 'primal'],
+    name: 'Vision dans le noir',
+    rank: 2,
+    actions: [2],
+    targeting: 'ally',
+    range: 0,
+    touch: true,
+    othersFromRank: 3,
+    concentrate: true,
+    manipulate: true,
+    durationRounds: 600,
+    summary:
+      '1 heure : vous voyez dans les ténèbres (en noir et blanc). Au rang 3 : contact, sur un allié. Player Core p. 322.',
+  },
+  darkness: {
+    id: 'darkness',
+    traditions: ['arcane', 'divine', 'occult', 'primal'],
+    name: 'Ténèbres',
+    rank: 2,
+    actions: [3],
+    targeting: 'burst',
+    range: 120,
+    areaFeet: 20,
+    concentrate: true,
+    manipulate: true,
+    durationRounds: 10,
+    summary:
+      'Explosion de 20 ft à 120 ft, 1 minute : ténèbres que la lumière ne traverse pas ; sans vision dans le noir, on n’y voit rien et on ne voit pas au travers. Player Core p. 322.',
+  },
+  dispelMagic: {
+    id: 'dispelMagic',
+    traditions: ['arcane', 'divine', 'occult', 'primal'],
+    name: 'Dissipation de la magie',
+    rank: 2,
+    actions: [2],
+    targeting: 'point',
+    range: 120,
+    concentrate: true,
+    manipulate: true,
+    summary:
+      '120 ft : test de contre-action contre un effet de sort : sur un ennemi, son effet bénéfique ; sur un allié, l’effet hostile ; sur une case, des Ténèbres ou une Graisse ; une créature convoquée disparaît. Player Core p. 325.',
   },
 };
 

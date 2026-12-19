@@ -76,6 +76,9 @@ export function detectionOf(
     (seen === SEEN_NONE || seen === SEEN_CONCEALED || stealthCover(s, world, observer, target))
   )
     return own;
+  // Lot 10, étape 2 : invisible : non détectée de tous, tant qu'on ne l'a pas Cherchée.
+  if (seen === SEEN_NONE && hasEffect(target, 'invisible') && !hasEffect(observer, 'seeUnseen'))
+    return 'undetected';
   // Lot 9, étape 4 : assourdi : une créature qu'on ne voit pas n'est plus entendue.
   if (seen === SEEN_NONE)
     return distanceFeet(observer.pos, target.pos) <= HEARING_FEET &&

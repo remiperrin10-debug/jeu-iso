@@ -111,6 +111,12 @@ export const SHOP: readonly ShopEntry[] = [
   itemEntry('baguette-tonnerre', 0),
   itemEntry('baguette-arme-runique', 0),
   itemEntry('baguette-flou', 4),
+  // Lot 10, étape 2 : vision et contre-magie.
+  itemEntry('parchemin-invisibilite', 3),
+  itemEntry('parchemin-voir-invisible', 3),
+  itemEntry('parchemin-vision-noir', 3),
+  itemEntry('parchemin-tenebres', 3),
+  itemEntry('parchemin-dissipation', 3),
   itemEntry('rune-arme-1', 0),
   itemEntry('habits-explorateur-1', 0),
   {

@@ -69,7 +69,7 @@ export function addEffect(ctx: Ctx, c: Creature, e: TimedEffect): void {
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: e.label });
 }
 
-function dropEffect(ctx: Ctx, c: Creature, e: TimedEffect): void {
+export function dropEffect(ctx: Ctx, c: Creature, e: TimedEffect): void {
   c.effects = (c.effects ?? []).filter((x) => x !== e);
   if (e.kind === 'speed') c.speedFeet -= e.value;
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `${e.label} : fin` });

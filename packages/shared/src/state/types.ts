@@ -171,7 +171,11 @@ export interface TimedEffect {
     | 'runicWeapon'
     | 'blur'
     | 'weakness'
-    | 'resistance';
+    | 'resistance'
+    // Lot 10, étape 2
+    | 'invisible'
+    | 'seeUnseen'
+    | 'darkvision';
   /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
   value: number;
   /** Nom de l'effet, pour la fiche et le journal. */
@@ -198,6 +202,9 @@ export interface TimedEffect {
   passes?: Record<string, number>;
   /** Lot 10 : Sanctuaire : round jusqu'auquel chaque attaquant ne peut plus attaquer. */
   bars?: Record<string, number>;
+  /** Lot 10, étape 2 : effet d'un sort (contre-action) : sort et rang de contre-action. */
+  spellId?: string;
+  spellRank?: number;
 }
 
 /** Lot 7 : affliction en cours (poison) : stade atteint et rounds restants. */
@@ -297,6 +304,8 @@ export interface ReactionSettings {
   nimbleDodge: boolean;
   /** Lot 9 : proposer de dépenser un point d'héroïsme après un jet raté (absent : oui). */
   heroPoint?: boolean;
+  /** Lot 10 : proposer le Contresort quand un ennemi lance un sort préparé (absent : oui). */
+  counterspell?: boolean;
 }
 
 /** Réactions en direct : question posée au joueur du héros qui peut réagir. */
@@ -340,12 +349,15 @@ export interface SpellcastingState {
 /** Zone persistante posée par un sort (Graisse). */
 export interface Zone {
   id: string;
-  kind: 'grease';
+  /** Lot 10, étape 2 : ténèbres (sort Ténèbres). */
+  kind: 'grease' | 'darkness';
   mapId: string;
   cells: Pos[];
   dc: number;
   casterId: string;
   endsRound: number;
+  /** Lot 10, étape 2 : rang du sort (contre-action) ; Graisse : 1. */
+  rank?: number;
 }
 
 export interface CombatState {

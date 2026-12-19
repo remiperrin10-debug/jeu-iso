@@ -7,12 +7,18 @@ import type { SpellDef } from '../data/spells.ts';
 import { DAMAGE_TYPE_LABELS, heightenSteps, spellById, spellDamageAt } from '../data/spells.ts';
 import { isSuccess } from '../rules/checks.ts';
 import { inMeleeReach } from '../rules/geometry.ts';
-import type { Creature, Intent } from '../state/types.ts';
+import type { Creature, GameState, Intent, TimedEffect, World } from '../state/types.ts';
+import type { ModifierPart } from './core.ts';
+import { canAct } from '../rules/geometry.ts';
+import { canPerceive, detectionOf, knowsWhere, setStealth } from '../vision/detection.ts';
+import { forgetVision } from '../vision/view.ts';
 import { intentTargets } from './conditions.ts';
 import type { Ctx } from './core.ts';
 import {
   applyDamage,
+  banishCreature,
   countAttack,
+  decide,
   evaluateStrike,
   fail,
   heal,
@@ -20,13 +26,14 @@ import {
   rollCheck,
   rollDice,
   saveParts,
+  skillCheckParts,
   templateOf,
   tryShieldBlock,
 } from './core.ts';
-import { addEffect } from './effects.ts';
+import { addEffect, dropEffect } from './effects.ts';
 import { isBlinded } from './flags.ts';
 import type { SpellResolution } from './spells.ts';
-import { alive, basicSaveFactor, spellAttackRoll, spellSave } from './spells.ts';
+import { alive, basicSaveFactor, spellAttackRoll, spellDc, spellSave } from './spells.ts';
 
 /** Énergies au choix de Résistance aux énergies (Player Core p. 353). */
 export const RESIST_ENERGY_TYPES = ['acid', 'cold', 'electricity', 'fire', 'sonic'] as const;
@@ -404,9 +411,278 @@ export function applyLot10Spell(
       log(ctx, 'info', `${first.name} se sent héroïque : +1 à ses jets pendant 10 minutes.`);
       return;
     }
+    // --- Lot 10, étape 2 ---
+    case 'invisibility': {
+      if (!first) return;
+      // Ceux qui la voyaient savent où elle se trouvait : elle leur est cachée (précision de Paizo).
+      const knew = ctx.s.creatures.filter(
+        (o) =>
+          o.side !== first.side &&
+          !o.dead &&
+          o.mapId === first.mapId &&
+          canPerceive(o) &&
+          knowsWhere(detectionOf(ctx.s, ctx.world, o, first)),
+      );
+      const lasting = rank >= 4;
+      first.effects = (first.effects ?? []).filter((e) => e.kind !== 'invisible');
+      addEffect(ctx, first, {
+        kind: 'invisible',
+        value: rank,
+        label: 'Invisible',
+        sourceId: caster.id,
+        endsRound: round + (lasting ? 10 : 100),
+      });
+      for (const o of knew) setStealth(first, o.id, 'hidden');
+      log(
+        ctx,
+        'info',
+        `${first.name} devient invisible${lasting ? ' pour 1 minute' : ' (jusqu’à sa première action hostile)'}.`,
+      );
+      return;
+    }
+    case 'seeTheUnseen': {
+      addEffect(ctx, caster, {
+        kind: 'seeUnseen',
+        value: 1,
+        label: 'Voir l’invisible',
+        sourceId: caster.id,
+        endsRound: round + 100,
+      });
+      log(ctx, 'info', `${caster.name} voit les créatures invisibles (masquées pour lui).`);
+      return;
+    }
+    case 'darkvision': {
+      if (!first) return;
+      addEffect(ctx, first, {
+        kind: 'darkvision',
+        value: 1,
+        label: 'Vision dans le noir',
+        sourceId: caster.id,
+        endsRound: round + 600,
+      });
+      forgetVision(ctx.s);
+      log(ctx, 'info', `${first.name} voit dans le noir pendant 1 heure.`);
+      return;
+    }
+    case 'darkness': {
+      ctx.s.zones.push({
+        id: `tenebres-${caster.id}-${round}-${ctx.s.rev}-${ctx.s.zones.length}`,
+        kind: 'darkness',
+        mapId: caster.mapId,
+        cells: r.columns.map((c) => ({ x: c.x, y: c.y, layer: 0 })),
+        dc: r.dc,
+        casterId: caster.id,
+        endsRound: round + (spell.durationRounds ?? 10),
+        rank,
+      });
+      forgetVision(ctx.s);
+      log(ctx, 'info', `Des ténèbres tombent sur ${r.columns.length} cases pour 1 minute.`);
+      return;
+    }
+    case 'dispelMagic': {
+      const col = r.columns[0];
+      const target = col ? dispelTargetAt(ctx.s, ctx.world, caster, col) : null;
+      if (!target) {
+        log(ctx, 'info', 'Il n’y a rien à dissiper ici.');
+        return;
+      }
+      const ok = counteract(
+        ctx,
+        caster,
+        spellAttackOf(ctx, caster),
+        target.dc,
+        rank,
+        target.rank,
+        `Dissipation contre ${target.label}`,
+      );
+      if (!ok) return;
+      if (target.kind === 'effect') {
+        const holder = ctx.s.creatures.find((x) => x.id === target.creatureId);
+        const e = holder?.effects?.find((x) => x === target.effect);
+        if (holder && e) dropEffect(ctx, holder, e);
+        if (e?.kind === 'darkvision') forgetVision(ctx.s);
+      } else if (target.kind === 'summon') {
+        const m = ctx.s.creatures.find((x) => x.id === target.creatureId);
+        if (m) banishCreature(ctx, m, `${m.name} est renvoyé (Dissipation de la magie).`);
+      } else {
+        ctx.s.zones = ctx.s.zones.filter((z) => z.id !== target.zoneId);
+        forgetVision(ctx.s);
+      }
+      log(ctx, 'info', `${target.label} est dissipé.`);
+      return;
+    }
     default:
       fail('not_allowed', `Effet de ${spell.name} non codé.`);
   }
+}
+
+/** Lot 10, étape 2 : modificateur de contre-action d'un lanceur (attaque de sort, statuts compris). */
+export function spellAttackOf(ctx: Ctx, c: Creature): ModifierPart[] {
+  const attack = templateOf(ctx.world, c).spellcasting?.attack ?? 0;
+  return skillCheckParts(ctx.s, c, { label: 'modificateur de sort', value: attack });
+}
+
+/**
+ * Lot 10, étape 2 : test de contre-action (Player Core p. 431). Réussite critique : contre un effet
+ * de rang + 3 au plus ; réussite : + 1 ; échec : un rang inférieur au sien ; échec critique : rien.
+ */
+export function counteract(
+  ctx: Ctx,
+  actor: Creature,
+  parts: ModifierPart[],
+  dc: number,
+  myRank: number,
+  targetRank: number,
+  label: string,
+): boolean {
+  const degree = rollCheck(ctx, actor, parts, dc, {
+    label: `${label} (rang ${myRank} contre rang ${targetRank})`,
+  });
+  const max =
+    degree === 'critSuccess'
+      ? myRank + 3
+      : degree === 'success'
+        ? myRank + 1
+        : degree === 'failure'
+          ? myRank - 1
+          : -1;
+  const ok = targetRank <= max;
+  log(
+    ctx,
+    'info',
+    ok
+      ? `Contre-action réussie (rang ${targetRank} ≤ ${max}).`
+      : `Contre-action ratée (${degree === 'critFailure' ? 'échec critique' : `rang ${targetRank} > ${max}`}).`,
+  );
+  return ok;
+}
+
+/** Ce que Dissipation de la magie viserait sur cette case. */
+export type DispelTarget =
+  | {
+      kind: 'effect';
+      creatureId: string;
+      effect: TimedEffect;
+      dc: number;
+      rank: number;
+      label: string;
+    }
+  | { kind: 'summon'; creatureId: string; dc: number; rank: number; label: string }
+  | { kind: 'zone'; zoneId: string; dc: number; rank: number; label: string };
+
+/**
+ * Lot 10, étape 2 : cible de Dissipation de la magie sur une case : sur un allié, l'effet de sort
+ * hostile le plus puissant ; sur un ennemi, son effet de sort bénéfique le plus puissant (sinon,
+ * s'il est convoqué, la convocation) ; sur une case sans créature, des Ténèbres ou une Graisse.
+ */
+export function dispelTargetAt(
+  s: GameState,
+  world: World,
+  caster: Creature,
+  p: { x: number; y: number },
+): DispelTarget | null {
+  const sideOf = (id?: string): string | undefined => s.creatures.find((x) => x.id === id)?.side;
+  const c = s.creatures.find(
+    (x) =>
+      x.mapId === caster.mapId && !x.dead && !x.structure && x.pos.x === p.x && x.pos.y === p.y,
+  );
+  if (c) {
+    const friendly = c.side === caster.side;
+    const pick = (c.effects ?? [])
+      .filter((e) => e.spellRank !== undefined)
+      .filter((e) => (friendly ? sideOf(e.sourceId) !== c.side : sideOf(e.sourceId) === c.side))
+      .sort((a, b) => (b.spellRank ?? 0) - (a.spellRank ?? 0))[0];
+    if (pick)
+      return {
+        kind: 'effect',
+        creatureId: c.id,
+        effect: pick,
+        dc: pick.dc ?? 15,
+        rank: pick.spellRank ?? 1,
+        label: `${pick.label} (${c.name})`,
+      };
+    if (c.summon && !friendly) {
+      const summoner = s.creatures.find((x) => x.id === c.summon?.casterId);
+      return {
+        kind: 'summon',
+        creatureId: c.id,
+        dc: summoner ? spellDc(world, summoner) : 15,
+        rank: c.summon.rank,
+        label: `la convocation de ${c.name}`,
+      };
+    }
+    return null;
+  }
+  const zone =
+    s.zones.find(
+      (z) =>
+        z.kind === 'darkness' &&
+        z.mapId === caster.mapId &&
+        z.cells.some((q) => q.x === p.x && q.y === p.y),
+    ) ??
+    s.zones.find(
+      (z) => z.mapId === caster.mapId && z.cells.some((q) => q.x === p.x && q.y === p.y),
+    );
+  if (!zone) return null;
+  return {
+    kind: 'zone',
+    zoneId: zone.id,
+    dc: zone.dc,
+    rank: zone.rank ?? 1,
+    label: zone.kind === 'darkness' ? 'les Ténèbres' : 'la Graisse',
+  };
+}
+
+/**
+ * Lot 10, étape 2 : Contresort (don de magicien 1, Player Core p. 186). Quand une créature lance
+ * un sort, un ennemi qui l'a préparé (emplacement non dépensé), qui voit le lanceur et qui a sa
+ * réaction peut dépenser cet emplacement pour tenter de contrer le sort. Renvoie vrai si contré.
+ */
+export function tryCounterspell(
+  ctx: Ctx,
+  caster: Creature,
+  spell: SpellDef,
+  castRank: number,
+): boolean {
+  const combat = ctx.s.combat;
+  if (!combat || spell.rank === 0) return false;
+  for (const w of ctx.s.creatures) {
+    if (w.side === caster.side || w.dead || w.mapId !== caster.mapId || !canAct(w)) continue;
+    if (!templateOf(ctx.world, w).abilities.counterspell) continue;
+    if (!combat.reactionAvailable[w.id]) continue;
+    const slots = (w.spellcasting?.slots ?? []).filter((x) => x.spellId === spell.id && !x.used);
+    if (slots.length === 0) continue;
+    const seen = detectionOf(ctx.s, ctx.world, w, caster);
+    if (seen !== 'observed' && seen !== 'concealed') continue;
+    // Le plus haut emplacement du sort : la meilleure contre-action.
+    const slot = slots.reduce((a, b) => (b.rank > a.rank ? b : a));
+    const yes = decide(ctx, {
+      creatureId: w.id,
+      reaction: 'counterspell',
+      title: 'Contresort',
+      text: `${caster.name} lance ${spell.name} (rang ${castRank}). Dépenser votre ${spell.name} de rang ${slot.rank} pour tenter de le contrer ?`,
+      defaultYes: w.reactions.counterspell ?? true,
+    });
+    if (!yes) continue;
+    slot.used = true;
+    combat.reactionAvailable[w.id] = false;
+    ctx.events.push({ type: 'reaction', creatureId: w.id, name: 'Contresort' });
+    log(ctx, 'reaction', `${w.name} tente un Contresort (${spell.name} de rang ${slot.rank}).`);
+    const ok = counteract(
+      ctx,
+      w,
+      spellAttackOf(ctx, w),
+      spellDc(ctx.world, caster),
+      slot.rank,
+      castRank,
+      `Contresort contre ${caster.name}`,
+    );
+    if (ok) {
+      log(ctx, 'info', `Le sort de ${caster.name} est contré : ${spell.name} n’a aucun effet.`);
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Lot 10 : Résistance aux énergies : libellés pour l'interface. */
@@ -476,7 +752,10 @@ export function sanctuaryBlocks(ctx: Ctx, intent: Intent): boolean {
 
 /** Lot 10 : une action hostile de la créature protégée met fin à son Sanctuaire. */
 export function endOwnSanctuary(ctx: Ctx, actor: Creature, intent: Intent): void {
-  if (!(actor.effects ?? []).some((e) => e.kind === 'sanctuary')) return;
+  const sanctuary = (actor.effects ?? []).some((e) => e.kind === 'sanctuary');
+  // Lot 10, étape 2 : Invisibilité (rang 2 ou 3) cesse aussi après une action hostile.
+  const invisible = (actor.effects ?? []).some((e) => e.kind === 'invisible' && e.value < 4);
+  if (!sanctuary && !invisible) return;
   const hostileSpell =
     intent.type === 'castSpell' &&
     (() => {
@@ -493,6 +772,13 @@ export function endOwnSanctuary(ctx: Ctx, actor: Creature, intent: Intent): void
       return !!t && t.side !== actor.side;
     });
   if (!hostile || intent.type === 'huntPrey' || intent.type === 'battleMedicine') return;
-  actor.effects = (actor.effects ?? []).filter((e) => e.kind !== 'sanctuary');
-  log(ctx, 'info', `${actor.name} agit avec hostilité : son Sanctuaire prend fin.`);
+  if (sanctuary) {
+    actor.effects = (actor.effects ?? []).filter((e) => e.kind !== 'sanctuary');
+    log(ctx, 'info', `${actor.name} agit avec hostilité : son Sanctuaire prend fin.`);
+  }
+  if (invisible) {
+    actor.effects = (actor.effects ?? []).filter((e) => !(e.kind === 'invisible' && e.value < 4));
+    ctx.events.push({ type: 'conditionChanged', creatureId: actor.id, text: 'Visible' });
+    log(ctx, 'info', `${actor.name} agit avec hostilité : il redevient visible.`);
+  }
 }

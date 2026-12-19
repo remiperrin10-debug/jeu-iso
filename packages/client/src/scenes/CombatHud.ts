@@ -1545,6 +1545,8 @@ export class CombatHud extends Phaser.Scene {
           label: 'Proposer un point d’héroïsme après un jet raté',
           has: heroPointsEligible(c),
         },
+        // Lot 10, étape 2 : Contresort (absent vaut « oui »).
+        { key: 'counterspell', label: 'Contresort automatique', has: !!t.abilities.counterspell },
       ];
       for (const tg of toggles.filter((x) => x.has)) {
         // Lot 9 : « heroPoint » absent vaut « oui ».

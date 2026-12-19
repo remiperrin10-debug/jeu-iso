@@ -151,6 +151,12 @@ const OTHERS: ItemDef[] = [
   ...wand('baguette-tonnerre', 'Baguette de Coup de tonnerre', 'thunderstrike', 1),
   ...wand('baguette-arme-runique', 'Baguette d’Arme runique', 'runicWeapon', 1),
   ...wand('baguette-flou', 'Baguette de Flou', 'blur', 2),
+  // --- Lot 10, étape 2 : vision et contre-magie.
+  ...scroll('parchemin-invisibilite', 'Parchemin d’Invisibilité', 'invisibility', 2),
+  ...scroll('parchemin-voir-invisible', 'Parchemin de Voir l’invisible', 'seeTheUnseen', 2),
+  ...scroll('parchemin-vision-noir', 'Parchemin de Vision dans le noir', 'darkvision', 2),
+  ...scroll('parchemin-tenebres', 'Parchemin de Ténèbres', 'darkness', 2),
+  ...scroll('parchemin-dissipation', 'Parchemin de Dissipation de la magie', 'dispelMagic', 2),
   {
     id: 'habits-explorateur-1',
     name: 'Habits d’explorateur +1',

@@ -207,6 +207,10 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Sanctuaire              | Un ennemi qui veut attaquer la créature protégée fait d'abord un jet de Volonté ; un échec lui coûte l'action                |
 | Prêtre (Isaure)         | Prépare ses sorts dans toute la liste divine (fiche C, préparation hors combat)                                              |
 | Parchemins et baguettes | Survie : l'intendant vend les nouveaux sorts arcaniques (rangs 1 à 3) ; un parchemin d'une autre tradition est refusé        |
+| Invisibilité            | Menu « Sorts ▸ », puis clic sur l'allié (ou soi) : il est à demi effacé ; une action hostile le rend visible                 |
+| Ténèbres                | Menu « Sorts ▸ » (3 actions), puis clic sur une case à 120 ft : globe noir ; sans vision dans le noir, on n'y voit rien      |
+| Dissipation de la magie | Menu « Sorts ▸ », puis clic sur un allié (effet hostile), un ennemi (son effet bénéfique, ou sa convocation) ou une zone     |
+| Contresort              | Don du magicien de survie : fenêtre quand un ennemi lance un sort préparé ; fiche (C) : « Contresort automatique »           |
 
 ### Sauvegardes (lot 6)
 
@@ -705,6 +709,21 @@ Règles relevées : Player Core (Remaster), chapitre 7 (sorts) et p. 299 (tradit
 | Arme runique            | +1 d'objet à l'attaque et un dé de dégâts de plus (frappe), sans effet si l'arme a déjà mieux                                                                                                   |
 | Résistance aux énergies | Résistance 5 à l'énergie choisie (10 minutes) ; le rang 4 et plus n'est pas codé                                                                                                                |
 | Parchemins et baguettes | Survie : 12 parchemins et 3 baguettes de sorts arcaniques ajoutés chez l'intendant (prix du GM Core) ; les autres traditions viendront avec les renforts du lot 11                              |
+
+## Hypothèses retenues au lot 10 (étape 2)
+
+Règles relevées : Player Core : Invisibilité (p. 339), Voir l'invisible (p. 355), Vision dans le noir et Ténèbres (p. 322), Dissipation de la magie (p. 325), contre-action (p. 431), Contresort (p. 186).
+
+| Sujet                   | Choix                                                                                                                                                                                                                                                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Invisibilité            | Non détectée de tous ; ceux qui la voyaient au moment du sort la savent cachée (précision de Paizo). Chercher la rend cachée ; elle reste cachée jusqu'à ce qu'elle soit furtive. Une action hostile (Frappe, manœuvre, sort offensif) y met fin après coup ; au rang 4 : 1 minute, sans fin à l'action hostile |
+| Voir l'invisible        | Les créatures invisibles sont masquées (test nu DD 5) pour le lanceur                                                                                                                                                                                                                                           |
+| Vision dans le noir     | Sur soi au rang 2, sur un allié au contact à partir du rang 3 ; comme tous les effets, elle cesse à la fin du combat                                                                                                                                                                                            |
+| Ténèbres                | Les cases de l'explosion sont dans le noir, lumières comprises ; sans vision dans le noir, on n'y voit rien et on ne voit pas au travers (ligne de vue coupée). Les créatures avec vision dans le noir voient normalement (gobelins, kobolds, Bram)                                                             |
+| Contre-action           | d20 + modificateur d'attaque de sort (statuts compris) contre le DD du sort visé ; rang du sort contre rang de l'effet : réussite critique +3, réussite +1, échec : rang inférieur, échec critique : rien                                                                                                       |
+| Dissipation de la magie | « 1 effet de sort » choisi par le jeu : sur un allié, l'effet hostile de plus haut rang ; sur un ennemi, son effet bénéfique (sinon sa convocation) ; sur une case vide, des Ténèbres (sinon une Graisse). Refusée s'il n'y a rien                                                                              |
+| Contresort              | Don de magicien de niveau 1 proposé au magicien de survie (Fenn ne l'a pas). Il faut voir le lanceur et avoir sa réaction ; le jeu dépense l'emplacement de plus haut rang. Aucun ennemi ne lance de sort avant le lot 12                                                                                       |
+| Rang des effets         | Tout effet posé par un sort garde le rang de lancement et le DD du lanceur (pour la contre-action)                                                                                                                                                                                                              |
 
 ## Mise en ligne sur Render (service web)
 

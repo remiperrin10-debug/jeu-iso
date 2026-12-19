@@ -129,6 +129,8 @@ const AREA_COLOR = 0xc77dff;
 const AREA_BAD_COLOR = 0xff4d4d;
 const LEAP_COLOR = 0x5fe3ff;
 const GREASE_COLOR = 0xb08a3e;
+/** Lot 10, étape 2 : Ténèbres. */
+const DARKNESS_COLOR = 0x07070d;
 
 /** Délai entre deux actions de l'IA, en millisecondes. */
 const AI_DELAY_MS = 500;
@@ -184,6 +186,8 @@ export class WorldScene extends Phaser.Scene {
   private area!: TileOverlay;
   /** Zones persistantes (Graisse). */
   private zones!: TileOverlay;
+  /** Lot 10, étape 2 : zones de Ténèbres. */
+  private darkZones!: TileOverlay;
   /** Flash de la zone d'un sort lancé. */
   private flash!: TileOverlay;
   private anyMoving = false;
@@ -215,6 +219,7 @@ export class WorldScene extends Phaser.Scene {
     this.debug = new DebugOverlay(this);
     this.range = new RangeOverlay(this);
     this.zones = new TileOverlay(this, 0.4);
+    this.darkZones = new TileOverlay(this, 0.45);
     this.area = new TileOverlay(this, 0.55);
     this.flash = new TileOverlay(this, 0.6);
     this.buildMap();
@@ -498,13 +503,17 @@ export class WorldScene extends Phaser.Scene {
     this.panels?.openLoot(box.id, hero.id);
   }
 
-  /** Graisse posée sur la carte affichée. */
+  /** Graisse posée sur la carte affichée ; lot 10 : Ténèbres (globe noir). */
   private refreshZones(): void {
     if (!this.mapView) return;
     const s = this.session.state;
-    const cells = s.zones.filter((z) => z.mapId === s.mapId).flatMap((z) => z.cells);
+    const here = s.zones.filter((z) => z.mapId === s.mapId);
+    const cells = here.filter((z) => z.kind === 'grease').flatMap((z) => z.cells);
     if (cells.length === 0) this.zones.clear();
     else this.zones.show(this.index, cells, GREASE_COLOR, 0.55);
+    const dark = here.filter((z) => z.kind === 'darkness').flatMap((z) => z.cells);
+    if (dark.length === 0) this.darkZones.clear();
+    else this.darkZones.show(this.index, dark, DARKNESS_COLOR, 0.7);
   }
 
   /** Lot 7 : pions des créatures convoquées apparues depuis (ou présentes au chargement). */
@@ -926,6 +935,8 @@ export class WorldScene extends Phaser.Scene {
         this.fog.seen(this.index, v.gridPos) > SEEN_NONE;
       v.setFogVisible(show || passing);
       if (c.side !== 'party') v.setConcealed(a === 'concealed');
+      // Lot 10, étape 2 : un allié invisible reste affiché, à demi effacé.
+      else v.setConcealed((c.effects ?? []).some((e) => e.kind === 'invisible'));
     }
     this.syncHeardMarkers(heard);
     this.syncDroppedMarkers();

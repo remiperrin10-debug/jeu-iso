@@ -13,6 +13,7 @@ import {
   perceptionBonus,
   perceptionStatusPenalty,
 } from './conditions.ts';
+import { forgetVision } from '../vision/view.ts';
 import { recoverDropped } from './maneuvers.ts';
 import { avoidNoticeAtStart, clearAllStealth } from './stealth.ts';
 import { groupDefeated } from '../inventory/loot.ts';
@@ -287,9 +288,20 @@ function expireEffects(ctx: Ctx, c: Creature, round: number): void {
     c.bless = null;
     log(ctx, 'info', `La Bénédiction de ${c.name} prend fin.`);
   }
-  const before = ctx.s.zones.length;
-  ctx.s.zones = ctx.s.zones.filter((z) => !(z.casterId === c.id && round >= z.endsRound));
-  if (ctx.s.zones.length < before) log(ctx, 'info', `La graisse de ${c.name} disparaît.`);
+  const ending = ctx.s.zones.filter((z) => z.casterId === c.id && round >= z.endsRound);
+  if (ending.length > 0) {
+    ctx.s.zones = ctx.s.zones.filter((z) => !ending.includes(z));
+    for (const kind of new Set(ending.map((z) => z.kind)))
+      log(
+        ctx,
+        'info',
+        kind === 'darkness'
+          ? `Les ténèbres de ${c.name} se dissipent.`
+          : `La graisse de ${c.name} disparaît.`,
+      );
+    // Lot 10, étape 2 : l'éclairage change.
+    if (ending.some((z) => z.kind === 'darkness')) forgetVision(ctx.s);
+  }
   if (c.healersBlessingEnds > 0 && round >= c.healersBlessingEnds) c.healersBlessingEnds = 0;
 }
 
