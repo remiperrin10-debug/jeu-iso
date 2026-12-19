@@ -32,6 +32,7 @@ export * from './combat/climb.ts';
 export * from './combat/maneuvers.ts';
 export * from './combat/heroPoints.ts';
 export * from './combat/critSpec.ts';
+export * from './combat/conditions.ts';
 export * from './data/afflictions.ts';
 export * from './ai/enemyAi.ts';
 export * from './maps/builder.ts';

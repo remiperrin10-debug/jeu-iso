@@ -135,8 +135,11 @@ export function statusText(c: Creature): string {
   if (c.wounded > 0) parts.push(`Blessé ${c.wounded}`);
   if (c.frightened > 0) parts.push(`Effrayé ${c.frightened}`);
   if (c.asleep) parts.push('Endormi');
-  // Lot 9, étape 3 : étourdi.
+  // Lot 9, étape 3 : étourdi ; étape 4 : fatigué, drainé, condamné.
   if ((c.stunned ?? 0) > 0) parts.push(`Étourdi ${c.stunned}`);
+  if (c.fatigued) parts.push('Fatigué');
+  if ((c.drained ?? 0) > 0) parts.push(`Drainé ${c.drained}`);
+  if ((c.doomed ?? 0) > 0) parts.push(`Condamné ${c.doomed}`);
   if (c.prone && !c.unconscious) parts.push('À terre');
   if (c.raging) parts.push('Rage');
   if (c.shieldRaised) parts.push('Bouclier');

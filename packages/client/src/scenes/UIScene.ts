@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { Creature } from '@jeu-iso/shared';
-import { heroPointsEligible, heroPointsOf, isHero } from '@jeu-iso/shared';
+import { heroPointsEligible, heroPointsOf, isHero, maxHpOf } from '@jeu-iso/shared';
 import { MAP_LABELS, UI_BAR_HEIGHT, characterColor, setCustomColor } from '../config.ts';
 import type { Session } from '../session.ts';
 
@@ -212,7 +212,7 @@ export class UIScene extends Phaser.Scene {
     this.help.setText(state.combat ? HELP_COMBAT : HELP);
     this.cards.forEach((card, i) => {
       const c = state.creatures.find((x) => x.id === card.id);
-      const max = c ? (this.session.world.templates[c.templateId]?.hpMax ?? 0) : 0;
+      const max = c ? maxHpOf(this.session.world, c) : 0;
       const hp = c
         ? c.dead
           ? 'Mort'

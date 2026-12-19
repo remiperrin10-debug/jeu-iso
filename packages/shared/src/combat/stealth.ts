@@ -18,6 +18,7 @@
  * Hypothèse : les jets sont visibles du joueur (le MJ les ferait en secret) ; on sait donc si son
  * personnage est caché.
  */
+import { perceptionStatusPenalty } from './conditions.ts';
 import { degreeOf } from '../rules/checks.ts';
 import type { Degree } from '../rules/checks.ts';
 import { canAct, coverBetween, coverOnLine, distanceFeet, mapOf, zOf } from '../rules/geometry.ts';
@@ -174,7 +175,8 @@ export function seek(ctx: Ctx, c: Creature, intent: Extract<Intent, { type: 'see
   )
     fail('no_line_of_sight', 'Cette case n’est pas en vue.');
   const t = templateOf(ctx.world, c);
-  const mod = t.perception - c.frightened;
+  // Lot 9, étape 4 : aveuglé, fasciné : malus de statut à la Perception.
+  const mod = t.perception - perceptionStatusPenalty(c);
   const r = rollAgainst(ctx, mod);
   const results: string[] = [];
   for (const o of ctx.s.creatures) {

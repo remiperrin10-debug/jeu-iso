@@ -52,6 +52,12 @@ export interface Creature {
   /** Lot 9 : armes tombées au sol (Désarmer, réussite critique), à ramasser sur leur case. */
   /** Lot 9 : étourdi N (Player Core p. 445) : N actions perdues au début de ses tours. */
   stunned?: number;
+  /** Lot 9, étape 4 : fatigué (−1 de statut à la CA et aux sauvegardes) jusqu'au repos. */
+  fatigued?: boolean;
+  /** Lot 9, étape 4 : drainé N : −N aux tests de Constitution, PV max − N × niveau. */
+  drained?: number;
+  /** Lot 9, étape 4 : condamné N : la mort vient à mourant 4 − N. */
+  doomed?: number;
   /** Lot 9 : points d'héroïsme (0 à 3 ; absent : 1, la dotation de départ). */
   heroPoints?: number;
   /** Lot 9 : armes à deux mains tenues d'une seule main (après Lâcher une main). */
@@ -146,7 +152,14 @@ export interface TimedEffect {
     | 'offGuard'
     | 'grip'
     // Lot 9, étape 3 : maladroit (effet critique de la lance).
-    | 'clumsy';
+    | 'clumsy'
+    // Lot 9, étape 4 : états du Player Core (p. 442-447) à durée.
+    | 'blinded'
+    | 'dazzled'
+    | 'deafened'
+    | 'confused'
+    | 'fascinated'
+    | 'quickened';
   /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
   value: number;
   /** Nom de l'effet, pour la fiche et le journal. */
@@ -359,6 +372,8 @@ export interface CombatState {
   weaponAttacks?: Record<string, number>;
   /** Lot 9, étape 3 : armes qui ont raté ce tour-ci (trait revers). */
   missedWith?: string[];
+  /** Lot 9, étape 4 : actions d'accéléré restantes ce tour (Frapper ou Marcher seulement). */
+  quickenedLeft?: number;
 }
 
 /** Lot 7 : activation d'un sbire : ce qu'il faut rendre au lanceur ensuite. */

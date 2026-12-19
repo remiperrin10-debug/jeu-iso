@@ -69,6 +69,7 @@ import {
   templateOf,
   weaponById,
   zOf,
+  maxHpOf,
 } from '@jeu-iso/shared';
 import { FADE_MS, UI_BAR_HEIGHT } from '../config.ts';
 import { CameraController } from '../input/cameraController.ts';
@@ -536,10 +537,9 @@ export class WorldScene extends Phaser.Scene {
     for (const c of state.creatures) {
       const v = this.views.get(c.id);
       if (!v) continue;
-      const t = this.session.world.templates[c.templateId];
       v.sync(
         c,
-        t?.hpMax ?? 1,
+        this.session.world.templates[c.templateId] ? maxHpOf(this.session.world, c) : 1,
         !!combat && (combat.order.includes(c.id) || !!c.summon || !!c.structure),
       );
       if ((snap || !v.moving) && !samePos(v.gridPos, c.pos)) v.snapTo(c.pos, c.facing);
@@ -631,7 +631,7 @@ export class WorldScene extends Phaser.Scene {
       case 'damage': {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
-        if (c && v) v.sync(c, this.session.world.templates[c.templateId]?.hpMax ?? 1, true);
+        if (c && v) v.sync(c, maxHpOf(this.session.world, c), true);
         this.float(
           c,
           `−${e.amount}${e.critical ? ' !' : ''}${e.blocked ? ` (bloqué ${e.blocked})` : ''}`,
@@ -649,7 +649,7 @@ export class WorldScene extends Phaser.Scene {
       case 'healed': {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
-        if (c && v) v.sync(c, this.session.world.templates[c.templateId]?.hpMax ?? 1, true);
+        if (c && v) v.sync(c, maxHpOf(this.session.world, c), true);
         this.float(c, `+${e.amount}`, '#6fe36f', 17);
         return next(350);
       }

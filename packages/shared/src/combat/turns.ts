@@ -6,6 +6,7 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { confusedTurn, hasEffect, isConfused, perceptionStatusPenalty } from './conditions.ts';
 import { recoverDropped } from './maneuvers.ts';
 import { avoidNoticeAtStart, clearAllStealth } from './stealth.ts';
 import { groupDefeated } from '../inventory/loot.ts';
@@ -85,9 +86,10 @@ export function startCombat(ctx: Ctx, target: Creature): void {
       c.side === 'party' && c.exploration === 'avoidNotice' && t.skills?.stealth !== undefined;
     skills[c.id] = stealth ? 'stealth' : 'perception';
     // Lot 7, étape 3 : Initiative incroyable : +2 de circonstance.
+    // Lot 9, étape 4 : aveuglé, fasciné, assourdi (initiative) : malus de statut à la Perception.
     const modifier =
       (stealth ? (t.skills?.stealth ?? 0) : t.perception) -
-      c.frightened +
+      (stealth ? c.frightened : perceptionStatusPenalty(c, true)) +
       (t.abilities.incredibleInitiative ? 2 : 0);
     totals[c.id] = natural + modifier;
     ctx.events.push({
@@ -210,6 +212,14 @@ export function startTurn(ctx: Ctx, id: string): void {
   }
   combat.weaponAttacks = {};
   combat.missedWith = [];
+  // Lot 9, étape 4 : accéléré : une action de plus (Frapper ou Marcher).
+  combat.quickenedLeft = 0;
+  if (hasEffect(c, 'quickened') && canAct(c)) {
+    combat.actionsLeft += 1;
+    combat.quickenedLeft = 1;
+  }
+  // Lot 9, étape 4 : confus : pas de réaction.
+  if (isConfused(c)) combat.reactionAvailable[id] = false;
   combat.minion = null;
   combat.attacksThisTurn = 0;
   combat.targetsAttackedThisTurn = [];
@@ -248,6 +258,8 @@ export function startTurn(ctx: Ctx, id: string): void {
       log(ctx, 'info', `${c.name} se réveille.`);
     }
   }
+  // Lot 9, étape 4 : confus : ses actions partent toutes seules, au hasard.
+  if (!c.dead && canAct(c) && isConfused(c)) confusedTurn(ctx, c);
 }
 
 /** Fin des effets d'une minute lancés par cette créature, ou qui la visent. */
@@ -274,7 +286,10 @@ function endTurnEffects(ctx: Ctx, c: Creature): void {
     // Lot 7 : dés de dégâts persistants (1d4 feu), relancés à chaque tour.
     const amount = p.dice ? rollDice(ctx, p.dice.count, p.dice.sides).total : p.amount;
     log(ctx, 'damage', `${c.name} subit ${amount} dégât(s) de ${label} persistant(s).`);
+    // Lot 9, étape 4 : pas une attaque ni un sort (le confus ne s'en remet pas).
+    ctx.quietDamage = true;
     applyDamage(ctx, c, amount, false, 0, p.type);
+    ctx.quietDamage = false;
     if (!ctx.s.creatures.includes(c)) return;
     const natural = ctx.dice.die(20);
     if (natural >= 15) {
@@ -373,6 +388,7 @@ export function delayTurn(ctx: Ctx, intent: Extract<Intent, { type: 'delay' }>):
   if (combat.minion) fail('not_allowed', 'Une créature convoquée agit en ce moment.');
   if (combat.turnFresh === false)
     fail('not_allowed', 'Retarder se décide au début du tour, avant toute action.');
+  if (isConfused(c)) fail('not_allowed', `${c.name} est confus : il ne peut pas retarder.`);
   const after = getCreature(ctx.s, intent.afterId);
   if (after.id === c.id) fail('not_allowed', 'Choisissez une autre créature.');
   if (after.dead || !combat.order.includes(after.id))
@@ -405,7 +421,9 @@ export function settle(ctx: Ctx): void {
       continue;
     }
     const active = ctx.s.creatures.find((c) => c.id === combat.activeId);
-    if (active && canAct(active) && combat.order.includes(active.id)) return;
+    // Lot 9, étape 4 : un confus qui a tout joué finit son tour de lui-même.
+    const spent = !!active && isConfused(active) && combat.actionsLeft <= 0;
+    if (active && canAct(active) && combat.order.includes(active.id) && !spent) return;
     if (active && !active.dead) endTurnEffects(ctx, active);
     advance(ctx);
   }
@@ -433,6 +451,14 @@ export function checkOutcome(ctx: Ctx): boolean {
       if (c.dropped) recoverDropped(c);
       // Lot 9 : hors combat, on reprend son arme à deux mains sans y penser.
       if (c.oneHanded) delete c.oneHanded;
+      delete c.stunned;
+      // Lot 9, étape 4 : la campagne n'a pas de repos : fatigué, drainé et condamné cessent
+      // avec le combat (en survie, ils baissent entre deux vagues).
+      if (!s.survival) {
+        delete c.fatigued;
+        delete c.drained;
+        delete c.doomed;
+      }
     }
     for (const c of s.creatures) {
       if (c.side !== 'party' || c.dead) continue;

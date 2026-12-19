@@ -13,6 +13,7 @@
  * Défaite : le cœur du fortin est détruit, le magicien meurt, ou plus personne ne peut se battre.
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
+import { restRecovery } from '../combat/conditions.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
 import { FENN_LEVEL3 } from '../data/pregens.ts';
 import type { Ctx } from '../combat/core.ts';
@@ -233,6 +234,8 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     delete c.battleCryBy;
     // Étape 3 : « une fois par jour » : baguettes et Férocité orque reviennent.
     c.wandsUsed = [];
+    // Lot 9, étape 4 : le repos : fatigué disparaît, drainé et condamné baissent de 1.
+    restRecovery(c);
     c.ferocityUsed = false;
     if (c.spellcasting) {
       c.spellcasting.slots = c.spellcasting.slots.map((x) => ({ ...x, used: false }));

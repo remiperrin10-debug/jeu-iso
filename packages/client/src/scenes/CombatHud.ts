@@ -36,6 +36,7 @@ import {
   HERO_POINTS_MAX,
   heroPointsEligible,
   heroPointsOf,
+  maxHpOf,
 } from '@jeu-iso/shared';
 import { UI_BAR_HEIGHT, characterColor, cssColor } from '../config.ts';
 import { statusText } from '../render/characterView.ts';
@@ -978,7 +979,6 @@ export class CombatHud extends Phaser.Scene {
       ids.forEach((id, i) => {
         const c = this.creature(id);
         if (!c) return;
-        const t = templateOf(this.session.world, c);
         const active = id === combat.activeId;
         const x = x0 + i * (cardW + gap);
         if (this.hidden.has(id)) {
@@ -1018,7 +1018,7 @@ export class CombatHud extends Phaser.Scene {
           .text(
             x + cardW / 2,
             27,
-            c.dead ? 'Mort' : `${c.hp}/${t.hpMax}${cardW < 60 ? '' : ' PV'}`,
+            c.dead ? 'Mort' : `${c.hp}/${maxHpOf(this.session.world, c)}${cardW < 60 ? '' : ' PV'}`,
             {
               ...FONT,
               fontSize: '11px',
@@ -1043,7 +1043,7 @@ export class CombatHud extends Phaser.Scene {
             color: flag ? '#ff8a80' : '#9aa3ad',
           })
           .setOrigin(0.5, 0);
-        const ratio = Math.max(0, c.hp / Math.max(1, t.hpMax));
+        const ratio = Math.max(0, c.hp / maxHpOf(this.session.world, c));
         const bar = this.add
           .rectangle(
             x + 4,
@@ -1323,7 +1323,7 @@ export class CombatHud extends Phaser.Scene {
     const sign = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
     const lines = [
       `${c.name} — ${t.summary}`,
-      `PV ${c.hp}/${t.hpMax}${c.tempHp ? ` (+${c.tempHp} temporaires)` : ''} · CA ${t.ac} · Vitesse ${c.speedFeet} ft${heroPointsEligible(c) ? ` · Héroïsme ${'★'.repeat(heroPointsOf(c))}${'☆'.repeat(HERO_POINTS_MAX - heroPointsOf(c))}` : ''}`,
+      `PV ${c.hp}/${maxHpOf(world, c)}${c.tempHp ? ` (+${c.tempHp} temporaires)` : ''} · CA ${t.ac} · Vitesse ${c.speedFeet} ft${heroPointsEligible(c) ? ` · Héroïsme ${'★'.repeat(heroPointsOf(c))}${'☆'.repeat(HERO_POINTS_MAX - heroPointsOf(c))}` : ''}`,
       `For ${sign(a.str)}  Dex ${sign(a.dex)}  Con ${sign(a.con)}  Int ${sign(a.int)}  Sag ${sign(a.wis)}  Cha ${sign(a.cha)}`,
       `Perception ${sign(t.perception)} · Vig ${sign(t.fortitude)} · Réf ${sign(t.reflex)} · Vol ${sign(t.will)}`,
       [

@@ -4,6 +4,7 @@
  * ce sont des actions de manipulation, qui provoquent la Frappe réactive. Hors combat, tout est
  * gratuit. Fouiller un coffre et commercer ne se font que hors combat.
  */
+import { maxHpOf } from '../combat/conditions.ts';
 import { requireActive, spend } from '../combat/actions.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, getCreature, heal, log, rollDice, tryReactiveStrikes } from '../combat/core.ts';
@@ -30,7 +31,8 @@ function inCombat(ctx: Ctx, c: Creature): boolean {
 /** Dépense les actions d'une manipulation en combat ; false si une Frappe réactive l'a abattu. */
 function manipulate(ctx: Ctx, c: Creature, actions: number): boolean {
   if (!inCombat(ctx, c)) return true;
-  requireActive(ctx, c.id, actions);
+  // Lot 9, étape 4 : l'action d'accéléré ne sert pas à manipuler un objet.
+  requireActive(ctx, c.id, actions + (ctx.s.combat?.quickenedLeft ?? 0));
   spend(ctx, actions);
   if (ctx.s.combat) ctx.s.combat.turnFresh = false;
   return tryReactiveStrikes(ctx, c, 'manipule un objet à son contact');
@@ -144,7 +146,7 @@ function useItem(ctx: Ctx, intent: Extract<Intent, { type: 'useItem' }>): void {
       `Il faut être au contact de ${target.name} pour lui faire boire la potion.`,
     );
   if (!combat && !canAct(c)) fail('not_allowed', `${c.name} ne peut pas agir.`);
-  const max = ctx.world.templates[target.templateId]?.hpMax ?? target.hp;
+  const max = maxHpOf(ctx.world, target);
   if (!combat && target.hp >= max) fail('not_allowed', `${target.name} est déjà en pleine santé.`);
   if (!manipulate(ctx, c, 2)) {
     settle(ctx);

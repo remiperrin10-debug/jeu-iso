@@ -4,6 +4,13 @@
  * Les fonctions de ce fichier travaillent sur une COPIE de l'état (ctx.s), créée par applyIntent :
  * l'état reçu n'est jamais modifié.
  */
+import {
+  confusionRecovery,
+  deathThreshold,
+  isConfused,
+  isFascinated,
+  maxHpOf,
+} from './conditions.ts';
 import { applyCritSpec, critSpecApplies } from './critSpec.ts';
 import { offerHeroicRecovery, offerReroll } from './heroPoints.ts';
 import { attackFor, attacksOf, handsUsed, strikeBlocker, usesHands } from '../inventory/hands.ts';
@@ -64,6 +71,8 @@ export interface Ctx {
   events: GameEvent[];
   /** Réactions en direct : réponses déjà données, rejouées dans l'ordre. */
   decisions?: Decisions;
+  /** Lot 9, étape 4 : dégâts qui ne viennent ni d'une attaque ni d'un sort (persistants). */
+  quietDamage?: boolean;
 }
 
 export interface Decisions {
@@ -205,7 +214,9 @@ export function skillCheckParts(
     });
   }
   const st = statusPenalty(c, false, !!opts.dexBased, !!opts.strBased);
-  if (st) parts.push(st);
+  // Lot 9, étape 4 : fasciné : −2 de statut aux compétences (sans cumul avec les autres statuts).
+  if (isFascinated(c) && -(st?.value ?? 0) < 2) parts.push({ label: 'fasciné', value: -2 });
+  else if (st) parts.push(st);
   if (fortifiedOf(c) > 0) parts.push({ label: 'fortifié', value: 1 });
   return parts;
 }
@@ -236,6 +247,8 @@ export function offGuardReasons(
     if (!out.includes(e.label.toLowerCase())) out.push(e.label.toLowerCase());
   }
   if (poisonedOffGuard(target)) out.push('venin');
+  // Lot 9, étape 4 : confus.
+  if (isConfused(target)) out.push('confus');
   // Lot 8, étape 3 : en pleine escalade (sans Vitesse d'escalade).
   if (climbingOffGuard(world, target)) out.push('escalade');
   // Lot 8, étape 2 : face à un attaquant caché ou non détecté, on est pris au dépourvu.
@@ -287,13 +300,19 @@ export function statusPenalty(
   unconsciousPenalty = true,
   dexBased = false,
   strBased = false,
+  /** Lot 9, étape 4 : CA ou jet de sauvegarde (fatigué). */
+  defense = false,
+  /** Lot 9, étape 4 : test de Constitution, comme la Vigueur (drainé). */
+  conBased = false,
 ): ModifierPart | null {
   const asleep = unconsciousPenalty && (c.asleep || c.unconscious) ? 4 : 0;
   const clumsy = dexBased ? clumsyOf(c) : 0;
   // Lot 7, étape 3 : nauséeux (tous les tests et DD), affaibli (Force).
   const sick = sickenedOf(c);
   const weak = strBased ? enfeebledOf(c) : 0;
-  const v = Math.max(c.frightened, asleep, clumsy, sick, weak);
+  const tired = defense && c.fatigued ? 1 : 0;
+  const drained = conBased ? (c.drained ?? 0) : 0;
+  const v = Math.max(c.frightened, asleep, clumsy, sick, weak, tired, drained);
   if (v === 0) return null;
   const label =
     v === asleep
@@ -304,7 +323,11 @@ export function statusPenalty(
           ? `nauséeux ${sick}`
           : v === weak
             ? `affaibli ${weak}`
-            : `maladroit ${clumsy}`;
+            : v === clumsy
+              ? `maladroit ${clumsy}`
+              : v === drained
+                ? `drainé ${drained}`
+                : 'fatigué';
   return { label, value: -v };
 }
 
@@ -348,7 +371,7 @@ export function defenseParts(
   if (circ) parts.push(circ);
   if (offGuard.length > 0)
     parts.push({ label: `pris au dépourvu (${offGuard.join(', ')})`, value: -2 });
-  const st = statusPenalty(target, true, true);
+  const st = statusPenalty(target, true, true, false, true);
   if (st) parts.push(st);
   const bonus = statusBonusAll(target);
   if (bonus) parts.push(bonus);
@@ -652,7 +675,14 @@ export function saveParts(
     useAcrobatics && acro !== undefined && acro > t.reflex
       ? [{ label: 'Acrobaties', value: acro }]
       : [{ label: SAVE_LABELS[save], value: t[save] }];
-  const st = statusPenalty(c, save === 'reflex', save === 'reflex');
+  const st = statusPenalty(
+    c,
+    save === 'reflex',
+    save === 'reflex',
+    false,
+    true,
+    save === 'fortitude',
+  );
   if (st) parts.push(st);
   const bonus = statusBonusAll(c);
   if (bonus) parts.push(bonus);
@@ -1057,11 +1087,12 @@ function tryFerocity(ctx: Ctx, c: Creature): boolean {
 
 /** Mourant : augmentation, avec mort à mourant 4. */
 export function increaseDying(ctx: Ctx, c: Creature, by: number): void {
-  // Lot 9 : Rétablissement héroïque, si le héros est déjà mourant.
-  if (c.dying > 0 && offerHeroicRecovery(ctx, c, c.dying + by, c.dying + by >= 4)) return;
+  // Lot 9 : Rétablissement héroïque, si le héros est déjà mourant ; condamné : mort plus tôt.
+  const limit = deathThreshold(c);
+  if (c.dying > 0 && offerHeroicRecovery(ctx, c, c.dying + by, c.dying + by >= limit)) return;
   c.dying += by;
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `Mourant ${c.dying}` });
-  if (c.dying >= 4) die(ctx, c);
+  if (c.dying >= limit) die(ctx, c);
 }
 
 function knockOut(ctx: Ctx, c: Creature, critical: boolean): void {
@@ -1178,6 +1209,8 @@ export function applyDamage(
   }
   ctx.events.push({ type: 'damage', creatureId: target.id, amount, critical, blocked });
   if (amount <= 0 || target.dead) return;
+  // Lot 9, étape 4 : confus blessé par une attaque ou un sort : test nu DD 11 pour en sortir.
+  if (!ctx.quietDamage && isConfused(target)) confusionRecovery(ctx, target);
   // Lot 7 : une créature convoquée renvoyée à 0 PV (trait summoned).
   if (target.summon) {
     const absorbed0 = Math.min(target.tempHp, amount);
@@ -1236,7 +1269,8 @@ export function heal(
   ) {
     total += 2;
   }
-  const max = templateOf(ctx.world, target).hpMax;
+  // Lot 9, étape 4 : drainé : PV max réduits.
+  const max = maxHpOf(ctx.world, target);
   const before = target.hp;
   target.hp = Math.min(max, target.hp + total);
   const gained = target.hp - before;
@@ -1608,6 +1642,19 @@ export function performStrike(
   const effects = (ev.attack.effects ?? []).filter((e) => e === 'knockdown' || e === 'grab');
   if (combat && !opts.reaction && isSuccess(degree) && effects.length > 0)
     combat.lastStrike = { attackerId: attacker.id, targetId: target.id, effects };
+}
+
+/**
+ * Lot 9, étape 4 : un confus sans autre cible se frappe lui-même : touché d'office, sans
+ * critique (Player Core p. 443).
+ */
+export function strikeSelf(ctx: Ctx, c: Creature, weaponId: string): void {
+  const attack = attackOf(ctx.world, c, weaponId);
+  const weapon = weaponById(weaponId);
+  const dmg = rollDamage(ctx, c, c, weapon, attack, false, false);
+  log(ctx, 'damage', `${c.name} se frappe lui-même (${weapon.name}) : ${dmg.text} = ${dmg.total}.`);
+  const typed = Object.entries(dmg.byType).reduce((t, [k, v]) => t + adjustDamage(ctx, c, v, k), 0);
+  applyDamage(ctx, c, typed, false);
 }
 
 /** Lot 7 : la cible touchée par une toile est immobilisée jusqu'à ce qu'elle s'Échappe (DD 17). */

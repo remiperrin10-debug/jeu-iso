@@ -3,6 +3,7 @@
  * Elle décide une action à la fois (planNextAction), pour s'adapter aux réactions.
  * Elle sert aux ennemis, et aussi au groupe dans les combats simulés des tests.
  */
+import { maxHpOf } from '../combat/conditions.ts';
 import { weaponById } from '../data/items.ts';
 import { attacksOf } from '../inventory/hands.ts';
 import { DIRECTIONS } from '../grid/directions.ts';
@@ -49,7 +50,7 @@ function hitChance(ev: StrikeEvaluation): number {
 }
 
 function hpRatio(world: World, c: Creature): number {
-  return c.hp / Math.max(1, templateOf(world, c).hpMax);
+  return c.hp / maxHpOf(world, c);
 }
 
 function withPos(s: GameState, c: Creature, pos: Pos): { s: GameState; c: Creature } {

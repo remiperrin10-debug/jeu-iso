@@ -12,6 +12,7 @@
 import { CELL_FEET } from '../constants.ts';
 import type { Cell } from '../grid/types.ts';
 import { templateOf } from '../combat/core.ts';
+import { isBlinded, isDazzled } from '../combat/flags.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
 import { LIGHT_BRIGHT, LIGHT_DIM, lightGrid } from './light.ts';
 import { EYE_FEET, sightGrid, sightLine } from './sight.ts';
@@ -68,7 +69,9 @@ export function viewOf(state: GameState, world: World, observer: Creature): Uint
   const index = world.maps[observer.mapId];
   if (!index) throw new Error(`Carte inconnue : ${observer.mapId}`);
   const out = new Uint8Array(index.size);
-  const asleep = observer.dead || observer.unconscious || observer.asleep;
+  // Lot 9, étape 4 : aveuglé : ne voit rien ; ébloui : tout lui est masqué.
+  const asleep = observer.dead || observer.unconscious || observer.asleep || isBlinded(observer);
+  const dazzled = isDazzled(observer);
   if (!asleep) {
     const g = sightGrid(state, world, observer.mapId);
     const light = lightGrid(state, world, observer.mapId);
@@ -80,12 +83,12 @@ export function viewOf(state: GameState, world: World, observer: Creature): Uint
       if (seen === SEEN_NONE) continue;
       const own = cell.x === observer.pos.x && cell.y === observer.pos.y;
       if (own) {
-        out[key] = seen;
+        out[key] = veil(seen, dazzled);
         continue;
       }
       const line = sightLine(g, observer.pos, eye, cell, targetFeet(cell));
       if (line.blocked) continue;
-      out[key] = veil(seen, line.veiled || cell.decor === 'foliage');
+      out[key] = veil(seen, dazzled || line.veiled || cell.decor === 'foliage');
     }
   }
   if (!byObs) {
@@ -100,20 +103,23 @@ export function viewOf(state: GameState, world: World, observer: Creature): Uint
 export function sees(state: GameState, world: World, observer: Creature, target: Creature): number {
   if (target.id === observer.id) return SEEN_CLEAR;
   if (target.mapId !== observer.mapId || target.dead) return SEEN_NONE;
-  if (observer.dead || observer.unconscious || observer.asleep) return SEEN_NONE;
+  if (observer.dead || observer.unconscious || observer.asleep || isBlinded(observer))
+    return SEEN_NONE;
+  const dazzled = isDazzled(observer);
   const index = world.maps[observer.mapId];
   if (!index) return SEEN_NONE;
   const cached = viewCache.get(state)?.get(viewKey(observer));
   if (cached) return cached[index.keyOf(target.pos)] ?? SEEN_NONE;
+  // (le champ en cache tient déjà compte d'ébloui)
   const cell = index.cellAtPos(target.pos);
   if (!cell) return SEEN_NONE;
   const light = lightGrid(state, world, observer.mapId)[cell.y * index.width + cell.x] ?? 0;
   const seen = seenWithLight(light, visionOf(world, observer));
   if (seen === SEEN_NONE) return SEEN_NONE;
-  if (cell.x === observer.pos.x && cell.y === observer.pos.y) return seen;
+  if (cell.x === observer.pos.x && cell.y === observer.pos.y) return veil(seen, dazzled);
   const eye = (index.cellAtPos(observer.pos)?.z ?? 0) * CELL_FEET + EYE_FEET;
   const g = sightGrid(state, world, observer.mapId);
   const line = sightLine(g, observer.pos, eye, cell, targetFeet(cell));
   if (line.blocked) return SEEN_NONE;
-  return veil(seen, line.veiled || cell.decor === 'foliage');
+  return veil(seen, dazzled || line.veiled || cell.decor === 'foliage');
 }

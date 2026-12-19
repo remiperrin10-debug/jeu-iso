@@ -14,6 +14,7 @@
  * - S'échapper (Player Core p. 416) : 1 action d'attaque, Athlétisme, Acrobaties ou attaque à mains
  *   nues contre le DD de l'entrave.
  */
+import { maxHpOf } from './conditions.ts';
 import { afflictionById } from '../data/afflictions.ts';
 import { summonOptions } from '../data/bestiary.ts';
 import type { SpellDef } from '../data/spells.ts';
@@ -249,8 +250,7 @@ export function dismissAllSummons(ctx: Ctx): void {
 export function fastHealingAtTurnStart(ctx: Ctx, c: Creature): void {
   for (const x of [c, ...summonsOf(ctx.s, c.id)]) {
     const n = templateOf(ctx.world, x).abilities.fastHealing ?? 0;
-    if (n > 0 && canAct(x) && x.hp < templateOf(ctx.world, x).hpMax)
-      heal(ctx, x, n, 'guérison accélérée');
+    if (n > 0 && canAct(x) && x.hp < maxHpOf(ctx.world, x)) heal(ctx, x, n, 'guérison accélérée');
   }
 }
 

@@ -13,6 +13,7 @@
  * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
+import { maxHpOf } from '../combat/conditions.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { formatMoney, itemById } from '../data/equipment.ts';
@@ -403,14 +404,14 @@ function rebuildHero(ctx: Ctx, refill: boolean, prepared?: string[]): void {
   hero.color = run.hero.color;
   hero.speedFeet = t.speedFeet;
   if (refill) {
-    hero.hp = t.hpMax;
+    hero.hp = maxHpOf(ctx.world, hero);
     hero.spellcasting = {
       slots: prepareSlots(t, prepared ?? t.spellcasting?.defaultPrepared ?? []),
       focusPoints: t.spellcasting?.focus?.points ?? 0,
       bondUsed: false,
     };
   } else {
-    hero.hp = Math.min(hero.hp, t.hpMax);
+    hero.hp = Math.min(hero.hp, maxHpOf(ctx.world, hero));
   }
 }
 

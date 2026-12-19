@@ -16,6 +16,7 @@
  * (Creature.stealth), qui tient tant que la créature garde un abri (standard ou important) ou
  * reste masquée ou invisible pour cet observateur.
  */
+import { isBlinded, isDeafened, isFascinated } from '../combat/flags.ts';
 import { distanceFeet } from '../rules/geometry.ts';
 import { coverBetween } from '../rules/geometry.ts';
 import type { Creature, GameState, StealthState, World } from '../state/types.ts';
@@ -75,8 +76,11 @@ export function detectionOf(
     (seen === SEEN_NONE || seen === SEEN_CONCEALED || stealthCover(s, world, observer, target))
   )
     return own;
+  // Lot 9, étape 4 : assourdi : une créature qu'on ne voit pas n'est plus entendue.
   if (seen === SEEN_NONE)
-    return distanceFeet(observer.pos, target.pos) <= HEARING_FEET && canPerceive(observer)
+    return distanceFeet(observer.pos, target.pos) <= HEARING_FEET &&
+      canPerceive(observer) &&
+      !isDeafened(observer)
       ? 'hidden'
       : 'undetected';
   return seen === SEEN_CONCEALED ? 'concealed' : 'observed';
@@ -109,14 +113,17 @@ export function flatCheckLabel(a: Awareness): string {
 /** DD de Perception d'une créature (10 + Perception). */
 export function perceptionDc(world: World, c: Creature): number {
   const t = world.templates[c.templateId];
-  return 10 + (t?.perception ?? 0) - c.frightened;
+  // Lot 9, étape 4 : aveuglé (−4), fasciné (−2) : malus de statut (le plus fort compte).
+  const penalty = Math.max(c.frightened, isBlinded(c) ? 4 : 0, isFascinated(c) ? 2 : 0);
+  return 10 + (t?.perception ?? 0) - penalty;
 }
 
 /** Modificateur de Discrétion (Dextérité si non entraînée). */
 export function stealthModifier(world: World, c: Creature): number {
   const t = world.templates[c.templateId];
   if (!t) return 0;
-  return (t.skills?.stealth ?? t.attributes.dex) - c.frightened;
+  // Lot 9, étape 4 : fasciné : −2 de statut aux compétences.
+  return (t.skills?.stealth ?? t.attributes.dex) - Math.max(c.frightened, isFascinated(c) ? 2 : 0);
 }
 
 /** DD de Discrétion (10 + Discrétion), opposé à Chercher. */
