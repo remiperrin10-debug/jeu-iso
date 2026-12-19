@@ -17,6 +17,10 @@ import {
   slotLayout,
   summonChoices,
   resistEnergyChoices,
+  armorRunesLabel,
+  armorRunesOf,
+  weaponRunesLabel,
+  weaponRunesOf,
   energyWithArticle,
   TRADITION_LABELS,
   summonsOf,
@@ -1350,7 +1354,7 @@ export class CombatHud extends Phaser.Scene {
     const sign = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
     const lines = [
       `${c.name} — ${t.summary}`,
-      `PV ${c.hp}/${maxHpOf(world, c)}${c.tempHp ? ` (+${c.tempHp} temporaires)` : ''} · CA ${t.ac} · Vitesse ${c.speedFeet} ft${heroPointsEligible(c) ? ` · Héroïsme ${'★'.repeat(heroPointsOf(c))}${'☆'.repeat(HERO_POINTS_MAX - heroPointsOf(c))}` : ''}`,
+      `PV ${c.hp}/${maxHpOf(world, c)}${c.tempHp ? ` (+${c.tempHp} temporaires)` : ''} · CA ${t.ac + Math.max(0, armorRunesOf(c).potency - (t.acItemBonus ?? 0))} · Vitesse ${c.speedFeet} ft${heroPointsEligible(c) ? ` · Héroïsme ${'★'.repeat(heroPointsOf(c))}${'☆'.repeat(HERO_POINTS_MAX - heroPointsOf(c))}` : ''}`,
       `For ${sign(a.str)}  Dex ${sign(a.dex)}  Con ${sign(a.con)}  Int ${sign(a.int)}  Sag ${sign(a.wis)}  Cha ${sign(a.cha)}`,
       `Perception ${sign(t.perception)} · Vig ${sign(t.fortitude)} · Réf ${sign(t.reflex)} · Vol ${sign(t.will)}`,
       [
@@ -1383,8 +1387,10 @@ export class CombatHud extends Phaser.Scene {
         ]
           .filter(Boolean)
           .join(', ');
+        // Lot 10, étape 3 : runes gravées sur l'arme.
+        const runes = weaponRunesLabel(weaponRunesOf(c, id));
         return [
-          `  ${ready ? '◆' : '◇'} ${w.name} ${sign(x.bonus)}, 1d${w.die}${x.damageBonus ? sign(x.damageBonus) : ''}${traits ? ` (${traits})` : ''}`,
+          `  ${ready ? '◆' : '◇'} ${w.name}${runes ? ` ${runes}` : ''} ${sign(x.bonus + Math.max(0, weaponRunesOf(c, id).potency - (x.potency ?? 0)))}, ${1 + Math.max(x.striking ?? 0, weaponRunesOf(c, id).striking)}d${w.die}${x.damageBonus ? sign(x.damageBonus) : ''}${traits ? ` (${traits})` : ''}`,
         ];
       }),
     ];
@@ -1407,6 +1413,9 @@ export class CombatHud extends Phaser.Scene {
       lines.push(
         `  Bouclier : ${c.shieldHp}/${SHIELDS[t.shieldId]?.hp ?? 0} PV${c.shieldBroken ? ', brisé' : ''}`,
       );
+    // Lot 10, étape 3 : runes de l'armure.
+    const armorRunes = armorRunesLabel(armorRunesOf(c));
+    if (armorRunes) lines.push(`  Armure ${armorRunes}`);
     if (t.feats && t.feats.length > 0) {
       lines.push('', 'Dons et capacités :');
       for (const f of t.feats)

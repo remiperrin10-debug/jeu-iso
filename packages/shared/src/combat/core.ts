@@ -19,7 +19,8 @@ import type { WeaponDef } from '../data/items.ts';
 import type { SaveType } from '../data/spells.ts';
 import { autoHeightenRank, heightenSteps, spellById } from '../data/spells.ts';
 import { AFFLICTIONS } from '../data/afflictions.ts';
-import { effectValue, enfeebledOf, fortifiedOf, sickenedOf } from './effects.ts';
+import { RUNES, armorEnergyResistances, armorRunesOf, weaponRunesOf } from '../data/runes.ts';
+import { addEffect, effectValue, enfeebledOf, fortifiedOf, sickenedOf } from './effects.ts';
 import { hasEffect } from './flags.ts';
 import type { AttackProfile, CreatureTemplate } from '../data/templates.ts';
 import { facingFromStep } from '../grid/directions.ts';
@@ -409,8 +410,12 @@ export function defenseParts(
   if (st) parts.push(st);
   const bonus = statusBonusAll(target);
   if (bonus) parts.push(bonus);
+  // Lot 10, étape 3 : rune de puissance d'armure gravée (en plus de ce que compte le profil).
+  const counted = templateOf(world, target).acItemBonus ?? 0;
+  const etched = armorRunesOf(target).potency;
+  if (etched > counted) parts.push({ label: 'rune de puissance', value: etched - counted });
   // Lot 7, étape 3 : Armure mystique (+1 d'objet), sans cumul avec une armure magique.
-  const mystic = effectValue(target, 'itemAc') - (templateOf(world, target).acItemBonus ?? 0);
+  const mystic = effectValue(target, 'itemAc') - Math.max(counted, etched);
   if (mystic > 0) parts.push({ label: 'armure mystique', value: mystic });
   return parts;
 }
@@ -574,9 +579,13 @@ export function evaluateStrike(
   // Lot 9 : prise affaiblie (Désarmer) : −2 de circonstance avec cette arme.
   if ((attacker.effects ?? []).some((e) => e.kind === 'grip' && e.itemId === weapon.id))
     modifierParts.push({ label: 'prise affaiblie', value: -2 });
-  // Lot 10 : Arme runique : +1 d'objet (si l'arme n'a pas déjà sa rune de puissance).
+  // Lot 10 : rune de puissance gravée, ou sort Arme runique : bonus d'objet (le meilleur).
   const runic = runicPotencyBonus(attacker, weapon.id, attack);
-  if (runic > 0) modifierParts.splice(1, 0, { label: 'arme runique', value: runic });
+  if (runic > 0)
+    modifierParts.splice(1, 0, {
+      label: weaponRunesOf(attacker, weapon.id).potency > 0 ? 'rune de puissance' : 'arme runique',
+      value: runic,
+    });
 
   let cover: CoverResult = 'none';
   if (weapon.kind === 'melee') {
@@ -740,6 +749,9 @@ export function saveParts(
   if (st) parts.push(st);
   const bonus = checkBonus(c);
   if (bonus) parts.push(bonus);
+  // Lot 10, étape 3 : rune de résilience : +1 d'objet aux sauvegardes.
+  const resilient = armorRunesOf(c).resilient;
+  if (resilient > 0) parts.push({ label: 'rune de résilience', value: resilient });
   if (coverBonus > 0 && save === 'reflex')
     parts.push({ label: coverBonus === 4 ? 'abri supérieur' : 'abri', value: coverBonus });
   return parts;
@@ -836,7 +848,7 @@ export function rollCheck(
 
 interface DamageParts {
   /** Dés et bonus doublés sur un critique (dé d'arme, bonus fixes, précision). */
-  dice: { count: number; sides: number; label: string; type?: string }[];
+  dice: { count: number; sides: number; label: string; type?: string; rune?: string }[];
   flat: { value: number; label: string }[];
   /** Lot 9, étape 3 : type des dégâts de l'arme (polyvalent : le meilleur contre la cible). */
   mainType: string;
@@ -849,16 +861,20 @@ function thrownAttack(t: CreatureTemplate, melee: AttackProfile, w: WeaponDef): 
   return { ...melee, bonus: t.attributes.dex + prof, damageBonus: t.attributes.str };
 }
 
-/** Lot 10 : dés de frappe (rune de frappe, ou Arme runique sur l'arme en main). */
+/** Lot 10 : dés de frappe (rune de frappe gravée, ou Arme runique sur l'arme en main). */
 export function strikingOf(c: Creature, weaponId: string, attack: AttackProfile): number {
   const runic = (c.effects ?? []).some((e) => e.kind === 'runicWeapon' && e.itemId === weaponId);
-  return Math.max(attack.striking ?? 0, runic ? 1 : 0);
+  return Math.max(attack.striking ?? 0, runic ? 1 : 0, weaponRunesOf(c, weaponId).striking);
 }
 
-/** Lot 10 : bonus d'objet de l'arme en plus de ce que compte déjà son profil (Arme runique). */
+/**
+ * Lot 10 : bonus d'objet de l'arme en plus de ce que compte déjà son profil : rune de puissance
+ * gravée (étape 3) ou sort Arme runique ; le meilleur des deux.
+ */
 export function runicPotencyBonus(c: Creature, weaponId: string, attack: AttackProfile): number {
   const runic = (c.effects ?? []).some((e) => e.kind === 'runicWeapon' && e.itemId === weaponId);
-  return runic ? Math.max(0, 1 - (attack.potency ?? 0)) : 0;
+  const best = Math.max(runic ? 1 : 0, weaponRunesOf(c, weaponId).potency);
+  return Math.max(0, best - (attack.potency ?? 0));
 }
 
 /** Lot 9, étape 3 : dé de l'arme : fatal sur un critique, « à deux mains » si l'autre main est libre. */
@@ -976,6 +992,12 @@ function damageParts(
   const pack = t.abilities.packAttackDie;
   if (pack && packAttackApplies(s, world, attacker, target))
     dice.push({ count: 1, sides: pack, label: 'meute' });
+  // Lot 10, étape 3 : runes de propriété d'énergie (+1d6 de leur type).
+  for (const p of weaponRunesOf(attacker, weapon.id).property) {
+    const r = RUNES[p];
+    if (r?.damage)
+      dice.push({ count: 1, sides: r.damage.sides, label: r.name, type: r.damage.type, rune: p });
+  }
   return { dice, flat, mainType };
 }
 
@@ -1026,9 +1048,16 @@ function rollDamage(
   attack: AttackProfile,
   offGuard: boolean,
   critical: boolean,
-): { total: number; text: string; byType: Record<string, number>; weaponDie: number } {
+): {
+  total: number;
+  text: string;
+  byType: Record<string, number>;
+  weaponDie: number;
+  runeRolls: Record<string, number>;
+} {
   const parts = damageParts(ctx.s, ctx.world, attacker, target, weapon, attack, offGuard, critical);
   const texts: string[] = [];
+  const runeRolls: Record<string, number> = {};
   let base = 0;
   let weaponDie = 0;
   // Lot 7 : dégâts d'un autre type que l'arme (feu…), comptés à part pour les résistances.
@@ -1037,6 +1066,7 @@ function rollDamage(
     const rolls = ctx.dice.dice(d.count, d.sides);
     const v = rolls.reduce((a, b) => a + b, 0);
     if (i === 0) weaponDie = v;
+    if (d.rune) runeRolls[d.rune] = v;
     if (d.type && d.type !== parts.mainType) other[d.type] = (other[d.type] ?? 0) + v;
     else base += v;
     texts.push(`${d.count}d${d.sides} ${d.label} (${rolls.join('+')})`);
@@ -1068,7 +1098,129 @@ function rollDamage(
   }
   const byType: Record<string, number> = { [parts.mainType]: main };
   for (const [k, v] of Object.entries(other)) byType[k] = (byType[k] ?? 0) + v * mult;
-  return { total: main + extra * mult, text, byType, weaponDie };
+  return { total: main + extra * mult, text, byType, weaponDie, runeRolls };
+}
+
+/** Lot 10, étape 3 : sauvegarde de Vigueur contre un poison (élixir de vie, antidote). */
+export function poisonSaveParts(world: World, c: Creature): ModifierPart[] {
+  const parts = saveParts(world, c, 'fortitude');
+  // Bonus d'objet : le meilleur de la rune de résilience et de l'élixir (pas de cumul).
+  const resilient = armorRunesOf(c).resilient;
+  const elixir = effectValue(c, 'poisonBonus');
+  if (elixir > resilient) parts.push({ label: 'contre les poisons', value: elixir - resilient });
+  return parts;
+}
+
+/**
+ * Lot 10, étape 3 : effets des runes de propriété après une Frappe réussie (GM Core p. 237-239).
+ * Sanglante : 1d6 saignement persistant ; vitalisante : 1d6 vitalité persistante contre un
+ * mort-vivant (critique : affaibli 1). Critique : enflammée (1d10 feu persistant), glaciale
+ * (ralenti 1 sauf Vigueur DD 24), électrique (même dégâts à deux autres ennemis à 10 ft),
+ * tonnerre (assourdi sauf Vigueur DD 24), effroyable (effrayé 1).
+ */
+function weaponRuneEffects(
+  ctx: Ctx,
+  attacker: Creature,
+  target: Creature,
+  weapon: WeaponDef,
+  critical: boolean,
+  rolls: Record<string, number>,
+): void {
+  const props = weaponRunesOf(attacker, weapon.id).property;
+  if (props.length === 0) return;
+  const round = ctx.s.combat?.round ?? 0;
+  const untilMyNextTurnEnd = {
+    sourceId: attacker.id,
+    endsRound: round + 1,
+    atTurnEnd: true,
+  };
+  const undead = (templateOf(ctx.world, target).traits ?? []).includes('undead');
+  for (const p of props) {
+    if (target.dead) return;
+    switch (p) {
+      case 'rune-sanglante':
+        target.persistent.push({ amount: 0, type: 'bleed', dice: { count: 1, sides: 6 } });
+        log(ctx, 'info', `${target.name} saigne (1d6 persistant, rune sanglante).`);
+        break;
+      case 'rune-vitalisante':
+        if (!undead) break;
+        target.persistent.push({ amount: 0, type: 'vitality', dice: { count: 1, sides: 6 } });
+        log(ctx, 'info', `${target.name} est rongé de vitalité (1d6 persistant).`);
+        if (critical)
+          addEffect(ctx, target, {
+            kind: 'enfeebled',
+            value: 1,
+            label: 'Affaibli 1',
+            ...untilMyNextTurnEnd,
+          });
+        break;
+      case 'rune-enflammee':
+        if (!critical) break;
+        target.persistent.push({ amount: 0, type: 'fire', dice: { count: 1, sides: 10 } });
+        ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'En feu' });
+        log(ctx, 'info', `${target.name} brûle (1d10 feu persistant, rune enflammée).`);
+        break;
+      case 'rune-glaciale': {
+        if (!critical) break;
+        const d = rollCheck(ctx, target, saveParts(ctx.world, target, 'fortitude'), 24, {
+          label: 'Vigueur contre la rune glaciale',
+          sourceId: attacker.id,
+        });
+        if (!isSuccess(d))
+          addEffect(ctx, target, {
+            kind: 'slowed',
+            value: 1,
+            label: 'Ralenti 1 (givre)',
+            ...untilMyNextTurnEnd,
+          });
+        break;
+      }
+      case 'rune-tonnerre': {
+        if (!critical) break;
+        const d = rollCheck(ctx, target, saveParts(ctx.world, target, 'fortitude'), 24, {
+          label: 'Vigueur contre la rune de tonnerre',
+          sourceId: attacker.id,
+        });
+        if (!isSuccess(d))
+          addEffect(ctx, target, {
+            kind: 'deafened',
+            value: 1,
+            label: 'Assourdi',
+            ...(d === 'failure' ? { sourceId: attacker.id, endsRound: round + 10 } : {}),
+          });
+        break;
+      }
+      case 'rune-effroyable':
+        if (!critical) break;
+        target.frightened = Math.max(target.frightened, 1);
+        ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Effrayé 1' });
+        log(ctx, 'info', `${target.name} est effrayé 1 (rune effroyable).`);
+        break;
+      case 'rune-electrique': {
+        if (!critical) break;
+        const amount = rolls[p] ?? 0;
+        const others = ctx.s.creatures
+          .filter(
+            (o) =>
+              o.id !== target.id &&
+              o.side !== attacker.side &&
+              !o.dead &&
+              !o.structure &&
+              o.mapId === target.mapId &&
+              distanceFeet(o.pos, target.pos) <= 10,
+          )
+          .slice(0, 2);
+        for (const o of others) {
+          const dealt = adjustDamage(ctx, o, amount, 'electricity');
+          log(ctx, 'damage', `L’arc électrique frappe ${o.name} : ${amount} électricité.`);
+          applyDamage(ctx, o, dealt, false, 0, 'electricity');
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
 }
 
 /** Lance des dés de dégâts simples (sorts) : renvoie le total et le détail. */
@@ -1207,7 +1359,9 @@ export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: s
       (m, e) => (e.kind === kind && e.damageType === type ? Math.max(m, e.value) : m),
       0,
     );
-  const res = Math.max(t.resistances?.[type] ?? 0, fromEffects('resistance'));
+  // Lot 10, étape 3 : rune de résistance aux énergies sur l'armure : résistance 5.
+  const rune = armorEnergyResistances(target).includes(type) ? 5 : 0;
+  const res = Math.max(t.resistances?.[type] ?? 0, fromEffects('resistance'), rune);
   if (res > 0) {
     out = Math.max(0, out - res);
     log(ctx, 'damage', `Résistance ${res} de ${target.name} : ${amount} → ${out}.`);
@@ -1704,6 +1858,8 @@ export function performStrike(
     const t = ctx.s.creatures.find((x) => x.id === target.id);
     if (t && !t.dead && taken > 0 && ev.attack.afflictionId)
       exposeToAffliction(ctx, t, ev.attack.afflictionId, attacker);
+    // Lot 10, étape 3 : runes de propriété (saignement, vitalité, effets critiques).
+    if (t && !t.dead) weaponRuneEffects(ctx, attacker, t, ev.weapon, critical, dmg.runeRolls);
     // Lot 9, étape 3 : effet critique spécialisé (si l'attaquant y a droit).
     if (critical && t && critSpecApplies(ctx.world, attacker, t, ev.weapon, ev.offGuard)) {
       ctx.events.push({ type: 'reaction', creatureId: attacker.id, name: 'Effet critique' });
@@ -1769,7 +1925,7 @@ export function exposeToAffliction(
   if (target.afflictions.some((a) => a.id === id)) {
     // Déjà empoisonné : nouvelle exposition = nouveau jet, qui peut aggraver le stade.
     const cur = target.afflictions.find((a) => a.id === id);
-    const degree = rollCheck(ctx, target, saveParts(ctx.world, target, 'fortitude'), def.dc, {
+    const degree = rollCheck(ctx, target, poisonSaveParts(ctx.world, target), def.dc, {
       label: `Vigueur contre ${def.name}`,
       ...(source ? { sourceId: source.id } : {}),
     });
@@ -1778,7 +1934,7 @@ export function exposeToAffliction(
     }
     return;
   }
-  const degree = rollCheck(ctx, target, saveParts(ctx.world, target, 'fortitude'), def.dc, {
+  const degree = rollCheck(ctx, target, poisonSaveParts(ctx.world, target), def.dc, {
     label: `Vigueur contre ${def.name}`,
     ...(source ? { sourceId: source.id } : {}),
   });

@@ -17,6 +17,11 @@ import {
   nextTo,
   npcDef,
   sellPrice,
+  WEAPONS,
+  armorEnergyResistances,
+  etchProblem,
+  resistEnergyChoices,
+  runeById,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 
@@ -454,7 +459,48 @@ export class GamePanels {
             ),
       );
     }
-    if (item.heal) {
+    // Lot 10, étape 3 : graver une rune (hors combat).
+    const rune = item.rune ? runeById(item.rune) : undefined;
+    if (rune) {
+      const why = combat ? 'Hors combat seulement' : blocker;
+      if (rune.slot === 'weapon') {
+        const weapons = [
+          ...new Set([...hero.held, ...hero.inventory.map((st) => st.itemId)]),
+        ].filter((id) => !!WEAPONS[id] && !WEAPONS[id]?.natural);
+        const ok = weapons.filter((id) => !etchProblem(hero, rune, id));
+        acts.push(
+          this.choice(
+            'Graver sur…',
+            ok.map((id) => ({ id, name: WEAPONS[id]?.name ?? id })),
+            !!why || ok.length === 0,
+            (id) =>
+              this.act([{ type: 'etchRune', creatureId: hero.id, itemId: s.itemId, weaponId: id }]),
+          ),
+        );
+      } else if (rune.energyChoice) {
+        acts.push(
+          this.choice(
+            'Graver : résister à…',
+            resistEnergyChoices().filter((e) => !armorEnergyResistances(hero).includes(e.id)),
+            !!why || !!etchProblem(hero, rune),
+            (energy) =>
+              this.act([{ type: 'etchRune', creatureId: hero.id, itemId: s.itemId, energy }]),
+          ),
+        );
+      } else {
+        const problem = etchProblem(hero, rune);
+        acts.push(
+          button(
+            'Graver sur l’armure',
+            () => this.act([{ type: 'etchRune', creatureId: hero.id, itemId: s.itemId }]),
+            { disabled: why ?? problem ?? false },
+          ),
+        );
+      }
+    }
+    if (item.heal || item.drink) {
+      // Lot 10, étape 3 : un effet sans soins (invisibilité…) ne se boit qu'en combat.
+      const drinkBlocker = blocker ?? (!combat && !item.heal ? 'En combat seulement' : null);
       acts.push(
         button(
           `Boire${cost(2)}`,
@@ -462,13 +508,13 @@ export class GamePanels {
             this.act([
               { type: 'useItem', creatureId: hero.id, itemId: s.itemId, targetId: hero.id },
             ]),
-          { disabled: blocker ?? false },
+          { disabled: drinkBlocker ?? false },
         ),
       );
       const targets = mates.filter((m) => !combat || inMeleeReach(this.session.world, hero, m));
       if (targets.length > 0)
         acts.push(
-          this.picker(`Faire boire à…`, targets, !!blocker, (id) =>
+          this.picker(`Faire boire à…`, targets, !!drinkBlocker, (id) =>
             this.act([{ type: 'useItem', creatureId: hero.id, itemId: s.itemId, targetId: id }]),
           ),
         );
@@ -500,6 +546,27 @@ export class GamePanels {
   }
 
   /** Menu déroulant « Donner à… » : choisir un héros déclenche l'action. */
+  /** Lot 10, étape 3 : liste déroulante de choix (arme à graver, énergie). */
+  private choice(
+    label: string,
+    options: { id: string; name: string }[],
+    disabled: boolean,
+    pick: (id: string) => void,
+  ): HTMLElement {
+    const sel = h(
+      'select',
+      { disabled },
+      h('option', { value: '' }, label),
+      ...options.map((o) => h('option', { value: o.id }, o.name)),
+    ) as HTMLSelectElement;
+    sel.addEventListener('change', () => {
+      const id = sel.value;
+      sel.value = '';
+      if (id) pick(id);
+    });
+    return sel;
+  }
+
   private picker(
     label: string,
     targets: Creature[],

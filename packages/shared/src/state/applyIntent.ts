@@ -90,6 +90,7 @@ export function applyIntent(
     case 'takeItems':
     case 'buy':
     case 'sell':
+    case 'etchRune':
       return applyWithCtx(state, world, (ctx) => applyItemIntent(ctx, intent), intent, answers);
     case 'talk':
     case 'dialogueChoose':

@@ -13,6 +13,8 @@
  * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
+import { WEAPONS } from '../data/items.ts';
+import { etchProblem, runeById } from '../data/runes.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
@@ -73,7 +75,7 @@ const itemEntry = (id: string, minWave: number): ShopEntry => {
     description: def.description,
     price: def.price,
     minWave,
-    category: def.wand || def.permanent ? 'permanent' : 'consumable',
+    category: def.wand || def.permanent || def.rune ? 'permanent' : 'consumable',
   };
 };
 
@@ -117,8 +119,31 @@ export const SHOP: readonly ShopEntry[] = [
   itemEntry('parchemin-vision-noir', 3),
   itemEntry('parchemin-tenebres', 3),
   itemEntry('parchemin-dissipation', 3),
-  itemEntry('rune-arme-1', 0),
-  itemEntry('habits-explorateur-1', 0),
+  // Lot 10, étape 3 : runes (à graver depuis le sac), potions et élixirs. Les anciennes « rune
+  // d'arme +1 » et « habits d'explorateur +1 » restent valables dans les parties en cours.
+  itemEntry('rune-puissance-arme-1', 0),
+  itemEntry('rune-frappe', 0),
+  itemEntry('rune-puissance-armure-1', 0),
+  itemEntry('rune-resilience', 3),
+  itemEntry('rune-ombre', 3),
+  itemEntry('rune-glissante', 3),
+  itemEntry('rune-resistance-energie', 3),
+  itemEntry('rune-effroyable', 3),
+  itemEntry('rune-vitalisante', 3),
+  itemEntry('rune-sanglante', 3),
+  itemEntry('rune-enflammee', 4),
+  itemEntry('rune-glaciale', 4),
+  itemEntry('rune-electrique', 4),
+  itemEntry('rune-tonnerre', 4),
+  itemEntry('rune-corrosive', 4),
+  itemEntry('rune-puissance-arme-2', 6),
+  itemEntry('rune-puissance-armure-2', 6),
+  itemEntry('potion-soins-moderee', 3),
+  itemEntry('potion-invisibilite', 3),
+  itemEntry('elixir-vie-mineur', 0),
+  itemEntry('elixir-vie-inferieur', 3),
+  itemEntry('elixir-vision-noir', 0),
+  itemEntry('antidote-inferieur', 0),
   {
     id: 'garde',
     kind: 'guard',
@@ -150,8 +175,21 @@ function owns(s: GameState, itemId: string): boolean {
   const hero = heroOf(s);
   return (
     !!hero?.inventory.some((i) => i.itemId === itemId) ||
-    !!s.survival?.hero?.permanent?.includes(itemId)
+    !!s.survival?.hero?.permanent?.includes(itemId) ||
+    !!runeUseless(s, itemId)
   );
+}
+
+/** Lot 10, étape 3 : pourquoi cette rune ne servirait à rien au magicien (déjà gravée…), ou null. */
+function runeUseless(s: GameState, itemId: string): string | null {
+  const def = itemById(itemId);
+  const rune = def.rune ? runeById(def.rune) : undefined;
+  const hero = heroOf(s);
+  if (!rune || !hero) return null;
+  const weaponId = hero.held.find((id) => !!WEAPONS[id] && !WEAPONS[id]?.natural);
+  const problem = etchProblem(hero, rune, weaponId);
+  // Une rune de propriété en attente d'une rune de puissance reste en vente.
+  return problem && !problem.startsWith('Il faut') && !problem.includes('il faut') ? problem : null;
 }
 
 function aliveGuards(s: GameState): number {
@@ -166,7 +204,9 @@ export function shopProblem(s: GameState, e: ShopEntry): string | null {
   if (e.kind === 'guard' && aliveGuards(s) >= MAX_GUARDS) return `${MAX_GUARDS} gardes au plus.`;
   if (e.kind === 'item') {
     const def = itemById(e.id);
-    if ((def.wand || def.permanent) && owns(s, e.id)) return 'Déjà possédé.';
+    const useless = runeUseless(s, e.id);
+    if (useless) return useless;
+    if ((def.wand || def.permanent || def.rune) && owns(s, e.id)) return 'Déjà possédé.';
     if (def.permanent && !run.hero) return 'Pas pour le magicien de l’essai de l’étape 2.';
   }
   if (s.money < e.price) return 'Pas assez d’or.';

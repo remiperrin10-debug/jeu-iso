@@ -17,6 +17,7 @@
  * reste masquée ou invisible pour cet observateur.
  */
 import { hasEffect, isBlinded, isDeafened, isFascinated } from '../combat/flags.ts';
+import { hasArmorProperty } from '../data/runes.ts';
 import { distanceFeet } from '../rules/geometry.ts';
 import { coverBetween } from '../rules/geometry.ts';
 import type { Creature, GameState, StealthState, World } from '../state/types.ts';
@@ -127,7 +128,12 @@ export function stealthModifier(world: World, c: Creature): number {
   const t = world.templates[c.templateId];
   if (!t) return 0;
   // Lot 9, étape 4 : fasciné : −2 de statut aux compétences.
-  return (t.skills?.stealth ?? t.attributes.dex) - Math.max(c.frightened, isFascinated(c) ? 2 : 0);
+  // Lot 10, étape 3 : rune d'ombre : +1 d'objet en Discrétion.
+  return (
+    (t.skills?.stealth ?? t.attributes.dex) -
+    Math.max(c.frightened, isFascinated(c) ? 2 : 0) +
+    (hasArmorProperty(c, 'rune-ombre') ? 1 : 0)
+  );
 }
 
 /** DD de Discrétion (10 + Discrétion), opposé à Chercher. */

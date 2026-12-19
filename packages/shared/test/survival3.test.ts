@@ -23,6 +23,7 @@ import {
   resolveSpell,
   slotLayout,
   templateOf,
+  defenseParts,
   turnActions,
   worldFor,
 } from '../src/index.ts';
@@ -472,15 +473,33 @@ describe('entre deux vagues', () => {
     expect(
       applyIntent(placed, { type: 'placeTrap', kind: 'caltrops', pos: P(12, 13) }, world).ok,
     ).toBe(false);
-    const poor = applyIntent(s, { type: 'survivalBuy', itemId: 'habits-explorateur-1' }, world);
+    // Lot 10, étape 3 : la rune de puissance d'armure +1 (40 po) se grave depuis le sac.
+    const poor = applyIntent(
+      { ...s, money: 0 },
+      { type: 'survivalBuy', itemId: 'rune-puissance-armure-1' },
+      world,
+    );
     expect(poor.ok).toBe(false);
     const rich = apply(
       { ...s, money: 20000 },
-      { type: 'survivalBuy', itemId: 'habits-explorateur-1' },
+      { type: 'survivalBuy', itemId: 'rune-puissance-armure-1' },
       world,
     );
-    const hero = creature(rich, rich.survival?.heroId ?? '');
-    expect(templateOf(worldFor(world, rich), hero).ac).toBe(18);
+    expect(rich.money).toBe(20000 - 4000);
+    const heroId = rich.survival?.heroId ?? '';
+    const etched = apply(
+      rich,
+      { type: 'etchRune', creatureId: heroId, itemId: 'rune-puissance-armure-1' },
+      world,
+    );
+    const hero = creature(etched, heroId);
+    expect(templateOf(worldFor(world, etched), hero).ac).toBe(17);
+    expect(
+      defenseParts(worldFor(world, etched), hero, 'none', []).reduce((t, p) => t + p.value, 0),
+    ).toBe(18);
+    expect(
+      applyIntent(etched, { type: 'survivalBuy', itemId: 'rune-puissance-armure-1' }, world).ok,
+    ).toBe(false);
   });
 
   it('niveau 4 après la vague 3, niveau 5 après la vague 7', () => {

@@ -5,6 +5,7 @@
  * 12 po, 2d8+5 ; activation 1 action, manipulation, tenue en main).
  */
 import { ARMORS, SHIELDS, WEAPONS, WEAPON_GROUP_LABELS, weaponTraitsText } from './items.ts';
+import { RUNES, gamePrice } from './runes.ts';
 
 export type ItemKind = 'weapon' | 'shield' | 'armor' | 'consumable' | 'quest' | 'valuable';
 
@@ -27,6 +28,14 @@ export interface ItemDef {
   permanent?: 'armor-potency' | 'weapon-potency';
   /** Lot 8 : tenu en main, l'objet éclaire : rayon de lumière vive en pieds (faible au double). */
   light?: number;
+  /** Lot 10, étape 3 : rune à graver (identifiant dans data/runes.ts). */
+  rune?: string;
+  /**
+   * Lot 10, étape 3 : effet d'une potion ou d'un élixir bu (en combat : l'effet dure jusqu'à la
+   * fin du combat au plus). invisibility : sort Invisibilité de rang 2 ; darkvision : vision dans
+   * le noir ; poisonBonus : bonus d'objet aux sauvegardes contre les poisons.
+   */
+  drink?: { effect: 'invisibility' | 'darkvision' | 'poisonBonus'; value: number; rounds: number };
 }
 
 const fromWeapons: ItemDef[] = Object.values(WEAPONS)
@@ -157,6 +166,64 @@ const OTHERS: ItemDef[] = [
   ...scroll('parchemin-vision-noir', 'Parchemin de Vision dans le noir', 'darkvision', 2),
   ...scroll('parchemin-tenebres', 'Parchemin de Ténèbres', 'darkness', 2),
   ...scroll('parchemin-dissipation', 'Parchemin de Dissipation de la magie', 'dispelMagic', 2),
+  // --- Lot 10, étape 3 : potions et élixirs (GM Core, Player Core 2 ; prix du jeu : officiel
+  // jusqu'au niveau 4, le quart au-delà).
+  {
+    id: 'potion-soins-moderee',
+    name: 'Potion de soins modérée',
+    kind: 'consumable',
+    price: gamePrice(6, 50),
+    description:
+      'Rend 3d8+10 PV (niveau 6, GM Core). En combat : 2 actions (la sortir, la boire ou la faire boire).',
+    heal: { dice: 3, die: 8, bonus: 10 },
+  },
+  {
+    id: 'potion-invisibilite',
+    name: 'Potion d’invisibilité',
+    kind: 'consumable',
+    price: gamePrice(4, 20),
+    description:
+      'Effet du sort Invisibilité de rang 2 : non détecté jusqu’à sa première action hostile (niveau 4, GM Core p. 259). En combat seulement, 2 actions.',
+    drink: { effect: 'invisibility', value: 2, rounds: 100 },
+  },
+  {
+    id: 'elixir-vie-mineur',
+    name: 'Élixir de vie mineur',
+    kind: 'consumable',
+    price: gamePrice(1, 3),
+    description:
+      'Rend 1d6 PV et donne +1 d’objet aux sauvegardes contre les poisons pendant 10 minutes (niveau 1, Player Core 2 p. 288). 2 actions en combat.',
+    heal: { dice: 1, die: 6, bonus: 0 },
+    drink: { effect: 'poisonBonus', value: 1, rounds: 100 },
+  },
+  {
+    id: 'elixir-vie-inferieur',
+    name: 'Élixir de vie inférieur',
+    kind: 'consumable',
+    price: gamePrice(5, 30),
+    description:
+      'Rend 3d6+6 PV et donne +1 d’objet aux sauvegardes contre les poisons pendant 10 minutes (niveau 5, Player Core 2 p. 288). 2 actions en combat.',
+    heal: { dice: 3, die: 6, bonus: 6 },
+    drink: { effect: 'poisonBonus', value: 1, rounds: 100 },
+  },
+  {
+    id: 'elixir-vision-noir',
+    name: 'Élixir de vision dans le noir inférieur',
+    kind: 'consumable',
+    price: gamePrice(2, 6),
+    description:
+      'Vision dans le noir pendant 10 minutes (niveau 2, GM Core p. 246). En combat seulement, 2 actions.',
+    drink: { effect: 'darkvision', value: 1, rounds: 100 },
+  },
+  {
+    id: 'antidote-inferieur',
+    name: 'Antidote inférieur',
+    kind: 'consumable',
+    price: gamePrice(1, 3),
+    description:
+      '+2 d’objet aux jets de Vigueur contre les poisons (6 heures ; ici : jusqu’à la fin du combat). En combat seulement, 2 actions.',
+    drink: { effect: 'poisonBonus', value: 2, rounds: 3600 },
+  },
   {
     id: 'habits-explorateur-1',
     name: 'Habits d’explorateur +1',
@@ -230,8 +297,18 @@ function wand(id: string, name: string, spellId: string, rank: number): ItemDef[
   ];
 }
 
+/** Lot 10, étape 3 : les runes, objets à graver (prix du jeu). */
+const fromRunes: ItemDef[] = Object.values(RUNES).map((r) => ({
+  id: r.id,
+  name: r.name,
+  kind: 'valuable',
+  price: gamePrice(r.level, r.priceGp),
+  description: `${r.summary} À graver hors combat (sac : « Graver »). Niveau ${r.level}, ${r.source}.`,
+  rune: r.id,
+}));
+
 export const ITEMS: Readonly<Record<string, ItemDef>> = Object.fromEntries(
-  [...fromWeapons, ...fromArmors, ...fromShields, ...OTHERS].map((i) => [i.id, i]),
+  [...fromWeapons, ...fromArmors, ...fromShields, ...OTHERS, ...fromRunes].map((i) => [i.id, i]),
 );
 
 export function itemById(id: string): ItemDef {

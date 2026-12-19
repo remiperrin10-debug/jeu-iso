@@ -1,3 +1,4 @@
+import type { ArmorRunes, WeaponRunes } from '../data/runes.ts';
 import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from '../survival/hero.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
@@ -130,6 +131,8 @@ export interface Creature {
   spellshape?: 'reach' | 'widen' | null;
   /** Baguettes déjà utilisées depuis les derniers préparatifs (fin de la vague). */
   wandsUsed?: string[];
+  /** Lot 10, étape 3 : runes gravées sur ses armes (par identifiant d'arme) et son armure. */
+  runes?: { weapons?: Record<string, WeaponRunes>; armor?: ArmorRunes };
   /** Férocité orque déjà utilisée depuis les derniers préparatifs. */
   ferocityUsed?: boolean;
   /** Couleur choisie par le joueur (#rrggbb), pour le pion et la fiche. */
@@ -175,7 +178,9 @@ export interface TimedEffect {
     // Lot 10, étape 2
     | 'invisible'
     | 'seeUnseen'
-    | 'darkvision';
+    | 'darkvision'
+    // Lot 10, étape 3 : élixir de vie, antidote : bonus d'objet contre les poisons.
+    | 'poisonBonus';
   /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
   value: number;
   /** Nom de l'effet, pour la fiche et le journal. */
@@ -634,6 +639,8 @@ export type Intent =
   | { type: 'stow'; creatureId: string; itemId: string }
   /** Boire ou faire boire une potion (en combat : 2 actions, cible au contact). */
   | { type: 'useItem'; creatureId: string; itemId: string; targetId: string }
+  /** Lot 10, étape 3 : graver une rune (hors combat) sur une arme du sac ou sur l'armure. */
+  | { type: 'etchRune'; creatureId: string; itemId: string; weaponId?: string; energy?: string }
   | { type: 'giveItem'; creatureId: string; itemId: string; qty: number; targetId: string }
   /** Prendre dans un coffre ou un tas de butin (itemIds null : tout). */
   | {

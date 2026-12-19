@@ -38,6 +38,7 @@ import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import { immobilizedByEffect, slowedOf } from './effects.ts';
 import type { Ctx, ModifierPart } from './core.ts';
+import { hasArmorProperty } from '../data/runes.ts';
 import {
   applyDamage,
   areaCoverBonus,
@@ -51,6 +52,7 @@ import {
   occupant,
   rollCheck,
   rollDice,
+  poisonSaveParts,
   saveParts,
   setAfflictionStage,
   setProne,
@@ -269,7 +271,7 @@ export function conditionsAtTurnEnd(ctx: Ctx, c: Creature): void {
       ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `${def.name} : fin` });
       continue;
     }
-    const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'fortitude'), a.dc ?? def.dc, {
+    const degree = rollCheck(ctx, c, poisonSaveParts(ctx.world, c), a.dc ?? def.dc, {
       label: `Vigueur contre ${def.name}`,
     });
     const delta =
@@ -396,9 +398,14 @@ export function escape(ctx: Ctx, intent: Extract<Intent, { type: 'escape' }>): v
   if (!r) fail('not_allowed', `${c.name} n’est ni empoigné ni immobilisé.`);
   combat.actionsLeft -= 1;
   const t = templateOf(ctx.world, c);
+  // Lot 10, étape 3 : rune glissante : +1 d'objet en Acrobaties pour S'échapper.
+  const slick = hasArmorProperty(c, 'rune-glissante') ? 1 : 0;
   const options: ModifierPart[] = [
     { label: 'Athlétisme', value: athletics(ctx.world, c) },
-    { label: 'Acrobaties', value: t.skills?.acrobatics ?? t.attributes.dex },
+    {
+      label: slick ? 'Acrobaties (rune glissante)' : 'Acrobaties',
+      value: (t.skills?.acrobatics ?? t.attributes.dex) + slick,
+    },
   ];
   const best = options.reduce((a, b) => (b.value > a.value ? b : a));
   const parts: ModifierPart[] = [best];
