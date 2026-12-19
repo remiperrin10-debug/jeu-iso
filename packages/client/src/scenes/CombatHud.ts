@@ -16,6 +16,9 @@ import {
   preparableSpells,
   slotLayout,
   summonChoices,
+  resistEnergyChoices,
+  energyWithArticle,
+  TRADITION_LABELS,
   summonsOf,
   leapFeet,
   leapTargets,
@@ -200,6 +203,8 @@ export class CombatHud extends Phaser.Scene {
     };
     this.game.events.on('fog-hidden', onFog);
     const onModeSync = (mode: CombatMode): void => {
+      // Lot 10 : le sort parti (convocation, énergie choisie), le sous-menu se referme.
+      if (mode.kind === 'auto' && this.mode.kind === 'spell') this.summonMenu = null;
       this.mode = mode;
       this.refresh();
     };
@@ -368,7 +373,7 @@ export class CombatHud extends Phaser.Scene {
           ...(why ? { why } : {}),
           tip: `${def.name} — ${spell.summary}`,
           run: () => {
-            if (spell.summon) {
+            if (spell.summon || spell.energyChoice) {
               this.summonMenu = { spellId: spell.id, rank: src.rank, itemId: def.id };
               this.setMode({ kind: 'auto' });
               return;
@@ -402,7 +407,7 @@ export class CombatHud extends Phaser.Scene {
             tip: spell.summary,
             run: () => {
               const r = rank !== undefined ? { rank } : {};
-              if (spell.summon) {
+              if (spell.summon || spell.energyChoice) {
                 this.summonMenu = { spellId: id, rank: rank ?? spell.rank };
                 this.setMode({ kind: 'auto' });
               } else if (immediate)
@@ -432,6 +437,26 @@ export class CombatHud extends Phaser.Scene {
         },
       },
     ];
+    // Lot 10 : Résistance aux énergies : choisir l'énergie avant la cible.
+    if (spell.energyChoice) {
+      for (const e of resistEnergyChoices())
+        list.push({
+          label: `Résister : ${e.name}`,
+          enabled: true,
+          tip: `${spell.name} : résistance 5 ${energyWithArticle(e.id)} pendant 10 minutes.`,
+          run: () =>
+            this.setMode({
+              kind: 'spell',
+              spellId: m.spellId,
+              actions: spell.actions[0] ?? 2,
+              picks: [],
+              rank: m.rank,
+              energy: e.id,
+              ...(m.itemId ? { itemId: m.itemId } : {}),
+            }),
+        });
+      return list;
+    }
     for (const t of summonChoices(spell, m.rank)) {
       const attacks = t.attacks
         .map((a) => {
@@ -871,7 +896,9 @@ export class CombatHud extends Phaser.Scene {
     switch (this.mode.kind) {
       case 'auto':
         return this.summonMenu
-          ? 'Choisissez la créature à convoquer (survol : sa fiche ; Échap : retour)'
+          ? spellById(this.summonMenu.spellId).energyChoice
+            ? 'Choisissez l’énergie (Échap : retour)'
+            : 'Choisissez la créature à convoquer (survol : sa fiche ; Échap : retour)'
           : this.spellMenu
             ? 'Choisissez un sort (Échap : retour aux actions)'
             : this.maneuverMenu
@@ -1391,7 +1418,7 @@ export class CombatHud extends Phaser.Scene {
     if (sc && c.spellcasting) {
       lines.push(
         '',
-        `Sorts (${sc.tradition === 'arcane' ? 'arcanique' : 'divin'}) : attaque ${sign(sc.attack)}, DD ${sc.dc}`,
+        `Sorts (${TRADITION_LABELS[sc.tradition]}) : attaque ${sign(sc.attack)}, DD ${sc.dc}`,
         `  Tours de magie : ${sc.cantrips.map((x) => spellById(x).name).join(', ')}`,
       );
       if (sc.focus)

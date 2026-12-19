@@ -400,8 +400,10 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
     spellcasting: {
       key: 'wis',
       tradition: 'divine',
-      cantrips: ['divineLance', 'shield', 'stabilize'],
+      // Lot 10 : 5 tours de magie (Player Core p. 112) et toute la liste divine.
+      cantrips: ['divineLance', 'shield', 'stabilize', 'vitalityLash', 'guidance'],
       repertoire: ['bless', 'heal'],
+      wholeList: true,
       slotsByRank: [2],
       font: { count: 4, spellId: 'heal' },
       focus: { points: 1, spells: ['healersBlessing'] },
@@ -455,7 +457,8 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
       key: 'int',
       tradition: 'arcane',
       cantrips: ['electricArc', 'causticBlast', 'telekineticProjectile', 'shield'],
-      repertoire: ['forceBarrage', 'breatheFire', 'sleep', 'grease'],
+      // Lot 10 : un 5e sort de rang 1 au grimoire (Player Core p. 200 : 5 sorts au niveau 1).
+      repertoire: ['forceBarrage', 'breatheFire', 'sleep', 'grease', 'dizzyingColors'],
       slotsByRank: [2],
       curriculum: { spells: ['breatheFire', 'forceBarrage'] },
       focus: { points: 1, spells: ['forceBolt'] },

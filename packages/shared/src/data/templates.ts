@@ -38,6 +38,10 @@ export interface AttackProfile {
   requiresGrabbed?: boolean;
   /** Lot 7 : la Frappe ne fait pas de dégâts (toile). */
   noDamage?: boolean;
+  /** Lot 10 : rune de puissance de l'arme (déjà comprise dans `bonus`). */
+  potency?: number;
+  /** Lot 10 : dés de dégâts en plus (rune de frappe). */
+  striking?: number;
 }
 
 export interface Abilities {
@@ -166,7 +170,12 @@ export interface FeatInfo {
 }
 
 export interface SpellcastingProfile {
-  tradition: 'arcane' | 'divine';
+  tradition: 'arcane' | 'divine' | 'occult' | 'primal';
+  /**
+   * Lot 10 : prépare ses sorts dans toute la liste de sa tradition (prêtre), et non dans un
+   * répertoire ou un grimoire.
+   */
+  wholeList?: boolean;
   /** Modificateur d'attaque des sorts et DD des sorts. */
   attack: number;
   dc: number;

@@ -3,11 +3,13 @@
  * choix des cibles et des zones, jets d'attaque de sort, jets de sauvegarde, soins.
  * resolveSpell() sert à la fois à la résolution, à l'aperçu de l'interface et à l'IA.
  */
+import { applyLot10Spell, heldWeaponOf } from './spells10.ts';
 import { offerReroll } from './heroPoints.ts';
 import { detectionOf, knowsWhere } from '../vision/detection.ts';
 import type { SpellDef } from '../data/spells.ts';
 import {
   DAMAGE_TYPE_LABELS,
+  TRADITION_LABELS,
   autoHeightenRank,
   heightenSteps,
   spellById,
@@ -394,7 +396,12 @@ export function resolveSpell(
   }
 
   // Sorts à cible
-  if (spell.targeting === 'self') return { ...base, ok: true, targets: [caster] };
+  if (spell.targeting === 'self') {
+    // Lot 10 : immunité temporaire (Frappe assurée : une fois par combat).
+    if (spell.oncePerCombat && (caster.spellImmunities ?? []).includes(spellId))
+      return no('not_allowed', `${spell.name} a déjà servi pendant ce combat.`);
+    return { ...base, ok: true, targets: [caster] };
+  }
   const maxTargets = spell.maxTargets ?? 1;
   if (targetIds.length === 0) return no('invalid_target', 'Choisissez une cible.');
   if (targetIds.length > maxTargets) return no('invalid_target', 'Trop de cibles.');
@@ -414,11 +421,21 @@ export function resolveSpell(
       return no('invalid_target', `${t.name} n’est pas mourant.`);
     if (spell.livingOnly && !isLiving(world, t))
       return no('invalid_target', `${spell.name} ne touche que les créatures vivantes.`);
+    // Lot 10 : Fouet de vitalité ne vise que les morts-vivants.
+    if (spell.undeadOnly && !(templateOf(world, t).traits ?? []).includes('undead'))
+      return no('invalid_target', `${spell.name} ne touche que les morts-vivants.`);
+    // Lot 10 : immunité temporaire (Assistance divine, Cécité).
+    if (spell.oncePerCombat && (t.spellImmunities ?? []).includes(spellId))
+      return no('invalid_target', `${t.name} est déjà passé par ${spell.name} pendant ce combat.`);
+    // Lot 10 : Arme runique : il faut une arme en main.
+    if (spellId === 'runicWeapon' && !heldWeaponOf(t))
+      return no('invalid_target', `${t.name} n’a pas d’arme en main.`);
     if (spell.targeting === 'mySummon' && t.summon?.casterId !== caster.id)
       return no('invalid_target', `${spell.name} vise une créature que vous avez convoquée.`);
     // Portée : Guérison à 1 action = contact ; sorts de contact (sauf Allonge de sort).
     if (spell.touch && !reach) {
-      if (!inMeleeReach(world, caster, t))
+      // Lot 10 : un sort de contact peut se lancer sur soi-même.
+      if (t.id !== caster.id && !inMeleeReach(world, caster, t))
         return no('out_of_range', `${spell.name} : il faut toucher la cible (case voisine).`);
     } else if (spellId === 'heal' && actions === 1) {
       if (t.id !== caster.id && !inMeleeReach(world, caster, t))
@@ -439,7 +456,7 @@ export function resolveSpell(
   return { ...base, ok: true, targets, range: touchRange };
 }
 
-function basicSaveFactor(degree: string): number {
+export function basicSaveFactor(degree: string): number {
   if (degree === 'critSuccess') return 0;
   if (degree === 'success') return 0.5;
   if (degree === 'critFailure') return 2;
@@ -617,7 +634,13 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     log(ctx, 'info', `${spell.name} n’affecte personne.`);
     return;
   }
-  applySpellEffect(ctx, caster, spell, intent.actions, targets, r, rank);
+  // Lot 10 : immunité temporaire (une fois par combat sur une même cible).
+  if (spell.oncePerCombat)
+    for (const t of targets)
+      t.spellImmunities = [...(t.spellImmunities ?? []).filter((x) => x !== spell.id), spell.id];
+  applySpellEffect(ctx, caster, spell, intent.actions, targets, r, rank, {
+    ...(intent.energy ? { energy: intent.energy } : {}),
+  });
 }
 
 function applySpellEffect(
@@ -628,6 +651,7 @@ function applySpellEffect(
   targets: Creature[],
   r: SpellResolution,
   rank: number,
+  extra: { energy?: string } = {},
 ): void {
   const steps = heightenSteps(spell, rank);
   const dmgAt = spellDamageAt(spell, rank);
@@ -728,11 +752,23 @@ function applySpellEffect(
     case 'electricArc':
     case 'causticBlast':
     case 'breatheFire':
-    case 'fireball': {
+    case 'fireball':
+    case 'thunderstrike':
+    case 'lightningBolt': {
       const dmg = dmgAt;
       if (!dmg) return;
       // Les dégâts d'un sort sont lancés une seule fois pour toutes les cibles.
       const roll = rollDice(ctx, dmg.count, dmg.sides, dmg.flat ?? 0);
+      // Lot 10 : dégâts secondaires (Coup de tonnerre : son), intensifiés au même rythme.
+      const second = spell.extraDamage
+        ? rollDice(ctx, spell.extraDamage.count + steps, spell.extraDamage.sides)
+        : null;
+      if (second && spell.extraDamage)
+        log(
+          ctx,
+          'damage',
+          `${spell.name} : ${second.text} ${dmgLabel(spell.extraDamage.type)} = ${second.total} en plus.`,
+        );
       // Lot 7, étape 3 : Brûle-le ! (gobelin) : bonus de statut aux dégâts de feu des sorts.
       const burn = burnItBonus(ctx, caster, dmg.type, rank);
       if (burn > 0) roll.total += burn;
@@ -757,6 +793,11 @@ function applySpellEffect(
           { label: `Réflexes contre ${spell.name}`, sourceId: caster.id },
         );
         const amount = Math.floor(roll.total * basicSaveFactor(degree));
+        if (second && spell.extraDamage) {
+          const more = Math.floor(second.total * basicSaveFactor(degree));
+          if (more > 0)
+            applyDamage(ctx, t, more, degree === 'critFailure', 0, spell.extraDamage.type);
+        }
         if (amount > 0) {
           const blocked = tryShieldBlock(ctx, t, amount, false);
           applyDamage(ctx, t, amount - blocked, degree === 'critFailure', blocked, dmg.type);
@@ -875,7 +916,7 @@ function applySpellEffect(
       return;
     }
     default:
-      applyStage3Spell(ctx, caster, spell, targets, r, rank);
+      applyStage3Spell(ctx, caster, spell, targets, r, rank, extra);
   }
 }
 
@@ -886,7 +927,7 @@ function burnItBonus(ctx: Ctx, caster: Creature, type: string, rank: number): nu
 }
 
 /** Lot 7, étape 3 : jet d'attaque de sort (Esquive agile comprise), journal compris. */
-function spellAttackRoll(
+export function spellAttackRoll(
   ctx: Ctx,
   caster: Creature,
   target: Creature,
@@ -939,7 +980,7 @@ function spellAttackRoll(
 }
 
 /** La créature, relue dans l'état courant, si elle est toujours là et vivante. */
-function alive(ctx: Ctx, id: string): Creature | null {
+export function alive(ctx: Ctx, id: string): Creature | null {
   const c = ctx.s.creatures.find((x) => x.id === id);
   return c && !c.dead ? c : null;
 }
@@ -951,7 +992,7 @@ function hpPool(ctx: Ctx, id: string): number {
 }
 
 /** Jet de sauvegarde contre un sort. */
-function spellSave(
+export function spellSave(
   ctx: Ctx,
   caster: Creature,
   t: Creature,
@@ -975,6 +1016,7 @@ function applyStage3Spell(
   targets: Creature[],
   r: SpellResolution,
   rank: number,
+  extra: { energy?: string } = {},
 ): void {
   const dmg = spellDamageAt(spell, rank);
   const round = ctx.s.combat?.round ?? 0;
@@ -1212,7 +1254,7 @@ function applyStage3Spell(
       return;
     }
     default:
-      fail('not_allowed', `Effet de ${spell.name} non codé.`);
+      applyLot10Spell(ctx, caster, spell, targets, r, rank, extra);
   }
 }
 
@@ -1236,8 +1278,12 @@ function itemSpellSource(
   if (!src || src.spellId !== spellId)
     fail('not_allowed', `${def.name} ne permet pas de lancer ce sort.`);
   const sc = templateOf(ctx.world, caster).spellcasting;
-  if (sc?.tradition !== 'arcane')
-    fail('not_allowed', `${caster.name} ne lance pas de sorts arcaniques.`);
+  // Lot 10 : il faut que le sort figure dans la liste de la tradition du lanceur.
+  if (!sc || !spellById(spellId).traditions.includes(sc.tradition))
+    fail(
+      'not_allowed',
+      `${caster.name} ne peut pas lancer ce sort : il n’est pas dans sa liste (${sc ? TRADITION_LABELS[sc.tradition] : 'aucune'}).`,
+    );
   if (def.wand && (caster.wandsUsed ?? []).includes(itemId))
     fail('not_allowed', `${def.name} a déjà servi depuis les derniers préparatifs.`);
   return { itemId, kind: def.wand ? 'wand' : 'scroll', rank: src.rank };

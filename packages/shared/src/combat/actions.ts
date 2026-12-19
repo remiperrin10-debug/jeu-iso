@@ -2,6 +2,7 @@
  * Une fonction par intention de combat. Chacune valide, dépense ses actions et résout ses effets
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
+import { endOwnSanctuary, sanctuaryBlocks } from './spells10.ts';
 import {
   checkFascinated,
   endFascination,
@@ -883,6 +884,11 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
   const before = actor ? { ...actor.pos } : null;
   // Lot 9, étape 4 : fasciné : pas d'action de concentration (sauf envers sa source).
   checkFascinated(ctx, intent);
+  // Lot 10 : Sanctuaire : jet de Volonté avant d'attaquer une créature protégée.
+  if (sanctuaryBlocks(ctx, intent)) {
+    settle(ctx);
+    return;
+  }
   // Lot 9, étape 4 : accéléré : l'action en plus ne sert qu'à Frapper ou Marcher.
   const quick = combat && actor && combat.activeId === actor.id ? (combat.quickenedLeft ?? 0) : 0;
   const qualifies = quickenedQualifies(intent);
@@ -906,6 +912,11 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
       const used = Math.max(0, actionsBefore - after.actionsLeft);
       after.quickenedLeft = Math.max(0, quick - used);
     }
+  }
+  // Lot 10 : la créature sous Sanctuaire qui agit avec hostilité le perd.
+  if (actor && after && actor.id) {
+    const now = ctx.s.creatures.find((x) => x.id === actor.id);
+    if (now) endOwnSanctuary(ctx, now, intent);
   }
   // Lot 9, étape 4 : une action hostile contre un fasciné ou ses alliés met fin à la fascination.
   if (actor && intent.type !== 'huntPrey' && intent.type !== 'battleMedicine') {

@@ -1,7 +1,7 @@
 import { CONTAINER_DEFS } from '../content/containers.ts';
 import { npcDef } from '../content/npcs.ts';
 import { SHIELDS } from '../data/items.ts';
-import { spellById } from '../data/spells.ts';
+import { spellById, spellsOfTradition } from '../data/spells.ts';
 import type { CreatureTemplate, SpellcastingProfile } from '../data/templates.ts';
 import type { Pos } from '../grid/types.ts';
 import { seedState } from '../rules/dice.ts';
@@ -36,7 +36,13 @@ export function slotLayout(sc: SpellcastingProfile): SlotSpec[] {
 
 /** Sorts qu'on peut préparer dans un emplacement : du livre (ou du programme), de rang ≤. */
 export function preparableSpells(sc: SpellcastingProfile, slot: SlotSpec): string[] {
-  const pool = slot.kind === 'normal' ? sc.repertoire : (sc.curriculum?.spells ?? []);
+  // Lot 10 : le prêtre prépare dans toute la liste de sa tradition.
+  const list = sc.wholeList
+    ? [...sc.repertoire, ...spellsOfTradition(sc.tradition).map((x) => x.id as string)].filter(
+        (id, i, a) => a.indexOf(id) === i,
+      )
+    : sc.repertoire;
+  const pool = slot.kind === 'normal' ? list : (sc.curriculum?.spells ?? []);
   return pool.filter((id) => {
     const r = spellById(id).rank;
     return r >= 1 && r <= slot.rank;

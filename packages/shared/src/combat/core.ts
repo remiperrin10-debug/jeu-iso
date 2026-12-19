@@ -20,6 +20,7 @@ import type { SaveType } from '../data/spells.ts';
 import { autoHeightenRank, heightenSteps, spellById } from '../data/spells.ts';
 import { AFFLICTIONS } from '../data/afflictions.ts';
 import { effectValue, enfeebledOf, fortifiedOf, sickenedOf } from './effects.ts';
+import { hasEffect } from './flags.ts';
 import type { AttackProfile, CreatureTemplate } from '../data/templates.ts';
 import { facingFromStep } from '../grid/directions.ts';
 import {
@@ -217,7 +218,8 @@ export function skillCheckParts(
   // Lot 9, étape 4 : fasciné : −2 de statut aux compétences (sans cumul avec les autres statuts).
   if (isFascinated(c) && -(st?.value ?? 0) < 2) parts.push({ label: 'fasciné', value: -2 });
   else if (st) parts.push(st);
-  if (fortifiedOf(c) > 0) parts.push({ label: 'fortifié', value: 1 });
+  const bonus = checkBonus(c);
+  if (bonus) parts.push(bonus);
   return parts;
 }
 
@@ -331,6 +333,38 @@ export function statusPenalty(
   return { label, value: -v };
 }
 
+/** Lot 10 : nom de la part d'Assistance divine (consommée par le premier jet qui l'emploie). */
+export const GUIDANCE_LABEL = 'Assistance divine';
+
+/**
+ * Lot 10 : bonus de statut aux tests (attaque, sauvegarde, compétence, Perception) : Héroïsme,
+ * fortifié, puis Assistance divine (elle ne sert que s'il n'y a rien d'autre).
+ */
+export function checkBonus(c: Creature): ModifierPart | null {
+  if (hasEffect(c, 'heroism')) return { label: 'Héroïsme', value: 1 };
+  const f = fortifiedOf(c);
+  if (f > 0) return { label: 'fortifié', value: f };
+  if (hasEffect(c, 'guidance')) return { label: GUIDANCE_LABEL, value: 1 };
+  return null;
+}
+
+/** Lot 10 : l'Assistance divine est dépensée par le jet qui l'a employée. */
+export function consumeGuidance(ctx: Ctx, c: Creature, parts: readonly ModifierPart[]): void {
+  if (!parts.some((p) => p.label === GUIDANCE_LABEL)) return;
+  const now = ctx.s.creatures.find((x) => x.id === c.id) ?? c;
+  now.effects = (now.effects ?? []).filter((e) => e.kind !== 'guidance');
+}
+
+/** Lot 10 : Frappe assurée : deux d20, le meilleur compte ; l'effet est dépensé. */
+export function sureStrikeRoll(ctx: Ctx, c: Creature): number {
+  const a = ctx.dice.die(20);
+  const b = ctx.dice.die(20);
+  const now = ctx.s.creatures.find((x) => x.id === c.id) ?? c;
+  now.effects = (now.effects ?? []).filter((e) => e.kind !== 'sureStrike');
+  log(ctx, 'roll', `Frappe assurée : d20 ${a} et ${b}, le meilleur compte.`);
+  return Math.max(a, b);
+}
+
 /** Lot 7, étape 3 : bonus de statut à tous les tests et DD (Fortification de convocation). */
 function statusBonusAll(c: Creature): ModifierPart | null {
   const f = fortifiedOf(c);
@@ -405,7 +439,11 @@ function attackParts(
   // Bonus de statut : ils ne se cumulent pas (Bénédiction, Cri de guerre, fortifié).
   if (blessedBy(s, attacker)) parts.push({ label: 'Bénédiction', value: 1 });
   else if (battleCryActive(s, attacker)) parts.push({ label: 'Cri de guerre', value: 1 });
-  else if (fortifiedOf(attacker) > 0) parts.push({ label: 'fortifié', value: 1 });
+  else {
+    // Lot 10 : Héroïsme, fortifié, Assistance divine (gardée pour un jet qui en a besoin).
+    const bonus = checkBonus(attacker);
+    if (bonus) parts.push(bonus);
+  }
   return parts;
 }
 
@@ -440,6 +478,13 @@ export interface StrikeEvaluation {
   /** Lot 8, étape 2 : comment l'attaquant détecte la cible, et le test nu à réussir (0 : aucun). */
   awareness: Awareness;
   flatDc: number;
+}
+
+/** Lot 10 : Sanctuaire : l'attaquant ne peut plus attaquer la cible (ce tour-ci ou jusqu'au bout). */
+export function sanctuaryBarred(attacker: Creature, target: Creature, round: number): boolean {
+  if (attacker.id === target.id) return false;
+  const eff = (target.effects ?? []).find((e) => e.kind === 'sanctuary');
+  return !!eff && (eff.bars?.[attacker.id] ?? -1) >= round;
 }
 
 export function evaluateStrike(
@@ -489,6 +534,12 @@ export function evaluateStrike(
   // Lot 9 : entravé : ni attaque ni manipulation (sauf S'échapper).
   if (attacker.restraint?.kind === 'restrained' && !opts.reaction)
     deny('not_allowed', `${attacker.name} est entravé : il doit d’abord S’échapper.`);
+  // Lot 10 : Sanctuaire : après un échec au jet de Volonté, plus d'attaque contre la cible.
+  if (sanctuaryBarred(attacker, target, s.combat?.round ?? 0))
+    deny(
+      'not_allowed',
+      `${target.name} est sous Sanctuaire : ${attacker.name} n’ose pas l’attaquer.`,
+    );
   // Lot 8, étape 2 : on ne cible pas une créature dont on ignore la case.
   const awareness = detectionOf(s, world, attacker, target);
   if (!knowsWhere(awareness) && !opts.guess)
@@ -523,6 +574,9 @@ export function evaluateStrike(
   // Lot 9 : prise affaiblie (Désarmer) : −2 de circonstance avec cette arme.
   if ((attacker.effects ?? []).some((e) => e.kind === 'grip' && e.itemId === weapon.id))
     modifierParts.push({ label: 'prise affaiblie', value: -2 });
+  // Lot 10 : Arme runique : +1 d'objet (si l'arme n'a pas déjà sa rune de puissance).
+  const runic = runicPotencyBonus(attacker, weapon.id, attack);
+  if (runic > 0) modifierParts.splice(1, 0, { label: 'arme runique', value: runic });
 
   let cover: CoverResult = 'none';
   if (weapon.kind === 'melee') {
@@ -684,7 +738,7 @@ export function saveParts(
     save === 'fortitude',
   );
   if (st) parts.push(st);
-  const bonus = statusBonusAll(c);
+  const bonus = checkBonus(c);
   if (bonus) parts.push(bonus);
   if (coverBonus > 0 && save === 'reflex')
     parts.push({ label: coverBonus === 4 ? 'abri supérieur' : 'abri', value: coverBonus });
@@ -718,6 +772,8 @@ export function rollCheck(
   opts: CheckOptions,
 ): Degree {
   const modifier = sum(parts);
+  // Lot 10 : l'Assistance divine sert à ce jet.
+  consumeGuidance(ctx, c, parts);
   const once = (): { natural: number; total: number; degree: Degree } => {
     const natural = ctx.dice.die(20);
     const total = natural + modifier;
@@ -793,6 +849,18 @@ function thrownAttack(t: CreatureTemplate, melee: AttackProfile, w: WeaponDef): 
   return { ...melee, bonus: t.attributes.dex + prof, damageBonus: t.attributes.str };
 }
 
+/** Lot 10 : dés de frappe (rune de frappe, ou Arme runique sur l'arme en main). */
+export function strikingOf(c: Creature, weaponId: string, attack: AttackProfile): number {
+  const runic = (c.effects ?? []).some((e) => e.kind === 'runicWeapon' && e.itemId === weaponId);
+  return Math.max(attack.striking ?? 0, runic ? 1 : 0);
+}
+
+/** Lot 10 : bonus d'objet de l'arme en plus de ce que compte déjà son profil (Arme runique). */
+export function runicPotencyBonus(c: Creature, weaponId: string, attack: AttackProfile): number {
+  const runic = (c.effects ?? []).some((e) => e.kind === 'runicWeapon' && e.itemId === weaponId);
+  return runic ? Math.max(0, 1 - (attack.potency ?? 0)) : 0;
+}
+
 /** Lot 9, étape 3 : dé de l'arme : fatal sur un critique, « à deux mains » si l'autre main est libre. */
 function weaponDieOf(world: World, c: Creature, weapon: WeaponDef, critical: boolean): number {
   if (critical && weapon.fatal) return weapon.fatal;
@@ -857,7 +925,7 @@ function damageParts(
   const die = weaponDieOf(world, attacker, weapon, critical);
   const dice: DamageParts['dice'] = [
     {
-      count: 1,
+      count: 1 + strikingOf(attacker, weapon.id, attack),
       sides: die,
       label: `${weapon.name}${mainType !== weapon.damageType ? ` (${PHYSICAL_LABEL[mainType] ?? mainType})` : ''}${critical && weapon.fatal ? ', fatal' : die !== weapon.die && !critical ? ', à deux mains' : ''}`,
     },
@@ -1132,12 +1200,19 @@ export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: s
     return 0;
   }
   let out = amount;
-  const res = t.resistances?.[type] ?? 0;
+  // Lot 10 : résistances et faiblesses posées par des sorts (Résistance aux énergies, Morsure du
+  // froid) : on garde la plus forte de chaque.
+  const fromEffects = (kind: 'resistance' | 'weakness'): number =>
+    (target.effects ?? []).reduce(
+      (m, e) => (e.kind === kind && e.damageType === type ? Math.max(m, e.value) : m),
+      0,
+    );
+  const res = Math.max(t.resistances?.[type] ?? 0, fromEffects('resistance'));
   if (res > 0) {
     out = Math.max(0, out - res);
     log(ctx, 'damage', `Résistance ${res} de ${target.name} : ${amount} → ${out}.`);
   }
-  const weak = t.weaknesses?.[type] ?? 0;
+  const weak = Math.max(t.weaknesses?.[type] ?? 0, fromEffects('weakness'));
   if (weak > 0 && out > 0) {
     log(ctx, 'damage', `Faiblesse ${weak} de ${target.name} : ${out} → ${out + weak}.`);
     out += weak;
@@ -1520,8 +1595,10 @@ export function performStrike(
   let ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, opts);
   if (!ev.possible) fail(ev.reasonCode ?? 'not_allowed', ev.reason ?? 'Frappe impossible.');
   face(attacker, target.pos);
+  // Lot 10 : Frappe assurée : pas de test nu, deux jets d'attaque.
+  const sure = !opts.reaction && hasEffect(attacker, 'sureStrike');
   // Lot 8, étape 2 : test nu contre une cible masquée (DD 5), cachée ou non détectée (DD 11).
-  if (ev.flatDc > 0 && !passFlatCheck(ctx, attacker, target, ev.awareness, opts.guess)) {
+  if (ev.flatDc > 0 && !sure && !passFlatCheck(ctx, attacker, target, ev.awareness, opts.guess)) {
     if (!opts.reaction) noteWeaponUse(ctx, attacker, weaponId, false);
     if (!opts.reaction) countAttack(ctx, attacker, target);
     else attacker.cover = 'none';
@@ -1538,11 +1615,13 @@ export function performStrike(
   const dodge = tryNimbleDodge(ctx, target, attacker, { without: ev.dc, with: dodged.dc });
   if (dodge)
     ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, { ...opts, extraAc: dodge });
-  let natural = ctx.dice.die(20);
+  let natural = sure ? sureStrikeRoll(ctx, attacker) : ctx.dice.die(20);
   let total = natural + ev.modifier;
   let degree = degreeOf(total, ev.dc, natural);
-  // Lot 9 : point d'héroïsme d'un héros qui rate sa Frappe.
+  consumeGuidance(ctx, attacker, ev.modifierParts);
+  // Lot 9 : point d'héroïsme d'un héros qui rate sa Frappe (pas après Frappe assurée : fortune).
   if (
+    !sure &&
     offerReroll(
       ctx,
       attacker,

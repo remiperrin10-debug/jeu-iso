@@ -330,6 +330,10 @@ export const ARCANE_CANTRIPS = [
   'gougingClaw',
   'tangleVine',
   'voidWarp',
+  // Lot 10
+  'daze',
+  'ignition',
+  'frostbite',
 ] as const;
 
 /** Sorts arcaniques codés de rang 1 et plus (hors sorts d'école). */
@@ -348,6 +352,19 @@ export const ARCANE_SPELLS = [
   'fireball',
   'slow',
   'vampiricFeast',
+  // Lot 10 : nouveaux sorts arcaniques.
+  'command',
+  'enfeeble',
+  'dizzyingColors',
+  'thunderstrike',
+  'sureStrike',
+  'runicWeapon',
+  'blur',
+  'noiseBlast',
+  'resistEnergy',
+  'haste',
+  'blindness',
+  'lightningBolt',
 ] as const;
 
 /** Armes proposées : armes simples, plus celles des familiarités d'ascendance. */
@@ -450,7 +467,7 @@ export function spellbook(school: SchoolId, level: number): string[] {
 /** Nombre de tours de magie préparés hors programme (et hors tour inné). */
 export function cantripCount(spec: Pick<HeroSpec, 'classFeats' | 'ancestryFeats'>): number {
   const wanted = 5 + (spec.classFeats.includes('cantrip-expansion') ? 2 : 0);
-  // Le jeu code 7 tours de magie (programme et tour inné compris) : pas plus qu'il n'en reste.
+  // Pas plus de tours de magie qu'il n'en reste à choisir (programme et tour inné compris).
   const innate = spec.ancestryFeats.includes('otherworldly-magic') ? 1 : 0;
   const available = ARCANE_CANTRIPS.length - 1 - innate;
   return Math.min(wanted, available);
@@ -568,7 +585,9 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
     ac: t.ac + armorRune,
     ...(armorRune ? { acItemBonus: armorRune } : {}),
     attacks: weaponRune
-      ? t.attacks.map((a) => (a.weaponId === spec.weapon ? { ...a, bonus: a.bonus + 1 } : a))
+      ? t.attacks.map((a) =>
+          a.weaponId === spec.weapon ? { ...a, bonus: a.bonus + 1, potency: 1 } : a,
+        )
       : t.attacks,
     survivalOnly: true,
   };

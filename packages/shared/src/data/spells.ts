@@ -42,7 +42,38 @@ export type SpellId =
   | 'slow'
   | 'vampiricFeast'
   | 'fortifySummoning'
-  | 'scrambleBody';
+  | 'scrambleBody'
+  // Lot 10, étape 1 : nouveaux sorts du Player Core (rangs 0 à 3, quatre traditions).
+  | 'daze'
+  | 'vitalityLash'
+  | 'ignition'
+  | 'frostbite'
+  | 'guidance'
+  | 'command'
+  | 'enfeeble'
+  | 'dizzyingColors'
+  | 'thunderstrike'
+  | 'sanctuary'
+  | 'soothe'
+  | 'sureStrike'
+  | 'runicWeapon'
+  | 'blur'
+  | 'noiseBlast'
+  | 'resistEnergy'
+  | 'haste'
+  | 'blindness'
+  | 'lightningBolt'
+  | 'heroism';
+
+/** Lot 10 : les quatre traditions de la magie (Player Core p. 298). */
+export type Tradition = 'arcane' | 'divine' | 'occult' | 'primal';
+
+export const TRADITION_LABELS: Readonly<Record<Tradition, string>> = {
+  arcane: 'arcanique',
+  divine: 'divine',
+  occult: 'occulte',
+  primal: 'primordiale',
+};
 
 /**
  * Comment le sort choisit ce qu'il touche.
@@ -84,6 +115,8 @@ export interface SpellDamage {
 export interface SpellDef {
   id: SpellId;
   name: string;
+  /** Lot 10 : listes de sorts où il figure (vide pour un sort de focalisation). */
+  traditions: readonly Tradition[];
   /** 0 = tour de magie (rang 1 de base, intensifié automatiquement). */
   rank: 0 | 1 | 2 | 3;
   /** Nombres d'actions possibles (Guérison : 1 à 3). */
@@ -133,11 +166,24 @@ export interface SpellDef {
   bleed?: number;
   /** Lot 7, étape 3 : sort de focalisation propre à une école (pas d'emplacement). */
   focus?: boolean;
+  /** Lot 10 : dégâts secondaires d'un autre type (Coup de tonnerre : 1d4 son). */
+  extraDamage?: SpellDamage;
+  /** Lot 10 : ne vise que les morts-vivants (Fouet de vitalité). */
+  undeadOnly?: boolean;
+  /** Lot 10 : sort mental (sans effet sur les créatures sans esprit). */
+  mental?: boolean;
+  /** Lot 10 : sort visuel (sans effet sur une créature aveuglée). */
+  visual?: boolean;
+  /** Lot 10 : une seule fois par combat sur une même cible (immunité temporaire). */
+  oncePerCombat?: boolean;
+  /** Lot 10 : il faut choisir un type d'énergie (Résistance aux énergies). */
+  energyChoice?: boolean;
 }
 
 export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   heal: {
     id: 'heal',
+    traditions: ['divine', 'primal'],
     name: 'Guérison',
     rank: 1,
     actions: [1, 2, 3],
@@ -151,6 +197,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   bless: {
     id: 'bless',
+    traditions: ['divine', 'occult'],
     name: 'Bénédiction',
     rank: 1,
     actions: [2],
@@ -164,6 +211,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   sleep: {
     id: 'sleep',
+    traditions: ['arcane', 'occult'],
     name: 'Sommeil',
     rank: 1,
     actions: [2],
@@ -178,6 +226,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   grease: {
     id: 'grease',
+    traditions: ['arcane', 'primal'],
     name: 'Graisse',
     rank: 1,
     actions: [2],
@@ -192,6 +241,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   breatheFire: {
     id: 'breatheFire',
+    traditions: ['arcane', 'primal'],
     name: 'Souffle de feu',
     rank: 1,
     actions: [2],
@@ -207,6 +257,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   forceBarrage: {
     id: 'forceBarrage',
+    traditions: ['arcane', 'occult'],
     name: 'Projectile magique',
     rank: 1,
     actions: [1, 2, 3],
@@ -220,6 +271,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   divineLance: {
     id: 'divineLance',
+    traditions: ['divine'],
     name: 'Lance divine',
     rank: 0,
     actions: [2],
@@ -233,6 +285,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   electricArc: {
     id: 'electricArc',
+    traditions: ['arcane', 'primal'],
     name: 'Arc électrique',
     rank: 0,
     actions: [2],
@@ -249,6 +302,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   causticBlast: {
     id: 'causticBlast',
+    traditions: ['arcane', 'primal'],
     name: 'Explosion caustique',
     rank: 0,
     actions: [2],
@@ -266,6 +320,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   // Lot 8 : Lumière (Player Core p. 340).
   light: {
     id: 'light',
+    traditions: ['arcane', 'divine', 'occult', 'primal'],
     name: 'Lumière',
     rank: 0,
     actions: [2],
@@ -278,6 +333,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   shield: {
     id: 'shield',
+    traditions: ['arcane', 'divine', 'occult'],
     name: 'Bouclier',
     rank: 0,
     actions: [1],
@@ -291,6 +347,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   telekineticProjectile: {
     id: 'telekineticProjectile',
+    traditions: ['arcane', 'occult'],
     name: 'Projectile télékinésique',
     rank: 0,
     actions: [2],
@@ -305,6 +362,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   stabilize: {
     id: 'stabilize',
+    traditions: ['divine', 'primal'],
     name: 'Stabilisation',
     rank: 0,
     actions: [2],
@@ -316,6 +374,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   forceBolt: {
     id: 'forceBolt',
+    traditions: [],
     name: 'Trait de force',
     rank: 1,
     actions: [1],
@@ -329,6 +388,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   healersBlessing: {
     id: 'healersBlessing',
+    traditions: [],
     name: 'Bénédiction du guérisseur',
     rank: 1,
     actions: [1],
@@ -343,6 +403,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   // Lot 7 : convocations (Player Core p. 360-361).
   summonAnimal: {
     id: 'summonAnimal',
+    traditions: ['arcane', 'primal'],
     name: 'Convocation d’animal',
     rank: 1,
     actions: [3],
@@ -358,6 +419,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   summonUndead: {
     id: 'summonUndead',
+    traditions: ['arcane', 'divine', 'occult'],
     name: 'Convocation de mort-vivant',
     rank: 1,
     actions: [3],
@@ -373,6 +435,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   summonElemental: {
     id: 'summonElemental',
+    traditions: ['arcane', 'primal'],
     name: 'Convocation d’élémentaire',
     rank: 2,
     actions: [3],
@@ -390,6 +453,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   // protéenne, et quelques sorts arcaniques de rang 1 à 3.
   gougingClaw: {
     id: 'gougingClaw',
+    traditions: ['arcane', 'primal'],
     name: 'Griffe lacérante',
     rank: 0,
     actions: [2],
@@ -407,6 +471,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   tangleVine: {
     id: 'tangleVine',
+    traditions: ['arcane', 'primal'],
     name: 'Liane entravante',
     rank: 0,
     actions: [2],
@@ -420,6 +485,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   voidWarp: {
     id: 'voidWarp',
+    traditions: ['arcane', 'divine', 'occult'],
     name: 'Distorsion du vide',
     rank: 0,
     actions: [2],
@@ -437,6 +503,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   mysticArmor: {
     id: 'mysticArmor',
+    traditions: ['arcane', 'divine', 'occult', 'primal'],
     name: 'Armure mystique',
     rank: 1,
     actions: [2],
@@ -449,6 +516,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   grimTendrils: {
     id: 'grimTendrils',
+    traditions: ['arcane', 'occult'],
     name: 'Vrilles sinistres',
     rank: 1,
     actions: [2],
@@ -467,6 +535,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   spiderSting: {
     id: 'spiderSting',
+    traditions: ['arcane', 'primal'],
     name: 'Piqûre d’araignée',
     rank: 1,
     actions: [2],
@@ -482,6 +551,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   fear: {
     id: 'fear',
+    traditions: ['arcane', 'divine', 'occult', 'primal'],
     name: 'Terreur',
     rank: 1,
     actions: [2],
@@ -495,6 +565,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   fireball: {
     id: 'fireball',
+    traditions: ['arcane', 'primal'],
     name: 'Boule de feu',
     rank: 3,
     actions: [2],
@@ -511,6 +582,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   slow: {
     id: 'slow',
+    traditions: ['arcane', 'occult', 'primal'],
     name: 'Lenteur',
     rank: 3,
     actions: [2],
@@ -524,6 +596,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   vampiricFeast: {
     id: 'vampiricFeast',
+    traditions: ['arcane', 'divine', 'occult'],
     name: 'Festin vampirique',
     rank: 3,
     actions: [2],
@@ -542,6 +615,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   fortifySummoning: {
     id: 'fortifySummoning',
+    traditions: [],
     name: 'Fortification de convocation',
     rank: 1,
     actions: [1],
@@ -555,6 +629,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
   },
   scrambleBody: {
     id: 'scrambleBody',
+    traditions: [],
     name: 'Corps chamboulé',
     rank: 1,
     actions: [2],
@@ -567,6 +642,323 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     save: 'fortitude',
     summary:
       'Sort d’école (forme protéenne), 30 ft, une créature vivante : Vigueur ; échec = nauséeux 1 ; échec critique = nauséeux 2 et lent 1 tant qu’elle est nauséeuse. Player Core p. 388.',
+  },
+
+  // --- Lot 10, étape 1 : nouveaux sorts (Player Core, Remaster) ---
+  daze: {
+    id: 'daze',
+    traditions: ['arcane', 'divine', 'occult'],
+    name: 'Hébétement',
+    rank: 0,
+    actions: [2],
+    targeting: 'enemy',
+    range: 60,
+    concentrate: true,
+    manipulate: true,
+    save: 'will',
+    basicSave: true,
+    mental: true,
+    damage: { count: 1, sides: 6, type: 'mental' },
+    summary:
+      '60 ft : 1d6 mental, Volonté basique ; échec critique : étourdi 1. Sans effet sur une créature sans esprit. Player Core p. 322.',
+    heighten: { every: 2, dice: 1 },
+  },
+  vitalityLash: {
+    id: 'vitalityLash',
+    traditions: ['divine', 'primal'],
+    name: 'Fouet de vitalité',
+    rank: 0,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    basicSave: true,
+    undeadOnly: true,
+    damage: { count: 2, sides: 6, type: 'vitality' },
+    summary:
+      '30 ft, un mort-vivant : 2d6 vital, Vigueur basique ; échec critique : affaibli 1 jusqu’au début de votre prochain tour. Player Core p. 366.',
+    heighten: { every: 1, dice: 1 },
+  },
+  ignition: {
+    id: 'ignition',
+    traditions: ['arcane', 'primal'],
+    name: 'Ignition',
+    rank: 0,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    attack: true,
+    damage: { count: 2, sides: 4, type: 'fire' },
+    summary:
+      '30 ft : attaque de sort, 2d4 feu (d6 au corps à corps, cible au contact) ; critique : double et 1d4 feu persistant. Player Core p. 336.',
+    heighten: { every: 1, dice: 1, persistent: 1 },
+  },
+  frostbite: {
+    id: 'frostbite',
+    traditions: ['arcane', 'primal'],
+    name: 'Morsure du froid',
+    rank: 0,
+    actions: [2],
+    targeting: 'enemy',
+    range: 60,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    basicSave: true,
+    damage: { count: 2, sides: 4, type: 'cold' },
+    summary:
+      '60 ft : 2d4 froid, Vigueur basique ; échec critique : faiblesse 1 aux dégâts contondants jusqu’au début de votre prochain tour. Player Core p. 332.',
+    heighten: { every: 1, dice: 1 },
+  },
+  guidance: {
+    id: 'guidance',
+    traditions: ['divine', 'occult', 'primal'],
+    name: 'Assistance divine',
+    rank: 0,
+    actions: [1],
+    targeting: 'ally',
+    range: 30,
+    concentrate: true,
+    manipulate: false,
+    oncePerCombat: true,
+    summary:
+      '30 ft : +1 de statut à un jet d’attaque, de Perception, de sauvegarde ou de compétence de la cible avant le début de votre prochain tour. Une fois par combat sur une même cible. Player Core p. 334.',
+  },
+  command: {
+    id: 'command',
+    traditions: ['arcane', 'divine', 'occult'],
+    name: 'Injonction',
+    rank: 1,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    save: 'will',
+    mental: true,
+    summary:
+      '30 ft : « À terre ! » Volonté ; échec : sa première action du prochain tour est de se jeter à terre ; échec critique : il y passe tout son tour. Pas de réaction d’ici là. Player Core p. 321.',
+  },
+  enfeeble: {
+    id: 'enfeeble',
+    traditions: ['arcane', 'divine', 'occult'],
+    name: 'Affaiblissement',
+    rank: 1,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    summary:
+      '30 ft : Vigueur ; réussite : affaibli 1 jusqu’au début de votre prochain tour ; échec : affaibli 2 pendant 1 minute ; échec critique : affaibli 3 pendant 1 minute. Player Core p. 329.',
+  },
+  dizzyingColors: {
+    id: 'dizzyingColors',
+    traditions: ['arcane', 'occult'],
+    name: 'Couleurs étourdissantes',
+    rank: 1,
+    actions: [2],
+    targeting: 'cone',
+    range: 15,
+    concentrate: true,
+    manipulate: true,
+    save: 'will',
+    incapacitation: true,
+    visual: true,
+    summary:
+      'Cône de 15 ft, Volonté (incapacité) ; réussite : ébloui 1 round ; échec : étourdi 1, aveuglé 1 round, ébloui 1 minute ; échec critique : étourdi 1 round et aveuglé 1 minute. Player Core p. 326.',
+  },
+  thunderstrike: {
+    id: 'thunderstrike',
+    traditions: ['arcane', 'primal'],
+    name: 'Coup de tonnerre',
+    rank: 1,
+    actions: [2],
+    targeting: 'enemy',
+    range: 120,
+    concentrate: true,
+    manipulate: true,
+    save: 'reflex',
+    basicSave: true,
+    damage: { count: 1, sides: 12, type: 'electricity' },
+    extraDamage: { count: 1, sides: 4, type: 'sonic' },
+    summary: '120 ft : 1d12 électricité et 1d4 son, Réflexes basique. Player Core p. 363.',
+    heighten: { every: 1, dice: 1 },
+  },
+  sanctuary: {
+    id: 'sanctuary',
+    traditions: ['divine', 'occult'],
+    name: 'Sanctuaire',
+    rank: 1,
+    actions: [2],
+    targeting: 'ally',
+    range: 0,
+    touch: true,
+    concentrate: true,
+    manipulate: true,
+    durationRounds: 10,
+    summary:
+      'Contact, 1 minute : qui veut attaquer la cible fait un jet de Volonté ; échec : action perdue, plus d’attaque contre elle ce tour-ci ; échec critique : plus du tout ; réussite critique : le sort prend fin. Il cesse si la cible agit avec hostilité. Player Core p. 355.',
+  },
+  soothe: {
+    id: 'soothe',
+    traditions: ['occult'],
+    name: 'Apaisement',
+    rank: 1,
+    actions: [2],
+    targeting: 'ally',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    damage: { count: 1, sides: 10, flat: 4, type: 'vitality' },
+    summary:
+      '30 ft, une créature consentante : elle récupère 1d10 + 4 PV (+1d10 + 4 par rang au-dessus du 1er). Player Core p. 357.',
+    heighten: { every: 1, dice: 1, flat: 4 },
+  },
+  sureStrike: {
+    id: 'sureStrike',
+    traditions: ['arcane', 'occult'],
+    name: 'Frappe assurée',
+    rank: 1,
+    actions: [1],
+    targeting: 'self',
+    range: 0,
+    concentrate: true,
+    manipulate: false,
+    oncePerCombat: true,
+    summary:
+      'Votre prochain jet d’attaque de ce tour se lance deux fois (le meilleur compte) et ignore les tests nus d’une cible masquée ou cachée. Une fois par combat. Player Core p. 361.',
+  },
+  runicWeapon: {
+    id: 'runicWeapon',
+    traditions: ['arcane', 'divine', 'occult', 'primal'],
+    name: 'Arme runique',
+    rank: 1,
+    actions: [2],
+    targeting: 'ally',
+    range: 0,
+    touch: true,
+    concentrate: true,
+    manipulate: true,
+    durationRounds: 10,
+    summary:
+      'Contact, l’arme en main d’une créature consentante, 1 minute : elle devient +1 de frappe (+1 d’objet à l’attaque, un dé de dégâts de plus). Player Core p. 354.',
+  },
+  blur: {
+    id: 'blur',
+    traditions: ['arcane', 'occult'],
+    name: 'Flou',
+    rank: 2,
+    actions: [2],
+    targeting: 'ally',
+    range: 0,
+    touch: true,
+    concentrate: true,
+    manipulate: true,
+    durationRounds: 10,
+    summary:
+      'Contact, 1 minute : la cible est masquée (test nu DD 5 pour la viser) ; on sait où elle est : pas de quoi se Cacher. Player Core p. 318.',
+  },
+  noiseBlast: {
+    id: 'noiseBlast',
+    traditions: ['arcane', 'divine', 'occult'],
+    name: 'Explosion sonore',
+    rank: 2,
+    actions: [2],
+    targeting: 'burst',
+    range: 30,
+    areaFeet: 10,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    damage: { count: 2, sides: 10, type: 'sonic' },
+    summary:
+      'Explosion de 10 ft à 30 ft : 2d10 son, Vigueur ; échec : assourdi 1 round ; échec critique : double, assourdi 1 minute et étourdi 1. Player Core p. 347.',
+    heighten: { every: 1, dice: 1 },
+  },
+  resistEnergy: {
+    id: 'resistEnergy',
+    traditions: ['arcane', 'divine', 'occult', 'primal'],
+    name: 'Résistance aux énergies',
+    rank: 2,
+    actions: [2],
+    targeting: 'ally',
+    range: 0,
+    touch: true,
+    concentrate: true,
+    manipulate: true,
+    durationRounds: 100,
+    energyChoice: true,
+    summary:
+      'Contact, 10 minutes : résistance 5 à l’acide, au froid, à l’électricité, au feu ou au son (au choix). Player Core p. 353.',
+  },
+  haste: {
+    id: 'haste',
+    traditions: ['arcane', 'occult', 'primal'],
+    name: 'Rapidité',
+    rank: 3,
+    actions: [2],
+    targeting: 'ally',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    durationRounds: 10,
+    summary:
+      '30 ft, 1 minute : accéléré ; l’action en plus ne sert qu’à Frapper ou Marcher. Player Core p. 335.',
+  },
+  blindness: {
+    id: 'blindness',
+    traditions: ['arcane', 'divine', 'occult', 'primal'],
+    name: 'Cécité',
+    rank: 3,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    incapacitation: true,
+    oncePerCombat: true,
+    summary:
+      '30 ft, Vigueur (incapacité) ; réussite : aveuglé jusqu’au début de son prochain tour ; échec : 1 minute ; échec critique : jusqu’à la fin du combat. Player Core p. 318.',
+  },
+  lightningBolt: {
+    id: 'lightningBolt',
+    traditions: ['arcane', 'primal'],
+    name: 'Éclair',
+    rank: 3,
+    actions: [2],
+    targeting: 'line',
+    range: 0,
+    areaFeet: 120,
+    concentrate: true,
+    manipulate: true,
+    save: 'reflex',
+    basicSave: true,
+    damage: { count: 4, sides: 12, type: 'electricity' },
+    summary:
+      'Ligne de 120 ft : 4d12 électricité, Réflexes basique. Touche aussi les alliés. Player Core p. 341.',
+    heighten: { every: 1, dice: 1 },
+  },
+  heroism: {
+    id: 'heroism',
+    traditions: ['divine', 'occult'],
+    name: 'Héroïsme',
+    rank: 3,
+    actions: [2],
+    targeting: 'ally',
+    range: 0,
+    touch: true,
+    concentrate: true,
+    manipulate: true,
+    durationRounds: 100,
+    summary:
+      'Contact, 10 minutes : +1 de statut aux jets d’attaque, de Perception, de sauvegarde et de compétence. Player Core p. 335.',
   },
 };
 
@@ -611,6 +1003,11 @@ export function spellDamageAt(spell: SpellDef, rank: number): SpellDamage | unde
   };
 }
 
+/** Lot 10 : sorts d'une tradition (sans les sorts de focalisation). */
+export function spellsOfTradition(t: Tradition): SpellDef[] {
+  return Object.values(SPELLS).filter((x) => x.traditions.includes(t) && !x.focus);
+}
+
 export function spellById(id: string): SpellDef {
   const s = (SPELLS as Record<string, SpellDef | undefined>)[id];
   if (!s) throw new Error(`Sort inconnu : ${id}`);
@@ -631,4 +1028,6 @@ export const DAMAGE_TYPE_LABELS: Readonly<Record<string, string>> = {
   cold: 'froid',
   void: 'vide',
   bleed: 'saignement',
+  mental: 'mental',
+  sonic: 'son',
 };

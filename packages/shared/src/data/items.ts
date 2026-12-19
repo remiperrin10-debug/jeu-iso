@@ -17,7 +17,10 @@ export type EnergyType =
   // Lot 7
   | 'poison'
   | 'cold'
-  | 'void';
+  | 'void'
+  // Lot 10
+  | 'mental'
+  | 'sonic';
 
 export interface WeaponDef {
   id: string;

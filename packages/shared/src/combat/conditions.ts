@@ -44,6 +44,14 @@ export function perceptionStatusPenalty(c: Creature, initiative = false): number
   );
 }
 
+/** Lot 10 : bonus de statut à la Perception (Héroïsme, fortifié). */
+export function perceptionBonus(c: Creature): number {
+  return Math.max(
+    (c.effects ?? []).some((e) => e.kind === 'heroism') ? 1 : 0,
+    (c.effects ?? []).reduce((m, e) => (e.kind === 'fortified' ? Math.max(m, e.value) : m), 0),
+  );
+}
+
 /** Drainé : on garde la plus forte valeur ; les PV perdus suivent (niveau × écart). */
 export function applyDrained(ctx: Ctx, c: Creature, value: number): void {
   const before = c.drained ?? 0;

@@ -113,6 +113,8 @@ export type CombatMode =
       summonId?: string;
       /** Lot 7, étape 3 : parchemin ou baguette utilisé. */
       itemId?: string;
+      /** Lot 10 : énergie choisie (Résistance aux énergies). */
+      energy?: string;
     }
   /** Lot 7 : souffle d'un diablotin (cône de 15 ft). */
   | { kind: 'breath' }
@@ -1218,6 +1220,7 @@ export class WorldScene extends Phaser.Scene {
       actions: mode.actions,
       ...(mode.rank !== undefined ? { rank: mode.rank } : {}),
       ...(mode.itemId ? { itemId: mode.itemId } : {}),
+      ...(mode.energy ? { energy: mode.energy } : {}),
     };
     // Lot 7 : convocation : la case où la créature apparaît.
     if (spellById(mode.spellId).targeting === 'summon') {

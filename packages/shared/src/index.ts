@@ -26,6 +26,7 @@ export * from './combat/core.ts';
 export * from './combat/turns.ts';
 export * from './combat/actions.ts';
 export * from './combat/spells.ts';
+export * from './combat/spells10.ts';
 export * from './combat/summons.ts';
 export * from './combat/stealth.ts';
 export * from './combat/climb.ts';

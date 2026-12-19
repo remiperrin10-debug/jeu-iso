@@ -16,7 +16,7 @@
  * (Creature.stealth), qui tient tant que la créature garde un abri (standard ou important) ou
  * reste masquée ou invisible pour cet observateur.
  */
-import { isBlinded, isDeafened, isFascinated } from '../combat/flags.ts';
+import { hasEffect, isBlinded, isDeafened, isFascinated } from '../combat/flags.ts';
 import { distanceFeet } from '../rules/geometry.ts';
 import { coverBetween } from '../rules/geometry.ts';
 import type { Creature, GameState, StealthState, World } from '../state/types.ts';
@@ -83,7 +83,8 @@ export function detectionOf(
       !isDeafened(observer)
       ? 'hidden'
       : 'undetected';
-  return seen === SEEN_CONCEALED ? 'concealed' : 'observed';
+  // Lot 10 : Flou : la cible est masquée (on sait où elle est : pas de quoi se Cacher).
+  return seen === SEEN_CONCEALED || hasEffect(target, 'blur') ? 'concealed' : 'observed';
 }
 
 /** L'observateur connaît-il la case de la cible ? */

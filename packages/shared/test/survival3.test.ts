@@ -103,8 +103,8 @@ describe('création du magicien', () => {
       ancestryFeats: ['nimble-elf', 'otherworldly-magic'],
       innateCantrip: 'telekineticProjectile',
       classFeats: ['reach-spell', 'cantrip-expansion'],
-      // Lot 8 : avec Lumière, 8 tours codés : 6 préparés (plafond), le programme et l'inné.
-      cantrips: [...protean.cantrips, 'light'],
+      // Lot 10 : avec Lumière et Hébétement, 7 tours préparés (Extension), le programme et l'inné.
+      cantrips: [...protean.cantrips, 'light', 'daze'],
     };
     expect(heroSpecProblem(spec, 5)).toBeNull();
     const t = buildHeroTemplate(spec, 5);
@@ -114,7 +114,7 @@ describe('création du magicien', () => {
     expect(t.spellcasting?.curriculum?.spells).toEqual(['spiderSting', 'vampiricFeast']);
     expect(t.spellcasting?.repertoire).toContain('fireball');
     expect(t.spellcasting?.focus?.spells).toEqual(['scrambleBody']);
-    expect(t.spellcasting?.cantrips).toHaveLength(8);
+    expect(t.spellcasting?.cantrips).toHaveLength(9);
   });
 
   it('refuse les choix impossibles', () => {

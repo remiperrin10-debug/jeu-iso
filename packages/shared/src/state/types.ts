@@ -52,6 +52,8 @@ export interface Creature {
   /** Lot 9 : armes tombées au sol (Désarmer, réussite critique), à ramasser sur leur case. */
   /** Lot 9 : étourdi N (Player Core p. 445) : N actions perdues au début de ses tours. */
   stunned?: number;
+  /** Lot 10 : sorts dont la créature est temporairement immunisée jusqu'à la fin du combat. */
+  spellImmunities?: string[];
   /** Lot 9, étape 4 : fatigué (−1 de statut à la CA et aux sauvegardes) jusqu'au repos. */
   fatigued?: boolean;
   /** Lot 9, étape 4 : drainé N : −N aux tests de Constitution, PV max − N × niveau. */
@@ -159,7 +161,17 @@ export interface TimedEffect {
     | 'deafened'
     | 'confused'
     | 'fascinated'
-    | 'quickened';
+    | 'quickened'
+    // Lot 10, étape 1 : effets des nouveaux sorts.
+    | 'heroism'
+    | 'guidance'
+    | 'sanctuary'
+    | 'commanded'
+    | 'sureStrike'
+    | 'runicWeapon'
+    | 'blur'
+    | 'weakness'
+    | 'resistance';
   /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
   value: number;
   /** Nom de l'effet, pour la fiche et le journal. */
@@ -180,6 +192,12 @@ export interface TimedEffect {
   itemId?: string;
   /** Lot 9 : prend fin à la fin du tour de la source (et non au début). */
   atTurnEnd?: boolean;
+  /** Lot 10 : type de dégâts d'une faiblesse ou d'une résistance. */
+  damageType?: string;
+  /** Lot 10 : Sanctuaire : round où chaque attaquant a réussi son jet (il peut attaquer). */
+  passes?: Record<string, number>;
+  /** Lot 10 : Sanctuaire : round jusqu'auquel chaque attaquant ne peut plus attaquer. */
+  bars?: Record<string, number>;
 }
 
 /** Lot 7 : affliction en cours (poison) : stade atteint et rounds restants. */
@@ -529,6 +547,8 @@ export type Intent =
       summonId?: string;
       /** Lot 7, étape 3 : lancé depuis un parchemin ou une baguette du sac (identifiant d'objet). */
       itemId?: string;
+      /** Lot 10 : type d'énergie choisi (Résistance aux énergies). */
+      energy?: string;
     }
   /** Maintenir un sort (Bénédiction, ou une convocation : `summonId` = la créature). */
   | { type: 'sustain'; creatureId: string; spellId: string; summonId?: string }

@@ -197,6 +197,17 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Traits et groupe          | Fiche (C) : liste des attaques ; boutique de Brunehilde : nouvelles armes (lance, hache d'armes, cimeterre, fléau, marteau de guerre, pic, arc long) |
 | Effet critique spécialisé | Infobulle d'une Frappe : « Sur un critique : … » quand le héros y a droit (niveau 5)                                                                 |
 
+### Magie (lot 10)
+
+| Action                  | Commande                                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Tradition du lanceur    | Fiche (C) : « Sorts (arcanique / divine / occulte / primordiale) »                                                           |
+| Nouveaux sorts          | Menu « Sorts ▸ » ; sur la carte, le survol d'une cible donne les chances ; un sort de contact peut viser le lanceur lui-même |
+| Résistance aux énergies | Menu « Sorts ▸ », le sort, puis « Résister : feu / froid / électricité / acide / son », puis clic sur l'allié (ou soi)       |
+| Sanctuaire              | Un ennemi qui veut attaquer la créature protégée fait d'abord un jet de Volonté ; un échec lui coûte l'action                |
+| Prêtre (Isaure)         | Prépare ses sorts dans toute la liste divine (fiche C, préparation hors combat)                                              |
+| Parchemins et baguettes | Survie : l'intendant vend les nouveaux sorts arcaniques (rangs 1 à 3) ; un parchemin d'une autre tradition est refusé        |
+
 ### Sauvegardes (lot 6)
 
 | Action                       | Commande                                                                                 |
@@ -675,6 +686,25 @@ Règles relevées : états du Player Core (p. 442-447) : aveuglé, ébloui, asso
 | Fasciné                   | −2 de statut en Perception et en compétences ; interdit Démoraliser, Chercher, Chasser une proie, les sorts et Maintenir, sauf s'ils ne visent que sa source ; une action hostile ciblée contre lui ou un allié y met fin (pas une zone sans cible)                                                                                                      |
 | Accéléré                  | Une action de plus au début du tour, utilisable seulement pour Frapper ou Marcher (comme Rapidité)                                                                                                                                                                                                                                                       |
 | Simulation de référence   | Après le lot 9 : 48 runs → 60 % de victoires (38 % au lot 8, mêmes budgets). Le magicien simulé ne dépense ses points d'héroïsme que pour ne pas mourir ; les défaites restent surtout aux vagues 9 et 10 (cœur détruit : 14, plus personne pour défendre : 5)                                                                                           |
+
+## Hypothèses retenues au lot 10 (étape 1)
+
+Règles relevées : Player Core (Remaster), chapitre 7 (sorts) et p. 299 (traditions). Les quatre listes (arcanique, divine, occulte, primordiale) sont celles du livre pour les sorts codés ; 20 sorts nouveaux des rangs 0 à 3 : Hébétement, Fouet de vitalité, Ignition, Morsure du froid, Assistance divine, Injonction, Affaiblissement, Couleurs étourdissantes, Coup de tonnerre, Sanctuaire, Apaisement, Frappe assurée, Arme runique, Flou, Explosion sonore, Résistance aux énergies, Rapidité, Cécité, Éclair, Héroïsme.
+
+| Sujet                   | Choix                                                                                                                                                                                           |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Listes                  | Le prêtre prépare dans toute la liste divine (comme dans les règles) ; le magicien de survie a tous les sorts arcaniques codés dans son grimoire ; l'ensorceleur et le barde viennent au lot 11 |
+| Une fois par combat     | Assistance divine, Frappe assurée et Cécité rendent la cible immunisée « 1 heure » ou « 10 minutes » : ici, jusqu'à la fin du combat                                                            |
+| Assistance divine       | +1 de statut au prochain jet d'attaque, de sauvegarde ou de compétence (pas la Perception) avant le début du prochain tour du lanceur ; ne se cumule pas avec Héroïsme (le plus fort)           |
+| Injonction              | Seul l'ordre « À terre ! » est codé : sur un échec, la cible se jette à terre au début de son tour (1 action) ; sur un échec critique, elle y passe tout son tour. Pas de réaction d'ici là     |
+| Sanctuaire              | Vaut contre toute action d'attaque visant la créature (Frappe, manœuvre, attaque de sort) ; il cesse dès que la créature protégée vise un ennemi ou lance un sort offensif                      |
+| Couleurs étourdissantes | « Étourdi pendant 1 round » (échec critique) : la créature perd ses 3 prochaines actions ; aveuglé pendant 1 minute                                                                             |
+| Cécité                  | Échec critique : aveuglé de façon permanente → jusqu'à la fin du combat (les sorts de guérison de la cécité ne sont pas codés)                                                                  |
+| Coup de tonnerre        | La pénalité aux créatures en armure de métal n'est pas codée                                                                                                                                    |
+| Apaisement              | Le bonus de +2 contre les effets mentaux n'est pas codé (seuls les soins)                                                                                                                       |
+| Arme runique            | +1 d'objet à l'attaque et un dé de dégâts de plus (frappe), sans effet si l'arme a déjà mieux                                                                                                   |
+| Résistance aux énergies | Résistance 5 à l'énergie choisie (10 minutes) ; le rang 4 et plus n'est pas codé                                                                                                                |
+| Parchemins et baguettes | Survie : 12 parchemins et 3 baguettes de sorts arcaniques ajoutés chez l'intendant (prix du GM Core) ; les autres traditions viendront avec les renforts du lot 11                              |
 
 ## Mise en ligne sur Render (service web)
 

@@ -6,7 +6,13 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
-import { confusedTurn, hasEffect, isConfused, perceptionStatusPenalty } from './conditions.ts';
+import {
+  confusedTurn,
+  hasEffect,
+  isConfused,
+  perceptionBonus,
+  perceptionStatusPenalty,
+} from './conditions.ts';
 import { recoverDropped } from './maneuvers.ts';
 import { avoidNoticeAtStart, clearAllStealth } from './stealth.ts';
 import { groupDefeated } from '../inventory/loot.ts';
@@ -27,6 +33,7 @@ import {
   log,
   rollCheck,
   rollDice,
+  setProne,
   signed,
   templateOf,
 } from './core.ts';
@@ -89,7 +96,7 @@ export function startCombat(ctx: Ctx, target: Creature): void {
     // Lot 9, étape 4 : aveuglé, fasciné, assourdi (initiative) : malus de statut à la Perception.
     const modifier =
       (stealth ? (t.skills?.stealth ?? 0) : t.perception) -
-      (stealth ? c.frightened : perceptionStatusPenalty(c, true)) +
+      (stealth ? c.frightened : perceptionStatusPenalty(c, true) - perceptionBonus(c)) +
       (t.abilities.incredibleInitiative ? 2 : 0);
     totals[c.id] = natural + modifier;
     ctx.events.push({
@@ -220,6 +227,18 @@ export function startTurn(ctx: Ctx, id: string): void {
   }
   // Lot 9, étape 4 : confus : pas de réaction.
   if (isConfused(c)) combat.reactionAvailable[id] = false;
+  // Lot 10 : Injonction : il se jette à terre (sa première action, ou tout son tour).
+  const order = (c.effects ?? []).find((e) => e.kind === 'commanded');
+  if (order && canAct(c)) {
+    c.effects = (c.effects ?? []).filter((e) => e !== order);
+    if (!c.prone) setProne(ctx, c, 'Injonction');
+    combat.actionsLeft = order.value >= 3 ? 0 : Math.max(0, combat.actionsLeft - 1);
+    log(
+      ctx,
+      'info',
+      `${c.name} obéit à l’injonction : à terre${order.value >= 3 ? ', il y passe tout son tour' : ' (1 action)'}.`,
+    );
+  }
   combat.minion = null;
   combat.attacksThisTurn = 0;
   combat.targetsAttackedThisTurn = [];
@@ -452,6 +471,8 @@ export function checkOutcome(ctx: Ctx): boolean {
       // Lot 9 : hors combat, on reprend son arme à deux mains sans y penser.
       if (c.oneHanded) delete c.oneHanded;
       delete c.stunned;
+      // Lot 10 : les immunités temporaires aux sorts ne durent pas au-delà du combat.
+      delete c.spellImmunities;
       // Lot 9, étape 4 : la campagne n'a pas de repos : fatigué, drainé et condamné cessent
       // avec le combat (en survie, ils baissent entre deux vagues).
       if (!s.survival) {
