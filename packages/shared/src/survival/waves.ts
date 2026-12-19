@@ -39,20 +39,20 @@ export const WAVE_MAX_CREATURES = 14;
 
 export const WAVES: readonly WaveDef[] = [
   { name: 'Éclaireurs gobelins', budget: 40, pool: ['goblin-warrior'], sides: 1 },
-  { name: 'Bande gobeline', budget: 60, pool: ['goblin-warrior'], sides: 1 },
-  { name: 'Meute de loups', budget: 80, pool: ['wolf'], sides: 2 },
-  { name: 'Kobolds', budget: 120, pool: ['kobold-warrior', 'kobold-scout'], sides: 2 },
+  { name: 'Bande gobeline', budget: 50, pool: ['goblin-warrior'], sides: 1 },
+  { name: 'Meute de loups', budget: 60, pool: ['wolf'], sides: 2 },
+  { name: 'Kobolds', budget: 90, pool: ['kobold-warrior', 'kobold-scout'], sides: 2 },
   {
     name: 'Morts-vivants',
-    budget: 150,
+    budget: 110,
     pool: ['skeleton-guard', 'zombie-shambler', 'plague-zombie', 'wolf-skeleton'],
     sides: 2,
   },
-  { name: 'Gobelins et loups', budget: 150, pool: ['goblin-warrior', 'wolf'], sides: 3 },
-  { name: 'Orques', budget: 115, pool: ['orc-scrapper', 'orc-veteran'], sides: 2 },
+  { name: 'Gobelins et loups', budget: 110, pool: ['goblin-warrior', 'wolf'], sides: 3 },
+  { name: 'Orques', budget: 80, pool: ['orc-scrapper', 'orc-veteran'], sides: 2 },
   {
     name: 'Kobolds et morts-vivants',
-    budget: 210,
+    budget: 120,
     pool: [
       'kobold-scout',
       'kobold-scout-elite',
@@ -64,7 +64,7 @@ export const WAVES: readonly WaveDef[] = [
   },
   {
     name: 'Horde orque',
-    budget: 150,
+    budget: 100,
     pool: [
       'orc-scrapper',
       'orc-veteran',
@@ -77,8 +77,9 @@ export const WAVES: readonly WaveDef[] = [
   },
   {
     name: 'Le chef de guerre',
-    budget: 130,
-    fixed: ['orc-warchief', 'orc-veteran-elite', 'orc-veteran-elite'],
+    budget: 90,
+    // Lot 8, étape 4 : deux vétérans ordinaires (réglé par simulation sur le nouveau fortin).
+    fixed: ['orc-warchief', 'orc-veteran', 'orc-veteran'],
     pool: ['orc-scrapper', 'orc-scrapper-elite', 'orc-veteran', 'wolf-elite'],
     sides: 2,
   },

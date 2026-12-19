@@ -161,7 +161,7 @@ export class TrapView {
 export class LightView {
   readonly id: string;
   readonly pos: Pos;
-  readonly kind: 'brazier' | 'orb' | 'torch';
+  readonly kind: 'brazier' | 'orb' | 'torch' | 'lamp';
   private readonly gfx: Phaser.GameObjects.Graphics;
   private readonly glow: Phaser.GameObjects.Graphics;
 
@@ -170,7 +170,7 @@ export class LightView {
     id: string,
     pos: Pos,
     index: MapIndex,
-    kind: 'brazier' | 'orb' | 'torch',
+    kind: 'brazier' | 'orb' | 'torch' | 'lamp',
   ) {
     this.id = id;
     this.pos = { ...pos };
@@ -184,7 +184,7 @@ export class LightView {
     this.glow.setBlendMode(Phaser.BlendModes.ADD);
     const warm = kind === 'orb' ? 0xfff2b0 : 0xff9a3c;
     // Torche : en haut de la palissade (15 ft) ; brasero : sur sa vasque ; orbe : à hauteur d'homme.
-    const glowY = kind === 'brazier' ? -14 : kind === 'torch' ? -50 : -30;
+    const glowY = kind === 'brazier' || kind === 'lamp' ? -10 : kind === 'torch' ? -50 : -30;
     if (kind === 'torch') this.glow.setDepth(depth + 3);
     for (const [r, a] of [
       [34, 0.08],
@@ -198,7 +198,16 @@ export class LightView {
       .graphics()
       .setPosition(f.x, f.y)
       .setDepth(depth + (kind === 'torch' ? 4 : 0));
-    if (kind === 'torch') {
+    if (kind === 'lamp') {
+      // Lanterne posée : cage sombre, verre chaud.
+      this.gfx.fillStyle(0x2b2724, 1);
+      this.gfx.fillRect(-4, -12, 8, 2);
+      this.gfx.fillRect(-4, -2, 8, 2);
+      this.gfx.fillStyle(0xffc65c, 1);
+      this.gfx.fillRect(-3, -10, 6, 8);
+      this.gfx.fillStyle(0xfff0b0, 1);
+      this.gfx.fillRect(-1, -8, 2, 4);
+    } else if (kind === 'torch') {
       this.gfx.fillStyle(0x3a2a1a, 1);
       this.gfx.fillRect(-1.5, -50, 3, 10);
       this.gfx.fillStyle(0xff9a3c, 1);

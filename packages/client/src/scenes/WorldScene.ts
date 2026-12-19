@@ -346,7 +346,13 @@ export class WorldScene extends Phaser.Scene {
             l.id,
             l.pos,
             index,
-            l.id.startsWith('lumiere-') ? 'orb' : l.id.startsWith('torche-') ? 'torch' : 'brazier',
+            l.id.startsWith('lumiere-')
+              ? 'orb'
+              : l.id.startsWith('torche-')
+                ? 'torch'
+                : l.id.startsWith('lampe-')
+                  ? 'lamp'
+                  : 'brazier',
           ),
         );
   }

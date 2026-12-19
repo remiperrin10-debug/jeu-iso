@@ -179,20 +179,23 @@ function levelUpChoices(spec: HeroSpec, level: number): LevelUpChoices {
   return { ...base, ...extra, prepared: sc ? preparePolicy(sc) : [] };
 }
 
-/** Cases où poser les chausse-trappes : devant la porte et les barricades, puis le long des murs. */
+/**
+ * Cases où poser les chausse-trappes (lot 8, étape 3 : nouveau fortin) : au bout du pont et de la
+ * passerelle, au pied des brèches, puis le long de la berme.
+ */
 const TRAP_SPOTS: [number, number][] = [
-  [20, 14],
-  [20, 15],
-  [21, 14],
-  [21, 15],
-  [14, 9],
-  [9, 15],
-  [14, 8],
-  [8, 15],
-  [15, 9],
+  [29, 17],
+  [29, 18],
+  [6, 15],
+  [18, 9],
+  [17, 26],
+  [26, 16],
+  [26, 19],
   [9, 14],
-  [20, 13],
-  [20, 16],
+  [9, 16],
+  [17, 9],
+  [19, 9],
+  [16, 26],
 ];
 
 function tryApply(s: GameState, intent: Intent, world: World): GameState | null {
@@ -207,7 +210,7 @@ function apply(s: GameState, intent: Intent, world: World): GameState {
 }
 
 /** Entre deux vagues : niveau, récompense, achats, pièges. */
-function betweenWaves(s0: GameState, world: World): GameState {
+export function betweenWaves(s0: GameState, world: World): GameState {
   let s = s0;
   const run = s.survival;
   if (!run) return s;

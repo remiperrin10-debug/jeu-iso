@@ -101,6 +101,12 @@ export const FORT_TORCHES: readonly [string, number, number][] = [
   ['torche-est-2', 25, 21],
 ];
 
+/** Lot 8, étape 3 : lampes du donjon (rez-de-chaussée et toit). */
+export const FORT_LAMPS: readonly [string, number, number, 0 | 1][] = [
+  ['lampe-donjon', 18, 16, 0],
+  ['lampe-toit', 18, 18, 1],
+];
+
 /** Points d'arrivée des vagues (spawns « vague-a » à « vague-d »). */
 export const WAVE_SPAWNS = ['vague-a', 'vague-b', 'vague-c', 'vague-d'] as const;
 
@@ -309,6 +315,7 @@ export function buildFortin(): MapDef {
   // les règles ne donnent pas de brasero).
   d.ambient = 'dark';
   for (const [id, x, y] of [...FORT_BRAZIERS, ...FORT_TORCHES]) addLight(d, id, x, y, 20);
+  for (const [id, x, y, layer] of FORT_LAMPS) addLight(d, id, x, y, 20, layer);
   buildOutside(d);
   buildMoat(d);
   buildRampart(d);

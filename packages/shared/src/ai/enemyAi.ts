@@ -12,7 +12,14 @@ import { turnActions } from '../combat/summons.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
 import { shortestPathTree } from '../pathfinding/dijkstra.ts';
-import { canAct, distanceFeet, inMeleeReach, isFlankedBy, mapOf } from '../rules/geometry.ts';
+import {
+  canAct,
+  coverBetween,
+  distanceFeet,
+  inMeleeReach,
+  isFlankedBy,
+  mapOf,
+} from '../rules/geometry.ts';
 import { pathCost } from '../rules/movement.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import {
@@ -240,6 +247,61 @@ function quickBreach(s: GameState, world: World, me: Creature, obstacles: Creatu
     const per = hitChance(ev) * Math.max(0, ev.averageHit - (templateOf(world, o).hardness ?? 0));
     return per * 6 >= o.hp;
   });
+}
+
+/**
+ * Lot 8, étape 3 : poste de guet d'un défenseur (garde, magicien simulé) : la case en hauteur
+ * (chemin de ronde, tour, toit du donjon) la plus proche de l'ennemi le plus proche.
+ */
+function planLookout(
+  s: GameState,
+  world: World,
+  me: Creature,
+  targets: Creature[],
+): PlannedIntent | null {
+  // Un ennemi dans l'enceinte : on le combat dans la cour (pas de guet).
+  if (targets.some((x) => !x.structure && withinFortWalls(x.pos))) return null;
+  const foes = targets.filter((x) => !x.structure);
+  if (foes.length === 0) return null;
+  const index = mapOf(world, me);
+  const nearest = (p: Pos): number => Math.min(...foes.map((f) => dist(p, f.pos)));
+  const here = index.cellAtPos(me.pos);
+  const high = (c: Cell): boolean => c.z >= 3 && insideFort(c);
+  const combat = s.combat;
+  const parity = combat?.diagonalParity ?? 0;
+  const tree = shortestPathTree(index, me.pos, {
+    isBlocked: (c) => isEnemyCellFor(s, me, c) || !insideFort(c),
+    startParity: parity,
+  });
+  let best: { cell: Cell; d: number; cost: number } | null = null;
+  for (const c of index.def.cells) {
+    if (!c.walkable || !high(c) || occupant(s, me.mapId, c, me.id)) continue;
+    const cost = samePos(c, me.pos) ? 0 : tree.costTo(c);
+    if (!Number.isFinite(cost)) continue;
+    const d = nearest(c);
+    if (!best || d < best.d - 1e-6 || (Math.abs(d - best.d) < 1e-6 && cost < best.cost))
+      best = { cell: c, d, cost };
+  }
+  if (!best || samePos(best.cell, me.pos)) return null;
+  // Déjà en hauteur et presque aussi près : rester.
+  if (here && high(here) && nearest(here) <= best.d + 10) return null;
+  const path = tree.pathTo(best.cell);
+  if (!path || path.length < 2) return null;
+  const cells = path.map((p) => index.cellAtPos(p)).filter((c): c is Cell => !!c);
+  const strides = splitStrides(
+    cells,
+    me.speedFeet,
+    parity,
+    (c) => !!occupant(s, me.mapId, c, me.id),
+  );
+  const stride = strides?.[0];
+  if (!stride) return null;
+  return {
+    type: 'stride',
+    creatureId: me.id,
+    path: stride,
+    note: `${me.name} monte au créneau, face à l’ennemi.`,
+  };
 }
 
 /** Chance de réussir un test d'Escalader de ce DD. */
@@ -559,9 +621,21 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
     }
   }
 
+  // 3 bis (lot 8, étape 3) : défenseur du fortin : monter sur le chemin de ronde, une tour ou le
+  // toit du donjon, du côté de l'ennemi, pour le voir et le viser par-dessus la palissade.
+  if (holdFort) {
+    const look = planLookout(s, world, me, targets);
+    if (look) return look;
+  }
+
   // 4. Se rapprocher de la cible la plus proche (un lanceur s'arrête à portée de ses sorts).
   if (t.spellcasting) {
-    const near = targets.reduce((m, x) => Math.min(m, dist(me.pos, x.pos)), Infinity);
+    // Lot 8 : seulement si une cible est en vue (sinon, il faut se rapprocher pour la voir).
+    const inSight = targets.filter(
+      (x) =>
+        coverBetween(s, world, me, x) !== 'blocked' && knowsWhere(detectionOf(s, world, me, x)),
+    );
+    const near = inSight.reduce((m, x) => Math.min(m, dist(me.pos, x.pos)), Infinity);
     if (near <= 30) {
       if (
         combat.actionsLeft === 1 &&

@@ -11,7 +11,7 @@
  "tilewidth": 64,
  "tileheight": 32,
  "nextlayerid": 16,
- "nextobjectid": 63,
+ "nextobjectid": 65,
  "properties": [
   {
    "name": "id",
@@ -1555,6 +1555,49 @@
        "name": "vive",
        "type": "int",
        "value": 20
+      }
+     ]
+    },
+    {
+     "id": 63,
+     "name": "lampe-donjon",
+     "type": "",
+     "x": 592,
+     "y": 528,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vive",
+       "type": "int",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "id": 64,
+     "name": "lampe-toit",
+     "type": "",
+     "x": 592,
+     "y": 592,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vive",
+       "type": "int",
+       "value": 20
+      },
+      {
+       "name": "layer",
+       "type": "int",
+       "value": 1
       }
      ]
     }

@@ -41,8 +41,15 @@ export interface CellPatch {
 }
 
 /** Lot 8 : source de lumière fixe (brasero…), rayon de lumière vive en pieds. */
-export function addLight(d: MapDraft, id: string, x: number, y: number, brightFeet: number): void {
-  d.lights.push({ id, pos: { x, y, layer: 0 }, brightFeet });
+export function addLight(
+  d: MapDraft,
+  id: string,
+  x: number,
+  y: number,
+  brightFeet: number,
+  layer: Layer = 0,
+): void {
+  d.lights.push({ id, pos: { x, y, layer }, brightFeet });
 }
 
 /** Carte pleine : sol praticable à z = 0 partout. */

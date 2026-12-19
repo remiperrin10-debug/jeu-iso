@@ -118,11 +118,11 @@ describe('mode survie : la run', () => {
       );
       if (roster.length < 14) expect(def.budget - xp).toBeLessThan(cheapest);
     });
-    // Étape 4 : le chef de guerre et deux orques vétérans d'élite (Monster Core p. 6).
+    // Lot 8, étape 4 : le chef de guerre et deux orques vétérans (réglé par simulation).
     expect(waveRoster(world, 10, 3, createRoller(1)).slice(0, 3)).toEqual([
       'orc-warchief',
-      'orc-veteran-elite',
-      'orc-veteran-elite',
+      'orc-veteran',
+      'orc-veteran',
     ]);
   });
 

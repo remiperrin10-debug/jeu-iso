@@ -8,7 +8,7 @@
  *  - palissade : structure en bois (« mur en bois ») : Solidité 10, 40 PV ;
  *  - porte : bois (« porte simple ») : Solidité 5, 20 PV ;
  *  - barricade : bois mince (planches, meubles) : Solidité 3, 12 PV ;
- *  - cœur du fortin : sans équivalent dans les règles (choix de jeu) : Solidité 5, 60 PV.
+ *  - cœur du fortin : sans équivalent dans les règles (choix de jeu) : Solidité 5, 80 PV (lot 8).
  * Les règles ne donnent pas de CA aux objets (le MJ décide) : CA 10 pour tous (hypothèse).
  * Immunités des objets (Player Core p. 269) : saignement, effets de mort, maladie, soins, effets
  * mentaux, attaques non létales, poison, esprit, vital, vide.
@@ -91,13 +91,15 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     12,
     'Barricade de planches (bois mince : Solidité 3, 12 PV)',
   ),
+  // Lot 8, étape 4 : 80 PV (au lieu de 60) : il est désormais au fond du donjon (réglé par
+  // simulation).
   structure(
     'coeur-fortin',
     'heart',
     'Cœur du fortin',
     5,
-    60,
-    'Cœur du fortin : s’il est détruit, la run est perdue (Solidité 5, 60 PV, choix de jeu)',
+    80,
+    'Cœur du fortin : s’il est détruit, la run est perdue (Solidité 5, 80 PV, choix de jeu)',
   ),
   {
     // Garde (NPC Core p. 110, créature 1). Matraque et poing non létaux ; arbalète à recharger.
