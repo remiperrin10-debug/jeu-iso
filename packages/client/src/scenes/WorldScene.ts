@@ -92,6 +92,8 @@ export type CombatMode =
   /** Lot 9 : manœuvres d'Athlétisme et Feinter. */
   | { kind: 'maneuver'; maneuver: ManeuverKind }
   | { kind: 'feint' }
+  /** Lot 9 : Retarder (choix dans la barre d'initiative). */
+  | { kind: 'delay' }
   | { kind: 'huntPrey' }
   | { kind: 'leap' }
   | { kind: 'suddenCharge'; weaponId: string }
@@ -1083,6 +1085,12 @@ export class WorldScene extends Phaser.Scene {
             point: { x: cell.x, y: cell.y, layer: cell.layer },
           })
         : 'Choisissez une direction.';
+    } else if (mode.kind === 'delay') {
+      // Lot 9 : Retarder : la créature cliquée sur la carte, comme dans la barre d'initiative.
+      err =
+        target && target.id !== me.id
+          ? this.session.act({ type: 'delay', creatureId: me.id, afterId: target.id })
+          : 'Cliquez la créature après laquelle jouer (sur la carte ou dans la barre d’initiative).';
     } else if (mode.kind === 'battleMedicine') {
       err =
         target && target.side === 'party'

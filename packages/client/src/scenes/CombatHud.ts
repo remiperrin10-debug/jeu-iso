@@ -29,6 +29,9 @@ import {
   handsUsed,
   hasFreeHand,
   maneuverWeapon,
+  HERO_POINTS_MAX,
+  heroPointsEligible,
+  heroPointsOf,
 } from '@jeu-iso/shared';
 import { UI_BAR_HEIGHT, characterColor, cssColor } from '../config.ts';
 import { statusText } from '../render/characterView.ts';
@@ -663,6 +666,14 @@ export class CombatHud extends Phaser.Scene {
         () => this.setMode({ kind: 'demoralize' }),
       );
     // Lot 9 : manœuvres d'Athlétisme (Player Core p. 234-236) et Feinter (p. 239).
+    // Lot 9 : Retarder, au début du tour seulement (Player Core p. 416).
+    if (!summoned && !combat?.minion)
+      add(
+        'Retarder',
+        combat?.turnFresh === false ? 'Seulement au début du tour, avant toute action' : undefined,
+        () => this.setMode({ kind: 'delay' }),
+        'Quitter l’ordre d’initiative et jouer plus tard : cliquez ensuite la créature après laquelle agir (carte ou barre d’initiative). Plus de réaction d’ici là ; vos dégâts persistants ont lieu tout de suite.',
+      );
     if (!summoned) {
       add('Manœuvres ▸', undefined, () => this.toggleManeuverMenu(true));
       const drop = (me.dropped ?? []).find(
@@ -751,6 +762,8 @@ export class CombatHud extends Phaser.Scene {
         return b.label === MANEUVER_LABELS[m.maneuver];
       case 'feint':
         return b.label === 'Feinter';
+      case 'delay':
+        return b.label === 'Retarder';
       case 'huntPrey':
         return b.label === 'Chasser une proie';
       case 'leap':
@@ -871,6 +884,8 @@ export class CombatHud extends Phaser.Scene {
         return `${MANEUVER_LABELS[this.mode.maneuver]} : cliquez sur un ennemi au contact (Échap pour annuler)`;
       case 'feint':
         return 'Feinter : cliquez sur un ennemi au contact (Échap pour annuler)';
+      case 'delay':
+        return 'Retarder : cliquez la créature après laquelle jouer, sur la carte ou dans la barre d’initiative (Échap pour annuler)';
       case 'huntPrey':
         return 'Chasser une proie : cliquez sur une créature (Échap pour annuler)';
       case 'leap':
@@ -999,8 +1014,16 @@ export class CombatHud extends Phaser.Scene {
             },
           )
           .setOrigin(0.5, 0);
-        const flag =
-          c.dying > 0 ? `Mourant ${c.dying}` : c.asleep ? 'Endormi' : c.prone ? 'À terre' : '';
+        const delayed = (combat.delayed ?? []).some((d) => d.id === id);
+        const flag = delayed
+          ? 'Retarde'
+          : c.dying > 0
+            ? `Mourant ${c.dying}`
+            : c.asleep
+              ? 'Endormi'
+              : c.prone
+                ? 'À terre'
+                : '';
         const st = this.add
           .text(x + cardW / 2, 41, flag || (combat.initiative[id] ?? '').toString(), {
             ...FONT,
@@ -1018,7 +1041,17 @@ export class CombatHud extends Phaser.Scene {
             ratio > 0.5 ? 0x4fcf5a : ratio > 0.25 ? 0xe8c23a : 0xe0453a,
           )
           .setOrigin(0, 0);
-        box.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.openSheet(c.id));
+        box.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+          // Lot 9 : Retarder : la carte choisie est la créature après laquelle jouer.
+          const me = this.activeMember();
+          if (this.mode.kind === 'delay' && me) {
+            this.act({ type: 'delay', creatureId: me.id, afterId: c.id });
+            this.setMode({ kind: 'auto' });
+            return;
+          }
+          this.openSheet(c.id);
+        });
+        if (delayed) for (const o of [box, name, hp, bar]) o.setAlpha(0.55);
         this.initiative.add([box, name, hp, st, bar]);
       });
 
@@ -1278,7 +1311,7 @@ export class CombatHud extends Phaser.Scene {
     const sign = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
     const lines = [
       `${c.name} — ${t.summary}`,
-      `PV ${c.hp}/${t.hpMax}${c.tempHp ? ` (+${c.tempHp} temporaires)` : ''} · CA ${t.ac} · Vitesse ${c.speedFeet} ft`,
+      `PV ${c.hp}/${t.hpMax}${c.tempHp ? ` (+${c.tempHp} temporaires)` : ''} · CA ${t.ac} · Vitesse ${c.speedFeet} ft${heroPointsEligible(c) ? ` · Héroïsme ${'★'.repeat(heroPointsOf(c))}${'☆'.repeat(HERO_POINTS_MAX - heroPointsOf(c))}` : ''}`,
       `For ${sign(a.str)}  Dex ${sign(a.dex)}  Con ${sign(a.con)}  Int ${sign(a.int)}  Sag ${sign(a.wis)}  Cha ${sign(a.cha)}`,
       `Perception ${sign(t.perception)} · Vig ${sign(t.fortitude)} · Réf ${sign(t.reflex)} · Vol ${sign(t.will)}`,
       [
@@ -1454,14 +1487,21 @@ export class CombatHud extends Phaser.Scene {
           has: !!t.abilities.reactiveShield,
         },
         { key: 'nimbleDodge', label: 'Esquive agile automatique', has: !!t.abilities.nimbleDodge },
+        {
+          key: 'heroPoint',
+          label: 'Proposer un point d’héroïsme après un jet raté',
+          has: heroPointsEligible(c),
+        },
       ];
       for (const tg of toggles.filter((x) => x.has)) {
-        row(`${box(c.reactions[tg.key])} ${tg.label}`, () => {
+        // Lot 9 : « heroPoint » absent vaut « oui ».
+        const on = c.reactions[tg.key] ?? true;
+        row(`${box(on)} ${tg.label}`, () => {
           this.toast(
             this.session.act({
               type: 'setReactions',
               creatureId: c.id,
-              reactions: { [tg.key]: !c.reactions[tg.key] },
+              reactions: { [tg.key]: !on },
             }),
           );
           this.fillSheet(c.id);

@@ -163,6 +163,11 @@ describe('mode survie : la run', () => {
     expect(creature(after, 'palissade-1')).toMatchObject({ dead: false, hp: 40 });
     expect(creature(after, 'porte-1').hp).toBe(20);
     expect(creature(after, 'fenn').spellcasting?.slots.every((x) => !x.used)).toBe(true);
+    // Lot 9 : un point d'héroïsme par vague repoussée (le magicien, pas les gardes).
+    expect(creature(after, 'fenn').heroPoints).toBe(2);
+    expect(after.creatures.filter((c) => c.npcAlly).every((c) => c.heroPoints === undefined)).toBe(
+      true,
+    );
     // Étape 3 : les chausse-trappes ne reviennent plus seules ; 15 po et trois récompenses.
     expect(after.traps).toHaveLength(0);
     expect(after.money).toBe(s.money + 1500);

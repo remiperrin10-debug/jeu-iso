@@ -178,6 +178,16 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Ramasser son arme                        | Après un Désarmer critique, l'arme est au sol (🗡) : se placer sur la case, bouton « Ramasser … » (1 action) |
 | S'échapper                               | Empoigné ou entravé : bouton « S’échapper » (déjà présent)                                                  |
 
+### Retarder et points d'héroïsme (lot 9)
+
+| Action                  | Commande                                                                                                                                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Retarder                | Au début du tour, bouton « Retarder », puis clic sur la créature après laquelle jouer (carte ou barre d'initiative)                       |
+| Points d'héroïsme       | ★ sur les cartes des héros et dans la fiche (C) ; 1 au départ, +1 par vague repoussée ou étape de quête franchie, 3 au plus               |
+| Relancer un jet raté    | Fenêtre « Point d'héroïsme » après le jet : Oui (O) relance (on garde le second jet), Non (N) ; sans réponse : non                        |
+| Ne plus être sollicité  | Fiche (C) : décocher « Proposer un point d'héroïsme après un jet raté »                                                                   |
+| Rétablissement héroïque | Fenêtre quand un héros mourant le deviendrait davantage : tous ses points, il se stabilise à 0 PV (sans réponse : oui s'il allait mourir) |
+
 ### Sauvegardes (lot 6)
 
 | Action                       | Commande                                                                                 |
@@ -609,6 +619,21 @@ Règles relevées : Croc-en-jambe, Saisir, Pousser, Désarmer (Player Core p. 23
 | Arme lâchée                | Reste au sol sur la case de son porteur ; récupérée automatiquement à la fin du combat (objets non perdus)                                                                                             |
 | Mains                      | Lâcher une main d'une arme à deux mains est une action libre ; la reprendre, Interagir (1 action, gratuit hors combat). Kael (épée et bouclier sanglé) n'a pas de main libre : il doit ranger son épée |
 | IA ennemie                 | Les ennemis ne tentent pas encore de manœuvres d'eux-mêmes (hors capacités déjà codées : Renversement, Empoignade)                                                                                     |
+
+## Hypothèses retenues au lot 9 (étape 2)
+
+Règles relevées : Retarder (Player Core p. 416), points d'héroïsme (p. 413).
+
+| Sujet                    | Choix                                                                                                                                                                                                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Retour d'un tour retardé | On choisit en retardant après quelle créature revenir (à la table, on le décide au fil des tours). Sa place d'initiative change pour la suite du combat                                                                                                                      |
+| Créature attendue morte  | Si elle ne finit plus de tour, le héros reprend sa place habituelle au round suivant, ses actions du tour retardé perdues (règle du round entier)                                                                                                                            |
+| Effets en retardant      | Les effets de fin de tour ont lieu tout de suite (dégâts persistants, effrayé qui baisse, durées qui finissent) ; plus de réaction jusqu'au retour                                                                                                                           |
+| Gagner des points        | 1 au départ, +1 par vague repoussée (survie) ou par étape de quête franchie (campagne), 3 au plus ; une partie sauvegardée avant le lot 9 compte 1 point par héros                                                                                                           |
+| Qui en a                 | Les héros joués (prétirés, magicien de la survie) ; pas les gardes, ni les créatures convoquées                                                                                                                                                                              |
+| Relance                  | Proposée après un jet raté du héros : Frappe, attaque de sort, sauvegarde, compétence (manœuvres, Démoraliser, S'échapper…). Pas sur un jet déjà relancé par Chance halfeline (deux effets de fortune), ni sur les tests de Discrétion, de récupération, d'initiative ou nus |
+| Rétablissement héroïque  | Proposé seulement quand l'état mourant d'un héros déjà mourant augmenterait (pas au début de son tour) ; sans réponse : oui s'il allait mourir, non sinon                                                                                                                    |
+| IA et simulation         | L'IA ne retarde jamais ; dans la simulation, le magicien n'utilise ses points que pour ne pas mourir                                                                                                                                                                         |
 
 ## Mise en ligne sur Render (service web)
 

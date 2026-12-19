@@ -108,7 +108,10 @@ export class ReactionPrompt {
         h(
           'div',
           { class: 'rp-hint' },
-          `Sans réponse : ${byDefault} (case ${q.defaultYes ? 'cochée' : 'décochée'} sur la fiche de ${name}).`,
+          // Lot 9 : points d'héroïsme : la case de la fiche dit seulement s'il faut proposer.
+          q.reaction === 'heroPoint'
+            ? `Sans réponse : ${byDefault}. Ne plus proposer : case de la fiche de ${name} (C).`
+            : `Sans réponse : ${byDefault} (case ${q.defaultYes ? 'cochée' : 'décochée'} sur la fiche de ${name}).`,
         ),
       );
     } else {

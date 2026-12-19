@@ -4,6 +4,7 @@
  * Les fonctions de ce fichier travaillent sur une COPIE de l'état (ctx.s), créée par applyIntent :
  * l'état reçu n'est jamais modifié.
  */
+import { offerHeroicRecovery, offerReroll } from './heroPoints.ts';
 import { attackFor, attacksOf, strikeBlocker } from '../inventory/hands.ts';
 import { SHIELDS, weaponById } from '../data/items.ts';
 import type { WeaponDef } from '../data/items.ts';
@@ -705,6 +706,18 @@ export function rollCheck(
     log(ctx, 'reaction', `${c.name} utilise Chance halfeline et relance.`);
     r = once();
     emit();
+  } else if (
+    // Lot 9 : point d'héroïsme (fortune : pas en plus de Chance halfeline sur le même jet).
+    offerReroll(
+      ctx,
+      c,
+      opts.label,
+      `d20 ${r.natural} ${signed(modifier)} = ${r.total} contre DD ${dc}`,
+      r.degree,
+    )
+  ) {
+    r = once();
+    emit();
   }
   return r.degree;
 }
@@ -948,6 +961,8 @@ function tryFerocity(ctx: Ctx, c: Creature): boolean {
 
 /** Mourant : augmentation, avec mort à mourant 4. */
 export function increaseDying(ctx: Ctx, c: Creature, by: number): void {
+  // Lot 9 : Rétablissement héroïque, si le héros est déjà mourant.
+  if (c.dying > 0 && offerHeroicRecovery(ctx, c, c.dying + by, c.dying + by >= 4)) return;
   c.dying += by;
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `Mourant ${c.dying}` });
   if (c.dying >= 4) die(ctx, c);
@@ -1392,9 +1407,23 @@ export function performStrike(
   const dodge = tryNimbleDodge(ctx, target, attacker, { without: ev.dc, with: dodged.dc });
   if (dodge)
     ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, { ...opts, extraAc: dodge });
-  const natural = ctx.dice.die(20);
-  const total = natural + ev.modifier;
+  let natural = ctx.dice.die(20);
+  let total = natural + ev.modifier;
   let degree = degreeOf(total, ev.dc, natural);
+  // Lot 9 : point d'héroïsme d'un héros qui rate sa Frappe.
+  if (
+    offerReroll(
+      ctx,
+      attacker,
+      `Frappe (${ev.weapon.name}) contre ${target.name}`,
+      `d20 ${natural} ${signed(ev.modifier)} = ${total} contre CA ${ev.dc}`,
+      degree,
+    )
+  ) {
+    natural = ctx.dice.die(20);
+    total = natural + ev.modifier;
+    degree = degreeOf(total, ev.dc, natural);
+  }
   let dc = ev.dc;
   let dcParts = ev.dcParts;
   // Bouclier réactif : lever le bouclier au moment d'être touché au corps à corps.

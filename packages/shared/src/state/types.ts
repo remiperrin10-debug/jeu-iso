@@ -50,6 +50,8 @@ export interface Creature {
    */
   climb?: { to: Pos; progressFeet: number; neededFeet: number };
   /** Lot 9 : armes tombées au sol (Désarmer, réussite critique), à ramasser sur leur case. */
+  /** Lot 9 : points d'héroïsme (0 à 3 ; absent : 1, la dotation de départ). */
+  heroPoints?: number;
   /** Lot 9 : armes à deux mains tenues d'une seule main (après Lâcher une main). */
   oneHanded?: string[];
   dropped?: { itemId: string; pos: Pos }[];
@@ -258,6 +260,8 @@ export interface ReactionSettings {
   shieldBlock: boolean;
   reactiveShield: boolean;
   nimbleDodge: boolean;
+  /** Lot 9 : proposer de dépenser un point d'héroïsme après un jet raté (absent : oui). */
+  heroPoint?: boolean;
 }
 
 /** Réactions en direct : question posée au joueur du héros qui peut réagir. */
@@ -340,6 +344,13 @@ export interface CombatState {
   lastStrike: { attackerId: string; targetId: string; effects: string[] } | null;
   /** Compétence utilisée pour l'initiative de chacun. */
   initiativeSkill: Record<string, 'perception' | 'stealth'>;
+  /**
+   * Lot 9 : Retarder (Player Core p. 416). Chacun a quitté l'ordre d'initiative et reviendra à la
+   * fin du tour de `afterId` (sa case de l'ordre reste réservée tant qu'il n'est pas revenu).
+   */
+  delayed?: { id: string; afterId: string }[];
+  /** Lot 9 : le combattant actif n'a encore rien fait ce tour-ci (Retarder reste possible). */
+  turnFresh?: boolean;
 }
 
 /** Lot 7 : activation d'un sbire : ce qu'il faut rendre au lanceur ensuite. */
@@ -550,6 +561,8 @@ export type Intent =
   // Lot 5 : inventaire, butin, dialogues, commerce.
   /** Prendre une arme en main (Interagir : 1 action en combat, gratuit hors combat). */
   | { type: 'wield'; creatureId: string; itemId: string }
+  /** Lot 9 : Retarder : quitter l'ordre d'initiative et revenir à la fin du tour d'`afterId`. */
+  | { type: 'delay'; creatureId: string; afterId: string }
   /**
    * Lot 9 : Lâcher une main d'une arme à deux mains (action libre) ou la reprendre à deux mains
    * (Interagir, 1 action) — Player Core p. 419.

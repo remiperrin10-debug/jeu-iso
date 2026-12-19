@@ -2,6 +2,7 @@
  * Une fonction par intention de combat. Chacune valide, dépense ses actions et résout ses effets
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
+import { offerReroll } from './heroPoints.ts';
 import { WEAPONS, weaponById } from '../data/items.ts';
 import { attacksOf, strikeBlocker } from '../inventory/hands.ts';
 import { DIRECTIONS } from '../grid/directions.ts';
@@ -44,6 +45,7 @@ import {
   setProne,
   templateOf,
   tryReactiveStrikes,
+  signed,
 } from './core.ts';
 import { castSpell, greaseAt, greaseCheck, spellshape, sustainSpell } from './spells.ts';
 import { retch } from './effects.ts';
@@ -56,7 +58,7 @@ import {
   followUp,
   immobilizedReason,
 } from './summons.ts';
-import { endTurn, enterRage, settle, startCombat } from './turns.ts';
+import { delayTurn, endTurn, enterRage, settle, startCombat } from './turns.ts';
 import { hide, refreshStealth, revealAfter, seek, sneakResolve, sneakStart } from './stealth.ts';
 import { abandonClimb, climbAction, clearBrokenClimbs } from './climb.ts';
 import { feint, maneuver, pickUp } from './maneuvers.ts';
@@ -746,11 +748,25 @@ function demoralize(ctx: Ctx, intent: Extract<Intent, { type: 'demoralize' }>): 
   if (!passFlatCheck(ctx, c, target, aware)) return;
   const tc = templateOf(ctx.world, c);
   const tt = templateOf(ctx.world, target);
-  const natural = ctx.dice.die(20);
+  let natural = ctx.dice.die(20);
   const modifier = tc.intimidation - c.frightened;
   const dc = 10 + tt.will - target.frightened;
-  const total = natural + modifier;
-  const degree = degreeOf(total, dc, natural);
+  let total = natural + modifier;
+  let degree = degreeOf(total, dc, natural);
+  // Lot 9 : point d'héroïsme.
+  if (
+    offerReroll(
+      ctx,
+      c,
+      `Démoraliser ${target.name}`,
+      `d20 ${natural} ${signed(modifier)} = ${total} contre DD ${dc}`,
+      degree,
+    )
+  ) {
+    natural = ctx.dice.die(20);
+    total = natural + modifier;
+    degree = degreeOf(total, dc, natural);
+  }
   ctx.events.push({
     type: 'roll',
     creatureId: c.id,
@@ -856,6 +872,15 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
   const actor =
     'creatureId' in intent ? ctx.s.creatures.find((x) => x.id === intent.creatureId) : undefined;
   const before = actor ? { ...actor.pos } : null;
+  // Lot 9 : après une première action, il est trop tard pour Retarder.
+  if (
+    combat &&
+    actor &&
+    combat.activeId === actor.id &&
+    intent.type !== 'delay' &&
+    intent.type !== 'react'
+  )
+    combat.turnFresh = false;
   dispatchCombatIntent(ctx, intent, lastStrike);
   clearBrokenClimbs(ctx);
   // Lot 9 : une feinte réussie ne vaut que pour la prochaine attaque au corps à corps.
@@ -918,6 +943,8 @@ function dispatchCombatIntent(
       return battleMedicine(ctx, intent);
     case 'wake':
       return wake(ctx, intent);
+    case 'delay':
+      return delayTurn(ctx, intent);
     case 'endTurn': {
       // Lot 7 : « fin du tour » d'un sbire = rendre la main à son lanceur.
       if (ctx.s.combat?.minion?.id === intent.creatureId)

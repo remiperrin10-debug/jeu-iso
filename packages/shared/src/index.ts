@@ -30,6 +30,7 @@ export * from './combat/summons.ts';
 export * from './combat/stealth.ts';
 export * from './combat/climb.ts';
 export * from './combat/maneuvers.ts';
+export * from './combat/heroPoints.ts';
 export * from './data/afflictions.ts';
 export * from './ai/enemyAi.ts';
 export * from './maps/builder.ts';

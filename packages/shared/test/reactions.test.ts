@@ -52,12 +52,17 @@ describe('réactions en direct', () => {
   });
 
   it('oui : même résultat qu’une réaction automatique ; non : le gobelin s’éloigne sans être frappé', () => {
-    const pending = ok(asking(duel()), flee);
+    // Lot 9 : sans point d'héroïsme (la Frappe réactive ratée proposerait une relance).
+    const base = asking(duel());
+    creature(base, 'kael').heroPoints = 0;
+    const pending = ok(base, flee);
     const yes = ok(pending, { type: 'react', creatureId: 'kael', use: true });
     expect(yes.pendingReaction).toBeNull();
     expect(yes.rev).toBe(pending.rev + 1);
     expect(yes.log.some((l) => l.text.includes('Frappe réactive'))).toBe(true);
-    const auto = ok(duel(), flee);
+    const autoBase = duel();
+    creature(autoBase, 'kael').heroPoints = 0;
+    const auto = ok(autoBase, flee);
     expect(comparable(yes)).toEqual(comparable(auto));
 
     const no = ok(pending, { type: 'react', creatureId: 'kael', use: false });

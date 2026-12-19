@@ -102,7 +102,8 @@ describe('mourant', () => {
       { id: 'sora', templateId: 'sora', pos: P(2, 2) },
       { id: 'g1', templateId: 'goblin-warrior', pos: P(8, 8) },
     ]);
-    Object.assign(creature(s, 'sora'), { hp: 0, unconscious: true, dying: 3 });
+    // Lot 9 : sans point d'héroïsme (sinon le Rétablissement héroïque la sauve).
+    Object.assign(creature(s, 'sora'), { hp: 0, unconscious: true, dying: 3, heroPoints: 0 });
     // Fin du tour de Kael → tour de Sora : récupération DD 13, d20 = 2 → échec → mourant 4 → mort.
     const dead = ctxOf(world, s, scripted([2]));
     applyCombatIntent(dead, { type: 'endTurn', creatureId: 'kael' });

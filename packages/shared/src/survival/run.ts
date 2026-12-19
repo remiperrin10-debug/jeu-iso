@@ -13,6 +13,7 @@
  * Défaite : le cœur du fortin est détruit, le magicien meurt, ou plus personne ne peut se battre.
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
+import { gainHeroPoints } from '../combat/heroPoints.ts';
 import { FENN_LEVEL3 } from '../data/pregens.ts';
 import type { Ctx } from '../combat/core.ts';
 import { log, templateOf } from '../combat/core.ts';
@@ -250,6 +251,8 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     const next = LEVEL_UPS[run.wave];
     if (run.hero && next) run.pendingLevel = next;
   }
+  // Lot 9 : un point d'héroïsme par vague repoussée.
+  if (!won) gainHeroPoints(ctx, `vague ${run.wave} repoussée`);
   ctx.events.push({ type: 'waveEnded', wave: run.wave, result: won ? 'won' : 'repelled' });
   log(
     ctx,

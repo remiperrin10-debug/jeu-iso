@@ -32,6 +32,7 @@ function manipulate(ctx: Ctx, c: Creature, actions: number): boolean {
   if (!inCombat(ctx, c)) return true;
   requireActive(ctx, c.id, actions);
   spend(ctx, actions);
+  if (ctx.s.combat) ctx.s.combat.turnFresh = false;
   return tryReactiveStrikes(ctx, c, 'manipule un objet à son contact');
 }
 
@@ -94,6 +95,7 @@ function grip(ctx: Ctx, intent: Extract<Intent, { type: 'grip' }>): void {
     if (one) fail('not_allowed', `${c.name} ne tient déjà ${w.name} que d’une main.`);
     // Action libre : pendant son tour en combat, ou à tout moment hors combat.
     if (inCombat(ctx, c)) requireActive(ctx, c.id, 0);
+    if (ctx.s.combat) ctx.s.combat.turnFresh = false;
     c.oneHanded = [...(c.oneHanded ?? []), intent.itemId];
     ctx.events.push({ type: 'itemsChanged', creatureId: c.id, text: `${w.name} d’une main` });
     log(ctx, 'info', `${c.name} lâche une main de ${w.name} (action libre).`);

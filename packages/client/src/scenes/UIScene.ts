@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { Creature } from '@jeu-iso/shared';
-import { isHero } from '@jeu-iso/shared';
+import { heroPointsEligible, heroPointsOf, isHero } from '@jeu-iso/shared';
 import { MAP_LABELS, UI_BAR_HEIGHT, characterColor, setCustomColor } from '../config.ts';
 import type { Session } from '../session.ts';
 
@@ -29,6 +29,12 @@ interface Card {
 }
 
 /** Interface : barre de portraits (F6), aide, nom de la carte, compteur d'images (F11), messages. */
+/** Lot 9 : points d'héroïsme d'un héros (« · ★2 »). */
+function heroStars(c: Creature): string {
+  const n = heroPointsOf(c);
+  return heroPointsEligible(c) ? ` · ★${n}` : '';
+}
+
 export class UIScene extends Phaser.Scene {
   private session!: Session;
   private readonly cards: Card[] = [];
@@ -210,7 +216,7 @@ export class UIScene extends Phaser.Scene {
       const hp = c
         ? c.dead
           ? 'Mort'
-          : `${c.hp}/${max} PV${c.dying ? ` · mourant ${c.dying}` : ''}`
+          : `${c.hp}/${max} PV${c.dying ? ` · mourant ${c.dying}` : ''}${heroStars(c)}`
         : '';
       card.hint.setText(state.combat ? hp : `[${i + 1}] ${hp}`);
       // Lot 7, étape 3 : le magicien créé par le joueur (nom et couleur choisis).

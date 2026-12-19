@@ -3,6 +3,7 @@
  * choix des cibles et des zones, jets d'attaque de sort, jets de sauvegarde, soins.
  * resolveSpell() sert à la fois à la résolution, à l'aperçu de l'interface et à l'IA.
  */
+import { offerReroll } from './heroPoints.ts';
 import { detectionOf, knowsWhere } from '../vision/detection.ts';
 import type { SpellDef } from '../data/spells.ts';
 import {
@@ -63,6 +64,7 @@ import {
   tryReactiveStrikes,
   tryShieldBlock,
   passFlatCheck,
+  signed,
 } from './core.ts';
 
 export type SpellSource = 'cantrip' | 'focus' | 'slot' | 'bond';
@@ -648,9 +650,23 @@ function applySpellEffect(
         with: dodged.dc,
       });
       if (dodge) ev = evaluateSpellAttack(ctx.s, ctx.world, caster, target, spell.range, dodge);
-      const natural = ctx.dice.die(20);
-      const total = natural + ev.modifier;
-      const degree = degreeOf(total, ev.dc, natural);
+      let natural = ctx.dice.die(20);
+      let total = natural + ev.modifier;
+      let degree = degreeOf(total, ev.dc, natural);
+      // Lot 9 : point d'héroïsme.
+      if (
+        offerReroll(
+          ctx,
+          caster,
+          `${spell.name} contre ${target.name}`,
+          `d20 ${natural} ${signed(ev.modifier)} = ${total} contre CA ${ev.dc}`,
+          degree,
+        )
+      ) {
+        natural = ctx.dice.die(20);
+        total = natural + ev.modifier;
+        degree = degreeOf(total, ev.dc, natural);
+      }
       ctx.events.push({
         type: 'roll',
         creatureId: caster.id,
@@ -884,9 +900,23 @@ function spellAttackRoll(
   });
   const dodge = tryNimbleDodge(ctx, target, caster, { without: ev.dc, with: dodged.dc });
   if (dodge) ev = evaluateSpellAttack(ctx.s, ctx.world, caster, target, range, dodge);
-  const natural = ctx.dice.die(20);
-  const total = natural + ev.modifier;
-  const degree = degreeOf(total, ev.dc, natural);
+  let natural = ctx.dice.die(20);
+  let total = natural + ev.modifier;
+  let degree = degreeOf(total, ev.dc, natural);
+  // Lot 9 : point d'héroïsme.
+  if (
+    offerReroll(
+      ctx,
+      caster,
+      `${spell.name} contre ${target.name}`,
+      `d20 ${natural} ${signed(ev.modifier)} = ${total} contre CA ${ev.dc}`,
+      degree,
+    )
+  ) {
+    natural = ctx.dice.die(20);
+    total = natural + ev.modifier;
+    degree = degreeOf(total, ev.dc, natural);
+  }
   ctx.events.push({
     type: 'roll',
     creatureId: caster.id,

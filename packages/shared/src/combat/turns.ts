@@ -13,13 +13,15 @@ import { survivalLoss, survivalLost, waveRepelled } from '../survival/run.ts';
 import { SHIELDS } from '../data/items.ts';
 import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import { canAct } from '../rules/geometry.ts';
-import type { Creature, CombatState } from '../state/types.ts';
+import type { Creature, CombatState, Intent } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import { DAMAGE_TYPE_LABELS } from '../data/spells.ts';
 import { clearEffects, expireTimedEffects, expireTimedEffectsAtTurnEnd } from './effects.ts';
 import {
   applyDamage,
   endMinionActivation,
+  fail,
+  getCreature,
   increaseDying,
   log,
   rollCheck,
@@ -204,6 +206,7 @@ export function startTurn(ctx: Ctx, id: string): void {
   combat.diagonalParity = 0;
   combat.flourishUsed = false;
   combat.reactionAvailable[id] = true;
+  combat.turnFresh = true;
   if (!combat.acted.includes(id)) combat.acted.push(id);
   // Lot 7 : le Cri de guerre de cette créature prend fin au début de son tour.
   for (const x of ctx.s.creatures) if (x.battleCryBy === id) delete x.battleCryBy;
@@ -300,10 +303,17 @@ export function endTurn(ctx: Ctx): void {
   settle(ctx);
 }
 
-function advance(ctx: Ctx): void {
+function advance(ctx: Ctx, turnEnded = true): void {
   const combat = ctx.s.combat;
   if (!combat || combat.order.length === 0) return;
-  let next = combat.order.indexOf(combat.activeId);
+  const ended = combat.activeId;
+  // Lot 9 : qui a retardé après cette créature revient maintenant, juste après elle.
+  const back = turnEnded ? (combat.delayed ?? []).find((d) => d.afterId === ended) : undefined;
+  if (back && ctx.s.creatures.find((x) => x.id === back.id && !x.dead)) {
+    rejoin(ctx, back.id, ended);
+    return;
+  }
+  let next = combat.order.indexOf(ended);
   // Les morts restent dans l'ordre (pour l'affichage du journal) mais n'ont plus de tour.
   for (let step = 0; step <= combat.order.length; step++) {
     next += 1;
@@ -313,9 +323,59 @@ function advance(ctx: Ctx): void {
       combat.precisionUsedThisRound = {};
     }
     const id = combat.order[next] ?? '';
-    if (!ctx.s.creatures.find((x) => x.id === id)?.dead) break;
+    const c = ctx.s.creatures.find((x) => x.id === id);
+    if (!c || c.dead) continue;
+    // Lot 9 : un tour retardé tout un round sans revenir : on reprend sa place, actions perdues.
+    if ((combat.delayed ?? []).some((d) => d.id === id)) {
+      combat.delayed = (combat.delayed ?? []).filter((d) => d.id !== id);
+      log(ctx, 'info', `${c.name} n’a pas repris son tour retardé : il joue à sa place.`);
+    }
+    break;
   }
   startTurn(ctx, combat.order[next] ?? '');
+}
+
+/** Lot 9 : retour d'un tour retardé, juste après `afterId` ; sa place d'initiative change. */
+function rejoin(ctx: Ctx, id: string, afterId: string): void {
+  const combat = ctx.s.combat;
+  if (!combat) return;
+  const c = ctx.s.creatures.find((x) => x.id === id);
+  combat.delayed = (combat.delayed ?? [])
+    .filter((d) => d.id !== id)
+    // Ceux qui attendaient la même créature passeront après celui-ci.
+    .map((d) => (d.afterId === afterId ? { ...d, afterId: id } : d));
+  combat.order = combat.order.filter((x) => x !== id);
+  combat.order.splice(combat.order.indexOf(afterId) + 1, 0, id);
+  combat.initiative[id] = combat.initiative[afterId] ?? combat.initiative[id] ?? 0;
+  log(ctx, 'turn', `${c?.name ?? id} reprend son tour retardé.`);
+  startTurn(ctx, id);
+}
+
+/**
+ * Lot 9 : Retarder (Player Core p. 416), au début de son tour. Les effets néfastes de fin de tour
+ * ont lieu tout de suite ; plus de réaction jusqu'au retour.
+ */
+export function delayTurn(ctx: Ctx, intent: Extract<Intent, { type: 'delay' }>): void {
+  const combat = ctx.s.combat;
+  if (!combat || combat.outcome) fail('not_in_combat', 'Aucun combat en cours.');
+  const c = getCreature(ctx.s, intent.creatureId);
+  if (combat.activeId !== c.id) fail('not_your_turn', `Ce n’est pas le tour de ${c.name}.`);
+  if (combat.minion) fail('not_allowed', 'Une créature convoquée agit en ce moment.');
+  if (combat.turnFresh === false)
+    fail('not_allowed', 'Retarder se décide au début du tour, avant toute action.');
+  const after = getCreature(ctx.s, intent.afterId);
+  if (after.id === c.id) fail('not_allowed', 'Choisissez une autre créature.');
+  if (after.dead || !combat.order.includes(after.id))
+    fail('invalid_target', `${after.name} n’a plus de tour.`);
+  if ((combat.delayed ?? []).some((d) => d.id === after.id))
+    fail('invalid_target', `${after.name} retarde aussi son tour.`);
+  combat.delayed = [...(combat.delayed ?? []), { id: c.id, afterId: after.id }];
+  combat.reactionAvailable[c.id] = false;
+  ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Retarde' });
+  log(ctx, 'info', `${c.name} retarde son tour : il agira après ${after.name}.`);
+  endTurnEffects(ctx, c);
+  advance(ctx, false);
+  settle(ctx);
 }
 
 /**
