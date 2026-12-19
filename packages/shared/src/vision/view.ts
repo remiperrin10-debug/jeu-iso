@@ -47,13 +47,17 @@ export function seenWithLight(light: number, vision: VisionKind): number {
 
 const viewCache = new WeakMap<object, Map<string, Uint8Array>>();
 
+function viewKey(c: Creature): string {
+  return `${c.id}@${c.mapId}:${c.pos.x},${c.pos.y},${c.pos.layer}`;
+}
+
 /**
  * Champ de vision d'une créature : une valeur SEEN_* par clé de case de sa carte (MapIndex.keyOf,
  * couches 0 et 1). Mis en cache par état et par observateur.
  */
 export function viewOf(state: GameState, world: World, observer: Creature): Uint8Array {
   let byObs = viewCache.get(state);
-  const cacheKey = `${observer.id}@${observer.mapId}:${observer.pos.x},${observer.pos.y},${observer.pos.layer}`;
+  const cacheKey = viewKey(observer);
   const hit = byObs?.get(cacheKey);
   if (hit) return hit;
   const index = world.maps[observer.mapId];
@@ -82,11 +86,22 @@ export function viewOf(state: GameState, world: World, observer: Creature): Uint
   return out;
 }
 
-/** Comment l'observateur voit cette créature (même règle que sa case). */
+/** Comment l'observateur voit cette créature (même règle que sa case), sans calculer tout son champ. */
 export function sees(state: GameState, world: World, observer: Creature, target: Creature): number {
   if (target.id === observer.id) return SEEN_CLEAR;
   if (target.mapId !== observer.mapId || target.dead) return SEEN_NONE;
+  if (observer.dead || observer.unconscious || observer.asleep) return SEEN_NONE;
   const index = world.maps[observer.mapId];
   if (!index) return SEEN_NONE;
-  return viewOf(state, world, observer)[index.keyOf(target.pos)] ?? SEEN_NONE;
+  const cached = viewCache.get(state)?.get(viewKey(observer));
+  if (cached) return cached[index.keyOf(target.pos)] ?? SEEN_NONE;
+  const cell = index.cellAtPos(target.pos);
+  if (!cell) return SEEN_NONE;
+  const light = lightGrid(state, world, observer.mapId)[cell.y * index.width + cell.x] ?? 0;
+  const seen = seenWithLight(light, visionOf(world, observer));
+  if (seen === SEEN_NONE) return SEEN_NONE;
+  if (cell.x === observer.pos.x && cell.y === observer.pos.y) return seen;
+  const eye = (index.cellAtPos(observer.pos)?.z ?? 0) * CELL_FEET + EYE_FEET;
+  const g = sightGrid(state, world, observer.mapId);
+  return sightLine(g, observer.pos, eye, cell, targetFeet(cell)).blocked ? SEEN_NONE : seen;
 }

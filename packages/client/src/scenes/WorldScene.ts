@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type {
+  Awareness,
   Cell,
   ContainerState,
   Creature,
@@ -11,8 +12,12 @@ import type {
   Pos,
 } from '@jeu-iso/shared';
 import {
-  SEEN_CONCEALED,
   SEEN_NONE,
+  blocksMovementKnown,
+  depthOf,
+  detectionOf,
+  gridToScreen,
+  knownOccupant,
   lightSources,
   DAMAGE_TYPE_LABELS,
   QUESTS,
@@ -35,7 +40,6 @@ import {
   isHero,
   leapFeet,
   leapTargets,
-  blocksMovement,
   occupant,
   pickCell,
   planNextAction,
@@ -95,7 +99,10 @@ export type CombatMode =
       itemId?: string;
     }
   /** Lot 7 : souffle d'un diablotin (cône de 15 ft). */
-  | { kind: 'breath' };
+  | { kind: 'breath' }
+  /** Lot 8, étape 2 : Être furtif (moitié de la Vitesse) et Chercher (explosion de 15 ft). */
+  | { kind: 'sneak' }
+  | { kind: 'seek' };
 
 /** Couleurs des zones : aperçu d'un sort, cases de Bond, graisse posée. */
 const AREA_COLOR = 0xc77dff;
@@ -125,6 +132,10 @@ export class WorldScene extends Phaser.Scene {
   /** Lot 8 : brouillard de guerre (ce que voit son personnage). */
   private fog!: Fog;
   private fogHiddenKey = '';
+  /** Lot 8, étape 2 : détection par le personnage qui regarde (recalculée à chaque état). */
+  private readonly awareness = new Map<string, Awareness>();
+  private awarenessRev = '';
+  private readonly heardMarkers = new Map<string, { pos: Pos; text: Phaser.GameObjects.Text }>();
   private preview!: PathPreview;
   private debug!: DebugOverlay;
   private cameraCtl!: CameraController;
@@ -257,6 +268,9 @@ export class WorldScene extends Phaser.Scene {
     this.trapViews.clear();
     for (const v of this.lightViews.values()) v.destroy();
     this.lightViews.clear();
+    for (const m of this.heardMarkers.values()) m.text.destroy();
+    this.heardMarkers.clear();
+    this.awareness.clear();
     this.syncProps();
     this.syncAll(true);
     this.debug.refresh(index);
@@ -518,7 +532,7 @@ export class WorldScene extends Phaser.Scene {
     const v = c ? this.views.get(c.id) : undefined;
     if (!v || !c) return;
     // Lot 8 : rien ne s'affiche sur une créature hors de vue.
-    if (!this.shownCreature(c, v.gridPos)) return;
+    if (!this.shownCreature(c)) return;
     floatText(this, v.feet.x, v.feet.y - FLOAT_Y, text, color, { size });
   }
 
@@ -645,7 +659,7 @@ export class WorldScene extends Phaser.Scene {
         const v = this.views.get(e.creatureId);
         // Lot 8 : la caméra ne va pas montrer une créature hors de vue.
         const tc = this.creature(e.creatureId);
-        if (v && tc && this.shownCreature(tc, v.gridPos))
+        if (v && tc && this.shownCreature(tc))
           this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
         this.setMode({ kind: 'auto' });
         return next(300);
@@ -792,36 +806,75 @@ export class WorldScene extends Phaser.Scene {
 
   /** Créature sous le pointeur : pion touché, ou occupant de la case visée. */
   private creatureAt(wx: number, wy: number, cell: Cell | undefined): Creature | undefined {
-    // Lot 8 : une créature hors de vue n'est ni survolée ni cliquée.
+    // Lot 8 : une créature hors de vue n'est ni survolée ni cliquée ; une créature cachée (case
+    // connue, marquée « ? ») se vise sur sa case.
     const hit = [...this.views.values()]
       .filter((v) => v.container.visible && v.hitTest(wx, wy))
       .sort((a, b) => b.depth - a.depth)[0];
     if (hit) return this.creature(hit.id);
     if (!cell) return undefined;
     const c = occupant(this.session.state, this.session.state.mapId, cell);
-    return c && this.views.get(c.id)?.container.visible !== false ? c : undefined;
+    if (!c) return undefined;
+    if (this.views.get(c.id)?.container.visible !== false) return c;
+    return this.awarenessOf(c) === 'hidden' && this.session.state.combat ? c : undefined;
+  }
+
+  /**
+   * Lot 8, étape 2 : comment le personnage qui regarde (Fog.viewerId) détecte cette créature.
+   * Ses alliés sont toujours observés.
+   */
+  private awarenessOf(c: Creature): Awareness {
+    if (c.side === 'party') return 'observed';
+    const cached = this.awareness.get(c.id);
+    if (cached) return cached;
+    const s = this.session.state;
+    const viewer = this.fog.viewerId ? this.creature(this.fog.viewerId) : undefined;
+    let a: Awareness;
+    if (!viewer || viewer.mapId !== c.mapId) a = 'observed';
+    else if (c.dead) a = this.fog.seen(this.index, c.pos) > SEEN_NONE ? 'observed' : 'undetected';
+    else {
+      a = detectionOf(s, this.session.world, viewer, c);
+      // Hors combat, on n'entend pas ce qui ne fait pas de bruit : seul ce qu'on voit compte.
+      if (!s.combat && a === 'hidden') a = 'undetected';
+    }
+    this.awareness.set(c.id, a);
+    return a;
   }
 
   /** Lot 8 : la créature est-elle affichée (vue par notre personnage, ou alliée) ? */
-  private shownCreature(c: Creature, pos: Pos): boolean {
-    if (c.side === 'party') return true;
+  private shownCreature(c: Creature): boolean {
     if (!this.mapView) return true;
-    return this.fog.seen(this.index, pos) > SEEN_NONE;
+    const a = this.awarenessOf(c);
+    return a === 'observed' || a === 'concealed';
   }
 
   /** Lot 8 : applique le brouillard aux pions, aux objets et aux lumières (à chaque image). */
   private applyFog(): void {
     if (!this.mapView) return;
     const s = this.session.state;
+    if (this.awarenessRev !== `${s.rev}|${this.fog.viewerId}`) {
+      this.awarenessRev = `${s.rev}|${this.fog.viewerId}`;
+      this.awareness.clear();
+    }
     const hidden: string[] = [];
+    const heard = new Map<string, Pos>();
     for (const v of this.views.values()) {
       const c = this.creature(v.id);
-      const show = !c || this.shownCreature(c, c.pos);
-      if (!show && c) hidden.push(c.id);
-      v.container.setVisible(show || (!!c && this.shownCreature(c, v.gridPos)));
-      if (show && c && c.side !== 'party')
-        v.setConcealed(this.fog.seen(this.index, v.gridPos) === SEEN_CONCEALED);
+      if (!c) continue;
+      const a = this.awarenessOf(c);
+      const show = a === 'observed' || a === 'concealed';
+      if (!show) hidden.push(c.id);
+      if (a === 'hidden' && !c.dead) heard.set(c.id, c.pos);
+      // Pendant un déplacement animé, un pion visible à l'arrivée ou au passage reste affiché.
+      const passing =
+        !show &&
+        !samePos(v.gridPos, c.pos) &&
+        !c.stealth?.[this.fog.viewerId ?? ''] &&
+        this.fog.seen(this.index, v.gridPos) > SEEN_NONE;
+      v.setFogVisible(show || passing);
+      if (c.side !== 'party') v.setConcealed(a === 'concealed');
     }
+    this.syncHeardMarkers(heard);
     for (const n of s.npcs) {
       const v = this.npcViews.get(n.id);
       if (v) v.container.setVisible(this.fog.known(this.index, n.pos));
@@ -845,6 +898,42 @@ export class WorldScene extends Phaser.Scene {
           ? this.fog.known(this.index, v.pos)
           : this.fog.seen(this.index, v.pos) > SEEN_NONE,
       );
+  }
+
+  /** Lot 8, étape 2 : un « ? » sur la case d'une créature cachée (on l'entend sans la voir). */
+  private syncHeardMarkers(heard: Map<string, Pos>): void {
+    for (const [id, m] of this.heardMarkers) {
+      const p = heard.get(id);
+      if (p && samePos(p, m.pos)) continue;
+      m.text.destroy();
+      this.heardMarkers.delete(id);
+    }
+    for (const [id, pos] of heard) {
+      if (this.heardMarkers.has(id)) continue;
+      const cell = this.index.cellAtPos(pos);
+      if (!cell) continue;
+      const p = gridToScreen(pos.x, pos.y, cell.z);
+      const text = this.add
+        .text(p.x, p.y - 18, '?', {
+          fontFamily: 'Arial, sans-serif',
+          fontStyle: 'bold',
+          fontSize: '22px',
+          color: '#ffd27a',
+          stroke: '#000000',
+          strokeThickness: 4,
+        })
+        .setOrigin(0.5)
+        .setAlpha(0.85)
+        .setDepth(depthOf(pos.x, pos.y, cell.z, true) + 1);
+      this.tweens.add({
+        targets: text,
+        alpha: { from: 0.45, to: 0.95 },
+        duration: 900,
+        yoyo: true,
+        repeat: -1,
+      });
+      this.heardMarkers.set(id, { pos: { ...pos }, text });
+    }
   }
 
   /** Héros dont c'est le tour, s'il peut agir et si ce joueur le commande. */
@@ -938,6 +1027,19 @@ export class WorldScene extends Phaser.Scene {
       err = to
         ? this.session.act({ type: 'leap', creatureId: me.id, to })
         : 'Bond impossible vers cette case.';
+    } else if (mode.kind === 'seek') {
+      err = cell
+        ? this.session.act({
+            type: 'seek',
+            creatureId: me.id,
+            point: { x: cell.x, y: cell.y, layer: cell.layer },
+          })
+        : 'Choisissez une case.';
+    } else if (mode.kind === 'sneak') {
+      const path = cell ? this.session.planSneak(cell) : null;
+      err = path
+        ? this.session.act({ type: 'sneak', creatureId: me.id, path })
+        : 'Case hors de portée (moitié de votre Vitesse).';
     } else if (target && this.isOffensiveTarget(me, target)) {
       err = this.actOnEnemy(me, target);
     } else if (cell) {
@@ -1257,8 +1359,14 @@ export class WorldScene extends Phaser.Scene {
   private strikeTooltip(me: Creature, target: Creature, weaponId: string): string[] {
     const ev = evaluateStrike(this.session.state, this.session.world, me, target, weaponId);
     const pct = (x: number): string => `${Math.round(x * 100)} %`;
-    const lines = [`Frapper ${target.name} — ${ev.weapon.name}`];
+    const hidden = this.awarenessOf(target) === 'hidden';
+    const lines = [`Frapper ${hidden ? 'la créature cachée' : target.name} — ${ev.weapon.name}`];
     if (!ev.possible) return [...lines, `Impossible : ${ev.reason ?? ''}`];
+    // Lot 8, étape 2 : test nu avant le jet d'attaque.
+    if (ev.flatDc > 0)
+      lines.push(
+        `D’abord un test nu DD ${ev.flatDc} (${ev.awareness === 'concealed' ? 'masquée' : 'cachée'}) : ${pct((21 - ev.flatDc) / 20)}`,
+      );
     lines.push(
       `Toucher ${pct(ev.chances.success + ev.chances.critSuccess)} · critique ${pct(ev.chances.critSuccess)}`,
     );
@@ -1528,6 +1636,28 @@ export class WorldScene extends Phaser.Scene {
       ]);
       return;
     }
+    if (this.mode.kind === 'seek') {
+      this.preview.showHover(cell, true);
+      this.preview.clear();
+      this.game.events.emit('hud-tooltip', [
+        'Chercher : Perception contre la Discrétion de ce qui se cache à 15 ft de cette case',
+        'Réussite : une créature non détectée devient cachée, une cachée devient observée',
+      ]);
+      return;
+    }
+    if (this.mode.kind === 'sneak') {
+      const path = this.session.planSneak(cell);
+      this.preview.showHover(cell, !!path);
+      if (path) this.preview.showPath(this.index, path, 0, 1, cam.zoom);
+      else this.preview.clear();
+      this.game.events.emit('hud-tooltip', [
+        path
+          ? 'Être furtif : Discrétion contre la Perception de chaque ennemi dont vous êtes caché'
+          : 'Trop loin : moitié de votre Vitesse au plus',
+        'Restez à l’abri ou dans l’ombre à l’arrivée, sinon vous serez vu.',
+      ]);
+      return;
+    }
     if (this.mode.kind === 'step') {
       const ok = Math.max(Math.abs(cell.x - me.pos.x), Math.abs(cell.y - me.pos.y)) === 1;
       this.preview.showHover(cell, ok);
@@ -1578,8 +1708,9 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const index = this.index;
-    const blocked = (c: Cell): boolean => blocksMovement(state, me, c);
-    const occupied = (c: Cell): boolean => !!occupant(state, me.mapId, c, me.id);
+    // Lot 8, étape 2 : seulement ce que le personnage sait être là.
+    const blocked = (c: Cell): boolean => blocksMovementKnown(state, this.session.world, me, c);
+    const occupied = (c: Cell): boolean => !!knownOccupant(state, this.session.world, me, c);
     const tree = shortestPathTree(index, me.pos, {
       isBlocked: blocked,
       startParity: combat.diagonalParity,

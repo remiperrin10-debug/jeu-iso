@@ -6,6 +6,7 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { avoidNoticeAtStart, clearAllStealth } from './stealth.ts';
 import { groupDefeated } from '../inventory/loot.ts';
 import { survivalLoss, survivalLost, waveRepelled } from '../survival/run.ts';
 import { SHIELDS } from '../data/items.ts';
@@ -104,6 +105,8 @@ export function startCombat(ctx: Ctx, target: Creature): void {
       `Initiative de ${c.name}${stealth ? ' (Discrétion)' : ''} : d20 ${natural} ${signed(modifier)} = ${natural + modifier}.`,
     );
   }
+  // Lot 8, étape 2 : Éviter d'être remarqué : on peut commencer inaperçu.
+  avoidNoticeAtStart(ctx, participants, totals, skills);
   const order = [...participants]
     .sort((a, b) => {
       const d = (totals[b.id] ?? 0) - (totals[a.id] ?? 0);
@@ -349,6 +352,8 @@ export function checkOutcome(ctx: Ctx): boolean {
     // Lot 7 : les créatures convoquées s'en vont avec la fin du combat.
     dismissAllSummons(ctx);
     s.combat = null;
+    // Lot 8, étape 2 : plus de discrétion à suivre hors combat.
+    clearAllStealth(ctx);
     for (const c of s.creatures) {
       if (c.side !== 'party' || c.dead) continue;
       const t = templateOf(ctx.world, c);

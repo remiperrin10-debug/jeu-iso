@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Creature, GameState, ReactionSettings } from '@jeu-iso/shared';
 import {
   SHIELDS,
+  detectionOf,
   WEAPONS,
   attackFor,
   attacksOf,
@@ -554,6 +555,34 @@ export class CombatHud extends Phaser.Scene {
       );
     add('Marcher', noAction ?? prone, () => this.setMode({ kind: 'auto' }));
     add('Faire un pas', noAction ?? prone, () => this.setMode({ kind: 'step' }));
+    // Lot 8, étape 2 : discrétion.
+    const foes = this.state.creatures.filter(
+      (o) => o.side !== me.side && o.mapId === me.mapId && !o.dead && !o.structure,
+    );
+    const unseenBySome = foes.some((o) => {
+      const a = detectionOf(this.state, world, o, me);
+      return a !== 'observed' && a !== 'concealed';
+    });
+    add(
+      'Être furtif',
+      noAction ??
+        prone ??
+        (unseenBySome ? undefined : 'Il faut d’abord être caché ou non détecté (Se cacher)'),
+      () => this.setMode({ kind: 'sneak' }),
+      'Marcher à la moitié de sa Vitesse ; Discrétion contre la Perception de chaque ennemi dont vous êtes caché : réussite, non détecté.',
+    );
+    add(
+      'Se cacher',
+      noAction,
+      () => this.act({ type: 'hide', creatureId: me.id }),
+      'Avec un abri (mur, muret, créneau) ou dans l’ombre : Discrétion contre la Perception de chaque ennemi ; réussite, caché.',
+    );
+    add(
+      'Chercher',
+      noAction,
+      () => this.setMode({ kind: 'seek' }),
+      'Perception contre la Discrétion de ce qui se cache à 15 ft d’une case en vue.',
+    );
     add(
       'Sauter',
       noAction ??
@@ -663,6 +692,10 @@ export class CombatHud extends Phaser.Scene {
         return b.label === `Frapper : ${weaponById(m.weaponId).name}`;
       case 'step':
         return b.label === 'Faire un pas';
+      case 'sneak':
+        return b.label === 'Être furtif';
+      case 'seek':
+        return b.label === 'Chercher';
       case 'demoralize':
         return b.label === 'Démoraliser';
       case 'huntPrey':
@@ -704,6 +737,10 @@ export class CombatHud extends Phaser.Scene {
         return `Frapper avec ${weaponById(this.mode.weaponId).name} : cliquez sur une créature (alliés compris) ou une case vide (Échap pour annuler)`;
       case 'step':
         return 'Faire un pas : cliquez sur une case voisine (Échap pour annuler)';
+      case 'sneak':
+        return 'Être furtif : cliquez sur une case à la moitié de votre Vitesse (Échap pour annuler)';
+      case 'seek':
+        return 'Chercher : cliquez sur une case en vue (15 ft autour ; Échap pour annuler)';
       case 'demoralize':
         return 'Démoraliser : cliquez sur un ennemi à 30 ft ou moins (Échap pour annuler)';
       case 'huntPrey':

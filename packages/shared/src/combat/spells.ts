@@ -3,6 +3,7 @@
  * choix des cibles et des zones, jets d'attaque de sort, jets de sauvegarde, soins.
  * resolveSpell() sert à la fois à la résolution, à l'aperçu de l'interface et à l'IA.
  */
+import { detectionOf, knowsWhere } from '../vision/detection.ts';
 import type { SpellDef } from '../data/spells.ts';
 import {
   DAMAGE_TYPE_LABELS,
@@ -61,6 +62,7 @@ import {
   tryNimbleDodge,
   tryReactiveStrikes,
   tryShieldBlock,
+  passFlatCheck,
 } from './core.ts';
 
 export type SpellSource = 'cantrip' | 'focus' | 'slot' | 'bond';
@@ -417,6 +419,9 @@ export function resolveSpell(
       return no('out_of_range', `${t.name} est à plus de ${range} ft.`);
     }
     if (!lineOk(t)) return no('no_line_of_sight', `Pas de ligne d’effet vers ${t.name}.`);
+    // Lot 8, étape 2 : on ne vise pas une créature dont on ignore la case.
+    if (!knowsWhere(detectionOf(s, world, caster, t)))
+      return no('invalid_target', 'Cible introuvable : sa case est inconnue (non détectée).');
     if (spellId === 'healersBlessing' && t.side !== caster.side)
       return no('invalid_target', 'Bénédiction du guérisseur : cible consentante (un allié).');
     targets.push(t);
@@ -513,6 +518,17 @@ function castLightOutsideCombat(ctx: Ctx, intent: Extract<Intent, { type: 'castS
   applyStage3Spell(ctx, caster, r.spell, r.targets, r, rank);
 }
 
+/** Lot 8, étape 2 : sorts de zone (pas de test nu contre une créature masquée ou cachée). */
+const AREA_TARGETING = new Set<string>([
+  'cone',
+  'burst2x2',
+  'emanation',
+  'line',
+  'burst',
+  'point',
+  'summon',
+]);
+
 export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' }>): void {
   const combat = ctx.s.combat;
   if ((!combat || combat.outcome) && intent.spellId === 'light')
@@ -583,7 +599,16 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     return;
   }
   // Les cibles relues dans l'état courant (une réaction a pu les modifier).
-  const targets = r.targets.map((t) => getCreature(ctx.s, t.id)).filter((t) => !t.dead);
+  let targets = r.targets.map((t) => getCreature(ctx.s, t.id)).filter((t) => !t.dead);
+  // Lot 8, étape 2 : test nu contre chaque cible masquée ou cachée (pas pour les zones).
+  if (!AREA_TARGETING.has(spell.targeting))
+    targets = targets.filter((t) =>
+      passFlatCheck(ctx, caster, t, detectionOf(ctx.s, ctx.world, caster, t)),
+    );
+  if (targets.length === 0 && r.targets.length > 0) {
+    log(ctx, 'info', `${spell.name} n’affecte personne.`);
+    return;
+  }
   applySpellEffect(ctx, caster, spell, intent.actions, targets, r, rank);
 }
 

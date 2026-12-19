@@ -9,12 +9,12 @@ import type {
   World,
 } from '@jeu-iso/shared';
 import {
+  blocksMovementKnown,
+  knownOccupant,
   DIRECTIONS,
   applyIntent,
   inMeleeReach,
   intentActor,
-  blocksMovement,
-  occupant,
   planGroupMove,
   shortestPathTree,
   splitStrides,
@@ -394,8 +394,8 @@ export class Session {
     const me = combat ? s.creatures.find((c) => c.id === combat.activeId) : undefined;
     const index = me ? this.world.maps[me.mapId] : undefined;
     if (!combat || !me || !index || me.prone) return null;
-    if (occupant(s, me.mapId, target)) return null;
-    const blocked = (c: Cell): boolean => blocksMovement(s, me, c);
+    if (knownOccupant(s, this.world, me, target)) return null;
+    const blocked = (c: Cell): boolean => blocksMovementKnown(s, this.world, me, c);
     const tree = shortestPathTree(index, me.pos, {
       isBlocked: blocked,
       startParity: combat.diagonalParity,
@@ -407,7 +407,7 @@ export class Session {
       cells,
       me.speedFeet,
       combat.diagonalParity,
-      (c) => !!occupant(s, me.mapId, c, me.id),
+      (c) => !!knownOccupant(s, this.world, me, c),
     );
     if (!strides || strides.length > combat.actionsLeft) return null;
     return { strides, costFeet: tree.costTo(target) };
@@ -424,7 +424,7 @@ export class Session {
     const target = s.creatures.find((c) => c.id === targetId);
     const index = me ? this.world.maps[me.mapId] : undefined;
     if (!combat || !me || !target || !index || me.prone) return null;
-    const blocked = (c: Cell): boolean => blocksMovement(s, me, c);
+    const blocked = (c: Cell): boolean => blocksMovementKnown(s, this.world, me, c);
     const tree = shortestPathTree(index, me.pos, {
       isBlocked: blocked,
       startParity: combat.diagonalParity,
@@ -432,7 +432,7 @@ export class Session {
     let best: { path: Pos[]; strides: Pos[][]; costFeet: number } | null = null;
     for (const d of DIRECTIONS) {
       for (const cell of index.cellsAt(target.pos.x + d.dx, target.pos.y + d.dy)) {
-        if (!cell.walkable || occupant(s, me.mapId, cell, me.id)) continue;
+        if (!cell.walkable || knownOccupant(s, this.world, me, cell)) continue;
         if (!inMeleeReach(this.world, { ...me, pos: cell }, target)) continue;
         const path = tree.pathTo(cell);
         if (!path || path.length < 2) continue;
@@ -441,7 +441,7 @@ export class Session {
           cells,
           me.speedFeet,
           combat.diagonalParity,
-          (c) => !!occupant(s, me.mapId, c, me.id),
+          (c) => !!knownOccupant(s, this.world, me, c),
         );
         if (!strides || strides.length > 2) continue;
         const costFeet = tree.costTo(cell);
@@ -451,13 +451,33 @@ export class Session {
     return best;
   }
 
+  /** Lot 8, étape 2 : Être furtif : un chemin d'au plus la moitié de la Vitesse. */
+  planSneak(target: Cell): Pos[] | null {
+    const s = this.current;
+    const combat = s.combat;
+    const me = combat ? s.creatures.find((c) => c.id === combat.activeId) : undefined;
+    const index = me ? this.world.maps[me.mapId] : undefined;
+    if (!combat || !me || !index || me.prone) return null;
+    if (knownOccupant(s, this.world, me, target)) return null;
+    const tree = shortestPathTree(index, me.pos, {
+      isBlocked: (c) => blocksMovementKnown(s, this.world, me, c),
+      startParity: combat.diagonalParity,
+    });
+    const half = Math.floor(me.speedFeet / 2 / 5) * 5;
+    const path = tree.pathTo(target);
+    if (!path || path.length < 2 || tree.costTo(target) > half) return null;
+    return path;
+  }
+
   combatMove(target: Cell): string | null {
     const s = this.current;
     const plan = this.planCombatMove(target);
     if (!plan || !s.combat) return 'Case hors de portée ce tour-ci.';
     const id = s.combat.activeId;
     const r = this.dispatch(plan.strides.map((path) => ({ type: 'stride', creatureId: id, path })));
-    return r.rejected[0] ?? null;
+    // Lot 8, étape 2 : heurté à une créature non détectée : la suite du trajet tombe, sans erreur.
+    const err = r.rejected[0] ?? null;
+    return err && err.startsWith('Le chemin ne part pas') ? null : err;
   }
 
   act(intent: Intent): string | null {

@@ -28,6 +28,7 @@ import { resolveSpell, spellAvailability } from '../combat/spells.ts';
 import { spellById } from '../data/spells.ts';
 import { distanceFeet as dist } from '../rules/geometry.ts';
 import { insideFort, withinFortWalls } from '../maps/fortMap.ts';
+import { detectionOf, flatCheckChance, knowsWhere } from '../vision/detection.ts';
 
 /** L'IA ne frappe que si la chance de toucher atteint ce seuil (10 %). */
 export const AI_HIT_THRESHOLD = 0.1;
@@ -35,7 +36,8 @@ export const AI_HIT_THRESHOLD = 0.1;
 export type PlannedIntent = Intent & { note?: string };
 
 function hitChance(ev: StrikeEvaluation): number {
-  return ev.chances.success + ev.chances.critSuccess;
+  // Lot 8, étape 2 : une cible masquée ou cachée demande d'abord un test nu.
+  return (ev.chances.success + ev.chances.critSuccess) * flatCheckChance(ev.flatDc);
 }
 
 function hpRatio(world: World, c: Creature): number {
@@ -215,9 +217,22 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   const end: PlannedIntent = { type: 'endTurn', creatureId: me.id };
   if (combat.actionsLeft <= 0 || !canAct(me)) return end;
   // Les cibles endormies restent des cibles (elles sont même prises au dépourvu).
-  const all = s.creatures.filter(
+  const living = s.creatures.filter(
     (c) => c.mapId === me.mapId && c.side !== me.side && !c.dead && !c.unconscious && c.hp > 0,
   );
+  // Lot 8, étape 2 : l'IA ne vise que ce qu'elle détecte (vue, ou ouïe : case connue).
+  const all = living.filter((c) => !!c.structure || knowsWhere(detectionOf(s, world, me, c)));
+  if (all.length === 0 && living.length > 0) {
+    // Personne en vue ni à portée d'oreille : chercher autour de soi, une fois par tour.
+    if (combat.actionsLeft >= turnActions(world, me, false) && !me.prone)
+      return {
+        type: 'seek',
+        creatureId: me.id,
+        point: { ...me.pos },
+        note: `${me.name} cherche autour de lui.`,
+      };
+    return { ...end, note: `${me.name} guette, sans savoir où sont ses adversaires.` };
+  }
   // Lot 7 (survie) : les ouvrages (sauf le cœur) ne sont visés que si aucune autre cible n'est
   // accessible : il faut alors forcer le passage.
   const foes = all.filter((c) => !c.structure || c.structure === 'heart');

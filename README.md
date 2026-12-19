@@ -148,17 +148,22 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Reprendre une run                | « Mes parties » : ligne marquée « Survie » (vague atteinte, ennemis vaincus), « Reprendre »                                                    |
 | Fin de run                       | Fenêtre « Le fortin est tombé » ou « Le fortin a tenu ! » : nouvelle run ou accueil                                                            |
 
-### Ligne de vue et brouillard (lot 8)
+### Ligne de vue, brouillard et discrétion (lot 8)
 
-| Action                    | Commande                                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Voir ce que voit son pion | Automatique : l'écran montre ce que voit le personnage actif (hors combat : le personnage sélectionné) |
-| Terrain déjà vu           | Affiché en grisé ; les ennemis n'y apparaissent pas                                                    |
-| Ennemi dans la pénombre   | Pion à demi effacé (masqué : test nu DD 5 pour le toucher)                                             |
-| Ennemi hors de vue        | Absent de la carte ; « ? » dans la barre d'initiative ; « Quelqu’un » dans le journal                  |
-| Lumière en combat         | Menu « Sorts ▸ » : Lumière, puis clic sur une case (sur un allié : l'orbe le suit)                     |
-| Lumière hors combat       | C : fiche du magicien → « Lancer Lumière sur soi »                                                     |
-| Lanterne                  | Tenue en main, elle éclaire autour du porteur ; I : sac → « Ranger » ou « Prendre en main »            |
+| Action                    | Commande                                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Voir ce que voit son pion | Automatique : l'écran montre ce que voit le personnage actif (hors combat : le personnage sélectionné)                          |
+| Terrain déjà vu           | Affiché en grisé ; les ennemis n'y apparaissent pas                                                                             |
+| Ennemi masqué             | Pion à demi effacé (pénombre) : test nu DD 5 pour le viser                                                                      |
+| Ennemi caché              | « ? » sur sa case (on l'entend) : cliquer dessus pour le viser, test nu DD 11                                                   |
+| Ennemi non détecté        | Rien à l'écran ; « ? » dans la barre d'initiative, « Quelqu’un » dans le journal ; Frapper (mode) sur une case : coup au hasard |
+| Se cacher                 | Barre d'actions « Se cacher » (abri ou pénombre nécessaire)                                                                     |
+| Être furtif               | Barre d'actions « Être furtif », puis clic sur une case à la moitié de sa Vitesse                                               |
+| Chercher                  | Barre d'actions « Chercher », puis clic sur une case en vue (15 ft autour)                                                      |
+| Commencer caché           | Hors combat, fiche (C) : activité « Éviter d’être remarqué »                                                                    |
+| Lumière en combat         | Menu « Sorts ▸ » : Lumière, puis clic sur une case (sur un allié : l'orbe le suit)                                              |
+| Lumière hors combat       | C : fiche du magicien → « Lancer Lumière sur soi »                                                                              |
+| Lanterne                  | Tenue en main, elle éclaire autour du porteur ; I : sac → « Ranger » ou « Prendre en main »                                     |
 
 ### Sauvegardes (lot 6)
 
@@ -525,7 +530,26 @@ Pour ajouter un habitant : son profil dans `packages/shared/src/content/npcs.ts`
 | Sort Lumière          | Ajouté aux tours de magie arcaniques ; 4 orbes au plus par lanceur (le plus ancien disparaît) ; dure jusqu'aux préparatifs quotidiens (en survie : la fin de la vague) ; hors combat, il se lance sans compter les actions                                                             |
 | Ce que voit le joueur | Le personnage actif ; pendant le tour d'un ennemi : le dernier de vos personnages à avoir joué ; hors combat : le personnage sélectionné. Vos alliés restent toujours affichés                                                                                                         |
 | Mémoire du terrain    | Gardée par carte dans le navigateur (partie sauvegardée) ; pour une partie sans sauvegarde, le temps de la séance                                                                                                                                                                      |
-| Étape 1 seulement     | L'affichage suit la vue ; dans les règles, seuls les murs (ligne d'effet) et la pénombre (masqué) comptent déjà. Caché, non détecté, Chercher, Se cacher, Être furtif et l'IA qui en tient compte arrivent à l'étape 2                                                                 |
+| Étape 1 seulement     | L'affichage suit la vue ; les murs coupent la ligne d'effet et donnent l'abri. La détection (masqué, caché, non détecté) vient de l'étape 2                                                                                                                                            |
+
+## Hypothèses retenues au lot 8 (étape 2)
+
+| Sujet                    | Choix                                                                                                                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| États de détection       | Observé, masqué (test nu DD 5), caché (case connue, test nu DD 11, il vous prend au dépourvu), non détecté (on ne peut pas le viser, il vous prend au dépourvu), inaperçu (non détecté, en plus)      |
+| Ouïe                     | Une créature qu'on ne voit pas est entendue, donc cachée, jusqu'à 60 ft (hypothèse) ; au-delà, non détectée. Hors combat, on n'affiche que ce qu'on voit                                              |
+| Alliés et ouvrages       | Un camp sait toujours où sont ses membres ; palissade, porte, barricade et cœur sont connus de tous                                                                                                   |
+| Test nu raté             | L'action est perdue (elle compte pour les attaques multiples) ; un sort de zone n'en demande pas                                                                                                      |
+| Frapper au hasard        | Mode « Frapper » sur une case : si une créature non détectée s'y trouve, test nu DD 11 puis attaque, en secret (le journal dit seulement si l'on a touché quelque chose). Sinon, coup dans le vide    |
+| Se heurter               | Un déplacement qui passe par la case d'une créature non détectée s'arrête juste avant ; on sait alors où elle est (cachée)                                                                            |
+| Se cacher                | 1 action ; face à chaque adversaire qui ne vous voit qu'à travers un abri (standard ou important), dans la pénombre ou pas du tout : Discrétion contre son DD de Perception ; réussite : caché        |
+| Être furtif              | 1 action, moitié de la Vitesse ; abri de la case d'arrivée seulement (+2 ou +4, hypothèse). Réussite : non détecté ; échec : caché ; échec critique : repéré (caché si l'adversaire est dans le noir) |
+| Chercher                 | 1 action ; explosion de 15 ft autour d'une case en vue (le cône de 30 ft n'est pas proposé) ; Perception contre le DD de Discrétion                                                                   |
+| Rester caché             | Toute action autre que Se cacher, Être furtif, Faire un pas ou Chercher révèle ; une Frappe garde d'abord la cible prise au dépourvu. Perdre son abri face à un adversaire qui vous voit révèle aussi |
+| Éviter d'être remarqué   | Initiative en Discrétion : face à chaque ennemi dont on bat le DD de Perception, et qui ne vous voit pas sans obstacle, on commence inaperçu                                                          |
+| Jets secrets             | Les jets de Discrétion et de Chercher du groupe sont montrés (le MJ les ferait en secret) ; le journal ne nomme pas les adversaires hors de vue                                                       |
+| IA                       | Les ennemis ne visent que ce qu'ils détectent (vue ou ouïe), avec les mêmes tests nus ; sans personne à portée d'oreille, ils Cherchent autour d'eux. Ils ne se cachent pas eux-mêmes                 |
+| Discrétion non entraînée | Modificateur de Dextérité                                                                                                                                                                             |
 
 ## Mise en ligne sur Render (service web)
 

@@ -13,6 +13,15 @@ import { AFFLICTIONS } from '../data/afflictions.ts';
 import { effectValue, enfeebledOf, fortifiedOf, sickenedOf } from './effects.ts';
 import type { AttackProfile, CreatureTemplate } from '../data/templates.ts';
 import { facingFromStep } from '../grid/directions.ts';
+import {
+  AWARENESS_LABELS,
+  canPerceive,
+  detectionOf,
+  flatCheckChance,
+  flatCheckDc,
+  knowsWhere,
+} from '../vision/detection.ts';
+import type { Awareness } from '../vision/detection.ts';
 import type { Pos } from '../grid/types.ts';
 import type { Degree, DegreeChances } from '../rules/checks.ts';
 import {
@@ -189,6 +198,12 @@ export function offGuardReasons(
   if (surpriseAttack(s, world, attacker, target)) out.push('attaque surprise');
   if (target.restraint?.kind === 'grabbed') out.push('empoigné');
   if (poisonedOffGuard(target)) out.push('venin');
+  // Lot 8, étape 2 : face à un attaquant caché ou non détecté, on est pris au dépourvu.
+  if (canPerceive(target)) {
+    const a = detectionOf(s, world, target, attacker);
+    if (a === 'hidden') out.push('attaquant caché');
+    else if (a === 'undetected' || a === 'unnoticed') out.push('attaquant non détecté');
+  }
   return out;
 }
 
@@ -358,6 +373,9 @@ export interface StrikeEvaluation {
   expectedDamage: number;
   /** Dégâts moyens si la Frappe touche (réussite simple). */
   averageHit: number;
+  /** Lot 8, étape 2 : comment l'attaquant détecte la cible, et le test nu à réussir (0 : aucun). */
+  awareness: Awareness;
+  flatDc: number;
 }
 
 export function evaluateStrike(
@@ -366,7 +384,12 @@ export function evaluateStrike(
   attacker: Creature,
   target: Creature,
   weaponId: string,
-  opts: { reaction?: boolean; extraAc?: ModifierPart | null } = {},
+  opts: {
+    reaction?: boolean;
+    extraAc?: ModifierPart | null;
+    /** Lot 8, étape 2 : Frappe sur une case choisie au hasard (cible non détectée). */
+    guess?: boolean;
+  } = {},
 ): StrikeEvaluation {
   const attack = attackOf(world, attacker, weaponId);
   const weapon = weaponById(weaponId);
@@ -389,6 +412,11 @@ export function evaluateStrike(
   if (target.mapId !== attacker.mapId) deny('invalid_target', 'Cible sur une autre carte.');
   if (attack.requiresGrabbed && target.restraint?.by !== attacker.id)
     deny('not_allowed', `${weapon.name} : seulement contre une créature qu’il empoigne.`);
+  // Lot 8, étape 2 : on ne cible pas une créature dont on ignore la case.
+  const awareness = detectionOf(s, world, attacker, target);
+  if (!knowsWhere(awareness) && !opts.guess)
+    deny('invalid_target', `${attacker.name} ne sait pas où se trouve cette créature.`);
+  const flatDc = flatCheckDc(awareness);
 
   const modifierParts = attackParts(
     s,
@@ -436,7 +464,9 @@ export function evaluateStrike(
   const chances = degreeChances(modifier, dc);
   const offGuard = og.length > 0;
   const avg = averageDamage(s, world, attacker, target, weapon, attack, offGuard);
-  const expectedDamage = possible ? chances.success * avg.hit + chances.critSuccess * avg.crit : 0;
+  const expectedDamage = possible
+    ? (chances.success * avg.hit + chances.critSuccess * avg.crit) * flatCheckChance(flatDc)
+    : 0;
   return {
     possible,
     ...(reason !== undefined ? { reason } : {}),
@@ -453,6 +483,8 @@ export function evaluateStrike(
     chances,
     expectedDamage,
     averageHit: avg.hit,
+    awareness,
+    flatDc,
   };
 }
 
@@ -1240,6 +1272,33 @@ export function logAttack(
   );
 }
 
+/**
+ * Lot 8, étape 2 : test nu pour cibler une créature masquée, cachée ou (au hasard) non détectée.
+ * Le résultat est consigné au journal ; contre une créature non détectée, il reste secret.
+ */
+export function passFlatCheck(
+  ctx: Ctx,
+  actor: Creature,
+  target: Creature,
+  awareness: Awareness,
+  secret = false,
+): boolean {
+  const dc = flatCheckDc(awareness);
+  if (dc <= 0) return true;
+  const natural = ctx.dice.die(20);
+  const ok = natural >= dc;
+  if (secret) {
+    if (!ok) log(ctx, 'roll', `${actor.name} frappe au hasard… et ne touche rien.`);
+    return ok;
+  }
+  log(
+    ctx,
+    'roll',
+    `Test nu de ${actor.name} (${target.name} ${AWARENESS_LABELS[awareness]}) : d20 ${natural} contre DD ${dc} → ${ok ? 'réussi' : 'raté, l’action est perdue'}.`,
+  );
+  return ok;
+}
+
 export function countAttack(ctx: Ctx, attacker: Creature, target: Creature): void {
   const combat = ctx.s.combat;
   if (combat && combat.activeId === attacker.id) {
@@ -1256,11 +1315,20 @@ export function performStrike(
   attacker: Creature,
   target: Creature,
   weaponId: string,
-  opts: { reaction?: boolean } = {},
+  opts: { reaction?: boolean; guess?: boolean } = {},
 ): void {
   let ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, opts);
   if (!ev.possible) fail(ev.reasonCode ?? 'not_allowed', ev.reason ?? 'Frappe impossible.');
   face(attacker, target.pos);
+  // Lot 8, étape 2 : test nu contre une cible masquée (DD 5), cachée ou non détectée (DD 11).
+  if (ev.flatDc > 0 && !passFlatCheck(ctx, attacker, target, ev.awareness, opts.guess)) {
+    if (!opts.reaction) countAttack(ctx, attacker, target);
+    else attacker.cover = 'none';
+    if (ev.weapon.reload && !(attacker.unloaded ?? []).includes(weaponId))
+      attacker.unloaded = [...(attacker.unloaded ?? []), weaponId];
+    ctx.events.push({ type: 'strikeMissed', creatureId: attacker.id, cell: { ...target.pos } });
+    return;
+  }
   // Esquive agile : déclenchée quand la créature est ciblée, avant le jet.
   const dodged = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, {
     ...opts,
@@ -1287,6 +1355,18 @@ export function performStrike(
       degree,
     );
     if (shielded) ({ degree, dc, dcParts } = shielded);
+  }
+  // Lot 8, étape 2 : Frappe au hasard ratée : on ne sait pas s'il y avait quelqu'un.
+  if (opts.guess && !isSuccess(degree)) {
+    log(ctx, 'roll', `${attacker.name} frappe au hasard… et ne touche rien.`);
+    countAttack(ctx, attacker, target);
+    ctx.events.push({ type: 'strikeMissed', creatureId: attacker.id, cell: { ...target.pos } });
+    return;
+  }
+  if (opts.guess && (ev.awareness === 'undetected' || ev.awareness === 'unnoticed')) {
+    // Touchée : l'attaquant sait désormais où elle est.
+    target.stealth = { ...(target.stealth ?? {}), [attacker.id]: 'hidden' };
+    log(ctx, 'info', `${attacker.name} a touché quelque chose : ${target.name} !`);
   }
   ctx.events.push({
     type: 'roll',
@@ -1517,6 +1597,8 @@ export function tryReactiveStrikes(
   if (!combat) return canAct(trigger);
   for (const r of reactiveStrikers(ctx.s, ctx.world, trigger, askingReactions(ctx))) {
     if (!canAct(trigger)) break;
+    // Lot 8, étape 2 : pas de réaction contre ce qu'on ne perçoit pas.
+    if (!knowsWhere(detectionOf(ctx.s, ctx.world, r, trigger))) continue;
     const melee = attacksOf(ctx.world, r).find((a) => weaponById(a.weaponId).kind === 'melee');
     if (!melee) continue;
     const use = decide(ctx, {

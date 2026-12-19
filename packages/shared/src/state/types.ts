@@ -8,6 +8,9 @@ import type { Degree } from '../rules/checks.ts';
  * Créature présente dans la partie : personnage du groupe ou ennemi.
  * Seules les valeurs qui changent sont ici ; le profil fixe est dans World.templates.
  */
+/** Lot 8, étape 2 : caché (on connaît sa case), non détecté (on ne la connaît pas), inaperçu. */
+export type StealthState = 'hidden' | 'undetected' | 'unnoticed';
+
 export interface Creature {
   id: string;
   name: string;
@@ -33,6 +36,11 @@ export interface Creature {
   shieldBroken: boolean;
   /** « taken » après l'action Se mettre à l'abri, jusqu'au prochain déplacement ou attaque. */
   cover: 'none' | 'taken';
+  /**
+   * Lot 8, étape 2 : discrétion face à chaque observateur (id de l'observateur → état), gagnée en
+   * se Cachant, en étant Furtif ou en Évitant d'être remarqué. Absente : la vue et l'ouïe décident.
+   */
+  stealth?: Record<string, StealthState>;
   raging: boolean;
   rageRoundsLeft: number;
   /** Les PV temporaires de la Rage ne peuvent pas être regagnés pendant 1 minute. */
@@ -466,6 +474,12 @@ export type Intent =
   | { type: 'retch'; creatureId: string }
   /** Lot 7, étape 3 : métamagie (1 action) : Allonge de sort ou Élargissement de sort. */
   | { type: 'spellshape'; creatureId: string; kind: 'reach' | 'widen' }
+  /** Lot 8, étape 2 : Chercher (explosion de 15 ft centrée sur une case en vue). */
+  | { type: 'seek'; creatureId: string; point: Pos }
+  /** Lot 8, étape 2 : Se cacher (abri ou camouflage requis). */
+  | { type: 'hide'; creatureId: string }
+  /** Lot 8, étape 2 : Être furtif (Marcher à la moitié de sa Vitesse, sans être vu). */
+  | { type: 'sneak'; creatureId: string; path: Pos[] }
   /** Lot 7, étape 3 (survie) : création du magicien avant la run. */
   | { type: 'configureHero'; spec: HeroSpec; prepared: string[] }
   /** Lot 7, étape 3 (survie) : garder une des récompenses proposées après la vague. */

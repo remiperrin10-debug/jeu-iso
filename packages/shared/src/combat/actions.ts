@@ -25,6 +25,7 @@ import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import {
   applyDamage,
+  evaluateStrike,
   blocksMovement,
   face,
   needsReload,
@@ -34,6 +35,7 @@ import {
   log,
   occupant,
   performStrike,
+  passFlatCheck,
   askingReactions,
   reactiveStrikers,
   rollCheck,
@@ -54,6 +56,8 @@ import {
   immobilizedReason,
 } from './summons.ts';
 import { endTurn, enterRage, settle, startCombat } from './turns.ts';
+import { hide, refreshStealth, revealAfter, seek, sneakResolve, sneakStart } from './stealth.ts';
+import { detectionOf, knowsWhere, setStealth } from '../vision/detection.ts';
 
 export function requireActive(ctx: Ctx, id: string, cost: number): Creature {
   const combat = ctx.s.combat;
@@ -164,6 +168,37 @@ function pathCells(ctx: Ctx, c: Creature, path: Pos[]): Cell[] {
 }
 
 /**
+ * Lot 8, étape 2 : comme pathCells, mais une créature non détectée sur le chemin arrête le
+ * déplacement juste avant sa case (on se heurte à elle) au lieu de rendre le chemin invalide.
+ */
+function pathCellsBumping(
+  ctx: Ctx,
+  c: Creature,
+  path: Pos[],
+): { cells: Cell[]; bumped: Creature | null } {
+  const index = mapOf(ctx.world, c);
+  const unknown = (p: Pos): Creature | null => {
+    const o = occupant(ctx.s, c.mapId, p, c.id);
+    if (!o || o.structure || o.side === c.side) return null;
+    return knowsWhere(detectionOf(ctx.s, ctx.world, c, o)) ? null : o;
+  };
+  for (let i = 1; i < path.length; i++) {
+    const p = path[i] as Pos;
+    const cell = index.cellAtPos(p);
+    const o = cell ? unknown(cell) : null;
+    if (o) return { cells: i >= 2 ? pathCells(ctx, c, path.slice(0, i)) : [], bumped: o };
+  }
+  return { cells: pathCells(ctx, c, path), bumped: null };
+}
+
+/** Lot 8, étape 2 : on s'est heurté à une créature non détectée : on sait maintenant où elle est. */
+function bump(ctx: Ctx, c: Creature, o: Creature): void {
+  setStealth(o, c.id, 'hidden');
+  log(ctx, 'info', `${c.name} se heurte à quelque chose sur son chemin !`);
+  ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Heurt !' });
+}
+
+/**
  * Déplace la créature le long de cases déjà validées, avec les Frappes réactives (au départ ou en
  * quittant une case à l'allonge) et la Graisse (entrer dans la graisse impose un jet ; un échec
  * fait tomber à terre et arrête le déplacement). Renvoie false si la créature ne peut plus agir.
@@ -238,17 +273,74 @@ function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {
   const combat = ctx.s.combat;
   if (!combat) return;
   notProne(c);
-  const cells = pathCells(ctx, c, intent.path);
-  const cost = pathCost(cells, combat.diagonalParity);
-  if (cost.feet > c.speedFeet) {
+  if (intent.path.length < 2)
+    fail('path_too_short', 'Le chemin doit contenir au moins deux cases.');
+  if (!samePos(intent.path[0] as Pos, c.pos))
+    fail('bad_start', 'Le chemin ne part pas de la position de la créature.');
+  const { cells, bumped } = pathCellsBumping(ctx, c, intent.path);
+  const planned = pathCost(
+    intent.path.map((p) => mapOf(ctx.world, c).cellAtPos(p)).filter((x): x is Cell => !!x),
+    combat.diagonalParity,
+  );
+  if (planned.feet > c.speedFeet) {
     fail(
       'too_far',
-      `Trop loin pour une action Marcher : ${cost.feet} ft pour une Vitesse de ${c.speedFeet} ft.`,
+      `Trop loin pour une action Marcher : ${planned.feet} ft pour une Vitesse de ${c.speedFeet} ft.`,
     );
   }
   spend(ctx, 1);
-  combat.diagonalParity = cost.parity;
-  moveAlong(ctx, c, cells, `marche (${cost.feet} ft)`);
+  if (cells.length >= 2) {
+    const cost = pathCost(cells, combat.diagonalParity);
+    combat.diagonalParity = cost.parity;
+    if (!moveAlong(ctx, c, cells, `marche (${cost.feet} ft)`) || !bumped) {
+      settle(ctx);
+      return;
+    }
+  }
+  if (bumped) bump(ctx, c, bumped);
+  settle(ctx);
+}
+
+/**
+ * Lot 8, étape 2 : Être furtif : Marcher à la moitié de sa Vitesse, puis Discrétion contre chaque
+ * observateur dont on était caché ou non détecté.
+ */
+function sneak(ctx: Ctx, intent: Extract<Intent, { type: 'sneak' }>): void {
+  const c = requireActive(ctx, intent.creatureId, 1);
+  const combat = ctx.s.combat;
+  if (!combat) return;
+  notProne(c);
+  if (intent.path.length < 2)
+    fail('path_too_short', 'Le chemin doit contenir au moins deux cases.');
+  if (!samePos(intent.path[0] as Pos, c.pos))
+    fail('bad_start', 'Le chemin ne part pas de la position de la créature.');
+  const planned = pathCost(
+    intent.path.map((p) => mapOf(ctx.world, c).cellAtPos(p)).filter((x): x is Cell => !!x),
+    combat.diagonalParity,
+  );
+  const half = Math.floor(c.speedFeet / 2 / 5) * 5;
+  if (planned.feet > half)
+    fail('too_far', `Être furtif : ${planned.feet} ft, pour une moitié de Vitesse de ${half} ft.`);
+  const { cells, bumped } = pathCellsBumping(ctx, c, intent.path);
+  const before = sneakStart(ctx, c);
+  if (![...before.values()].some((a) => a !== 'observed' && a !== 'concealed'))
+    fail(
+      'not_allowed',
+      'Pour être furtif, il faut d’abord être caché ou non détecté d’au moins un adversaire.',
+    );
+  spend(ctx, 1);
+  const stealth = c.stealth ? { ...c.stealth } : undefined;
+  if (cells.length >= 2) {
+    const cost = pathCost(cells, combat.diagonalParity);
+    combat.diagonalParity = cost.parity;
+    if (!moveAlong(ctx, c, cells, `se déplace furtivement (${cost.feet} ft)`)) {
+      settle(ctx);
+      return;
+    }
+  }
+  if (stealth) c.stealth = stealth;
+  if (bumped) bump(ctx, c, bumped);
+  sneakResolve(ctx, c, before);
   settle(ctx);
 }
 
@@ -464,8 +556,32 @@ function strikeCell(ctx: Ctx, intent: Extract<Intent, { type: 'strikeCell' }>): 
   const cell = index.cellAtPos(intent.cell) ?? index.cellsAt(intent.cell.x, intent.cell.y)[0];
   if (!cell) fail('unknown_cell', 'Case inexistante.');
   if (samePos(cell, c.pos)) fail('invalid_target', 'On ne frappe pas sa propre case.');
-  if (occupant(ctx.s, c.mapId, cell))
+  const there = occupant(ctx.s, c.mapId, cell);
+  if (there && knowsWhere(detectionOf(ctx.s, ctx.world, c, there)))
     fail('invalid_target', 'La case est occupée : frappez la créature.');
+  if (there) {
+    // Lot 8, étape 2 : une créature non détectée s'y trouve : Frappe au hasard (test nu DD 11,
+    // jets secrets).
+    spend(ctx, 1);
+    face(c, cell);
+    if (weapon.kind === 'ranged' && !tryReactiveStrikes(ctx, c, 'tire à distance à son contact')) {
+      settle(ctx);
+      return;
+    }
+    const ev = evaluateStrike(ctx.s, ctx.world, c, there, intent.weaponId, { guess: true });
+    if (!ev.possible) {
+      // Hors d'allonge, hors de vue… : comme une case vide.
+      combat.attacksThisTurn += 1;
+      c.cover = 'none';
+      log(ctx, 'roll', `${c.name} frappe au hasard… et ne touche rien.`);
+      ctx.events.push({ type: 'strikeMissed', creatureId: c.id, cell: toPos(cell) });
+      settle(ctx);
+      return;
+    }
+    performStrike(ctx, c, there, intent.weaponId, { guess: true });
+    settle(ctx);
+    return;
+  }
   const dist = distanceFeet(c.pos, cell);
   if (weapon.kind === 'melee') {
     if (dist > 5 || Math.abs(cell.z - zOf(ctx.world, c)) > 1)
@@ -610,7 +726,11 @@ function demoralize(ctx: Ctx, intent: Extract<Intent, { type: 'demoralize' }>): 
   if ((combat.demoralizeImmune[target.id] ?? []).includes(c.id)) {
     fail('not_allowed', `${target.name} est immunisé contre les tentatives de ${c.name}.`);
   }
+  // Lot 8, étape 2 : il faut savoir où est la cible ; test nu si elle est masquée ou cachée.
+  const aware = detectionOf(ctx.s, ctx.world, c, target);
+  if (!knowsWhere(aware)) fail('invalid_target', 'Cible introuvable (non détectée).');
   spend(ctx, 1);
+  if (!passFlatCheck(ctx, c, target, aware)) return;
   const tc = templateOf(ctx.world, c);
   const tt = templateOf(ctx.world, target);
   const natural = ctx.dice.die(20);
@@ -655,6 +775,8 @@ function huntPrey(ctx: Ctx, intent: Extract<Intent, { type: 'huntPrey' }>): void
   if (coverBetween(ctx.s, ctx.world, c, target) === 'blocked') {
     fail('no_line_of_sight', `${c.name} ne voit pas ${target.name}.`);
   }
+  if (!knowsWhere(detectionOf(ctx.s, ctx.world, c, target)))
+    fail('invalid_target', 'Cible introuvable (non détectée).');
   spend(ctx, 1);
   c.preyId = target.id;
   ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Proie' });
@@ -716,6 +838,11 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
     }
   }
   dispatchCombatIntent(ctx, intent, lastStrike);
+  // Lot 8, étape 2 : agir révèle (sauf Se cacher, Être furtif, Faire un pas) ; un abri perdu aussi.
+  if (ctx.s.combat) {
+    revealAfter(ctx, intent);
+    refreshStealth(ctx);
+  }
   afterCombatAction(ctx);
 }
 
@@ -787,6 +914,20 @@ function dispatchCombatIntent(
       return settle(ctx);
     case 'spellshape':
       return spellshape(ctx, intent);
+    case 'hide': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      hide(ctx, c);
+      spend(ctx, 1);
+      return settle(ctx);
+    }
+    case 'seek': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      seek(ctx, c, intent);
+      spend(ctx, 1);
+      return settle(ctx);
+    }
+    case 'sneak':
+      return sneak(ctx, intent);
     default:
       fail('not_allowed', 'Intention non gérée en combat.');
   }

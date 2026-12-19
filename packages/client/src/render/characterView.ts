@@ -150,6 +150,12 @@ export function statusText(c: Creature): string {
   // Lot 7, étape 3 : états à durée et métamagie.
   for (const e of c.effects ?? []) parts.push(e.label);
   if (c.spellshape) parts.push(c.spellshape === 'reach' ? 'Allonge' : 'Élargissement');
+  // Lot 8, étape 2 : discrétion d'un personnage (pour ses adversaires, il n'y a rien à voir).
+  if (c.side === 'party' && c.stealth) {
+    const states = Object.values(c.stealth);
+    const unseen = states.filter((x) => x !== 'hidden').length;
+    parts.push(unseen > 0 ? `Non détecté (${unseen})` : `Caché (${states.length})`);
+  }
   return parts.join(' · ');
 }
 
@@ -292,8 +298,16 @@ export class CharacterView {
   private concealed = false;
 
   setOccluded(occluded: boolean): void {
-    this.silhouette.setVisible(occluded && !this.gone && !this.structure);
+    this.silhouette.setVisible(occluded && !this.gone && !this.structure && !this.fogHidden);
   }
+
+  /** Lot 8 : pion hors de vue du personnage du joueur (ni pion, ni silhouette). */
+  setFogVisible(visible: boolean): void {
+    this.fogHidden = !visible;
+    this.container.setVisible(visible);
+    if (!visible) this.silhouette.setVisible(false);
+  }
+  private fogHidden = false;
 
   /** Met à jour PV, états et posture à partir de l'état ; `showBar` en combat. */
   sync(c: Creature, hpMax: number, showBar: boolean): void {
