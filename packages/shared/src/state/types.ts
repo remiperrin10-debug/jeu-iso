@@ -50,6 +50,8 @@ export interface Creature {
    */
   climb?: { to: Pos; progressFeet: number; neededFeet: number };
   /** Lot 9 : armes tombées au sol (Désarmer, réussite critique), à ramasser sur leur case. */
+  /** Lot 9 : étourdi N (Player Core p. 445) : N actions perdues au début de ses tours. */
+  stunned?: number;
   /** Lot 9 : points d'héroïsme (0 à 3 ; absent : 1, la dotation de départ). */
   heroPoints?: number;
   /** Lot 9 : armes à deux mains tenues d'une seule main (après Lâcher une main). */
@@ -142,7 +144,9 @@ export interface TimedEffect {
     | 'fortified'
     // Lot 9 : pris au dépourvu (Feinter, Désarmer raté…) et prise affaiblie (Désarmer).
     | 'offGuard'
-    | 'grip';
+    | 'grip'
+    // Lot 9, étape 3 : maladroit (effet critique de la lance).
+    | 'clumsy';
   /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
   value: number;
   /** Nom de l'effet, pour la fiche et le journal. */
@@ -351,6 +355,10 @@ export interface CombatState {
   delayed?: { id: string; afterId: string }[];
   /** Lot 9 : le combattant actif n'a encore rien fait ce tour-ci (Retarder reste possible). */
   turnFresh?: boolean;
+  /** Lot 9, étape 3 : attaques du tour par arme (trait puissante). */
+  weaponAttacks?: Record<string, number>;
+  /** Lot 9, étape 3 : armes qui ont raté ce tour-ci (trait revers). */
+  missedWith?: string[];
 }
 
 /** Lot 7 : activation d'un sbire : ce qu'il faut rendre au lanceur ensuite. */
@@ -476,7 +484,14 @@ export type Intent =
   | { type: 'engage'; targetId: string }
   | { type: 'stride'; creatureId: string; path: Pos[] }
   | { type: 'step'; creatureId: string; to: Pos }
-  | { type: 'strike'; creatureId: string; targetId: string; weaponId: string }
+  | {
+      type: 'strike';
+      creatureId: string;
+      targetId: string;
+      weaponId: string;
+      /** Lot 9, étape 3 : lancer l'arme (trait lancer) au lieu de frapper au contact. */
+      thrown?: boolean;
+    }
   | { type: 'strikeCell'; creatureId: string; weaponId: string; cell: Pos }
   | { type: 'raiseShield'; creatureId: string }
   | { type: 'takeCover'; creatureId: string }

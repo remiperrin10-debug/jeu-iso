@@ -16,7 +16,10 @@ import type {
 import {
   SEEN_NONE,
   CLIMB_LABELS,
+  CRIT_SPEC_TEXT,
   MANEUVER_LABELS,
+  bestDamageType,
+  critSpecApplies,
   evaluateFeint,
   evaluateManeuver,
   blocksMovementKnown,
@@ -86,7 +89,7 @@ import type { GamePanels } from '../ui/gamePanels.ts';
 /** Mode de clic en combat, choisi depuis la barre d'actions. */
 export type CombatMode =
   | { kind: 'auto' }
-  | { kind: 'strike'; weaponId: string }
+  | { kind: 'strike'; weaponId: string; thrown?: boolean }
   | { kind: 'step' }
   | { kind: 'demoralize' }
   /** Lot 9 : manœuvres d'Athlétisme et Feinter. */
@@ -133,6 +136,13 @@ const FLOAT_Y = 64;
  * Scène du monde : affiche la carte et les pions à partir du GameState, rejoue les événements
  * (déplacements, jets, dégâts) et transforme les clics en intentions envoyées à la session.
  */
+/** Lot 9, étape 3 : types de dégâts physiques (arme polyvalente). */
+const TYPE_LABELS: Readonly<Record<string, string>> = {
+  slashing: 'tranchants',
+  piercing: 'perforants',
+  bludgeoning: 'contondants',
+};
+
 /** Lot 9 : rappel des effets de chaque manœuvre dans l'infobulle. */
 const MANEUVER_HINTS: Readonly<Record<ManeuverKind, string>> = {
   trip: 'Réussite : à terre (critique : +1d6) · échec critique : vous tombez',
@@ -1449,15 +1459,29 @@ export class WorldScene extends Phaser.Scene {
       return this.session.act({ type: 'huntPrey', creatureId: me.id, targetId: target.id });
     const weaponId = this.weaponFor(me, target);
     if (!weaponId) return 'Aucune arme.';
-    return this.session.act({ type: 'strike', creatureId: me.id, targetId: target.id, weaponId });
+    // Lot 9, étape 3 : lancer l'arme (trait lancer).
+    const thrown = this.mode.kind === 'strike' && !!this.mode.thrown;
+    return this.session.act({
+      type: 'strike',
+      creatureId: me.id,
+      targetId: target.id,
+      weaponId,
+      ...(thrown ? { thrown: true } : {}),
+    });
   }
 
   /** Texte d'infobulle d'une Frappe (C7). */
   private strikeTooltip(me: Creature, target: Creature, weaponId: string): string[] {
-    const ev = evaluateStrike(this.session.state, this.session.world, me, target, weaponId);
+    const thrown =
+      this.mode.kind === 'strike' && this.mode.weaponId === weaponId && !!this.mode.thrown;
+    const ev = evaluateStrike(this.session.state, this.session.world, me, target, weaponId, {
+      thrown,
+    });
     const pct = (x: number): string => `${Math.round(x * 100)} %`;
     const hidden = this.awarenessOf(target) === 'hidden';
-    const lines = [`Frapper ${hidden ? 'la créature cachée' : target.name} — ${ev.weapon.name}`];
+    const lines = [
+      `${thrown ? 'Lancer sur' : 'Frapper'} ${hidden ? 'la créature cachée' : target.name} — ${ev.weapon.name}`,
+    ];
     if (!ev.possible) return [...lines, `Impossible : ${ev.reason ?? ''}`];
     // Lot 8, étape 2 : test nu avant le jet d'attaque.
     if (ev.flatDc > 0)
@@ -1476,6 +1500,12 @@ export class WorldScene extends Phaser.Scene {
     lines.push(
       `Défense ${ev.dc} : ${ev.dcParts.map((p, i) => (i === 0 ? `${p.label} ${p.value}` : `${p.value >= 0 ? '+' : '−'}${Math.abs(p.value)} ${p.label}`)).join(', ')}`,
     );
+    // Lot 9, étape 3 : polyvalent (type choisi) et effet critique spécialisé, s'il y a lieu.
+    const type = bestDamageType(this.session.world, target, ev.weapon);
+    if (type !== ev.weapon.damageType)
+      lines.push(`Polyvalente : dégâts ${TYPE_LABELS[type] ?? type} (meilleur contre la cible)`);
+    if (ev.weapon.group && critSpecApplies(this.session.world, me, target, ev.weapon, ev.offGuard))
+      lines.push(`Sur un critique : ${CRIT_SPEC_TEXT[ev.weapon.group]}`);
     return lines;
   }
 

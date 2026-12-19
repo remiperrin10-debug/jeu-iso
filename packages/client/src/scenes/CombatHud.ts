@@ -29,6 +29,10 @@ import {
   handsUsed,
   hasFreeHand,
   maneuverWeapon,
+  withinReach,
+  usesHands,
+  weaponTraitsText,
+  WEAPON_GROUP_LABELS,
   HERO_POINTS_MAX,
   heroPointsEligible,
   heroPointsOf,
@@ -540,6 +544,14 @@ export class CombatHud extends Phaser.Scene {
             : undefined),
         () => this.setMode({ kind: 'strike', weaponId: a.weaponId }),
       );
+      // Lot 9, étape 3 : lancer une arme tenue (dague, lance, gourdin).
+      if (w.thrown && w.kind === 'melee' && usesHands(world, me) && me.held.includes(a.weaponId))
+        add(
+          `Lancer : ${w.name}`,
+          noAction,
+          () => this.setMode({ kind: 'strike', weaponId: a.weaponId, thrown: true }),
+          `Frappe à distance (facteur de portée ${w.thrown} ft, Force aux dégâts). L’arme tombe près de la cible : il faudra la ramasser (ou attendre la fin du combat).`,
+        );
     }
     // Lot 5 : prendre en main une autre arme du sac (Interagir, 1 action).
     for (const s of me.inventory) {
@@ -676,9 +688,7 @@ export class CombatHud extends Phaser.Scene {
       );
     if (!summoned) {
       add('Manœuvres ▸', undefined, () => this.toggleManeuverMenu(true));
-      const drop = (me.dropped ?? []).find(
-        (d) => d.pos.x === me.pos.x && d.pos.y === me.pos.y && d.pos.layer === me.pos.layer,
-      );
+      const drop = (me.dropped ?? []).find((d) => withinReach(me.pos, d.pos));
       if (drop)
         add(`Ramasser ${weaponById(drop.itemId).name}`, noAction, () =>
           this.act({ type: 'pickUp', creatureId: me.id, itemId: drop.itemId }),
@@ -747,7 +757,7 @@ export class CombatHud extends Phaser.Scene {
     const m = this.mode;
     switch (m.kind) {
       case 'strike':
-        return b.label === `Frapper : ${weaponById(m.weaponId).name}`;
+        return b.label === `${m.thrown ? 'Lancer' : 'Frapper'} : ${weaponById(m.weaponId).name}`;
       case 'step':
         return b.label === 'Faire un pas';
       case 'sneak':
@@ -869,7 +879,9 @@ export class CombatHud extends Phaser.Scene {
       case 'breath':
         return 'Souffle : visez une direction (cône de 15 ft, alliés compris ; Échap pour annuler)';
       case 'strike':
-        return `Frapper avec ${weaponById(this.mode.weaponId).name} : cliquez sur une créature (alliés compris) ou une case vide (Échap pour annuler)`;
+        return this.mode.thrown
+          ? `Lancer ${weaponById(this.mode.weaponId).name} : cliquez sur une créature (Échap pour annuler)`
+          : `Frapper avec ${weaponById(this.mode.weaponId).name} : cliquez sur une créature (alliés compris) ou une case vide (Échap pour annuler)`;
       case 'step':
         return 'Faire un pas : cliquez sur une case voisine (Échap pour annuler)';
       case 'sneak':
@@ -1336,12 +1348,11 @@ export class CombatHud extends Phaser.Scene {
         if (!x) return [];
         const w = weaponById(x.weaponId);
         const ready = attacksOf(world, c).some((a) => a.weaponId === id);
+        // Lot 9, étape 3 : tous les traits de l'arme, et son groupe.
         const traits = [
-          w.agile && 'agile',
-          w.finesse && 'finesse',
-          w.deadly && `mortel d${w.deadly}`,
-          w.sweep && 'balayage',
-          w.rangeIncrement && `portée ${w.rangeIncrement} ft`,
+          ...weaponTraitsText(w),
+          w.rangeIncrement ? `portée ${w.rangeIncrement} ft` : '',
+          w.group ? `groupe ${WEAPON_GROUP_LABELS[w.group]}` : '',
         ]
           .filter(Boolean)
           .join(', ');
@@ -1350,6 +1361,21 @@ export class CombatHud extends Phaser.Scene {
         ];
       }),
     ];
+    // Lot 9, étape 3 : accès aux effets critiques spécialisés (niveau 5).
+    const cs = t.abilities.critSpec;
+    if (cs)
+      lines.push(
+        `Effets critiques : ${[
+          cs.groups?.length
+            ? `groupe ${cs.groups.map((g) => WEAPON_GROUP_LABELS[g]).join(', ')}`
+            : '',
+          cs.raging ? 'en rage, au corps à corps' : '',
+          cs.prey ? 'contre sa proie' : '',
+          cs.offGuardAgile ? 'cible au dépourvu, arme agile ou de finesse' : '',
+        ]
+          .filter(Boolean)
+          .join(' ; ')}`,
+      );
     if (t.shieldId)
       lines.push(
         `  Bouclier : ${c.shieldHp}/${SHIELDS[t.shieldId]?.hp ?? 0} PV${c.shieldBroken ? ', brisé' : ''}`,

@@ -1,5 +1,7 @@
 /** Profils fixes des créatures (personnages et monstres). Ils ne font pas partie du GameState. */
 
+import type { WeaponGroup } from './items.ts';
+
 export type Side = 'party' | 'enemy';
 
 export interface Attributes {
@@ -102,6 +104,17 @@ export interface Abilities {
   undyingFerocity?: boolean;
   /** Initiative incroyable (don général 1) : +2 à l'initiative. */
   incredibleInitiative?: boolean;
+  /**
+   * Lot 9, étape 3 : accès aux effets critiques spécialisés (Player Core p. 283) : groupes du
+   * guerrier, en rage (barbare), contre sa proie (rôdeur), au dépourvu avec agile ou finesse
+   * (roublard). Tous au niveau 5.
+   */
+  critSpec?: {
+    groups?: WeaponGroup[];
+    raging?: boolean;
+    prey?: boolean;
+    offGuardAgile?: boolean;
+  };
 }
 
 /** Lot 7 : ouvrages du fortin (mode survie). */
@@ -213,6 +226,8 @@ export interface CreatureTemplate {
   weaknesses?: Record<string, number>;
   /** Lot 7 : Athlétisme (croc-en-jambe, empoignade, s'échapper). Absent : Force seule. */
   athletics?: number;
+  /** Lot 9, étape 3 : DD de classe (effets critiques spécialisés). Absent : 12 + niveau. */
+  classDc?: number;
   /** Lot 8, étape 3 : Vitesse d'escalade (pieds) : escalade sans test, jamais prise au dépourvu. */
   climbSpeedFeet?: number;
   /**

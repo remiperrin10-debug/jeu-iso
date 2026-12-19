@@ -171,12 +171,12 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 
 ### Manœuvres (lot 9)
 
-| Action                                   | Commande                                                                                                    |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Croc-en-jambe, Saisir, Pousser, Désarmer | Bouton « Manœuvres ▸ », puis la manœuvre, puis clic sur un ennemi au contact ; le survol donne les chances  |
-| Feinter                                  | Même menu (Sora seulement : il faut être entraîné en Duperie)                                               |
-| Ramasser son arme                        | Après un Désarmer critique, l'arme est au sol (🗡) : se placer sur la case, bouton « Ramasser … » (1 action) |
-| S'échapper                               | Empoigné ou entravé : bouton « S’échapper » (déjà présent)                                                  |
+| Action                                   | Commande                                                                                                              |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Croc-en-jambe, Saisir, Pousser, Désarmer | Bouton « Manœuvres ▸ », puis la manœuvre, puis clic sur un ennemi au contact ; le survol donne les chances            |
+| Feinter                                  | Même menu (Sora seulement : il faut être entraîné en Duperie)                                                         |
+| Ramasser son arme                        | Après un Désarmer critique, l'arme est au sol (🗡) : se placer sur sa case ou à côté, bouton « Ramasser … » (1 action) |
+| S'échapper                               | Empoigné ou entravé : bouton « S’échapper » (déjà présent)                                                            |
 
 ### Retarder et points d'héroïsme (lot 9)
 
@@ -187,6 +187,15 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Relancer un jet raté    | Fenêtre « Point d'héroïsme » après le jet : Oui (O) relance (on garde le second jet), Non (N) ; sans réponse : non                        |
 | Ne plus être sollicité  | Fiche (C) : décocher « Proposer un point d'héroïsme après un jet raté »                                                                   |
 | Rétablissement héroïque | Fenêtre quand un héros mourant le deviendrait davantage : tous ses points, il se stabilise à 0 PV (sans réponse : oui s'il allait mourir) |
+
+### Armes (lot 9)
+
+| Action                    | Commande                                                                                                                                             |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lancer une arme           | Dague, lance, gourdin en main : bouton « Lancer : … », puis clic sur la cible ; l'arme tombe près d'elle (🗡)                                         |
+| Ramasser                  | Sur la case de l'arme ou juste à côté : bouton « Ramasser … » (1 action) ; sinon, récupérée en fin de combat                                         |
+| Traits et groupe          | Fiche (C) : liste des attaques ; boutique de Brunehilde : nouvelles armes (lance, hache d'armes, cimeterre, fléau, marteau de guerre, pic, arc long) |
+| Effet critique spécialisé | Infobulle d'une Frappe : « Sur un critique : … » quand le héros y a droit (niveau 5)                                                                 |
 
 ### Sauvegardes (lot 6)
 
@@ -634,6 +643,23 @@ Règles relevées : Retarder (Player Core p. 416), points d'héroïsme (p. 413).
 | Relance                  | Proposée après un jet raté du héros : Frappe, attaque de sort, sauvegarde, compétence (manœuvres, Démoraliser, S'échapper…). Pas sur un jet déjà relancé par Chance halfeline (deux effets de fortune), ni sur les tests de Discrétion, de récupération, d'initiative ou nus |
 | Rétablissement héroïque  | Proposé seulement quand l'état mourant d'un héros déjà mourant augmenterait (pas au début de son tour) ; sans réponse : oui s'il allait mourir, non sinon                                                                                                                    |
 | IA et simulation         | L'IA ne retarde jamais ; dans la simulation, le magicien n'utilise ses points que pour ne pas mourir                                                                                                                                                                         |
+
+## Hypothèses retenues au lot 9 (étape 3)
+
+Règles relevées : traits d'armes (Player Core p. 282-283), groupes et effets critiques spécialisés (p. 283), étourdi (p. 445), maladroit (p. 443). Accès aux effets critiques : guerrier (Maîtrise martiale, niveau 5), barbare (Brutalité, niveau 5), rôdeur (Expertise martiale du rôdeur, niveau 5), roublard (Astuces martiales, niveau 5).
+
+| Sujet                   | Choix                                                                                                                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Polyvalente             | Le jeu choisit le type de dégâts le plus efficace contre la cible (résistances, faiblesses, immunités) ; à égalité, le type de base                                                                                |
+| À deux mains (bâton)    | Le dé d8 s'applique dès que l'autre main est libre, sans action pour changer de prise                                                                                                                              |
+| Lancer                  | Dextérité à l'attaque, Force aux dégâts ; l'arme tombe sur la case de la cible ; elle se ramasse depuis sa case ou une case voisine (1 action), sinon en fin de combat                                             |
+| Allonge                 | Pas d'arme d'hast : l'allonge de 10 ft n'est pas gérée                                                                                                                                                             |
+| Effets critiques, accès | Kael : groupe épée ; Bram : en rage ; Lyra : contre sa proie ; Sora : cible au dépourvu, arme agile ou de finesse. Les héros de la campagne sont niveau 1 : ces effets serviront aux renforts de niveau 5 (lot 11) |
+| DD de classe            | 10 + attribut clé + niveau + 2 (qualifié) ; Kael et Bram : Force, Lyra et Sora : Dextérité                                                                                                                         |
+| Hache                   | La première créature ennemie voisine de la cible, à l'allonge de l'attaquant, dont la CA de base est sous le résultat de l'attaque                                                                                 |
+| Arc                     | « Contre une paroi » : une case voisine infranchissable (mur, rebord) ; la flèche se retire avec S'échapper (DD 10) au lieu d'Interagir + Athlétisme                                                               |
+| Saignements             | Pas de cumul : on garde le saignement le plus fort                                                                                                                                                                 |
+| Étourdi                 | Codé dès cette étape (fronde) : ne peut pas agir ; au début de son tour, perd autant d'actions (le ralenti compte dedans)                                                                                          |
 
 ## Mise en ligne sur Render (service web)
 

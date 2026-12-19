@@ -30,7 +30,10 @@ export function zOf(world: World, c: Creature): number {
 /** Une créature consciente et vivante, capable d'agir. */
 export function canAct(c: Creature): boolean {
   // Lot 7 : un ouvrage du fortin (palissade, porte…) n'agit jamais.
-  return !c.dead && !c.unconscious && !c.asleep && c.hp > 0 && !c.structure;
+  // Lot 9, étape 3 : étourdi : ne peut pas agir (Player Core p. 445).
+  return (
+    !c.dead && !c.unconscious && !c.asleep && c.hp > 0 && !c.structure && !((c.stunned ?? 0) > 0)
+  );
 }
 
 /**

@@ -4,7 +4,7 @@
  * Potions de soins : https://2e.aonprd.com/Equipment.aspx?ID=2943 (mineure 4 po, 1d8 ; inférieure
  * 12 po, 2d8+5 ; activation 1 action, manipulation, tenue en main).
  */
-import { ARMORS, SHIELDS, WEAPONS } from './items.ts';
+import { ARMORS, SHIELDS, WEAPONS, WEAPON_GROUP_LABELS, weaponTraitsText } from './items.ts';
 
 export type ItemKind = 'weapon' | 'shield' | 'armor' | 'consumable' | 'quest' | 'valuable';
 
@@ -46,8 +46,17 @@ const fromWeapons: ItemDef[] = Object.values(WEAPONS)
         staff: 0,
         dogslicer: 10,
         dagger: 20,
+        // Lot 9, étape 3 : armes du Player Core (prix en pièces de cuivre).
+        club: 0,
+        spear: 10,
+        battleAxe: 100,
+        scimitar: 100,
+        flail: 80,
+        warhammer: 100,
+        pick: 70,
+        longbow: 600,
       }[w.id] ?? 0,
-    description: `Arme ${w.category === 'simple' ? 'simple' : 'de guerre'}, ${w.kind === 'melee' ? 'de corps à corps' : 'à distance'}, 1d${w.die}${w.hands === 2 ? ', à deux mains' : w.hands === '1+' ? ', deux mains pour tirer' : ''}.`,
+    description: `Arme ${w.category === 'simple' ? 'simple' : 'de guerre'}, ${w.kind === 'melee' ? 'de corps à corps' : 'à distance'}, 1d${w.die}${w.hands === 2 ? ', à deux mains' : w.hands === '1+' ? ', deux mains pour tirer' : ''}${weaponTraitsText(w).length ? ` ; ${weaponTraitsText(w).join(', ')}` : ''}${w.group ? ` ; groupe ${WEAPON_GROUP_LABELS[w.group]}` : ''}.`,
   }));
 
 const fromArmors: ItemDef[] = Object.values(ARMORS).map((a) => ({

@@ -51,6 +51,21 @@ export interface WeaponDef {
   group?: WeaponGroup;
   /** Lot 9 : traits de manœuvre : on peut Faire un croc-en-jambe, Pousser, etc. avec l'arme. */
   traits?: WeaponTrait[];
+  // --- Lot 9, étape 3 : autres traits d'armes (Player Core p. 282-283) ---
+  /** Polyvalent : un autre type de dégâts possible (le meilleur contre la cible est choisi). */
+  versatile?: DamageType;
+  /** À deux mains dX : tenue à deux mains, le dé de dégâts devient celui-ci. */
+  twoHand?: 4 | 6 | 8 | 10 | 12;
+  /** Lancer X : se lance (Frappe à distance, facteur de portée X ft, + Force aux dégâts). */
+  thrown?: number;
+  /** Puissante : 2e attaque du tour avec elle : +1 dégât par dé ; 3e et suivantes : +2 par dé. */
+  forceful?: boolean;
+  /** Revers : +1 de circonstance après avoir raté avec elle ce tour-ci. */
+  backswing?: boolean;
+  /** Fatal dX : sur un critique, le dé devient dX et un dé dX de plus s'ajoute. */
+  fatal?: 8 | 10 | 12;
+  /** Salve X : −2 aux attaques contre une cible à X ft ou moins. */
+  volley?: number;
 }
 
 /** Lot 9 : groupes d'armes du Player Core. */
@@ -73,6 +88,38 @@ export type WeaponGroup =
 
 /** Lot 9 : traits d'armes qui permettent une manœuvre (sans main libre, avec le bonus de l'arme). */
 export type WeaponTrait = 'trip' | 'shove' | 'disarm' | 'grapple';
+
+/** Lot 9, étape 3 : traits d'une arme, en clair (fiche, boutique, infobulles). */
+export function weaponTraitsText(w: WeaponDef): string[] {
+  const label: Record<string, string> = {
+    slashing: 'T',
+    piercing: 'P',
+    bludgeoning: 'C',
+  };
+  const out: string[] = [];
+  if (w.agile) out.push('agile');
+  if (w.finesse) out.push('finesse');
+  if (w.backstabber) out.push('poignardeur');
+  if (w.backswing) out.push('revers');
+  if (w.deadly) out.push(`mortel d${w.deadly}`);
+  if (w.fatal) out.push(`fatal d${w.fatal}`);
+  if (w.forceful) out.push('puissante');
+  if (w.nonlethal) out.push('non létale');
+  if (w.reload) out.push(`rechargement ${w.reload}`);
+  if (w.sweep) out.push('balayage');
+  if (w.thrown) out.push(`lancer ${w.thrown} ft`);
+  if (w.twoHand) out.push(`deux mains d${w.twoHand}`);
+  if (w.versatile) out.push(`polyvalente ${label[w.versatile] ?? w.versatile}`);
+  if (w.volley) out.push(`salve ${w.volley} ft`);
+  const maneuver: Record<WeaponTrait, string> = {
+    trip: 'croc-en-jambe',
+    shove: 'pousser',
+    disarm: 'désarmer',
+    grapple: 'saisir',
+  };
+  for (const t of w.traits ?? []) out.push(maneuver[t]);
+  return out;
+}
 
 export const WEAPON_GROUP_LABELS: Readonly<Record<WeaponGroup, string>> = {
   axe: 'hache',
@@ -133,6 +180,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     kind: 'melee',
     die: 8,
     damageType: 'slashing',
+    versatile: 'piercing',
   }),
   shortsword: weapon({
     id: 'shortsword',
@@ -143,6 +191,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     damageType: 'piercing',
     agile: true,
     finesse: true,
+    versatile: 'slashing',
   }),
   rapier: weapon({
     id: 'rapier',
@@ -194,6 +243,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     die: 4,
     damageType: 'bludgeoning',
     category: 'simple',
+    twoHand: 8,
   }),
   dogslicer: weapon({
     id: 'dogslicer',
@@ -217,6 +267,88 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     agile: true,
     finesse: true,
     category: 'simple',
+    thrown: 10,
+    versatile: 'slashing',
+  }),
+  // --- Lot 9, étape 3 : armes du Player Core vendues par les marchands ---
+  club: weapon({
+    id: 'club',
+    group: 'club',
+    name: 'Gourdin',
+    kind: 'melee',
+    die: 6,
+    damageType: 'bludgeoning',
+    category: 'simple',
+    thrown: 10,
+  }),
+  spear: weapon({
+    id: 'spear',
+    group: 'spear',
+    name: 'Lance',
+    kind: 'melee',
+    die: 6,
+    damageType: 'piercing',
+    category: 'simple',
+    thrown: 20,
+  }),
+  battleAxe: weapon({
+    id: 'battleAxe',
+    group: 'axe',
+    name: 'Hache d’armes',
+    kind: 'melee',
+    die: 8,
+    damageType: 'slashing',
+    sweep: true,
+  }),
+  scimitar: weapon({
+    id: 'scimitar',
+    group: 'sword',
+    name: 'Cimeterre',
+    kind: 'melee',
+    die: 6,
+    damageType: 'slashing',
+    sweep: true,
+    forceful: true,
+  }),
+  flail: weapon({
+    id: 'flail',
+    group: 'flail',
+    traits: ['disarm', 'trip'],
+    name: 'Fléau d’armes',
+    kind: 'melee',
+    die: 6,
+    damageType: 'bludgeoning',
+    sweep: true,
+  }),
+  warhammer: weapon({
+    id: 'warhammer',
+    group: 'hammer',
+    traits: ['shove'],
+    name: 'Marteau de guerre',
+    kind: 'melee',
+    die: 8,
+    damageType: 'bludgeoning',
+  }),
+  pick: weapon({
+    id: 'pick',
+    group: 'pick',
+    name: 'Pic de guerre',
+    kind: 'melee',
+    die: 6,
+    damageType: 'piercing',
+    fatal: 10,
+  }),
+  longbow: weapon({
+    id: 'longbow',
+    group: 'bow',
+    name: 'Arc long',
+    kind: 'ranged',
+    die: 8,
+    damageType: 'piercing',
+    deadly: 10,
+    rangeIncrement: 100,
+    volley: 30,
+    hands: '1+',
   }),
   /** Poing : attaque à mains nues de tout le monde (non létale dans les règles, pas modélisé). */
   fist: weapon({
@@ -282,6 +414,7 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
     damageType: 'slashing',
     sweep: true,
     category: 'martial',
+    forceful: true,
   }),
   'skeleton-claw': natural({
     id: 'skeleton-claw',
@@ -382,6 +515,7 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
     die: 8,
     damageType: 'slashing',
     sweep: true,
+    forceful: true,
   }),
   'orc-shortsword': natural({
     id: 'orc-shortsword',
@@ -398,6 +532,7 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
     name: 'Massue',
     die: 10,
     damageType: 'bludgeoning',
+    backswing: true,
   }),
   'scout-shortsword': natural({
     id: 'scout-shortsword',

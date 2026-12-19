@@ -25,7 +25,7 @@ export function rankBonus(rank: Rank, level: number): number {
   return level + (rank === 'trained' ? 2 : 4);
 }
 
-interface PregenSpec {
+export interface PregenSpec {
   id: string;
   name: string;
   summary: string;
@@ -61,6 +61,10 @@ interface PregenSpec {
   /** Lanceur de sorts : caractéristique clé, et le reste du profil sans attaque ni DD. */
   spellcasting?: { key: keyof Attributes } & Omit<SpellcastingProfile, 'attack' | 'dc'>;
   defaultExploration?: 'search' | 'avoidNotice';
+  /** Lot 9, étape 3 : attribut clé de la classe (DD de classe). */
+  classKey?: keyof Attributes;
+  /** Lot 9, étape 3 : effets critiques spécialisés gagnés au niveau 5 (selon la classe). */
+  critSpecAt5?: NonNullable<Abilities['critSpec']>;
 }
 
 /**
@@ -114,11 +118,17 @@ export function buildPregen(spec: PregenSpec, level = 1): CreatureTemplate {
     reflex: a.dex + r(spec.ranks.reflex),
     will: a.wis + r(spec.ranks.will),
     intimidation: a.cha + r(spec.ranks.intimidation),
+    // Lot 9, étape 3 : DD de classe : 10 + attribut clé + maîtrise (qualifié jusqu'au niveau 10).
+    ...(spec.classKey ? { classDc: 10 + a[spec.classKey] + rankBonus('trained', level) } : {}),
     ...(spec.ranks.athletics ? { athletics: a.str + r(spec.ranks.athletics) } : {}),
     attacks,
     armorId: spec.armorId,
     ...(spec.shieldId ? { shieldId: spec.shieldId } : {}),
-    abilities: spec.abilities,
+    // Lot 9, étape 3 : effets critiques spécialisés au niveau 5.
+    abilities:
+      spec.critSpecAt5 && level >= 5
+        ? { ...spec.abilities, critSpec: spec.critSpecAt5 }
+        : spec.abilities,
     ...(spec.abilities.rage ? { rageTempHp: level + a.con } : {}),
     ...(spec.skills ? { skills: spec.skills } : {}),
     ...(spec.feats ? { feats: spec.feats } : {}),
@@ -143,8 +153,12 @@ function spellProfile(
   return { ...rest, attack, dc: 10 + attack };
 }
 
-export const PREGENS: readonly CreatureTemplate[] = [
-  buildPregen({
+/**
+ * Lot 9 : fiches des prétirés, gardées pour les reconstruire à un autre niveau (renforts du mode
+ * survie, lot 11 ; effets critiques au niveau 5).
+ */
+export const PREGEN_SPECS: readonly PregenSpec[] = [
+  {
     id: 'kael',
     name: 'Kael',
     summary: 'Humain, guerrier',
@@ -174,6 +188,8 @@ export const PREGENS: readonly CreatureTemplate[] = [
       ],
       held: ['longsword'],
     },
+    classKey: 'str',
+    critSpecAt5: { groups: ['sword'] },
     abilities: {
       reactiveStrike: true,
       shieldBlock: true,
@@ -197,8 +213,8 @@ export const PREGENS: readonly CreatureTemplate[] = [
         note: 'les langues ne sont pas modélisées',
       },
     ],
-  }),
-  buildPregen({
+  },
+  {
     id: 'lyra',
     name: 'Lyra',
     summary: 'Elfe, rôdeuse',
@@ -227,6 +243,8 @@ export const PREGENS: readonly CreatureTemplate[] = [
       ],
       held: ['shortbow'],
     },
+    classKey: 'dex',
+    critSpecAt5: { prey: true },
     abilities: { huntPrey: true, precisionEdge: true, huntedShot: true, battleMedicine: true },
     skills: { acrobatics: 4, medicine: 5 },
     feats: [
@@ -235,8 +253,8 @@ export const PREGENS: readonly CreatureTemplate[] = [
       { name: 'Elfe agile (Nimble Elf) : +5 ft de Vitesse', source: 'don d’elfe 1', coded: true },
       { name: 'Médecine de guerre (Battle Medicine)', source: 'don de compétence', coded: true },
     ],
-  }),
-  buildPregen({
+  },
+  {
     id: 'bram',
     name: 'Bram',
     summary: 'Nain, barbare',
@@ -260,6 +278,8 @@ export const PREGENS: readonly CreatureTemplate[] = [
       items: [{ itemId: 'greataxe', qty: 1 }, { itemId: 'hide', qty: 1 }, potion],
       held: ['greataxe'],
     },
+    classKey: 'str',
+    critSpecAt5: { raging: true },
     abilities: {
       rage: true,
       quickTempered: true,
@@ -287,8 +307,8 @@ export const PREGENS: readonly CreatureTemplate[] = [
         coded: true,
       },
     ],
-  }),
-  buildPregen({
+  },
+  {
     id: 'sora',
     name: 'Sora',
     summary: 'Halfeline, roublarde (voleur)',
@@ -316,6 +336,8 @@ export const PREGENS: readonly CreatureTemplate[] = [
       held: ['rapier'],
     },
     thiefRacket: true,
+    classKey: 'dex',
+    critSpecAt5: { offGuardAgile: true },
     abilities: {
       sneakAttackDice: 1,
       surpriseAttack: true,
@@ -345,8 +367,8 @@ export const PREGENS: readonly CreatureTemplate[] = [
         coded: true,
       },
     ],
-  }),
-  buildPregen({
+  },
+  {
     id: 'isaure',
     name: 'Isaure',
     summary: 'Humaine, clerc cloîtrée',
@@ -372,6 +394,7 @@ export const PREGENS: readonly CreatureTemplate[] = [
       ],
       held: ['mace'],
     },
+    classKey: 'wis',
     abilities: { healingHands: true },
     skills: { acrobatics: 2, medicine: 7, diplomacy: 4 },
     spellcasting: {
@@ -397,8 +420,8 @@ export const PREGENS: readonly CreatureTemplate[] = [
         coded: true,
       },
     ],
-  }),
-  buildPregen({
+  },
+  {
     id: 'fenn',
     name: 'Fenn',
     summary: 'Elfe, magicien (magie de bataille)',
@@ -425,6 +448,7 @@ export const PREGENS: readonly CreatureTemplate[] = [
       ],
       held: ['staff'],
     },
+    classKey: 'int',
     abilities: {},
     skills: { acrobatics: 2 },
     spellcasting: {
@@ -453,8 +477,17 @@ export const PREGENS: readonly CreatureTemplate[] = [
         note: 'demande 10 minutes, hors combat',
       },
     ],
-  }),
+  },
 ];
+
+export const PREGENS: readonly CreatureTemplate[] = PREGEN_SPECS.map((spec) => buildPregen(spec));
+
+/** Lot 9 : un prétiré reconstruit à un autre niveau (même identifiant de profil). */
+export function pregenAtLevel(id: string, level: number): CreatureTemplate {
+  const spec = PREGEN_SPECS.find((x) => x.id === id);
+  if (!spec) throw new Error(`Prétiré inconnu : ${id}`);
+  return buildPregen(spec, level);
+}
 
 /**
  * Lot 7 : Fenn au niveau 3 (mode survie, essai des convocations). Progression du magicien

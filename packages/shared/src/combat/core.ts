@@ -4,8 +4,9 @@
  * Les fonctions de ce fichier travaillent sur une COPIE de l'état (ctx.s), créée par applyIntent :
  * l'état reçu n'est jamais modifié.
  */
+import { applyCritSpec, critSpecApplies } from './critSpec.ts';
 import { offerHeroicRecovery, offerReroll } from './heroPoints.ts';
-import { attackFor, attacksOf, strikeBlocker } from '../inventory/hands.ts';
+import { attackFor, attacksOf, handsUsed, strikeBlocker, usesHands } from '../inventory/hands.ts';
 import { SHIELDS, weaponById } from '../data/items.ts';
 import type { WeaponDef } from '../data/items.ts';
 import type { SaveType } from '../data/spells.ts';
@@ -320,7 +321,8 @@ export function casterDcPenalty(c: Creature): number {
 
 /** Lot 7 : maladroit N dû à un venin (le stade le plus fort). */
 export function clumsyOf(c: Creature): number {
-  let n = 0;
+  // Lot 9, étape 3 : maladroit posé par un effet (lance).
+  let n = (c.effects ?? []).reduce((m, e) => (e.kind === 'clumsy' ? Math.max(m, e.value) : m), 0);
   for (const a of c.afflictions ?? []) {
     const def = AFFLICTIONS[a.id];
     n = Math.max(n, def?.stages[a.stage - 1]?.clumsy ?? 0);
@@ -428,11 +430,19 @@ export function evaluateStrike(
     extraAc?: ModifierPart | null;
     /** Lot 8, étape 2 : Frappe sur une case choisie au hasard (cible non détectée). */
     guess?: boolean;
+    /** Lot 9, étape 3 : arme lancée (trait lancer) : Frappe à distance. */
+    thrown?: boolean;
   } = {},
 ): StrikeEvaluation {
-  const attack = attackOf(world, attacker, weaponId);
-  const weapon = weaponById(weaponId);
+  const base = weaponById(weaponId);
+  // Lot 9, étape 3 : lancée, l'arme devient une arme à distance (facteur : son trait lancer).
+  const weapon: WeaponDef = opts.thrown
+    ? { ...base, kind: 'ranged', rangeIncrement: base.thrown ?? 10 }
+    : base;
   const tAtt = templateOf(world, attacker);
+  const attack = opts.thrown
+    ? thrownAttack(tAtt, attackOf(world, attacker, weaponId), base)
+    : attackOf(world, attacker, weaponId);
   let possible = true;
   let reason: string | undefined;
   let reasonCode: RejectReason | undefined;
@@ -448,6 +458,8 @@ export function evaluateStrike(
   if (target.dead) deny('invalid_target', `${target.name} est déjà mort.`);
   // Lot 3 : on peut frapper un allié (rien ne l'interdit dans les règles), mais pas soi-même.
   if (target.id === attacker.id) deny('invalid_target', 'On ne se frappe pas soi-même.');
+  if (opts.thrown && (!base.thrown || !usesHands(world, attacker)))
+    deny('not_allowed', `${base.name} ne se lance pas.`);
   if (target.mapId !== attacker.mapId) deny('invalid_target', 'Cible sur une autre carte.');
   if (attack.requiresGrabbed && target.restraint?.by !== attacker.id)
     deny('not_allowed', `${weapon.name} : seulement contre une créature qu’il empoigne.`);
@@ -477,6 +489,14 @@ export function evaluateStrike(
   ) {
     modifierParts.push({ label: 'balayage', value: 1 });
   }
+  // Lot 9, étape 3 : revers : +1 après avoir raté avec cette arme ce tour-ci.
+  if (
+    !opts.reaction &&
+    combat?.activeId === attacker.id &&
+    weapon.backswing &&
+    (combat.missedWith ?? []).includes(weapon.id)
+  )
+    modifierParts.push({ label: 'revers', value: 1 });
   // Lot 9 : prise affaiblie (Désarmer) : −2 de circonstance avec cette arme.
   if ((attacker.effects ?? []).some((e) => e.kind === 'grip' && e.itemId === weapon.id))
     modifierParts.push({ label: 'prise affaiblie', value: -2 });
@@ -500,6 +520,9 @@ export function evaluateStrike(
     let penalty = -2 * (inc - 1);
     if (inc === 2 && attacker.preyId === target.id && tAtt.abilities.huntPrey) penalty = 0;
     if (penalty < 0) modifierParts.push({ label: `portée (${inc} facteurs)`, value: penalty });
+    // Lot 9, étape 3 : salve (arc long) : −2 contre une cible trop proche.
+    if (weapon.volley && distanceFeet(attacker.pos, target.pos) <= weapon.volley)
+      modifierParts.push({ label: 'salve', value: -2 });
   }
 
   const og = possible ? offGuardReasons(s, world, attacker, target, weapon.kind === 'melee') : [];
@@ -729,6 +752,46 @@ interface DamageParts {
   /** Dés et bonus doublés sur un critique (dé d'arme, bonus fixes, précision). */
   dice: { count: number; sides: number; label: string; type?: string }[];
   flat: { value: number; label: string }[];
+  /** Lot 9, étape 3 : type des dégâts de l'arme (polyvalent : le meilleur contre la cible). */
+  mainType: string;
+}
+
+/** Lot 9, étape 3 : profil d'une arme lancée : Dextérité à l'attaque, Force aux dégâts. */
+function thrownAttack(t: CreatureTemplate, melee: AttackProfile, w: WeaponDef): AttackProfile {
+  const prof = t.weaponProficiency?.[w.category];
+  if (prof === undefined) return melee;
+  return { ...melee, bonus: t.attributes.dex + prof, damageBonus: t.attributes.str };
+}
+
+/** Lot 9, étape 3 : dé de l'arme : fatal sur un critique, « à deux mains » si l'autre main est libre. */
+function weaponDieOf(world: World, c: Creature, weapon: WeaponDef, critical: boolean): number {
+  if (critical && weapon.fatal) return weapon.fatal;
+  if (weapon.twoHand && usesHands(world, c) && handsUsed(world, c, weapon.id) === 0)
+    return weapon.twoHand;
+  return weapon.die;
+}
+
+/** Lot 9, étape 3 : polyvalent : le type qui fait le plus mal à la cible (résistances, faiblesses). */
+export function bestDamageType(world: World, target: Creature, weapon: WeaponDef): string {
+  if (!weapon.versatile) return weapon.damageType;
+  const t = templateOf(world, target);
+  const score = (type: string): number =>
+    t.immunities?.includes(type)
+      ? -1000
+      : (t.weaknesses?.[type] ?? 0) - (t.resistances?.[type] ?? 0);
+  return score(weapon.versatile) > score(weapon.damageType) ? weapon.versatile : weapon.damageType;
+}
+
+/** Lot 9, étape 3 : noter une Frappe avec cette arme (puissante, revers). */
+function noteWeaponUse(ctx: Ctx, attacker: Creature, weaponId: string, hit: boolean): void {
+  const combat = ctx.s.combat;
+  if (!combat || combat.activeId !== attacker.id) return;
+  combat.weaponAttacks = {
+    ...(combat.weaponAttacks ?? {}),
+    [weaponId]: (combat.weaponAttacks?.[weaponId] ?? 0) + 1,
+  };
+  if (!hit && !(combat.missedWith ?? []).includes(weaponId))
+    combat.missedWith = [...(combat.missedWith ?? []), weaponId];
 }
 
 /** Lot 7 : la cible est-elle à l'allonge d'au moins deux alliés de l'attaquant (meute) ? */
@@ -757,11 +820,23 @@ function damageParts(
   weapon: WeaponDef,
   attack: AttackProfile,
   offGuard: boolean,
+  critical = false,
 ): DamageParts {
   const t = templateOf(world, attacker);
-  const dice: DamageParts['dice'] = [{ count: 1, sides: weapon.die, label: weapon.name }];
+  const mainType = bestDamageType(world, target, weapon);
+  const die = weaponDieOf(world, attacker, weapon, critical);
+  const dice: DamageParts['dice'] = [
+    {
+      count: 1,
+      sides: die,
+      label: `${weapon.name}${mainType !== weapon.damageType ? ` (${PHYSICAL_LABEL[mainType] ?? mainType})` : ''}${critical && weapon.fatal ? ', fatal' : die !== weapon.die && !critical ? ', à deux mains' : ''}`,
+    },
+  ];
   const flat: DamageParts['flat'] = [];
   if (attack.damageBonus !== 0) flat.push({ value: attack.damageBonus, label: 'modificateur' });
+  // Lot 9, étape 3 : puissante : +1 par dé à la 2e attaque du tour avec l'arme, +2 ensuite.
+  const used = s.combat?.activeId === attacker.id ? (s.combat.weaponAttacks?.[weapon.id] ?? 0) : 0;
+  if (weapon.forceful && used >= 1) flat.push({ value: Math.min(2, used), label: 'puissante' });
   if (attacker.raging && weapon.kind === 'melee') {
     const rage = t.abilities.rageDamage ?? 2;
     flat.push({ value: weapon.agile ? Math.floor(rage / 2) : rage, label: 'rage' });
@@ -803,8 +878,14 @@ function damageParts(
   const pack = t.abilities.packAttackDie;
   if (pack && packAttackApplies(s, world, attacker, target))
     dice.push({ count: 1, sides: pack, label: 'meute' });
-  return { dice, flat };
+  return { dice, flat, mainType };
 }
+
+const PHYSICAL_LABEL: Readonly<Record<string, string>> = {
+  slashing: 'tranchant',
+  piercing: 'perforant',
+  bludgeoning: 'contondant',
+};
 
 const DAMAGE_LABEL: Readonly<Record<string, string>> = {
   fire: 'feu',
@@ -823,12 +904,19 @@ function averageDamage(
   attack: AttackProfile,
   offGuard: boolean,
 ): { hit: number; crit: number } {
+  const avgOf = (p: DamageParts): number =>
+    p.dice.reduce((t, d) => t + (d.count * (d.sides + 1)) / 2, 0) +
+    p.flat.reduce((t, f) => t + f.value, 0);
   const parts = damageParts(s, world, attacker, target, weapon, attack, offGuard);
-  const base =
-    parts.dice.reduce((t, d) => t + (d.count * (d.sides + 1)) / 2, 0) +
-    parts.flat.reduce((t, f) => t + f.value, 0);
-  const hit = Math.max(1, base);
-  const crit = Math.max(1, 2 * base) + (weapon.deadly ? (weapon.deadly + 1) / 2 : 0);
+  const hit = Math.max(1, avgOf(parts));
+  // Lot 9, étape 3 : fatal : dé plus gros sur un critique, et un dé de plus.
+  const critParts = weapon.fatal
+    ? damageParts(s, world, attacker, target, weapon, attack, offGuard, true)
+    : parts;
+  const crit =
+    Math.max(1, 2 * avgOf(critParts)) +
+    (weapon.deadly ? (weapon.deadly + 1) / 2 : 0) +
+    (weapon.fatal ? (weapon.fatal + 1) / 2 : 0);
   return { hit, crit };
 }
 
@@ -840,16 +928,18 @@ function rollDamage(
   attack: AttackProfile,
   offGuard: boolean,
   critical: boolean,
-): { total: number; text: string; byType: Record<string, number> } {
-  const parts = damageParts(ctx.s, ctx.world, attacker, target, weapon, attack, offGuard);
+): { total: number; text: string; byType: Record<string, number>; weaponDie: number } {
+  const parts = damageParts(ctx.s, ctx.world, attacker, target, weapon, attack, offGuard, critical);
   const texts: string[] = [];
   let base = 0;
+  let weaponDie = 0;
   // Lot 7 : dégâts d'un autre type que l'arme (feu…), comptés à part pour les résistances.
   const other: Record<string, number> = {};
-  for (const d of parts.dice) {
+  for (const [i, d] of parts.dice.entries()) {
     const rolls = ctx.dice.dice(d.count, d.sides);
     const v = rolls.reduce((a, b) => a + b, 0);
-    if (d.type && d.type !== weapon.damageType) other[d.type] = (other[d.type] ?? 0) + v;
+    if (i === 0) weaponDie = v;
+    if (d.type && d.type !== parts.mainType) other[d.type] = (other[d.type] ?? 0) + v;
     else base += v;
     texts.push(`${d.count}d${d.sides} ${d.label} (${rolls.join('+')})`);
     if (d.label === 'précision (proie)' && ctx.s.combat)
@@ -871,10 +961,16 @@ function rollDamage(
       main += d;
       text += ` + mortel 1d${weapon.deadly} (${d})`;
     }
+    // Lot 9, étape 3 : fatal : un dé de l'arme en plus (non doublé).
+    if (weapon.fatal) {
+      const d = ctx.dice.die(weapon.fatal);
+      main += d;
+      text += ` + fatal 1d${weapon.fatal} (${d})`;
+    }
   }
-  const byType: Record<string, number> = { [weapon.damageType]: main };
+  const byType: Record<string, number> = { [parts.mainType]: main };
   for (const [k, v] of Object.entries(other)) byType[k] = (byType[k] ?? 0) + v * mult;
-  return { total: main + extra * mult, text, byType };
+  return { total: main + extra * mult, text, byType, weaponDie };
 }
 
 /** Lance des dés de dégâts simples (sorts) : renvoie le total et le détail. */
@@ -1385,13 +1481,14 @@ export function performStrike(
   attacker: Creature,
   target: Creature,
   weaponId: string,
-  opts: { reaction?: boolean; guess?: boolean } = {},
+  opts: { reaction?: boolean; guess?: boolean; thrown?: boolean } = {},
 ): void {
   let ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, opts);
   if (!ev.possible) fail(ev.reasonCode ?? 'not_allowed', ev.reason ?? 'Frappe impossible.');
   face(attacker, target.pos);
   // Lot 8, étape 2 : test nu contre une cible masquée (DD 5), cachée ou non détectée (DD 11).
   if (ev.flatDc > 0 && !passFlatCheck(ctx, attacker, target, ev.awareness, opts.guess)) {
+    if (!opts.reaction) noteWeaponUse(ctx, attacker, weaponId, false);
     if (!opts.reaction) countAttack(ctx, attacker, target);
     else attacker.cover = 'none';
     if (ev.weapon.reload && !(attacker.unloaded ?? []).includes(weaponId))
@@ -1443,6 +1540,7 @@ export function performStrike(
   // Lot 8, étape 2 : Frappe au hasard ratée : on ne sait pas s'il y avait quelqu'un.
   if (opts.guess && !isSuccess(degree)) {
     log(ctx, 'roll', `${attacker.name} frappe au hasard… et ne touche rien.`);
+    noteWeaponUse(ctx, attacker, weaponId, false);
     countAttack(ctx, attacker, target);
     ctx.events.push({ type: 'strikeMissed', creatureId: attacker.id, cell: { ...target.pos } });
     return;
@@ -1462,7 +1560,7 @@ export function performStrike(
     ctx,
     attacker,
     target,
-    `frappe (${ev.weapon.name})`,
+    `${opts.thrown ? 'lance' : 'frappe'} (${ev.weapon.name})`,
     natural,
     ev.modifierParts,
     total,
@@ -1493,7 +1591,13 @@ export function performStrike(
     const t = ctx.s.creatures.find((x) => x.id === target.id);
     if (t && !t.dead && taken > 0 && ev.attack.afflictionId)
       exposeToAffliction(ctx, t, ev.attack.afflictionId, attacker);
+    // Lot 9, étape 3 : effet critique spécialisé (si l'attaquant y a droit).
+    if (critical && t && critSpecApplies(ctx.world, attacker, t, ev.weapon, ev.offGuard)) {
+      ctx.events.push({ type: 'reaction', creatureId: attacker.id, name: 'Effet critique' });
+      applyCritSpec(ctx, attacker, t, ev.weapon, total, dmg.weaponDie);
+    }
   }
+  if (!opts.reaction) noteWeaponUse(ctx, attacker, weaponId, isSuccess(degree));
   if (!opts.reaction) countAttack(ctx, attacker, target);
   else attacker.cover = 'none';
   // Lot 7 : arbalète, fronde : il faudra recharger (Interagir) avant le prochain tir.

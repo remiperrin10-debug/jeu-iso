@@ -200,6 +200,16 @@ export function startTurn(ctx: Ctx, id: string): void {
   combat.activeId = id;
   // Lot 7 : ralenti en permanence (zombis) : moins d'actions.
   combat.actionsLeft = turnActions(ctx.world, c, false);
+  // Lot 9, étape 3 : étourdi N : N actions de moins (le ralenti compte dedans), puis N baisse.
+  if ((c.stunned ?? 0) > 0) {
+    const lost = Math.min(c.stunned ?? 0, 3);
+    combat.actionsLeft = Math.min(combat.actionsLeft, 3 - lost);
+    c.stunned = (c.stunned ?? 0) - lost;
+    if (c.stunned <= 0) delete c.stunned;
+    log(ctx, 'info', `${c.name} est étourdi : ${lost} action(s) de moins.`);
+  }
+  combat.weaponAttacks = {};
+  combat.missedWith = [];
   combat.minion = null;
   combat.attacksThisTurn = 0;
   combat.targetsAttackedThisTurn = [];

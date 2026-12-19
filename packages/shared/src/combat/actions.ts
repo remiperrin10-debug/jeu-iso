@@ -61,7 +61,7 @@ import {
 import { delayTurn, endTurn, enterRage, settle, startCombat } from './turns.ts';
 import { hide, refreshStealth, revealAfter, seek, sneakResolve, sneakStart } from './stealth.ts';
 import { abandonClimb, climbAction, clearBrokenClimbs } from './climb.ts';
-import { feint, maneuver, pickUp } from './maneuvers.ts';
+import { feint, maneuver, pickUp, throwAway } from './maneuvers.ts';
 import { detectionOf, knowsWhere, setStealth } from '../vision/detection.ts';
 
 export function requireActive(ctx: Ctx, id: string, cost: number): Creature {
@@ -543,11 +543,14 @@ function strike(ctx: Ctx, intent: Extract<Intent, { type: 'strike' }>): void {
   }
   spend(ctx, 1);
   // Une attaque à distance à l'allonge d'un ennemi déclenche sa Frappe réactive.
-  if (weapon.kind === 'ranged' && !tryReactiveStrikes(ctx, c, 'tire à distance à son contact')) {
+  const ranged = weapon.kind === 'ranged' || !!intent.thrown;
+  if (ranged && !tryReactiveStrikes(ctx, c, 'tire à distance à son contact')) {
     settle(ctx);
     return;
   }
-  performStrike(ctx, c, target, intent.weaponId);
+  performStrike(ctx, c, target, intent.weaponId, intent.thrown ? { thrown: true } : {});
+  // Lot 9, étape 3 : l'arme lancée tombe près de la cible ; on la ramasse (ou à la fin du combat).
+  if (intent.thrown) throwAway(ctx, c, intent.weaponId, target.pos);
   settle(ctx);
 }
 

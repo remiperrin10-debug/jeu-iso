@@ -27,8 +27,8 @@
  */
 import { weaponById } from '../data/items.ts';
 import type { WeaponTrait } from '../data/items.ts';
-import { samePos, toPos } from '../grid/mapIndex.ts';
-import { handsUsed, usesHands } from '../inventory/hands.ts';
+import { toPos } from '../grid/mapIndex.ts';
+import { handsToHold, handsUsed, usesHands } from '../inventory/hands.ts';
 import type { Degree } from '../rules/checks.ts';
 import { DEGREE_LABELS, isSuccess } from '../rules/checks.ts';
 import { canAct, inMeleeReach, mapOf } from '../rules/geometry.ts';
@@ -509,8 +509,9 @@ export function pickUp(ctx: Ctx, intent: Extract<Intent, { type: 'pickUp' }>): v
   const c = getCreature(ctx.s, intent.creatureId);
   const drop = (c.dropped ?? []).find((d) => d.itemId === intent.itemId);
   if (!drop) fail('not_allowed', `${c.name} n’a pas d’arme à ramasser.`);
-  if (!samePos(drop.pos, c.pos))
-    fail('out_of_range', 'L’arme est tombée ailleurs : il faut aller sur sa case.');
+  // À portée de main : sur sa case ou une case voisine (même étage).
+  if (!withinReach(c.pos, drop.pos))
+    fail('out_of_range', 'L’arme est trop loin : il faut être sur sa case ou juste à côté.');
   if (combat && !combat.outcome) {
     if (combat.activeId !== c.id) fail('not_your_turn', `Ce n’est pas le tour de ${c.name}.`);
     if (combat.actionsLeft < 1) fail('no_actions_left', `${c.name} n’a plus d’action.`);
@@ -518,8 +519,33 @@ export function pickUp(ctx: Ctx, intent: Extract<Intent, { type: 'pickUp' }>): v
   }
   c.dropped = (c.dropped ?? []).filter((d) => d !== drop);
   giveOne(c, drop.itemId);
-  if (usesHands(ctx.world, c) && !c.held.includes(drop.itemId)) c.held = [...c.held, drop.itemId];
-  log(ctx, 'info', `${c.name} ramasse ${weaponById(drop.itemId).name}.`);
+  // En main s'il reste assez de mains libres, sinon dans le sac.
+  const inHand =
+    usesHands(ctx.world, c) &&
+    !c.held.includes(drop.itemId) &&
+    handsUsed(ctx.world, c) + handsToHold(drop.itemId) <= 2;
+  if (inHand) c.held = [...c.held, drop.itemId];
+  log(
+    ctx,
+    'info',
+    `${c.name} ramasse ${weaponById(drop.itemId).name}${inHand ? '' : ' (dans son sac)'}.`,
+  );
+}
+
+/** Lot 9, étape 3 : l'arme lancée quitte la main et tombe sur la case de la cible. */
+export function throwAway(ctx: Ctx, c: Creature, itemId: string, at: Pos): void {
+  const now = ctx.s.creatures.find((x) => x.id === c.id);
+  if (!now || !usesHands(ctx.world, now)) return;
+  now.held = now.held.filter((id) => id !== itemId);
+  takeOne(now, itemId);
+  now.dropped = [...(now.dropped ?? []), { itemId, pos: toPos(at) }];
+}
+
+/** Objet au sol à portée de main : même case ou case voisine, même étage. */
+export function withinReach(a: Pos, b: Pos): boolean {
+  return (
+    Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1 && (a.layer ?? 0) === (b.layer ?? 0)
+  );
 }
 
 /** Retire un exemplaire de l'objet du sac (il est au sol). */
