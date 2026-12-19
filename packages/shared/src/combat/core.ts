@@ -181,6 +181,33 @@ function surpriseAttack(s: GameState, world: World, attacker: Creature, target: 
   );
 }
 
+/**
+ * Lot 9 : modificateurs d'un test de compétence (Athlétisme, Duperie…) : la compétence, le malus
+ * d'attaques multiples pour une action d'attaque, le pire malus de statut, fortifié. Ce n'est pas
+ * un jet d'attaque : ni « à terre », ni Bénédiction.
+ */
+export function skillCheckParts(
+  s: GameState,
+  c: Creature,
+  base: ModifierPart,
+  opts: { attack?: boolean; agile?: boolean; strBased?: boolean; dexBased?: boolean } = {},
+): ModifierPart[] {
+  const parts: ModifierPart[] = [base];
+  const combat = s.combat;
+  if (opts.attack && combat?.activeId === c.id && combat.attacksThisTurn >= 1) {
+    const n = combat.attacksThisTurn;
+    const agile = !!opts.agile;
+    parts.push({
+      label: 'attaques multiples',
+      value: n === 1 ? (agile ? -4 : -5) : agile ? -8 : -10,
+    });
+  }
+  const st = statusPenalty(c, false, !!opts.dexBased, !!opts.strBased);
+  if (st) parts.push(st);
+  if (fortifiedOf(c) > 0) parts.push({ label: 'fortifié', value: 1 });
+  return parts;
+}
+
 /** Raisons pour lesquelles la cible est prise au dépourvu face à cet attaquant. */
 export function offGuardReasons(
   s: GameState,
@@ -198,6 +225,14 @@ export function offGuardReasons(
   else if (target.unconscious) out.push('inconscient');
   if (surpriseAttack(s, world, attacker, target)) out.push('attaque surprise');
   if (target.restraint?.kind === 'grabbed') out.push('empoigné');
+  // Lot 9 : entravé ; pris au dépourvu par un effet (Feinter, Désarmer raté).
+  if (target.restraint?.kind === 'restrained') out.push('entravé');
+  for (const e of target.effects ?? []) {
+    if (e.kind !== 'offGuard') continue;
+    if (e.vs && e.vs !== attacker.id) continue;
+    if (e.meleeOnly && !melee) continue;
+    if (!out.includes(e.label.toLowerCase())) out.push(e.label.toLowerCase());
+  }
   if (poisonedOffGuard(target)) out.push('venin');
   // Lot 8, étape 3 : en pleine escalade (sans Vitesse d'escalade).
   if (climbingOffGuard(world, target)) out.push('escalade');
@@ -245,7 +280,7 @@ function circumstanceAc(
  * Malus de statut : le pire entre effrayé, inconscient (−4) et maladroit (CA et Réflexes
  * seulement) ; ils ne se cumulent pas.
  */
-function statusPenalty(
+export function statusPenalty(
   c: Creature,
   unconsciousPenalty = true,
   dexBased = false,
@@ -415,6 +450,9 @@ export function evaluateStrike(
   if (target.mapId !== attacker.mapId) deny('invalid_target', 'Cible sur une autre carte.');
   if (attack.requiresGrabbed && target.restraint?.by !== attacker.id)
     deny('not_allowed', `${weapon.name} : seulement contre une créature qu’il empoigne.`);
+  // Lot 9 : entravé : ni attaque ni manipulation (sauf S'échapper).
+  if (attacker.restraint?.kind === 'restrained' && !opts.reaction)
+    deny('not_allowed', `${attacker.name} est entravé : il doit d’abord S’échapper.`);
   // Lot 8, étape 2 : on ne cible pas une créature dont on ignore la case.
   const awareness = detectionOf(s, world, attacker, target);
   if (!knowsWhere(awareness) && !opts.guess)
@@ -438,6 +476,9 @@ export function evaluateStrike(
   ) {
     modifierParts.push({ label: 'balayage', value: 1 });
   }
+  // Lot 9 : prise affaiblie (Désarmer) : −2 de circonstance avec cette arme.
+  if ((attacker.effects ?? []).some((e) => e.kind === 'grip' && e.itemId === weapon.id))
+    modifierParts.push({ label: 'prise affaiblie', value: -2 });
 
   let cover: CoverResult = 'none';
   if (weapon.kind === 'melee') {
@@ -1300,6 +1341,17 @@ export function passFlatCheck(
     `Test nu de ${actor.name} (${target.name} ${AWARENESS_LABELS[awareness]}) : d20 ${natural} contre DD ${dc} → ${ok ? 'réussi' : 'raté, l’action est perdue'}.`,
   );
   return ok;
+}
+
+/** Lot 9 : décompte des effets « pris au dépourvu » à usage limité (Feinter). */
+export function consumeOffGuardUse(target: Creature, attackerId: string): void {
+  const e = (target.effects ?? []).find(
+    (x) => x.kind === 'offGuard' && x.vs === attackerId && x.uses !== undefined,
+  );
+  if (!e || e.uses === undefined) return;
+  // L'effet a déjà servi à cette attaque (évaluée juste avant) : on le retire après coup.
+  e.uses -= 1;
+  if (e.uses <= 0) target.effects = (target.effects ?? []).filter((x) => x !== e);
 }
 
 export function countAttack(ctx: Ctx, attacker: Creature, target: Creature): void {

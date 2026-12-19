@@ -243,6 +243,12 @@ export function resolveSpell(
   const index = mapOf(world, caster);
   if (!spell.actions.includes(actions))
     return no('not_allowed', `${spell.name} ne se lance pas en ${actions} action(s).`);
+  // Lot 9 : entravé : pas d'action de manipulation.
+  if (spell.manipulate && caster.restraint?.kind === 'restrained')
+    return no(
+      'not_allowed',
+      `${caster.name} est entravé : impossible de faire les gestes du sort.`,
+    );
   if (checkResources) {
     const combat = s.combat;
     if (combat && combat.actionsLeft < actions)

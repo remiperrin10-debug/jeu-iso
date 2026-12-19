@@ -43,6 +43,8 @@ interface PregenSpec {
     weapons: Rank;
     armor: Rank;
     intimidation: Rank;
+    /** Lot 9 : Athlétisme (manœuvres) ; absent : non entraîné. */
+    athletics?: Rank;
   };
   armorId: string;
   shieldId?: string;
@@ -112,6 +114,7 @@ export function buildPregen(spec: PregenSpec, level = 1): CreatureTemplate {
     reflex: a.dex + r(spec.ranks.reflex),
     will: a.wis + r(spec.ranks.will),
     intimidation: a.cha + r(spec.ranks.intimidation),
+    ...(spec.ranks.athletics ? { athletics: a.str + r(spec.ranks.athletics) } : {}),
     attacks,
     armorId: spec.armorId,
     ...(spec.shieldId ? { shieldId: spec.shieldId } : {}),
@@ -156,6 +159,7 @@ export const PREGENS: readonly CreatureTemplate[] = [
       weapons: 'expert',
       armor: 'trained',
       intimidation: 'trained',
+      athletics: 'trained',
     },
     armorId: 'chainMail',
     shieldId: 'steelShield',
@@ -247,6 +251,7 @@ export const PREGENS: readonly CreatureTemplate[] = [
       weapons: 'trained',
       armor: 'trained',
       intimidation: 'trained',
+      athletics: 'trained',
     },
     armorId: 'hide',
     weapons: ['greataxe'],

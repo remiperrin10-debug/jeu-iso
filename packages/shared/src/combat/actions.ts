@@ -2,7 +2,7 @@
  * Une fonction par intention de combat. Chacune valide, dépense ses actions et résout ses effets
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
-import { weaponById } from '../data/items.ts';
+import { WEAPONS, weaponById } from '../data/items.ts';
 import { attacksOf, strikeBlocker } from '../inventory/hands.ts';
 import { DIRECTIONS } from '../grid/directions.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
@@ -25,6 +25,7 @@ import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import {
   applyDamage,
+  consumeOffGuardUse,
   evaluateStrike,
   blocksMovement,
   face,
@@ -58,6 +59,7 @@ import {
 import { endTurn, enterRage, settle, startCombat } from './turns.ts';
 import { hide, refreshStealth, revealAfter, seek, sneakResolve, sneakStart } from './stealth.ts';
 import { abandonClimb, climbAction, clearBrokenClimbs } from './climb.ts';
+import { feint, maneuver, pickUp } from './maneuvers.ts';
 import { detectionOf, knowsWhere, setStealth } from '../vision/detection.ts';
 
 export function requireActive(ctx: Ctx, id: string, cost: number): Creature {
@@ -166,6 +168,16 @@ function pathCells(ctx: Ctx, c: Creature, path: Pos[]): Cell[] {
   if (occupant(ctx.s, c.mapId, last, c.id))
     fail('destination_occupied', 'La case d’arrivée est occupée.');
   return cells;
+}
+
+/** Lot 9 : les créatures empoignées ou entravées par `c` sont libérées (il s'est déplacé). */
+function releaseGrabsBy(ctx: Ctx, c: Creature): void {
+  for (const x of ctx.s.creatures) {
+    if (x.restraint?.by !== c.id || x.restraint.kind === 'webbed') continue;
+    x.restraint = null;
+    ctx.events.push({ type: 'conditionChanged', creatureId: x.id, text: 'Libéré' });
+    log(ctx, 'info', `${x.name} n’est plus tenu : ${c.name} s’est déplacé.`);
+  }
 }
 
 /**
@@ -841,8 +853,20 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
   // Lot 8, étape 3 : une autre action que la suivante d'une escalade la fait abandonner.
   if ('creatureId' in intent && intent.type !== 'endTurn' && intent.type !== 'endMinion')
     abandonClimb(ctx, intent.creatureId, intent.type);
+  const actor =
+    'creatureId' in intent ? ctx.s.creatures.find((x) => x.id === intent.creatureId) : undefined;
+  const before = actor ? { ...actor.pos } : null;
   dispatchCombatIntent(ctx, intent, lastStrike);
   clearBrokenClimbs(ctx);
+  // Lot 9 : une feinte réussie ne vaut que pour la prochaine attaque au corps à corps.
+  if (intent.type === 'strike' && WEAPONS[intent.weaponId]?.kind !== 'ranged') {
+    const t = ctx.s.creatures.find((x) => x.id === intent.targetId);
+    if (t) consumeOffGuardUse(t, intent.creatureId);
+  }
+  // Lot 9 : qui se déplace lâche ses prises (Saisir : « sauf si vous vous déplacez »).
+  const mover = actor ? ctx.s.creatures.find((x) => x.id === actor.id) : undefined;
+  if (mover && before && !samePos(before, mover.pos) && intent.type !== 'react')
+    releaseGrabsBy(ctx, mover);
   // Lot 8, étape 2 : agir révèle (sauf Se cacher, Être furtif, Faire un pas) ; un abri perdu aussi.
   if (ctx.s.combat) {
     revealAfter(ctx, intent);
@@ -933,6 +957,15 @@ function dispatchCombatIntent(
     }
     case 'sneak':
       return sneak(ctx, intent);
+    case 'maneuver':
+      maneuver(ctx, intent);
+      return settle(ctx);
+    case 'feint':
+      feint(ctx, intent);
+      return settle(ctx);
+    case 'pickUp':
+      pickUp(ctx, intent);
+      return settle(ctx);
     case 'climb': {
       const c = requireActive(ctx, intent.creatureId, 1);
       notProne(c);

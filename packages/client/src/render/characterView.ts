@@ -140,6 +140,15 @@ export function statusText(c: Creature): string {
   if (c.shieldRaised) parts.push('Bouclier');
   if (c.shieldSpell) parts.push('Bouclier (sort)');
   if (c.cover === 'taken') parts.push('À l’abri');
+  // Lot 9 : prise (Saisir), entrave critique, toile.
+  if (c.restraint)
+    parts.push(
+      c.restraint.kind === 'restrained'
+        ? 'Entravé'
+        : c.restraint.kind === 'webbed'
+          ? 'Englué'
+          : 'Empoigné',
+    );
   if (c.bless) parts.push(`Bénédiction ${c.bless.radius} ft`);
   if (c.healersBlessingEnds > 0) parts.push('Soins +2');
   for (const p of c.persistent)

@@ -84,7 +84,9 @@ export function immobilizedReason(c: Creature): string | null {
   if (!c.restraint) return null;
   return c.restraint.kind === 'grabbed'
     ? `${c.name} est empoigné : il faut d’abord S’échapper.`
-    : `${c.name} est pris dans une toile : il faut d’abord S’échapper.`;
+    : c.restraint.kind === 'restrained'
+      ? `${c.name} est entravé : il faut d’abord S’échapper.`
+      : `${c.name} est pris dans une toile : il faut d’abord S’échapper.`;
 }
 
 /** Nombre d'actions d'un tour : 3 (2 pour un sbire), moins ralenti. */
@@ -472,12 +474,12 @@ export function breathAttack(ctx: Ctx, intent: Extract<Intent, { type: 'breath' 
         text: `${p.count}d${p.sides} ${p.type === 'fire' ? 'feu' : p.type} persistant`,
       });
     }
-    if (b.pushOnFail) push(ctx, c, now, b.pushOnFail);
+    if (b.pushOnFail) pushCreature(ctx, c, now, b.pushOnFail);
   }
 }
 
 /** Repousse `t` de `feet` pieds dans l'axe de `from` (s'arrête au premier obstacle). */
-function push(ctx: Ctx, from: Creature, t: Creature, feet: number): void {
+export function pushCreature(ctx: Ctx, from: Creature, t: Creature, feet: number): void {
   const index = mapOf(ctx.world, t);
   const dx = Math.sign(t.pos.x - from.pos.x);
   const dy = Math.sign(t.pos.y - from.pos.y);

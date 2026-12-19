@@ -79,6 +79,17 @@ function dropEffect(ctx: Ctx, c: Creature, e: TimedEffect): void {
 export function expireTimedEffects(ctx: Ctx, sourceId: string, round: number): void {
   for (const c of ctx.s.creatures) {
     for (const e of [...(c.effects ?? [])]) {
+      if (e.atTurnEnd) continue;
+      if (e.sourceId === sourceId && (e.endsRound ?? 0) <= round) dropEffect(ctx, c, e);
+    }
+  }
+}
+
+/** Lot 9 : fin du tour de `sourceId` : les effets « jusqu'à la fin de son tour » arrivés à échéance. */
+export function expireTimedEffectsAtTurnEnd(ctx: Ctx, sourceId: string, round: number): void {
+  for (const c of ctx.s.creatures) {
+    for (const e of [...(c.effects ?? [])]) {
+      if (!e.atTurnEnd) continue;
       if (e.sourceId === sourceId && (e.endsRound ?? 0) <= round) dropEffect(ctx, c, e);
     }
   }

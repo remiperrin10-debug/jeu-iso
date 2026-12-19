@@ -15,11 +15,11 @@ import { nextTo } from '../dialogue/engine.ts';
 import { canAct, inMeleeReach } from '../rules/geometry.ts';
 import type { Creature, Intent } from '../state/types.ts';
 import { addStack, changeMoney, countIn, giveTo, removeStack, takeFrom } from './bag.ts';
-import { heldAfterWield, usesHands, wieldBlocker } from './hands.ts';
+import { handsUsed, heldAfterWield, usesHands, wieldBlocker } from './hands.ts';
 
 type ItemIntent = Extract<
   Intent,
-  { type: 'wield' | 'stow' | 'useItem' | 'giveItem' | 'takeItems' | 'buy' | 'sell' }
+  { type: 'wield' | 'grip' | 'stow' | 'useItem' | 'giveItem' | 'takeItems' | 'buy' | 'sell' }
 >;
 
 /** En combat, le personnage agit-il pendant son tour (et dépense-t-il des actions) ? */
@@ -66,6 +66,8 @@ function wield(ctx: Ctx, intent: Extract<Intent, { type: 'wield' }>): void {
   const ok = manipulate(ctx, c, 1);
   if (ok) {
     c.held = heldAfterWield(ctx.world, c, intent.itemId);
+    // Lot 9 : une arme prise en main l'est à deux mains si elle en demande deux.
+    c.oneHanded = (c.oneHanded ?? []).filter((id) => id !== intent.itemId && c.held.includes(id));
     const stowed = before.filter((id) => !c.held.includes(id)).map((id) => itemById(id).name);
     ctx.events.push({ type: 'itemsChanged', creatureId: c.id, text: `${item.name} en main` });
     log(
@@ -77,12 +79,49 @@ function wield(ctx: Ctx, intent: Extract<Intent, { type: 'wield' }>): void {
   settle(ctx);
 }
 
+/**
+ * Lot 9 : Lâcher une main (action libre, Player Core p. 419) pour garder une main libre avec une
+ * arme à deux mains, puis la reprendre à deux mains (Interagir, 1 action ; gratuit hors combat).
+ */
+function grip(ctx: Ctx, intent: Extract<Intent, { type: 'grip' }>): void {
+  const c = hero(ctx, intent.creatureId);
+  if (!usesHands(ctx.world, c) || !c.held.includes(intent.itemId))
+    fail('not_allowed', `${c.name} ne tient pas cet objet.`);
+  const w = weaponById(intent.itemId);
+  if (w.hands !== 2) fail('not_allowed', `${w.name} se tient déjà d’une main.`);
+  const one = (c.oneHanded ?? []).includes(intent.itemId);
+  if (intent.hands === 1) {
+    if (one) fail('not_allowed', `${c.name} ne tient déjà ${w.name} que d’une main.`);
+    // Action libre : pendant son tour en combat, ou à tout moment hors combat.
+    if (inCombat(ctx, c)) requireActive(ctx, c.id, 0);
+    c.oneHanded = [...(c.oneHanded ?? []), intent.itemId];
+    ctx.events.push({ type: 'itemsChanged', creatureId: c.id, text: `${w.name} d’une main` });
+    log(ctx, 'info', `${c.name} lâche une main de ${w.name} (action libre).`);
+    return settle(ctx);
+  }
+  if (!one) fail('not_allowed', `${c.name} tient déjà ${w.name} à deux mains.`);
+  if (handsUsed(ctx.world, c, intent.itemId) > 0)
+    fail('not_allowed', `Il faut l’autre main libre pour reprendre ${w.name}.`);
+  if (!inCombat(ctx, c) && !canAct(c)) fail('not_allowed', `${c.name} ne peut pas agir.`);
+  if (manipulate(ctx, c, 1)) {
+    c.oneHanded = (c.oneHanded ?? []).filter((id) => id !== intent.itemId);
+    ctx.events.push({ type: 'itemsChanged', creatureId: c.id, text: `${w.name} à deux mains` });
+    log(
+      ctx,
+      'info',
+      `${c.name} reprend ${w.name} à deux mains${inCombat(ctx, c) ? ' (Interagir).' : '.'}`,
+    );
+  }
+  settle(ctx);
+}
+
 function stow(ctx: Ctx, intent: Extract<Intent, { type: 'stow' }>): void {
   const c = hero(ctx, intent.creatureId);
   const item = itemById(intent.itemId);
   if (!c.held.includes(intent.itemId)) fail('not_allowed', `${c.name} ne tient pas ${item.name}.`);
   if (manipulate(ctx, c, 1)) {
     c.held = c.held.filter((id) => id !== intent.itemId);
+    c.oneHanded = (c.oneHanded ?? []).filter((id) => id !== intent.itemId);
     log(ctx, 'info', `${c.name} range ${item.name}.`);
   }
   settle(ctx);
@@ -217,6 +256,8 @@ export function applyItemIntent(ctx: Ctx, intent: ItemIntent): void {
   switch (intent.type) {
     case 'wield':
       return wield(ctx, intent);
+    case 'grip':
+      return grip(ctx, intent);
     case 'stow':
       return stow(ctx, intent);
     case 'useItem':

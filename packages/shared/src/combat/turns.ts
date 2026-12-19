@@ -6,6 +6,7 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { recoverDropped } from './maneuvers.ts';
 import { avoidNoticeAtStart, clearAllStealth } from './stealth.ts';
 import { groupDefeated } from '../inventory/loot.ts';
 import { survivalLoss, survivalLost, waveRepelled } from '../survival/run.ts';
@@ -15,7 +16,7 @@ import { canAct } from '../rules/geometry.ts';
 import type { Creature, CombatState } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import { DAMAGE_TYPE_LABELS } from '../data/spells.ts';
-import { clearEffects, expireTimedEffects } from './effects.ts';
+import { clearEffects, expireTimedEffects, expireTimedEffectsAtTurnEnd } from './effects.ts';
 import {
   applyDamage,
   endMinionActivation,
@@ -251,6 +252,8 @@ function expireEffects(ctx: Ctx, c: Creature, round: number): void {
 function endTurnEffects(ctx: Ctx, c: Creature): void {
   // Lot 7, étape 3 : une métamagie inutilisée est perdue à la fin du tour.
   c.spellshape = null;
+  // Lot 9 : effets « jusqu'à la fin de votre (prochain) tour » (Feinter).
+  if (ctx.s.combat) expireTimedEffectsAtTurnEnd(ctx, c.id, ctx.s.combat.round);
   // Dégâts persistants : on les subit, puis un jet plat DD 15 y met fin.
   for (const p of [...c.persistent]) {
     if (c.dead) break;
@@ -355,6 +358,12 @@ export function checkOutcome(ctx: Ctx): boolean {
     // Lot 8, étape 2 : plus de discrétion à suivre hors combat ; ni d'escalade (étape 3).
     clearAllStealth(ctx);
     for (const c of s.creatures) delete c.climb;
+    // Lot 9 : chacun ramasse l'arme qu'on lui a fait lâcher.
+    for (const c of s.creatures) {
+      if (c.dropped) recoverDropped(c);
+      // Lot 9 : hors combat, on reprend son arme à deux mains sans y penser.
+      if (c.oneHanded) delete c.oneHanded;
+    }
     for (const c of s.creatures) {
       if (c.side !== 'party' || c.dead) continue;
       const t = templateOf(ctx.world, c);

@@ -8,6 +8,9 @@ import type { Degree } from '../rules/checks.ts';
  * Créature présente dans la partie : personnage du groupe ou ennemi.
  * Seules les valeurs qui changent sont ici ; le profil fixe est dans World.templates.
  */
+/** Lot 9 : manœuvres d'Athlétisme. */
+export type ManeuverKind = 'trip' | 'grapple' | 'shove' | 'disarm';
+
 /** Lot 8, étape 2 : caché (on connaît sa case), non détecté (on ne la connaît pas), inaperçu. */
 export type StealthState = 'hidden' | 'undetected' | 'unnoticed';
 
@@ -46,6 +49,10 @@ export interface Creature {
    * hauteur déjà gravie et celle à gravir. La créature reste sur sa case jusqu'en haut.
    */
   climb?: { to: Pos; progressFeet: number; neededFeet: number };
+  /** Lot 9 : armes tombées au sol (Désarmer, réussite critique), à ramasser sur leur case. */
+  /** Lot 9 : armes à deux mains tenues d'une seule main (après Lâcher une main). */
+  oneHanded?: string[];
+  dropped?: { itemId: string; pos: Pos }[];
   raging: boolean;
   rageRoundsLeft: number;
   /** Les PV temporaires de la Rage ne peuvent pas être regagnés pendant 1 minute. */
@@ -123,7 +130,17 @@ export interface Creature {
  * 10 rounds), ou avec la rencontre (fin de la vague).
  */
 export interface TimedEffect {
-  kind: 'enfeebled' | 'sickened' | 'slowed' | 'immobilized' | 'speed' | 'itemAc' | 'fortified';
+  kind:
+    | 'enfeebled'
+    | 'sickened'
+    | 'slowed'
+    | 'immobilized'
+    | 'speed'
+    | 'itemAc'
+    | 'fortified'
+    // Lot 9 : pris au dépourvu (Feinter, Désarmer raté…) et prise affaiblie (Désarmer).
+    | 'offGuard'
+    | 'grip';
   /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
   value: number;
   /** Nom de l'effet, pour la fiche et le journal. */
@@ -134,6 +151,16 @@ export interface TimedEffect {
   whileSickened?: boolean;
   /** DD pour s'en défaire (nauséeux : vomir ; immobilisé : S'échapper). */
   dc?: number;
+  /** Lot 9 : pris au dépourvu seulement face à cette créature. */
+  vs?: string;
+  /** Lot 9 : seulement contre les attaques au corps à corps. */
+  meleeOnly?: boolean;
+  /** Lot 9 : l'effet cesse après tant d'attaques (Feinter réussi : la prochaine). */
+  uses?: number;
+  /** Lot 9 : objet concerné (prise affaiblie sur cette arme). */
+  itemId?: string;
+  /** Lot 9 : prend fin à la fin du tour de la source (et non au début). */
+  atTurnEnd?: boolean;
 }
 
 /** Lot 7 : affliction en cours (poison) : stade atteint et rounds restants. */
@@ -147,7 +174,8 @@ export interface AfflictionState {
 
 /** Lot 7 : entrave dont on se libère avec l'action S'échapper. */
 export interface Restraint {
-  kind: 'grabbed' | 'webbed';
+  /** Lot 9 : entravé (restrained), par une Saisie critique. */
+  kind: 'grabbed' | 'restrained' | 'webbed';
   /** Créature qui empoigne (null pour une toile). */
   by: string | null;
   /** DD pour s'échapper. */
@@ -479,6 +507,21 @@ export type Intent =
   | { type: 'retch'; creatureId: string }
   /** Lot 7, étape 3 : métamagie (1 action) : Allonge de sort ou Élargissement de sort. */
   | { type: 'spellshape'; creatureId: string; kind: 'reach' | 'widen' }
+  /** Lot 9 : Croc-en-jambe, Saisir, Pousser, Désarmer (Athlétisme ; attaque). */
+  | {
+      type: 'maneuver';
+      creatureId: string;
+      kind: ManeuverKind;
+      targetId: string;
+      /** Arme dotée du trait de la manœuvre (sinon : une main libre). */
+      weaponId?: string;
+      /** Pousser : suivre la cible (Marcher de la même distance). */
+      follow?: boolean;
+    }
+  /** Lot 9 : Feinter (Duperie contre Perception). */
+  | { type: 'feint'; creatureId: string; targetId: string }
+  /** Lot 9 : ramasser une arme tombée sur sa case (Interagir). */
+  | { type: 'pickUp'; creatureId: string; itemId: string }
   /** Lot 8, étape 3 : Escalader (Athlétisme) vers une case au-delà d'une palissade ou d'un mur. */
   | { type: 'climb'; creatureId: string; to: Pos }
   /** Lot 8, étape 2 : Chercher (explosion de 15 ft centrée sur une case en vue). */
@@ -507,6 +550,11 @@ export type Intent =
   // Lot 5 : inventaire, butin, dialogues, commerce.
   /** Prendre une arme en main (Interagir : 1 action en combat, gratuit hors combat). */
   | { type: 'wield'; creatureId: string; itemId: string }
+  /**
+   * Lot 9 : Lâcher une main d'une arme à deux mains (action libre) ou la reprendre à deux mains
+   * (Interagir, 1 action) — Player Core p. 419.
+   */
+  | { type: 'grip'; creatureId: string; itemId: string; hands: 1 | 2 }
   /** Ranger une arme tenue (Interagir). */
   | { type: 'stow'; creatureId: string; itemId: string }
   /** Boire ou faire boire une potion (en combat : 2 actions, cible au contact). */

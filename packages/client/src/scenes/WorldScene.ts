@@ -3,6 +3,7 @@ import type {
   Awareness,
   Cell,
   ClimbOption,
+  ManeuverKind,
   ContainerState,
   Creature,
   GameEvent,
@@ -15,6 +16,9 @@ import type {
 import {
   SEEN_NONE,
   CLIMB_LABELS,
+  MANEUVER_LABELS,
+  evaluateFeint,
+  evaluateManeuver,
   blocksMovementKnown,
   climbOptions,
   depthOf,
@@ -85,6 +89,9 @@ export type CombatMode =
   | { kind: 'strike'; weaponId: string }
   | { kind: 'step' }
   | { kind: 'demoralize' }
+  /** Lot 9 : manœuvres d'Athlétisme et Feinter. */
+  | { kind: 'maneuver'; maneuver: ManeuverKind }
+  | { kind: 'feint' }
   | { kind: 'huntPrey' }
   | { kind: 'leap' }
   | { kind: 'suddenCharge'; weaponId: string }
@@ -124,6 +131,17 @@ const FLOAT_Y = 64;
  * Scène du monde : affiche la carte et les pions à partir du GameState, rejoue les événements
  * (déplacements, jets, dégâts) et transforme les clics en intentions envoyées à la session.
  */
+/** Lot 9 : rappel des effets de chaque manœuvre dans l'infobulle. */
+const MANEUVER_HINTS: Readonly<Record<ManeuverKind, string>> = {
+  trip: 'Réussite : à terre (critique : +1d6) · échec critique : vous tombez',
+  grapple:
+    'Réussite : empoigné (critique : entravé) jusqu’à la fin de votre prochain tour, sauf si vous bougez',
+  shove:
+    'Réussite : repoussé de 5 ft (critique : 10 ft), vous suivez · échec critique : vous tombez',
+  disarm:
+    'Réussite : −2 avec son arme · critique : il la lâche · échec critique : vous êtes pris au dépourvu',
+};
+
 export class WorldScene extends Phaser.Scene {
   private session!: Session;
   private mapView: MapView | undefined;
@@ -141,6 +159,8 @@ export class WorldScene extends Phaser.Scene {
   private readonly awareness = new Map<string, Awareness>();
   private awarenessRev = '';
   private readonly heardMarkers = new Map<string, { pos: Pos; text: Phaser.GameObjects.Text }>();
+  /** Lot 9 : armes lâchées après un Désarmer critique (clé : porteur et objet). */
+  private readonly droppedMarkers = new Map<string, Phaser.GameObjects.Text>();
   private preview!: PathPreview;
   private debug!: DebugOverlay;
   private cameraCtl!: CameraController;
@@ -275,6 +295,8 @@ export class WorldScene extends Phaser.Scene {
     this.lightViews.clear();
     for (const m of this.heardMarkers.values()) m.text.destroy();
     this.heardMarkers.clear();
+    for (const t of this.droppedMarkers.values()) t.destroy();
+    this.droppedMarkers.clear();
     this.awareness.clear();
     this.syncProps();
     this.syncAll(true);
@@ -892,6 +914,7 @@ export class WorldScene extends Phaser.Scene {
       if (c.side !== 'party') v.setConcealed(a === 'concealed');
     }
     this.syncHeardMarkers(heard);
+    this.syncDroppedMarkers();
     for (const n of s.npcs) {
       const v = this.npcViews.get(n.id);
       if (v) v.container.setVisible(this.fog.known(this.index, n.pos));
@@ -915,6 +938,32 @@ export class WorldScene extends Phaser.Scene {
           ? this.fog.seen(this.index, v.pos) > SEEN_NONE
           : this.fog.known(this.index, v.pos),
       );
+  }
+
+  /** Lot 9 : une épée au sol sur la case d'une arme lâchée (Désarmer critique). */
+  private syncDroppedMarkers(): void {
+    const want = new Map<string, Pos>();
+    for (const c of this.session.state.creatures)
+      for (const d of c.dropped ?? []) want.set(`${c.id}:${d.itemId}`, d.pos);
+    for (const [key, t] of this.droppedMarkers) {
+      if (want.has(key)) continue;
+      t.destroy();
+      this.droppedMarkers.delete(key);
+    }
+    for (const [key, pos] of want) {
+      let t = this.droppedMarkers.get(key);
+      if (!t) {
+        const cell = this.index.cellAtPos(pos);
+        if (!cell) continue;
+        const p = gridToScreen(pos.x, pos.y, cell.z);
+        t = this.add
+          .text(p.x + 10, p.y + 4, '🗡', { fontFamily: 'Arial, sans-serif', fontSize: '16px' })
+          .setOrigin(0.5)
+          .setDepth(depthOf(pos.x, pos.y, cell.z, false) + 1);
+        this.droppedMarkers.set(key, t);
+      }
+      t.setVisible(this.fog.known(this.index, pos));
+    }
   }
 
   /** Lot 8, étape 2 : un « ? » sur la case d'une créature cachée (on l'entend sans la voir). */
@@ -1377,6 +1426,17 @@ export class WorldScene extends Phaser.Scene {
     }
     if (this.mode.kind === 'demoralize')
       return this.session.act({ type: 'demoralize', creatureId: me.id, targetId: target.id });
+    if (this.mode.kind === 'maneuver')
+      return this.session.act({
+        type: 'maneuver',
+        creatureId: me.id,
+        kind: this.mode.maneuver,
+        targetId: target.id,
+        // Pousser : on suit la cible (au plus près, comme le permet la règle).
+        ...(this.mode.maneuver === 'shove' ? { follow: true } : {}),
+      });
+    if (this.mode.kind === 'feint')
+      return this.session.act({ type: 'feint', creatureId: me.id, targetId: target.id });
     if (this.mode.kind === 'huntPrey')
       return this.session.act({ type: 'huntPrey', creatureId: me.id, targetId: target.id });
     const weaponId = this.weaponFor(me, target);
@@ -1621,6 +1681,43 @@ export class WorldScene extends Phaser.Scene {
           `Charge soudaine (${plan.costFeet} ft), puis :`,
           ...lines,
         ]);
+        return;
+      }
+      if (this.mode.kind === 'maneuver') {
+        const ev = evaluateManeuver(
+          this.session.state,
+          this.session.world,
+          me,
+          this.mode.maneuver,
+          target,
+        );
+        const pct = (x: number): string => `${Math.round(x * 100)} %`;
+        const mod = ev.parts.reduce((n, p) => n + p.value, 0);
+        this.game.events.emit(
+          'hud-tooltip',
+          ev.possible
+            ? [
+                `${MANEUVER_LABELS[this.mode.maneuver]} ${target.name}${ev.weaponId ? ` (avec ${weaponById(ev.weaponId).name})` : ''}`,
+                `Athlétisme ${mod >= 0 ? '+' : ''}${mod} contre DD ${ev.dc} · réussite ${pct(ev.success)} (critique ${pct(ev.crit)})`,
+                ...(ev.flatDc > 0 ? [`D’abord un test nu DD ${ev.flatDc}`] : []),
+                MANEUVER_HINTS[this.mode.maneuver],
+              ]
+            : [`${MANEUVER_LABELS[this.mode.maneuver]} : ${ev.reason ?? 'impossible'}`],
+        );
+        return;
+      }
+      if (this.mode.kind === 'feint') {
+        const ev = evaluateFeint(this.session.state, this.session.world, me, target);
+        const pct = (x: number): string => `${Math.round(x * 100)} %`;
+        this.game.events.emit(
+          'hud-tooltip',
+          ev.possible
+            ? [
+                `Feinter ${target.name} : Duperie contre DD de Perception ${ev.dc} · réussite ${pct(ev.success)} (critique ${pct(ev.crit)})`,
+                'Réussite : pris au dépourvu contre votre prochaine attaque au corps à corps ce tour-ci ; critique : jusqu’à la fin de votre prochain tour',
+              ]
+            : [`Feinter : ${ev.reason ?? 'impossible'}`],
+        );
         return;
       }
       if (this.mode.kind === 'demoralize') {

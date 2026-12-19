@@ -83,6 +83,7 @@ export function applyIntent(
     case 'setExploration':
       return applySetExploration(state, intent);
     case 'wield':
+    case 'grip':
     case 'stow':
     case 'useItem':
     case 'giveItem':

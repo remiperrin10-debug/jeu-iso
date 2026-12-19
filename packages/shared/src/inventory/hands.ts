@@ -26,11 +26,12 @@ export function usesHands(world: World, c: Creature): boolean {
   return c.side === 'party' && !!t?.weaponProficiency;
 }
 
-/** Mains occupées : armes tenues, plus le bouclier sanglé. */
+/** Mains occupées : armes tenues, plus le bouclier sanglé (lot 9 : une arme tenue d'une main). */
 export function handsUsed(world: World, c: Creature, except?: string): number {
   const t = world.templates[c.templateId];
   let n = t?.shieldId ? 1 : 0;
-  for (const id of c.held) if (id !== except) n += handsToHold(id);
+  for (const id of c.held)
+    if (id !== except) n += (c.oneHanded ?? []).includes(id) ? 1 : handsToHold(id);
   return n;
 }
 
@@ -45,6 +46,8 @@ export function strikeBlocker(world: World, c: Creature, weaponId: string): stri
   }
   if (!c.held.includes(weaponId))
     return `${c.name} n’a pas ${w.name} en main (Interagir : 1 action pour la prendre).`;
+  if (w.hands === 2 && (c.oneHanded ?? []).includes(weaponId))
+    return `${c.name} ne tient ${w.name} que d’une main (Interagir : 1 action pour la reprendre à deux mains).`;
   if (w.hands === '1+' && handsUsed(world, c, weaponId) > 0)
     return `Il faut les deux mains libres pour tirer avec ${w.name}.`;
   return null;
@@ -69,7 +72,9 @@ export function attackFor(world: World, c: Creature, weaponId: string): AttackPr
 export function attacksOf(world: World, c: Creature): AttackProfile[] {
   const t = world.templates[c.templateId];
   if (!t) return [];
-  if (!usesHands(world, c)) return t.attacks;
+  // Lot 9 : une arme qu'on lui a fait lâcher (Désarmer) ne sert plus.
+  if (!usesHands(world, c))
+    return t.attacks.filter((a) => !(c.dropped ?? []).some((d) => d.itemId === a.weaponId));
   const list: AttackProfile[] = [];
   for (const id of c.held) {
     if (!isWeaponId(id) || strikeBlocker(world, c, id)) continue;

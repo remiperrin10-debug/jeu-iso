@@ -47,7 +47,50 @@ export interface WeaponDef {
   reload?: number;
   /** Lot 7 : non létale (matraque) : une créature mise à 0 PV est assommée, pas tuée. */
   nonlethal?: boolean;
+  /** Lot 9 : groupe d'armes (Player Core p. 283) : fixe l'effet critique spécialisé. */
+  group?: WeaponGroup;
+  /** Lot 9 : traits de manœuvre : on peut Faire un croc-en-jambe, Pousser, etc. avec l'arme. */
+  traits?: WeaponTrait[];
 }
+
+/** Lot 9 : groupes d'armes du Player Core. */
+export type WeaponGroup =
+  | 'axe'
+  | 'bow'
+  | 'brawling'
+  | 'club'
+  | 'crossbow'
+  | 'dart'
+  | 'flail'
+  | 'hammer'
+  | 'knife'
+  | 'pick'
+  | 'polearm'
+  | 'shield'
+  | 'sling'
+  | 'spear'
+  | 'sword';
+
+/** Lot 9 : traits d'armes qui permettent une manœuvre (sans main libre, avec le bonus de l'arme). */
+export type WeaponTrait = 'trip' | 'shove' | 'disarm' | 'grapple';
+
+export const WEAPON_GROUP_LABELS: Readonly<Record<WeaponGroup, string>> = {
+  axe: 'hache',
+  bow: 'arc',
+  brawling: 'pugilat',
+  club: 'massue',
+  crossbow: 'arbalète',
+  dart: 'fléchette',
+  flail: 'fléau',
+  hammer: 'marteau',
+  knife: 'couteau',
+  pick: 'pic',
+  polearm: 'arme d’hast',
+  shield: 'bouclier',
+  sling: 'fronde',
+  spear: 'lance',
+  sword: 'épée',
+};
 
 export interface ArmorDef {
   id: string;
@@ -85,6 +128,7 @@ const weapon = (
 export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
   longsword: weapon({
     id: 'longsword',
+    group: 'sword',
     name: 'Épée longue',
     kind: 'melee',
     die: 8,
@@ -92,6 +136,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   shortsword: weapon({
     id: 'shortsword',
+    group: 'sword',
     name: 'Épée courte',
     kind: 'melee',
     die: 6,
@@ -101,6 +146,8 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   rapier: weapon({
     id: 'rapier',
+    group: 'sword',
+    traits: ['disarm'],
     name: 'Rapière',
     kind: 'melee',
     die: 6,
@@ -110,6 +157,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   greataxe: weapon({
     id: 'greataxe',
+    group: 'axe',
     name: 'Grande hache',
     kind: 'melee',
     die: 12,
@@ -119,6 +167,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   shortbow: weapon({
     id: 'shortbow',
+    group: 'bow',
     name: 'Arc court',
     kind: 'ranged',
     die: 6,
@@ -129,6 +178,8 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   mace: weapon({
     id: 'mace',
+    group: 'club',
+    traits: ['shove'],
     name: 'Masse d’armes',
     kind: 'melee',
     die: 6,
@@ -137,6 +188,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   staff: weapon({
     id: 'staff',
+    group: 'club',
     name: 'Bâton',
     kind: 'melee',
     die: 4,
@@ -145,6 +197,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   dogslicer: weapon({
     id: 'dogslicer',
+    group: 'sword',
     name: 'Coupe-chien',
     kind: 'melee',
     die: 6,
@@ -156,6 +209,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
   // Lot 5
   dagger: weapon({
     id: 'dagger',
+    group: 'knife',
     name: 'Dague',
     kind: 'melee',
     die: 4,
@@ -167,6 +221,7 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
   /** Poing : attaque à mains nues de tout le monde (non létale dans les règles, pas modélisé). */
   fist: weapon({
     id: 'fist',
+    group: 'brawling',
     name: 'Poing',
     kind: 'melee',
     die: 4,
@@ -221,6 +276,7 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   'skeleton-scimitar': natural({
     id: 'skeleton-scimitar',
+    group: 'sword',
     name: 'Cimeterre',
     die: 6,
     damageType: 'slashing',
@@ -237,6 +293,7 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   'skeleton-shortbow': natural({
     id: 'skeleton-shortbow',
+    group: 'bow',
     name: 'Arc court',
     kind: 'ranged',
     die: 6,
@@ -264,9 +321,16 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   'scamp-body': natural({ id: 'scamp-body', name: 'Corps', die: 6, damageType: 'bludgeoning' }),
   // Lot 7, étape 2 : armes des ennemis des vagues et des gardes (Monster Core, NPC Core).
-  'kobold-spear': natural({ id: 'kobold-spear', name: 'Lance', die: 6, damageType: 'piercing' }),
+  'kobold-spear': natural({
+    id: 'kobold-spear',
+    group: 'spear',
+    name: 'Lance',
+    die: 6,
+    damageType: 'piercing',
+  }),
   sling: natural({
     id: 'sling',
+    group: 'sling',
     name: 'Fronde',
     kind: 'ranged',
     die: 4,
@@ -276,6 +340,7 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   crossbow: natural({
     id: 'crossbow',
+    group: 'crossbow',
     name: 'Arbalète',
     kind: 'ranged',
     die: 8,
@@ -285,6 +350,7 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   sap: natural({
     id: 'sap',
+    group: 'club',
     name: 'Matraque',
     die: 6,
     damageType: 'bludgeoning',
@@ -293,6 +359,7 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   javelin: natural({
     id: 'javelin',
+    group: 'dart',
     name: 'Javeline',
     kind: 'ranged',
     die: 6,
@@ -301,6 +368,8 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   'knuckle-dagger': natural({
     id: 'knuckle-dagger',
+    group: 'knife',
+    traits: ['disarm'],
     name: 'Dague à poing orque',
     die: 6,
     damageType: 'piercing',
@@ -308,6 +377,7 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   necksplitter: natural({
     id: 'necksplitter',
+    group: 'axe',
     name: 'Tranche-cou orque',
     die: 8,
     damageType: 'slashing',
@@ -315,14 +385,23 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
   }),
   'orc-shortsword': natural({
     id: 'orc-shortsword',
+    group: 'sword',
     name: 'Épée courte',
     die: 6,
     damageType: 'slashing',
     agile: true,
   }),
-  greatclub: natural({ id: 'greatclub', name: 'Massue', die: 10, damageType: 'bludgeoning' }),
+  greatclub: natural({
+    id: 'greatclub',
+    group: 'club',
+    traits: ['shove'],
+    name: 'Massue',
+    die: 10,
+    damageType: 'bludgeoning',
+  }),
   'scout-shortsword': natural({
     id: 'scout-shortsword',
+    group: 'sword',
     name: 'Épée courte',
     die: 6,
     damageType: 'piercing',

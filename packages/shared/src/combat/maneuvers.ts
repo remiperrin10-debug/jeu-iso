@@ -1,0 +1,552 @@
+/**
+ * Lot 9, étape 1 : manœuvres d'Athlétisme et Feinter (Player Core p. 234-239).
+ *
+ *  - Croc-en-jambe (attaque) : Athlétisme contre le DD de Réflexes. Réussite : à terre ;
+ *    réussite critique : à terre et 1d6 contondants ; échec critique : on tombe soi-même.
+ *  - Saisir (attaque) : contre le DD de Vigueur. Réussite : empoigné jusqu'à la fin de son
+ *    prochain tour (sauf si l'on se déplace ou si la cible s'échappe) ; réussite critique :
+ *    entravé ; échec : une prise déjà en place cesse ; échec critique : la cible se libère et on
+ *    tombe à terre (hypothèse : elle choisit de nous faire tomber plutôt que de nous empoigner).
+ *  - Pousser (attaque) : contre le DD de Vigueur. Réussite : 5 ft ; réussite critique : 10 ft ;
+ *    on peut suivre (Marcher de la même distance, dans la même direction) ; échec critique : on
+ *    tombe.
+ *  - Désarmer (attaque, entraîné) : contre le DD de Réflexes. Réussite : prise affaiblie (−2 aux
+ *    attaques avec l'objet, +2 aux tentatives suivantes, jusqu'au début de son tour) ; réussite
+ *    critique : l'arme tombe dans sa case ; échec critique : on est pris au dépourvu jusqu'au début
+ *    de son prochain tour.
+ *  - Feinter (mental, entraîné) : au corps à corps, Duperie contre le DD de Perception. Réussite :
+ *    la cible est prise au dépourvu contre la prochaine attaque au corps à corps qu'on lui porte
+ *    avant la fin du tour ; réussite critique : contre nos attaques au corps à corps jusqu'à la
+ *    fin de notre prochain tour ; échec critique : on est pris au dépourvu contre ses attaques au
+ *    corps à corps jusqu'à la fin de notre prochain tour.
+ * Les manœuvres demandent une main libre, ou une arme qui a le trait correspondant (croc-en-jambe,
+ * saisie, poussée, désarmement). Comme toute attaque, elles subissent le malus d'attaques
+ * multiples (−4/−8 avec une arme agile) et le comptent. Hypothèses : pas de règle de taille (les
+ * créatures du jeu sont petites ou moyennes) ; le bonus d'objet des runes de l'arme ne s'ajoute pas
+ * encore au test.
+ */
+import { weaponById } from '../data/items.ts';
+import type { WeaponTrait } from '../data/items.ts';
+import { samePos, toPos } from '../grid/mapIndex.ts';
+import { handsUsed, usesHands } from '../inventory/hands.ts';
+import type { Degree } from '../rules/checks.ts';
+import { DEGREE_LABELS, isSuccess } from '../rules/checks.ts';
+import { canAct, inMeleeReach, mapOf } from '../rules/geometry.ts';
+import type { Cell, Pos } from '../grid/types.ts';
+import { isValidStep } from '../grid/neighbors.ts';
+import type { Creature, GameState, Intent, ManeuverKind, World } from '../state/types.ts';
+import { detectionOf, knowsWhere, perceptionDc } from '../vision/detection.ts';
+import type { Ctx, ModifierPart } from './core.ts';
+import {
+  applyDamage,
+  countAttack,
+  fail,
+  face,
+  getCreature,
+  log,
+  occupant,
+  passFlatCheck,
+  rollCheck,
+  rollDice,
+  setProne,
+  skillCheckParts,
+  templateOf,
+} from './core.ts';
+import { addEffect } from './effects.ts';
+import { pushCreature } from './summons.ts';
+
+export const MANEUVER_LABELS: Readonly<Record<ManeuverKind, string>> = {
+  trip: 'Croc-en-jambe',
+  grapple: 'Saisir',
+  shove: 'Pousser',
+  disarm: 'Désarmer',
+};
+
+/** Le DD visé par la manœuvre. */
+const MANEUVER_SAVE: Readonly<Record<ManeuverKind, 'reflex' | 'fortitude'>> = {
+  trip: 'reflex',
+  grapple: 'fortitude',
+  shove: 'fortitude',
+  disarm: 'reflex',
+};
+
+const SAVE_LABELS = { reflex: 'Réflexes', fortitude: 'Vigueur' } as const;
+
+/** Athlétisme (Force si la créature n'a pas la compétence), moins effrayé. */
+function athleticsMod(world: World, c: Creature): number {
+  const t = templateOf(world, c);
+  return t.athletics ?? t.attributes.str;
+}
+
+/** Une main libre ? Les créatures sans gestion des mains : oui, sauf les animaux. */
+export function hasFreeHand(world: World, c: Creature): boolean {
+  if (!usesHands(world, c)) return !(templateOf(world, c).traits ?? []).includes('animal');
+  return handsUsed(world, c) < 2;
+}
+
+/** Arme tenue qui porte le trait de cette manœuvre. */
+export function maneuverWeapon(world: World, c: Creature, kind: ManeuverKind): string | null {
+  const trait: WeaponTrait = kind;
+  const held = usesHands(world, c) ? c.held : templateOf(world, c).attacks.map((a) => a.weaponId);
+  for (const id of held) {
+    try {
+      if ((weaponById(id).traits ?? []).includes(trait)) return id;
+    } catch {
+      // Objet tenu qui n'est pas une arme (lanterne…).
+    }
+  }
+  return null;
+}
+
+/** DD de la défense visée (10 + jet de sauvegarde, moins effrayé). */
+function saveDc(world: World, target: Creature, save: 'reflex' | 'fortitude'): number {
+  const t = templateOf(world, target);
+  return 10 + t[save] - target.frightened;
+}
+
+export interface ManeuverEvaluation {
+  possible: boolean;
+  reason?: string;
+  /** Arme utilisée (trait) ou null : main libre. */
+  weaponId: string | null;
+  parts: ModifierPart[];
+  dc: number;
+  /** Chances de réussite (critique comprise) et de réussite critique. */
+  success: number;
+  crit: number;
+  flatDc: number;
+}
+
+/** Chances d'un d20 + mod contre un DD (le 20 naturel améliore, le 1 dégrade). */
+export function d20Chances(mod: number, dc: number): { success: number; crit: number } {
+  let success = 0;
+  let crit = 0;
+  for (let n = 1; n <= 20; n++) {
+    const total = n + mod;
+    let step = total >= dc + 10 ? 3 : total >= dc ? 2 : total <= dc - 10 ? 0 : 1;
+    if (n === 20) step = Math.min(3, step + 1);
+    if (n === 1) step = Math.max(0, step - 1);
+    if (step >= 2) success += 1;
+    if (step === 3) crit += 1;
+  }
+  return { success: success / 20, crit: crit / 20 };
+}
+
+/** Évalue une manœuvre (sans rien lancer) : possible ? avec quoi ? quelles chances ? */
+export function evaluateManeuver(
+  s: GameState,
+  world: World,
+  c: Creature,
+  kind: ManeuverKind,
+  target: Creature,
+  weaponId?: string,
+): ManeuverEvaluation {
+  const save = MANEUVER_SAVE[kind];
+  const dc = saveDc(world, target, save);
+  const no = (reason: string): ManeuverEvaluation => ({
+    possible: false,
+    reason,
+    weaponId: null,
+    parts: [],
+    dc,
+    success: 0,
+    crit: 0,
+    flatDc: 0,
+  });
+  if (target.structure) return no('On ne manœuvre pas un ouvrage.');
+  if (target.side === c.side) return no('Seulement contre un adversaire.');
+  if (!inMeleeReach(world, c, target)) return no(`${target.name} n’est pas au contact.`);
+  if (c.restraint?.kind === 'restrained') return no(`${c.name} est entravé.`);
+  const awareness = detectionOf(s, world, c, target);
+  if (!knowsWhere(awareness)) return no('Cible introuvable (non détectée).');
+  // Désarmer demande d'être entraîné en Athlétisme (hypothèse : un profil qui a la compétence).
+  if (kind === 'disarm' && templateOf(world, c).athletics === undefined)
+    return no('Désarmer demande d’être entraîné en Athlétisme.');
+  if (kind === 'disarm' && !disarmableWeapon(world, target))
+    return no(`${target.name} ne tient pas d’arme qu’on puisse lui arracher.`);
+  let used: string | null = null;
+  if (weaponId) {
+    if (!(weaponById(weaponId).traits ?? []).includes(kind))
+      return no(`${weaponById(weaponId).name} n’a pas le trait voulu.`);
+    used = weaponId;
+  } else if (!hasFreeHand(world, c)) {
+    used = maneuverWeapon(world, c, kind);
+    if (!used)
+      return no(
+        `Il faut une main libre (ou une arme dotée du trait ${MANEUVER_LABELS[kind].toLowerCase()}).`,
+      );
+  }
+  const agile = used ? weaponById(used).agile : false;
+  const parts = skillCheckParts(
+    s,
+    c,
+    { label: 'Athlétisme', value: athleticsMod(world, c) },
+    { attack: true, agile, strBased: true },
+  );
+  if (kind === 'disarm') {
+    const g = gripBonus(target);
+    if (g) parts.push({ label: 'prise affaiblie', value: g });
+  }
+  const mod = parts.reduce((n, p) => n + p.value, 0);
+  const ch = d20Chances(mod, dc);
+  return {
+    possible: true,
+    weaponId: used,
+    parts,
+    dc,
+    success: ch.success,
+    crit: ch.crit,
+    flatDc: awareness === 'concealed' ? 5 : awareness === 'hidden' ? 11 : 0,
+  };
+}
+
+/** Arme que la cible tient (et qu'on peut lui faire lâcher) : la première de ses attaques. */
+export function disarmableWeapon(world: World, target: Creature): string | null {
+  const held = usesHands(world, target)
+    ? target.held
+    : templateOf(world, target).attacks.map((a) => a.weaponId);
+  for (const id of held) {
+    let w;
+    try {
+      w = weaponById(id);
+    } catch {
+      continue;
+    }
+    if (w.natural && !w.group) continue;
+    if (w.category === 'unarmed' && !w.group) continue;
+    if (id === 'fist') continue;
+    if ((target.dropped ?? []).some((d) => d.itemId === id)) continue;
+    return id;
+  }
+  return null;
+}
+
+/** +2 aux tentatives de Désarmer après une prise affaiblie. */
+function gripBonus(target: Creature): number {
+  return (target.effects ?? []).some((e) => e.kind === 'grip') ? 2 : 0;
+}
+
+/** Une manœuvre d'Athlétisme (1 action, attaque). */
+export function maneuver(ctx: Ctx, intent: Extract<Intent, { type: 'maneuver' }>): void {
+  const combat = ctx.s.combat;
+  if (!combat || combat.outcome) fail('not_in_combat', 'Aucun combat en cours.');
+  const c = getCreature(ctx.s, intent.creatureId);
+  if (combat.activeId !== c.id) fail('not_your_turn', `Ce n’est pas le tour de ${c.name}.`);
+  if (!canAct(c)) fail('not_allowed', `${c.name} ne peut pas agir.`);
+  if (combat.actionsLeft < 1) fail('no_actions_left', `${c.name} n’a plus d’action.`);
+  const target = getCreature(ctx.s, intent.targetId);
+  if (target.dead || target.mapId !== c.mapId) fail('invalid_target', 'Cible invalide.');
+  const ev = evaluateManeuver(ctx.s, ctx.world, c, intent.kind, target, intent.weaponId);
+  if (!ev.possible) fail('not_allowed', ev.reason ?? 'Manœuvre impossible.');
+  combat.actionsLeft -= 1;
+  face(c, target.pos);
+  const aware = detectionOf(ctx.s, ctx.world, c, target);
+  if (!passFlatCheck(ctx, c, target, aware)) {
+    countAttack(ctx, c, target);
+    return;
+  }
+  const label = MANEUVER_LABELS[intent.kind];
+  const save = MANEUVER_SAVE[intent.kind];
+  const degree = rollCheck(ctx, c, ev.parts, ev.dc, {
+    label: `${label} contre ${target.name} (${SAVE_LABELS[save]})`,
+    sourceId: target.id,
+  });
+  countAttack(ctx, c, target);
+  switch (intent.kind) {
+    case 'trip':
+      return tripResult(ctx, c, target, degree);
+    case 'grapple':
+      return grappleResult(ctx, c, target, degree);
+    case 'shove':
+      return shoveResult(ctx, c, target, degree, !!intent.follow);
+    case 'disarm':
+      return disarmResult(ctx, c, target, degree);
+  }
+}
+
+function tripResult(ctx: Ctx, c: Creature, target: Creature, degree: Degree): void {
+  if (isSuccess(degree)) {
+    if (!target.prone) setProne(ctx, target, 'renversé');
+    if (degree === 'critSuccess') {
+      const r = rollDice(ctx, 1, 6);
+      log(ctx, 'damage', `${target.name} chute lourdement : ${r.text} contondants.`);
+      applyDamage(ctx, target, r.total, false, 0, 'bludgeoning');
+    }
+    return;
+  }
+  if (degree === 'critFailure' && !c.prone) {
+    setProne(ctx, c, 'perd l’équilibre');
+    return;
+  }
+  log(ctx, 'info', `${target.name} reste debout (${DEGREE_LABELS[degree]}).`);
+}
+
+function grappleResult(ctx: Ctx, c: Creature, target: Creature, degree: Degree): void {
+  const held = target.restraint?.by === c.id;
+  if (isSuccess(degree)) {
+    const kind = degree === 'critSuccess' ? 'restrained' : 'grabbed';
+    target.restraint = {
+      kind,
+      by: c.id,
+      dc: 10 + athleticsMod(ctx.world, c),
+      endsAfterTurnOf: c.summon?.casterId ?? c.id,
+      turnStarted: false,
+    };
+    ctx.events.push({
+      type: 'conditionChanged',
+      creatureId: target.id,
+      text: kind === 'restrained' ? 'Entravé' : 'Empoigné',
+    });
+    log(
+      ctx,
+      'info',
+      `${c.name} ${kind === 'restrained' ? 'immobilise complètement' : 'empoigne'} ${target.name} (${kind === 'restrained' ? 'entravé' : 'empoigné'} jusqu’à la fin de son prochain tour ; S’échapper : DD ${target.restraint.dc}).`,
+    );
+    return;
+  }
+  if (held) {
+    target.restraint = null;
+    ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Libéré' });
+    log(ctx, 'info', `${target.name} se dégage de la prise de ${c.name}.`);
+  } else log(ctx, 'info', `${target.name} échappe à la prise (${DEGREE_LABELS[degree]}).`);
+  if (degree === 'critFailure' && !c.prone) setProne(ctx, c, 'est renversé par sa cible');
+}
+
+function shoveResult(ctx: Ctx, c: Creature, target: Creature, degree: Degree, follow: boolean) {
+  if (isSuccess(degree)) {
+    const before = toPos(target.pos);
+    const feet = degree === 'critSuccess' ? 10 : 5;
+    pushCreature(ctx, c, target, feet);
+    const cells = Math.max(Math.abs(target.pos.x - before.x), Math.abs(target.pos.y - before.y));
+    if (follow && cells > 0 && canAct(c) && !c.prone && !c.restraint)
+      followShove(ctx, c, before, cells);
+    return;
+  }
+  if (degree === 'critFailure' && !c.prone) {
+    setProne(ctx, c, 'perd l’équilibre');
+    return;
+  }
+  log(ctx, 'info', `${target.name} ne bouge pas (${DEGREE_LABELS[degree]}).`);
+}
+
+/**
+ * Suivre la cible poussée : même direction, même distance (Player Core p. 236), en s'arrêtant
+ * devant un obstacle ou une créature.
+ */
+function followShove(ctx: Ctx, c: Creature, from: Pos, cells: number): void {
+  const index = mapOf(ctx.world, c);
+  const dx = Math.sign(from.x - c.pos.x);
+  const dy = Math.sign(from.y - c.pos.y);
+  const path: Pos[] = [toPos(c.pos)];
+  let cur = index.cellAtPos(c.pos);
+  for (let i = 0; i < cells && cur; i++) {
+    const at: Cell = cur;
+    const next = index.cellsAt(at.x + dx, at.y + dy).find((n) => isValidStep(index, at, n));
+    if (!next || occupant(ctx.s, c.mapId, next, c.id)) break;
+    cur = next;
+    path.push(toPos(next));
+  }
+  if (path.length < 2) return;
+  c.pos = toPos(path[path.length - 1] ?? c.pos);
+  ctx.events.push({
+    type: 'moved',
+    characterId: c.id,
+    path,
+    costFeet: (path.length - 1) * 5,
+    strides: 1,
+  });
+  log(ctx, 'info', `${c.name} suit sa cible.`);
+}
+
+function disarmResult(ctx: Ctx, c: Creature, target: Creature, degree: Degree): void {
+  const itemId = disarmableWeapon(ctx.world, target);
+  const round = ctx.s.combat?.round ?? 1;
+  const acted = ctx.s.combat?.acted.includes(target.id) ?? true;
+  if (degree === 'critSuccess' && itemId) {
+    target.dropped = [...(target.dropped ?? []), { itemId, pos: toPos(target.pos) }];
+    target.held = target.held.filter((id) => id !== itemId);
+    if (target.oneHanded) target.oneHanded = target.oneHanded.filter((id) => id !== itemId);
+    takeOne(target, itemId);
+    target.effects = (target.effects ?? []).filter(
+      (e) => !(e.kind === 'grip' && e.itemId === itemId),
+    );
+    ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Désarmé' });
+    log(
+      ctx,
+      'info',
+      `${target.name} lâche ${weaponById(itemId).name}, qui tombe à ses pieds (Interagir pour la ramasser).`,
+    );
+    return;
+  }
+  if (degree === 'success' && itemId) {
+    addEffect(ctx, target, {
+      kind: 'grip',
+      value: 2,
+      label: 'Prise affaiblie',
+      sourceId: target.id,
+      endsRound: acted ? round + 1 : round,
+      itemId,
+    });
+    log(ctx, 'info', `${target.name} tient mal ${weaponById(itemId).name} (−2 jusqu’à son tour).`);
+    return;
+  }
+  if (degree === 'critFailure') {
+    addEffect(ctx, c, {
+      kind: 'offGuard',
+      value: 1,
+      label: 'Déséquilibré',
+      sourceId: c.id,
+      endsRound: round + 1,
+    });
+    log(ctx, 'info', `${c.name} perd l’équilibre : pris au dépourvu jusqu’à son prochain tour.`);
+    return;
+  }
+  log(ctx, 'info', `${target.name} garde son arme (${DEGREE_LABELS[degree]}).`);
+}
+
+/** Feinter (1 action, mental) : Duperie contre la Perception. */
+export function feint(ctx: Ctx, intent: Extract<Intent, { type: 'feint' }>): void {
+  const combat = ctx.s.combat;
+  if (!combat || combat.outcome) fail('not_in_combat', 'Aucun combat en cours.');
+  const c = getCreature(ctx.s, intent.creatureId);
+  if (combat.activeId !== c.id) fail('not_your_turn', `Ce n’est pas le tour de ${c.name}.`);
+  if (!canAct(c)) fail('not_allowed', `${c.name} ne peut pas agir.`);
+  if (combat.actionsLeft < 1) fail('no_actions_left', `${c.name} n’a plus d’action.`);
+  const target = getCreature(ctx.s, intent.targetId);
+  const ev = evaluateFeint(ctx.s, ctx.world, c, target);
+  if (!ev.possible) fail('not_allowed', ev.reason ?? 'Feinte impossible.');
+  combat.actionsLeft -= 1;
+  face(c, target.pos);
+  const aware = detectionOf(ctx.s, ctx.world, c, target);
+  if (!passFlatCheck(ctx, c, target, aware)) return;
+  const degree = rollCheck(ctx, c, ev.parts, ev.dc, {
+    label: `Feinter ${target.name} (Perception)`,
+    sourceId: target.id,
+  });
+  const round = combat.round;
+  if (degree === 'critSuccess') {
+    addEffect(ctx, target, {
+      kind: 'offGuard',
+      value: 1,
+      label: `Feinte de ${c.name}`,
+      sourceId: c.id,
+      vs: c.id,
+      meleeOnly: true,
+      endsRound: round + 1,
+      atTurnEnd: true,
+    });
+    log(
+      ctx,
+      'info',
+      `${target.name} est pris au dépourvu face à ${c.name} jusqu’à la fin de son prochain tour.`,
+    );
+  } else if (degree === 'success') {
+    addEffect(ctx, target, {
+      kind: 'offGuard',
+      value: 1,
+      label: `Feinte de ${c.name}`,
+      sourceId: c.id,
+      vs: c.id,
+      meleeOnly: true,
+      endsRound: round,
+      atTurnEnd: true,
+      uses: 1,
+    });
+    log(
+      ctx,
+      'info',
+      `${target.name} est pris au dépourvu contre la prochaine attaque de ${c.name} ce tour-ci.`,
+    );
+  } else if (degree === 'critFailure') {
+    addEffect(ctx, c, {
+      kind: 'offGuard',
+      value: 1,
+      label: 'Feinte ratée',
+      sourceId: c.id,
+      vs: target.id,
+      meleeOnly: true,
+      endsRound: round + 1,
+      atTurnEnd: true,
+    });
+    log(ctx, 'info', `La feinte de ${c.name} se retourne contre lui.`);
+  } else log(ctx, 'info', `${target.name} ne se laisse pas tromper.`);
+}
+
+/** Feinter : possible ? quelles chances ? */
+export function evaluateFeint(
+  s: GameState,
+  world: World,
+  c: Creature,
+  target: Creature,
+): {
+  possible: boolean;
+  reason?: string;
+  parts: ModifierPart[];
+  dc: number;
+  success: number;
+  crit: number;
+} {
+  const dc = perceptionDc(world, target);
+  const no = (reason: string) => ({ possible: false, reason, parts: [], dc, success: 0, crit: 0 });
+  if (target.structure) return no('On ne feinte pas un ouvrage.');
+  if (target.side === c.side || target.dead) return no('Seulement contre un adversaire.');
+  if (!inMeleeReach(world, c, target)) return no(`${target.name} n’est pas au contact.`);
+  if (!knowsWhere(detectionOf(s, world, c, target))) return no('Cible introuvable (non détectée).');
+  const t = templateOf(world, c);
+  const deception = t.skills?.deception;
+  if (deception === undefined && c.side === 'party')
+    return no('Feinter demande d’être entraîné en Duperie.');
+  const base = deception ?? t.attributes.cha;
+  const parts = skillCheckParts(s, c, { label: 'Duperie', value: base });
+  const mod = parts.reduce((n, p) => n + p.value, 0);
+  const ch = d20Chances(mod, dc);
+  return { possible: true, parts, dc, success: ch.success, crit: ch.crit };
+}
+
+/** Ramasser une arme tombée sur sa case (Interagir, 1 action). */
+export function pickUp(ctx: Ctx, intent: Extract<Intent, { type: 'pickUp' }>): void {
+  const combat = ctx.s.combat;
+  const c = getCreature(ctx.s, intent.creatureId);
+  const drop = (c.dropped ?? []).find((d) => d.itemId === intent.itemId);
+  if (!drop) fail('not_allowed', `${c.name} n’a pas d’arme à ramasser.`);
+  if (!samePos(drop.pos, c.pos))
+    fail('out_of_range', 'L’arme est tombée ailleurs : il faut aller sur sa case.');
+  if (combat && !combat.outcome) {
+    if (combat.activeId !== c.id) fail('not_your_turn', `Ce n’est pas le tour de ${c.name}.`);
+    if (combat.actionsLeft < 1) fail('no_actions_left', `${c.name} n’a plus d’action.`);
+    combat.actionsLeft -= 1;
+  }
+  c.dropped = (c.dropped ?? []).filter((d) => d !== drop);
+  giveOne(c, drop.itemId);
+  if (usesHands(ctx.world, c) && !c.held.includes(drop.itemId)) c.held = [...c.held, drop.itemId];
+  log(ctx, 'info', `${c.name} ramasse ${weaponById(drop.itemId).name}.`);
+}
+
+/** Retire un exemplaire de l'objet du sac (il est au sol). */
+function takeOne(c: Creature, itemId: string): void {
+  const e = c.inventory.find((x) => x.itemId === itemId);
+  if (!e) return;
+  if (e.qty > 1) e.qty -= 1;
+  else c.inventory = c.inventory.filter((x) => x !== e);
+}
+
+function giveOne(c: Creature, itemId: string): void {
+  if (!usesHandsLike(c)) return;
+  const e = c.inventory.find((x) => x.itemId === itemId);
+  if (e) e.qty += 1;
+  else c.inventory = [...c.inventory, { itemId, qty: 1 }];
+}
+
+function usesHandsLike(c: Creature): boolean {
+  return c.side === 'party';
+}
+
+/** Fin du combat : chacun ramasse ce qu'il a lâché (hypothèse). */
+export function recoverDropped(c: Creature): void {
+  for (const d of c.dropped ?? []) {
+    giveOne(c, d.itemId);
+    if (c.side === 'party' && !c.held.includes(d.itemId) && c.held.length < 2)
+      c.held = [...c.held, d.itemId];
+  }
+  delete c.dropped;
+}

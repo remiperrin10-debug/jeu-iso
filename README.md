@@ -92,16 +92,17 @@ Codes de la grille de debug : chiffre = hauteur z, P = pont (couche 1), X = bloq
 
 ### Convocations (lot 7)
 
-| Action                                | Commande                                                                                        |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Lancer une convocation                | « Sorts ▸ », la convocation (un bouton par rang disponible), la créature, puis une case à 30 ft |
-| Fiche d'une créature avant de choisir | Survol de son bouton : PV, CA, Vitesse, attaques, capacités, page du Monster Core               |
-| Faire agir la créature                | Elle a la main aussitôt (2 actions, 1 pour un zombi lent) : mêmes commandes qu'un héros         |
-| Rendre la main au lanceur             | « Rendre la main (Entrée) »                                                                     |
-| Maintenir (tours suivants)            | « Maintenir : Loup ◆ » dans la barre du lanceur : la créature agit de nouveau                   |
-| Renversement, Empoignade              | Bouton qui apparaît juste après une Frappe réussie qui le permet (1 action)                     |
-| S'échapper                            | Bouton quand le personnage est empoigné ou pris dans une toile (1 action)                       |
-| Souffle (diablotins)                  | « Souffle … ◆◆ », puis une direction (cône de 15 ft)                                            |
+| Action                                | Commande                                                                                                                                      |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lancer une convocation                | « Sorts ▸ », la convocation (un bouton par rang disponible), la créature, puis une case à 30 ft                                               |
+| Fiche d'une créature avant de choisir | Survol de son bouton : PV, CA, Vitesse, attaques, capacités, page du Monster Core                                                             |
+| Faire agir la créature                | Elle a la main aussitôt (2 actions, 1 pour un zombi lent) : mêmes commandes qu'un héros                                                       |
+| Rendre la main au lanceur             | « Rendre la main (Entrée) »                                                                                                                   |
+| Maintenir (tours suivants)            | « Maintenir : Loup ◆ » dans la barre du lanceur : la créature agit de nouveau                                                                 |
+| Renversement, Empoignade              | Bouton qui apparaît juste après une Frappe réussie qui le permet (1 action)                                                                   |
+| Lâcher une main (Bram)                | Menu « Manœuvres ▸ » : « Lâcher une main : Grande hache » (action libre) ; pour frapper de nouveau : « Deux mains : Grande hache » (1 action) |
+| S'échapper                            | Bouton quand le personnage est empoigné ou pris dans une toile (1 action)                                                                     |
+| Souffle (diablotins)                  | « Souffle … ◆◆ », puis une direction (cône de 15 ft)                                                                                          |
 
 ### Dialogues, quêtes et inventaire
 
@@ -167,6 +168,15 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Lumière en combat         | Menu « Sorts ▸ » : Lumière, puis clic sur une case (sur un allié : l'orbe le suit)                                                    |
 | Lumière hors combat       | C : fiche du magicien → « Lancer Lumière sur soi »                                                                                    |
 | Lanterne                  | Tenue en main, elle éclaire autour du porteur ; I : sac → « Ranger » ou « Prendre en main »                                           |
+
+### Manœuvres (lot 9)
+
+| Action                                   | Commande                                                                                                    |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Croc-en-jambe, Saisir, Pousser, Désarmer | Bouton « Manœuvres ▸ », puis la manœuvre, puis clic sur un ennemi au contact ; le survol donne les chances  |
+| Feinter                                  | Même menu (Sora seulement : il faut être entraîné en Duperie)                                               |
+| Ramasser son arme                        | Après un Désarmer critique, l'arme est au sol (🗡) : se placer sur la case, bouton « Ramasser … » (1 action) |
+| S'échapper                               | Empoigné ou entravé : bouton « S’échapper » (déjà présent)                                                  |
 
 ### Sauvegardes (lot 6)
 
@@ -581,6 +591,24 @@ Pour ajouter un habitant : son profil dans `packages/shared/src/content/npcs.ts`
 | Cœur du fortin          | 80 PV (au lieu de 60, choix de jeu) : on l'atteint désormais par la porte ou les fenêtres du donjon                                                                                                      |
 | Défenseurs (IA)         | Gardes (et magicien simulé) montent au créneau face à l'ennemi, et redescendent dès qu'un ennemi entre dans l'enceinte                                                                                   |
 | Simulation de référence | 48 runs (12 magiciens × 4 graines) : 38 % de victoires ; aucune défaite avant la vague 5 ; la plupart des défaites aux vagues 9 et 10. L'IA ne lance pas Lumière, ne se cache pas : un joueur fait mieux |
+
+## Hypothèses retenues au lot 9 (étape 1)
+
+Règles relevées : Croc-en-jambe, Saisir, Pousser, Désarmer (Player Core p. 234-236), Feinter (p. 239), états empoigné et entravé (p. 444-447).
+
+| Sujet                      | Choix                                                                                                                                                                                                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tailles                    | Aucune règle de taille (toutes les créatures du jeu sont Petites ou Moyennes) : on peut toujours tenter la manœuvre                                                                                    |
+| Athlétisme des héros       | Kael et Bram sont entraînés (+7 au niveau 1, croît avec le niveau) ; les autres utilisent leur Force                                                                                                   |
+| Désarmer                   | Réservé aux créatures entraînées en Athlétisme (règle) ; un monstre est entraîné s'il a une valeur d'Athlétisme                                                                                        |
+| Arme utilisée              | Une arme avec le trait de la manœuvre (masse, massue : Pousser ; rapière, coup-de-poing : Désarmer) ; sinon une main libre. Les runes ne s'ajoutent pas                                                |
+| Malus d'attaques multiples | Les manœuvres comptent comme une attaque (trait attaque) ; Feinter non. À terre ne donne pas de malus au test (ce n'est pas un jet d'attaque)                                                          |
+| Saisir, échec critique     | Celui qui tente tombe à terre (la cible choisirait entre le saisir et le faire tomber : on retient la chute)                                                                                           |
+| Prise                      | Cesse si celui qui tient bouge, s'éloigne, ou à la fin de son prochain tour ; entravé : plus de Frappe ni de sort à composante gestuelle                                                               |
+| Pousser                    | Celui qui pousse suit toujours la cible, de la même distance, sans provoquer de réaction ; une cible bloquée par un mur ou une créature s'arrête devant                                                |
+| Arme lâchée                | Reste au sol sur la case de son porteur ; récupérée automatiquement à la fin du combat (objets non perdus)                                                                                             |
+| Mains                      | Lâcher une main d'une arme à deux mains est une action libre ; la reprendre, Interagir (1 action, gratuit hors combat). Kael (épée et bouclier sanglé) n'a pas de main libre : il doit ranger son épée |
+| IA ennemie                 | Les ennemis ne tentent pas encore de manœuvres d'eux-mêmes (hors capacités déjà codées : Renversement, Empoignade)                                                                                     |
 
 ## Mise en ligne sur Render (service web)
 

@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
-import type { Creature, GameState, ReactionSettings } from '@jeu-iso/shared';
+import type { Creature, GameState, ManeuverKind, ReactionSettings } from '@jeu-iso/shared';
 import {
   SHIELDS,
   canClimb,
   climbOptions,
   detectionOf,
   WEAPONS,
+  MANEUVER_LABELS,
   attackFor,
   attacksOf,
   canAct,
@@ -25,6 +26,9 @@ import {
   templateOf,
   weaponById,
   wieldBlocker,
+  handsUsed,
+  hasFreeHand,
+  maneuverWeapon,
 } from '@jeu-iso/shared';
 import { UI_BAR_HEIGHT, characterColor, cssColor } from '../config.ts';
 import { statusText } from '../render/characterView.ts';
@@ -74,6 +78,8 @@ export class CombatHud extends Phaser.Scene {
   private mode: CombatMode = { kind: 'auto' };
   /** Barre des sorts ouverte à la place des actions. */
   private spellMenu = false;
+  /** Lot 9 : sous-menu des manœuvres (Croc-en-jambe, Saisir, Pousser, Désarmer, Feinter). */
+  private maneuverMenu = false;
   /** Lot 8 : créatures hors de vue (fournies par la scène du monde). */
   private hidden = new Set<string>();
   /** Lot 7 : choix de la créature d'une convocation (sous-menu des sorts). */
@@ -152,6 +158,7 @@ export class CombatHud extends Phaser.Scene {
           this.summonMenu = null;
           this.setMode({ kind: 'auto' });
         } else if (this.mode.kind === 'auto' && this.spellMenu) this.toggleSpellMenu(false);
+        else if (this.mode.kind === 'auto' && this.maneuverMenu) this.toggleManeuverMenu(false);
         else this.setMode({ kind: 'auto' });
       });
       kb.addKey(K.J).on('down', () => {
@@ -456,6 +463,7 @@ export class CombatHud extends Phaser.Scene {
   /** Liste des actions du personnage actif, avec la raison quand une action est impossible. */
   private buildButtons(me: Creature): ActionButton[] {
     if (this.spellMenu) return this.spellButtons(me);
+    if (this.maneuverMenu) return this.maneuverButtons(me);
     const combat = this.state.combat;
     const world = this.session.world;
     const t = templateOf(world, me);
@@ -539,6 +547,8 @@ export class CombatHud extends Phaser.Scene {
       if (blocked) continue;
       const held = me.held.includes(item);
       if (held && !strikeBlocker(world, me, item)) continue;
+      // Lot 9 : tenue d'une main : bouton « Reprendre à deux mains » ci-dessous.
+      if ((me.oneHanded ?? []).includes(item)) continue;
       add(
         `Prendre : ${w.name} ◆`,
         noAction,
@@ -546,6 +556,16 @@ export class CombatHud extends Phaser.Scene {
         held
           ? `Libère l’autre main pour tirer (range ce qu’elle tient) — Interagir, 1 action.`
           : `Interagir, 1 action : prendre ${w.name} en main${w.hands === 2 || w.hands === '1+' ? ' (range ce qui gêne)' : ''}.`,
+      );
+    }
+    // Lot 9 : reprendre à deux mains l'arme dont on a lâché une main (Interagir).
+    for (const item of me.oneHanded ?? []) {
+      const w = weaponById(item);
+      add(
+        `Deux mains : ${w.name} ◆`,
+        noAction ?? (handsUsed(world, me, item) > 0 ? 'Il faut l’autre main libre' : undefined),
+        () => this.act({ type: 'grip', creatureId: me.id, itemId: item, hands: 2 }),
+        `Interagir, 1 action : reprendre ${w.name} à deux mains pour frapper avec.`,
       );
     }
     if (!summoned)
@@ -642,6 +662,17 @@ export class CombatHud extends Phaser.Scene {
         noAction ?? (me.raging ? 'Pas d’action de concentration en rage' : undefined),
         () => this.setMode({ kind: 'demoralize' }),
       );
+    // Lot 9 : manœuvres d'Athlétisme (Player Core p. 234-236) et Feinter (p. 239).
+    if (!summoned) {
+      add('Manœuvres ▸', undefined, () => this.toggleManeuverMenu(true));
+      const drop = (me.dropped ?? []).find(
+        (d) => d.pos.x === me.pos.x && d.pos.y === me.pos.y && d.pos.layer === me.pos.layer,
+      );
+      if (drop)
+        add(`Ramasser ${weaponById(drop.itemId).name}`, noAction, () =>
+          this.act({ type: 'pickUp', creatureId: me.id, itemId: drop.itemId }),
+        );
+    }
     if (t.abilities.rage) {
       add('Rage', noAction ?? (me.raging ? 'Déjà en rage' : undefined), () =>
         this.act({ type: 'rage', creatureId: me.id }),
@@ -716,6 +747,10 @@ export class CombatHud extends Phaser.Scene {
         return b.label === 'Chercher';
       case 'demoralize':
         return b.label === 'Démoraliser';
+      case 'maneuver':
+        return b.label === MANEUVER_LABELS[m.maneuver];
+      case 'feint':
+        return b.label === 'Feinter';
       case 'huntPrey':
         return b.label === 'Chasser une proie';
       case 'leap':
@@ -735,7 +770,74 @@ export class CombatHud extends Phaser.Scene {
     }
   }
 
+  private toggleManeuverMenu(open: boolean): void {
+    this.maneuverMenu = open;
+    this.spellMenu = false;
+    this.summonMenu = null;
+    this.setMode({ kind: 'auto' });
+  }
+
+  /** Lot 9 : manœuvres d'Athlétisme (Player Core p. 234-236) et Feinter (p. 239). */
+  private maneuverButtons(me: Creature): ActionButton[] {
+    const left = this.state.combat?.actionsLeft ?? 0;
+    const noAction = left < 1 ? 'Plus d’action ce tour-ci' : undefined;
+    const world = this.session.world;
+    const t = templateOf(world, me);
+    const list: ActionButton[] = [
+      { label: '◂ Actions', enabled: true, run: () => this.toggleManeuverMenu(false) },
+    ];
+    // Lot 9 : Lâcher une main (action libre) d'une arme à deux mains, pour en avoir une libre.
+    for (const item of me.held) {
+      if (!WEAPONS[item] || weaponById(item).hands !== 2) continue;
+      if ((me.oneHanded ?? []).includes(item)) continue;
+      list.push({
+        label: `Lâcher une main : ${weaponById(item).name}`,
+        enabled: true,
+        tip: `Action libre : vous gardez ${weaponById(item).name} d’une main et en libérez une pour les manœuvres. Pour frapper avec, il faudra la reprendre à deux mains (1 action).`,
+        run: () => this.act({ type: 'grip', creatureId: me.id, itemId: item, hands: 1 }),
+      });
+    }
+    const tips: Record<ManeuverKind, string> = {
+      trip: 'Athlétisme contre le DD de Réflexes. Réussite : à terre ; critique : à terre et 1d6 contondants ; échec critique : vous tombez. Une main libre ou une arme « croc-en-jambe ».',
+      grapple:
+        'Athlétisme contre le DD de Vigueur. Réussite : empoigné ; critique : entravé ; jusqu’à la fin de votre prochain tour, tant que vous ne bougez pas. Une main libre.',
+      shove:
+        'Athlétisme contre le DD de Vigueur. Réussite : repoussé de 5 ft (critique : 10 ft), vous le suivez ; échec critique : vous tombez. Une main libre ou une arme « pousser ».',
+      disarm:
+        'Athlétisme contre le DD de Réflexes (entraîné seulement). Réussite : −2 avec son arme jusqu’au début de son tour ; critique : il la lâche à ses pieds.',
+    };
+    for (const kind of ['trip', 'grapple', 'shove', 'disarm'] as const) {
+      const why =
+        noAction ??
+        (kind === 'disarm' && t.athletics === undefined
+          ? 'Il faut être entraîné en Athlétisme'
+          : undefined) ??
+        (!hasFreeHand(world, me) && !maneuverWeapon(world, me, kind)
+          ? 'Il faut une main libre (ou une arme dotée de ce trait)'
+          : undefined);
+      list.push({
+        label: MANEUVER_LABELS[kind],
+        enabled: !why,
+        ...(why ? { why } : {}),
+        tip: tips[kind],
+        run: () => this.setMode({ kind: 'maneuver', maneuver: kind }),
+      });
+    }
+    const feintWhy =
+      noAction ??
+      (t.skills?.deception === undefined ? 'Il faut être entraîné en Duperie' : undefined);
+    list.push({
+      label: 'Feinter',
+      enabled: !feintWhy,
+      ...(feintWhy ? { why: feintWhy } : {}),
+      tip: 'Duperie contre le DD de Perception. Réussite : pris au dépourvu contre votre prochaine attaque au corps à corps ce tour-ci ; critique : contre toutes jusqu’à la fin de votre prochain tour.',
+      run: () => this.setMode({ kind: 'feint' }),
+    });
+    return list;
+  }
+
   private toggleSpellMenu(open: boolean): void {
+    this.maneuverMenu = false;
     this.spellMenu = open;
     this.summonMenu = null;
     this.setMode({ kind: 'auto' });
@@ -748,7 +850,9 @@ export class CombatHud extends Phaser.Scene {
           ? 'Choisissez la créature à convoquer (survol : sa fiche ; Échap : retour)'
           : this.spellMenu
             ? 'Choisissez un sort (Échap : retour aux actions)'
-            : 'Clic sur une case : Marcher · clic sur un ennemi : Frapper';
+            : this.maneuverMenu
+              ? 'Choisissez une manœuvre (Échap : retour aux actions)'
+              : 'Clic sur une case : Marcher · clic sur un ennemi : Frapper';
       case 'breath':
         return 'Souffle : visez une direction (cône de 15 ft, alliés compris ; Échap pour annuler)';
       case 'strike':
@@ -763,6 +867,10 @@ export class CombatHud extends Phaser.Scene {
         return 'Chercher : cliquez sur une case en vue (15 ft autour ; Échap pour annuler)';
       case 'demoralize':
         return 'Démoraliser : cliquez sur un ennemi à 30 ft ou moins (Échap pour annuler)';
+      case 'maneuver':
+        return `${MANEUVER_LABELS[this.mode.maneuver]} : cliquez sur un ennemi au contact (Échap pour annuler)`;
+      case 'feint':
+        return 'Feinter : cliquez sur un ennemi au contact (Échap pour annuler)';
       case 'huntPrey':
         return 'Chasser une proie : cliquez sur une créature (Échap pour annuler)';
       case 'leap':
@@ -814,6 +922,7 @@ export class CombatHud extends Phaser.Scene {
     if (combat && combat.activeId !== this.lastActiveId) {
       this.lastActiveId = combat.activeId;
       this.spellMenu = false;
+      this.maneuverMenu = false;
       this.summonMenu = null;
     }
     if (combat) {
@@ -1174,6 +1283,8 @@ export class CombatHud extends Phaser.Scene {
       `Perception ${sign(t.perception)} · Vig ${sign(t.fortitude)} · Réf ${sign(t.reflex)} · Vol ${sign(t.will)}`,
       [
         `Intimidation ${sign(t.intimidation)}`,
+        t.athletics !== undefined ? `Athlétisme ${sign(t.athletics)}` : '',
+        t.skills?.deception !== undefined ? `Duperie ${sign(t.skills.deception)}` : '',
         t.skills?.acrobatics !== undefined ? `Acrobaties ${sign(t.skills.acrobatics)}` : '',
         t.skills?.stealth !== undefined ? `Discrétion ${sign(t.skills.stealth)}` : '',
         t.skills?.medicine !== undefined ? `Médecine ${sign(t.skills.medicine)}` : '',
