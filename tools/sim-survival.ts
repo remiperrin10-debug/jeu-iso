@@ -228,9 +228,29 @@ export function betweenWaves(s0: GameState, world: World): GameState {
       .find((i) => i >= 0);
     s = apply(s, { type: 'chooseReward', index: pick ?? 0 }, world);
   }
-  // Achats : habits +1 dès que possible, puis des gardes (jusqu'à 5), puis des chausse-trappes.
-  if (!s.survival?.hero?.permanent?.includes('habits-explorateur-1') && s.money >= 16000)
-    s = tryApply(s, { type: 'survivalBuy', itemId: 'habits-explorateur-1' }, world) ?? s;
+  // Achats : rune d'armure +1 dès que possible (lot 10 : 40 po, à graver), puis des gardes
+  // (jusqu'à 5), puis des chausse-trappes.
+  const heroId = s.survival?.heroId ?? '';
+  const hero = (): GameState['creatures'][number] | undefined =>
+    s.creatures.find((c) => c.id === heroId);
+  if (!hero()?.runes?.armor?.potency && s.money >= 4000)
+    s = tryApply(s, { type: 'survivalBuy', itemId: 'rune-puissance-armure-1' }, world) ?? s;
+  // Lot 10 : les runes du sac (achat, récompense, butin) sont gravées quand c'est possible.
+  for (const st of [...(hero()?.inventory ?? [])]) {
+    if (!st.itemId.startsWith('rune-')) continue;
+    const weaponId = hero()?.held.find((id) => id !== 'lanterne');
+    s =
+      tryApply(
+        s,
+        {
+          type: 'etchRune',
+          creatureId: heroId,
+          itemId: st.itemId,
+          ...(weaponId ? { weaponId } : {}),
+        },
+        world,
+      ) ?? s;
+  }
   while (guards() < 5 && s.money >= GUARD_PRICE + 500) {
     const next = tryApply(s, { type: 'survivalBuy', itemId: 'garde' }, world);
     if (!next) break;

@@ -9,6 +9,7 @@
  * Hypothèses : le piège vaut pour tout le monde (alliés compris) ; le déplacement continue après le
  * test ; l'IA ne contourne pas les chausse-trappes.
  */
+import { wornSkillBonus } from '../data/worn.ts';
 import type { Pos } from '../grid/types.ts';
 import { isSuccess } from '../rules/checks.ts';
 import type { Creature, GameState, Trap } from '../state/types.ts';
@@ -24,7 +25,7 @@ export function trapAt(s: GameState, mapId: string, p: Pos): Trap | undefined {
 /** La créature entre dans la case d'un piège. */
 export function triggerTrap(ctx: Ctx, c: Creature, trap: Trap): void {
   const t = templateOf(ctx.world, c);
-  const acrobatics = t.skills?.acrobatics ?? t.attributes.dex;
+  const acrobatics = (t.skills?.acrobatics ?? t.attributes.dex) + wornSkillBonus(c, 'acrobatics');
   const degree = rollCheck(ctx, c, [{ label: 'Acrobaties', value: acrobatics }], CALTROPS_DC, {
     label: 'Acrobaties (chausse-trappes)',
   });

@@ -19,6 +19,7 @@
  * (il faut des mains libres) ; on considère que les autres rangent leur arme le temps de monter
  * (hypothèse : pas d'action pour libérer les mains).
  */
+import { wornSkillBonus } from '../data/worn.ts';
 import { CELL_FEET } from '../constants.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
@@ -69,7 +70,8 @@ export function canClimb(world: World, c: Creature): boolean {
 /** Modificateur d'Athlétisme (Force si la créature n'a pas la compétence). */
 export function athleticsOf(world: World, c: Creature): number {
   const t = templateOf(world, c);
-  return (t.athletics ?? t.attributes.str) - c.frightened;
+  // Lot 10, étape 4 : ceinture de levage : +1 d'objet.
+  return (t.athletics ?? t.attributes.str) + wornSkillBonus(c, 'athletics') - c.frightened;
 }
 
 /** Cases qu'on peut atteindre en escaladant depuis sa case (4 directions). */

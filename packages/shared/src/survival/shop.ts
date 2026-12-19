@@ -15,9 +15,10 @@
  */
 import { WEAPONS } from '../data/items.ts';
 import { etchProblem, runeById } from '../data/runes.ts';
+import { wornById } from '../data/worn.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import type { Ctx } from '../combat/core.ts';
-import { fail, log } from '../combat/core.ts';
+import { fail, log, templateOf } from '../combat/core.ts';
 import { formatMoney, itemById } from '../data/equipment.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
@@ -75,7 +76,7 @@ const itemEntry = (id: string, minWave: number): ShopEntry => {
     description: def.description,
     price: def.price,
     minWave,
-    category: def.wand || def.permanent || def.rune ? 'permanent' : 'consumable',
+    category: def.wand || def.permanent || def.rune || def.worn ? 'permanent' : 'consumable',
   };
 };
 
@@ -144,6 +145,13 @@ export const SHOP: readonly ShopEntry[] = [
   itemEntry('elixir-vie-inferieur', 3),
   itemEntry('elixir-vision-noir', 0),
   itemEntry('antidote-inferieur', 0),
+  // Lot 10, étape 4 : objets portés.
+  itemEntry('bracelets-deviation', 0),
+  itemEntry('bracelet-vitesse', 0),
+  itemEntry('gants-guerisseur', 2),
+  itemEntry('ceinture-levage', 2),
+  itemEntry('masque-demon', 2),
+  itemEntry('bottes-bond', 4),
   {
     id: 'garde',
     kind: 'guard',
@@ -206,7 +214,8 @@ export function shopProblem(s: GameState, e: ShopEntry): string | null {
     const def = itemById(e.id);
     const useless = runeUseless(s, e.id);
     if (useless) return useless;
-    if ((def.wand || def.permanent || def.rune) && owns(s, e.id)) return 'Déjà possédé.';
+    if ((def.wand || def.permanent || def.rune || def.worn) && owns(s, e.id))
+      return 'Déjà possédé.';
     if (def.permanent && !run.hero) return 'Pas pour le magicien de l’essai de l’étape 2.';
   }
   if (s.money < e.price) return 'Pas assez d’or.';
@@ -240,6 +249,58 @@ const goldReward = (kind: Reward['kind'], po: number): Reward => ({
   label: `Bourse de ${po} po`,
   description: 'De l’or pour l’intendant.',
 });
+
+/**
+ * Lot 10, étape 4 : butin des ennemis d'une vague, mis dans le sac du magicien : un consommable
+ * (potion ou élixir, selon la vague) ; et, si un ennemi d'élite est tombé, le coffre du chef : une
+ * rune ou un objet porté de niveau au plus égal à celui du magicien + 1, qu'il n'a pas déjà.
+ */
+export function dropWaveLoot(ctx: Ctx, wave: number, fallen: readonly Creature[]): void {
+  const s = ctx.s;
+  const hero = heroOf(s);
+  if (!hero) return;
+  const tier =
+    wave >= 7
+      ? [
+          'potion-soins-moderee',
+          'elixir-vie-inferieur',
+          'potion-invisibilite',
+          'antidote-inferieur',
+        ]
+      : wave >= 4
+        ? [
+            'potion-soins-inferieure',
+            'potion-invisibilite',
+            'elixir-vie-mineur',
+            'elixir-vision-noir',
+          ]
+        : ['potion-soins-mineure', 'elixir-vie-mineur', 'antidote-inferieur', 'elixir-vision-noir'];
+  const got: string[] = [];
+  const first = pick(ctx, tier);
+  if (first) {
+    addItem(ctx, hero, first, 1);
+    got.push(itemById(first).name);
+  }
+  if (fallen.some((c) => c.templateId.endsWith('-elite'))) {
+    const level = templateOf(ctx.world, hero).level + 1;
+    const pool = SHOP.filter((e) => {
+      if (e.kind !== 'item') return false;
+      const def = itemById(e.id);
+      const lvl = def.rune
+        ? runeById(def.rune)?.level
+        : def.worn
+          ? wornById(def.worn)?.level
+          : null;
+      return lvl !== null && lvl !== undefined && lvl <= level && !owns(s, e.id);
+    });
+    const chest = pick(ctx, pool);
+    if (chest) {
+      addItem(ctx, hero, chest.id, 1);
+      got.push(`${itemById(chest.id).name} (coffre du chef)`);
+    }
+  }
+  if (got.length > 0) log(ctx, 'info', `Butin de la vague ${wave} : ${got.join(', ')}.`);
+}
 
 /** Trois récompenses (une par catégorie) après la vague `wave`. */
 export function rollRewards(ctx: Ctx, wave: number): Reward[] {

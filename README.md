@@ -199,20 +199,23 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 
 ### Magie (lot 10)
 
-| Action                  | Commande                                                                                                                     |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Tradition du lanceur    | Fiche (C) : « Sorts (arcanique / divine / occulte / primordiale) »                                                           |
-| Nouveaux sorts          | Menu « Sorts ▸ » ; sur la carte, le survol d'une cible donne les chances ; un sort de contact peut viser le lanceur lui-même |
-| Résistance aux énergies | Menu « Sorts ▸ », le sort, puis « Résister : feu / froid / électricité / acide / son », puis clic sur l'allié (ou soi)       |
-| Sanctuaire              | Un ennemi qui veut attaquer la créature protégée fait d'abord un jet de Volonté ; un échec lui coûte l'action                |
-| Prêtre (Isaure)         | Prépare ses sorts dans toute la liste divine (fiche C, préparation hors combat)                                              |
-| Parchemins et baguettes | Survie : l'intendant vend les nouveaux sorts arcaniques (rangs 1 à 3) ; un parchemin d'une autre tradition est refusé        |
-| Invisibilité            | Menu « Sorts ▸ », puis clic sur l'allié (ou soi) : il est à demi effacé ; une action hostile le rend visible                 |
-| Ténèbres                | Menu « Sorts ▸ » (3 actions), puis clic sur une case à 120 ft : globe noir ; sans vision dans le noir, on n'y voit rien      |
-| Dissipation de la magie | Menu « Sorts ▸ », puis clic sur un allié (effet hostile), un ennemi (son effet bénéfique, ou sa convocation) ou une zone     |
-| Contresort              | Don du magicien de survie : fenêtre quand un ennemi lance un sort préparé ; fiche (C) : « Contresort automatique »           |
-| Graver une rune         | Hors combat, sac (I) : sur la rune, « Graver sur… » (l'arme) ou « Graver sur l'armure » ; la fiche (C) montre les runes      |
-| Potions et élixirs      | Sac (I) : « Boire ◆◆ » ou « Faire boire à… » ; invisibilité, vision dans le noir et antidote se boivent en combat            |
+| Action                  | Commande                                                                                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tradition du lanceur    | Fiche (C) : « Sorts (arcanique / divine / occulte / primordiale) »                                                                                                           |
+| Nouveaux sorts          | Menu « Sorts ▸ » ; sur la carte, le survol d'une cible donne les chances ; un sort de contact peut viser le lanceur lui-même                                                 |
+| Résistance aux énergies | Menu « Sorts ▸ », le sort, puis « Résister : feu / froid / électricité / acide / son », puis clic sur l'allié (ou soi)                                                       |
+| Sanctuaire              | Un ennemi qui veut attaquer la créature protégée fait d'abord un jet de Volonté ; un échec lui coûte l'action                                                                |
+| Prêtre (Isaure)         | Prépare ses sorts dans toute la liste divine (fiche C, préparation hors combat)                                                                                              |
+| Parchemins et baguettes | Survie : l'intendant vend les nouveaux sorts arcaniques (rangs 1 à 3) ; un parchemin d'une autre tradition est refusé                                                        |
+| Invisibilité            | Menu « Sorts ▸ », puis clic sur l'allié (ou soi) : il est à demi effacé ; une action hostile le rend visible                                                                 |
+| Ténèbres                | Menu « Sorts ▸ » (3 actions), puis clic sur une case à 120 ft : globe noir ; sans vision dans le noir, on n'y voit rien                                                      |
+| Dissipation de la magie | Menu « Sorts ▸ », puis clic sur un allié (effet hostile), un ennemi (son effet bénéfique, ou sa convocation) ou une zone                                                     |
+| Contresort              | Don du magicien de survie : fenêtre quand un ennemi lance un sort préparé ; fiche (C) : « Contresort automatique »                                                           |
+| Graver une rune         | Hors combat, sac (I) : sur la rune, « Graver sur… » (l'arme) ou « Graver sur l'armure » ; la fiche (C) montre les runes                                                      |
+| Potions et élixirs      | Sac (I) : « Boire ◆◆ » ou « Faire boire à… » ; invisibilité, vision dans le noir et antidote se boivent en combat                                                            |
+| Objets portés           | Ils agissent depuis le sac ; fiche (C) : « Objets portés » ; en combat, boutons « Activer le bracelet », « Toucher guérisseur », « Masque terrifiant » (une fois par combat) |
+| Bracelets de déviation  | Fenêtre de réaction quand une flèche vous touche tout juste ; fiche (C) : « Bracelets de déviation automatiques »                                                            |
+| Butin                   | Campagne : coffre d'Aldric et butin des gobelins ; survie : un consommable par vague dans le sac, et le coffre du chef (rune ou objet porté) après une élite                 |
 
 ### Sauvegardes (lot 6)
 
@@ -740,6 +743,22 @@ Règles relevées : GM Core (runes p. 224-239, potions et élixirs), Player Core
 | Survie             | Les runes remplacent « rune d'arme +1 » et « habits d'explorateur +1 » chez l'intendant (les anciennes restent valables dans les parties en cours) ; la rune d'armure +1 coûte désormais 40 po au lieu de 160 (prix du jeu)                                                                                                                                                                                                                                   |
 | Potions, élixirs   | Potion de soins modérée, potion d'invisibilité (sort de rang 2), élixirs de vie mineur et inférieur (+1 d'objet contre les poisons), élixir de vision dans le noir, antidote inférieur (+2). Comme les effets de sorts, leurs effets cessent à la fin du combat ; ceux qui ne soignent pas se boivent donc en combat                                                                                                                                          |
 | Bonus d'objet      | Ils ne se cumulent pas : contre un poison, on garde le meilleur de la rune de résilience et de l'élixir                                                                                                                                                                                                                                                                                                                                                       |
+
+## Hypothèses retenues au lot 10 (étape 4)
+
+Règles relevées : GM Core, objets portés (p. 285-293) : bracelets de déviation des projectiles, bottes de bond, bracelet de vitesse (Bracelet of Dashing), gants du guérisseur, ceinture de levage, masque de démon.
+
+| Sujet                   | Choix                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Port                    | Un objet porté agit dès qu'il est dans le sac (investi d'office, sans la limite de 10 objets investis) ; deux exemplaires ne se cumulent pas                                                                                                                                                                                                      |
+| Une fois par jour       | Devient « une fois par combat » (comme les baguettes : une fois par vague en survie)                                                                                                                                                                                                                                                              |
+| Bonus d'objet           | Ils ne se cumulent pas entre eux : bracelet de vitesse et rune glissante pour S'échapper, le meilleur des deux                                                                                                                                                                                                                                    |
+| Bottes de bond          | +5 ft de Vitesse pendant les combats ; les bonus aux sauts (Bond, sauts en hauteur et en longueur) ne sont pas codés                                                                                                                                                                                                                              |
+| Gants du guérisseur     | +1 en Médecine (Médecine de guerre) ; Toucher guérisseur sur un allié vivant au contact, pas sur soi (« adjacent »)                                                                                                                                                                                                                               |
+| Masque de démon         | Terreur de rang 1, DD 20, sur une créature à 30 ft en ligne d'effet ; sans effet sur une créature sans esprit                                                                                                                                                                                                                                     |
+| Butin en survie         | Après chaque vague, un consommable tiré au sort selon la vague (potion, élixir, antidote) ; après une vague avec une élite, une rune ou un objet porté de niveau au plus celui du magicien + 1, qu'il n'a pas déjà                                                                                                                                |
+| Butin en campagne       | Coffre d'Aldric : rune de puissance d'arme +1, gants du guérisseur, élixirs de vie ; butin des gobelins : bracelets de déviation, antidote, élixir de vision dans le noir                                                                                                                                                                         |
+| Simulation de référence | Après le lot 10 : 48 runs → 52 % de victoires (60 % au lot 9). Le joueur simulé achète et grave la rune d'armure +1 (40 po) au lieu des habits +1 (160 po), et grave les runes reçues ; il n'active pas les objets portés. L'écart reste dans le bruit d'une série de 48 runs (environ ±7 points) ; la difficulté des vagues n'a pas été modifiée |
 
 ## Mise en ligne sur Render (service web)
 

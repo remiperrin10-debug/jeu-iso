@@ -24,7 +24,13 @@ import { canAct } from '../rules/geometry.ts';
 import type { Creature, CombatState, Intent } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import { DAMAGE_TYPE_LABELS } from '../data/spells.ts';
-import { clearEffects, expireTimedEffects, expireTimedEffectsAtTurnEnd } from './effects.ts';
+import {
+  addEffect,
+  clearEffects,
+  expireTimedEffects,
+  expireTimedEffectsAtTurnEnd,
+} from './effects.ts';
+import { wornSpeedBonus } from '../data/worn.ts';
 import {
   applyDamage,
   endMinionActivation,
@@ -87,6 +93,12 @@ export function startCombat(ctx: Ctx, target: Creature): void {
   const totals: Record<string, number> = {};
   const skills: Record<string, 'perception' | 'stealth'> = {};
   log(ctx, 'turn', `Combat ! (graine ${s.seed})`);
+  // Lot 10, étape 4 : bottes de bond : +5 ft de bonus d'objet à la Vitesse pendant le combat.
+  for (const c of participants) {
+    const bonus = wornSpeedBonus(c);
+    if (bonus > 0)
+      addEffect(ctx, c, { kind: 'speed', value: bonus, label: `Bottes de bond (+${bonus} ft)` });
+  }
   for (const c of participants) {
     const t = templateOf(ctx.world, c);
     const natural = ctx.dice.die(20);
@@ -485,6 +497,8 @@ export function checkOutcome(ctx: Ctx): boolean {
       delete c.stunned;
       // Lot 10 : les immunités temporaires aux sorts ne durent pas au-delà du combat.
       delete c.spellImmunities;
+      // Lot 10, étape 4 : « une fois par jour » des objets portés : une fois par combat.
+      delete c.itemUses;
       // Lot 9, étape 4 : la campagne n'a pas de repos : fatigué, drainé et condamné cessent
       // avec le combat (en survie, ils baissent entre deux vagues).
       if (!s.survival) {

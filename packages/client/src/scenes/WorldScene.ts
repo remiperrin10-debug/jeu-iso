@@ -70,6 +70,7 @@ import {
   weaponById,
   zOf,
   maxHpOf,
+  wornById,
 } from '@jeu-iso/shared';
 import { FADE_MS, UI_BAR_HEIGHT } from '../config.ts';
 import { CameraController } from '../input/cameraController.ts';
@@ -102,6 +103,8 @@ export type CombatMode =
   | { kind: 'leap' }
   | { kind: 'suddenCharge'; weaponId: string }
   | { kind: 'battleMedicine' }
+  /** Lot 10, étape 4 : objet porté à activer sur une cible (gants, masque). */
+  | { kind: 'item'; itemId: string }
   | {
       kind: 'spell';
       spellId: string;
@@ -1114,6 +1117,15 @@ export class WorldScene extends Phaser.Scene {
         target && target.id !== me.id
           ? this.session.act({ type: 'delay', creatureId: me.id, afterId: target.id })
           : 'Cliquez la créature après laquelle jouer (sur la carte ou dans la barre d’initiative).';
+    } else if (mode.kind === 'item') {
+      err = target
+        ? this.session.act({
+            type: 'activateItem',
+            creatureId: me.id,
+            itemId: mode.itemId,
+            targetId: target.id,
+          })
+        : 'Choisissez une cible.';
     } else if (mode.kind === 'battleMedicine') {
       err =
         target && target.side === 'party'
@@ -1692,6 +1704,15 @@ export class WorldScene extends Phaser.Scene {
             : 'Même hauteur',
         ]);
       } else this.game.events.emit('hud-tooltip', ['Sauter : choisissez une case en surbrillance']);
+      return;
+    }
+    if (mode.kind === 'item') {
+      this.preview.clear();
+      this.preview.showHover(cell, !!target);
+      this.game.events.emit('hud-tooltip', [
+        target ? `${wornById(mode.itemId)?.name ?? ''} : ${target.name}` : 'Choisissez une cible',
+        wornById(mode.itemId)?.summary ?? '',
+      ]);
       return;
     }
     if (mode.kind === 'battleMedicine') {

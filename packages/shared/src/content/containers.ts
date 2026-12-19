@@ -28,6 +28,10 @@ export const CONTAINER_DEFS: Readonly<Record<string, ContainerDef>> = {
     items: [
       { itemId: 'bague-cuivre', qty: 1 },
       { itemId: 'dagger', qty: 1 },
+      // Lot 10, étape 4 : objets magiques dans le coffre d'Aldric.
+      { itemId: 'rune-puissance-arme-1', qty: 1 },
+      { itemId: 'gants-guerisseur', qty: 1 },
+      { itemId: 'elixir-vie-mineur', qty: 2 },
     ],
     money: 120,
   },
@@ -42,6 +46,10 @@ export const GROUP_LOOT: Readonly<Record<string, Omit<ContainerDef, 'id' | 'kind
       { itemId: 'potion-soins-mineure', qty: 2 },
       { itemId: 'dogslicer', qty: 4 },
       { itemId: 'shortbow', qty: 2 },
+      // Lot 10, étape 4 : ce que portait le chef des gobelins.
+      { itemId: 'bracelets-deviation', qty: 1 },
+      { itemId: 'antidote-inferieur', qty: 1 },
+      { itemId: 'elixir-vision-noir', qty: 1 },
     ],
     money: 380,
   },

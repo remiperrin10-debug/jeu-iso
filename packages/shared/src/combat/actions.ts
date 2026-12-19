@@ -2,6 +2,7 @@
  * Une fonction par intention de combat. Chacune valide, dépense ses actions et résout ses effets
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
+import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
 import { endOwnSanctuary, sanctuaryBlocks } from './spells10.ts';
 import {
   checkFascinated,
@@ -49,13 +50,14 @@ import {
   reactiveStrikers,
   rollCheck,
   rollDice,
+  saveParts,
   setProne,
   templateOf,
   tryReactiveStrikes,
   signed,
 } from './core.ts';
-import { castSpell, greaseAt, greaseCheck, spellshape, sustainSpell } from './spells.ts';
-import { retch } from './effects.ts';
+import { castSpell, greaseAt, greaseCheck, isLiving, spellshape, sustainSpell } from './spells.ts';
+import { addEffect, retch } from './effects.ts';
 import { trapAt, triggerTrap } from './traps.ts';
 import {
   afterCombatAction,
@@ -652,6 +654,76 @@ function huntedShot(ctx: Ctx, intent: Extract<Intent, { type: 'huntedShot' }>): 
 }
 
 /** Médecine de guerre : test de Médecine DD 15, comme Soigner les blessures ; 1 fois par jour et par cible. */
+/**
+ * Lot 10, étape 4 : activer un objet porté (une fois par combat) : bracelet de vitesse (+10 ft de
+ * statut, 1 minute), gants du guérisseur (2d6+7 PV à un allié vivant au contact, manipulation),
+ * masque de démon (Terreur de rang 1, DD 20, à 30 ft, manipulation).
+ */
+function activateItem(ctx: Ctx, intent: Extract<Intent, { type: 'activateItem' }>): void {
+  const w = wornById(intent.itemId);
+  const c = requireActive(ctx, intent.creatureId, w?.activation?.actions ?? 1);
+  if (!w?.activation || !c.inventory.some((st) => st.itemId === w.id))
+    fail('not_allowed', `${c.name} n’a pas d’objet à activer ainsi.`);
+  if (wornUsed(c, w.id)) fail('not_allowed', `${w.name} a déjà servi pendant ce combat.`);
+  const round = ctx.s.combat?.round ?? 0;
+  const target = intent.targetId ? getCreature(ctx.s, intent.targetId) : null;
+  if (w.id === 'gants-guerisseur') {
+    if (!target || target.id === c.id || target.dead || target.side !== c.side)
+      fail('invalid_target', 'Choisissez un allié au contact.');
+    if (!inMeleeReach(ctx.world, c, target))
+      fail('out_of_range', 'Il faut être au contact de l’allié.');
+    if (!isLiving(ctx.world, target)) fail('invalid_target', 'Seulement une créature vivante.');
+  }
+  if (w.id === 'masque-demon') {
+    if (!target || target.dead || target.id === c.id)
+      fail('invalid_target', 'Choisissez une créature à 30 ft.');
+    if (distanceFeet(c.pos, target.pos) > 30) fail('out_of_range', 'Cible à plus de 30 ft.');
+    if (coverBetween(ctx.s, ctx.world, c, target) === 'blocked')
+      fail('no_line_of_sight', 'Pas de ligne d’effet vers la cible.');
+  }
+  spend(ctx, w.activation.actions);
+  c.itemUses = [...(c.itemUses ?? []), w.id];
+  log(ctx, 'info', `${c.name} active ${w.name}.`);
+  // Gants et masque : actions de manipulation (Frappe réactive possible).
+  if (w.id !== 'bracelet-vitesse' && !tryReactiveStrikes(ctx, c, `active ${w.name} à son contact`))
+    return;
+  if (w.id === 'bracelet-vitesse') {
+    addEffect(ctx, c, {
+      kind: 'speed',
+      value: 10,
+      label: 'Bracelet de vitesse (+10 ft)',
+      sourceId: c.id,
+      endsRound: round + 10,
+    });
+    return;
+  }
+  if (w.id === 'gants-guerisseur' && target) {
+    const r = rollDice(ctx, 2, 6, 7);
+    heal(ctx, target, r.total, `Toucher guérisseur ${r.text}`);
+    return;
+  }
+  if (w.id === 'masque-demon' && target) {
+    if ((templateOf(ctx.world, target).traits ?? []).includes('mindless')) {
+      log(ctx, 'info', `${target.name}, sans esprit, ne craint pas le masque.`);
+      return;
+    }
+    const degree = rollCheck(ctx, target, saveParts(ctx.world, target, 'will'), 20, {
+      label: 'Volonté contre le masque de démon',
+      sourceId: c.id,
+    });
+    const value = { critSuccess: 0, success: 1, failure: 2, critFailure: 3 }[degree];
+    if (value > target.frightened) {
+      target.frightened = value;
+      ctx.events.push({
+        type: 'conditionChanged',
+        creatureId: target.id,
+        text: `Effrayé ${value}`,
+      });
+      log(ctx, 'info', `${target.name} est effrayé ${value}.`);
+    }
+  }
+}
+
 function battleMedicine(ctx: Ctx, intent: Extract<Intent, { type: 'battleMedicine' }>): void {
   const c = requireActive(ctx, intent.creatureId, 1);
   const t = templateOf(ctx.world, c);
@@ -672,7 +744,9 @@ function battleMedicine(ctx: Ctx, intent: Extract<Intent, { type: 'battleMedicin
     return;
   }
   target.battleMedicineFrom.push(c.id);
-  const degree = rollCheck(ctx, c, [{ label: 'Médecine', value: t.skills?.medicine ?? 0 }], 15, {
+  // Lot 10, étape 4 : gants du guérisseur : +1 d'objet en Médecine.
+  const medicine = (t.skills?.medicine ?? 0) + wornSkillBonus(c, 'medicine');
+  const degree = rollCheck(ctx, c, [{ label: 'Médecine', value: medicine }], 15, {
     label: `Médecine de guerre sur ${target.name}`,
   });
   if (degree === 'critSuccess' || degree === 'success') {
@@ -759,7 +833,8 @@ function demoralize(ctx: Ctx, intent: Extract<Intent, { type: 'demoralize' }>): 
   const tc = templateOf(ctx.world, c);
   const tt = templateOf(ctx.world, target);
   let natural = ctx.dice.die(20);
-  const modifier = tc.intimidation - c.frightened;
+  // Lot 10, étape 4 : masque de démon : +1 d'objet en Intimidation.
+  const modifier = tc.intimidation + wornSkillBonus(c, 'intimidation') - c.frightened;
   const dc = 10 + tt.will - target.frightened;
   let total = natural + modifier;
   let degree = degreeOf(total, dc, natural);
@@ -984,6 +1059,9 @@ function dispatchCombatIntent(
       return huntedShot(ctx, intent);
     case 'battleMedicine':
       return battleMedicine(ctx, intent);
+    case 'activateItem':
+      activateItem(ctx, intent);
+      return settle(ctx);
     case 'wake':
       return wake(ctx, intent);
     case 'delay':

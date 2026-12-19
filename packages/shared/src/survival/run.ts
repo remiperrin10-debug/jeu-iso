@@ -34,7 +34,7 @@ import { cellsByDistance } from '../state/formation.ts';
 import { FORT_MAP, createInitialState, newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, Trap, World } from '../state/types.ts';
 import { WAVE_COUNT, WAVE_REFERENCE_LEVEL, creatureXp, waveDef, waveRoster } from './waves.ts';
-import { LEVEL_UPS, rollRewards, waveGold } from './shop.ts';
+import { LEVEL_UPS, dropWaveLoot, rollRewards, waveGold } from './shop.ts';
 import { formatMoney } from '../data/equipment.ts';
 
 export const SURVIVAL_HERO = FENN_LEVEL3.id;
@@ -251,6 +251,8 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     s.money += gold;
     ctx.events.push({ type: 'moneyChanged', delta: gold });
     run.offer = rollRewards(ctx, run.wave);
+    // Lot 10, étape 4 : butin des ennemis (et coffre du chef après une élite).
+    dropWaveLoot(ctx, run.wave, fallen);
     const next = LEVEL_UPS[run.wave];
     if (run.hero && next) run.pendingLevel = next;
   }

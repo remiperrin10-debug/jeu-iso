@@ -19,6 +19,7 @@ export * from './data/pregens.ts';
 export * from './data/bestiary.ts';
 export * from './data/spells.ts';
 export * from './data/runes.ts';
+export * from './data/worn.ts';
 export * from './rules/areas.ts';
 export * from './rules/dice.ts';
 export * from './rules/checks.ts';

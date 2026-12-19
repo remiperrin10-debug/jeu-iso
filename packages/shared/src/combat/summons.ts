@@ -39,6 +39,7 @@ import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import { immobilizedByEffect, slowedOf } from './effects.ts';
 import type { Ctx, ModifierPart } from './core.ts';
 import { hasArmorProperty } from '../data/runes.ts';
+import { wornSkillBonus } from '../data/worn.ts';
 import {
   applyDamage,
   areaCoverBonus,
@@ -311,7 +312,7 @@ export function checkRestraints(ctx: Ctx): void {
 /** Athlétisme d'une créature (sinon Force) et DD d'Athlétisme (pour s'échapper). */
 function athletics(world: World, c: Creature): number {
   const t = templateOf(world, c);
-  return t.athletics ?? t.attributes.str;
+  return (t.athletics ?? t.attributes.str) + wornSkillBonus(c, 'athletics');
 }
 
 /** Renversement (Croc-en-jambe) ou Empoignade (Saisir) juste après une Frappe réussie. */
@@ -398,12 +399,16 @@ export function escape(ctx: Ctx, intent: Extract<Intent, { type: 'escape' }>): v
   if (!r) fail('not_allowed', `${c.name} n’est ni empoigné ni immobilisé.`);
   combat.actionsLeft -= 1;
   const t = templateOf(ctx.world, c);
-  // Lot 10, étape 3 : rune glissante : +1 d'objet en Acrobaties pour S'échapper.
-  const slick = hasArmorProperty(c, 'rune-glissante') ? 1 : 0;
+  // Lot 10, étape 3 : rune glissante : +1 d'objet en Acrobaties pour S'échapper ; étape 4 :
+  // bracelet de vitesse (+1 d'objet en Acrobaties) : le meilleur des deux.
+  const slick = Math.max(
+    hasArmorProperty(c, 'rune-glissante') ? 1 : 0,
+    wornSkillBonus(c, 'acrobatics'),
+  );
   const options: ModifierPart[] = [
     { label: 'Athlétisme', value: athletics(ctx.world, c) },
     {
-      label: slick ? 'Acrobaties (rune glissante)' : 'Acrobaties',
+      label: slick ? 'Acrobaties (objet)' : 'Acrobaties',
       value: (t.skills?.acrobatics ?? t.attributes.dex) + slick,
     },
   ];

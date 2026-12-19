@@ -20,6 +20,7 @@ import type { SaveType } from '../data/spells.ts';
 import { autoHeightenRank, heightenSteps, spellById } from '../data/spells.ts';
 import { AFFLICTIONS } from '../data/afflictions.ts';
 import { RUNES, armorEnergyResistances, armorRunesOf, weaponRunesOf } from '../data/runes.ts';
+import { wornOf, wornSkillBonus, wornUsed } from '../data/worn.ts';
 import { addEffect, effectValue, enfeebledOf, fortifiedOf, sickenedOf } from './effects.ts';
 import { hasEffect } from './flags.ts';
 import type { AttackProfile, CreatureTemplate } from '../data/templates.ts';
@@ -733,7 +734,10 @@ export function saveParts(
   useAcrobatics = false,
 ): ModifierPart[] {
   const t = templateOf(world, c);
-  const acro = t.skills?.acrobatics;
+  const acro =
+    t.skills?.acrobatics !== undefined
+      ? t.skills.acrobatics + wornSkillBonus(c, 'acrobatics')
+      : undefined;
   const parts: ModifierPart[] =
     useAcrobatics && acro !== undefined && acro > t.reflex
       ? [{ label: 'Acrobaties', value: acro }]
@@ -1804,6 +1808,11 @@ export function performStrike(
     );
     if (shielded) ({ degree, dc, dcParts } = shielded);
   }
+  // Lot 10, étape 4 : bracelets de déviation des projectiles (attaque à distance touchée).
+  if (degree === 'success' && ev.weapon.kind === 'ranged' && !opts.guess) {
+    const deflected = tryMissileDeflection(ctx, attacker, target, weaponId, opts, natural, total);
+    if (deflected) ({ degree, dc, dcParts } = deflected);
+  }
   // Lot 8, étape 2 : Frappe au hasard ratée : on ne sait pas s'il y avait quelqu'un.
   if (opts.guess && !isSuccess(degree)) {
     log(ctx, 'roll', `${attacker.name} frappe au hasard… et ne touche rien.`);
@@ -2023,6 +2032,55 @@ function tryReactiveShield(
   combat.reactionAvailable[target.id] = false;
   ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Bouclier réactif' });
   log(ctx, 'reaction', `${target.name} lève son bouclier au dernier moment (Bouclier réactif).`);
+  return { degree: better, dc: ev.dc, dcParts: ev.dcParts };
+}
+
+/**
+ * Lot 10, étape 4 : bracelets de déviation des projectiles (GM Core p. 286) : une attaque à
+ * distance touche (sans critique) une créature qui la voit venir et n'est pas prise au dépourvu ;
+ * +2 de circonstance à la CA contre elle. Proposé seulement si l'attaque rate alors.
+ */
+function tryMissileDeflection(
+  ctx: Ctx,
+  attacker: Creature,
+  target: Creature,
+  weaponId: string,
+  opts: { reaction?: boolean; thrown?: boolean },
+  natural: number,
+  total: number,
+): { degree: Degree; dc: number; dcParts: ModifierPart[] } | null {
+  const combat = ctx.s.combat;
+  const bracers = wornOf(target).find((w) => w.reaction === 'missileDeflection');
+  if (
+    !combat ||
+    !bracers ||
+    wornUsed(target, bracers.id) ||
+    !combat.reactionAvailable[target.id] ||
+    !canAct(target)
+  )
+    return null;
+  const plain = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, opts);
+  if (plain.offGuard) return null;
+  const seen = detectionOf(ctx.s, ctx.world, target, attacker);
+  if (seen !== 'observed' && seen !== 'concealed') return null;
+  const ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, {
+    ...opts,
+    extraAc: { label: bracers.name, value: 2 },
+  });
+  const better = degreeOf(total, ev.dc, natural);
+  if (isSuccess(better)) return null;
+  const use = decide(ctx, {
+    creatureId: target.id,
+    reaction: 'missileDeflection',
+    title: 'Bracelets de déviation',
+    text: `${attacker.name} touche ${target.name} à distance (${total} contre CA ${plain.dc}). Les bracelets dévient le projectile (+2 CA) : l’attaque rate. Une fois par combat.`,
+    defaultYes: target.reactions.missileDeflection ?? true,
+  });
+  if (!use) return null;
+  combat.reactionAvailable[target.id] = false;
+  target.itemUses = [...(target.itemUses ?? []), bracers.id];
+  ctx.events.push({ type: 'reaction', creatureId: target.id, name: bracers.name });
+  log(ctx, 'reaction', `${target.name} dévie le projectile (${bracers.name}).`);
   return { degree: better, dc: ev.dc, dcParts: ev.dcParts };
 }
 

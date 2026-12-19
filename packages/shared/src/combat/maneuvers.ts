@@ -25,6 +25,7 @@
  * créatures du jeu sont petites ou moyennes) ; le bonus d'objet des runes de l'arme ne s'ajoute pas
  * encore au test.
  */
+import { wornSkillBonus } from '../data/worn.ts';
 import { weaponById } from '../data/items.ts';
 import type { WeaponTrait } from '../data/items.ts';
 import { toPos } from '../grid/mapIndex.ts';
@@ -75,7 +76,8 @@ const SAVE_LABELS = { reflex: 'Réflexes', fortitude: 'Vigueur' } as const;
 /** Athlétisme (Force si la créature n'a pas la compétence), moins effrayé. */
 function athleticsMod(world: World, c: Creature): number {
   const t = templateOf(world, c);
-  return t.athletics ?? t.attributes.str;
+  // Lot 10, étape 4 : ceinture de levage : +1 d'objet.
+  return (t.athletics ?? t.attributes.str) + wornSkillBonus(c, 'athletics');
 }
 
 /** Une main libre ? Les créatures sans gestion des mains : oui, sauf les animaux. */

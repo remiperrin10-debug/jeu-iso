@@ -19,6 +19,8 @@ import {
   resistEnergyChoices,
   armorRunesLabel,
   armorRunesOf,
+  wornById,
+  wornOf,
   weaponRunesLabel,
   weaponRunesOf,
   energyWithArticle,
@@ -744,6 +746,23 @@ export class CombatHud extends Phaser.Scene {
         'Deux Frappes à distance contre la proie (attaques multiples normales).',
       );
     }
+    // Lot 10, étape 4 : objets portés à activer (une fois par combat).
+    for (const w of wornOf(me)) {
+      if (!w.activation) continue;
+      const cost = w.activation.actions;
+      const why =
+        (left < cost ? `Il faut ${cost} action${cost > 1 ? 's' : ''}` : undefined) ??
+        ((me.itemUses ?? []).includes(w.id) ? 'Déjà utilisé pendant ce combat' : undefined);
+      add(
+        `${w.activation.label} ${'◆'.repeat(cost)}`,
+        why,
+        () =>
+          w.id === 'bracelet-vitesse'
+            ? this.act({ type: 'activateItem', creatureId: me.id, itemId: w.id })
+            : this.setMode({ kind: 'item', itemId: w.id }),
+        `${w.name} — ${w.summary}`,
+      );
+    }
     if (t.abilities.battleMedicine) {
       add(
         'Médecine de guerre',
@@ -812,6 +831,8 @@ export class CombatHud extends Phaser.Scene {
         return b.label.startsWith('Charge soudaine');
       case 'battleMedicine':
         return b.label === 'Médecine de guerre';
+      case 'item':
+        return b.label.startsWith(wornById(m.itemId)?.activation?.label ?? '?');
       case 'breath':
         return b.label.endsWith('◆◆') && b.label.startsWith('Souffle');
       case 'spell':
@@ -938,6 +959,10 @@ export class CombatHud extends Phaser.Scene {
         return 'Charge soudaine : cliquez sur un ennemi à deux actions Marcher ou moins (Échap pour annuler)';
       case 'battleMedicine':
         return 'Médecine de guerre : cliquez sur un allié au contact, ou sur vous (Échap pour annuler)';
+      case 'item':
+        return this.mode.itemId === 'gants-guerisseur'
+          ? 'Toucher guérisseur : cliquez sur un allié au contact (Échap pour annuler)'
+          : 'Masque de démon : cliquez sur une créature à 30 ft (Échap pour annuler)';
       case 'spell': {
         const spell = spellById(this.mode.spellId);
         if (spell.targeting === 'summon')
@@ -1416,6 +1441,9 @@ export class CombatHud extends Phaser.Scene {
     // Lot 10, étape 3 : runes de l'armure.
     const armorRunes = armorRunesLabel(armorRunesOf(c));
     if (armorRunes) lines.push(`  Armure ${armorRunes}`);
+    // Lot 10, étape 4 : objets portés.
+    const worn = wornOf(c);
+    if (worn.length > 0) lines.push(`Objets portés : ${worn.map((w) => w.name).join(', ')}`);
     if (t.feats && t.feats.length > 0) {
       lines.push('', 'Dons et capacités :');
       for (const f of t.feats)
@@ -1556,6 +1584,12 @@ export class CombatHud extends Phaser.Scene {
         },
         // Lot 10, étape 2 : Contresort (absent vaut « oui »).
         { key: 'counterspell', label: 'Contresort automatique', has: !!t.abilities.counterspell },
+        // Lot 10, étape 4 : bracelets de déviation des projectiles (absent vaut « oui »).
+        {
+          key: 'missileDeflection',
+          label: 'Bracelets de déviation automatiques',
+          has: wornOf(c).some((w) => w.reaction === 'missileDeflection'),
+        },
       ];
       for (const tg of toggles.filter((x) => x.has)) {
         // Lot 9 : « heroPoint » absent vaut « oui ».

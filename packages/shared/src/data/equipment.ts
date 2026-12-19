@@ -6,6 +6,7 @@
  */
 import { ARMORS, SHIELDS, WEAPONS, WEAPON_GROUP_LABELS, weaponTraitsText } from './items.ts';
 import { RUNES, gamePrice } from './runes.ts';
+import { WORN, WORN_CATEGORY_LABELS } from './worn.ts';
 
 export type ItemKind = 'weapon' | 'shield' | 'armor' | 'consumable' | 'quest' | 'valuable';
 
@@ -30,6 +31,8 @@ export interface ItemDef {
   light?: number;
   /** Lot 10, étape 3 : rune à graver (identifiant dans data/runes.ts). */
   rune?: string;
+  /** Lot 10, étape 4 : objet porté (identifiant dans data/worn.ts) : agit depuis le sac. */
+  worn?: string;
   /**
    * Lot 10, étape 3 : effet d'une potion ou d'un élixir bu (en combat : l'effet dure jusqu'à la
    * fin du combat au plus). invisibility : sort Invisibilité de rang 2 ; darkvision : vision dans
@@ -307,8 +310,21 @@ const fromRunes: ItemDef[] = Object.values(RUNES).map((r) => ({
   rune: r.id,
 }));
 
+/** Lot 10, étape 4 : objets portés (prix du jeu). */
+const fromWorn: ItemDef[] = Object.values(WORN).map((w) => ({
+  id: w.id,
+  name: w.name,
+  kind: 'valuable',
+  price: gamePrice(w.level, w.priceGp),
+  description: `${WORN_CATEGORY_LABELS[w.category]} — ${w.summary} Porté (agit depuis le sac). Niveau ${w.level}, ${w.source}.`,
+  worn: w.id,
+}));
+
 export const ITEMS: Readonly<Record<string, ItemDef>> = Object.fromEntries(
-  [...fromWeapons, ...fromArmors, ...fromShields, ...OTHERS, ...fromRunes].map((i) => [i.id, i]),
+  [...fromWeapons, ...fromArmors, ...fromShields, ...OTHERS, ...fromRunes, ...fromWorn].map((i) => [
+    i.id,
+    i,
+  ]),
 );
 
 export function itemById(id: string): ItemDef {

@@ -131,6 +131,8 @@ export interface Creature {
   spellshape?: 'reach' | 'widen' | null;
   /** Baguettes déjà utilisées depuis les derniers préparatifs (fin de la vague). */
   wandsUsed?: string[];
+  /** Lot 10, étape 4 : objets portés déjà utilisés pendant ce combat (une fois par combat). */
+  itemUses?: string[];
   /** Lot 10, étape 3 : runes gravées sur ses armes (par identifiant d'arme) et son armure. */
   runes?: { weapons?: Record<string, WeaponRunes>; armor?: ArmorRunes };
   /** Férocité orque déjà utilisée depuis les derniers préparatifs. */
@@ -311,6 +313,8 @@ export interface ReactionSettings {
   heroPoint?: boolean;
   /** Lot 10 : proposer le Contresort quand un ennemi lance un sort préparé (absent : oui). */
   counterspell?: boolean;
+  /** Lot 10, étape 4 : bracelets de déviation des projectiles (absent : oui). */
+  missileDeflection?: boolean;
 }
 
 /** Réactions en direct : question posée au joueur du héros qui peut réagir. */
@@ -639,6 +643,8 @@ export type Intent =
   | { type: 'stow'; creatureId: string; itemId: string }
   /** Boire ou faire boire une potion (en combat : 2 actions, cible au contact). */
   | { type: 'useItem'; creatureId: string; itemId: string; targetId: string }
+  /** Lot 10, étape 4 : activer un objet porté en combat (bracelet, gants, masque). */
+  | { type: 'activateItem'; creatureId: string; itemId: string; targetId?: string }
   /** Lot 10, étape 3 : graver une rune (hors combat) sur une arme du sac ou sur l'armure. */
   | { type: 'etchRune'; creatureId: string; itemId: string; weaponId?: string; energy?: string }
   | { type: 'giveItem'; creatureId: string; itemId: string; qty: number; targetId: string }
