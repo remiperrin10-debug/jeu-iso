@@ -23,10 +23,17 @@ export interface Cell {
    * « slit » : meurtrière (abri important) ; « window » : fenêtre large (abri standard).
    */
   opening?: 'slit' | 'window';
+  /**
+   * Lot 8, étape 3 : nature de la case. Le feuillage (buissons, haies, sous-bois) masque ce qui s'y
+   * trouve ou se tient derrière ; les autres valeurs ne servent qu'à l'affichage.
+   */
+  decor?: CellDecor;
   transitionId?: string;
   /** Lot 5 : case occupée par un personnage non joueur (rendue infranchissable à l'indexation). */
   npcId?: string;
 }
+
+export type CellDecor = 'water' | 'wood' | 'stone' | 'foliage' | 'ruin';
 
 export interface Transition {
   id: string;

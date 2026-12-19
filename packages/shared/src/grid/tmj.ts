@@ -15,12 +15,15 @@
  *  - conteneurs  (objets)  lot 5 : points nommés par l'id du coffre (+ layer facultatif)
  *  - ouvertures  (tuiles)  lot 8 : propriété `ouverture` : meurtriere ou fenetre (sur un mur)
  *  - lumieres    (objets)  lot 8 : points nommés, propriété entière `vive` (rayon de lumière vive, ft)
+ *  - decor       (tuiles)  lot 8 : propriété `decor` : eau, bois, pierre, feuillage (masque) ou ruine ;
+ *                          sur le sol (couche 0) ; `decor_pont` pour les cases de pont
  * La carte porte une propriété `id` (texte), et facultativement `lumiere` : vive, faible ou noir
  * (lot 8 : lumière ambiante ; vive par défaut). Les jeux de tuiles doivent être incorporés.
  */
 import { TILE_H, TILE_W, Z_MAX } from '../constants.ts';
 import type {
   Cell,
+  CellDecor,
   EnemyPlacement,
   Layer,
   LightLevel,
@@ -261,6 +264,16 @@ export function parseTmj(json: unknown): MapDef {
   const escaliers = tileData('escaliers');
   const pont = tileData('pont');
   const ouvertures = tileData('ouvertures');
+  const decorLayer = tileData('decor');
+  const decorDeck = tileData('decor_pont');
+  const decorOf = (gid: number, x: number, y: number): CellDecor | undefined => {
+    if (gid === 0) return undefined;
+    const v = tileProps.get(gid)?.get('decor');
+    const d = typeof v === 'string' ? DECOR_NAMES[v] : undefined;
+    return (
+      d ?? fail(`propriété decor invalide en (${x}, ${y}) : eau, bois, pierre, feuillage ou ruine.`)
+    );
+  };
 
   const openingOf = (gid: number, x: number, y: number): Cell['opening'] => {
     if (gid === 0) return undefined;
@@ -307,6 +320,7 @@ export function parseTmj(json: unknown): MapDef {
         terrain: terrainOf(at(terrainLayer, i), x, y),
         stairs: at(escaliers, i) !== 0,
         ...(opening ? { opening } : {}),
+        ...(decorOf(at(decorLayer, i), x, y) ? { decor: decorOf(at(decorLayer, i), x, y) } : {}),
       });
     }
   }
@@ -322,6 +336,9 @@ export function parseTmj(json: unknown): MapDef {
         walkable: true,
         terrain: 'normal',
         stairs: false,
+        ...(decorOf(at(decorDeck, y * width + x), x, y)
+          ? { decor: decorOf(at(decorDeck, y * width + x), x, y) }
+          : {}),
       });
     }
   }
@@ -495,7 +512,7 @@ export function parseTmj(json: unknown): MapDef {
 export const GENERATED_TILESETS = {
   sol: { firstgid: 1, tilecount: 1, image: 'tuiles/sol.png' },
   hauteurs: { firstgid: 2, tilecount: Z_MAX + 1, image: 'tuiles/hauteurs.png' },
-  marqueurs: { firstgid: 2 + Z_MAX + 1, tilecount: 6, image: 'tuiles/marqueurs.png' },
+  marqueurs: { firstgid: 2 + Z_MAX + 1, tilecount: 11, image: 'tuiles/marqueurs.png' },
 } as const;
 
 /** Index des tuiles du jeu « marqueurs ». */
@@ -506,7 +523,28 @@ export const MARKER_TILES = {
   tresDifficile: 3,
   meurtriere: 4,
   fenetre: 5,
+  eau: 6,
+  bois: 7,
+  pierre: 8,
+  feuillage: 9,
+  ruine: 10,
 } as const;
+
+/** Lot 8, étape 3 : nature des cases, nom dans Tiled ↔ valeur. */
+const DECOR_NAMES: Readonly<Record<string, CellDecor>> = {
+  eau: 'water',
+  bois: 'wood',
+  pierre: 'stone',
+  feuillage: 'foliage',
+  ruine: 'ruin',
+};
+const DECOR_TILES: Readonly<Record<CellDecor, number>> = {
+  water: MARKER_TILES.eau,
+  wood: MARKER_TILES.bois,
+  stone: MARKER_TILES.pierre,
+  foliage: MARKER_TILES.feuillage,
+  ruin: MARKER_TILES.ruine,
+};
 
 function tileset(name: keyof typeof GENERATED_TILESETS, tiles: TiledTile[]): TiledTileset {
   const def = GENERATED_TILESETS[name];
@@ -540,6 +578,8 @@ export function mapDefToTmj(def: MapDef): TiledMap {
   const escaliers = blank();
   const pont = blank();
   const ouvertures = blank();
+  const decor = blank();
+  const decorPont = blank();
   const hGid = (z: number): number => GENERATED_TILESETS.hauteurs.firstgid + z;
   const mGid = (m: number): number => GENERATED_TILESETS.marqueurs.firstgid + m;
 
@@ -554,7 +594,9 @@ export function mapDefToTmj(def: MapDef): TiledMap {
       if (c.terrain === 'greaterDifficult') terrain[i] = mGid(MARKER_TILES.tresDifficile);
       if (c.opening === 'slit') ouvertures[i] = mGid(MARKER_TILES.meurtriere);
       if (c.opening === 'window') ouvertures[i] = mGid(MARKER_TILES.fenetre);
+      if (c.decor) decor[i] = mGid(DECOR_TILES[c.decor]);
     } else {
+      if (c.decor) decorPont[i] = mGid(DECOR_TILES[c.decor]);
       if (!c.walkable || c.terrain !== 'normal' || c.stairs) {
         throw new Error(
           `Carte ${def.id} : la case de pont (${c.x}, ${c.y}) doit être praticable, sans escalier, en terrain normal.`,
@@ -700,6 +742,8 @@ export function mapDefToTmj(def: MapDef): TiledMap {
     tileLayer('escaliers', escaliers),
     tileLayer('pont', pont),
     ...(ouvertures.some((g) => g !== 0) ? [tileLayer('ouvertures', ouvertures)] : []),
+    ...(decor.some((g) => g !== 0) ? [tileLayer('decor', decor)] : []),
+    ...(decorPont.some((g) => g !== 0) ? [tileLayer('decor_pont', decorPont)] : []),
     objectLayer('transitions', transitionObjects),
     objectLayer('spawns', spawnObjects),
     objectLayer('ennemis', enemyObjects),
@@ -762,6 +806,10 @@ export function mapDefToTmj(def: MapDef): TiledMap {
           id: MARKER_TILES.fenetre,
           properties: [{ name: 'ouverture', type: 'string', value: 'fenetre' }],
         },
+        ...Object.entries(DECOR_NAMES).map(([name, value]) => ({
+          id: DECOR_TILES[value],
+          properties: [{ name: 'decor', type: 'string' as const, value: name }],
+        })),
       ]),
     ],
   };

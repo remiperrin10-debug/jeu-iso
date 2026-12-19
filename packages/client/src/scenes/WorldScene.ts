@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type {
   Awareness,
   Cell,
+  ClimbOption,
   ContainerState,
   Creature,
   GameEvent,
@@ -13,7 +14,9 @@ import type {
 } from '@jeu-iso/shared';
 import {
   SEEN_NONE,
+  CLIMB_LABELS,
   blocksMovementKnown,
+  climbOptions,
   depthOf,
   detectionOf,
   gridToScreen,
@@ -102,7 +105,9 @@ export type CombatMode =
   | { kind: 'breath' }
   /** Lot 8, étape 2 : Être furtif (moitié de la Vitesse) et Chercher (explosion de 15 ft). */
   | { kind: 'sneak' }
-  | { kind: 'seek' };
+  | { kind: 'seek' }
+  /** Lot 8, étape 3 : Escalader (palissade, mur, fenêtre, rebord). */
+  | { kind: 'climb' };
 
 /** Couleurs des zones : aperçu d'un sort, cases de Bond, graisse posée. */
 const AREA_COLOR = 0xc77dff;
@@ -336,7 +341,13 @@ export class WorldScene extends Phaser.Scene {
       if (!this.lightViews.has(l.id))
         this.lightViews.set(
           l.id,
-          new LightView(this, l.id, l.pos, index, l.id.startsWith('lumiere-') ? 'orb' : 'brazier'),
+          new LightView(
+            this,
+            l.id,
+            l.pos,
+            index,
+            l.id.startsWith('lumiere-') ? 'orb' : l.id.startsWith('torche-') ? 'torch' : 'brazier',
+          ),
         );
   }
 
@@ -894,9 +905,9 @@ export class WorldScene extends Phaser.Scene {
     }
     for (const v of this.lightViews.values())
       v.setVisible(
-        v.kind === 'brazier'
-          ? this.fog.known(this.index, v.pos)
-          : this.fog.seen(this.index, v.pos) > SEEN_NONE,
+        v.kind === 'orb'
+          ? this.fog.seen(this.index, v.pos) > SEEN_NONE
+          : this.fog.known(this.index, v.pos),
       );
   }
 
@@ -1027,6 +1038,11 @@ export class WorldScene extends Phaser.Scene {
       err = to
         ? this.session.act({ type: 'leap', creatureId: me.id, to })
         : 'Bond impossible vers cette case.';
+    } else if (mode.kind === 'climb') {
+      const option = cell ? this.climbOptionAt(me, cell) : undefined;
+      err = option
+        ? this.session.act({ type: 'climb', creatureId: me.id, to: option.to })
+        : 'Choisissez une case en surbrillance (au-delà d’une palissade, d’un mur ou d’une fenêtre).';
     } else if (mode.kind === 'seek') {
       err = cell
         ? this.session.act({
@@ -1068,6 +1084,13 @@ export class WorldScene extends Phaser.Scene {
     if (target.side === 'enemy') return true;
     const k = this.mode.kind;
     return k === 'strike' || k === 'demoralize' || k === 'huntPrey' || k === 'suddenCharge';
+  }
+
+  /** Lot 8, étape 3 : escalade possible vers la colonne visée. */
+  private climbOptionAt(me: Creature, cell: Cell): ClimbOption | undefined {
+    return climbOptions(this.session.state, this.session.world, me).find(
+      (o) => o.to.x === cell.x && o.to.y === cell.y,
+    );
   }
 
   /** Case d'arrivée d'un Bond correspondant à la colonne visée. */
@@ -1636,6 +1659,23 @@ export class WorldScene extends Phaser.Scene {
       ]);
       return;
     }
+    if (this.mode.kind === 'climb') {
+      const option = this.climbOptionAt(me, cell);
+      this.preview.showHover(cell, !!option);
+      this.preview.clear();
+      const progress = option && me.climb && samePos(me.climb.to, option.to) ? me.climb : null;
+      this.game.events.emit(
+        'hud-tooltip',
+        option
+          ? [
+              `Escalader ${CLIMB_LABELS[option.kind]} : Athlétisme DD ${option.dc}`,
+              `${progress ? `${progress.progressFeet} ft gravis sur ` : ''}${option.neededFeet} ft à gravir : 5 ft par réussite (10 sur une critique) ; échec critique : chute`,
+              'Pris au dépourvu pendant l’escalade ; une autre action la fait abandonner',
+            ]
+          : ['Escalader : cliquez sur une case en surbrillance'],
+      );
+      return;
+    }
     if (this.mode.kind === 'seek') {
       this.preview.showHover(cell, true);
       this.preview.clear();
@@ -1688,12 +1728,21 @@ export class WorldScene extends Phaser.Scene {
     const me = this.activePartyMember();
     if (this.mode.kind !== 'spell') {
       const leapKey =
-        me && !this.busy && this.mode.kind === 'leap' ? `leap|${state.rev}|${me.id}` : 'none';
+        me && !this.busy && (this.mode.kind === 'leap' || this.mode.kind === 'climb')
+          ? `${this.mode.kind}|${state.rev}|${me.id}`
+          : 'none';
       if (leapKey !== this.areaKey) {
         this.areaKey = leapKey;
-        if (me && leapKey !== 'none')
-          this.area.show(this.index, leapTargets(state, this.session.world, me), LEAP_COLOR, 0.5);
-        else this.area.clear();
+        if (me && leapKey !== 'none') {
+          // Lot 8, étape 3 : cases atteignables en escaladant.
+          const cells =
+            this.mode.kind === 'climb'
+              ? climbOptions(state, this.session.world, me)
+                  .map((o) => this.index.cellAtPos(o.to))
+                  .filter((c): c is Cell => !!c)
+              : leapTargets(state, this.session.world, me);
+          this.area.show(this.index, cells, LEAP_COLOR, 0.5);
+        } else this.area.clear();
       }
     } else this.areaKey = 'spell';
     const key =

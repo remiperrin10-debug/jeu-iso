@@ -10,7 +10,7 @@ import { isValidStep } from '../grid/neighbors.ts';
 import { immobilizedByEffect, sickenedOf } from '../combat/effects.ts';
 import { turnActions } from '../combat/summons.ts';
 import type { Cell, Pos } from '../grid/types.ts';
-import { toPos } from '../grid/mapIndex.ts';
+import { samePos, toPos } from '../grid/mapIndex.ts';
 import { shortestPathTree } from '../pathfinding/dijkstra.ts';
 import { canAct, distanceFeet, inMeleeReach, isFlankedBy, mapOf } from '../rules/geometry.ts';
 import { pathCost } from '../rules/movement.ts';
@@ -29,6 +29,7 @@ import { spellById } from '../data/spells.ts';
 import { distanceFeet as dist } from '../rules/geometry.ts';
 import { insideFort, withinFortWalls } from '../maps/fortMap.ts';
 import { detectionOf, flatCheckChance, knowsWhere } from '../vision/detection.ts';
+import { CLIMB_DC, athleticsOf, canClimb, climbOptions } from '../combat/climb.ts';
 
 /** L'IA ne frappe que si la chance de toucher atteint ce seuil (10 %). */
 export const AI_HIT_THRESHOLD = 0.1;
@@ -208,6 +209,123 @@ function pickTarget<T extends { target: Creature }>(
   )[0];
 }
 
+/** Lot 8, étape 3 : ouvrages que les coups de la créature entament ; sinon les moins solides. */
+function breakableFirst(
+  s: GameState,
+  world: World,
+  me: Creature,
+  obstacles: Creature[],
+): Creature[] {
+  const melee = attacksOf(world, me).find((a) => weaponById(a.weaponId).kind === 'melee');
+  if (!melee || obstacles.length === 0) return obstacles;
+  const hardness = (o: Creature): number => templateOf(world, o).hardness ?? 0;
+  const breakable = obstacles.filter(
+    (o) => evaluateStrike(s, world, me, o, melee.weaponId).averageHit > hardness(o),
+  );
+  if (breakable.length > 0) return breakable;
+  const min = Math.min(...obstacles.map(hardness));
+  return obstacles.filter((o) => hardness(o) === min);
+}
+
+/**
+ * Lot 8, étape 3 : un ouvrage à portée tombera-t-il en deux rounds de coups ? (sinon, mieux vaut
+ * escalader).
+ */
+function quickBreach(s: GameState, world: World, me: Creature, obstacles: Creature[]): boolean {
+  const melee = attacksOf(world, me).find((a) => weaponById(a.weaponId).kind === 'melee');
+  if (!melee) return false;
+  return obstacles.some((o) => {
+    if (!inMeleeReach(world, me, o)) return false;
+    const ev = evaluateStrike(s, world, me, o, melee.weaponId);
+    const per = hitChance(ev) * Math.max(0, ev.averageHit - (templateOf(world, o).hardness ?? 0));
+    return per * 6 >= o.hp;
+  });
+}
+
+/** Chance de réussir un test d'Escalader de ce DD. */
+function climbChance(world: World, me: Creature, dc: number): number {
+  if (templateOf(world, me).climbSpeedFeet) return 1;
+  return Math.max(0, Math.min(1, (athleticsOf(world, me) + 21 - dc) / 20));
+}
+
+/**
+ * Lot 8, étape 3 : escalader la palissade pour entrer dans le fortin. Continuer une escalade
+ * commencée ; sinon, si l'on a au moins 45 % de chances par action, aller au pied de la
+ * palissade la plus proche (côté extérieur), puis grimper.
+ */
+function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | null {
+  if (!canClimb(world, me)) return null;
+  const here = climbOptions(s, world, me).filter(
+    (o) => (o.kind === 'palisade' || o.kind === 'ledge') && insideFort(o.to) && !insideFort(me.pos),
+  );
+  if (me.climb) {
+    const going = climbOptions(s, world, me).find((o) => me.climb && samePos(o.to, me.climb.to));
+    if (going)
+      return {
+        type: 'climb',
+        creatureId: me.id,
+        to: going.to,
+        note: `${me.name} continue d’escalader.`,
+      };
+  }
+  if (climbChance(world, me, CLIMB_DC.palisade) < 0.45) return null;
+  const first = here[0];
+  if (first)
+    return {
+      type: 'climb',
+      creatureId: me.id,
+      to: first.to,
+      note: `${me.name} escalade la palissade.`,
+    };
+  const combat = s.combat;
+  const index = mapOf(world, me);
+  const parity = combat?.diagonalParity ?? 0;
+  const tree = shortestPathTree(index, me.pos, {
+    isBlocked: (c) => isEnemyCellFor(s, me, c),
+    startParity: parity,
+  });
+  const starts: { cell: Cell; cost: number }[] = [];
+  for (const p of s.creatures) {
+    if (p.mapId !== me.mapId || p.dead || (p.structure !== 'palisade' && p.structure !== 'gate'))
+      continue;
+    for (const d of DIRECTIONS) {
+      if (d.dx !== 0 && d.dy !== 0) continue;
+      const start = index.cellAt(p.pos.x - d.dx, p.pos.y - d.dy, 0);
+      if (!start || !start.walkable || insideFort(start)) continue;
+      if (!insideFort({ x: p.pos.x + d.dx, y: p.pos.y + d.dy })) continue;
+      if (occupant(s, me.mapId, start, me.id)) continue;
+      const cost = samePos(start, me.pos) ? 0 : tree.costTo(start);
+      if (Number.isFinite(cost)) starts.push({ cell: start, cost });
+    }
+  }
+  starts.sort((a, b) => a.cost - b.cost || a.cell.y - b.cell.y || a.cell.x - b.cell.x);
+  for (const st of starts.slice(0, 6)) {
+    const moved = withPos(s, me, st.cell);
+    if (
+      !climbOptions(moved.s, world, moved.c).some((o) => o.kind === 'palisade' && insideFort(o.to))
+    )
+      continue;
+    const path = tree.pathTo(st.cell);
+    if (!path || path.length < 2) continue;
+    const cells = path.map((p) => index.cellAtPos(p)).filter((c): c is Cell => !!c);
+    const strides = splitStrides(
+      cells,
+      me.speedFeet,
+      parity,
+      (c) => !!occupant(s, me.mapId, c, me.id),
+    );
+    const stride = strides?.[0];
+    if (!stride) continue;
+    return {
+      type: 'stride',
+      creatureId: me.id,
+      path: stride,
+      note: `${me.name} va escalader la palissade.`,
+    };
+  }
+  return null;
+}
+
 /** Prochaine intention du combattant actif. */
 export function planNextAction(s: GameState, world: World): PlannedIntent {
   const combat = s.combat;
@@ -241,12 +359,14 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
     obstacles.length === 0 ||
     foes.some((x) => inMeleeReach(world, me, x)) ||
     planApproach(s, world, me, foes, Infinity) !== null;
-  const targets = foeReachable ? foes : obstacles;
-  if (targets.length === 0) return { ...end, note: `${me.name} ne trouve aucune cible.` };
   // Lot 7 (survie) : un garde tient le fortin : il ne sort pas de la cour pour aller au contact
   // (il tire à l'arbalète sur ce qui est dehors).
   // Étape 4 : le magicien du mode survie joué par l'ordinateur (simulations) tient aussi le fortin.
   const holdFort = !!s.survival && (!!me.npcAlly || me.id === s.survival.heroId);
+  // Lot 8, étape 3 : pour forcer le passage, on vise d'abord ce que ses coups entament (la
+  // Solidité de la palissade arrête les petites armes).
+  const targets = foeReachable ? foes : breakableFirst(s, world, me, obstacles);
+  if (targets.length === 0) return { ...end, note: `${me.name} ne trouve aucune cible.` };
   const approachTargets = holdFort ? targets.filter((x) => withinFortWalls(x.pos)) : targets;
   const cellOk = holdFort ? (cell: Cell): boolean => insideFort(cell) : undefined;
   const t = templateOf(world, me);
@@ -277,6 +397,13 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
       targetId: sleeper.id,
       note: `${me.name} secoue ${sleeper.name}.`,
     };
+
+  // 0 ter (lot 8, étape 3) : pas de chemin vers l'adversaire : escalader la palissade si l'on
+  // grimpe bien (ou continuer une escalade commencée).
+  if (!holdFort && (me.climb || (!foeReachable && !quickBreach(s, world, me, targets)))) {
+    const climb = planClimb(s, world, me);
+    if (climb) return climb;
+  }
 
   // 0 bis (lot 7). Commandant orque : Cri de guerre en début de tour, un adversaire à 60 ft.
   if (

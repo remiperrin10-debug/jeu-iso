@@ -45,6 +45,11 @@ export function seenWithLight(light: number, vision: VisionKind): number {
   return vision === 'darkvision' ? SEEN_DARKVISION : SEEN_NONE;
 }
 
+/** Lot 8, étape 3 : le feuillage masque ce qu'on verrait nettement (vision dans le noir comprise). */
+function veil(seen: number, veiled: boolean): number {
+  return veiled && (seen === SEEN_CLEAR || seen === SEEN_DARKVISION) ? SEEN_CONCEALED : seen;
+}
+
 const viewCache = new WeakMap<object, Map<string, Uint8Array>>();
 
 function viewKey(c: Creature): string {
@@ -74,8 +79,13 @@ export function viewOf(state: GameState, world: World, observer: Creature): Uint
       const seen = seenWithLight(light[cell.y * index.width + cell.x] ?? 0, vision);
       if (seen === SEEN_NONE) continue;
       const own = cell.x === observer.pos.x && cell.y === observer.pos.y;
-      if (!own && sightLine(g, observer.pos, eye, cell, targetFeet(cell)).blocked) continue;
-      out[key] = seen;
+      if (own) {
+        out[key] = seen;
+        continue;
+      }
+      const line = sightLine(g, observer.pos, eye, cell, targetFeet(cell));
+      if (line.blocked) continue;
+      out[key] = veil(seen, line.veiled || cell.decor === 'foliage');
     }
   }
   if (!byObs) {
@@ -103,5 +113,7 @@ export function sees(state: GameState, world: World, observer: Creature, target:
   if (cell.x === observer.pos.x && cell.y === observer.pos.y) return seen;
   const eye = (index.cellAtPos(observer.pos)?.z ?? 0) * CELL_FEET + EYE_FEET;
   const g = sightGrid(state, world, observer.mapId);
-  return sightLine(g, observer.pos, eye, cell, targetFeet(cell)).blocked ? SEEN_NONE : seen;
+  const line = sightLine(g, observer.pos, eye, cell, targetFeet(cell));
+  if (line.blocked) return SEEN_NONE;
+  return veil(seen, line.veiled || cell.decor === 'foliage');
 }

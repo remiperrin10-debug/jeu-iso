@@ -41,6 +41,11 @@ export interface Creature {
    * se Cachant, en étant Furtif ou en Évitant d'être remarqué. Absente : la vue et l'ouïe décident.
    */
   stealth?: Record<string, StealthState>;
+  /**
+   * Lot 8, étape 3 : escalade en cours (palissade, mur, rebord, fenêtre) : la case visée, la
+   * hauteur déjà gravie et celle à gravir. La créature reste sur sa case jusqu'en haut.
+   */
+  climb?: { to: Pos; progressFeet: number; neededFeet: number };
   raging: boolean;
   rageRoundsLeft: number;
   /** Les PV temporaires de la Rage ne peuvent pas être regagnés pendant 1 minute. */
@@ -474,6 +479,8 @@ export type Intent =
   | { type: 'retch'; creatureId: string }
   /** Lot 7, étape 3 : métamagie (1 action) : Allonge de sort ou Élargissement de sort. */
   | { type: 'spellshape'; creatureId: string; kind: 'reach' | 'widen' }
+  /** Lot 8, étape 3 : Escalader (Athlétisme) vers une case au-delà d'une palissade ou d'un mur. */
+  | { type: 'climb'; creatureId: string; to: Pos }
   /** Lot 8, étape 2 : Chercher (explosion de 15 ft centrée sur une case en vue). */
   | { type: 'seek'; creatureId: string; point: Pos }
   /** Lot 8, étape 2 : Se cacher (abri ou camouflage requis). */

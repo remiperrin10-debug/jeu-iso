@@ -58,7 +58,7 @@ for (let z = 0; z <= Z_MAX; z++) {
   drawGlyph(hauteurs, String(z), z * TILE_W + TILE_W / 2, TILE_H / 2, 3, z > 3 ? BLACK : WHITE);
 }
 
-const marqueurs = createImage(TILE_W * 6, TILE_H);
+const marqueurs = createImage(TILE_W * GENERATED_TILESETS.marqueurs.tilecount, TILE_H);
 fillDiamond(marqueurs, MARKER_TILES.bloque * TILE_W, 0, TILE_W, TILE_H, [107, 107, 115, 220]);
 drawGlyph(marqueurs, 'X', MARKER_TILES.bloque * TILE_W + 32, 16, 3, WHITE);
 fillDiamond(marqueurs, MARKER_TILES.escalier * TILE_W, 0, TILE_W, TILE_H, [179, 155, 114, 220]);
@@ -70,6 +70,17 @@ fillDiamond(marqueurs, MARKER_TILES.meurtriere * TILE_W, 0, TILE_W, TILE_H, [90,
 drawGlyph(marqueurs, 'M', MARKER_TILES.meurtriere * TILE_W + 32, 16, 3, WHITE);
 fillDiamond(marqueurs, MARKER_TILES.fenetre * TILE_W, 0, TILE_W, TILE_H, [140, 180, 230, 220]);
 drawGlyph(marqueurs, 'F', MARKER_TILES.fenetre * TILE_W + 32, 16, 3, BLACK);
+// Lot 8, étape 3 : nature des cases (eau, bois, pierre, feuillage, ruine).
+for (const [tile, rgba, glyph] of [
+  [MARKER_TILES.eau, [52, 104, 170, 220], 'O'],
+  [MARKER_TILES.bois, [150, 104, 60, 220], 'B'],
+  [MARKER_TILES.pierre, [140, 140, 150, 220], 'P'],
+  [MARKER_TILES.feuillage, [46, 120, 52, 220], 'V'],
+  [MARKER_TILES.ruine, [120, 110, 96, 220], 'R'],
+] as const) {
+  fillDiamond(marqueurs, tile * TILE_W, 0, TILE_W, TILE_H, [...rgba]);
+  drawGlyph(marqueurs, glyph, tile * TILE_W + 32, 16, 3, WHITE);
+}
 
 const images = { sol, hauteurs, marqueurs } as const;
 for (const name of Object.keys(GENERATED_TILESETS) as (keyof typeof GENERATED_TILESETS)[]) {

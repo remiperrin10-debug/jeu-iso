@@ -57,6 +57,7 @@ import {
 } from './summons.ts';
 import { endTurn, enterRage, settle, startCombat } from './turns.ts';
 import { hide, refreshStealth, revealAfter, seek, sneakResolve, sneakStart } from './stealth.ts';
+import { abandonClimb, climbAction, clearBrokenClimbs } from './climb.ts';
 import { detectionOf, knowsWhere, setStealth } from '../vision/detection.ts';
 
 export function requireActive(ctx: Ctx, id: string, cost: number): Creature {
@@ -837,7 +838,11 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
       log(ctx, 'info', `${c.name} perd sa métamagie (l’action suivante n’est pas un sort).`);
     }
   }
+  // Lot 8, étape 3 : une autre action que la suivante d'une escalade la fait abandonner.
+  if ('creatureId' in intent && intent.type !== 'endTurn' && intent.type !== 'endMinion')
+    abandonClimb(ctx, intent.creatureId, intent.type);
   dispatchCombatIntent(ctx, intent, lastStrike);
+  clearBrokenClimbs(ctx);
   // Lot 8, étape 2 : agir révèle (sauf Se cacher, Être furtif, Faire un pas) ; un abri perdu aussi.
   if (ctx.s.combat) {
     revealAfter(ctx, intent);
@@ -928,6 +933,17 @@ function dispatchCombatIntent(
     }
     case 'sneak':
       return sneak(ctx, intent);
+    case 'climb': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      notProne(c);
+      spend(ctx, 1);
+      // Escalader est une action de déplacement : Frappe réactive possible.
+      if (!tryReactiveStrikes(ctx, c, 'escalade à son contact')) return settle(ctx);
+      climbAction(ctx, c, intent.to);
+      const trap = trapAt(ctx.s, c.mapId, c.pos);
+      if (trap && !c.climb) triggerTrap(ctx, c, trap);
+      return settle(ctx);
+    }
     default:
       fail('not_allowed', 'Intention non gérée en combat.');
   }

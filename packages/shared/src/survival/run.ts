@@ -78,8 +78,11 @@ export function createSurvivalState(world: World, options: SurvivalOptions = {})
   for (const e of index.def.enemies) {
     const t = world.templates[e.templateId];
     if (!t) throw new Error(`Profil inconnu : ${e.templateId}`);
+    // Lot 8, étape 3 : la poterne garde son nom (c'est une porte).
     const name = t.structure
-      ? (STRUCTURE_NAMES[t.structure] ?? t.name)
+      ? t.id === 'poterne'
+        ? t.name
+        : (STRUCTURE_NAMES[t.structure] ?? t.name)
       : `${t.name} ${t.npcAlly ? ++guards : ''}`.trim();
     fort.push(newCreature(t, e.id, name, FORT_MAP, e.pos, e.group));
   }

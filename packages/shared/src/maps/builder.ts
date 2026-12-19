@@ -1,5 +1,6 @@
 import type {
   Cell,
+  CellDecor,
   EnemyPlacement,
   Layer,
   LightLevel,
@@ -35,6 +36,8 @@ export interface CellPatch {
   stairs?: boolean;
   /** Lot 8 : meurtrière ou fenêtre (sur un mur). */
   opening?: 'slit' | 'window';
+  /** Lot 8, étape 3 : eau, bois, pierre, feuillage, ruine. */
+  decor?: CellDecor;
 }
 
 /** Lot 8 : source de lumière fixe (brasero…), rayon de lumière vive en pieds. */
@@ -95,6 +98,7 @@ export function addDeck(
   x1: number,
   y1: number,
   z: number,
+  decor?: CellDecor,
 ): void {
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
@@ -106,6 +110,7 @@ export function addDeck(
         walkable: true,
         terrain: 'normal',
         stairs: false,
+        ...(decor ? { decor } : {}),
       };
     }
   }

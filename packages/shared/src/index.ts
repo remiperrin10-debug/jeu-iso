@@ -28,6 +28,7 @@ export * from './combat/actions.ts';
 export * from './combat/spells.ts';
 export * from './combat/summons.ts';
 export * from './combat/stealth.ts';
+export * from './combat/climb.ts';
 export * from './data/afflictions.ts';
 export * from './ai/enemyAi.ts';
 export * from './maps/builder.ts';

@@ -81,6 +81,8 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     'Pieux de bois (structure en bois : Solidité 10, 40 PV)',
   ),
   structure('porte-fortin', 'gate', 'Porte', 5, 20, 'Porte du fortin (bois : Solidité 5, 20 PV)'),
+  // Lot 8, étape 3 : petite porte dérobée côté ouest.
+  structure('poterne', 'gate', 'Poterne', 5, 20, 'Poterne (porte de bois : Solidité 5, 20 PV)'),
   structure(
     'barricade',
     'barricade',

@@ -150,20 +150,21 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 
 ### Ligne de vue, brouillard et discrétion (lot 8)
 
-| Action                    | Commande                                                                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Voir ce que voit son pion | Automatique : l'écran montre ce que voit le personnage actif (hors combat : le personnage sélectionné)                          |
-| Terrain déjà vu           | Affiché en grisé ; les ennemis n'y apparaissent pas                                                                             |
-| Ennemi masqué             | Pion à demi effacé (pénombre) : test nu DD 5 pour le viser                                                                      |
-| Ennemi caché              | « ? » sur sa case (on l'entend) : cliquer dessus pour le viser, test nu DD 11                                                   |
-| Ennemi non détecté        | Rien à l'écran ; « ? » dans la barre d'initiative, « Quelqu’un » dans le journal ; Frapper (mode) sur une case : coup au hasard |
-| Se cacher                 | Barre d'actions « Se cacher » (abri ou pénombre nécessaire)                                                                     |
-| Être furtif               | Barre d'actions « Être furtif », puis clic sur une case à la moitié de sa Vitesse                                               |
-| Chercher                  | Barre d'actions « Chercher », puis clic sur une case en vue (15 ft autour)                                                      |
-| Commencer caché           | Hors combat, fiche (C) : activité « Éviter d’être remarqué »                                                                    |
-| Lumière en combat         | Menu « Sorts ▸ » : Lumière, puis clic sur une case (sur un allié : l'orbe le suit)                                              |
-| Lumière hors combat       | C : fiche du magicien → « Lancer Lumière sur soi »                                                                              |
-| Lanterne                  | Tenue en main, elle éclaire autour du porteur ; I : sac → « Ranger » ou « Prendre en main »                                     |
+| Action                    | Commande                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Voir ce que voit son pion | Automatique : l'écran montre ce que voit le personnage actif (hors combat : le personnage sélectionné)                                |
+| Terrain déjà vu           | Affiché en grisé ; les ennemis n'y apparaissent pas                                                                                   |
+| Ennemi masqué             | Pion à demi effacé (pénombre) : test nu DD 5 pour le viser                                                                            |
+| Ennemi caché              | « ? » sur sa case (on l'entend) : cliquer dessus pour le viser, test nu DD 11                                                         |
+| Ennemi non détecté        | Rien à l'écran ; « ? » dans la barre d'initiative, « Quelqu’un » dans le journal ; Frapper (mode) sur une case : coup au hasard       |
+| Se cacher                 | Barre d'actions « Se cacher » (abri ou pénombre nécessaire)                                                                           |
+| Être furtif               | Barre d'actions « Être furtif », puis clic sur une case à la moitié de sa Vitesse                                                     |
+| Chercher                  | Barre d'actions « Chercher », puis clic sur une case en vue (15 ft autour)                                                            |
+| Escalader                 | Barre d'actions « Escalader », puis clic sur une case en surbrillance (au-delà d'une palissade, d'un mur, d'une fenêtre, d'un rebord) |
+| Commencer caché           | Hors combat, fiche (C) : activité « Éviter d’être remarqué »                                                                          |
+| Lumière en combat         | Menu « Sorts ▸ » : Lumière, puis clic sur une case (sur un allié : l'orbe le suit)                                                    |
+| Lumière hors combat       | C : fiche du magicien → « Lancer Lumière sur soi »                                                                                    |
+| Lanterne                  | Tenue en main, elle éclaire autour du porteur ; I : sac → « Ranger » ou « Prendre en main »                                           |
 
 ### Sauvegardes (lot 6)
 
@@ -550,6 +551,24 @@ Pour ajouter un habitant : son profil dans `packages/shared/src/content/npcs.ts`
 | Jets secrets             | Les jets de Discrétion et de Chercher du groupe sont montrés (le MJ les ferait en secret) ; le journal ne nomme pas les adversaires hors de vue                                                       |
 | IA                       | Les ennemis ne visent que ce qu'ils détectent (vue ou ouïe), avec les mêmes tests nus ; sans personne à portée d'oreille, ils Cherchent autour d'eux. Ils ne se cachent pas eux-mêmes                 |
 | Discrétion non entraînée | Modificateur de Dextérité                                                                                                                                                                             |
+
+## Hypothèses retenues au lot 8 (étape 3)
+
+| Sujet              | Choix                                                                                                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Carte              | 36 × 36, la nuit. Sol à 5 ft ; fossé en anneau, pont devant la porte (est), passerelle devant la poterne (ouest) ; palissade de 15 ft ; chemin de ronde 10 ft au-dessus de la cour ; 4 tours de pierre ; donjon au centre             |
+| Fossé              | Eau peu profonde : terrain très difficile, berges en pente (on y patauge ; la nage n'est pas codée)                                                                                                                                   |
+| Chemin de ronde    | On voit et on tire par-dessus la palissade (abri standard), et on y est vu du dehors. Au-dessus de la porte, de la poterne et des brèches, il passe sur un tablier : on circule dessous                                               |
+| Tours              | Murs de 25 ft percés de meurtrières (abri important, infranchissables) ; plate-forme à 15 ft reliée au chemin de ronde                                                                                                                |
+| Donjon             | Murs de 20 ft, porte à l'est, trois fenêtres larges (abri standard ; on peut les franchir en escaladant, DD 10) ; le cœur du fortin au rez-de-chaussée ; toit-terrasse à 15 ft par un escalier                                        |
+| Dehors             | Butte de 20 ft au nord (on y voit une partie de la cour) ; tour en ruine au sud-est ; sous-bois (feuillage) ; rochers ; boue                                                                                                          |
+| Feuillage          | Une créature dans un sous-bois, ou vue à travers (sous 10 ft de haut), est masquée ; le sous-bois est un terrain difficile                                                                                                            |
+| Lumière            | Braseros dans la cour et au bout du pont, torches en haut de la palissade (20 ft) : le pied du mur est éclairé, le reste est dans le noir                                                                                             |
+| Escalader          | Player Core p. 234 : 1 action, Athlétisme ; 5 ft par réussite (10 sur une critique), rien sur un échec, chute sur un échec critique (moitié de la hauteur en dégâts, à terre). Pris au dépourvu pendant l'escalade                    |
+| DD d'escalade      | DD simples du GM Core selon la paroi (hypothèses) : palissade de rondins 15 (« entraîné »), mur de pierre 20 (« expert »), fenêtre 10, rebord de 10 ft ou plus 15                                                                     |
+| Pendant l'escalade | La créature reste sur sa case jusqu'en haut ; une autre action l'interrompt (elle redescend sans dommage). Mains libres : on considère que l'arme est rangée le temps de grimper                                                      |
+| Qui escalade       | Les animaux sans Vitesse d'escalade, non ; l'araignée chasseresse grimpe sans test (Vitesse d'escalade de 25 ft). L'IA grimpe si elle a au moins 45 % de chances par action et qu'aucun ouvrage à sa portée ne tombera en deux rounds |
+| IA et ouvrages     | Pour forcer le passage, l'IA frappe d'abord ce que ses coups entament (la Solidité 10 de la palissade arrête les petites armes) : barricades, porte, poterne                                                                          |
 
 ## Mise en ligne sur Render (service web)
 

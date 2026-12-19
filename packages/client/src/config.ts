@@ -41,11 +41,30 @@ export const COLORS = {
   hover: 0xffffff,
   hoverBad: 0xff4d4d,
   path: 0xfff3c4,
+  // Lot 8, étape 3 : nature des cases et ouvertures.
+  water: 0x2f5f96,
+  wood: 0x8a5f34,
+  woodWall: 0x6b4a2c,
+  stone: 0x8f9098,
+  stoneWall: 0x9c9ca6,
+  foliage: 0x2f6e32,
+  foliageHigh: 0x245a28,
+  ruin: 0x857a68,
+  slit: 0x3c4658,
+  window: 0x6f8fb8,
 } as const;
 
 export function cellColor(cell: Cell): number {
   if (cell.layer === 1) return COLORS.deck;
   if (cell.transitionId !== undefined) return COLORS.transition;
+  // Lot 8 : meurtrières et fenêtres, puis nature des cases (eau, bois, pierre, feuillage, ruine).
+  if (cell.opening === 'slit') return COLORS.slit;
+  if (cell.opening === 'window') return COLORS.window;
+  if (cell.decor === 'water') return COLORS.water;
+  if (cell.decor === 'foliage') return cell.walkable ? COLORS.foliage : COLORS.foliageHigh;
+  if (cell.decor === 'wood') return cell.walkable ? shade(COLORS.wood, cell.z) : COLORS.woodWall;
+  if (cell.decor === 'stone') return cell.walkable ? shade(COLORS.stone, cell.z) : COLORS.stoneWall;
+  if (cell.decor === 'ruin') return COLORS.ruin;
   // Lot 5 : la case d'un personnage non joueur est infranchissable mais reste un sol.
   if (!cell.walkable && cell.npcId === undefined)
     return cell.z >= 3 ? COLORS.blockedHigh : COLORS.blockedLow;
@@ -53,6 +72,13 @@ export function cellColor(cell: Cell): number {
   if (cell.terrain === 'difficult') return COLORS.difficult;
   if (cell.terrain === 'greaterDifficult') return COLORS.greaterDifficult;
   return HEIGHT_COLORS[cell.z] ?? HEIGHT_COLORS[0];
+}
+
+/** Éclaircit légèrement une couleur avec la hauteur (lisibilité des niveaux). */
+function shade(color: number, z: number): number {
+  const k = 1 + Math.min(7, z) * 0.05;
+  const ch = (shift: number): number => Math.min(255, Math.round(((color >> shift) & 0xff) * k));
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
 
 const CHARACTER_COLORS: Readonly<Record<string, number>> = {

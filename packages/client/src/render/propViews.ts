@@ -161,11 +161,17 @@ export class TrapView {
 export class LightView {
   readonly id: string;
   readonly pos: Pos;
-  readonly kind: 'brazier' | 'orb';
+  readonly kind: 'brazier' | 'orb' | 'torch';
   private readonly gfx: Phaser.GameObjects.Graphics;
   private readonly glow: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene, id: string, pos: Pos, index: MapIndex, kind: 'brazier' | 'orb') {
+  constructor(
+    scene: Phaser.Scene,
+    id: string,
+    pos: Pos,
+    index: MapIndex,
+    kind: 'brazier' | 'orb' | 'torch',
+  ) {
     this.id = id;
     this.pos = { ...pos };
     this.kind = kind;
@@ -176,17 +182,30 @@ export class LightView {
       .setPosition(f.x, f.y)
       .setDepth(depth - 3);
     this.glow.setBlendMode(Phaser.BlendModes.ADD);
-    const warm = kind === 'brazier' ? 0xff9a3c : 0xfff2b0;
+    const warm = kind === 'orb' ? 0xfff2b0 : 0xff9a3c;
+    // Torche : en haut de la palissade (15 ft) ; brasero : sur sa vasque ; orbe : à hauteur d'homme.
+    const glowY = kind === 'brazier' ? -14 : kind === 'torch' ? -50 : -30;
+    if (kind === 'torch') this.glow.setDepth(depth + 3);
     for (const [r, a] of [
       [34, 0.08],
       [22, 0.12],
       [12, 0.18],
     ] as const) {
       this.glow.fillStyle(warm, a);
-      this.glow.fillEllipse(0, kind === 'brazier' ? -14 : -30, r * 2, r * 1.4);
+      this.glow.fillEllipse(0, glowY, r * 2, r * 1.4);
     }
-    this.gfx = scene.add.graphics().setPosition(f.x, f.y).setDepth(depth);
-    if (kind === 'brazier') {
+    this.gfx = scene.add
+      .graphics()
+      .setPosition(f.x, f.y)
+      .setDepth(depth + (kind === 'torch' ? 4 : 0));
+    if (kind === 'torch') {
+      this.gfx.fillStyle(0x3a2a1a, 1);
+      this.gfx.fillRect(-1.5, -50, 3, 10);
+      this.gfx.fillStyle(0xff9a3c, 1);
+      this.gfx.fillTriangle(-4, -50, 0, -62, 4, -50);
+      this.gfx.fillStyle(0xffd35c, 1);
+      this.gfx.fillTriangle(-2, -50, 0, -57, 2, -50);
+    } else if (kind === 'brazier') {
       // Pied, vasque, braises et flammes.
       this.gfx.fillStyle(0x2b2724, 1);
       this.gfx.fillRect(-2, -10, 4, 10);

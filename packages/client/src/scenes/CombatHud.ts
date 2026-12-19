@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import type { Creature, GameState, ReactionSettings } from '@jeu-iso/shared';
 import {
   SHIELDS,
+  canClimb,
+  climbOptions,
   detectionOf,
   WEAPONS,
   attackFor,
@@ -583,6 +585,20 @@ export class CombatHud extends Phaser.Scene {
       () => this.setMode({ kind: 'seek' }),
       'Perception contre la Discrétion de ce qui se cache à 15 ft d’une case en vue.',
     );
+    // Lot 8, étape 3 : Escalader (palissade, mur, fenêtre, rebord).
+    const climbable = climbOptions(this.state, world, me);
+    add(
+      me.climb ? `Escalader (${me.climb.progressFeet}/${me.climb.neededFeet} ft)` : 'Escalader',
+      noAction ??
+        prone ??
+        (climbable.length === 0
+          ? canClimb(world, me)
+            ? 'Rien à escalader ici (palissade, mur ou fenêtre à côté)'
+            : 'Il faut des mains (ou une Vitesse d’escalade)'
+          : undefined),
+      () => this.setMode({ kind: 'climb' }),
+      'Athlétisme contre le DD de la paroi : 5 ft par réussite. Pris au dépourvu pendant l’escalade.',
+    );
     add(
       'Sauter',
       noAction ??
@@ -694,6 +710,8 @@ export class CombatHud extends Phaser.Scene {
         return b.label === 'Faire un pas';
       case 'sneak':
         return b.label === 'Être furtif';
+      case 'climb':
+        return b.label.startsWith('Escalader');
       case 'seek':
         return b.label === 'Chercher';
       case 'demoralize':
@@ -739,6 +757,8 @@ export class CombatHud extends Phaser.Scene {
         return 'Faire un pas : cliquez sur une case voisine (Échap pour annuler)';
       case 'sneak':
         return 'Être furtif : cliquez sur une case à la moitié de votre Vitesse (Échap pour annuler)';
+      case 'climb':
+        return 'Escalader : cliquez sur une case en surbrillance (Échap pour annuler)';
       case 'seek':
         return 'Chercher : cliquez sur une case en vue (15 ft autour ; Échap pour annuler)';
       case 'demoralize':

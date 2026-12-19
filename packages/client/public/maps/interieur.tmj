@@ -331,10 +331,10 @@
    "name": "marqueurs",
    "tilewidth": 64,
    "tileheight": 32,
-   "tilecount": 6,
-   "columns": 6,
+   "tilecount": 11,
+   "columns": 11,
    "image": "tuiles/marqueurs.png",
-   "imagewidth": 384,
+   "imagewidth": 704,
    "imageheight": 32,
    "margin": 0,
    "spacing": 0,
@@ -382,6 +382,56 @@
        "name": "ouverture",
        "type": "string",
        "value": "fenetre"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "properties": [
+      {
+       "name": "decor",
+       "type": "string",
+       "value": "eau"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "properties": [
+      {
+       "name": "decor",
+       "type": "string",
+       "value": "bois"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "properties": [
+      {
+       "name": "decor",
+       "type": "string",
+       "value": "pierre"
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "properties": [
+      {
+       "name": "decor",
+       "type": "string",
+       "value": "feuillage"
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "properties": [
+      {
+       "name": "decor",
+       "type": "string",
+       "value": "ruine"
       }
      ]
     }

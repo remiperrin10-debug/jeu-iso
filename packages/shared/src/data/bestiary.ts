@@ -381,9 +381,20 @@ const BASE_BESTIARY: readonly CreatureTemplate[] = [
   ...summonables(),
 ];
 
-export const BESTIARY: readonly CreatureTemplate[] = BASE_BESTIARY.map((t) =>
-  SENSES[t.id] ? { ...t, senses: SENSES[t.id] } : t,
-);
+/** Lot 8, étape 3 : Vitesses d'escalade (Monster Core). */
+const CLIMB_SPEEDS: Readonly<Record<string, number>> = {
+  'hunting-spider': 25,
+};
+
+export const BESTIARY: readonly CreatureTemplate[] = BASE_BESTIARY.map((t) => {
+  const senses = SENSES[t.id];
+  const climb = CLIMB_SPEEDS[t.id];
+  return {
+    ...t,
+    ...(senses ? { senses } : {}),
+    ...(climb ? { climbSpeedFeet: climb } : {}),
+  };
+});
 
 /**
  * Lot 7, étape 4 : ajustement d'élite (Monster Core p. 6) : niveau +1 ; +2 à la CA, aux jets

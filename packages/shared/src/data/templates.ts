@@ -213,6 +213,8 @@ export interface CreatureTemplate {
   weaknesses?: Record<string, number>;
   /** Lot 7 : Athlétisme (croc-en-jambe, empoignade, s'échapper). Absent : Force seule. */
   athletics?: number;
+  /** Lot 8, étape 3 : Vitesse d'escalade (pieds) : escalade sans test, jamais prise au dépourvu. */
+  climbSpeedFeet?: number;
   /**
    * Lot 7 : objet ou ouvrage (porte, pieux, cœur du fortin, barricade) : Solidité retranchée de
    * chaque dégât (Player Core p. 269 ; GM Core p. 252).

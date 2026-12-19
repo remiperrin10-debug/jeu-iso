@@ -22,6 +22,7 @@ import {
   knowsWhere,
 } from '../vision/detection.ts';
 import type { Awareness } from '../vision/detection.ts';
+import { climbingOffGuard } from './climb.ts';
 import type { Pos } from '../grid/types.ts';
 import type { Degree, DegreeChances } from '../rules/checks.ts';
 import {
@@ -198,6 +199,8 @@ export function offGuardReasons(
   if (surpriseAttack(s, world, attacker, target)) out.push('attaque surprise');
   if (target.restraint?.kind === 'grabbed') out.push('empoigné');
   if (poisonedOffGuard(target)) out.push('venin');
+  // Lot 8, étape 3 : en pleine escalade (sans Vitesse d'escalade).
+  if (climbingOffGuard(world, target)) out.push('escalade');
   // Lot 8, étape 2 : face à un attaquant caché ou non détecté, on est pris au dépourvu.
   if (canPerceive(target)) {
     const a = detectionOf(s, world, target, attacker);

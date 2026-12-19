@@ -352,8 +352,9 @@ export function checkOutcome(ctx: Ctx): boolean {
     // Lot 7 : les créatures convoquées s'en vont avec la fin du combat.
     dismissAllSummons(ctx);
     s.combat = null;
-    // Lot 8, étape 2 : plus de discrétion à suivre hors combat.
+    // Lot 8, étape 2 : plus de discrétion à suivre hors combat ; ni d'escalade (étape 3).
     clearAllStealth(ctx);
+    for (const c of s.creatures) delete c.climb;
     for (const c of s.creatures) {
       if (c.side !== 'party' || c.dead) continue;
       const t = templateOf(ctx.world, c);

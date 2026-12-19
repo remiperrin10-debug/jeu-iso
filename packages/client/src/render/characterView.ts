@@ -150,6 +150,8 @@ export function statusText(c: Creature): string {
   // Lot 7, étape 3 : états à durée et métamagie.
   for (const e of c.effects ?? []) parts.push(e.label);
   if (c.spellshape) parts.push(c.spellshape === 'reach' ? 'Allonge' : 'Élargissement');
+  // Lot 8, étape 3 : escalade en cours.
+  if (c.climb) parts.push(`Escalade ${c.climb.progressFeet}/${c.climb.neededFeet} ft`);
   // Lot 8, étape 2 : discrétion d'un personnage (pour ses adversaires, il n'y a rien à voir).
   if (c.side === 'party' && c.stealth) {
     const states = Object.values(c.stealth);

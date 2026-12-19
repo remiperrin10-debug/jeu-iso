@@ -69,14 +69,16 @@ describe('mode survie : la run', () => {
     const fenn = creature(s, 'fenn');
     expect(templateOf(world, fenn).level).toBe(3);
     const kinds = (k: string) => s.creatures.filter((c) => c.structure === k).length;
-    expect(kinds('palisade')).toBe(32);
-    expect(kinds('gate')).toBe(2);
+    // Lot 8, étape 3 : 60 cases d'anneau, moins 4 tours (5 cases chacune), la porte (2), la
+    // poterne et les 2 brèches.
+    expect(kinds('palisade')).toBe(35);
+    expect(kinds('gate')).toBe(3);
     expect(kinds('barricade')).toBe(2);
     expect(kinds('heart')).toBe(1);
     expect(s.creatures.filter((c) => c.npcAlly).map((c) => c.name)).toEqual(['Garde 1', 'Garde 2']);
     expect(s.creatures.filter((c) => c.side === 'enemy')).toHaveLength(0);
     expect(s.survival).toMatchObject({ wave: 0, phase: 'prep', heroId: 'fenn', heartId: 'coeur' });
-    expect(s.traps).toHaveLength(4);
+    expect(s.traps).toHaveLength(5);
     expect(s.selectedIds).toEqual(['fenn']);
     // Les ennemis de la campagne ne sont pas dans la run.
     expect(s.creatures.some((c) => c.id.startsWith('gobelin-'))).toBe(false);
@@ -86,7 +88,11 @@ describe('mode survie : la run', () => {
     const s = createSurvivalState(world, { seed: 3 });
     const r = applyIntent(
       s,
-      { type: 'move', characterId: 'fenn', path: [P(16, 15), P(17, 15), P(18, 15), P(19, 15)] },
+      {
+        type: 'move',
+        characterId: 'fenn',
+        path: [P(21, 17), P(22, 17), P(23, 17), P(24, 17), P(25, 17)],
+      },
       world,
     );
     expect(r.ok).toBe(false);
@@ -177,14 +183,14 @@ describe('mode survie : la run', () => {
     const ctx = ctxOf(world, s, createRoller(5));
     // Un garde est sorti par la brèche de la barricade détruite ; Fenn se tient dans la brèche.
     applyDamage(ctx, creature(ctx.s, 'barricade-1'), 100, false);
-    creature(ctx.s, 'garde-1').pos = P(14, 6);
-    creature(ctx.s, 'fenn').pos = P(14, 10);
+    creature(ctx.s, 'garde-1').pos = P(18, 6);
+    creature(ctx.s, 'fenn').pos = P(18, 10);
     for (const e of enemiesOf(ctx.s)) applyDamage(ctx, e, 100, false);
     checkOutcome(ctx);
-    expect(creature(ctx.s, 'barricade-1')).toMatchObject({ dead: false, pos: { x: 14, y: 10 } });
-    expect(creature(ctx.s, 'garde-1').pos).toMatchObject({ x: 17, y: 13 });
+    expect(creature(ctx.s, 'barricade-1')).toMatchObject({ dead: false, pos: { x: 18, y: 10 } });
+    expect(creature(ctx.s, 'garde-1').pos).toMatchObject({ x: 15, y: 11 });
     const fenn = creature(ctx.s, 'fenn').pos;
-    expect(fenn.x > 10 && fenn.x < 19 && fenn.y > 10 && fenn.y < 19).toBe(true);
+    expect(fenn.x > 10 && fenn.x < 25 && fenn.y > 10 && fenn.y < 25).toBe(true);
   });
 
   it('un garde ne sort pas du fortin pour aller au contact : il tire', () => {

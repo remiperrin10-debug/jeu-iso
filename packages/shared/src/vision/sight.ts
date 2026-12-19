@@ -27,7 +27,12 @@ export interface SightResult {
   blocked: boolean;
   /** Abri dû au terrain, aux ouvrages et aux ouvertures (pas aux créatures). */
   cover: SightCover;
+  /** Lot 8, étape 3 : la ligne traverse du feuillage (sous sa cime) : la cible est masquée. */
+  veiled: boolean;
 }
+
+/** Lot 8, étape 3 : hauteur du feuillage (buissons, haies) au-dessus de son sol. */
+export const FOLIAGE_FEET = 10;
 
 /** Obstacles d'une carte pour la vue (cases de sol seulement). */
 export interface SightGrid {
@@ -39,6 +44,8 @@ export interface SightGrid {
   floor: Float32Array;
   /** 0 : rien ; 1 : fenêtre ; 2 : meurtrière. */
   opening: Uint8Array;
+  /** Lot 8, étape 3 : 1 pour une case de feuillage. */
+  veil: Uint8Array;
 }
 
 const gridCache = new WeakMap<object, Map<string, SightGrid>>();
@@ -58,6 +65,7 @@ export function sightGrid(state: GameState | null, world: World, mapId: string):
   const top = new Float32Array(width * height).fill(-1);
   const floor = new Float32Array(width * height);
   const opening = new Uint8Array(width * height);
+  const veil = new Uint8Array(width * height);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const c = index.cellAt(x, y, 0);
@@ -66,6 +74,7 @@ export function sightGrid(state: GameState | null, world: World, mapId: string):
       top[i] = c.z * CELL_FEET;
       floor[i] = c.z * CELL_FEET;
       if (c.opening) opening[i] = c.opening === 'slit' ? 2 : 1;
+      if (c.decor === 'foliage') veil[i] = 1;
     }
   }
   if (state) {
@@ -77,7 +86,7 @@ export function sightGrid(state: GameState | null, world: World, mapId: string):
       if (h > 0 && (top[i] ?? -1) >= 0) top[i] = (floor[i] ?? 0) + h * CELL_FEET;
     }
   }
-  const grid: SightGrid = { width, height, top, floor, opening };
+  const grid: SightGrid = { width, height, top, floor, opening, veil };
   if (!byMap) {
     byMap = new Map();
     gridCache.set(key, byMap);
@@ -107,6 +116,7 @@ export function sightLine(
   const dy = b.y - a.y;
   const len2 = dx * dx + dy * dy || 1;
   let cover: SightCover = 'none';
+  let veiled = false;
   const raise = (c: SightCover): void => {
     if (c === 'greater' || (c === 'standard' && cover === 'none')) cover = c;
   };
@@ -124,13 +134,14 @@ export function sightLine(
     const top = g.top[i] ?? -1;
     if (top < 0) continue;
     const ray = rayAt(p);
+    if (g.veil[i] && ray < (g.floor[i] ?? 0) + FOLIAGE_FEET - 1e-6) veiled = true;
     const open = g.opening[i] ?? 0;
     if (open) {
       // Meurtrière ou fenêtre : on voit au travers ; abri pour qui se tient derrière.
       raise(open === 2 ? 'greater' : 'standard');
       continue;
     }
-    if (top > ray + 1e-6) return { blocked: true, cover: 'none' };
+    if (top > ray + 1e-6) return { blocked: true, cover: 'none', veiled };
     // Un obstacle qui monte jusqu'à moins de 5 ft sous la ligne cache une partie de la cible.
     if (top > ray - EYE_FEET + 1e-6 && top > Math.min(ha, hb) - EYE_FEET + 1e-6) raise('standard');
   }
@@ -143,5 +154,5 @@ export function sightLine(
     if (top > rayAt(p) - EYE_FEET + 1e-6 && top > Math.min(ha, hb) - EYE_FEET + 1e-6)
       raise('standard');
   }
-  return { blocked: false, cover };
+  return { blocked: false, cover, veiled };
 }
