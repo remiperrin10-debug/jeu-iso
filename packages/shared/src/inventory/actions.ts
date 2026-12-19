@@ -51,9 +51,13 @@ function wield(ctx: Ctx, intent: Extract<Intent, { type: 'wield' }>): void {
   const c = hero(ctx, intent.creatureId);
   owned(c, intent.itemId);
   const item = itemById(intent.itemId);
-  if (item.kind !== 'weapon' || !usesHands(ctx.world, c))
-    fail('not_allowed', `${item.name} ne se tient pas en main comme une arme.`);
-  if (c.held.includes(intent.itemId) && weaponById(intent.itemId).hands !== '1+')
+  // Lot 8 : une lanterne ou une torche se tient aussi en main.
+  if ((item.kind !== 'weapon' && !item.light) || !usesHands(ctx.world, c))
+    fail('not_allowed', `${item.name} ne se tient pas en main.`);
+  if (
+    c.held.includes(intent.itemId) &&
+    (!item.light ? weaponById(intent.itemId).hands !== '1+' : true)
+  )
     fail('not_allowed', `${c.name} tient déjà ${item.name}.`);
   const blocker = wieldBlocker(ctx.world, c, intent.itemId);
   if (blocker) fail('not_allowed', blocker);

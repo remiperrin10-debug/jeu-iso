@@ -29,7 +29,8 @@ interface PregenSpec {
   id: string;
   name: string;
   summary: string;
-  ancestry: { hp: number; speed: number };
+  /** Lot 8 : sens de l'ascendance (vision nocturne de l'elfe, vision dans le noir du nain). */
+  ancestry: { hp: number; speed: number; senses?: CreatureTemplate['senses'] };
   /** Bonus de Vitesse d'un don (Elfe agile : +5 ft). */
   speedBonus?: number;
   classHp: number;
@@ -101,6 +102,7 @@ export function buildPregen(spec: PregenSpec, level = 1): CreatureTemplate {
     level,
     side: 'party',
     summary: spec.summary,
+    ...(spec.ancestry.senses ? { senses: spec.ancestry.senses } : {}),
     attributes: a,
     hpMax: spec.ancestry.hp + (spec.classHp + a.con) * level + (spec.toughness ? level : 0),
     ac: 10 + Math.min(a.dex, armor.dexCap) + r(spec.ranks.armor) + armor.acBonus,
@@ -196,7 +198,7 @@ export const PREGENS: readonly CreatureTemplate[] = [
     id: 'lyra',
     name: 'Lyra',
     summary: 'Elfe, rôdeuse',
-    ancestry: { hp: 6, speed: 30 },
+    ancestry: { hp: 6, speed: 30, senses: { lowLightVision: true } },
     speedBonus: 5,
     classHp: 10,
     attributes: { str: 1, dex: 4, con: 1, int: 1, wis: 2, cha: 0 },
@@ -234,7 +236,7 @@ export const PREGENS: readonly CreatureTemplate[] = [
     id: 'bram',
     name: 'Bram',
     summary: 'Nain, barbare',
-    ancestry: { hp: 10, speed: 20 },
+    ancestry: { hp: 10, speed: 20, senses: { darkvision: true } },
     classHp: 12,
     attributes: { str: 4, dex: 2, con: 2, int: 0, wis: 1, cha: 0 },
     ranks: {
@@ -395,7 +397,7 @@ export const PREGENS: readonly CreatureTemplate[] = [
     id: 'fenn',
     name: 'Fenn',
     summary: 'Elfe, magicien (magie de bataille)',
-    ancestry: { hp: 6, speed: 30 },
+    ancestry: { hp: 6, speed: 30, senses: { lowLightVision: true } },
     speedBonus: 5,
     classHp: 6,
     attributes: { str: 1, dex: 2, con: 0, int: 4, wis: 1, cha: 1 },
@@ -467,7 +469,7 @@ function fennLevel3(): CreatureTemplate {
       id: 'fenn-3',
       name: 'Fenn',
       summary: 'Elfe, magicien niveau 3 (magie de bataille)',
-      ancestry: { hp: 6, speed: 30 },
+      ancestry: { hp: 6, speed: 30, senses: { lowLightVision: true } },
       speedBonus: 5,
       classHp: 6,
       toughness: true,

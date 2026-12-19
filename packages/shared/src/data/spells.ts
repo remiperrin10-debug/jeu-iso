@@ -11,6 +11,7 @@
 import type { DamageType, EnergyType } from './items.ts';
 
 export type SpellId =
+  | 'light'
   | 'heal'
   | 'bless'
   | 'sleep'
@@ -67,7 +68,9 @@ export type SpellTargeting =
   /** Lot 7, étape 3 : explosion de rayon `areaFeet` centrée sur un coin de case, à portée. */
   | 'burst'
   /** Lot 7, étape 3 : une créature convoquée par le lanceur (Fortification de convocation). */
-  | 'mySummon';
+  | 'mySummon'
+  /** Lot 8 : une case à portée et en vue (l'orbe de Lumière ; un allié qui s'y tient la porte). */
+  | 'point';
 
 export type SaveType = 'fortitude' | 'reflex' | 'will';
 
@@ -259,6 +262,19 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     summary:
       'Explosion de 5 ft à 30 ft : 1d8 acide, Réflexes basique ; échec critique : 1 acide persistant.',
     heighten: { every: 2, dice: 1, persistent: 1 },
+  },
+  // Lot 8 : Lumière (Player Core p. 340).
+  light: {
+    id: 'light',
+    name: 'Lumière',
+    rank: 0,
+    actions: [2],
+    targeting: 'point',
+    range: 120,
+    concentrate: true,
+    manipulate: true,
+    summary:
+      'Un orbe de lumière vive (20 ft, faible 20 ft au-delà) sur une case à 120 ft ; sur la case d’un allié, il le suit. 4 orbes au plus ; jusqu’aux prochains préparatifs (ici : la fin de la vague).',
   },
   shield: {
     id: 'shield',

@@ -222,6 +222,13 @@ export interface CreatureTemplate {
   acItemBonus?: number;
   /** Lot 7 : ouvrage du fortin (pas de tour, bloque le passage, ne se déplace pas). */
   structure?: StructureKind;
+  /** Lot 8 : hauteur d'un ouvrage, en niveaux de 5 ft (palissade 3 : elle cache ce qu'il y a derrière). */
+  structureHeight?: number;
+  /**
+   * Lot 8 : sens spéciaux (Player Core p. 433). Vision nocturne : la lumière faible compte comme
+   * vive. Vision dans le noir : voit dans la lumière faible et les ténèbres. Sans rien : vision normale.
+   */
+  senses?: { lowLightVision?: boolean; darkvision?: boolean; scent?: number };
   /** Lot 7 : allié non joueur (garde du fortin), mené par l'IA. */
   npcAlly?: boolean;
   /** Lot 7 : identifiant du héros en jeu quand il diffère du profil (fenn-3 → fenn). */

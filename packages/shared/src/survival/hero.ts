@@ -33,6 +33,8 @@ export interface AncestryDef {
   name: string;
   hp: number;
   speed: number;
+  /** Lot 8 : vision nocturne (elfe), vision dans le noir (gobelin, orque). */
+  senses?: { lowLightVision?: boolean; darkvision?: boolean };
   /** Caractéristiques au niveau 1 (ascendance, historique, classe, 4 primes libres). */
   attributes: Attributes;
   /** Dons d'ascendance proposés (niveau 1 ; au niveau 5 : ceux-ci et ceux du niveau 5). */
@@ -46,6 +48,7 @@ export const ANCESTRIES: Readonly<Record<AncestryId, AncestryDef>> = {
     name: 'Elfe',
     hp: 6,
     speed: 30,
+    senses: { lowLightVision: true },
     attributes: { str: 0, dex: 2, con: 1, int: 4, wis: 2, cha: 0 },
     feats: ['nimble-elf', 'otherworldly-magic'],
     summary: '6 PV d’ascendance, 30 ft. Dextérité et Sagesse, Constitution faible.',
@@ -64,6 +67,7 @@ export const ANCESTRIES: Readonly<Record<AncestryId, AncestryDef>> = {
     name: 'Gobelin',
     hp: 6,
     speed: 25,
+    senses: { darkvision: true },
     attributes: { str: 0, dex: 2, con: 2, int: 4, wis: 0, cha: 1 },
     feats: ['burn-it', 'goblin-weapon-familiarity'],
     summary: '6 PV d’ascendance, 25 ft. Dextérité et Charisme, Sagesse faible.',
@@ -73,6 +77,7 @@ export const ANCESTRIES: Readonly<Record<AncestryId, AncestryDef>> = {
     name: 'Orc',
     hp: 10,
     speed: 25,
+    senses: { darkvision: true },
     attributes: { str: 1, dex: 1, con: 2, int: 4, wis: 1, cha: 0 },
     feats: ['orc-ferocity', 'orc-weapon-familiarity', 'undying-ferocity'],
     summary: '10 PV d’ascendance, 25 ft, vision dans le noir (sans effet ici).',
@@ -317,6 +322,7 @@ export const FEATS: Readonly<Record<string, FeatDef>> = Object.fromEntries([
 
 /** Tours de magie arcaniques codés (le livre les contient tous). */
 export const ARCANE_CANTRIPS = [
+  'light',
   'electricArc',
   'causticBlast',
   'telekineticProjectile',
@@ -490,7 +496,7 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
       id: HERO_TEMPLATE_ID,
       name: spec.name,
       summary: `${anc.name}, magicien niveau ${level} (${school.name})`,
-      ancestry: { hp: anc.hp, speed: anc.speed },
+      ancestry: { hp: anc.hp, speed: anc.speed, ...(anc.senses ? { senses: anc.senses } : {}) },
       speedBonus: (has('nimble-elf') ? 5 : 0) + (has('fleet') ? 5 : 0),
       classHp: 6,
       toughness: has('toughness'),
@@ -513,8 +519,10 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
           { itemId: spec.weapon, qty: 1 },
           { itemId: 'clothing', qty: 1 },
           { itemId: 'potion-soins-mineure', qty: 1 },
+          // Lot 8 : la nuit au fortin : une lanterne (tenue, sauf avec une arme à deux mains).
+          { itemId: 'lanterne', qty: 1 },
         ],
-        held: [spec.weapon],
+        held: spec.weapon === 'greataxe' ? [spec.weapon] : [spec.weapon, 'lanterne'],
       },
       abilities: {
         ...(has('toughness') ? { toughness: true } : {}),

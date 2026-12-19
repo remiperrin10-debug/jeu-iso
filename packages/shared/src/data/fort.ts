@@ -29,6 +29,14 @@ const OBJECT_IMMUNITIES = [
   'sleep',
 ];
 
+/** Lot 8 : hauteur des ouvrages (niveaux de 5 ft) : palissade et porte cachent la vue, pas la barricade. */
+const STRUCTURE_HEIGHT: Readonly<Record<StructureKind, number>> = {
+  palisade: 3,
+  gate: 3,
+  barricade: 1,
+  heart: 1,
+};
+
 function structure(
   id: string,
   kind: StructureKind,
@@ -58,6 +66,7 @@ function structure(
     immunities: OBJECT_IMMUNITIES,
     hardness,
     structure: kind,
+    structureHeight: STRUCTURE_HEIGHT[kind],
     survivalOnly: true,
   };
 }

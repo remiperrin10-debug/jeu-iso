@@ -4,14 +4,20 @@
  * en occupe une. Un arc (« 1+ ») se tient d'une main mais il en faut deux libres pour tirer.
  * Les ennemis gardent toutes les attaques de leur profil (règle simplifiée, IA inchangée).
  */
-import { weaponById } from '../data/items.ts';
+import { WEAPONS, weaponById } from '../data/items.ts';
 import { attackProfile } from '../data/pregens.ts';
 import type { AttackProfile } from '../data/templates.ts';
 import type { Creature, World } from '../state/types.ts';
 
-/** Mains nécessaires pour tenir l'objet (un arc se tient d'une main). */
+/** Mains nécessaires pour tenir l'objet (un arc se tient d'une main ; lot 8 : une lanterne aussi). */
 export function handsToHold(itemId: string): number {
+  if (!isWeaponId(itemId)) return 1;
   return weaponById(itemId).hands === 2 ? 2 : 1;
+}
+
+/** Lot 8 : l'objet tenu est-il une arme (et non une lanterne ou une torche) ? */
+export function isWeaponId(itemId: string): boolean {
+  return !!WEAPONS[itemId];
 }
 
 /** Ce personnage suit-il la règle des mains (personnages du groupe avec un équipement) ? */
@@ -66,7 +72,7 @@ export function attacksOf(world: World, c: Creature): AttackProfile[] {
   if (!usesHands(world, c)) return t.attacks;
   const list: AttackProfile[] = [];
   for (const id of c.held) {
-    if (strikeBlocker(world, c, id)) continue;
+    if (!isWeaponId(id) || strikeBlocker(world, c, id)) continue;
     const a = attackFor(world, c, id);
     if (a && !list.some((x) => x.weaponId === id)) list.push(a);
   }
@@ -82,11 +88,11 @@ export function attacksOf(world: World, c: Creature): AttackProfile[] {
  * tirer à l'arc) sont rangées dans le même geste. Renvoie la nouvelle liste des armes tenues.
  */
 export function heldAfterWield(world: World, c: Creature, weaponId: string): string[] {
-  const w = weaponById(weaponId);
+  const hands = isWeaponId(weaponId) ? weaponById(weaponId).hands : 1;
   let held = c.held.filter((id) => id !== weaponId);
   const t = world.templates[c.templateId];
   const shield = t?.shieldId ? 1 : 0;
-  if (w.hands === '1+' || w.hands === 2) held = [];
+  if (hands === '1+' || hands === 2) held = [];
   while (held.length > 0 && shield + held.reduce((n, id) => n + handsToHold(id), 0) + 1 > 2)
     held = held.slice(1);
   return [...held, weaponId];
@@ -94,6 +100,7 @@ export function heldAfterWield(world: World, c: Creature, weaponId: string): str
 
 /** Peut-on tenir cette arme (deux mains et un bouclier sanglé, c'est impossible) ? */
 export function wieldBlocker(world: World, c: Creature, weaponId: string): string | null {
+  if (!isWeaponId(weaponId)) return null;
   const t = world.templates[c.templateId];
   const w = weaponById(weaponId);
   if (t?.shieldId && w.hands === 2)

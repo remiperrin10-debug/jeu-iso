@@ -103,6 +103,8 @@ describe('création du magicien', () => {
       ancestryFeats: ['nimble-elf', 'otherworldly-magic'],
       innateCantrip: 'telekineticProjectile',
       classFeats: ['reach-spell', 'cantrip-expansion'],
+      // Lot 8 : avec Lumière, 8 tours codés : 6 préparés (plafond), le programme et l'inné.
+      cantrips: [...protean.cantrips, 'light'],
     };
     expect(heroSpecProblem(spec, 5)).toBeNull();
     const t = buildHeroTemplate(spec, 5);
@@ -112,7 +114,7 @@ describe('création du magicien', () => {
     expect(t.spellcasting?.curriculum?.spells).toEqual(['spiderSting', 'vampiricFeast']);
     expect(t.spellcasting?.repertoire).toContain('fireball');
     expect(t.spellcasting?.focus?.spells).toEqual(['scrambleBody']);
-    expect(t.spellcasting?.cantrips).toHaveLength(7);
+    expect(t.spellcasting?.cantrips).toHaveLength(8);
   });
 
   it('refuse les choix impossibles', () => {
@@ -141,6 +143,7 @@ describe('création du magicien', () => {
             'tangleVine',
             'voidWarp',
             'gougingClaw',
+            'light',
           ],
         },
         3,
@@ -574,4 +577,33 @@ describe('entre deux vagues', () => {
     }
     expect(['won', 'lost']).toContain(s.survival?.phase);
   }, 90000);
+});
+
+describe('lot 8 : sort Lumière', () => {
+  it('se lance hors combat, sur soi : l’orbe suit le lanceur ; en combat, sur une case à portée', () => {
+    const spec: HeroSpec = { ...protean, cantrips: [...protean.cantrips.slice(0, 4), 'light'] };
+    const { s: fight, w } = heroFight(spec, [
+      { id: 'gob', templateId: 'goblin-warrior', pos: P(12, 12) },
+    ]);
+    const calm: GameState = { ...fight, combat: null };
+    const lit = applyIntent(
+      calm,
+      { type: 'castSpell', creatureId: 'mage', spellId: 'light', actions: 2, point: P(2, 2) },
+      w,
+    );
+    expect(lit.ok).toBe(true);
+    if (!lit.ok) return;
+    expect(lit.state.lights).toEqual([
+      expect.objectContaining({ casterId: 'mage', attachedTo: 'mage', brightFeet: 20 }),
+    ]);
+    // En combat : une case vide à 30 ft ; l'orbe reste sur place.
+    const s2 = apply(
+      fight,
+      { type: 'castSpell', creatureId: 'mage', spellId: 'light', actions: 2, point: P(8, 2) },
+      w,
+    );
+    expect(s2.lights?.[0]).toMatchObject({ pos: { x: 8, y: 2 } });
+    expect(s2.lights?.[0]?.attachedTo).toBeUndefined();
+    expect(s2.combat?.actionsLeft).toBe(1);
+  });
 });

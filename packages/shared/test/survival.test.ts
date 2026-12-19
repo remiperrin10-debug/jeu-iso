@@ -49,7 +49,7 @@ function withFort(
 }
 
 /** Anneau de palissade autour de (cx, cy), avec des trous éventuels. */
-function ring(cx: number, cy: number, gaps: [number, number][] = []) {
+function ring(cx: number, cy: number, gaps: [number, number][] = [], templateId = 'palissade') {
   const out: { id: string; templateId: string; x: number; y: number }[] = [];
   for (let dx = -1; dx <= 1; dx++)
     for (let dy = -1; dy <= 1; dy++) {
@@ -57,7 +57,7 @@ function ring(cx: number, cy: number, gaps: [number, number][] = []) {
       const x = cx + dx;
       const y = cy + dy;
       if (gaps.some(([a, b]) => a === x && b === y)) continue;
-      out.push({ id: `pal-${x}-${y}`, templateId: 'palissade', x, y });
+      out.push({ id: `pal-${x}-${y}`, templateId, x, y });
     }
   return out;
 }
@@ -299,16 +299,30 @@ describe('ouvrages du fortin', () => {
     expect(d.ok).toBe(false);
   });
 
-  it('une palissade donne un abri standard (+2) contre un tir qui la traverse', () => {
-    const s = withFort(
-      combatState(world, [
-        { id: 'kob', templateId: 'kobold-scout', pos: P(2, 2) },
-        { id: 'fenn', templateId: 'fenn-3', pos: P(8, 2) },
-      ]),
-      [{ id: 'pal', templateId: 'palissade', x: 7, y: 2 }],
-    );
+  it('lot 8 : la palissade (15 ft) coupe la vue et les tirs ; une barricade donne un abri standard', () => {
+    const fighters = combatState(world, [
+      { id: 'kob', templateId: 'kobold-scout', pos: P(2, 2) },
+      { id: 'fenn', templateId: 'fenn-3', pos: P(8, 2) },
+    ]);
+    const s = withFort(fighters, [{ id: 'pal', templateId: 'palissade', x: 7, y: 2 }]);
     const ev = evaluateStrike(s, world, creature(s, 'kob'), creature(s, 'fenn'), 'crossbow');
-    expect(ev.dcParts.some((p) => p.label === 'abri' && p.value === 2)).toBe(true);
+    expect(ev.possible).toBe(false);
+    const b = withFort(fighters, [{ id: 'bar', templateId: 'barricade', x: 7, y: 2 }]);
+    const evb = evaluateStrike(b, world, creature(b, 'kob'), creature(b, 'fenn'), 'crossbow');
+    expect(evb.dcParts.some((p) => p.label === 'abri' && p.value === 2)).toBe(true);
+    // Palissade détruite : la vue est libre.
+    const broken = {
+      ...s,
+      creatures: s.creatures.map((c) => (c.id === 'pal' ? { ...c, dead: true } : c)),
+    };
+    const evd = evaluateStrike(
+      broken,
+      world,
+      creature(broken, 'kob'),
+      creature(broken, 'fenn'),
+      'crossbow',
+    );
+    expect(evd.possible).toBe(true);
   });
 });
 
@@ -350,13 +364,13 @@ describe('IA de siège', () => {
     if (next.type === 'strike') expect(next.targetId).toBe('coeur');
   });
 
-  it('un garde tire à l’arbalète par-dessus la palissade, puis recharge (2 actions)', () => {
+  it('un garde tire à l’arbalète par-dessus une barricade, puis recharge (2 actions)', () => {
     const s = withFort(
       combatState(world, [
         { id: 'gob', templateId: 'goblin-warrior', pos: P(2, 6) },
         { id: 'fenn', templateId: 'fenn-3', pos: P(11, 0) },
       ]),
-      [...ring(6, 6), { id: 'garde', templateId: 'garde-fortin', x: 6, y: 6 }],
+      [...ring(6, 6, [], 'barricade'), { id: 'garde', templateId: 'garde-fortin', x: 6, y: 6 }],
     );
     const turn: GameState = {
       ...s,

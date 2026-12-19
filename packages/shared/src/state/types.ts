@@ -358,6 +358,19 @@ export interface GameState {
   traps?: Trap[];
   /** Lot 7, étape 3 : profils propres à cette partie (le magicien créé par le joueur). */
   customTemplates?: Record<string, CreatureTemplate>;
+  /** Lot 8 : lumières des sorts (Lumière), posées sur une case ou attachées à une créature. */
+  lights?: SpellLight[];
+}
+
+/** Lot 8 : orbe du sort Lumière (Player Core p. 340). */
+export interface SpellLight {
+  id: string;
+  casterId: string;
+  mapId: string;
+  pos: Pos;
+  /** Créature qui porte la lumière (elle la suit), ou absent : fixe sur sa case. */
+  attachedTo?: string;
+  brightFeet: number;
 }
 
 /** Lot 7 : run du mode survie (défendre le fortin contre 10 vagues). */

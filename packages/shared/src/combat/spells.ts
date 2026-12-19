@@ -304,6 +304,23 @@ export function resolveSpell(
       return no('no_line_of_sight', 'Pas de ligne d’effet vers ce point.');
     columns = burstRadiusColumns(point, widenedFeet(spell, spell.areaFeet ?? 20, widen));
     originForCover = { pos: pointPos, z: cell.z };
+  } else if (spell.targeting === 'point') {
+    // Lot 8 : Lumière : une case à portée, en ligne d'effet.
+    if (!point) return no('invalid_target', 'Choisissez une case.');
+    if (distanceFeet(caster.pos, point) > range)
+      return no('out_of_range', `Case à plus de ${range} ft.`);
+    const cell = index.cellsAt(point.x, point.y)[0];
+    if (!cell) return no('invalid_target', 'Case hors de la carte.');
+    const pointPos = { x: point.x, y: point.y, layer: cell.layer };
+    if (
+      (point.x !== caster.pos.x || point.y !== caster.pos.y) &&
+      coverOnLine(s, world, caster.mapId, caster.pos, zOf(world, caster), pointPos, cell.z, [
+        caster.id,
+      ]) === 'blocked'
+    )
+      return no('no_line_of_sight', 'Pas de ligne d’effet vers cette case.');
+    columns = [{ x: point.x, y: point.y }];
+    originForCover = { pos: pointPos, z: cell.z };
   } else if (spell.targeting === 'burst2x2') {
     if (!point) return no('invalid_target', 'Choisissez où lancer le sort.');
     columns = burstColumns(point);
@@ -459,8 +476,47 @@ function spendResource(ctx: Ctx, c: Creature, spellId: string, rank: number): st
   return 'tour de magie';
 }
 
+/**
+ * Lot 8 : Lumière se lance aussi en exploration (hors combat, sans compter les actions) :
+ * c'est un tour de magie qui dure jusqu'aux prochains préparatifs quotidiens.
+ */
+function castLightOutsideCombat(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' }>): void {
+  const caster = getCreature(ctx.s, intent.creatureId);
+  if (caster.side !== 'party') fail('not_allowed', 'Sort impossible.');
+  if (!canAct(caster)) fail('not_allowed', `${caster.name} ne peut pas agir.`);
+  const rank = castRank(ctx.world, caster, intent.spellId, intent.rank);
+  if (rank === null)
+    fail(
+      'not_allowed',
+      spellAvailability(ctx.world, caster, intent.spellId).reason ?? 'Sort indisponible.',
+    );
+  const r = resolveSpell(
+    ctx.s,
+    ctx.world,
+    caster,
+    intent.spellId,
+    intent.actions,
+    intent.targetIds ?? [],
+    intent.point,
+    true,
+    rank,
+  );
+  if (!r.ok) fail(r.reasonCode ?? 'not_allowed', r.reason ?? 'Sort impossible.');
+  if (intent.point) face(caster, intent.point);
+  ctx.events.push({
+    type: 'spellCast',
+    creatureId: caster.id,
+    spellId: r.spell.id,
+    cells: r.cells,
+  });
+  log(ctx, 'info', `${caster.name} lance ${r.spell.name} — tour de magie.`);
+  applyStage3Spell(ctx, caster, r.spell, r.targets, r, rank);
+}
+
 export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' }>): void {
   const combat = ctx.s.combat;
+  if ((!combat || combat.outcome) && intent.spellId === 'light')
+    return castLightOutsideCombat(ctx, intent);
   if (!combat || combat.outcome) fail('not_in_combat', 'Aucun combat en cours.');
   const caster = getCreature(ctx.s, intent.creatureId);
   if (combat.activeId !== caster.id)
@@ -1032,6 +1088,37 @@ function applyStage3Spell(
         endsRound: round + (degree === 'success' ? 1 : 10),
       });
       log(ctx, 'info', `${first.name} est lent ${value}.`);
+      return;
+    }
+    case 'light': {
+      // Lot 8 : orbe de lumière ; sur la case d'un allié, il le suit. 4 au plus par lanceur.
+      const col = r.columns[0];
+      if (!col) return;
+      const holder = targets.find((t) => t.side === caster.side && !t.structure);
+      let lights = ctx.s.lights ?? [];
+      const mine = lights.filter((l) => l.casterId === caster.id);
+      if (mine.length >= 4) lights = lights.filter((l) => l !== mine[0]);
+      let n = 1;
+      while (lights.some((l) => l.id === `lumiere-${n}`)) n++;
+      const layer = ctx.world.maps[caster.mapId]?.cellsAt(col.x, col.y)[0]?.layer ?? 0;
+      ctx.s.lights = [
+        ...lights,
+        {
+          id: `lumiere-${n}`,
+          casterId: caster.id,
+          mapId: caster.mapId,
+          pos: holder ? { ...holder.pos } : { x: col.x, y: col.y, layer },
+          ...(holder ? { attachedTo: holder.id } : {}),
+          brightFeet: rank >= 4 ? 60 : 20,
+        },
+      ];
+      log(
+        ctx,
+        'info',
+        holder
+          ? `Un orbe de lumière flotte près de ${holder.name}.`
+          : `Un orbe de lumière éclaire la case (${col.x}, ${col.y}).`,
+      );
       return;
     }
     case 'fortifySummoning': {

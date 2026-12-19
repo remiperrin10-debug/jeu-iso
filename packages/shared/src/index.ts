@@ -52,3 +52,7 @@ export * from './combat/traps.ts';
 export * from './combat/effects.ts';
 export * from './survival/hero.ts';
 export * from './survival/shop.ts';
+// Lot 8 : vision
+export * from './vision/sight.ts';
+export * from './vision/light.ts';
+export * from './vision/view.ts';

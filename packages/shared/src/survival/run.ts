@@ -218,6 +218,8 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     c.hp = templateOf(ctx.world, c).hpMax;
   }
   regroupInside(ctx);
+  // Lot 8 : préparatifs quotidiens : les orbes de Lumière s'éteignent.
+  s.lights = [];
   // Sorts : emplacements, objet lié et focalisation reviennent (« tout est récupéré »).
   for (const c of s.creatures) {
     if (c.side !== 'party' || c.dead) continue;

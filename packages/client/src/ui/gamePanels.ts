@@ -437,7 +437,7 @@ export class GamePanels {
     const held = hero.held.includes(s.itemId);
     const acts: HTMLElement[] = [];
     const cost = (n: number): string => (combat ? ` ${'◆'.repeat(n)}` : '');
-    if (item.kind === 'weapon') {
+    if (item.kind === 'weapon' || item.light) {
       acts.push(
         held
           ? button(

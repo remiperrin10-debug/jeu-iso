@@ -148,6 +148,18 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Reprendre une run                | « Mes parties » : ligne marquée « Survie » (vague atteinte, ennemis vaincus), « Reprendre »                                                    |
 | Fin de run                       | Fenêtre « Le fortin est tombé » ou « Le fortin a tenu ! » : nouvelle run ou accueil                                                            |
 
+### Ligne de vue et brouillard (lot 8)
+
+| Action                    | Commande                                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Voir ce que voit son pion | Automatique : l'écran montre ce que voit le personnage actif (hors combat : le personnage sélectionné) |
+| Terrain déjà vu           | Affiché en grisé ; les ennemis n'y apparaissent pas                                                    |
+| Ennemi dans la pénombre   | Pion à demi effacé (masqué : test nu DD 5 pour le toucher)                                             |
+| Ennemi hors de vue        | Absent de la carte ; « ? » dans la barre d'initiative ; « Quelqu’un » dans le journal                  |
+| Lumière en combat         | Menu « Sorts ▸ » : Lumière, puis clic sur une case (sur un allié : l'orbe le suit)                     |
+| Lumière hors combat       | C : fiche du magicien → « Lancer Lumière sur soi »                                                     |
+| Lanterne                  | Tenue en main, elle éclaire autour du porteur ; I : sac → « Ranger » ou « Prendre en main »            |
+
 ### Sauvegardes (lot 6)
 
 | Action                       | Commande                                                                                 |
@@ -281,17 +293,21 @@ La fiche (C) liste tous les dons : « • » codé, « ○ » sans effet en comb
 2. Ajoutez une propriété de carte `id` (texte), par exemple `taverne`.
 3. Créez les calques suivants (noms exacts) :
 
-| Calque        | Type   | Contenu                                                                      |
-| ------------- | ------ | ---------------------------------------------------------------------------- |
-| `sol`         | Tuiles | Une tuile = une case existe à cet endroit                                    |
-| `hauteur`     | Tuiles | Tuile portant une propriété entière `z` (0 à 7)                              |
-| `bloque`      | Tuiles | Toute tuile présente = case non praticable                                   |
-| `terrain`     | Tuiles | Propriété `terrain` : `difficult` ou `greaterDifficult`                      |
-| `escaliers`   | Tuiles | Toute tuile présente = escalier (autorise un changement de hauteur de 1)     |
-| `pont`        | Tuiles | Cases de couche 1 (au-dessus du sol), propriété `z` de la tuile              |
-| `transitions` | Objets | Rectangles avec les propriétés `id`, `targetMap`, `targetSpawn`              |
-| `spawns`      | Objets | Points nommés (`depart`, `porte_entree`…)                                    |
-| `ennemis`     | Objets | Points au nom unique, propriétés `modele` (ex. `goblin-warrior`) et `groupe` |
+| Calque        | Type   | Contenu                                                                             |
+| ------------- | ------ | ----------------------------------------------------------------------------------- |
+| `sol`         | Tuiles | Une tuile = une case existe à cet endroit                                           |
+| `hauteur`     | Tuiles | Tuile portant une propriété entière `z` (0 à 7)                                     |
+| `bloque`      | Tuiles | Toute tuile présente = case non praticable                                          |
+| `terrain`     | Tuiles | Propriété `terrain` : `difficult` ou `greaterDifficult`                             |
+| `escaliers`   | Tuiles | Toute tuile présente = escalier (autorise un changement de hauteur de 1)            |
+| `pont`        | Tuiles | Cases de couche 1 (au-dessus du sol), propriété `z` de la tuile                     |
+| `transitions` | Objets | Rectangles avec les propriétés `id`, `targetMap`, `targetSpawn`                     |
+| `spawns`      | Objets | Points nommés (`depart`, `porte_entree`…)                                           |
+| `ennemis`     | Objets | Points au nom unique, propriétés `modele` (ex. `goblin-warrior`) et `groupe`        |
+| `ouvertures`  | Tuiles | Sur une case bloquée : propriété `ouverture` = `meurtriere` ou `fenetre`            |
+| `lumieres`    | Objets | Points (braseros, torches) ; propriété entière `vive` = rayon de lumière vive en ft |
+
+Propriété de carte facultative `lumiere` : `vive` (par défaut), `faible` ou `noir` (nuit).
 
 4. **Incorporez les jeux de tuiles** à la carte (dans Tiled : jeu de tuiles → « Incorporer dans la carte »). Les jeux de tuiles externes ne sont pas lus.
 5. Exportez au format JSON (`.tmj`) dans `packages/client/public/maps/`.
@@ -495,6 +511,21 @@ Pour ajouter un habitant : son profil dans `packages/shared/src/content/npcs.ts`
 | Budgets                 | 40, 60, 80, 120, 150, 150, 115, 210, 150, 130 : réglés par simulation ; ils ne croissent pas toujours, car à XP égale les orques pèsent bien plus que gobelins et morts-vivants contre le fortin                                                                                                                                                |
 | Simulation de référence | 96 runs (12 magiciens × 8 graines) : 28 % de victoires ; la défaite devient plus probable vague après vague (≈ 7 % aux vagues 5 et 6, 10 à 12 % aux vagues 7 et 8, 24 % à la 9e, 46 % au chef) ; aucune défaite aux vagues 1 à 4                                                                                                                |
 | Joueur simulé           | L'IA du jeu : elle reste dans la cour, lance ses sorts sur l'ennemi le plus fort ou la meilleure zone, prend des gardes et des chausse-trappes. Elle ne convoque pas, n'utilise ni métamagie, ni parchemins, ni potions : un joueur humain fait mieux, surtout avec l'école Frontière (16 % de victoires simulées), qui vit de ses convocations |
+
+## Hypothèses retenues au lot 8 (étape 1)
+
+| Sujet                 | Choix                                                                                                                                                                                                                                                                                  |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hauteurs              | Un niveau de hauteur = 5 ft ; les yeux d'une créature de taille moyenne sont à 5 ft au-dessus de son sol ; un mur cache ce qui est derrière s'il dépasse la ligne de vue                                                                                                               |
+| Abri par le décor     | Obstacle qui coupe la ligne à moins de 5 ft de sa hauteur : abri standard (+2) ; meurtrière : abri important (+4) ; fenêtre : abri standard ; un angle de mur frôlé : abri standard. On voit par-dessus ce qui est à son contact (parapet, muret)                                      |
+| Palissade et porte    | Hautes de 15 ft : elles coupent la vue et les tirs (avant, elles donnaient un abri) ; barricade 5 ft ; cœur du fortin 5 ft                                                                                                                                                             |
+| Lumière (Player Core) | Une source éclaire en lumière vive jusqu'à son rayon, en lumière faible jusqu'au double. Torche et brasero : 20 ft (le rayon du brasero est une hypothèse, celui d'une torche) ; lanterne à capote : 30 ft (règle du Player Core) ; sort Lumière : 20 ft, 60 ft au rang 4              |
+| Nuit au fortin        | Le fortin de la survie est dans le noir : 4 braseros dans la cour, la lanterne du magicien ; le reste dépend des sens                                                                                                                                                                  |
+| Sens                  | Lumière faible : créature masquée (test nu DD 5) sauf vision nocturne ; noir : invisible sauf vision dans le noir (en noir et blanc). Elfes : vision nocturne ; nains, gobelins, orcs, kobolds, morts-vivants : vision dans le noir ; rats, loups, vipères : vision nocturne et odorat |
+| Sort Lumière          | Ajouté aux tours de magie arcaniques ; 4 orbes au plus par lanceur (le plus ancien disparaît) ; dure jusqu'aux préparatifs quotidiens (en survie : la fin de la vague) ; hors combat, il se lance sans compter les actions                                                             |
+| Ce que voit le joueur | Le personnage actif ; pendant le tour d'un ennemi : le dernier de vos personnages à avoir joué ; hors combat : le personnage sélectionné. Vos alliés restent toujours affichés                                                                                                         |
+| Mémoire du terrain    | Gardée par carte dans le navigateur (partie sauvegardée) ; pour une partie sans sauvegarde, le temps de la séance                                                                                                                                                                      |
+| Étape 1 seulement     | L'affichage suit la vue ; dans les règles, seuls les murs (ligne d'effet) et la pénombre (masqué) comptent déjà. Caché, non détecté, Chercher, Se cacher, Être furtif et l'IA qui en tient compte arrivent à l'étape 2                                                                 |
 
 ## Mise en ligne sur Render (service web)
 

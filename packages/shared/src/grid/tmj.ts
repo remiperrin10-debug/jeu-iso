@@ -13,19 +13,31 @@
  *  - ennemis     (objets)  points nommés, propriétés modele et groupe (+ layer facultatif)
  *  - pnj         (objets)  lot 5 : points nommés par l'id du personnage (+ layer facultatif)
  *  - conteneurs  (objets)  lot 5 : points nommés par l'id du coffre (+ layer facultatif)
- * La carte porte une propriété `id` (texte). Les jeux de tuiles doivent être incorporés à la carte.
+ *  - ouvertures  (tuiles)  lot 8 : propriété `ouverture` : meurtriere ou fenetre (sur un mur)
+ *  - lumieres    (objets)  lot 8 : points nommés, propriété entière `vive` (rayon de lumière vive, ft)
+ * La carte porte une propriété `id` (texte), et facultativement `lumiere` : vive, faible ou noir
+ * (lot 8 : lumière ambiante ; vive par défaut). Les jeux de tuiles doivent être incorporés.
  */
 import { TILE_H, TILE_W, Z_MAX } from '../constants.ts';
 import type {
   Cell,
   EnemyPlacement,
   Layer,
+  LightLevel,
+  LightPlacement,
   MapDef,
   Placement,
   Pos,
   Terrain,
   Transition,
 } from './types.ts';
+
+/** Lot 8 : lumière ambiante, nom dans Tiled ↔ niveau. */
+const AMBIENT_NAMES: Readonly<Record<string, LightLevel>> = {
+  vive: 'bright',
+  faible: 'dim',
+  noir: 'dark',
+};
 
 // ---------------------------------------------------------------------------
 // Types Tiled (sous-ensemble utilisé)
@@ -248,6 +260,15 @@ export function parseTmj(json: unknown): MapDef {
   const terrainLayer = tileData('terrain');
   const escaliers = tileData('escaliers');
   const pont = tileData('pont');
+  const ouvertures = tileData('ouvertures');
+
+  const openingOf = (gid: number, x: number, y: number): Cell['opening'] => {
+    if (gid === 0) return undefined;
+    const o = tileProps.get(gid)?.get('ouverture');
+    if (o === 'meurtriere') return 'slit';
+    if (o === 'fenetre') return 'window';
+    return fail(`propriété ouverture invalide en (${x}, ${y}) : meurtriere ou fenetre attendu.`);
+  };
 
   const zOf = (gid: number, x: number, y: number, layerName: string): number => {
     const z = tileProps.get(gid)?.get('z');
@@ -274,6 +295,9 @@ export function parseTmj(json: unknown): MapDef {
       const i = y * width + x;
       if (at(sol, i) === 0) continue;
       const hGid = at(hauteur, i);
+      const opening = openingOf(at(ouvertures, i), x, y);
+      if (opening && at(bloque, i) === 0)
+        fail(`ouverture en (${x}, ${y}) sur une case praticable : elle doit être dans un mur.`);
       cells.push({
         x,
         y,
@@ -282,6 +306,7 @@ export function parseTmj(json: unknown): MapDef {
         walkable: at(bloque, i) === 0,
         terrain: terrainOf(at(terrainLayer, i), x, y),
         stairs: at(escaliers, i) !== 0,
+        ...(opening ? { opening } : {}),
       });
     }
   }
@@ -422,7 +447,45 @@ export function parseTmj(json: unknown): MapDef {
   const npcs = placements('pnj', 'le personnage', true);
   const containers = placements('conteneurs', 'le conteneur', false);
 
-  return { id, width, height, cells, transitions, spawns, enemies, npcs, containers };
+  // Lot 8 : lumière ambiante et sources de lumière fixes.
+  const ambientName = mapProps.get('lumiere');
+  let ambient: LightLevel | undefined;
+  if (ambientName !== undefined) {
+    ambient = typeof ambientName === 'string' ? AMBIENT_NAMES[ambientName] : undefined;
+    if (!ambient) fail('propriété lumiere de la carte invalide : vive, faible ou noir attendu.');
+  }
+  const lights: LightPlacement[] = [];
+  for (const obj of objects('lumieres')) {
+    const name = str(obj['name'], 'nom de la lumière');
+    if (name === '' || lights.some((l) => l.id === name))
+      fail(`chaque lumière doit avoir un nom unique (trouvé « ${name} »).`);
+    const props = readProps(obj['properties'], `la lumière ${name}`);
+    const brightFeet = props.get('vive');
+    if (typeof brightFeet !== 'number' || brightFeet <= 0)
+      fail(`la lumière ${name} doit porter la propriété entière vive (rayon en pieds).`);
+    const pos: Pos = {
+      x: Math.floor(num(obj['x'], 'lumiere.x') / tileH),
+      y: Math.floor(num(obj['y'], 'lumiere.y') / tileH),
+      layer: layerProp(props, `la lumière ${name}`),
+    };
+    if (!cellIndex.get(`${pos.x},${pos.y},${pos.layer}`))
+      fail(`la lumière ${name} n’est sur aucune case.`);
+    lights.push({ id: name, pos, brightFeet });
+  }
+
+  return {
+    id,
+    width,
+    height,
+    cells,
+    transitions,
+    spawns,
+    enemies,
+    npcs,
+    containers,
+    ...(ambient ? { ambient } : {}),
+    ...(lights.length ? { lights } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -432,11 +495,18 @@ export function parseTmj(json: unknown): MapDef {
 export const GENERATED_TILESETS = {
   sol: { firstgid: 1, tilecount: 1, image: 'tuiles/sol.png' },
   hauteurs: { firstgid: 2, tilecount: Z_MAX + 1, image: 'tuiles/hauteurs.png' },
-  marqueurs: { firstgid: 2 + Z_MAX + 1, tilecount: 4, image: 'tuiles/marqueurs.png' },
+  marqueurs: { firstgid: 2 + Z_MAX + 1, tilecount: 6, image: 'tuiles/marqueurs.png' },
 } as const;
 
 /** Index des tuiles du jeu « marqueurs ». */
-export const MARKER_TILES = { bloque: 0, escalier: 1, difficile: 2, tresDifficile: 3 } as const;
+export const MARKER_TILES = {
+  bloque: 0,
+  escalier: 1,
+  difficile: 2,
+  tresDifficile: 3,
+  meurtriere: 4,
+  fenetre: 5,
+} as const;
 
 function tileset(name: keyof typeof GENERATED_TILESETS, tiles: TiledTile[]): TiledTileset {
   const def = GENERATED_TILESETS[name];
@@ -469,6 +539,7 @@ export function mapDefToTmj(def: MapDef): TiledMap {
   const terrain = blank();
   const escaliers = blank();
   const pont = blank();
+  const ouvertures = blank();
   const hGid = (z: number): number => GENERATED_TILESETS.hauteurs.firstgid + z;
   const mGid = (m: number): number => GENERATED_TILESETS.marqueurs.firstgid + m;
 
@@ -481,6 +552,8 @@ export function mapDefToTmj(def: MapDef): TiledMap {
       if (c.stairs) escaliers[i] = mGid(MARKER_TILES.escalier);
       if (c.terrain === 'difficult') terrain[i] = mGid(MARKER_TILES.difficile);
       if (c.terrain === 'greaterDifficult') terrain[i] = mGid(MARKER_TILES.tresDifficile);
+      if (c.opening === 'slit') ouvertures[i] = mGid(MARKER_TILES.meurtriere);
+      if (c.opening === 'window') ouvertures[i] = mGid(MARKER_TILES.fenetre);
     } else {
       if (!c.walkable || c.terrain !== 'normal' || c.stairs) {
         throw new Error(
@@ -577,6 +650,22 @@ export function mapDefToTmj(def: MapDef): TiledMap {
     }));
   const npcObjects = pointObjects(def.npcs);
   const containerObjects = pointObjects(def.containers);
+  const lightObjects: TiledObject[] = (def.lights ?? []).map((l) => ({
+    id: nextObjectId++,
+    name: l.id,
+    type: '',
+    x: (l.pos.x + 0.5) * TILE_H,
+    y: (l.pos.y + 0.5) * TILE_H,
+    width: 0,
+    height: 0,
+    rotation: 0,
+    visible: true,
+    point: true,
+    properties: [
+      { name: 'vive', type: 'int', value: l.brightFeet },
+      ...(l.pos.layer === 1 ? [{ name: 'layer', type: 'int', value: 1 } as TiledProperty] : []),
+    ],
+  }));
 
   let layerId = 1;
   const tileLayer = (name: string, data: number[], visible = true): TiledTileLayer => ({
@@ -610,11 +699,13 @@ export function mapDefToTmj(def: MapDef): TiledMap {
     tileLayer('terrain', terrain),
     tileLayer('escaliers', escaliers),
     tileLayer('pont', pont),
+    ...(ouvertures.some((g) => g !== 0) ? [tileLayer('ouvertures', ouvertures)] : []),
     objectLayer('transitions', transitionObjects),
     objectLayer('spawns', spawnObjects),
     objectLayer('ennemis', enemyObjects),
     objectLayer('pnj', npcObjects),
     objectLayer('conteneurs', containerObjects),
+    ...(lightObjects.length ? [objectLayer('lumieres', lightObjects)] : []),
   ];
 
   const heightTiles: TiledTile[] = [];
@@ -636,7 +727,18 @@ export function mapDefToTmj(def: MapDef): TiledMap {
     tileheight: TILE_H,
     nextlayerid: layerId,
     nextobjectid: nextObjectId,
-    properties: [{ name: 'id', type: 'string', value: def.id }],
+    properties: [
+      { name: 'id', type: 'string', value: def.id },
+      ...(def.ambient && def.ambient !== 'bright'
+        ? [
+            {
+              name: 'lumiere',
+              type: 'string',
+              value: def.ambient === 'dim' ? 'faible' : 'noir',
+            } as TiledProperty,
+          ]
+        : []),
+    ],
     layers,
     tilesets: [
       tileset('sol', []),
@@ -651,6 +753,14 @@ export function mapDefToTmj(def: MapDef): TiledMap {
         {
           id: MARKER_TILES.tresDifficile,
           properties: [{ name: 'terrain', type: 'string', value: 'greaterDifficult' }],
+        },
+        {
+          id: MARKER_TILES.meurtriere,
+          properties: [{ name: 'ouverture', type: 'string', value: 'meurtriere' }],
+        },
+        {
+          id: MARKER_TILES.fenetre,
+          properties: [{ name: 'ouverture', type: 'string', value: 'fenetre' }],
         },
       ]),
     ],

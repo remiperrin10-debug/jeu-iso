@@ -283,6 +283,14 @@ export class CharacterView {
     this.ring.setVisible(mode !== 'none').setTint(mode === 'active' ? 0x5fe3ff : 0xffe066);
   }
 
+  /** Lot 8 : créature masquée (lumière faible) : à demi effacée. */
+  setConcealed(concealed: boolean): void {
+    if (this.concealed === concealed) return;
+    this.concealed = concealed;
+    this.body.setAlpha(concealed ? 0.45 : 1);
+  }
+  private concealed = false;
+
   setOccluded(occluded: boolean): void {
     this.silhouette.setVisible(occluded && !this.gone && !this.structure);
   }

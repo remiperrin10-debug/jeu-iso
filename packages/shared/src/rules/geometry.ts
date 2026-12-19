@@ -8,6 +8,7 @@ import { attacksOf } from '../inventory/hands.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
+import { EYE_FEET, sightGrid, sightLine } from '../vision/sight.ts';
 
 /** Distance en pieds, mesurée comme un déplacement (1re diagonale 5 ft, 2e 10 ft…). */
 export function distanceFeet(a: Pos, b: Pos): number {
@@ -141,14 +142,14 @@ export function lineCells(
   return { crossed: out, grazed };
 }
 
-export type CoverResult = 'none' | 'lesser' | 'standard' | 'blocked';
+export type CoverResult = 'none' | 'lesser' | 'standard' | 'greater' | 'blocked';
 
 /**
- * Ligne de vue et abri entre deux créatures (règle du lot 2) :
- * une case de sol traversée est un obstacle si c'est un mur, une haie ou un meuble plus haut que
- * la plus basse des deux créatures, ou un relief plus haut que les deux. Un obstacle plus haut que
- * les deux d'au moins 2 niveaux coupe la ligne de vue. Le tablier d'un pont n'est jamais un obstacle.
- * Sans obstacle, une créature sur la ligne donne un abri inférieur.
+ * Ligne de vue et abri entre deux créatures. Lot 8 : la ligne est calculée en trois dimensions
+ * (vision/sight.ts) : un mur, un relief ou un ouvrage qui dépasse la ligne entre les yeux de
+ * l'une et le sommet de l'autre la coupe ; sinon il donne un abri standard s'il en cache une
+ * partie ; une meurtrière donne un abri important, une fenêtre un abri standard. Le tablier d'un
+ * pont n'est jamais un obstacle. Sans obstacle, une créature sur la ligne donne un abri inférieur.
  */
 export function coverBetween(
   state: GameState,
@@ -173,44 +174,19 @@ export function coverOnLine(
   zb: number,
   excludeIds: readonly string[],
 ): CoverResult {
-  const index = world.maps[mapId];
-  if (!index) throw new Error(`Carte inconnue : ${mapId}`);
-  const low = Math.min(za, zb);
-  const high = Math.max(za, zb);
-  let standard = false;
-  let lesser = false;
-  const others = creaturesOnMap(state, mapId).filter((c) => !excludeIds.includes(c.id));
-  const isObstacle = (p: { x: number; y: number }): number | null => {
-    const ground = index.cellAt(p.x, p.y, 0);
-    if (!ground) return null;
-    const obstacle = ground.walkable ? ground.z > high : ground.z > low;
-    return obstacle ? ground.z : null;
-  };
+  if (!world.maps[mapId]) throw new Error(`Carte inconnue : ${mapId}`);
+  const g = sightGrid(state, world, mapId);
+  const line = sightLine(g, a, za * CELL_FEET + EYE_FEET, b, zb * CELL_FEET + EYE_FEET);
+  if (line.blocked) return 'blocked';
+  if (line.cover === 'greater') return 'greater';
+  if (line.cover === 'standard') return 'standard';
+  // Une créature sur la ligne (ou dont la case est frôlée) donne un abri inférieur ; un ouvrage
+  // est déjà compté comme un obstacle.
   const { crossed, grazed } = lineCells(a, b);
-  // Lot 7 : un ouvrage du fortin (palissade, porte, barricade) donne un abri standard, comme un
-  // muret (hypothèse : on tire par-dessus, il ne bloque pas la vue) ; une créature, un abri inférieur.
-  const coverAt = (p: { x: number; y: number }): 'standard' | 'lesser' | null => {
-    const o = others.find((c) => c.pos.x === p.x && c.pos.y === p.y);
-    if (!o) return null;
-    return o.structure && o.structure !== 'heart' ? 'standard' : 'lesser';
-  };
-  for (const p of crossed) {
-    const z = isObstacle(p);
-    if (z !== null) {
-      if (z >= high + 2) return 'blocked';
-      standard = true;
-    }
-    const c = coverAt(p);
-    if (c === 'standard') standard = true;
-    else if (c === 'lesser') lesser = true;
-  }
-  for (const p of grazed) {
-    if (isObstacle(p) !== null) standard = true;
-    const c = coverAt(p);
-    if (c === 'standard') standard = true;
-    else if (c === 'lesser') lesser = true;
-  }
-  if (standard) return 'standard';
+  const on = new Set([...crossed, ...grazed].map((p) => `${p.x},${p.y}`));
+  const lesser = creaturesOnMap(state, mapId).some(
+    (c) => !excludeIds.includes(c.id) && !c.structure && on.has(`${c.pos.x},${c.pos.y}`),
+  );
   return lesser ? 'lesser' : 'none';
 }
 

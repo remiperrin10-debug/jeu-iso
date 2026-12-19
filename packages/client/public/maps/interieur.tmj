@@ -331,10 +331,10 @@
    "name": "marqueurs",
    "tilewidth": 64,
    "tileheight": 32,
-   "tilecount": 4,
-   "columns": 4,
+   "tilecount": 6,
+   "columns": 6,
    "image": "tuiles/marqueurs.png",
-   "imagewidth": 256,
+   "imagewidth": 384,
    "imageheight": 32,
    "margin": 0,
    "spacing": 0,
@@ -362,6 +362,26 @@
        "name": "terrain",
        "type": "string",
        "value": "greaterDifficult"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "properties": [
+      {
+       "name": "ouverture",
+       "type": "string",
+       "value": "meurtriere"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "properties": [
+      {
+       "name": "ouverture",
+       "type": "string",
+       "value": "fenetre"
       }
      ]
     }

@@ -2,6 +2,8 @@ import type {
   Cell,
   EnemyPlacement,
   Layer,
+  LightLevel,
+  LightPlacement,
   MapDef,
   Placement,
   Pos,
@@ -21,6 +23,9 @@ export interface MapDraft {
   enemies: EnemyPlacement[];
   npcs: Placement[];
   containers: Placement[];
+  /** Lot 8 : lumière ambiante et sources fixes. */
+  ambient?: LightLevel;
+  lights: LightPlacement[];
 }
 
 export interface CellPatch {
@@ -28,6 +33,13 @@ export interface CellPatch {
   walkable?: boolean;
   terrain?: Terrain;
   stairs?: boolean;
+  /** Lot 8 : meurtrière ou fenêtre (sur un mur). */
+  opening?: 'slit' | 'window';
+}
+
+/** Lot 8 : source de lumière fixe (brasero…), rayon de lumière vive en pieds. */
+export function addLight(d: MapDraft, id: string, x: number, y: number, brightFeet: number): void {
+  d.lights.push({ id, pos: { x, y, layer: 0 }, brightFeet });
 }
 
 /** Carte pleine : sol praticable à z = 0 partout. */
@@ -49,6 +61,7 @@ export function createDraft(id: string, width: number, height: number): MapDraft
     enemies: [],
     npcs: [],
     containers: [],
+    lights: [],
   };
 }
 
@@ -160,5 +173,7 @@ export function finalizeDraft(d: MapDraft): MapDef {
     enemies: d.enemies.map((e) => ({ ...e, pos: { ...e.pos } })),
     npcs: d.npcs.map((e) => ({ ...e, pos: { ...e.pos } })),
     containers: d.containers.map((e) => ({ ...e, pos: { ...e.pos } })),
+    ...(d.ambient && d.ambient !== 'bright' ? { ambient: d.ambient } : {}),
+    ...(d.lights.length ? { lights: d.lights.map((l) => ({ ...l, pos: { ...l.pos } })) } : {}),
   };
 }

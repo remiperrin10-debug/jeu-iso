@@ -2,8 +2,8 @@
  * Lot 5 : pions des personnages non joueurs (avec leur nom, et « ! » ou « ? » quand une quête
  * les concerne) et objets posés sur la carte (coffre, caisse, tas de butin).
  */
-import type Phaser from 'phaser';
-import type { ContainerState, Facing, MapIndex, NpcState, Trap } from '@jeu-iso/shared';
+import Phaser from 'phaser';
+import type { ContainerState, Facing, MapIndex, NpcState, Pos, Trap } from '@jeu-iso/shared';
 import { DIRECTIONS, depthOf, gridToScreen, npcDef } from '@jeu-iso/shared';
 import { PAWN, TEX } from './textures.ts';
 
@@ -148,7 +148,72 @@ export class TrapView {
     }
   }
 
+  setVisible(v: boolean): void {
+    this.gfx.setVisible(v);
+  }
+
   destroy(): void {
     this.gfx.destroy();
+  }
+}
+
+/** Lot 8 : brasero (vasque et flammes) ou orbe du sort Lumière, avec un halo. */
+export class LightView {
+  readonly id: string;
+  readonly pos: Pos;
+  readonly kind: 'brazier' | 'orb';
+  private readonly gfx: Phaser.GameObjects.Graphics;
+  private readonly glow: Phaser.GameObjects.Graphics;
+
+  constructor(scene: Phaser.Scene, id: string, pos: Pos, index: MapIndex, kind: 'brazier' | 'orb') {
+    this.id = id;
+    this.pos = { ...pos };
+    this.kind = kind;
+    const f = feetOf(index, pos);
+    const depth = depthOf(pos.x, pos.y, f.z, true);
+    this.glow = scene.add
+      .graphics()
+      .setPosition(f.x, f.y)
+      .setDepth(depth - 3);
+    this.glow.setBlendMode(Phaser.BlendModes.ADD);
+    const warm = kind === 'brazier' ? 0xff9a3c : 0xfff2b0;
+    for (const [r, a] of [
+      [34, 0.08],
+      [22, 0.12],
+      [12, 0.18],
+    ] as const) {
+      this.glow.fillStyle(warm, a);
+      this.glow.fillEllipse(0, kind === 'brazier' ? -14 : -30, r * 2, r * 1.4);
+    }
+    this.gfx = scene.add.graphics().setPosition(f.x, f.y).setDepth(depth);
+    if (kind === 'brazier') {
+      // Pied, vasque, braises et flammes.
+      this.gfx.fillStyle(0x2b2724, 1);
+      this.gfx.fillRect(-2, -10, 4, 10);
+      this.gfx.fillEllipse(0, 0, 14, 5);
+      this.gfx.fillStyle(0x3a332d, 1);
+      this.gfx.fillEllipse(0, -11, 18, 7);
+      this.gfx.fillStyle(0xd2461e, 1);
+      this.gfx.fillEllipse(0, -13, 14, 4);
+      this.gfx.fillStyle(0xff9a3c, 1);
+      this.gfx.fillTriangle(-6, -13, 0, -28, 4, -13);
+      this.gfx.fillStyle(0xffd35c, 1);
+      this.gfx.fillTriangle(-2, -13, 2, -23, 5, -13);
+    } else {
+      this.gfx.fillStyle(0xfff6c8, 0.95);
+      this.gfx.fillCircle(0, -30, 5);
+      this.gfx.fillStyle(0xffffff, 1);
+      this.gfx.fillCircle(-1, -31, 2);
+    }
+  }
+
+  setVisible(v: boolean): void {
+    this.gfx.setVisible(v);
+    this.glow.setVisible(v);
+  }
+
+  destroy(): void {
+    this.gfx.destroy();
+    this.glow.destroy();
   }
 }

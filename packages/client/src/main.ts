@@ -58,6 +58,8 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
     scene: [BootScene, WorldScene, UIScene, CombatHud],
   });
   game.registry.set('session', session);
+  // Lot 8 : mémoire du brouillard de guerre, par partie (rien pour les essais sans sauvegarde).
+  game.registry.set('fogKey', saved ? `jeuIso.brouillard.${saved.code}` : null);
   // Lot 5 : panneaux HTML (conversation, sac, fouille, journal).
   const panels = new GamePanels(session, game);
   game.registry.set('panels', panels);

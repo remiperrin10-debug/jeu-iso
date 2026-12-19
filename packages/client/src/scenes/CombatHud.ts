@@ -71,6 +71,8 @@ export class CombatHud extends Phaser.Scene {
   private mode: CombatMode = { kind: 'auto' };
   /** Barre des sorts ouverte à la place des actions. */
   private spellMenu = false;
+  /** Lot 8 : créatures hors de vue (fournies par la scène du monde). */
+  private hidden = new Set<string>();
   /** Lot 7 : choix de la créature d'une convocation (sous-menu des sorts). */
   private summonMenu: { spellId: string; rank: number; itemId?: string } | null = null;
   /** Hauteur courante de la barre d'actions (elle passe sur plusieurs lignes si besoin). */
@@ -173,6 +175,12 @@ export class CombatHud extends Phaser.Scene {
     const onBanner = (text: string): void => this.showBanner(text);
     const onEnded = (result: 'victory' | 'defeat'): void => this.showEnd(result);
     const onSheet = (id: string): void => this.openSheet(id);
+    // Lot 8 : créatures hors de vue de notre personnage (barre d'initiative anonymisée).
+    const onFog = (hidden: Set<string>): void => {
+      this.hidden = hidden;
+      this.refresh();
+    };
+    this.game.events.on('fog-hidden', onFog);
     const onModeSync = (mode: CombatMode): void => {
       this.mode = mode;
       this.refresh();
@@ -191,6 +199,7 @@ export class CombatHud extends Phaser.Scene {
       this.game.events.off('banner', onBanner);
       this.game.events.off('combat-ended', onEnded);
       this.game.events.off('open-sheet', onSheet);
+      this.game.events.off('fog-hidden', onFog);
       this.game.events.off('combat-mode-sync', onModeSync);
       this.scale.off(Phaser.Scale.Events.RESIZE, this.refresh, this);
     });
@@ -218,8 +227,10 @@ export class CombatHud extends Phaser.Scene {
     if (!active) return 'Tour de …';
     const owner = active.side === 'party' ? this.session.controllerOf(active.id) : null;
     if (owner && !owner.me) return `Tour de ${active.name} — joué par ${owner.pseudo}`;
-    if (active.side === 'enemy' && this.session.online) return `Tour de ${active.name} (serveur)…`;
-    return `Tour de ${active.name}…`;
+    // Lot 8 : on ne nomme pas une créature que notre personnage ne voit pas.
+    const who = this.hidden.has(active.id) ? 'quelque chose, hors de vue' : active.name;
+    if (active.side === 'enemy' && this.session.online) return `Tour de ${who} (serveur)…`;
+    return `Tour de ${who}…`;
   }
 
   private setMode(mode: CombatMode): void {
@@ -710,22 +721,24 @@ export class CombatHud extends Phaser.Scene {
         const what =
           spell.targeting === 'cone'
             ? 'visez une direction'
-            : spell.targeting === 'line'
-              ? 'visez une direction (ligne)'
-              : spell.targeting === 'burst'
-                ? `visez une case (explosion de ${spell.areaFeet ?? 20} ft autour de son coin)`
-                : spell.targeting === 'mySummon'
-                  ? 'cliquez sur une de vos créatures convoquées'
-                  : spell.targeting === 'burst2x2'
-                    ? 'visez une case (la zone couvre 4 cases)'
-                    : spell.targeting === 'emanation' ||
-                        (spell.id === 'heal' && this.mode.actions === 3)
-                      ? 'cliquez pour confirmer la zone'
-                      : spell.targeting === 'ally' || spell.targeting === 'dying'
-                        ? 'cliquez sur un allié'
-                        : this.mode.picks.length > 0
-                          ? 'cliquez une 2e cible, ou la même pour une seule'
-                          : 'cliquez sur une créature (alliés compris)';
+            : spell.targeting === 'point'
+              ? 'cliquez sur une case (un allié qui s’y tient porte la lumière)'
+              : spell.targeting === 'line'
+                ? 'visez une direction (ligne)'
+                : spell.targeting === 'burst'
+                  ? `visez une case (explosion de ${spell.areaFeet ?? 20} ft autour de son coin)`
+                  : spell.targeting === 'mySummon'
+                    ? 'cliquez sur une de vos créatures convoquées'
+                    : spell.targeting === 'burst2x2'
+                      ? 'visez une case (la zone couvre 4 cases)'
+                      : spell.targeting === 'emanation' ||
+                          (spell.id === 'heal' && this.mode.actions === 3)
+                        ? 'cliquez pour confirmer la zone'
+                        : spell.targeting === 'ally' || spell.targeting === 'dying'
+                          ? 'cliquez sur un allié'
+                          : this.mode.picks.length > 0
+                            ? 'cliquez une 2e cible, ou la même pour une seule'
+                            : 'cliquez sur une créature (alliés compris)';
         return `${spell.name} : ${what} (Échap pour annuler)`;
       }
     }
@@ -775,6 +788,18 @@ export class CombatHud extends Phaser.Scene {
         const t = templateOf(this.session.world, c);
         const active = id === combat.activeId;
         const x = x0 + i * (cardW + gap);
+        if (this.hidden.has(id)) {
+          // Lot 8 : hors de vue : on sait seulement que quelque chose joue à ce rang.
+          const box = this.add
+            .rectangle(x, 8, cardW, 50, 0x2a2d33, 0.95)
+            .setOrigin(0, 0)
+            .setStrokeStyle(active ? 3 : 1, active ? 0x5fe3ff : 0x3a424d);
+          const q = this.add
+            .text(x + cardW / 2, 20, '?', { ...FONT, fontSize: '18px', color: '#8a929c' })
+            .setOrigin(0.5, 0);
+          this.initiative.add([box, q]);
+          return;
+        }
         const color = c.side === 'enemy' ? 0x5a1f1c : 0x1f252d;
         const box = this.add
           .rectangle(x, 8, cardW, 50, color, 0.95)
@@ -948,7 +973,7 @@ export class CombatHud extends Phaser.Scene {
       const bottom = height - UI_BAR_HEIGHT - this.barHeight - 8;
       const lines = this.state.log
         .slice(-LOG_LINES)
-        .map((l) => (l.kind === 'turn' ? `▸ ${l.text}` : l.text));
+        .map((l) => this.maskHidden(l.kind === 'turn' ? `▸ ${l.text}` : l.text));
       this.logPanel.setPosition(width - LOG_W - 8, top);
       (this.logPanel.getByName('bg') as Phaser.GameObjects.Rectangle).setSize(
         LOG_W,
@@ -969,6 +994,20 @@ export class CombatHud extends Phaser.Scene {
     this.endPanel.setPosition(width / 2, height * 0.42);
     this.sheet.setPosition(12, combat ? INITIATIVE_Y + 66 : 70);
     if (this.sheet.visible && this.sheetId) this.fillSheet(this.sheetId);
+  }
+
+  /** Lot 8 : dans le journal, une créature hors de vue n'est pas nommée (on l'entend seulement). */
+  private maskHidden(text: string): string {
+    if (this.hidden.size === 0) return text;
+    const names = [...this.hidden]
+      .map((id) => this.creature(id)?.name)
+      .filter((n): n is string => !!n)
+      .sort((a, b) => b.length - a.length);
+    for (const n of names) {
+      const re = new RegExp(`${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`, 'g');
+      text = text.replace(re, 'Quelqu’un');
+    }
+    return text;
   }
 
   private showBanner(text: string): void {
@@ -1195,6 +1234,20 @@ export class CombatHud extends Phaser.Scene {
             : undefined,
         );
       });
+      // Lot 8 : Lumière se lance aussi en exploration ; ici, l'orbe suit le personnage.
+      if (exploring && party && sc.cantrips.includes('light') && this.session.canControl(c.id))
+        row('  ✦ Lancer Lumière sur soi (l’orbe vous suit)', () => {
+          this.toast(
+            this.session.act({
+              type: 'castSpell',
+              creatureId: c.id,
+              spellId: 'light',
+              actions: 2,
+              point: { ...c.pos },
+            }),
+          );
+          this.fillSheet(c.id);
+        });
     }
     if (party && t.skills?.stealth !== undefined) {
       const avoid = c.exploration === 'avoidNotice';

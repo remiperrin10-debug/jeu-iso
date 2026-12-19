@@ -329,7 +329,31 @@ function summonables(): CreatureTemplate[] {
   ];
 }
 
-export const BESTIARY: readonly CreatureTemplate[] = [
+/**
+ * Lot 8 : sens spéciaux des créatures (Monster Core) : vision dans le noir des gobelins, kobolds,
+ * orques, morts-vivants et élémentaires ; vision nocturne et odorat (imprécis, 30 ft) des animaux.
+ */
+const SENSES: Readonly<Record<string, CreatureTemplate['senses']>> = {
+  'giant-rat': { lowLightVision: true, scent: 30 },
+  viper: { lowLightVision: true, scent: 30 },
+  wolf: { lowLightVision: true, scent: 30 },
+  'hunting-spider': { darkvision: true },
+  'skeleton-guard': { darkvision: true },
+  'zombie-shambler': { darkvision: true },
+  'plague-zombie': { darkvision: true },
+  'wolf-skeleton': { darkvision: true },
+  'air-scamp': { darkvision: true },
+  'earth-scamp': { darkvision: true },
+  'fire-scamp': { darkvision: true },
+  'goblin-warrior': { darkvision: true },
+  'kobold-warrior': { darkvision: true },
+  'kobold-scout': { darkvision: true },
+  'orc-scrapper': { darkvision: true },
+  'orc-veteran': { darkvision: true },
+  'orc-warchief': { darkvision: true },
+};
+
+const BASE_BESTIARY: readonly CreatureTemplate[] = [
   {
     id: 'goblin-warrior',
     name: 'Gobelin',
@@ -356,6 +380,10 @@ export const BESTIARY: readonly CreatureTemplate[] = [
   ...survivalEnemies(),
   ...summonables(),
 ];
+
+export const BESTIARY: readonly CreatureTemplate[] = BASE_BESTIARY.map((t) =>
+  SENSES[t.id] ? { ...t, senses: SENSES[t.id] } : t,
+);
 
 /**
  * Lot 7, étape 4 : ajustement d'élite (Monster Core p. 6) : niveau +1 ; +2 à la CA, aux jets

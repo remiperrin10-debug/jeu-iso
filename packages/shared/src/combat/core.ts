@@ -208,8 +208,10 @@ function circumstanceAc(
     if (v > 0) options.push({ label: 'bouclier levé', value: v });
   }
   if (target.shieldSpell) options.push({ label: 'sort Bouclier', value: 1 });
-  let coverBonus = cover === 'lesser' ? 1 : cover === 'standard' ? 2 : 0;
-  if (target.cover === 'taken') coverBonus = cover === 'standard' ? 4 : Math.max(coverBonus, 2);
+  // Lot 8 : abri important (meurtrière) : +4.
+  let coverBonus = cover === 'lesser' ? 1 : cover === 'standard' ? 2 : cover === 'greater' ? 4 : 0;
+  if (target.cover === 'taken')
+    coverBonus = cover === 'standard' || cover === 'greater' ? 4 : Math.max(coverBonus, 2);
   if (coverBonus > 0) {
     options.push({
       label: coverBonus === 4 ? 'abri supérieur' : coverBonus === 2 ? 'abri' : 'abri inférieur',
@@ -532,6 +534,7 @@ export const SAVE_LABELS: Readonly<Record<SaveType, string>> = {
 
 /** Bonus d'abri aux Réflexes contre une zone : standard +2, supérieur +4 (l'abri inférieur ne compte pas). */
 export function areaCoverBonus(target: Creature, cover: CoverResult): number {
+  if (cover === 'greater') return 4;
   if (cover === 'standard') return target.cover === 'taken' ? 4 : 2;
   return 0;
 }

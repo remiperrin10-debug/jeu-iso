@@ -58,13 +58,18 @@ for (let z = 0; z <= Z_MAX; z++) {
   drawGlyph(hauteurs, String(z), z * TILE_W + TILE_W / 2, TILE_H / 2, 3, z > 3 ? BLACK : WHITE);
 }
 
-const marqueurs = createImage(TILE_W * 4, TILE_H);
+const marqueurs = createImage(TILE_W * 6, TILE_H);
 fillDiamond(marqueurs, MARKER_TILES.bloque * TILE_W, 0, TILE_W, TILE_H, [107, 107, 115, 220]);
 drawGlyph(marqueurs, 'X', MARKER_TILES.bloque * TILE_W + 32, 16, 3, WHITE);
 fillDiamond(marqueurs, MARKER_TILES.escalier * TILE_W, 0, TILE_W, TILE_H, [179, 155, 114, 220]);
 drawGlyph(marqueurs, 'E', MARKER_TILES.escalier * TILE_W + 32, 16, 3, BLACK);
 fillDiamond(marqueurs, MARKER_TILES.difficile * TILE_W, 0, TILE_W, TILE_H, [110, 82, 51, 200]);
 fillDiamond(marqueurs, MARKER_TILES.tresDifficile * TILE_W, 0, TILE_W, TILE_H, [60, 44, 28, 220]);
+// Lot 8 : ouvertures dans les murs.
+fillDiamond(marqueurs, MARKER_TILES.meurtriere * TILE_W, 0, TILE_W, TILE_H, [90, 120, 170, 220]);
+drawGlyph(marqueurs, 'M', MARKER_TILES.meurtriere * TILE_W + 32, 16, 3, WHITE);
+fillDiamond(marqueurs, MARKER_TILES.fenetre * TILE_W, 0, TILE_W, TILE_H, [140, 180, 230, 220]);
+drawGlyph(marqueurs, 'F', MARKER_TILES.fenetre * TILE_W + 32, 16, 3, BLACK);
 
 const images = { sol, hauteurs, marqueurs } as const;
 for (const name of Object.keys(GENERATED_TILESETS) as (keyof typeof GENERATED_TILESETS)[]) {

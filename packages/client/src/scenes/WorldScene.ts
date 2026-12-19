@@ -11,6 +11,9 @@ import type {
   Pos,
 } from '@jeu-iso/shared';
 import {
+  SEEN_CONCEALED,
+  SEEN_NONE,
+  lightSources,
   DAMAGE_TYPE_LABELS,
   QUESTS,
   attacksOf,
@@ -63,7 +66,8 @@ import { MapView } from '../render/mapView.ts';
 import { isOccluded } from '../render/occlusion.ts';
 import { PathPreview } from '../render/pathPreview.ts';
 import { RangeOverlay } from '../render/rangeOverlay.ts';
-import { ContainerView, NpcView, TrapView } from '../render/propViews.ts';
+import { ContainerView, LightView, NpcView, TrapView } from '../render/propViews.ts';
+import { Fog } from '../render/fog.ts';
 import { TileOverlay } from '../render/tileOverlay.ts';
 import type { Session, SessionMeta } from '../session.ts';
 import type { GamePanels } from '../ui/gamePanels.ts';
@@ -116,6 +120,11 @@ export class WorldScene extends Phaser.Scene {
   private readonly npcViews = new Map<string, NpcView>();
   private readonly boxViews = new Map<string, ContainerView>();
   private readonly trapViews = new Map<string, TrapView>();
+  /** Lot 8 : braseros et orbes de Lumière. */
+  private readonly lightViews = new Map<string, LightView>();
+  /** Lot 8 : brouillard de guerre (ce que voit son personnage). */
+  private fog!: Fog;
+  private fogHiddenKey = '';
   private preview!: PathPreview;
   private debug!: DebugOverlay;
   private cameraCtl!: CameraController;
@@ -149,6 +158,7 @@ export class WorldScene extends Phaser.Scene {
 
   create(): void {
     this.session = this.registry.get('session') as Session;
+    this.fog = new Fog((this.registry.get('fogKey') as string | null | undefined) ?? null);
     this.cameraCtl = new CameraController(this);
     this.preview = new PathPreview(this);
     this.debug = new DebugOverlay(this);
@@ -245,6 +255,8 @@ export class WorldScene extends Phaser.Scene {
     this.boxViews.clear();
     for (const v of this.trapViews.values()) v.destroy();
     this.trapViews.clear();
+    for (const v of this.lightViews.values()) v.destroy();
+    this.lightViews.clear();
     this.syncProps();
     this.syncAll(true);
     this.debug.refresh(index);
@@ -296,6 +308,22 @@ export class WorldScene extends Phaser.Scene {
     }
     for (const t of traps)
       if (!this.trapViews.has(t.id)) this.trapViews.set(t.id, new TrapView(this, t, index));
+    // Lot 8 : sources de lumière visibles (braseros de la carte, orbes de Lumière).
+    const lights = lightSources(s, this.session.world, this.displayedMapId).filter(
+      (l) => !l.holderId,
+    );
+    for (const [id, v] of this.lightViews) {
+      const l = lights.find((x) => x.id === id);
+      if (l && samePos(l.pos, v.pos)) continue;
+      v.destroy();
+      this.lightViews.delete(id);
+    }
+    for (const l of lights)
+      if (!this.lightViews.has(l.id))
+        this.lightViews.set(
+          l.id,
+          new LightView(this, l.id, l.pos, index, l.id.startsWith('lumiere-') ? 'orb' : 'brazier'),
+        );
   }
 
   private npcAt(wx: number, wy: number, cell: Cell | undefined): NpcState | undefined {
@@ -436,6 +464,10 @@ export class WorldScene extends Phaser.Scene {
     const state = this.session.state;
     const combat = state.combat;
     this.removeGoneViews();
+    if (this.mapView && this.displayedMapId === state.mapId)
+      this.fog.refresh(state, this.session.world, this.mapView, (id) =>
+        this.session.canControl(id),
+      );
     for (const c of state.creatures) {
       const v = this.views.get(c.id);
       if (!v) continue;
@@ -484,7 +516,9 @@ export class WorldScene extends Phaser.Scene {
 
   private float(c: Creature | undefined, text: string, color: string, size = 15): void {
     const v = c ? this.views.get(c.id) : undefined;
-    if (!v) return;
+    if (!v || !c) return;
+    // Lot 8 : rien ne s'affiche sur une créature hors de vue.
+    if (!this.shownCreature(c, v.gridPos)) return;
     floatText(this, v.feet.x, v.feet.y - FLOAT_Y, text, color, { size });
   }
 
@@ -609,7 +643,10 @@ export class WorldScene extends Phaser.Scene {
       case 'turnStarted': {
         this.syncAll();
         const v = this.views.get(e.creatureId);
-        if (v) this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
+        // Lot 8 : la caméra ne va pas montrer une créature hors de vue.
+        const tc = this.creature(e.creatureId);
+        if (v && tc && this.shownCreature(tc, v.gridPos))
+          this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
         this.setMode({ kind: 'auto' });
         return next(300);
       }
@@ -755,12 +792,59 @@ export class WorldScene extends Phaser.Scene {
 
   /** Créature sous le pointeur : pion touché, ou occupant de la case visée. */
   private creatureAt(wx: number, wy: number, cell: Cell | undefined): Creature | undefined {
+    // Lot 8 : une créature hors de vue n'est ni survolée ni cliquée.
     const hit = [...this.views.values()]
-      .filter((v) => v.hitTest(wx, wy))
+      .filter((v) => v.container.visible && v.hitTest(wx, wy))
       .sort((a, b) => b.depth - a.depth)[0];
     if (hit) return this.creature(hit.id);
     if (!cell) return undefined;
-    return occupant(this.session.state, this.session.state.mapId, cell);
+    const c = occupant(this.session.state, this.session.state.mapId, cell);
+    return c && this.views.get(c.id)?.container.visible !== false ? c : undefined;
+  }
+
+  /** Lot 8 : la créature est-elle affichée (vue par notre personnage, ou alliée) ? */
+  private shownCreature(c: Creature, pos: Pos): boolean {
+    if (c.side === 'party') return true;
+    if (!this.mapView) return true;
+    return this.fog.seen(this.index, pos) > SEEN_NONE;
+  }
+
+  /** Lot 8 : applique le brouillard aux pions, aux objets et aux lumières (à chaque image). */
+  private applyFog(): void {
+    if (!this.mapView) return;
+    const s = this.session.state;
+    const hidden: string[] = [];
+    for (const v of this.views.values()) {
+      const c = this.creature(v.id);
+      const show = !c || this.shownCreature(c, c.pos);
+      if (!show && c) hidden.push(c.id);
+      v.container.setVisible(show || (!!c && this.shownCreature(c, v.gridPos)));
+      if (show && c && c.side !== 'party')
+        v.setConcealed(this.fog.seen(this.index, v.gridPos) === SEEN_CONCEALED);
+    }
+    for (const n of s.npcs) {
+      const v = this.npcViews.get(n.id);
+      if (v) v.container.setVisible(this.fog.known(this.index, n.pos));
+    }
+    for (const b of s.containers) {
+      const v = this.boxViews.get(b.id);
+      if (v) v.image.setVisible(this.fog.known(this.index, b.pos));
+    }
+    for (const t of s.traps ?? []) {
+      const v = this.trapViews.get(t.id);
+      if (v) v.setVisible(this.fog.known(this.index, t.pos));
+    }
+    const key = hidden.sort().join(',');
+    if (key !== this.fogHiddenKey) {
+      this.fogHiddenKey = key;
+      this.game.events.emit('fog-hidden', new Set(hidden));
+    }
+    for (const v of this.lightViews.values())
+      v.setVisible(
+        v.kind === 'brazier'
+          ? this.fog.known(this.index, v.pos)
+          : this.fog.seen(this.index, v.pos) > SEEN_NONE,
+      );
   }
 
   /** Héros dont c'est le tour, s'il peut agir et si ce joueur le commande. */
@@ -900,6 +984,7 @@ export class WorldScene extends Phaser.Scene {
       t === 'burst2x2' ||
       t === 'line' ||
       t === 'burst' ||
+      t === 'point' ||
       t === 'emanation' ||
       (mode.spellId === 'heal' && mode.actions === 3)
     );
@@ -910,7 +995,10 @@ export class WorldScene extends Phaser.Scene {
     cell: Cell | undefined,
   ): Pos | undefined {
     const t = spellById(mode.spellId).targeting;
-    if ((t === 'cone' || t === 'burst2x2' || t === 'line' || t === 'burst') && cell)
+    if (
+      (t === 'cone' || t === 'burst2x2' || t === 'line' || t === 'burst' || t === 'point') &&
+      cell
+    )
       return { x: cell.x, y: cell.y, layer: cell.layer };
     return undefined;
   }
@@ -945,7 +1033,10 @@ export class WorldScene extends Phaser.Scene {
     if (this.isAreaSpell(mode)) {
       const point = this.spellPoint(mode, cell);
       const t = spellById(mode.spellId).targeting;
-      if ((t === 'cone' || t === 'burst2x2' || t === 'line' || t === 'burst') && !point)
+      if (
+        (t === 'cone' || t === 'burst2x2' || t === 'line' || t === 'burst' || t === 'point') &&
+        !point
+      )
         return 'Choisissez une case.';
       return this.session.act({ ...base, ...(point ? { point } : {}) });
     }
@@ -1575,6 +1666,7 @@ export class WorldScene extends Phaser.Scene {
     for (const v of this.views.values()) {
       v.setOccluded(isOccluded(this.mapView, v.feet, v.depth, v.gridPos.x, v.gridPos.y));
     }
+    this.applyFog();
 
     if (!moving && !this.playing && this.pendingTransition && !this.transitioning)
       this.startTransition();

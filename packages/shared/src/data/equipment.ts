@@ -25,6 +25,8 @@ export interface ItemDef {
   wand?: { spellId: string; rank: number };
   /** Lot 7, étape 3 : objet permanent du mode survie (rune d'armure +1…). */
   permanent?: 'armor-potency' | 'weapon-potency';
+  /** Lot 8 : tenu en main, l'objet éclaire : rayon de lumière vive en pieds (faible au double). */
+  light?: number;
 }
 
 const fromWeapons: ItemDef[] = Object.values(WEAPONS)
@@ -67,6 +69,25 @@ const fromShields: ItemDef[] = Object.values(SHIELDS).map((sh) => ({
 }));
 
 const OTHERS: ItemDef[] = [
+  // Lot 8 : lumière (Player Core p. 288 et 292).
+  {
+    id: 'lanterne',
+    name: 'Lanterne à capote',
+    kind: 'valuable',
+    price: 70,
+    description:
+      'Tenue en main : lumière vive dans un rayon de 30 ft (9 m), lumière faible 30 ft au-delà (Player Core p. 288).',
+    light: 30,
+  },
+  {
+    id: 'torche',
+    name: 'Torche',
+    kind: 'consumable',
+    price: 1,
+    description:
+      'Tenue en main : lumière vive dans un rayon de 20 ft (6 m), lumière faible 20 ft au-delà (Player Core p. 292).',
+    light: 20,
+  },
   {
     id: 'potion-soins-mineure',
     name: 'Potion de soins mineure',

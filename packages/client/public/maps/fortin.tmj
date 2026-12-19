@@ -10,13 +10,18 @@
  "height": 30,
  "tilewidth": 64,
  "tileheight": 32,
- "nextlayerid": 12,
- "nextobjectid": 45,
+ "nextlayerid": 13,
+ "nextobjectid": 49,
  "properties": [
   {
    "name": "id",
    "type": "string",
    "value": "fortin"
+  },
+  {
+   "name": "lumiere",
+   "type": "string",
+   "value": "noir"
   }
  ],
  "layers": [
@@ -1144,6 +1149,94 @@
    "opacity": 1,
    "visible": true,
    "objects": []
+  },
+  {
+   "type": "objectgroup",
+   "id": 12,
+   "name": "lumieres",
+   "draworder": "topdown",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "objects": [
+    {
+     "id": 45,
+     "name": "brasero-cour-1",
+     "type": "",
+     "x": 400,
+     "y": 400,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vive",
+       "type": "int",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "id": 46,
+     "name": "brasero-cour-2",
+     "type": "",
+     "x": 560,
+     "y": 560,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vive",
+       "type": "int",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "id": 47,
+     "name": "brasero-porte-1",
+     "type": "",
+     "x": 656,
+     "y": 432,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vive",
+       "type": "int",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "id": 48,
+     "name": "brasero-porte-2",
+     "type": "",
+     "x": 656,
+     "y": 528,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "vive",
+       "type": "int",
+       "value": 20
+      }
+     ]
+    }
+   ]
   }
  ],
  "tilesets": [
@@ -1261,10 +1354,10 @@
    "name": "marqueurs",
    "tilewidth": 64,
    "tileheight": 32,
-   "tilecount": 4,
-   "columns": 4,
+   "tilecount": 6,
+   "columns": 6,
    "image": "tuiles/marqueurs.png",
-   "imagewidth": 256,
+   "imagewidth": 384,
    "imageheight": 32,
    "margin": 0,
    "spacing": 0,
@@ -1292,6 +1385,26 @@
        "name": "terrain",
        "type": "string",
        "value": "greaterDifficult"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "properties": [
+      {
+       "name": "ouverture",
+       "type": "string",
+       "value": "meurtriere"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "properties": [
+      {
+       "name": "ouverture",
+       "type": "string",
+       "value": "fenetre"
       }
      ]
     }

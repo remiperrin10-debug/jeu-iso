@@ -10,7 +10,7 @@
  * « fortin ») : leur profil les met dans le camp du groupe.
  */
 import type { MapDef } from '../grid/types.ts';
-import { addEnemy, addSpawn, createDraft, finalizeDraft, patchRect } from './builder.ts';
+import { addEnemy, addLight, addSpawn, createDraft, finalizeDraft, patchRect } from './builder.ts';
 
 export const FORT_RING = { min: 10, max: 19 } as const;
 export const FORT_GATE: readonly [number, number][] = [
@@ -45,11 +45,23 @@ export function withinFortWalls(p: { x: number; y: number }): boolean {
   );
 }
 
+/** Lot 8 : braseros (cour et porte). */
+export const FORT_BRAZIERS: readonly [string, number, number][] = [
+  ['brasero-cour-1', 12, 12],
+  ['brasero-cour-2', 17, 17],
+  ['brasero-porte-1', 20, 13],
+  ['brasero-porte-2', 20, 16],
+];
+
 /** Points d'arrivée des vagues (spawns « vague-a » à « vague-d »). */
 export const WAVE_SPAWNS = ['vague-a', 'vague-b', 'vague-c', 'vague-d'] as const;
 
 export function buildFortin(): MapDef {
   const d = createDraft('fortin', 30, 30);
+  // Lot 8 : la nuit ; des braseros dans la cour et devant la porte (rayon de lumière vive de
+  // 20 ft, comme une torche : hypothèse, les règles ne donnent pas de brasero).
+  d.ambient = 'dark';
+  for (const [id, x, y] of FORT_BRAZIERS) addLight(d, id, x, y, 20);
 
   // Arbres (hauts) et rochers (bas), infranchissables.
   for (const [x, y] of [

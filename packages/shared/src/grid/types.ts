@@ -18,6 +18,11 @@ export interface Cell {
   terrain: Terrain;
   /** Un escalier autorise un changement de hauteur de 1. */
   stairs: boolean;
+  /**
+   * Lot 8 : ouverture dans un mur (case infranchissable) : on voit et on tire au travers.
+   * « slit » : meurtrière (abri important) ; « window » : fenêtre large (abri standard).
+   */
+  opening?: 'slit' | 'window';
   transitionId?: string;
   /** Lot 5 : case occupée par un personnage non joueur (rendue infranchissable à l'indexation). */
   npcId?: string;
@@ -52,6 +57,20 @@ export interface MapDef {
   npcs: Placement[];
   /** Lot 5 : coffres et caisses (calque d'objets « conteneurs »). */
   containers: Placement[];
+  /** Lot 8 : lumière ambiante (vive par défaut : le jour). */
+  ambient?: LightLevel;
+  /** Lot 8 : sources de lumière fixes (braseros, torches murales), rayon de lumière vive en pieds. */
+  lights?: LightPlacement[];
+}
+
+/** Lot 8 : niveaux de lumière (Player Core p. 432). */
+export type LightLevel = 'bright' | 'dim' | 'dark';
+
+export interface LightPlacement {
+  id: string;
+  pos: Pos;
+  /** Rayon de lumière vive, en pieds ; lumière faible jusqu'au double. */
+  brightFeet: number;
 }
 
 /** Lot 5 : objet posé sur une case, identifié par son id (profil dans content/). */
