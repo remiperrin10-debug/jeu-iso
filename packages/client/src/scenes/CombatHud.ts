@@ -19,7 +19,6 @@ import {
   resistEnergyChoices,
   armorRunesLabel,
   armorRunesOf,
-  wornById,
   wornOf,
   weaponRunesLabel,
   weaponRunesOf,
@@ -55,11 +54,32 @@ import type { CombatMode } from './WorldScene.ts';
 
 const FONT = { fontFamily: 'Arial, sans-serif' };
 const ACTION_BAR_H = 56;
+/** Barre d'actions façon BG3 : une rangée d'onglets, deux rangées de boutons au plus (pages). */
+const BUTTON_ROWS = 2;
+const ROW_H = 30;
+const TABBED_BAR_H = 30 + BUTTON_ROWS * ROW_H + 4;
 const LOG_W = 380;
 const LOG_LINES = 22;
-const INITIATIVE_Y = 58;
+/** Barre d'initiative : sous l'aide (deux lignes) si elle est affichée, sinon tout en haut. */
+const INITIATIVE_Y_HELP = 58;
+const INITIATIVE_Y = 4;
+const INITIATIVE_H = 42;
+/** Début des boutons, après les losanges d'actions et le nom du personnage. */
+const BUTTONS_X = 124;
 /** Largeur du cadre de la partie en ligne (net/onlinePanel.ts), en haut à droite. */
 const NET_PANEL_W = 230;
+
+/** Onglets de la barre d'actions (refonte du HUD façon BG3). */
+type Tab = 'actions' | 'move' | 'spells' | 'maneuvers' | 'items';
+
+const TAB_LABELS: Readonly<Record<Tab, string>> = {
+  actions: 'Actions',
+  move: 'Déplacement',
+  spells: 'Sorts',
+  maneuvers: 'Manœuvres',
+  items: 'Objets',
+};
+const TAB_ORDER: readonly Tab[] = ['actions', 'move', 'spells', 'maneuvers', 'items'];
 
 interface ActionButton {
   label: string;
@@ -68,6 +88,17 @@ interface ActionButton {
   /** Description affichée au survol. */
   tip?: string;
   run: () => void;
+  tab?: Tab;
+  /** Titre de groupe (« Rang 1 ●●○ ») : affiché, ni numéroté ni cliquable. */
+  header?: boolean;
+}
+
+/** Petit menu au-dessus d'un bouton : rang, nombre d'actions, créature, énergie (comme BG3). */
+interface Popover {
+  title: string;
+  items: ActionButton[];
+  /** Abscisse du bouton d'origine. */
+  x: number;
 }
 
 /**
@@ -88,19 +119,25 @@ export class CombatHud extends Phaser.Scene {
   private sheetRows: Phaser.GameObjects.Text[] = [];
   private sheetId: string | null = null;
   private busy = false;
-  private logOpen = true;
+  private logOpen = false;
   /** En exploration, le journal reste fermé tant qu'on ne l'ouvre pas avec J. */
   private logOpenExplore = false;
+  /** Boutons numérotés de la page affichée (touches 1 à 9). */
   private buttons: ActionButton[] = [];
+  /** Abscisse de chaque bouton numéroté (pour placer le petit menu au-dessus). */
+  private buttonX: number[] = [];
   private mode: CombatMode = { kind: 'auto' };
-  /** Barre des sorts ouverte à la place des actions. */
-  private spellMenu = false;
-  /** Lot 9 : sous-menu des manœuvres (Croc-en-jambe, Saisir, Pousser, Désarmer, Feinter). */
-  private maneuverMenu = false;
+  /** Onglet affiché, retenu par personnage (un lanceur de sorts revient sur ses sorts). */
+  private tab: Tab = 'actions';
+  private tabByCreature = new Map<string, Tab>();
+  private page = 0;
+  private pageCount = 1;
+  private popover: Popover | null = null;
+  /** Abscisse du dernier bouton pressé (ancre du petit menu). */
+  private pressedX = BUTTONS_X;
   /** Lot 8 : créatures hors de vue (fournies par la scène du monde). */
   private hidden = new Set<string>();
-  /** Lot 7 : choix de la créature d'une convocation (sous-menu des sorts). */
-  private summonMenu: { spellId: string; rank: number; itemId?: string } | null = null;
+  private measure!: Phaser.GameObjects.Text;
   /** Hauteur courante de la barre d'actions (elle passe sur plusieurs lignes si besoin). */
   private barHeight = ACTION_BAR_H;
   private lastActiveId = '';
@@ -111,6 +148,9 @@ export class CombatHud extends Phaser.Scene {
 
   create(): void {
     this.session = this.registry.get('session') as Session;
+    this.measure = this.add
+      .text(-1000, -1000, '', { ...FONT, fontSize: '12px', padding: { x: 7, y: 5 } })
+      .setVisible(false);
     this.initiative = this.add.container(0, 0);
     this.actionBar = this.add.container(0, 0);
 
@@ -169,15 +209,11 @@ export class CombatHud extends Phaser.Scene {
       const K = Phaser.Input.Keyboard.KeyCodes;
       const digits = [K.ONE, K.TWO, K.THREE, K.FOUR, K.FIVE, K.SIX, K.SEVEN, K.EIGHT, K.NINE];
       digits.forEach((code, i) => kb.addKey(code).on('down', () => this.press(i)));
+      // 0 : page suivante ; Tab : onglet suivant.
+      kb.addKey(K.ZERO).on('down', () => this.nextPage());
+      kb.addKey(K.TAB).on('down', () => this.nextTab());
       kb.addKey(K.ENTER).on('down', () => this.endTurn());
-      kb.addKey(K.ESC).on('down', () => {
-        if (this.mode.kind === 'auto' && this.summonMenu) {
-          this.summonMenu = null;
-          this.setMode({ kind: 'auto' });
-        } else if (this.mode.kind === 'auto' && this.spellMenu) this.toggleSpellMenu(false);
-        else if (this.mode.kind === 'auto' && this.maneuverMenu) this.toggleManeuverMenu(false);
-        else this.setMode({ kind: 'auto' });
-      });
+      kb.addKey(K.ESC).on('down', () => this.cancel());
       kb.addKey(K.J).on('down', () => {
         if (this.state.combat) this.logOpen = !this.logOpen;
         else this.logOpenExplore = !this.logOpenExplore;
@@ -209,12 +245,15 @@ export class CombatHud extends Phaser.Scene {
     };
     this.game.events.on('fog-hidden', onFog);
     const onModeSync = (mode: CombatMode): void => {
-      // Lot 10 : le sort parti (convocation, énergie choisie), le sous-menu se referme.
-      if (mode.kind === 'auto' && this.mode.kind === 'spell') this.summonMenu = null;
+      this.popover = null;
       this.mode = mode;
       this.refresh();
     };
     this.game.events.on('combat-mode-sync', onModeSync);
+    const onHelp = (): void => this.refresh();
+    this.game.events.on('help-toggled', onHelp);
+    const onCancel = (): void => this.cancel();
+    this.game.events.on('hud-cancel', onCancel);
     this.game.events.on('combat-busy', onBusy);
     this.game.events.on('hud-tooltip', onTooltip);
     this.game.events.on('banner', onBanner);
@@ -230,6 +269,8 @@ export class CombatHud extends Phaser.Scene {
       this.game.events.off('open-sheet', onSheet);
       this.game.events.off('fog-hidden', onFog);
       this.game.events.off('combat-mode-sync', onModeSync);
+      this.game.events.off('help-toggled', onHelp);
+      this.game.events.off('hud-cancel', onCancel);
       this.scale.off(Phaser.Scale.Events.RESIZE, this.refresh, this);
     });
     this.refresh();
@@ -264,7 +305,59 @@ export class CombatHud extends Phaser.Scene {
 
   private setMode(mode: CombatMode): void {
     this.mode = mode;
+    this.popover = null;
     this.game.events.emit('combat-mode', mode);
+    this.refresh();
+  }
+
+  /** Échap, clic droit, bouton « Annuler » : ferme le petit menu, puis annule la visée. */
+  private cancel(): void {
+    if (this.popover) {
+      this.popover = null;
+      this.refresh();
+    } else if (this.mode.kind !== 'auto') this.setMode({ kind: 'auto' });
+  }
+
+  private setTab(tab: Tab): void {
+    this.tab = tab;
+    this.page = 0;
+    const me = this.activeMember();
+    if (me) this.tabByCreature.set(me.id, tab);
+    this.setMode({ kind: 'auto' });
+  }
+
+  private nextTab(): void {
+    const me = this.activeMember();
+    if (!me || this.busy) return;
+    const tabs = this.tabsOf(me);
+    const i = tabs.indexOf(this.tab);
+    const next = tabs[(i + 1) % tabs.length];
+    if (next) this.setTab(next);
+  }
+
+  private nextPage(): void {
+    if (this.pageCount <= 1 || this.popover) return;
+    this.page = (this.page + 1) % this.pageCount;
+    this.refresh();
+  }
+
+  /** Onglets non vides pour ce personnage. */
+  private tabsOf(me: Creature): Tab[] {
+    const all = this.allButtons(me);
+    return TAB_ORDER.filter((t) => all.some((b) => b.tab === t));
+  }
+
+  private allButtons(me: Creature): ActionButton[] {
+    return [
+      ...this.buildButtons(me),
+      ...this.spellsTab(me),
+      ...this.maneuverButtons(me),
+      ...this.scrollButtons(me),
+    ];
+  }
+
+  private openPopover(title: string, items: ActionButton[]): void {
+    this.popover = { title, items, x: this.pressedX };
     this.refresh();
   }
 
@@ -285,7 +378,9 @@ export class CombatHud extends Phaser.Scene {
 
   private press(i: number): void {
     if (!this.state.combat || this.busy) return;
-    const b = this.buttons[i];
+    // Petit menu ouvert : les touches choisissent dans le menu.
+    const b = this.popover ? this.popover.items[i] : this.buttons[i];
+    if (!this.popover) this.pressedX = this.buttonX[i] ?? BUTTONS_X;
     if (b?.enabled) b.run();
     else if (b?.why) this.toast(b.why);
   }
@@ -329,29 +424,191 @@ export class CombatHud extends Phaser.Scene {
     return spontaneous ? ` · ${n} empl.` : ` · ×${n}`;
   }
 
-  private spellButtons(me: Creature): ActionButton[] {
-    if (this.summonMenu) return this.summonButtons(me, this.summonMenu);
+  /** Détails d'un sort pour l'infobulle et le bandeau de visée : portée, zone, DD, attaque. */
+  private spellDetails(me: Creature, spellId: string, rank?: number): string {
+    const spell = spellById(spellId);
+    const sc = templateOf(this.session.world, me).spellcasting;
+    const parts: string[] = [];
+    const area = spell.areaFeet ?? spell.range;
+    switch (spell.targeting) {
+      case 'cone':
+        parts.push(`cône de ${area} ft`);
+        break;
+      case 'line':
+        parts.push(`ligne de ${area} ft`);
+        break;
+      case 'burst':
+        parts.push(`explosion de ${spell.areaFeet ?? 20} ft à ${spell.range} ft`);
+        break;
+      case 'burst2x2':
+        parts.push(`zone de 10 ft à ${spell.range} ft`);
+        break;
+      case 'emanation':
+        parts.push(`émanation de ${spell.range} ft`);
+        break;
+      case 'self':
+        parts.push('sur soi');
+        break;
+      default:
+        parts.push(spell.range > 0 ? `portée ${spell.range} ft` : 'contact');
+    }
+    if (spell.maxTargets && spell.maxTargets > 1) parts.push(`${spell.maxTargets} cibles`);
+    const save = spell.save
+      ? { fortitude: 'Vigueur', reflex: 'Réflexes', will: 'Volonté' }[spell.save]
+      : null;
+    if (save && sc) parts.push(`${save}${spell.basicSave ? ' basique' : ''} DD ${sc.dc}`);
+    if (spell.attack && sc) parts.push(`attaque de sort +${sc.attack}`);
+    if (rank !== undefined && spell.rank > 0 && rank > spell.rank)
+      parts.push(`intensifié au rang ${rank}`);
+    return parts.join(' · ');
+  }
+
+  private spellTip(me: Creature, spellId: string): string {
+    const spell = spellById(spellId);
+    const kind = spell.rank === 0 ? 'tour de magie' : `rang ${spell.rank}`;
+    return `${spell.name} (${kind}) — ${this.spellDetails(me, spellId)}\n${spell.summary}`;
+  }
+
+  /** Précision d'un nombre d'actions (Guérison, Projectile magique). */
+  private actionsHint(spellId: string, actions: number): string {
+    if (spellId === 'heal' || spellId === 'harm')
+      return [' · contact', ' · 30 ft', ' · émanation de 30 ft'][actions - 1] ?? '';
+    if (spellId === 'forceBarrage') return ` · ${actions} projectile${actions > 1 ? 's' : ''}`;
+    return '';
+  }
+
+  /** Lancer : un sort à zone ou à cible passe en visée ; les autres partent tout de suite. */
+  private castOrAim(
+    me: Creature,
+    spellId: string,
+    actions: number,
+    extra: { rank?: number; itemId?: string },
+  ): void {
+    const spell = spellById(spellId);
+    const rank = extra.rank ?? spell.rank;
+    if (spell.summon || spell.energyChoice) {
+      this.openPopover(
+        spell.energyChoice
+          ? `${spell.name} : quelle énergie ?`
+          : `${spell.name} : quelle créature ?`,
+        this.summonItems(me, { spellId, rank, ...(extra.itemId ? { itemId: extra.itemId } : {}) }),
+      );
+      return;
+    }
+    // Émanations (Bénédiction, Hymne de courage) et sorts sur soi : pas de cible à choisir.
+    if (spell.targeting === 'self' || spell.targeting === 'emanation')
+      this.act({ type: 'castSpell', creatureId: me.id, spellId, actions, ...extra });
+    else this.setMode({ kind: 'spell', spellId, actions, picks: [], ...extra });
+  }
+
+  /** Les façons de lancer un sort connu : rang (intensifié) × nombre d'actions, persistante. */
+  private spellVariants(me: Creature, id: string): ActionButton[] {
     const world = this.session.world;
-    const list: ActionButton[] = [
-      { label: '◂ Actions', enabled: true, run: () => this.toggleSpellMenu(false) },
-    ];
-    // Lot 7, étape 3 : métamagie (dons de magicien), puis le sort.
+    const spell = spellById(id);
     const ab = templateOf(world, me).abilities;
+    const ranks = castableRanks(world, me, id);
+    const slotSpell =
+      spell.rank > 0 && !templateOf(world, me).spellcasting?.focus?.spells.includes(id);
+    const rankList: (number | undefined)[] = slotSpell && ranks.length > 1 ? ranks : [ranks[0]];
+    const out: ActionButton[] = [];
+    for (const rank of rankList) {
+      for (const actions of spell.actions) {
+        const why = this.spellGate(me, id, actions);
+        const rankText =
+          rank !== undefined && (rank > spell.rank || rankList.length > 1) && spell.rank > 0
+            ? ` · rang ${rank}`
+            : '';
+        out.push({
+          label: `${'◆'.repeat(actions)}${this.actionsHint(id, actions)}${rankText}${this.spellResource(me, id, slotSpell ? rank : undefined)}`,
+          enabled: !why,
+          ...(why ? { why } : {}),
+          tip: this.spellDetails(me, id, rank),
+          run: () => this.castOrAim(me, id, actions, rank !== undefined ? { rank } : {}),
+        });
+        // Lot 11 : Composition persistante (action gratuite) avant l'Hymne de courage.
+        if (spell.composition && spell.durationRounds === 1 && ab.lingeringComposition) {
+          const focus = me.spellcasting?.focusPoints ?? 0;
+          const whyL = why ?? (focus < 1 ? 'Plus de point de focalisation' : undefined);
+          out.push({
+            label: `${'◆'.repeat(actions)} · persistante (1 point de focalisation)`,
+            enabled: !whyL,
+            ...(whyL ? { why: whyL } : {}),
+            tip: 'Composition persistante (action gratuite) : test de Représentation contre le DD standard du niveau de l’allié le plus haut. Réussite : 3 rounds (critique : 4) pour 1 point de focalisation ; échec : 1 round, le point est gardé.',
+            run: () =>
+              this.act({
+                type: 'castSpell',
+                creatureId: me.id,
+                spellId: id,
+                actions,
+                lingering: true,
+              }),
+          });
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Un bouton qui lance tout de suite, ou ouvre le petit menu quand il y a un choix. */
+  private choiceButton(
+    label: string,
+    title: string,
+    tip: string,
+    variants: ActionButton[],
+    tab: Tab,
+  ): ActionButton {
+    const ok = variants.filter((v) => v.enabled);
+    const why = ok.length === 0 ? variants[0]?.why : undefined;
+    return {
+      tab,
+      label,
+      enabled: ok.length > 0,
+      ...(why ? { why } : {}),
+      tip,
+      run: () => {
+        if (ok.length === 1 && ok[0]) ok[0].run();
+        else this.openPopover(title, variants);
+      },
+    };
+  }
+
+  /** Points libres et dépensés, en pastilles (●●○). */
+  private pips(free: number, total: number): string {
+    return `${'●'.repeat(free)}${'○'.repeat(Math.max(0, total - free))}`;
+  }
+
+  /** Onglet Sorts : métamagie, puis les sorts groupés par rang, emplacements en pastilles. */
+  private spellsTab(me: Creature): ActionButton[] {
+    const world = this.session.world;
+    const t = templateOf(world, me);
+    const sc = t.spellcasting;
+    if (!sc) return [];
+    const list: ActionButton[] = [];
+    // Lot 7, étape 3 : métamagie (dons de magicien), puis le sort.
+    const ab = t.abilities;
     const left = this.state.combat?.actionsLeft ?? 0;
     const shapes: { kind: 'reach' | 'widen'; has: boolean; label: string; tip: string }[] = [
       {
         kind: 'reach',
         has: !!ab.reachSpell,
-        label: 'Allonge de sort ◆',
-        tip: 'Le prochain sort a +30 ft de portée (un sort de contact : 30 ft). Perdu si l’action suivante n’est pas un sort.',
+        label: 'Allonge ◆',
+        tip: 'Allonge de sort : le prochain sort a +30 ft de portée (un sort de contact : 30 ft). Perdu si l’action suivante n’est pas un sort.',
       },
       {
         kind: 'widen',
         has: !!ab.widenSpell,
-        label: 'Élargissement de sort ◆',
-        tip: 'Explosion de 10 ft ou plus : +5 ft ; cône ou ligne de 15 ft ou moins : +5 ft, plus long : +10 ft. Sorts sans durée.',
+        label: 'Élargissement ◆',
+        tip: 'Élargissement de sort : explosion de 10 ft ou plus : +5 ft ; cône ou ligne de 15 ft ou moins : +5 ft, plus long : +10 ft. Sorts sans durée.',
       },
     ];
+    if (shapes.some((x) => x.has))
+      list.push({
+        tab: 'spells',
+        header: true,
+        label: 'Métamagie',
+        enabled: false,
+        run: () => undefined,
+      });
     for (const sh of shapes) {
       if (!sh.has) continue;
       const why = me.spellshape
@@ -360,6 +617,7 @@ export class CombatHud extends Phaser.Scene {
           ? 'Il faut une action de plus pour le sort'
           : undefined;
       list.push({
+        tab: 'spells',
         label: sh.label,
         enabled: !why,
         ...(why ? { why } : {}),
@@ -367,110 +625,99 @@ export class CombatHud extends Phaser.Scene {
         run: () => this.act({ type: 'spellshape', creatureId: me.id, kind: sh.kind }),
       });
     }
-    // Parchemins et baguettes du sac.
+    const known = knownSpells(world, me);
+    const focus = new Set(sc.focus?.spells ?? []);
+    const slots = me.spellcasting?.slots ?? [];
+    const groups: { label: string; ids: string[] }[] = [
+      {
+        label: 'Tours de magie',
+        ids: known.filter((id) => spellById(id).rank === 0 && !focus.has(id)),
+      },
+      {
+        label: `Focalisation ${this.pips(me.spellcasting?.focusPoints ?? 0, sc.focus?.points ?? 0)}`,
+        ids: known.filter((id) => focus.has(id)),
+      },
+      ...[1, 2, 3].map((r) => {
+        const normal = slots.filter((x) => x.kind === 'normal' && x.rank === r);
+        return {
+          label: `Rang ${r} ${this.pips(normal.filter((x) => !x.used).length, normal.length)}`,
+          ids: known.filter((id) => spellById(id).rank === r && !focus.has(id)),
+        };
+      }),
+    ];
+    const spontaneous = !!sc.spontaneous;
+    for (const g of groups) {
+      if (g.ids.length === 0) continue;
+      list.push({
+        tab: 'spells',
+        header: true,
+        label: g.label,
+        enabled: false,
+        run: () => undefined,
+      });
+      for (const id of g.ids) {
+        const spell = spellById(id);
+        // Préparé : combien de fois encore (tous rangs confondus).
+        const left = slots.filter((x) => x.spellId === id && !x.used).length;
+        const count = spell.rank > 0 && !focus.has(id) && !spontaneous ? ` ×${left}` : '';
+        const star = sc.spontaneous?.signature.includes(id) ? ' ★' : '';
+        list.push(
+          this.choiceButton(
+            `${spell.name}${star} ${'◆'.repeat(spell.actions[0] ?? 2)}${count}`,
+            spell.name,
+            this.spellTip(me, id),
+            this.spellVariants(me, id),
+            'spells',
+          ),
+        );
+      }
+    }
+    return list;
+  }
+
+  /** Parchemins et baguettes du sac (onglet Objets). */
+  private scrollButtons(me: Creature): ActionButton[] {
+    const left = this.state.combat?.actionsLeft ?? 0;
+    const list: ActionButton[] = [];
     for (const stack of me.inventory) {
       const def = itemById(stack.itemId);
       const src = def.scroll ?? def.wand;
       if (!src) continue;
       const spell = spellById(src.spellId);
-      for (const actions of spell.actions) {
+      const variants = spell.actions.map((actions): ActionButton => {
         const why =
           left < actions
             ? `Il faut ${actions} action${actions > 1 ? 's' : ''}`
             : def.wand && (me.wandsUsed ?? []).includes(def.id)
               ? 'Baguette déjà utilisée depuis la dernière vague'
               : undefined;
-        const immediate = spell.targeting === 'self';
-        list.push({
-          label: `${def.wand ? 'Baguette' : 'Parchemin'} : ${spell.name} ${'◆'.repeat(actions)} · rang ${src.rank}${def.scroll && stack.qty > 1 ? ` · ×${stack.qty}` : ''}`,
+        return {
+          label: `${'◆'.repeat(actions)}${this.actionsHint(spell.id, actions)} · rang ${src.rank}`,
           enabled: !why,
           ...(why ? { why } : {}),
-          tip: `${def.name} — ${spell.summary}`,
-          run: () => {
-            if (spell.summon || spell.energyChoice) {
-              this.summonMenu = { spellId: spell.id, rank: src.rank, itemId: def.id };
-              this.setMode({ kind: 'auto' });
-              return;
-            }
-            const base = { spellId: spell.id, actions, rank: src.rank, itemId: def.id };
-            if (immediate) this.act({ type: 'castSpell', creatureId: me.id, ...base });
-            else this.setMode({ kind: 'spell', picks: [], ...base });
-          },
-        });
-      }
-    }
-    for (const id of knownSpells(world, me)) {
-      const spell = spellById(id);
-      // Lot 7 : un bouton par rang d'emplacement encore disponible (sort intensifié).
-      const ranks = castableRanks(world, me, id);
-      const slotSpell =
-        spell.rank > 0 && !templateOf(world, me).spellcasting?.focus?.spells.includes(id);
-      const rankList: (number | undefined)[] = slotSpell && ranks.length > 1 ? ranks : [ranks[0]];
-      for (const rank of rankList) {
-        for (const actions of spell.actions) {
-          const why = this.spellGate(me, id, actions);
-          // Émanations (Bénédiction, Hymne de courage) : pas de cible à choisir.
-          const immediate = spell.targeting === 'self' || spell.targeting === 'emanation';
-          const rankText =
-            rank !== undefined && (spell.rank === 0 || rank > spell.rank || rankList.length > 1)
-              ? ` · rang ${rank}`
-              : '';
-          list.push({
-            label: `${spell.name} ${'◆'.repeat(actions)}${rankText}${this.spellResource(me, id, slotSpell ? rank : undefined)}`,
-            enabled: !why,
-            ...(why ? { why } : {}),
-            tip: spell.summary,
-            run: () => {
-              const r = rank !== undefined ? { rank } : {};
-              if (spell.summon || spell.energyChoice) {
-                this.summonMenu = { spellId: id, rank: rank ?? spell.rank };
-                this.setMode({ kind: 'auto' });
-              } else if (immediate)
-                this.act({ type: 'castSpell', creatureId: me.id, spellId: id, actions, ...r });
-              else this.setMode({ kind: 'spell', spellId: id, actions, picks: [], ...r });
-            },
-          });
-          // Lot 11 : Composition persistante (action gratuite) avant l'Hymne de courage.
-          if (spell.composition && spell.durationRounds === 1 && ab.lingeringComposition) {
-            const focus = me.spellcasting?.focusPoints ?? 0;
-            const whyL = why ?? (focus < 1 ? 'Plus de point de focalisation' : undefined);
-            list.push({
-              label: `${spell.name} ${'◆'.repeat(actions)} · persistante (focalisation)`,
-              enabled: !whyL,
-              ...(whyL ? { why: whyL } : {}),
-              tip: 'Composition persistante (action gratuite) : test de Représentation contre le DD standard du niveau de l’allié le plus haut. Réussite : 3 rounds (critique : 4) pour 1 point de focalisation ; échec : 1 round, le point est gardé.',
-              run: () =>
-                this.act({
-                  type: 'castSpell',
-                  creatureId: me.id,
-                  spellId: id,
-                  actions,
-                  lingering: true,
-                }),
-            });
-          }
-        }
-      }
+          run: () => this.castOrAim(me, spell.id, actions, { rank: src.rank, itemId: def.id }),
+        };
+      });
+      list.push(
+        this.choiceButton(
+          `${def.wand ? 'Baguette' : 'Parchemin'} : ${spell.name}${def.scroll && stack.qty > 1 ? ` ×${stack.qty}` : ''}`,
+          `${def.name}`,
+          `${def.name} — ${this.spellDetails(me, spell.id, src.rank)}\n${spell.summary}`,
+          variants,
+          'items',
+        ),
+      );
     }
     return list;
   }
 
   /** Lot 7 : choix de la créature convoquée (2 ou 3 par sort et par rang, Monster Core). */
-  private summonButtons(
+  private summonItems(
     me: Creature,
     m: { spellId: string; rank: number; itemId?: string },
   ): ActionButton[] {
     const spell = spellById(m.spellId);
-    const list: ActionButton[] = [
-      {
-        label: '◂ Sorts',
-        enabled: true,
-        run: () => {
-          this.summonMenu = null;
-          this.setMode({ kind: 'auto' });
-        },
-      },
-    ];
+    const list: ActionButton[] = [];
     // Lot 10 : Résistance aux énergies : choisir l'énergie avant la cible.
     if (spell.energyChoice) {
       for (const e of resistEnergyChoices())
@@ -529,8 +776,6 @@ export class CombatHud extends Phaser.Scene {
 
   /** Liste des actions du personnage actif, avec la raison quand une action est impossible. */
   private buildButtons(me: Creature): ActionButton[] {
-    if (this.spellMenu) return this.spellButtons(me);
-    if (this.maneuverMenu) return this.maneuverButtons(me);
     const combat = this.state.combat;
     const world = this.session.world;
     const t = templateOf(world, me);
@@ -538,15 +783,30 @@ export class CombatHud extends Phaser.Scene {
     const noAction = left < 1 ? 'Plus d’action ce tour-ci' : undefined;
     const prone = me.prone ? 'À terre : il faut d’abord Se relever' : undefined;
     const list: ActionButton[] = [];
-    const add = (label: string, why: string | undefined, run: () => void, tip?: string): void => {
-      list.push({ label, enabled: !why, ...(why ? { why } : {}), ...(tip ? { tip } : {}), run });
+    const add = (
+      tab: Tab,
+      label: string,
+      why: string | undefined,
+      run: () => void,
+      tip?: string,
+    ): void => {
+      list.push({
+        tab,
+        label,
+        enabled: !why,
+        ...(why ? { why } : {}),
+        ...(tip ? { tip } : {}),
+        run,
+      });
     };
     const summoned = !!me.summon;
-    if (me.prone) add('Se relever', noAction, () => this.act({ type: 'stand', creatureId: me.id }));
+    if (me.prone)
+      add('actions', 'Se relever', noAction, () => this.act({ type: 'stand', creatureId: me.id }));
     // Lot 7 : empoigné ou pris dans une toile ; étape 3 : immobilisé par un sort.
     const held = (me.effects ?? []).find((e) => e.kind === 'immobilized');
     if (me.restraint || held)
       add(
+        'actions',
         `S’échapper ◆ (DD ${me.restraint?.dc ?? held?.dc ?? 15})`,
         noAction,
         () => this.act({ type: 'escape', creatureId: me.id }),
@@ -556,6 +816,7 @@ export class CombatHud extends Phaser.Scene {
     const sick = (me.effects ?? []).find((e) => e.kind === 'sickened');
     if (sick)
       add(
+        'actions',
         `Vomir ◆ (DD ${sick.dc ?? 15})`,
         noAction,
         () => this.act({ type: 'retch', creatureId: me.id }),
@@ -567,6 +828,7 @@ export class CombatHud extends Phaser.Scene {
       const target = this.creature(last.targetId);
       if (last.effects.includes('knockdown'))
         add(
+          'actions',
           'Renversement ◆',
           noAction,
           () => this.act({ type: 'followUp', creatureId: me.id, kind: 'knockdown' }),
@@ -574,6 +836,7 @@ export class CombatHud extends Phaser.Scene {
         );
       if (last.effects.includes('grab'))
         add(
+          'actions',
           'Empoignade ◆',
           noAction,
           () => this.act({ type: 'followUp', creatureId: me.id, kind: 'grab' }),
@@ -584,6 +847,7 @@ export class CombatHud extends Phaser.Scene {
     if (breath) {
       const ready = me.breathReadyRound ?? 0;
       add(
+        'actions',
         `${breath.name} ◆◆`,
         (left < 2 ? 'Il faut 2 actions' : undefined) ??
           (ready > (combat?.round ?? 0) ? `Pas avant le round ${ready}` : undefined),
@@ -597,6 +861,7 @@ export class CombatHud extends Phaser.Scene {
       // Lot 7 : la morsure d'un zombi ne vise qu'une créature qu'il empoigne.
       const grabbing = this.state.creatures.some((x) => x.restraint?.by === me.id);
       add(
+        'actions',
         `Frapper : ${w.name}`,
         noAction ??
           (a.requiresGrabbed && !grabbing
@@ -607,6 +872,7 @@ export class CombatHud extends Phaser.Scene {
       // Lot 9, étape 3 : lancer une arme tenue (dague, lance, gourdin).
       if (w.thrown && w.kind === 'melee' && usesHands(world, me) && me.held.includes(a.weaponId))
         add(
+          'actions',
           `Lancer : ${w.name}`,
           noAction,
           () => this.setMode({ kind: 'strike', weaponId: a.weaponId, thrown: true }),
@@ -625,6 +891,7 @@ export class CombatHud extends Phaser.Scene {
       // Lot 9 : tenue d'une main : bouton « Reprendre à deux mains » ci-dessous.
       if ((me.oneHanded ?? []).includes(item)) continue;
       add(
+        'items',
         `Prendre : ${w.name} ◆`,
         noAction,
         () => this.act({ type: 'wield', creatureId: me.id, itemId: item }),
@@ -637,6 +904,7 @@ export class CombatHud extends Phaser.Scene {
     for (const item of me.oneHanded ?? []) {
       const w = weaponById(item);
       add(
+        'items',
         `Deux mains : ${w.name} ◆`,
         noAction ?? (handsUsed(world, me, item) > 0 ? 'Il faut l’autre main libre' : undefined),
         () => this.act({ type: 'grip', creatureId: me.id, itemId: item, hands: 2 }),
@@ -645,13 +913,14 @@ export class CombatHud extends Phaser.Scene {
     }
     if (!summoned)
       add(
+        'items',
         'Sac (I) ▸',
         undefined,
         () => (this.registry.get('panels') as GamePanels | undefined)?.toggleInventory(me.id),
         'Potions (2 actions), donner un objet à un allié au contact (1 action), ranger une arme.',
       );
-    add('Marcher', noAction ?? prone, () => this.setMode({ kind: 'auto' }));
-    add('Faire un pas', noAction ?? prone, () => this.setMode({ kind: 'step' }));
+    add('move', 'Marcher', noAction ?? prone, () => this.setMode({ kind: 'auto' }));
+    add('move', 'Faire un pas', noAction ?? prone, () => this.setMode({ kind: 'step' }));
     // Lot 8, étape 2 : discrétion.
     const foes = this.state.creatures.filter(
       (o) => o.side !== me.side && o.mapId === me.mapId && !o.dead && !o.structure,
@@ -661,6 +930,7 @@ export class CombatHud extends Phaser.Scene {
       return a !== 'observed' && a !== 'concealed';
     });
     add(
+      'move',
       'Être furtif',
       noAction ??
         prone ??
@@ -669,12 +939,14 @@ export class CombatHud extends Phaser.Scene {
       'Marcher à la moitié de sa Vitesse ; Discrétion contre la Perception de chaque ennemi dont vous êtes caché : réussite, non détecté.',
     );
     add(
+      'move',
       'Se cacher',
       noAction,
       () => this.act({ type: 'hide', creatureId: me.id }),
       'Avec un abri (mur, muret, créneau) ou dans l’ombre : Discrétion contre la Perception de chaque ennemi ; réussite, caché.',
     );
     add(
+      'actions',
       'Chercher',
       noAction,
       () => this.setMode({ kind: 'seek' }),
@@ -683,6 +955,7 @@ export class CombatHud extends Phaser.Scene {
     // Lot 8, étape 3 : Escalader (palissade, mur, fenêtre, rebord).
     const climbable = climbOptions(this.state, world, me);
     add(
+      'move',
       me.climb ? `Escalader (${me.climb.progressFeet}/${me.climb.neededFeet} ft)` : 'Escalader',
       noAction ??
         prone ??
@@ -695,6 +968,7 @@ export class CombatHud extends Phaser.Scene {
       'Athlétisme contre le DD de la paroi : 5 ft par réussite. Pris au dépourvu pendant l’escalade.',
     );
     add(
+      'move',
       'Sauter',
       noAction ??
         prone ??
@@ -705,6 +979,7 @@ export class CombatHud extends Phaser.Scene {
     const melee = attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
     if (t.abilities.suddenCharge && melee) {
       add(
+        'actions',
         'Charge soudaine ◆◆',
         (left < 2 ? 'Il faut 2 actions' : undefined) ??
           prone ??
@@ -715,6 +990,7 @@ export class CombatHud extends Phaser.Scene {
     }
     if (t.shieldId) {
       add(
+        'actions',
         'Lever le bouclier',
         noAction ??
           (me.shieldBroken ? 'Bouclier brisé' : me.shieldRaised ? 'Bouclier déjà levé' : undefined),
@@ -722,6 +998,7 @@ export class CombatHud extends Phaser.Scene {
       );
     }
     add(
+      'actions',
       'Se mettre à l’abri',
       noAction ??
         (me.cover === 'taken'
@@ -733,6 +1010,7 @@ export class CombatHud extends Phaser.Scene {
     );
     if (!summoned)
       add(
+        'actions',
         'Démoraliser',
         noAction ?? (me.raging ? 'Pas d’action de concentration en rage' : undefined),
         () => this.setMode({ kind: 'demoralize' }),
@@ -741,31 +1019,32 @@ export class CombatHud extends Phaser.Scene {
     // Lot 9 : Retarder, au début du tour seulement (Player Core p. 416).
     if (!summoned && !combat?.minion)
       add(
+        'actions',
         'Retarder',
         combat?.turnFresh === false ? 'Seulement au début du tour, avant toute action' : undefined,
         () => this.setMode({ kind: 'delay' }),
         'Quitter l’ordre d’initiative et jouer plus tard : cliquez ensuite la créature après laquelle agir (carte ou barre d’initiative). Plus de réaction d’ici là ; vos dégâts persistants ont lieu tout de suite.',
       );
     if (!summoned) {
-      add('Manœuvres ▸', undefined, () => this.toggleManeuverMenu(true));
       const drop = (me.dropped ?? []).find((d) => withinReach(me.pos, d.pos));
       if (drop)
-        add(`Ramasser ${weaponById(drop.itemId).name}`, noAction, () =>
+        add('items', `Ramasser ${weaponById(drop.itemId).name}`, noAction, () =>
           this.act({ type: 'pickUp', creatureId: me.id, itemId: drop.itemId }),
         );
     }
     if (t.abilities.rage) {
-      add('Rage', noAction ?? (me.raging ? 'Déjà en rage' : undefined), () =>
+      add('actions', 'Rage', noAction ?? (me.raging ? 'Déjà en rage' : undefined), () =>
         this.act({ type: 'rage', creatureId: me.id }),
       );
     }
     if (t.abilities.huntPrey) {
-      add('Chasser une proie', noAction, () => this.setMode({ kind: 'huntPrey' }));
+      add('actions', 'Chasser une proie', noAction, () => this.setMode({ kind: 'huntPrey' }));
     }
     const ranged = attacks.find((a) => weaponById(a.weaponId).kind === 'ranged');
     if (t.abilities.huntedShot && ranged) {
       const prey = me.preyId ? this.creature(me.preyId) : undefined;
       add(
+        'actions',
         'Tir du chasseur',
         noAction ??
           (combat?.flourishUsed ? 'Une seule action de déluge par tour' : undefined) ??
@@ -782,6 +1061,7 @@ export class CombatHud extends Phaser.Scene {
         (left < cost ? `Il faut ${cost} action${cost > 1 ? 's' : ''}` : undefined) ??
         ((me.itemUses ?? []).includes(w.id) ? 'Déjà utilisé pendant ce combat' : undefined);
       add(
+        'items',
         `${w.activation.label} ${'◆'.repeat(cost)}`,
         why,
         () =>
@@ -793,6 +1073,7 @@ export class CombatHud extends Phaser.Scene {
     }
     if (t.abilities.battleMedicine) {
       add(
+        'actions',
         'Médecine de guerre',
         noAction,
         () => this.setMode({ kind: 'battleMedicine' }),
@@ -801,6 +1082,7 @@ export class CombatHud extends Phaser.Scene {
     }
     if (me.bless) {
       add(
+        'actions',
         'Maintenir Bénédiction',
         noAction ??
           (me.bless.sustainedRound >= (combat?.round ?? 0)
@@ -815,6 +1097,7 @@ export class CombatHud extends Phaser.Scene {
       const s = m.summon;
       if (!s) continue;
       add(
+        'actions',
         `Maintenir : ${m.name} ◆`,
         noAction ??
           (s.sustainedRound >= (combat?.round ?? 0)
@@ -826,73 +1109,23 @@ export class CombatHud extends Phaser.Scene {
         `${m.name} agit aussitôt (2 actions). Sans Maintenir ce round-ci, elle disparaît à la fin du tour.`,
       );
     }
-    if (t.spellcasting) add('Sorts ▸', undefined, () => this.toggleSpellMenu(true));
     return list;
-  }
-
-  private isSelected(b: ActionButton): boolean {
-    const m = this.mode;
-    switch (m.kind) {
-      case 'strike':
-        return b.label === `${m.thrown ? 'Lancer' : 'Frapper'} : ${weaponById(m.weaponId).name}`;
-      case 'step':
-        return b.label === 'Faire un pas';
-      case 'sneak':
-        return b.label === 'Être furtif';
-      case 'climb':
-        return b.label.startsWith('Escalader');
-      case 'seek':
-        return b.label === 'Chercher';
-      case 'demoralize':
-        return b.label === 'Démoraliser';
-      case 'maneuver':
-        return b.label === MANEUVER_LABELS[m.maneuver];
-      case 'feint':
-        return b.label === 'Feinter';
-      case 'delay':
-        return b.label === 'Retarder';
-      case 'huntPrey':
-        return b.label === 'Chasser une proie';
-      case 'leap':
-        return b.label === 'Sauter';
-      case 'suddenCharge':
-        return b.label.startsWith('Charge soudaine');
-      case 'battleMedicine':
-        return b.label === 'Médecine de guerre';
-      case 'item':
-        return b.label.startsWith(wornById(m.itemId)?.activation?.label ?? '?');
-      case 'breath':
-        return b.label.endsWith('◆◆') && b.label.startsWith('Souffle');
-      case 'spell':
-        if (m.summonId)
-          return b.label.startsWith(`${this.session.world.templates[m.summonId]?.name ?? '?'} (`);
-        return b.label.startsWith(`${spellById(m.spellId).name} ${'◆'.repeat(m.actions)}`);
-      default:
-        return false;
-    }
-  }
-
-  private toggleManeuverMenu(open: boolean): void {
-    this.maneuverMenu = open;
-    this.spellMenu = false;
-    this.summonMenu = null;
-    this.setMode({ kind: 'auto' });
   }
 
   /** Lot 9 : manœuvres d'Athlétisme (Player Core p. 234-236) et Feinter (p. 239). */
   private maneuverButtons(me: Creature): ActionButton[] {
+    if (me.summon) return [];
     const left = this.state.combat?.actionsLeft ?? 0;
     const noAction = left < 1 ? 'Plus d’action ce tour-ci' : undefined;
     const world = this.session.world;
     const t = templateOf(world, me);
-    const list: ActionButton[] = [
-      { label: '◂ Actions', enabled: true, run: () => this.toggleManeuverMenu(false) },
-    ];
+    const list: ActionButton[] = [];
     // Lot 9 : Lâcher une main (action libre) d'une arme à deux mains, pour en avoir une libre.
     for (const item of me.held) {
       if (!WEAPONS[item] || weaponById(item).hands !== 2) continue;
       if ((me.oneHanded ?? []).includes(item)) continue;
       list.push({
+        tab: 'maneuvers',
         label: `Lâcher une main : ${weaponById(item).name}`,
         enabled: true,
         tip: `Action libre : vous gardez ${weaponById(item).name} d’une main et en libérez une pour les manœuvres. Pour frapper avec, il faudra la reprendre à deux mains (1 action).`,
@@ -918,6 +1151,7 @@ export class CombatHud extends Phaser.Scene {
           ? 'Il faut une main libre (ou une arme dotée de ce trait)'
           : undefined);
       list.push({
+        tab: 'maneuvers',
         label: MANEUVER_LABELS[kind],
         enabled: !why,
         ...(why ? { why } : {}),
@@ -929,6 +1163,7 @@ export class CombatHud extends Phaser.Scene {
       noAction ??
       (t.skills?.deception === undefined ? 'Il faut être entraîné en Duperie' : undefined);
     list.push({
+      tab: 'maneuvers',
       label: 'Feinter',
       enabled: !feintWhy,
       ...(feintWhy ? { why: feintWhy } : {}),
@@ -938,25 +1173,10 @@ export class CombatHud extends Phaser.Scene {
     return list;
   }
 
-  private toggleSpellMenu(open: boolean): void {
-    this.maneuverMenu = false;
-    this.spellMenu = open;
-    this.summonMenu = null;
-    this.setMode({ kind: 'auto' });
-  }
-
   private modeLabel(): string {
     switch (this.mode.kind) {
       case 'auto':
-        return this.summonMenu
-          ? spellById(this.summonMenu.spellId).energyChoice
-            ? 'Choisissez l’énergie (Échap : retour)'
-            : 'Choisissez la créature à convoquer (survol : sa fiche ; Échap : retour)'
-          : this.spellMenu
-            ? 'Choisissez un sort (Échap : retour aux actions)'
-            : this.maneuverMenu
-              ? 'Choisissez une manœuvre (Échap : retour aux actions)'
-              : 'Clic sur une case : Marcher · clic sur un ennemi : Frapper';
+        return 'Clic sur une case : Marcher · clic sur un ennemi : Frapper';
       case 'breath':
         return 'Souffle : visez une direction (cône de 15 ft, alliés compris ; Échap pour annuler)';
       case 'strike':
@@ -1025,137 +1245,30 @@ export class CombatHud extends Phaser.Scene {
     const { width, height } = this.scale;
     const combat = this.state.combat;
     this.initiative.removeAll(true);
-    // Sous le texte d'aide (deux lignes en haut à gauche).
-    this.initiative.setPosition(0, INITIATIVE_Y);
     this.actionBar.removeAll(true);
     this.buttons = [];
+    this.buttonX = [];
 
     this.barHeight = 0;
+    const hudRects: { x: number; y: number; w: number; h: number }[] = [];
     if (combat && combat.activeId !== this.lastActiveId) {
       this.lastActiveId = combat.activeId;
-      this.spellMenu = false;
-      this.maneuverMenu = false;
-      this.summonMenu = null;
+      this.popover = null;
+      this.page = 0;
+      this.tab = this.tabByCreature.get(combat.activeId) ?? 'actions';
     }
+    // L'aide (deux lignes en haut à gauche) se masque en combat : l'initiative monte tout en haut.
+    const helpShown = this.registry.get('helpVisible') === true;
+    const initY = helpShown ? INITIATIVE_Y_HELP : INITIATIVE_Y;
+    this.initiative.setPosition(0, initY);
     if (combat) {
-      // Barre d'initiative (C3) : les ennemis morts en sortent ; noms courts pour les ennemis.
-      // Lot 7 : les créatures convoquées suivent leur lanceur (elles agissent pendant son tour).
-      const ids = combat.order
-        .filter((id) => !(this.creature(id)?.dead && this.creature(id)?.side === 'enemy'))
-        .flatMap((id) => [id, ...summonsOf(this.state, id).map((c) => c.id)]);
-      // En ligne, le cadre de la partie occupe le coin en haut à droite : la barre se décale.
-      const reserved = this.session.online ? NET_PANEL_W : 0;
-      const cardW = Math.max(
-        44,
-        Math.min(74, Math.floor((width - 160 - reserved) / Math.max(1, ids.length)) - 4),
-      );
-      const gap = 4;
-      const x0 = Math.round((width - reserved) / 2 - (ids.length * (cardW + gap)) / 2);
-      const round = this.add
-        .text(x0 - 10, 18, `Round ${combat.round}`, {
-          ...FONT,
-          fontSize: '13px',
-          fontStyle: 'bold',
-          color: '#ffe9a8',
-        })
-        .setOrigin(1, 0);
-      this.initiative.add(round);
-      ids.forEach((id, i) => {
-        const c = this.creature(id);
-        if (!c) return;
-        const active = id === combat.activeId;
-        const x = x0 + i * (cardW + gap);
-        if (this.hidden.has(id)) {
-          // Lot 8 : hors de vue : on sait seulement que quelque chose joue à ce rang.
-          const box = this.add
-            .rectangle(x, 8, cardW, 50, 0x2a2d33, 0.95)
-            .setOrigin(0, 0)
-            .setStrokeStyle(active ? 3 : 1, active ? 0x5fe3ff : 0x3a424d);
-          const q = this.add
-            .text(x + cardW / 2, 20, '?', { ...FONT, fontSize: '18px', color: '#8a929c' })
-            .setOrigin(0.5, 0);
-          this.initiative.add([box, q]);
-          return;
-        }
-        const color = c.side === 'enemy' ? 0x5a1f1c : 0x1f252d;
-        const box = this.add
-          .rectangle(x, 8, cardW, 50, color, 0.95)
-          .setOrigin(0, 0)
-          .setStrokeStyle(active ? 3 : 1, active ? 0x5fe3ff : 0x3a424d);
-        // Initiale et numéro (« G1 » pour Gobelin 1, « O2 » pour Orque bagarreur 2…).
-        const num = c.name.match(/(\d+)$/)?.[1] ?? '';
-        const short =
-          c.side === 'enemy' ? `${c.name.charAt(0)}${num}` : c.npcAlly ? `Ga${num}` : c.name;
-        const name = this.add
-          .text(x + cardW / 2, 12, cardW < 70 ? short : c.name, {
-            ...FONT,
-            fontSize: '11px',
-            color:
-              c.side === 'enemy'
-                ? '#ffb3ab'
-                : c.npcAlly
-                  ? '#b9c8dc'
-                  : cssColor(characterColor(c.id)),
-          })
-          .setOrigin(0.5, 0);
-        const hp = this.add
-          .text(
-            x + cardW / 2,
-            27,
-            c.dead ? 'Mort' : `${c.hp}/${maxHpOf(this.session.world, c)}${cardW < 60 ? '' : ' PV'}`,
-            {
-              ...FONT,
-              fontSize: '11px',
-              color: '#ffffff',
-            },
-          )
-          .setOrigin(0.5, 0);
-        const delayed = (combat.delayed ?? []).some((d) => d.id === id);
-        const flag = delayed
-          ? 'Retarde'
-          : c.dying > 0
-            ? `Mourant ${c.dying}`
-            : c.asleep
-              ? 'Endormi'
-              : c.prone
-                ? 'À terre'
-                : '';
-        const st = this.add
-          .text(x + cardW / 2, 41, flag || (combat.initiative[id] ?? '').toString(), {
-            ...FONT,
-            fontSize: '10px',
-            color: flag ? '#ff8a80' : '#9aa3ad',
-          })
-          .setOrigin(0.5, 0);
-        const ratio = Math.max(0, c.hp / maxHpOf(this.session.world, c));
-        const bar = this.add
-          .rectangle(
-            x + 4,
-            52,
-            (cardW - 8) * ratio,
-            3,
-            ratio > 0.5 ? 0x4fcf5a : ratio > 0.25 ? 0xe8c23a : 0xe0453a,
-          )
-          .setOrigin(0, 0);
-        box.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
-          // Lot 9 : Retarder : la carte choisie est la créature après laquelle jouer.
-          const me = this.activeMember();
-          if (this.mode.kind === 'delay' && me) {
-            this.act({ type: 'delay', creatureId: me.id, afterId: c.id });
-            this.setMode({ kind: 'auto' });
-            return;
-          }
-          this.openSheet(c.id);
-        });
-        if (delayed) for (const o of [box, name, hp, bar]) o.setAlpha(0.55);
-        this.initiative.add([box, name, hp, st, bar]);
-      });
+      this.drawInitiative(combat, width);
 
-      // Actions restantes (C4) et barre d'actions (C5), sur plusieurs lignes si besoin.
+      // Actions restantes (C4) et barre d'actions (C5) : onglets et une seule rangée de boutons.
       const me = this.activeMember();
       const active = this.creature(combat.activeId);
       const items: Phaser.GameObjects.GameObject[] = [];
-      let rows = 1;
+      this.barHeight = ACTION_BAR_H;
       if (combat.outcome === 'defeat' || !me) {
         items.push(
           this.add.text(16, 18, combat.outcome === 'defeat' ? 'Défaite' : this.turnLabel(active), {
@@ -1165,95 +1278,41 @@ export class CombatHud extends Phaser.Scene {
           }),
         );
       } else {
-        const pips = this.add.graphics();
-        for (let i = 0; i < 3; i++) {
-          const cx = 22 + i * 22;
-          const cy = 20;
-          pips.fillStyle(i < combat.actionsLeft ? 0xffd23f : 0x3a424d, 1);
-          pips.fillPoints(
-            [
-              { x: cx, y: cy - 8 },
-              { x: cx + 8, y: cy },
-              { x: cx, y: cy + 8 },
-              { x: cx - 8, y: cy },
-            ],
-            true,
-          );
-        }
-        // Lot 7 : un sbire n'a pas de réaction.
-        if (!me.summon)
-          pips
-            .fillStyle(combat.reactionAvailable[me.id] ? 0x5fe3ff : 0x3a424d, 1)
-            .fillCircle(94, 20, 7);
-        const who = this.add.text(14, 34, `${me.name}`, {
-          ...FONT,
-          fontSize: '12px',
-          fontStyle: 'bold',
-          color: cssColor(characterColor(me.id)),
-        });
-        const status = this.add.text(14, 50, statusText(me), {
-          ...FONT,
-          fontSize: '10px',
-          color: '#c9d1d9',
-          wordWrap: { width: 100 },
-        });
-        items.push(pips, who, status);
-
-        this.buttons = this.buildButtons(me);
-        const right = width - 190;
-        let x = 120;
-        let y = 8;
-        this.buttons.forEach((b, i) => {
-          const selected = this.isSelected(b);
-          const txt = this.add
-            .text(x, y, `${i < 9 ? `${i + 1} · ` : ''}${b.label}`, {
+        const aiming = this.mode.kind !== 'auto';
+        this.barHeight = aiming ? ACTION_BAR_H : TABBED_BAR_H;
+        items.push(...this.drawSelf(me, combat));
+        if (aiming) items.push(...this.drawAimBanner(me, width));
+        else items.push(...this.drawTabsAndButtons(me, width));
+        const end = this.add
+          .text(
+            width - 16,
+            aiming ? 12 : 22,
+            me.summon ? 'Rendre la main (Entrée)' : 'Fin du tour (Entrée)',
+            {
               ...FONT,
               fontSize: '13px',
-              color: b.enabled && !this.busy ? '#ffffff' : '#6b7480',
-              backgroundColor: selected ? '#2f5d7a' : '#1f252d',
-              padding: { x: 8, y: 6 },
-            })
-            .setInteractive({ useHandCursor: b.enabled });
-          if (x + txt.width > right && x > 120) {
-            x = 120;
-            y += 32;
-            rows += 1;
-            txt.setPosition(x, y);
-          }
-          txt.on('pointerdown', () => this.press(i));
-          txt.on('pointerover', () => {
-            const lines = [b.tip, b.why ? `Impossible : ${b.why}` : undefined].filter(Boolean);
-            this.tooltip.setVisible(lines.length > 0).setText(lines.join('\n'));
-          });
-          txt.on('pointerout', () => this.tooltip.setVisible(false));
-          items.push(txt);
-          x += txt.width + 6;
-        });
-        const end = this.add
-          .text(width - 16, 8, me.summon ? 'Rendre la main (Entrée)' : 'Fin du tour (Entrée)', {
-            ...FONT,
-            fontSize: '13px',
-            fontStyle: 'bold',
-            color: '#111111',
-            backgroundColor: '#ffd23f',
-            padding: { x: 10, y: 6 },
-          })
+              fontStyle: 'bold',
+              color: '#111111',
+              backgroundColor: '#ffd23f',
+              padding: { x: 10, y: 6 },
+            },
+          )
           .setOrigin(1, 0)
           .setInteractive({ useHandCursor: true });
         end.on('pointerdown', () => this.endTurn());
-        const hint = this.add.text(120, y + 32, this.modeLabel(), {
-          ...FONT,
-          fontSize: '11px',
-          color: '#9aa3ad',
-        });
-        items.push(end, hint);
+        items.push(end);
       }
-      this.barHeight = Math.max(ACTION_BAR_H, 24 + rows * 32 + 8);
       const barY = height - UI_BAR_HEIGHT - this.barHeight;
-      const bg = this.add.rectangle(0, 0, width, this.barHeight, 0x0a0d11, 0.85).setOrigin(0, 0);
+      const bg = this.add.rectangle(0, 0, width, this.barHeight, 0x0a0d11, 0.88).setOrigin(0, 0);
       this.actionBar.setPosition(0, barY);
       this.actionBar.add([bg, ...items]);
+      // Petit menu au-dessus du bouton (rang, actions, créature).
+      if (this.popover && me && this.mode.kind === 'auto') {
+        const r = this.drawPopover(this.popover, barY, width);
+        hudRects.push(r);
+      }
     }
+    this.registry.set('hudRects', hudRects);
     this.registry.set('hudBarHeight', this.barHeight);
 
     // Journal (C9, C15).
@@ -1262,7 +1321,7 @@ export class CombatHud extends Phaser.Scene {
     if (showLog) {
       const panel = document.querySelector('.net-panel')?.getBoundingClientRect();
       const top = Math.max(
-        combat ? INITIATIVE_Y + 66 : 52,
+        combat ? initY + INITIATIVE_H + 10 : 52,
         panel ? Math.ceil(panel.bottom) + 8 : 0,
       );
       const bottom = height - UI_BAR_HEIGHT - this.barHeight - 8;
@@ -1283,12 +1342,372 @@ export class CombatHud extends Phaser.Scene {
       }
     }
 
-    // Infobulle : en bas à gauche, au-dessus des barres.
-    this.tooltip.setPosition(12, height - UI_BAR_HEIGHT - this.barHeight - 12).setOrigin(0, 1);
+    // Infobulle : en bas à droite, au-dessus des barres (le petit menu est à gauche).
+    this.tooltip
+      .setPosition(width - 12, height - UI_BAR_HEIGHT - this.barHeight - 12)
+      .setOrigin(1, 1)
+      .setWordWrapWidth(Math.min(460, width * 0.4));
     this.banner.setPosition(width / 2, height * 0.3);
     this.endPanel.setPosition(width / 2, height * 0.42);
-    this.sheet.setPosition(12, combat ? INITIATIVE_Y + 66 : 70);
+    this.sheet.setPosition(12, combat ? initY + INITIATIVE_H + 10 : 70);
     if (this.sheet.visible && this.sheetId) this.fillSheet(this.sheetId);
+  }
+
+  /** Barre d'initiative (C3), compacte : nom, PV (ou état), barre de vie. */
+  private drawInitiative(combat: NonNullable<GameState['combat']>, width: number): void {
+    // Les ennemis morts en sortent ; les créatures convoquées suivent leur lanceur (lot 7).
+    const ids = combat.order
+      .filter((id) => !(this.creature(id)?.dead && this.creature(id)?.side === 'enemy'))
+      .flatMap((id) => [id, ...summonsOf(this.state, id).map((c) => c.id)]);
+    // En ligne, le cadre de la partie occupe le coin en haut à droite ; sinon, le nom de la carte.
+    const reserved = this.session.online ? NET_PANEL_W : 210;
+    const cardW = Math.max(
+      44,
+      Math.min(74, Math.floor((width - 160 - reserved) / Math.max(1, ids.length)) - 4),
+    );
+    const gap = 4;
+    const h = INITIATIVE_H;
+    const x0 = Math.round((width - reserved) / 2 - (ids.length * (cardW + gap)) / 2);
+    this.initiative.add(
+      this.add
+        .text(x0 - 10, 14, `Round ${combat.round}`, {
+          ...FONT,
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: '#ffe9a8',
+        })
+        .setOrigin(1, 0),
+    );
+    ids.forEach((id, i) => {
+      const c = this.creature(id);
+      if (!c) return;
+      const active = id === combat.activeId;
+      const x = x0 + i * (cardW + gap);
+      if (this.hidden.has(id)) {
+        // Lot 8 : hors de vue : on sait seulement que quelque chose joue à ce rang.
+        const box = this.add
+          .rectangle(x, 0, cardW, h, 0x2a2d33, 0.95)
+          .setOrigin(0, 0)
+          .setStrokeStyle(active ? 3 : 1, active ? 0x5fe3ff : 0x3a424d);
+        const q = this.add
+          .text(x + cardW / 2, 10, '?', { ...FONT, fontSize: '18px', color: '#8a929c' })
+          .setOrigin(0.5, 0);
+        this.initiative.add([box, q]);
+        return;
+      }
+      const color = c.side === 'enemy' ? 0x5a1f1c : 0x1f252d;
+      const box = this.add
+        .rectangle(x, 0, cardW, h, color, 0.95)
+        .setOrigin(0, 0)
+        .setStrokeStyle(active ? 3 : 1, active ? 0x5fe3ff : 0x3a424d);
+      // Initiale et numéro (« G1 » pour Gobelin 1, « O2 » pour Orque bagarreur 2…).
+      const num = c.name.match(/(\d+)$/)?.[1] ?? '';
+      const short =
+        c.side === 'enemy' ? `${c.name.charAt(0)}${num}` : c.npcAlly ? `Ga${num}` : c.name;
+      const name = this.add
+        .text(x + cardW / 2, 4, cardW < 70 ? short : c.name, {
+          ...FONT,
+          fontSize: '11px',
+          color:
+            c.side === 'enemy' ? '#ffb3ab' : c.npcAlly ? '#b9c8dc' : cssColor(characterColor(c.id)),
+        })
+        .setOrigin(0.5, 0);
+      const delayed = (combat.delayed ?? []).some((d) => d.id === id);
+      const flag = delayed
+        ? 'Retarde'
+        : c.dying > 0
+          ? `Mourant ${c.dying}`
+          : c.asleep
+            ? 'Endormi'
+            : c.prone
+              ? 'À terre'
+              : '';
+      const max = maxHpOf(this.session.world, c);
+      const hp = this.add
+        .text(
+          x + cardW / 2,
+          19,
+          c.dead ? 'Mort' : flag || `${c.hp}/${max}${cardW < 60 ? '' : ' PV'}`,
+          { ...FONT, fontSize: '11px', color: flag ? '#ff8a80' : '#ffffff' },
+        )
+        .setOrigin(0.5, 0);
+      const ratio = Math.max(0, c.hp / max);
+      const bar = this.add
+        .rectangle(
+          x + 4,
+          h - 6,
+          (cardW - 8) * ratio,
+          3,
+          ratio > 0.5 ? 0x4fcf5a : ratio > 0.25 ? 0xe8c23a : 0xe0453a,
+        )
+        .setOrigin(0, 0);
+      box.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+        // Lot 9 : Retarder : la carte choisie est la créature après laquelle jouer.
+        const me = this.activeMember();
+        if (this.mode.kind === 'delay' && me) {
+          this.act({ type: 'delay', creatureId: me.id, afterId: c.id });
+          this.setMode({ kind: 'auto' });
+          return;
+        }
+        this.openSheet(c.id);
+      });
+      box.on('pointerover', () =>
+        this.tooltip
+          .setVisible(true)
+          .setText(
+            `${c.name} — initiative ${combat.initiative[id] ?? '?'}${flag ? ` · ${flag}` : ''}\nClic : fiche`,
+          ),
+      );
+      box.on('pointerout', () => this.tooltip.setVisible(false));
+      if (delayed) for (const o of [box, name, hp, bar]) o.setAlpha(0.55);
+      this.initiative.add([box, name, hp, bar]);
+    });
+  }
+
+  /** Losanges d'actions, réaction, nom et états du personnage actif. */
+  private drawSelf(
+    me: Creature,
+    combat: NonNullable<GameState['combat']>,
+  ): Phaser.GameObjects.GameObject[] {
+    const pips = this.add.graphics();
+    for (let i = 0; i < 3; i++) {
+      const cx = 22 + i * 22;
+      const cy = 18;
+      pips.fillStyle(i < combat.actionsLeft ? 0xffd23f : 0x3a424d, 1);
+      pips.fillPoints(
+        [
+          { x: cx, y: cy - 8 },
+          { x: cx + 8, y: cy },
+          { x: cx, y: cy + 8 },
+          { x: cx - 8, y: cy },
+        ],
+        true,
+      );
+    }
+    // Lot 7 : un sbire n'a pas de réaction.
+    if (!me.summon)
+      pips
+        .fillStyle(combat.reactionAvailable[me.id] ? 0x5fe3ff : 0x3a424d, 1)
+        .fillCircle(94, 18, 7);
+    const who = this.add.text(14, 31, me.name, {
+      ...FONT,
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: cssColor(characterColor(me.id)),
+    });
+    const status = this.add.text(14, 46, statusText(me), {
+      ...FONT,
+      fontSize: '10px',
+      color: '#c9d1d9',
+      wordWrap: { width: 104 },
+      maxLines: 2,
+    });
+    return [pips, who, status];
+  }
+
+  /** Bandeau de visée (refonte A) : ce qu'on vise, la zone, le DD ; Annuler. */
+  private drawAimBanner(me: Creature, width: number): Phaser.GameObjects.GameObject[] {
+    let what = this.modeLabel()
+      .replace(/\s*\(Échap pour annuler\)/, '')
+      .replace(/ ; Échap pour annuler\)/, ')');
+    if (this.mode.kind === 'spell') {
+      const m = this.mode;
+      const spell = spellById(m.spellId);
+      const rank = m.rank !== undefined && spell.rank > 0 ? ` · rang ${m.rank}` : '';
+      const head = `${spell.name} ${'◆'.repeat(m.actions)}${rank}`;
+      what = `${head} — ${this.spellDetails(me, m.spellId, m.rank)} — ${what.replace(`${spell.name} : `, '')}`;
+    }
+    const cancel = this.add
+      .text(width - 200, 12, 'Annuler (Échap · clic droit)', {
+        ...FONT,
+        fontSize: '13px',
+        color: '#ffffff',
+        backgroundColor: '#5a2a2a',
+        padding: { x: 10, y: 6 },
+      })
+      .setOrigin(1, 0)
+      .setInteractive({ useHandCursor: true });
+    cancel.on('pointerdown', () => this.cancel());
+    const text = this.add.text(BUTTONS_X, 12, `◎ ${what}`, {
+      ...FONT,
+      fontSize: '14px',
+      color: '#ffe9a8',
+      backgroundColor: '#1b2530',
+      padding: { x: 10, y: 6 },
+      wordWrap: { width: Math.max(200, width - BUTTONS_X - 220 - cancel.width) },
+      maxLines: 2,
+    });
+    return [text, cancel];
+  }
+
+  /** Onglets, puis une rangée de boutons (pages : touche 0 ou ◂ ▸). */
+  private drawTabsAndButtons(me: Creature, width: number): Phaser.GameObjects.GameObject[] {
+    const items: Phaser.GameObjects.GameObject[] = [];
+    const all = this.allButtons(me);
+    const tabs = TAB_ORDER.filter((t) => all.some((b) => b.tab === t));
+    if (!tabs.includes(this.tab)) this.tab = tabs[0] ?? 'actions';
+    let tx = BUTTONS_X;
+    for (const tab of tabs) {
+      const on = tab === this.tab;
+      const pill = this.add
+        .text(tx, 4, TAB_LABELS[tab], {
+          ...FONT,
+          fontSize: '12px',
+          fontStyle: on ? 'bold' : 'normal',
+          color: on ? '#111111' : '#c9d1d9',
+          backgroundColor: on ? '#ffd23f' : '#1f252d',
+          padding: { x: 10, y: 3 },
+        })
+        .setInteractive({ useHandCursor: true });
+      pill.on('pointerdown', () => this.setTab(tab));
+      items.push(pill);
+      tx += pill.width + 4;
+    }
+    const help = this.add.text(tx + 8, 7, 'Tab : onglet · 1–9 : action · survol : détails', {
+      ...FONT,
+      fontSize: '11px',
+      color: '#6b7480',
+    });
+    items.push(help);
+
+    // Pages de deux rangées, jusqu'à la place du bouton « Fin du tour ».
+    const list = all.filter((b) => b.tab === this.tab);
+    const right = width - 230;
+    const pages: ActionButton[][] = [[]];
+    let x = BUTTONS_X;
+    let row = 0;
+    for (const b of list) {
+      const page = pages[pages.length - 1] ?? [];
+      const n = page.filter((y) => !y.header).length;
+      const w = this.measure.setText(b.header ? b.label : `${n + 1} · ${b.label}`).width + 5;
+      // Un titre de groupe ne reste pas seul en fin de rangée.
+      if (x + w + (b.header ? 80 : 0) > right && x > BUTTONS_X) {
+        row += 1;
+        x = BUTTONS_X;
+        if (row >= BUTTON_ROWS) {
+          pages.push([]);
+          row = 0;
+        }
+      }
+      pages[pages.length - 1]?.push(b);
+      x += w;
+    }
+    this.pageCount = pages.length;
+    if (this.page >= pages.length) this.page = 0;
+    x = BUTTONS_X;
+    let y = 30;
+    for (const b of pages[this.page] ?? []) {
+      const n = this.buttons.length;
+      const w = this.measure.setText(b.header ? b.label : `${n + 1} · ${b.label}`).width + 5;
+      if (x + w + (b.header ? 80 : 0) > right && x > BUTTONS_X) {
+        x = BUTTONS_X;
+        y += ROW_H;
+      }
+      if (b.header) {
+        const h = this.add.text(x, y + 6, b.label, {
+          ...FONT,
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: '#9fb4c8',
+        });
+        items.push(h);
+        x += h.width + 8;
+        continue;
+      }
+      const i = this.buttons.length;
+      this.buttons.push(b);
+      this.buttonX.push(x);
+      const popped = this.popover && Math.abs(this.popover.x - x) < 1;
+      const txt = this.add
+        .text(x, y, `${i < 9 ? `${i + 1} · ` : ''}${b.label}`, {
+          ...FONT,
+          fontSize: '12px',
+          color: b.enabled && !this.busy ? '#ffffff' : '#6b7480',
+          backgroundColor: popped ? '#2f5d7a' : '#1f252d',
+          padding: { x: 7, y: 5 },
+        })
+        .setInteractive({ useHandCursor: b.enabled });
+      txt.on('pointerdown', () => this.press(i));
+      txt.on('pointerover', () => {
+        const lines = [b.tip, b.why ? `Impossible : ${b.why}` : undefined].filter(Boolean);
+        this.tooltip.setVisible(lines.length > 0).setText(lines.join('\n'));
+      });
+      txt.on('pointerout', () => this.tooltip.setVisible(false));
+      items.push(txt);
+      x += txt.width + 5;
+    }
+    if (pages.length > 1) {
+      const nav = this.add
+        .text(x + 4, y, `▸ ${this.page + 1}/${pages.length} (0)`, {
+          ...FONT,
+          fontSize: '12px',
+          color: '#ffe9a8',
+          backgroundColor: '#2a3340',
+          padding: { x: 8, y: 6 },
+        })
+        .setInteractive({ useHandCursor: true });
+      nav.on('pointerdown', () => this.nextPage());
+      items.push(nav);
+    }
+    return items;
+  }
+
+  /** Petit menu au-dessus d'un bouton (BG3) ; renvoie sa zone (les clics n'y vont pas au monde). */
+  private drawPopover(
+    pop: Popover,
+    barY: number,
+    width: number,
+  ): { x: number; y: number; w: number; h: number } {
+    const rowH = 28;
+    const texts = pop.items.map((b, i) =>
+      this.add
+        .text(0, 0, `${i < 9 ? `${i + 1} · ` : ''}${b.label}`, {
+          ...FONT,
+          fontSize: '13px',
+          color: b.enabled && !this.busy ? '#ffffff' : '#6b7480',
+          padding: { x: 10, y: 6 },
+        })
+        .setInteractive({ useHandCursor: b.enabled }),
+    );
+    const title = this.add.text(0, 0, pop.title, {
+      ...FONT,
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#ffe9a8',
+      padding: { x: 10, y: 6 },
+    });
+    const w = Math.max(title.width, ...texts.map((t) => t.width)) + 4;
+    const h = 26 + texts.length * rowH + 6;
+    const x = Math.max(8, Math.min(pop.x, width - w - 8));
+    const y = barY - h - 4;
+    const bg = this.add
+      .rectangle(x, y, w, h, 0x11161c, 0.97)
+      .setOrigin(0, 0)
+      .setStrokeStyle(1, 0x5f7a96);
+    title.setPosition(x, y);
+    const objs: Phaser.GameObjects.GameObject[] = [bg, title];
+    texts.forEach((t, i) => {
+      const b = pop.items[i];
+      t.setPosition(x + 2, y + 26 + i * rowH);
+      t.on('pointerdown', () => this.press(i));
+      t.on('pointerover', () => {
+        t.setBackgroundColor('#2f5d7a');
+        const lines = [b?.tip, b?.why ? `Impossible : ${b.why}` : undefined].filter(Boolean);
+        this.tooltip.setVisible(lines.length > 0).setText(lines.join('\n'));
+      });
+      t.on('pointerout', () => {
+        t.setBackgroundColor('rgba(0,0,0,0)');
+        this.tooltip.setVisible(false);
+      });
+      objs.push(t);
+    });
+    // Le petit menu appartient à la barre d'actions : il disparaît avec elle.
+    for (const o of objs) {
+      const go = o as Phaser.GameObjects.Components.Transform & Phaser.GameObjects.GameObject;
+      go.y -= barY;
+    }
+    this.actionBar.add(objs);
+    return { x, y, w, h };
   }
 
   /** Lot 8 : dans le journal, une créature hors de vue n'est pas nommée (on l'entend seulement). */

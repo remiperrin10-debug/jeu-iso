@@ -10,11 +10,11 @@ const CARD_GAP = 12;
 
 const HELP =
   'Clic : déplacer · Clic sur un pion ou 1–6 : sélectionner (Maj : ajouter) · A : tout le groupe · Clic sur un habitant : parler, un coffre : fouiller, un ennemi : combat\n' +
-  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · L : quêtes · C : fiche · J : journal · G : grille · P : images/s';
+  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · L : quêtes · C : fiche · J : journal · G : grille · P : images/s · H : aide';
 
 const HELP_COMBAT =
-  'Combat : clic sur une case = Marcher · clic sur un ennemi = Frapper · 1–9 : actions · Entrée : fin du tour · Échap : annuler · Réaction : O / N\n' +
-  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · C : fiche · J : journal · G : grille · P : images/s';
+  'Combat : clic sur une case = Marcher · clic sur un ennemi = Frapper · 1–9 : actions · 0 : page suivante · Tab : onglet · Entrée : fin du tour · Échap ou clic droit : annuler · Réaction : O / N\n' +
+  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · C : fiche · J : journal · G : grille · P : images/s · H : masquer l’aide';
 
 interface Card {
   id: string;
@@ -38,6 +38,12 @@ function heroStars(c: Creature): string {
 export class UIScene extends Phaser.Scene {
   private session!: Session;
   private cards: Card[] = [];
+  /** Choix du joueur (touche H) ; null : aide en exploration, masquée en combat. */
+  private helpPref: boolean | null = null;
+
+  private helpShown(): boolean {
+    return this.helpPref ?? !this.session.state.combat;
+  }
   private bar!: Phaser.GameObjects.Rectangle;
   private help!: Phaser.GameObjects.Text;
   private mapLabel!: Phaser.GameObjects.Text;
@@ -104,6 +110,11 @@ export class UIScene extends Phaser.Scene {
     if (kb) {
       const K = Phaser.Input.Keyboard.KeyCodes;
       kb.addKey(K.P).on('down', () => this.toggleFps());
+      // Refonte du HUD : l'aide se masque en combat ; H l'affiche ou la masque.
+      kb.addKey(K.H).on('down', () => {
+        this.helpPref = !this.helpShown();
+        this.refreshCards();
+      });
       kb.addKey(K.F2).on('down', () => this.toggleFps());
     }
 
@@ -217,6 +228,12 @@ export class UIScene extends Phaser.Scene {
     }
     const selected = state.selectedIds;
     this.help.setText(state.combat ? HELP_COMBAT : HELP);
+    const shown = this.helpShown();
+    this.help.setVisible(shown);
+    if (this.registry.get('helpVisible') !== shown) {
+      this.registry.set('helpVisible', shown);
+      this.game.events.emit('help-toggled', shown);
+    }
     this.cards.forEach((card, i) => {
       const c = state.creatures.find((x) => x.id === card.id);
       const max = c ? maxHpOf(this.session.world, c) : 0;

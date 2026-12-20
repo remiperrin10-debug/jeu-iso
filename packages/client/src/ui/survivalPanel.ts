@@ -125,9 +125,13 @@ export class SurvivalPanel {
             : run.wave === 0
               ? `Survie — ${WAVE_COUNT} vagues à repousser`
               : `Vague ${run.wave}/${WAVE_COUNT} repoussée`;
+    const heartHp = `${heart && !heart.dead ? heart.hp : 0}/${heartMax} PV`;
+    // Refonte du HUD : en combat, une ligne courte.
     this.info.replaceChildren(
       h('b', {}, wave),
-      ` · Cœur du fortin : ${heart && !heart.dead ? heart.hp : 0}/${heartMax} PV · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
+      s.combat
+        ? ` · Cœur ${heartHp}`
+        : ` · Cœur du fortin : ${heartHp} · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
     );
     this.next.replaceChildren();
     const prep = run.phase === 'prep' && !s.combat;

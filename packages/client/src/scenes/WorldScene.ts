@@ -197,6 +197,10 @@ export class WorldScene extends Phaser.Scene {
   private pendingTransition = false;
   private transitioning = false;
   private hoverKey = '';
+  /** Refonte du HUD : instants des derniers textes flottants, par créature (empilement). */
+  private floatStack = new Map<string, number[]>();
+  /** Refonte du HUD : position du clic droit (annuler s'il n'a pas glissé). */
+  private rightDown: { x: number; y: number } | null = null;
   /** Lot 7, étape 3 : pose de chausse-trappes au clic (panneau Intendance). */
   private trapMode = false;
   private rangeKey = '';
@@ -241,6 +245,16 @@ export class WorldScene extends Phaser.Scene {
       toggleGrid: () => this.debug.toggle(this.index),
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onPointerDown(p));
+    // Refonte du HUD : un clic droit sans glisser annule la visée (ou ferme le petit menu).
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (p.rightButtonDown()) this.rightDown = { x: p.x, y: p.y };
+    });
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      const d = this.rightDown;
+      this.rightDown = null;
+      if (!d || p.button !== 2) return;
+      if (Math.hypot(p.x - d.x, p.y - d.y) < 6) this.game.events.emit('hud-cancel');
+    });
 
     const unsubscribe = this.session.subscribe((state, events, meta) =>
       this.onStateChange(state, events, meta),
@@ -249,6 +263,9 @@ export class WorldScene extends Phaser.Scene {
       this.mode = mode;
       this.hoverKey = '';
       this.rangeKey = '#';
+      this.aimCursor();
+      // La visée commence : le personnage reste au-dessus de la barre d'actions.
+      if (mode.kind !== 'auto') this.keepActiveAboveHud();
     };
     this.game.events.on('combat-mode', onMode);
     const onTrapMode = (on: boolean): void => {
@@ -268,7 +285,30 @@ export class WorldScene extends Phaser.Scene {
     this.mode = mode;
     this.hoverKey = '';
     this.rangeKey = '#';
+    this.aimCursor();
     this.game.events.emit('combat-mode-sync', mode);
+  }
+
+  /** Refonte du HUD : curseur de visée tant qu'une action attend sa cible. */
+  private aimCursor(): void {
+    this.input.setDefaultCursor(this.mode.kind === 'auto' ? 'default' : 'crosshair');
+  }
+
+  /** Hauteur occupée en bas de l'écran (portraits et barre d'actions du combat). */
+  private hudBottom(): number {
+    const bar = (this.registry.get('hudBarHeight') as number | undefined) ?? 0;
+    return UI_BAR_HEIGHT + (this.session.state.combat ? bar : 0);
+  }
+
+  /** Si le personnage actif passe sous la barre (ou trop près), la caméra remonte. */
+  private keepActiveAboveHud(): void {
+    const combat = this.session.state.combat;
+    const v = combat ? this.views.get(combat.activeId) : undefined;
+    if (!v) return;
+    const cam = this.cameras.main;
+    const sy = (v.feet.y - cam.worldView.y) * cam.zoom;
+    const limit = this.scale.height - this.hudBottom() - 160;
+    if (sy > limit || sy < 90) this.centerOnSelection(true);
   }
 
   private get index(): MapIndex {
@@ -598,7 +638,15 @@ export class WorldScene extends Phaser.Scene {
     if (!v || !c) return;
     // Lot 8 : rien ne s'affiche sur une créature hors de vue.
     if (!this.shownCreature(c)) return;
-    floatText(this, v.feet.x, v.feet.y - FLOAT_Y, text, color, { size });
+    // Refonte du HUD : les textes d'une même créature s'empilent au lieu de se chevaucher.
+    const now = this.time.now;
+    const recent = (this.floatStack.get(c.id) ?? []).filter((t) => now - t < 1400);
+    recent.push(now);
+    this.floatStack.set(c.id, recent);
+    const lift = ((recent.length - 1) % 4) * (size + 10);
+    floatText(this, v.feet.x, v.feet.y - FLOAT_Y - lift / this.cameras.main.zoom, text, color, {
+      size,
+    });
   }
 
   private playNext(): void {
@@ -634,9 +682,11 @@ export class WorldScene extends Phaser.Scene {
           return next(90);
         }
         const sign = d.modifier >= 0 ? '+' : '−';
+        // Le journal est masqué en combat : le jet dit aussi ce qu'il est.
+        const label = d.label.length > 34 ? `${d.label.slice(0, 33)}…` : d.label;
         this.float(
           c,
-          `${d.natural} ${sign} ${Math.abs(d.modifier)} = ${d.total} · ${DEGREE_LABELS[d.degree]}`,
+          `${label}\n${d.natural} ${sign} ${Math.abs(d.modifier)} = ${d.total} · ${DEGREE_LABELS[d.degree]}`,
           DEGREE_COLORS[d.degree] ?? '#ffffff',
           13,
         );
@@ -858,15 +908,23 @@ export class WorldScene extends Phaser.Scene {
     if (views.length === 0) return;
     const x = views.reduce((s, v) => s + v.feet.x, 0) / views.length;
     const y = views.reduce((s, v) => s + v.feet.y, 0) / views.length;
-    this.cameraCtl.centerOn(x, y - 20, animate);
+    // Centré dans la partie visible, au-dessus des barres du bas.
+    const offset = this.hudBottom() / 2 / this.cameras.main.zoom;
+    this.cameraCtl.centerOn(x, y - 20 + offset, animate);
   }
 
   // -------------------------------------------------------------------------
   // Souris
 
   private isOverUi(pointer: Phaser.Input.Pointer): boolean {
-    const bar = (this.registry.get('hudBarHeight') as number | undefined) ?? 0;
-    return pointer.y > this.scale.height - UI_BAR_HEIGHT - (this.session.state.combat ? bar : 0);
+    if (pointer.y > this.scale.height - this.hudBottom()) return true;
+    // Refonte du HUD : le petit menu au-dessus de la barre d'actions.
+    const rects =
+      (this.registry.get('hudRects') as { x: number; y: number; w: number; h: number }[]) ?? [];
+    return rects.some(
+      (r) =>
+        pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h,
+    );
   }
 
   /** Créature sous le pointeur : pion touché, ou occupant de la case visée. */

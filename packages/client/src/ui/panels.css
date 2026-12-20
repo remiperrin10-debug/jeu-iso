@@ -417,7 +417,11 @@
   pointer-events: auto;
 }
 .sv-run.in-combat {
-  top: 116px;
+  /* Refonte du HUD : sous la barre d'initiative compacte, sur une ligne. */
+  top: 50px;
+  padding: 2px 10px;
+  font-size: 12px;
+  background: rgba(17, 22, 28, 0.7);
 }
 .sv-run.hidden {
   display: none;

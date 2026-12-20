@@ -45,44 +45,50 @@ Prérequis : **Node.js 22.18 ou plus récent** (il exécute directement le TypeS
 
 ## Commandes de jeu
 
-| Action                                     | Commande                                                  |
-| ------------------------------------------ | --------------------------------------------------------- |
-| Déplacer la sélection                      | Clic gauche sur une case                                  |
-| Sélectionner un personnage                 | Clic sur son pion ou son portrait, ou touches 1 à 6       |
-| Ajouter / retirer de la sélection          | Maj + clic, ou Maj + 1 à 6                                |
-| Tout le groupe                             | A (le personnage sélectionné en premier reste le meneur)  |
-| Centrer la caméra sur la sélection         | Espace                                                    |
-| Déplacer la caméra                         | ZQSD, flèches, ou clic droit glissé                       |
-| Zoom (0,5 à 2)                             | Molette                                                   |
-| Grille de debug (hauteur, couche, terrain) | G (ou F1)                                                 |
-| Compteur d'images par seconde              | P (ou F2)                                                 |
-| Lancer un combat                           | Clic sur un ennemi                                        |
-| Fiche du personnage                        | C, ou clic sur un portrait pendant un combat              |
-| Préparer les sorts (Isaure, Fenn)          | Fiche (C) hors combat : clic sur un emplacement           |
-| Éviter d'être remarqué (Sora)              | Fiche (C) hors combat : clic sur l'activité d'exploration |
-| Journal des jets                           | J                                                         |
+| Action                                     | Commande                                                                 |
+| ------------------------------------------ | ------------------------------------------------------------------------ |
+| Déplacer la sélection                      | Clic gauche sur une case                                                 |
+| Sélectionner un personnage                 | Clic sur son pion ou son portrait, ou touches 1 à 6                      |
+| Ajouter / retirer de la sélection          | Maj + clic, ou Maj + 1 à 6                                               |
+| Tout le groupe                             | A (le personnage sélectionné en premier reste le meneur)                 |
+| Centrer la caméra sur la sélection         | Espace                                                                   |
+| Déplacer la caméra                         | ZQSD, flèches, ou clic droit glissé                                      |
+| Zoom (0,5 à 2)                             | Molette                                                                  |
+| Grille de debug (hauteur, couche, terrain) | G (ou F1)                                                                |
+| Compteur d'images par seconde              | P (ou F2)                                                                |
+| Lancer un combat                           | Clic sur un ennemi                                                       |
+| Fiche du personnage                        | C, ou clic sur un portrait pendant un combat                             |
+| Préparer les sorts (Isaure, Fenn)          | Fiche (C) hors combat : clic sur un emplacement                          |
+| Éviter d'être remarqué (Sora)              | Fiche (C) hors combat : clic sur l'activité d'exploration                |
+| Journal des jets                           | J (masqué par défaut ; en combat, les jets flottent au-dessus des pions) |
+| Aide en haut à gauche                      | H (affichée en exploration, masquée en combat)                           |
 
 Au survol, le chemin du premier personnage sélectionné est tracé avec son coût, par exemple « 35 ft · 2 actions Marcher ». Une case inaccessible apparaît en rouge. Avec plusieurs personnages sélectionnés, le premier va sur la case visée et les autres sur les cases libres les plus proches.
 
 ### En combat
 
-| Action                         | Commande                                                              |
-| ------------------------------ | --------------------------------------------------------------------- |
-| Marcher                        | Clic sur une case (en bleu : 1 action, jaune : 2, orange : 3)         |
-| Frapper                        | Clic sur un ennemi (corps à corps si possible, sinon arme à distance) |
-| Choisir une action de la barre | Touches 1 à 9, ou clic sur le bouton                                  |
-| Annuler l'action choisie       | Échap                                                                 |
-| Fin du tour                    | Entrée                                                                |
-| Sorts                          | Bouton « Sorts ▸ » de la barre, puis le sort ; Échap revient          |
-| Viser une zone                 | Survol : la zone s'affiche (violet, rouge si elle touche un allié)    |
-| Arc électrique sur 2 cibles    | Clic sur la 1re cible, puis la 2e (ou la même pour une seule)         |
-| Sauter                         | Bouton « Sauter », puis une case en surbrillance                      |
-| Charge soudaine (Kael, Bram)   | Bouton, puis clic sur l'ennemi : le trajet s'affiche au survol        |
-| Réagir (Frappe réactive…)      | Fenêtre au centre : Oui (O) ou Non (N), 10 secondes                   |
-| Réponse par défaut             | Cases à cocher de la fiche (C) : appliquées sans réponse à temps      |
-| Recommencer la rencontre       | Bouton en fin de combat (victoire ou défaite)                         |
-| Frapper un allié               | Bouton « Frapper » de la barre, puis clic sur l'allié                 |
-| Frapper dans le vide           | Bouton « Frapper », puis clic sur une case vide (1 action, aucun jet) |
+| Action                         | Commande                                                               |
+| ------------------------------ | ---------------------------------------------------------------------- |
+| Marcher                        | Clic sur une case (en bleu : 1 action, jaune : 2, orange : 3)          |
+| Frapper                        | Clic sur un ennemi (corps à corps si possible, sinon arme à distance)  |
+| Choisir une action de la barre | Touches 1 à 9, ou clic sur le bouton                                   |
+| Onglets de la barre            | Tab, ou clic : Actions, Déplacement, Sorts, Manœuvres, Objets          |
+| Page suivante de la barre      | 0, ou le bouton « ▸ 1/2 »                                              |
+| Rang, nombre d'actions         | Petit menu au-dessus du sort quand il y a un choix (1 à 9, Échap)      |
+| Détails d'une action           | Survol : infobulle en bas à droite (portée, zone, DD, raison si grisé) |
+| Annuler l'action choisie       | Échap, clic droit sans glisser, ou « Annuler » du bandeau de visée     |
+| Fin du tour                    | Entrée                                                                 |
+| Sorts                          | Onglet « Sorts » : groupés par rang, emplacements en pastilles (●●○)   |
+| Viser                          | La barre devient un bandeau : sort, zone, DD ; curseur en croix        |
+| Viser une zone                 | Survol : la zone s'affiche (violet, rouge si elle touche un allié)     |
+| Arc électrique sur 2 cibles    | Clic sur la 1re cible, puis la 2e (ou la même pour une seule)          |
+| Sauter                         | Bouton « Sauter », puis une case en surbrillance                       |
+| Charge soudaine (Kael, Bram)   | Bouton, puis clic sur l'ennemi : le trajet s'affiche au survol         |
+| Réagir (Frappe réactive…)      | Fenêtre au centre : Oui (O) ou Non (N), 10 secondes                    |
+| Réponse par défaut             | Cases à cocher de la fiche (C) : appliquées sans réponse à temps       |
+| Recommencer la rencontre       | Bouton en fin de combat (victoire ou défaite)                          |
+| Frapper un allié               | Bouton « Frapper » de la barre, puis clic sur l'allié                  |
+| Frapper dans le vide           | Bouton « Frapper », puis clic sur une case vide (1 action, aucun jet)  |
 
 Au survol d'un ennemi, une infobulle donne les chances de toucher et de critique, les dégâts moyens et le détail du jet (bonus, malus d'attaques multiples, portée, tenaille, abri). Une action impossible est grisée ; son infobulle dit pourquoi.
 
@@ -94,13 +100,13 @@ Codes de la grille de debug : chiffre = hauteur z, P = pont (couche 1), X = bloq
 
 | Action                                | Commande                                                                                                                                      |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lancer une convocation                | « Sorts ▸ », la convocation (un bouton par rang disponible), la créature, puis une case à 30 ft                                               |
+| Lancer une convocation                | onglet « Sorts », la convocation, son rang et la créature dans le petit menu, puis une case à 30 ft                                           |
 | Fiche d'une créature avant de choisir | Survol de son bouton : PV, CA, Vitesse, attaques, capacités, page du Monster Core                                                             |
 | Faire agir la créature                | Elle a la main aussitôt (2 actions, 1 pour un zombi lent) : mêmes commandes qu'un héros                                                       |
 | Rendre la main au lanceur             | « Rendre la main (Entrée) »                                                                                                                   |
 | Maintenir (tours suivants)            | « Maintenir : Loup ◆ » dans la barre du lanceur : la créature agit de nouveau                                                                 |
 | Renversement, Empoignade              | Bouton qui apparaît juste après une Frappe réussie qui le permet (1 action)                                                                   |
-| Lâcher une main (Bram)                | Menu « Manœuvres ▸ » : « Lâcher une main : Grande hache » (action libre) ; pour frapper de nouveau : « Deux mains : Grande hache » (1 action) |
+| Lâcher une main (Bram)                | Onglet « Manœuvres » : « Lâcher une main : Grande hache » (action libre) ; pour frapper de nouveau : « Deux mains : Grande hache » (1 action) |
 | S'échapper                            | Bouton quand le personnage est empoigné ou pris dans une toile (1 action)                                                                     |
 | Souffle (diablotins)                  | « Souffle … ◆◆ », puis une direction (cône de 15 ft)                                                                                          |
 
@@ -115,8 +121,8 @@ Codes de la grille de debug : chiffre = hauteur z, P = pont (couche 1), X = bloq
 | Sac des héros                  | Touche I ou bouton « Sac » (en bas à gauche) : prendre en main, ranger, boire, donner            |
 | Journal des quêtes             | Touche L ou bouton « Quêtes »                                                                    |
 | Acheter, vendre                | Dans la conversation avec Brunehilde : « Montrez-moi vos marchandises »                          |
-| Changer d'arme en combat       | Bouton « Prendre : Épée courte ◆ » de la barre d'actions (Interagir, 1 action)                   |
-| Potion en combat               | « Sac (I) ▸ » dans la barre d'actions : boire ou faire boire à un allié au contact (2 actions)   |
+| Changer d'arme en combat       | Onglet « Objets » : « Prendre : Épée courte ◆ » (Interagir, 1 action)                            |
+| Potion en combat               | Onglet « Objets » : « Sac (I) ▸ » : boire ou faire boire à un allié au contact (2 actions)       |
 
 Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », une quête à rendre. Un message bleu annonce chaque mise à jour du journal.
 
@@ -143,7 +149,7 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Préparer la vague                | Entre deux vagues : se déplacer dans la cour, préparer ses sorts (C : fiche)                                                                   |
 | Récompense, achats, pièges       | Panneau « Intendance » à droite : une récompense sur trois, « Intendant ▸ », « Poser sur la carte » puis clic sur les cases (Échap : terminer) |
 | Monter de niveau                 | Après les vagues 3 et 7 : fenêtre de montée de niveau (« Plus tard » possible, avant la vague suivante)                                        |
-| Métamagie, parchemins, baguettes | Combat, menu « Sorts ▸ » : Allonge / Élargissement de sort, puis le sort ; « Parchemin : … », « Baguette : … »                                 |
+| Métamagie, parchemins, baguettes | Onglet « Sorts » : Allonge, Élargissement, puis le sort ; onglet « Objets » : « Parchemin : … », « Baguette : … »                              |
 | Nauséeux, immobilisé             | Boutons « Vomir » et « S’échapper » dans la barre d'actions                                                                                    |
 | Meilleurs scores                 | Accueil, sous « Mes parties » ; la fenêtre de fin de run donne la place de la run                                                              |
 | Lancer la vague suivante         | Bandeau du haut : « Lancer la vague N » (nom de la vague et nombre de côtés d'arrivée affichés)                                                |
@@ -165,7 +171,7 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Chercher                  | Barre d'actions « Chercher », puis clic sur une case en vue (15 ft autour)                                                            |
 | Escalader                 | Barre d'actions « Escalader », puis clic sur une case en surbrillance (au-delà d'une palissade, d'un mur, d'une fenêtre, d'un rebord) |
 | Commencer caché           | Hors combat, fiche (C) : activité « Éviter d’être remarqué »                                                                          |
-| Lumière en combat         | Menu « Sorts ▸ » : Lumière, puis clic sur une case (sur un allié : l'orbe le suit)                                                    |
+| Lumière en combat         | Onglet « Sorts » : Lumière, puis clic sur une case (sur un allié : l'orbe le suit)                                                    |
 | Lumière hors combat       | C : fiche du magicien → « Lancer Lumière sur soi »                                                                                    |
 | Lanterne                  | Tenue en main, elle éclaire autour du porteur ; I : sac → « Ranger » ou « Prendre en main »                                           |
 
@@ -173,7 +179,7 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 
 | Action                                   | Commande                                                                                                              |
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Croc-en-jambe, Saisir, Pousser, Désarmer | Bouton « Manœuvres ▸ », puis la manœuvre, puis clic sur un ennemi au contact ; le survol donne les chances            |
+| Croc-en-jambe, Saisir, Pousser, Désarmer | Onglet « Manœuvres », puis la manœuvre, puis clic sur un ennemi au contact ; le survol donne les chances              |
 | Feinter                                  | Même menu (Sora seulement : il faut être entraîné en Duperie)                                                         |
 | Ramasser son arme                        | Après un Désarmer critique, l'arme est au sol (🗡) : se placer sur sa case ou à côté, bouton « Ramasser … » (1 action) |
 | S'échapper                               | Empoigné ou entravé : bouton « S’échapper » (déjà présent)                                                            |
@@ -202,14 +208,14 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Action                  | Commande                                                                                                                                                                     |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tradition du lanceur    | Fiche (C) : « Sorts (arcanique / divine / occulte / primordiale) »                                                                                                           |
-| Nouveaux sorts          | Menu « Sorts ▸ » ; sur la carte, le survol d'une cible donne les chances ; un sort de contact peut viser le lanceur lui-même                                                 |
-| Résistance aux énergies | Menu « Sorts ▸ », le sort, puis « Résister : feu / froid / électricité / acide / son », puis clic sur l'allié (ou soi)                                                       |
+| Nouveaux sorts          | Onglet « Sorts » ; sur la carte, le survol d'une cible donne les chances ; un sort de contact peut viser le lanceur lui-même                                                 |
+| Résistance aux énergies | Onglet « Sorts », le sort, puis « Résister : feu / froid / électricité / acide / son », puis clic sur l'allié (ou soi)                                                       |
 | Sanctuaire              | Un ennemi qui veut attaquer la créature protégée fait d'abord un jet de Volonté ; un échec lui coûte l'action                                                                |
 | Prêtre (Isaure)         | Prépare ses sorts dans toute la liste divine (fiche C, préparation hors combat)                                                                                              |
 | Parchemins et baguettes | Survie : l'intendant vend les nouveaux sorts arcaniques (rangs 1 à 3) ; un parchemin d'une autre tradition est refusé                                                        |
-| Invisibilité            | Menu « Sorts ▸ », puis clic sur l'allié (ou soi) : il est à demi effacé ; une action hostile le rend visible                                                                 |
-| Ténèbres                | Menu « Sorts ▸ » (3 actions), puis clic sur une case à 120 ft : globe noir ; sans vision dans le noir, on n'y voit rien                                                      |
-| Dissipation de la magie | Menu « Sorts ▸ », puis clic sur un allié (effet hostile), un ennemi (son effet bénéfique, ou sa convocation) ou une zone                                                     |
+| Invisibilité            | Onglet « Sorts », puis clic sur l'allié (ou soi) : il est à demi effacé ; une action hostile le rend visible                                                                 |
+| Ténèbres                | Onglet « Sorts » (3 actions), puis clic sur une case à 120 ft : globe noir ; sans vision dans le noir, on n'y voit rien                                                      |
+| Dissipation de la magie | Onglet « Sorts », puis clic sur un allié (effet hostile), un ennemi (son effet bénéfique, ou sa convocation) ou une zone                                                     |
 | Contresort              | Don du magicien de survie : fenêtre quand un ennemi lance un sort préparé ; fiche (C) : « Contresort automatique »                                                           |
 | Graver une rune         | Hors combat, sac (I) : sur la rune, « Graver sur… » (l'arme) ou « Graver sur l'armure » ; la fiche (C) montre les runes                                                      |
 | Potions et élixirs      | Sac (I) : « Boire ◆◆ » ou « Faire boire à… » ; invisibilité, vision dans le noir et antidote se boivent en combat                                                            |
@@ -219,15 +225,15 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 
 ### Renforts du mode survie, barde et ensorceleur (lot 11)
 
-| Action                       | Commande                                                                                                                                     |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Engager un renfort           | Intendance, « Intendant ▸ », rubrique Renforts : Kael, Lyra, Bram, Sora, Isaure, Elio (barde), Ysolde (ensorceleuse), 80 po ; deux au plus   |
-| Renfort en récompense        | Après les vagues 2, 5 et 8, la récompense « Renfort » propose un de ces personnages (sinon des gardes)                                       |
-| Jouer un renfort             | Comme un héros : clic sur son pion ou son portrait ; il agit à son tour d'initiative                                                         |
-| Sorts spontanés              | Menu « Sorts ▸ » : un bouton par rang libre ; la fiche (C) montre les emplacements libres par rang et le répertoire (★ = sort emblématique)  |
-| Hymne de courage (Elio)      | « Hymne de courage ◆ » : +1 aux attaques, aux dégâts et contre la terreur des alliés à 60 ft ; « … · persistante » : Composition persistante |
-| Contre-représentation (Elio) | Fenêtre de réaction quand un allié à 60 ft résiste à un effet auditif ou visuel ; fiche (C) : « Contre-représentation automatique »          |
-| Volée de griffes (Ysolde)    | « Sorts ▸ », « Volée de griffes ◆◆ », clic sur deux ennemis à 10 ft l'un de l'autre (ou deux fois le même)                                   |
+| Action                       | Commande                                                                                                                                                 |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Engager un renfort           | Intendance, « Intendant ▸ », rubrique Renforts : Kael, Lyra, Bram, Sora, Isaure, Elio (barde), Ysolde (ensorceleuse), 80 po ; deux au plus               |
+| Renfort en récompense        | Après les vagues 2, 5 et 8, la récompense « Renfort » propose un de ces personnages (sinon des gardes)                                                   |
+| Jouer un renfort             | Comme un héros : clic sur son pion ou son portrait ; il agit à son tour d'initiative                                                                     |
+| Sorts spontanés              | Onglet « Sorts » : le rang se choisit dans le petit menu ; la fiche (C) montre les emplacements libres par rang et le répertoire (★ = sort emblématique) |
+| Hymne de courage (Elio)      | « Hymne de courage ◆ » : +1 aux attaques, aux dégâts et contre la terreur des alliés à 60 ft ; « … · persistante » : Composition persistante             |
+| Contre-représentation (Elio) | Fenêtre de réaction quand un allié à 60 ft résiste à un effet auditif ou visuel ; fiche (C) : « Contre-représentation automatique »                      |
+| Volée de griffes (Ysolde)    | Onglet « Sorts », « Volée de griffes ◆◆ », clic sur deux ennemis à 10 ft l'un de l'autre (ou deux fois le même)                                          |
 
 ### Sauvegardes (lot 6)
 
@@ -795,6 +801,17 @@ Règles relevées : Player Core (barde p. 94-101, Hymne de courage p. 370, Contr
 | Volée de griffes            | Une seule cible permise ; les deux attaques comptent toujours pour deux dans le malus d'attaques multiples                                                                                                                                                                                                          |
 | Bonus de statut             | Bénédiction, Cri de guerre, Hymne, Héroïsme, fortifié, Assistance divine : le plus fort compte (avant : le premier de la liste)                                                                                                                                                                                     |
 | Simulation de référence     | Après le lot 11, 48 runs : 92 % de victoires quand le joueur simulé engage deux renforts dès qu'il a 80 po (prêtre, puis guerrier…) et prend les renforts en récompense ; 58 % sans aucun renfort (`npm run sim -- --sans-renforts`, 52 % au lot 10 : dans le bruit). La difficulté des vagues n'a pas été modifiée |
+
+## Refonte du HUD (avant le lot 12)
+
+| Sujet           | Choix                                                                                                                                                          |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Visée           | Dès qu'une action attend sa cible, la barre devient un bandeau d'une ligne (sort, rang, zone, DD) ; curseur en croix ; Échap ou clic droit sans glisser annule |
+| Barre d'actions | Hauteur fixe, façon BG3 : onglets (Actions, Déplacement, Sorts, Manœuvres, Objets), deux rangées de boutons au plus, pages au-delà (touche 0)                  |
+| Sorts           | Un bouton par sort ; rang, nombre d'actions, créature ou énergie dans un petit menu au-dessus (seulement s'il y a un choix) ; détails dans l'infobulle         |
+| Onglet retenu   | Par personnage : un lanceur de sorts retrouve l'onglet Sorts à son tour suivant                                                                                |
+| Journal         | Masqué (J) ; les jets flottent lentement au-dessus des pions (environ 2 s), avec leur nature, empilés quand ils se suivent                                     |
+| Écran           | Aide masquée en combat (H) ; initiative compacte tout en haut ; bandeau de la survie sur une ligne ; la caméra centre au-dessus des barres                     |
 
 ## Mise en ligne sur Render (service web)
 
