@@ -66,6 +66,14 @@ export function pathCost(cells: readonly Cell[], startParity: DiagonalParity): S
   return { feet: total, parity };
 }
 
+/** Lot 12 : coût d'un vol : le terrain difficile du sol ne compte pas. */
+export function flyPathCost(cells: readonly Cell[], startParity: DiagonalParity): StepCost {
+  return pathCost(
+    cells.map((c) => ({ ...c, terrain: 'normal' as const })),
+    startParity,
+  );
+}
+
 /** Nombre d'actions Marcher (Stride) nécessaires : ceil(coût / vitesse). */
 export function stridesNeeded(costFeet: number, speedFeet: number): number {
   if (costFeet <= 0) return 0;

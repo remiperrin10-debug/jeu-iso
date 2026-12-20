@@ -92,7 +92,9 @@ export function planGroupMove(
     living.some((c) => c.id !== except && samePos(c.pos, cell));
   // Lot 7 : un ouvrage du fortin bloque aussi le passage.
   const enemyAt = (cell: Cell): boolean =>
-    living.some((c) => (c.side === 'enemy' || !!c.structure) && samePos(c.pos, cell));
+    living.some(
+      (c) => (c.side === 'enemy' || (!!c.structure && !c.doorOpen)) && samePos(c.pos, cell),
+    );
 
   const leaderPath = findPath(index, leader.pos, target, {
     isOccupied: (cell) => occupiedBy(cell, leader.id),

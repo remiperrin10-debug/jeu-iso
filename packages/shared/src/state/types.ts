@@ -129,6 +129,10 @@ export interface Creature {
   effects?: TimedEffect[];
   /** Action de métamagie en attente (Allonge de sort, Élargissement de sort). */
   spellshape?: 'reach' | 'widen' | null;
+  /** Lot 12 : porte (ouvrage « door ») ouverte : elle ne bloque ni le passage ni la vue. */
+  doorOpen?: boolean;
+  /** Lot 12 : round du dernier Chant gobelin (un par tour pour l'IA). */
+  songRound?: number;
   /** Lot 11 : round de la dernière composition du barde (une composition par tour). */
   compositionRound?: number;
   /**
@@ -192,7 +196,11 @@ export interface TimedEffect {
     | 'poisonBonus'
     // Lot 11 : Hymne de courage (barde), Peau écailleuse (magie du sang draconique).
     | 'anthem'
-    | 'scalyHide';
+    | 'scalyHide'
+    // Lot 12 : Chant gobelin (−1 de statut en Volonté et Perception), immunités temporaires.
+    | 'goblinSong'
+    | 'songImmune'
+    | 'stenchImmune';
   /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
   value: number;
   /** Nom de l'effet, pour la fiche et le journal. */
@@ -620,6 +628,12 @@ export type Intent =
   | { type: 'pickUp'; creatureId: string; itemId: string }
   /** Lot 8, étape 3 : Escalader (Athlétisme) vers une case au-delà d'une palissade ou d'un mur. */
   | { type: 'climb'; creatureId: string; to: Pos }
+  /** Lot 12 : Vents affamés de la harpie (2 actions). */
+  | { type: 'hungryWinds'; creatureId: string; targetId: string }
+  /** Lot 12 : Chant gobelin (1 action, jusqu'à deux ennemis à 30 ft). */
+  | { type: 'goblinSong'; creatureId: string; targetIds: string[] }
+  /** Lot 12 : ouvrir ou fermer une porte (Interagir, 1 action en combat, à côté de la porte). */
+  | { type: 'door'; creatureId: string; doorId: string }
   /** Lot 8, étape 2 : Chercher (explosion de 15 ft centrée sur une case en vue). */
   | { type: 'seek'; creatureId: string; point: Pos }
   /** Lot 8, étape 2 : Se cacher (abri ou camouflage requis). */
@@ -705,6 +719,8 @@ export type GameEvent =
   | { type: 'combatStarted'; order: string[]; initiative: Record<string, number> }
   | { type: 'turnStarted'; creatureId: string; round: number }
   | { type: 'roll'; creatureId: string; targetId?: string; detail: RollDetail }
+  /** Lot 12 : une porte s'ouvre ou se ferme. */
+  | { type: 'doorToggled'; doorId: string; open: boolean; creatureId: string }
   | { type: 'damage'; creatureId: string; amount: number; critical: boolean; blocked: number }
   | { type: 'healed'; creatureId: string; amount: number }
   | { type: 'strikeMissed'; creatureId: string; cell: Pos }

@@ -44,6 +44,7 @@ const STRUCTURE_NAMES: Readonly<Record<string, string>> = {
   gate: 'Porte',
   barricade: 'Barricade',
   heart: 'Cœur du fortin',
+  door: 'Porte du donjon',
 };
 
 export interface SurvivalOptions {

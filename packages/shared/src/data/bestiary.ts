@@ -208,6 +208,7 @@ function summonables(): CreatureTemplate[] {
     {
       ...base,
       id: 'wolf-skeleton',
+      noHands: true,
       name: 'Squelette de loup',
       level: 0,
       summary: 'Squelette de loup, créature 0 (mort-vivant sans esprit)',
@@ -233,11 +234,14 @@ function summonables(): CreatureTemplate[] {
       id: 'air-scamp',
       name: 'Diablotin d’air',
       level: 1,
-      summary: 'Diablotin d’air, créature 1 (élémentaire)',
+      summary: 'Diablotin d’air, créature 1 (élémentaire) : vole (40 ft ; 20 ft au sol)',
       attributes: { str: 1, dex: 4, con: 0, int: -2, wis: 0, cha: 0 },
       hpMax: 12,
       ac: 16,
-      speedFeet: 20,
+      // Lot 12 : vol simplifié (Monster Core p. 146 : Vitesse 20 ft, vol 40 ft).
+      speedFeet: 40,
+      fly: true,
+      landSpeedFeet: 20,
       perception: 3,
       fortitude: 2,
       reflex: 9,
@@ -330,6 +334,268 @@ function summonables(): CreatureTemplate[] {
 }
 
 /**
+ * Lot 12 : volants, araignée tisseuse, gobelins spécialisés, mort-vivant lanceur de sorts.
+ * Sources (Archives of Nethys, remaster ORC sauf mention) :
+ *  - chauve-souris géante : Monster Core p. 40 ; gargouille : p. 155 ; harpie : p. 193 ;
+ *  - gobelin pyro, chantre de guerre, commando : Monster Core p. 175 ;
+ *  - araignée ogre : Monster Core 2 p. 302 ;
+ *  - mage squelette : Book of the Dead p. 148 (pas de version remaster : hypothèse documentée ;
+ *    sorts innés convertis : Projectile magique → Barrage de force, Mains brûlantes → Souffle de
+ *    feu, Produire une flamme → Allumage, Rayon de givre → Engelure ; Paralysie, Flèche acide,
+ *    Agrandissement, Manœuvre télékinétique, Poigne électrique : absents du jeu, non repris).
+ * Non codé : maladie de la harpie (stade 1 de 1d4 heures : sans effet en combat), Pieds griffus
+ * de la gargouille (il faut voler au-dessus de la cible), Statue, taille des créatures (une case),
+ * allonge 10 ft de la hache-cheval (5 ft).
+ */
+function lot12Enemies(): CreatureTemplate[] {
+  return [
+    {
+      id: 'giant-bat',
+      name: 'Chauve-souris géante',
+      level: 2,
+      side: 'enemy',
+      summary: 'Chauve-souris géante, créature 2 (animal) : vole (30 ft ; 15 ft au sol)',
+      attributes: { str: 4, dex: 2, con: 3, int: -4, wis: 3, cha: -2 },
+      hpMax: 30,
+      ac: 18,
+      speedFeet: 30,
+      fly: true,
+      landSpeedFeet: 15,
+      perception: 11,
+      fortitude: 9,
+      reflex: 8,
+      will: 7,
+      intimidation: -2,
+      skills: { acrobatics: 8, stealth: 8 },
+      athletics: 8,
+      attacks: [
+        { weaponId: 'bat-fangs', bonus: 9, damageBonus: 4 },
+        { weaponId: 'bat-wing', bonus: 9, damageBonus: 4 },
+      ],
+      abilities: { wingThrash: { weaponId: 'bat-wing' } },
+      traits: ['animal'],
+    },
+    {
+      id: 'gargoyle',
+      name: 'Gargouille',
+      level: 4,
+      side: 'enemy',
+      summary: 'Gargouille, créature 4 (bête, terre) : vole (40 ft ; 25 ft au sol)',
+      attributes: { str: 3, dex: 2, con: 3, int: -2, wis: 2, cha: -2 },
+      hpMax: 40,
+      ac: 21,
+      speedFeet: 40,
+      fly: true,
+      landSpeedFeet: 25,
+      perception: 10,
+      fortitude: 13,
+      reflex: 10,
+      will: 10,
+      intimidation: -2,
+      skills: { acrobatics: 10, stealth: 12 },
+      athletics: 9,
+      attacks: [
+        { weaponId: 'gargoyle-jaws', bonus: 13, damageBonus: 3, striking: 1 },
+        { weaponId: 'gargoyle-claw', bonus: 13, damageBonus: 3, striking: 1 },
+      ],
+      abilities: {},
+      traits: ['beast', 'earth'],
+      immunities: ['bleed'],
+      // Résistance physique 5 (sauf adamantium : aucune arme d'adamantium dans le jeu).
+      resistances: { bludgeoning: 5, piercing: 5, slashing: 5 },
+    },
+    {
+      id: 'harpy',
+      name: 'Harpie',
+      level: 5,
+      side: 'enemy',
+      summary: 'Harpie, créature 5 (air, bête, humanoïde) : vole (60 ft ; 20 ft au sol), puanteur',
+      attributes: { str: 1, dex: 4, con: 0, int: -1, wis: 1, cha: 2 },
+      hpMax: 75,
+      ac: 21,
+      speedFeet: 60,
+      fly: true,
+      landSpeedFeet: 20,
+      perception: 12,
+      fortitude: 9,
+      reflex: 15,
+      will: 12,
+      intimidation: 2,
+      attacks: [
+        { weaponId: 'harpy-jaws', bonus: 15, damageBonus: 4, striking: 1 },
+        { weaponId: 'harpy-talon', bonus: 15, damageBonus: 4, striking: 1 },
+      ],
+      abilities: {
+        stenchAura: { radius: 30, dc: 21 },
+        hungryWinds: { dc: 21, range: 20, weaponId: 'harpy-jaws' },
+      },
+      traits: ['air', 'beast', 'humanoid'],
+    },
+    {
+      id: 'goblin-pyro',
+      name: 'Gobelin pyro',
+      level: 1,
+      side: 'enemy',
+      summary: 'Gobelin pyro, créature 1 (ensorceleur des arcanes)',
+      attributes: { str: 0, dex: 4, con: 2, int: 0, wis: -1, cha: 3 },
+      hpMax: 15,
+      ac: 17,
+      speedFeet: 25,
+      perception: 4,
+      fortitude: 5,
+      reflex: 9,
+      will: 4,
+      intimidation: 3,
+      skills: { acrobatics: 6, stealth: 6 },
+      attacks: [
+        {
+          weaponId: 'goblin-torch',
+          bonus: 7,
+          damageBonus: 0,
+          extraDamage: { count: 1, sides: 1, type: 'fire' },
+        },
+      ],
+      abilities: { goblinScuttle: true },
+      spellcasting: {
+        tradition: 'arcane',
+        attack: 6,
+        dc: 16,
+        cantrips: ['ignition', 'tangleVine'],
+        repertoire: ['breatheFire', 'grease'],
+        slotsByRank: [3],
+        defaultPrepared: [],
+        spontaneous: { signature: [] },
+      },
+      traits: ['goblin', 'humanoid'],
+    },
+    {
+      id: 'goblin-war-chanter',
+      name: 'Chantre de guerre gobelin',
+      level: 1,
+      side: 'enemy',
+      summary: 'Chantre de guerre gobelin, créature 1 (barde occulte) : Chant gobelin',
+      attributes: { str: 2, dex: 3, con: 2, int: 1, wis: 0, cha: 4 },
+      hpMax: 16,
+      ac: 17,
+      speedFeet: 25,
+      perception: 5,
+      fortitude: 7,
+      reflex: 8,
+      will: 5,
+      intimidation: 4,
+      skills: { acrobatics: 5, stealth: 5, performance: 7 },
+      attacks: [
+        { weaponId: 'dogslicer', bonus: 8, damageBonus: 2 },
+        { weaponId: 'shortbow', bonus: 8, damageBonus: 0 },
+      ],
+      abilities: { goblinScuttle: true, goblinSong: true },
+      spellcasting: {
+        tradition: 'occult',
+        attack: 7,
+        dc: 17,
+        cantrips: ['courageousAnthem', 'telekineticProjectile'],
+        repertoire: ['bless', 'soothe'],
+        slotsByRank: [2],
+        defaultPrepared: [],
+        spontaneous: { signature: [] },
+      },
+      traits: ['goblin', 'humanoid'],
+    },
+    {
+      id: 'goblin-commando',
+      name: 'Commando gobelin',
+      level: 1,
+      side: 'enemy',
+      summary: 'Commando gobelin, créature 1 : hache-cheval (croc-en-jambe), arc court',
+      attributes: { str: 3, dex: 3, con: 2, int: 0, wis: 0, cha: 1 },
+      hpMax: 18,
+      ac: 17,
+      speedFeet: 25,
+      perception: 5,
+      fortitude: 7,
+      reflex: 8,
+      will: 5,
+      intimidation: 1,
+      skills: { acrobatics: 6, stealth: 6 },
+      athletics: 6,
+      attacks: [
+        { weaponId: 'horsechopper', bonus: 8, damageBonus: 3 },
+        { weaponId: 'shortbow', bonus: 8, damageBonus: 0 },
+      ],
+      abilities: { goblinScuttle: true },
+      traits: ['goblin', 'humanoid'],
+    },
+    {
+      id: 'ogre-spider',
+      name: 'Araignée ogre',
+      level: 5,
+      side: 'enemy',
+      summary: 'Araignée ogre, créature 5 (animal) : venin, toile (DD 22)',
+      attributes: { str: 6, dex: 4, con: 4, int: -5, wis: 2, cha: -4 },
+      hpMax: 70,
+      ac: 22,
+      speedFeet: 30,
+      perception: 13,
+      fortitude: 15,
+      reflex: 13,
+      will: 9,
+      intimidation: -4,
+      skills: { acrobatics: 11, stealth: 11 },
+      athletics: 14,
+      attacks: [
+        {
+          weaponId: 'ogre-spider-fangs',
+          bonus: 15,
+          damageBonus: 8,
+          striking: 1,
+          afflictionId: 'ogre-spider-venom',
+        },
+        {
+          weaponId: 'ogre-spider-web',
+          bonus: 13,
+          damageBonus: 0,
+          effects: ['webTrap'],
+          noDamage: true,
+          webDc: 22,
+        },
+      ],
+      abilities: {},
+      traits: ['animal'],
+    },
+    {
+      id: 'skeletal-mage',
+      name: 'Mage squelette',
+      level: 5,
+      side: 'enemy',
+      summary: 'Mage squelette, créature 5 (mort-vivant) : sorts innés des arcanes (hypothèse)',
+      attributes: { str: 0, dex: 3, con: 0, int: 4, wis: 2, cha: 1 },
+      hpMax: 60,
+      ac: 21,
+      speedFeet: 25,
+      perception: 11,
+      fortitude: 9,
+      reflex: 11,
+      will: 13,
+      intimidation: 1,
+      attacks: [{ weaponId: 'skeletal-claw', bonus: 11, damageBonus: 2, striking: 1 }],
+      abilities: {},
+      spellcasting: {
+        tradition: 'arcane',
+        attack: 14,
+        dc: 22,
+        cantrips: ['ignition', 'frostbite'],
+        repertoire: ['breatheFire', 'grease', 'lightningBolt', 'forceBarrage'],
+        slotsByRank: [3, 0, 2],
+        defaultPrepared: ['breatheFire', 'breatheFire', 'grease', 'lightningBolt', 'forceBarrage'],
+      },
+      traits: ['undead', 'skeleton'],
+      immunities: UNDEAD_IMMUNITIES,
+      resistances: { cold: 10, electricity: 10, fire: 10, piercing: 5, slashing: 5 },
+    },
+  ];
+}
+
+/**
  * Lot 8 : sens spéciaux des créatures (Monster Core) : vision dans le noir des gobelins, kobolds,
  * orques, morts-vivants et élémentaires ; vision nocturne et odorat (imprécis, 30 ft) des animaux.
  */
@@ -351,6 +617,17 @@ const SENSES: Readonly<Record<string, CreatureTemplate['senses']>> = {
   'orc-scrapper': { darkvision: true },
   'orc-veteran': { darkvision: true },
   'orc-warchief': { darkvision: true },
+  // Lot 12 : écholocalisation (précise, 40 ft) de la chauve-souris : comptée comme vision dans le
+  // noir (hypothèse) ; gargouille, harpie, gobelins, araignée ogre, mage squelette : vision dans
+  // le noir.
+  'giant-bat': { darkvision: true, lowLightVision: true },
+  gargoyle: { darkvision: true },
+  harpy: { darkvision: true },
+  'goblin-pyro': { darkvision: true },
+  'goblin-war-chanter': { darkvision: true },
+  'goblin-commando': { darkvision: true },
+  'ogre-spider': { darkvision: true },
+  'skeletal-mage': { darkvision: true },
 };
 
 const BASE_BESTIARY: readonly CreatureTemplate[] = [
@@ -378,12 +655,14 @@ const BASE_BESTIARY: readonly CreatureTemplate[] = [
     abilities: { goblinScuttle: true },
   },
   ...survivalEnemies(),
+  ...lot12Enemies(),
   ...summonables(),
 ];
 
 /** Lot 8, étape 3 : Vitesses d'escalade (Monster Core). */
 const CLIMB_SPEEDS: Readonly<Record<string, number>> = {
   'hunting-spider': 25,
+  'ogre-spider': 30,
 };
 
 export const BESTIARY: readonly CreatureTemplate[] = BASE_BESTIARY.map((t) => {
@@ -429,6 +708,52 @@ export function eliteOf(t: CreatureTemplate): CreatureTemplate {
     abilities: { ...t.abilities, ...(breath ? { breath: { ...breath, dc: breath.dc + 2 } } : {}) },
   };
 }
+
+/**
+ * Lot 12 : ajustement faible (Monster Core p. 6) : niveau −1 ; −2 à la CA, aux jets d'attaque,
+ * aux DD, aux jets de sauvegarde, à la Perception et aux compétences ; −2 aux dégâts des Frappes ;
+ * PV −10 (niveau de départ 1 et 2), −15 (3 à 5), −20 (6 et plus). Le venin suit (variante « -weak »
+ * de l'affliction, DD −2).
+ */
+export function weakOf(t: CreatureTemplate): CreatureTemplate {
+  const hp = t.level <= 2 ? 10 : t.level <= 5 ? 15 : 20;
+  const skills = t.skills
+    ? Object.fromEntries(Object.entries(t.skills).map(([k, v]) => [k, (v ?? 0) - 2]))
+    : undefined;
+  const { summon: _summon, ...rest } = t;
+  void _summon;
+  return {
+    ...rest,
+    id: `${t.id}-weak`,
+    name: `${t.name} (faible)`,
+    level: t.level - 1,
+    side: 'enemy',
+    summary: `${t.name} faible, créature ${t.level - 1} (Monster Core p. 6)`,
+    hpMax: Math.max(1, t.hpMax - hp),
+    ac: t.ac - 2,
+    perception: t.perception - 2,
+    fortitude: t.fortitude - 2,
+    reflex: t.reflex - 2,
+    will: t.will - 2,
+    intimidation: t.intimidation - 2,
+    ...(t.athletics !== undefined ? { athletics: t.athletics - 2 } : {}),
+    ...(skills ? { skills } : {}),
+    attacks: t.attacks.map((a) => ({
+      ...a,
+      bonus: a.bonus - 2,
+      damageBonus: a.damageBonus - 2,
+      ...(a.webDc !== undefined ? { webDc: a.webDc - 2 } : {}),
+      ...(a.afflictionId ? { afflictionId: `${a.afflictionId}-weak` } : {}),
+    })),
+  };
+}
+
+/** Lot 12 : ennemis faibles des vagues du milieu (l'araignée ogre avant que le magicien monte). */
+export const SURVIVAL_WEAKS: readonly CreatureTemplate[] = ['ogre-spider'].map((id) => {
+  const t = BESTIARY.find((x) => x.id === id);
+  if (!t) throw new Error(`Profil inconnu : ${id}`);
+  return weakOf(t);
+});
 
 /** Lot 7, étape 4 : ennemis d'élite des dernières vagues du mode survie. */
 export const SURVIVAL_ELITES: readonly CreatureTemplate[] = [

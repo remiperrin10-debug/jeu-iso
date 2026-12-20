@@ -131,7 +131,7 @@ describe('mode survie : la run', () => {
     expect(s.survival).toMatchObject({ wave: 1, phase: 'fight' });
     expect(s.combat?.group).toBe('vague-1');
     const foes = enemiesOf(s);
-    expect(foes.length).toBe(4); // 40 XP de gobelins (10 XP chacun au niveau 3)
+    expect(foes.length).toBe(5); // lot 12 : 50 XP de gobelins (10 XP chacun au niveau 3)
     for (const e of foes) {
       expect(e.group).toBe('vague-1');
       const outside = e.pos.x < 10 || e.pos.x > 19 || e.pos.y < 10 || e.pos.y > 19;
@@ -158,7 +158,7 @@ describe('mode survie : la run', () => {
     checkOutcome(ctx);
     const after = ctx.s;
     expect(after.combat).toBeNull();
-    expect(after.survival).toMatchObject({ wave: 1, phase: 'prep', kills: 4, xp: 40 });
+    expect(after.survival).toMatchObject({ wave: 1, phase: 'prep', kills: 5, xp: 50 });
     expect(after.creatures.some((c) => c.side === 'enemy')).toBe(false);
     expect(creature(after, 'palissade-1')).toMatchObject({ dead: false, hp: 40 });
     expect(creature(after, 'porte-1').hp).toBe(20);

@@ -290,5 +290,8 @@ export function knownOccupant(
 /** Comme blocksMovement, mais seulement pour ce que `mover` sait être là. */
 export function blocksMovementKnown(s: GameState, world: World, mover: Creature, p: Pos): boolean {
   const o = knownOccupant(s, world, mover, p);
-  return !!o && (o.side !== mover.side || !!o.structure);
+  if (!o) return false;
+  // Lot 12 : un volant passe au-dessus des ouvrages (pas d'une porte fermée).
+  if (o.structure && o.structure !== 'door' && templateOf(world, mover).fly) return false;
+  return o.side !== mover.side || !!o.structure;
 }

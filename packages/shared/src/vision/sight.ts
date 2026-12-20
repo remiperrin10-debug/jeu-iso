@@ -79,7 +79,7 @@ export function sightGrid(state: GameState | null, world: World, mapId: string):
   }
   if (state) {
     for (const c of state.creatures) {
-      if (c.mapId !== mapId || c.dead || !c.structure) continue;
+      if (c.mapId !== mapId || c.dead || !c.structure || c.doorOpen) continue;
       const t = world.templates[c.templateId];
       const h = t?.structureHeight ?? 0;
       const i = c.pos.y * width + c.pos.x;

@@ -35,6 +35,41 @@ export function isValidStep(index: MapIndex, from: Cell, to: Cell): boolean {
   return true;
 }
 
+/**
+ * Lot 12 : vol simplifié. Un volant se déplace en volant et se pose toujours à la fin : il passe
+ * au-dessus du relief, des ouvrages (palissade, porte) et des toits bas, sans terrain difficile ni
+ * coin à contourner. Une case infranchissable plus haute que 15 ft au-dessus de la case qu'il
+ * quitte (mur de tour, mur du donjon) l'arrête (hypothèse : il ne monte pas plus haut d'un coup).
+ */
+export const FLY_CLEARANCE_LEVELS = 3;
+
+export function isValidFlyStep(from: Cell, to: Cell, index?: MapIndex): boolean {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) !== 1) return false;
+  // Sous un toit (une case de l'étage au-dessus) : on n'y vole qu'à hauteur du sol, comme on y
+  // marche ; on ne traverse pas le toit.
+  if (index) {
+    const roofed = (c: Cell): boolean =>
+      c.layer === 0 && index.cellsAt(c.x, c.y).some((o) => o.layer === 1);
+    if (roofed(to) && from.z > to.z + 1) return false;
+    if (roofed(from) && to.z > from.z + 1) return false;
+  }
+  if (to.walkable) return true;
+  return to.z <= from.z + FLY_CLEARANCE_LEVELS;
+}
+
+/** Lot 12 : voisins d'une case pour un volant (toutes couches). */
+export function flyNeighborsOf(index: MapIndex, from: Cell): Neighbor[] {
+  const out: Neighbor[] = [];
+  for (const d of DIRECTIONS) {
+    for (const cell of index.cellsAt(from.x + d.dx, from.y + d.dy)) {
+      if (isValidFlyStep(from, cell, index)) out.push({ cell, diagonal: d.dx !== 0 && d.dy !== 0 });
+    }
+  }
+  return out;
+}
+
 export interface Neighbor {
   cell: Cell;
   diagonal: boolean;

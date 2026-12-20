@@ -60,6 +60,7 @@ export * from './data/fort.ts';
 export * from './combat/traps.ts';
 // Lot 7, étape 3
 export * from './combat/effects.ts';
+export * from './combat/monsters12.ts';
 export * from './survival/hero.ts';
 export * from './survival/shop.ts';
 // Lot 8 : vision

@@ -66,6 +66,7 @@ import {
   spellAvailability,
   spellById,
   splitStrides,
+  flies,
   templateOf,
   weaponById,
   zOf,
@@ -485,7 +486,10 @@ export class WorldScene extends Phaser.Scene {
           const r = findPath(this.index, hero.pos, cell, {
             isOccupied: (c) => living.some((ch) => ch.id !== hero.id && samePos(ch.pos, c)),
             isBlocked: (c) =>
-              living.some((ch) => (ch.side === 'enemy' || !!ch.structure) && samePos(ch.pos, c)),
+              living.some(
+                (ch) =>
+                  (ch.side === 'enemy' || (!!ch.structure && !ch.doorOpen)) && samePos(ch.pos, c),
+              ),
             speedFeet: hero.speedFeet,
           });
           if (r && (!best || r.costFeet < best.cost)) best = { cell, cost: r.costFeet };
@@ -769,6 +773,12 @@ export class WorldScene extends Phaser.Scene {
         this.syncAll();
         this.game.events.emit('banner', 'Combat !');
         return next(900);
+      // Lot 12 : la porte du donjon s'ouvre ou se ferme (le passage et la vue changent).
+      case 'doorToggled': {
+        this.syncAll();
+        this.float(this.creature(e.doorId), e.open ? 'Ouverte' : 'Fermée', '#e8d9a8', 13);
+        return next(300);
+      }
       case 'turnStarted': {
         this.syncAll();
         const v = this.views.get(e.creatureId);
@@ -1130,6 +1140,28 @@ export class WorldScene extends Phaser.Scene {
       if (target?.side === 'enemy') {
         const err = this.session.engage(target.id);
         if (err) this.game.events.emit('toast', err);
+        return;
+      }
+      // Lot 12 : hors combat, un clic sur la porte du donjon l'ouvre ou la ferme (héros à côté).
+      if (target?.structure === 'door' && !target.dead) {
+        const st = this.session.state;
+        const hero = st.creatures.find(
+          (c) =>
+            st.selectedIds.includes(c.id) &&
+            this.session.canControl(c.id) &&
+            !c.dead &&
+            c.mapId === target.mapId &&
+            Math.max(Math.abs(c.pos.x - target.pos.x), Math.abs(c.pos.y - target.pos.y)) === 1,
+        );
+        if (!hero) {
+          this.game.events.emit(
+            'toast',
+            `${target.name} (${target.doorOpen ? 'ouverte' : 'fermée'}) : placez un héros sélectionné à côté pour l’ouvrir ou la fermer.`,
+          );
+          return;
+        }
+        const r = this.session.dispatch([{ type: 'door', creatureId: hero.id, doorId: target.id }]);
+        if (r.rejected[0]) this.game.events.emit('toast', r.rejected[0]);
         return;
       }
       // Lot 7 : un ouvrage ou un garde du fortin : sa fiche en une ligne.
@@ -1694,7 +1726,9 @@ export class WorldScene extends Phaser.Scene {
     const result = findPath(this.index, leader.pos, cell, {
       isOccupied,
       isBlocked: (c) =>
-        living.some((ch) => (ch.side === 'enemy' || !!ch.structure) && samePos(ch.pos, c)),
+        living.some(
+          (ch) => (ch.side === 'enemy' || (!!ch.structure && !ch.doorOpen)) && samePos(ch.pos, c),
+        ),
       speedFeet: leader.speedFeet,
     });
     if (!result) {
@@ -1995,6 +2029,7 @@ export class WorldScene extends Phaser.Scene {
     const blocked = (c: Cell): boolean => blocksMovementKnown(state, this.session.world, me, c);
     const occupied = (c: Cell): boolean => !!knownOccupant(state, this.session.world, me, c);
     const tree = shortestPathTree(index, me.pos, {
+      fly: flies(this.session.world, me),
       isBlocked: blocked,
       startParity: combat.diagonalParity,
     });
@@ -2005,7 +2040,13 @@ export class WorldScene extends Phaser.Scene {
       const path = tree.pathTo(cell);
       if (!path) continue;
       const pc = path.map((p) => index.cellAtPos(p)).filter((c): c is Cell => !!c);
-      const strides = splitStrides(pc, me.speedFeet, combat.diagonalParity, occupied);
+      const strides = splitStrides(
+        pc,
+        me.speedFeet,
+        combat.diagonalParity,
+        occupied,
+        flies(this.session.world, me),
+      );
       if (strides && strides.length <= combat.actionsLeft)
         cells.push({ cell, strides: strides.length });
     }

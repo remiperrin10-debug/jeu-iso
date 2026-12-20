@@ -42,6 +42,7 @@ import {
 } from '../vision/detection.ts';
 import type { Awareness } from '../vision/detection.ts';
 import { climbingOffGuard } from './climb.ts';
+import { wingThrash } from './monsters12.ts';
 import type { Pos } from '../grid/types.ts';
 import type { Degree, DegreeChances } from '../rules/checks.ts';
 import {
@@ -554,6 +555,9 @@ export function evaluateStrike(
   if (target.dead) deny('invalid_target', `${target.name} est déjà mort.`);
   // Lot 3 : on peut frapper un allié (rien ne l'interdit dans les règles), mais pas soi-même.
   if (target.id === attacker.id) deny('invalid_target', 'On ne se frappe pas soi-même.');
+  // Lot 12 : une porte ouverte ne gêne personne : on ne la frappe pas.
+  if (target.structure === 'door' && target.doorOpen)
+    deny('invalid_target', 'La porte est ouverte : il suffit de passer.');
   if (opts.thrown && (!base.thrown || !usesHands(world, attacker)))
     deny('not_allowed', `${base.name} ne se lance pas.`);
   if (target.mapId !== attacker.mapId) deny('invalid_target', 'Cible sur une autre carte.');
@@ -766,7 +770,7 @@ export function saveParts(
     useAcrobatics && acro !== undefined && acro > t.reflex
       ? [{ label: 'Acrobaties', value: acro }]
       : [{ label: SAVE_LABELS[save], value: t[save] }];
-  const st = statusPenalty(
+  let st = statusPenalty(
     c,
     save === 'reflex',
     save === 'reflex',
@@ -774,6 +778,9 @@ export function saveParts(
     true,
     save === 'fortitude',
   );
+  // Lot 12 : Chant gobelin : −1 de statut en Volonté (les pénalités de statut ne se cumulent pas).
+  if (save === 'will' && hasEffect(c, 'goblinSong') && (!st || st.value > -1))
+    st = { label: 'Chant gobelin', value: -1 };
   if (st) parts.push(st);
   const bonus = checkBonus(c);
   if (bonus) parts.push(bonus);
@@ -1945,7 +1952,7 @@ export function performStrike(
   );
   if (isSuccess(degree) && ev.attack.noDamage) {
     // Lot 7 : toile de l'araignée : pas de dégâts, la cible est immobilisée.
-    if (ev.attack.effects?.includes('webTrap')) webTrap(ctx, target);
+    if (ev.attack.effects?.includes('webTrap')) webTrap(ctx, target, ev.attack.webDc);
   } else if (isSuccess(degree)) {
     const critical = degree === 'critSuccess';
     const dmg = rollDamage(ctx, attacker, target, ev.weapon, ev.attack, ev.offGuard, critical);
@@ -1968,6 +1975,8 @@ export function performStrike(
       exposeToAffliction(ctx, t, ev.attack.afflictionId, attacker);
     // Lot 10, étape 3 : runes de propriété (saignement, vitalité, effets critiques).
     if (t && !t.dead) weaponRuneEffects(ctx, attacker, t, ev.weapon, critical, dmg.runeRolls);
+    // Lot 12 : Battement d'ailes de la chauve-souris géante (réaction).
+    if (t && !t.dead && taken > 0 && ev.weapon.kind === 'melee') wingThrash(ctx, t, attacker);
     // Lot 9, étape 3 : effet critique spécialisé (si l'attaquant y a droit).
     if (critical && t && critSpecApplies(ctx.world, attacker, t, ev.weapon, ev.offGuard)) {
       ctx.events.push({ type: 'reaction', creatureId: attacker.id, name: 'Effet critique' });
@@ -2001,16 +2010,16 @@ export function strikeSelf(ctx: Ctx, c: Creature, weaponId: string): void {
 }
 
 /** Lot 7 : la cible touchée par une toile est immobilisée jusqu'à ce qu'elle s'Échappe (DD 17). */
-function webTrap(ctx: Ctx, target: Creature): void {
+function webTrap(ctx: Ctx, target: Creature, dc = 17): void {
   target.restraint = {
     kind: 'webbed',
     by: null,
-    dc: 17,
+    dc,
     endsAfterTurnOf: null,
     turnStarted: false,
   };
   ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Pris dans la toile' });
-  log(ctx, 'info', `${target.name} est pris dans la toile (S’échapper : DD 17).`);
+  log(ctx, 'info', `${target.name} est pris dans la toile (S’échapper : DD ${dc}).`);
 }
 
 /**
@@ -2245,6 +2254,20 @@ export function tryReactiveStrikes(
 }
 
 /** Est-ce qu'une case est occupée par une créature vivante de cette carte ? */
+/**
+ * Lot 12 : peut ouvrir ou fermer une porte (Interagir, trait manipulation) : il faut des mains ;
+ * un animal, ou une bête sans mains (`noHands`), ne le peut pas.
+ */
+export function canOpenDoors(world: World, c: Creature): boolean {
+  const t = templateOf(world, c);
+  return !t.noHands && !(t.traits ?? []).includes('animal');
+}
+
+/** Lot 12 : la créature se déplace en volant (vol simplifié). */
+export function flies(world: World, c: Creature): boolean {
+  return !!templateOf(world, c).fly;
+}
+
 export function occupant(
   s: GameState,
   mapId: string,
@@ -2255,6 +2278,7 @@ export function occupant(
     (c) =>
       c.mapId === mapId &&
       !c.dead &&
+      !c.doorOpen &&
       c.id !== exceptId &&
       c.pos.x === p.x &&
       c.pos.y === p.y &&
@@ -2267,9 +2291,17 @@ export function occupant(
  * (palissade, porte, barricade, cœur), qui ne se traverse jamais, même par son propre camp.
  * Les alliés se traversent (sans s'arrêter sur leur case).
  */
-export function blocksMovement(s: GameState, mover: Creature, cell: Pos): boolean {
+export function blocksMovement(
+  s: GameState,
+  mover: Creature,
+  cell: Pos,
+  /** Lot 12 : un volant passe au-dessus des ouvrages (pas d'une porte fermée : elle est dans un mur). */
+  flying = false,
+): boolean {
   const o = occupant(s, mover.mapId, cell, mover.id);
-  return !!o && (o.side !== mover.side || !!o.structure);
+  if (!o) return false;
+  if (flying && o.structure && o.structure !== 'door') return false;
+  return o.side !== mover.side || !!o.structure;
 }
 
 /** Lot 7 : l'arme doit-elle être rechargée avant de tirer (arbalète, fronde) ? */

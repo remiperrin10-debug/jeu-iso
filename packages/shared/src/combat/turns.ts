@@ -6,6 +6,7 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { stenchAtTurnStart } from './monsters12.ts';
 import {
   confusedTurn,
   hasEffect,
@@ -278,6 +279,8 @@ export function startTurn(ctx: Ctx, id: string): void {
   // Lot 7, étape 3 : états posés par cette créature (Liane entravante, Distorsion du vide…).
   expireTimedEffects(ctx, c.id, combat.round);
   fastHealingAtTurnStart(ctx, c);
+  // Lot 12 : aura de puanteur des harpies.
+  stenchAtTurnStart(ctx, c);
   if (!c.dead && c.dying > 0) recoveryCheck(ctx, c);
   if (!c.dead && c.asleep) {
     const t = templateOf(ctx.world, c);

@@ -261,6 +261,9 @@ function buildRampart(d: MapDraft): void {
     cell(d, x, y, { z: z(1), stairs: true, decor: 'wood' });
 }
 
+/** Lot 12 : case de la porte du donjon (mur est). */
+export const KEEP_DOOR = [19, 17] as const;
+
 function buildKeep(d: MapDraft): void {
   const k0 = 15;
   const k1 = 19;
@@ -272,7 +275,7 @@ function buildKeep(d: MapDraft): void {
     }
   }
   // Porte à l'est, fenêtres larges à l'ouest, au nord et au sud.
-  cell(d, 19, 17, { z: z(0), walkable: true, decor: 'wood' });
+  cell(d, KEEP_DOOR[0], KEEP_DOOR[1], { z: z(0), walkable: true, decor: 'wood' });
   for (const [x, y] of [
     [15, 17],
     [17, 15],
@@ -343,6 +346,8 @@ export function buildFortin(): MapDef {
     addEnemy(d, `barricade-${i + 1}`, 'barricade', 'fortin', x, y),
   );
   addEnemy(d, 'coeur', 'coeur-fortin', 'fortin', FORT_HEART[0], FORT_HEART[1]);
+  // Lot 12 : la porte du donjon (ouverte au départ ; les deux camps l'ouvrent et la ferment).
+  addEnemy(d, 'porte-donjon', 'porte-donjon', 'fortin', KEEP_DOOR[0], KEEP_DOOR[1]);
   FORT_GUARDS.forEach(([x, y], i) => addEnemy(d, `garde-${i + 1}`, 'garde-fortin', 'fortin', x, y));
 
   addSpawn(d, 'depart', 21, 17);

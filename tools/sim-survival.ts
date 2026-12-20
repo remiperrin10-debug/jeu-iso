@@ -218,6 +218,14 @@ function apply(s: GameState, intent: Intent, world: World): GameState {
 let companionsAllowed = true;
 
 export function betweenWaves(s0: GameState, world: World): GameState {
+  // Lot 12 : le joueur simulé ferme la porte du donjon avant chaque vague (elle reste comme on
+  // l'a laissée d'une vague à l'autre ; les ennemis qui ont des mains la rouvrent).
+  s0 = {
+    ...s0,
+    creatures: s0.creatures.map((c) =>
+      c.structure === 'door' && c.doorOpen ? { ...c, doorOpen: false } : c,
+    ),
+  };
   let s = s0;
   const run = s.survival;
   if (!run) return s;
@@ -296,8 +304,14 @@ export function playRun(world: World, b: Build, seed: number): RunResult {
   const rounds: number[] = [];
   let lastRound = 0;
   let steps = 0;
+  let stalled = false;
   while (s.survival && (s.survival.phase === 'prep' || s.survival.phase === 'fight')) {
-    if (++steps > 40000) throw new Error(`run ${b.id}/${seed} trop longue`);
+    // Lot 12 : une vague bloquée (l'IA ne trouve plus rien à faire) compte comme une défaite
+    // « blocage » au lieu d'arrêter toute la simulation.
+    if (++steps > 40000) {
+      stalled = true;
+      break;
+    }
     if (!s.combat) {
       if (lastRound > 0) rounds.push(lastRound);
       lastRound = 0;
@@ -317,7 +331,7 @@ export function playRun(world: World, b: Build, seed: number): RunResult {
     seed,
     won: run?.phase === 'won',
     wave: run?.wave ?? 0,
-    reason: run?.lostReason ?? null,
+    reason: stalled ? `blocage (vague ${run?.wave ?? 0})` : (run?.lostReason ?? null),
     level: run?.level ?? 3,
     kills: run?.kills ?? 0,
     xp: run?.xp ?? 0,

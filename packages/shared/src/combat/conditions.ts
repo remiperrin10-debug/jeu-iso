@@ -41,6 +41,8 @@ export function perceptionStatusPenalty(c: Creature, initiative = false): number
     isBlinded(c) ? 4 : 0,
     isFascinated(c) ? 2 : 0,
     initiative && isDeafened(c) ? 2 : 0,
+    // Lot 12 : Chant gobelin.
+    (c.effects ?? []).some((e) => e.kind === 'goblinSong') ? 1 : 0,
   );
 }
 

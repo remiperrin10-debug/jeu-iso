@@ -132,6 +132,8 @@ export function newCreature(
     restraint: null,
     // Lot 7 (survie) : ouvrages et gardes du fortin.
     ...(t.structure ? { structure: t.structure } : {}),
+    // Lot 12 : une porte est ouverte au départ.
+    ...(t.structure === 'door' ? { doorOpen: true } : {}),
     ...(t.npcAlly ? { npcAlly: true } : {}),
   };
 }

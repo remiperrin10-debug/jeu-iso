@@ -72,8 +72,26 @@ function drawStructure(
   kind: StructureKind,
   ratio: number,
   destroyed: boolean,
+  /** Lot 12 : porte ouverte. */
+  open = false,
 ): void {
   g.clear();
+  if (kind === 'door') {
+    // Lot 12 : porte du donjon : battant de chêne ferré ; ouverte, rabattue contre le mur.
+    if (open) {
+      prism(g, -14, -6, 0.18, 34, 0x6b4423);
+      g.lineStyle(2, 0x2f2f33, 1).lineBetween(-18, -28, -10, -24).lineBetween(-18, -12, -10, -8);
+      return;
+    }
+    prism(g, 0, 0, 0.62, 38, 0x6b4423);
+    g.lineStyle(2, 0x2f2f33, 1);
+    for (const k of [0.25, 0.7]) {
+      const y = -38 * k;
+      g.lineBetween(-19, y, 0, y + 10).lineBetween(0, y + 10, 19, y);
+    }
+    g.fillStyle(0xd9b44a, 1).fillCircle(8, -16, 2);
+    return;
+  }
   if (destroyed) {
     // Débris.
     prism(g, -8, 2, 0.28, 4, 0x6e6259);
@@ -369,10 +387,10 @@ export class CharacterView {
    */
   private syncStructure(c: Creature, hpMax: number, inCombat: boolean): void {
     const ratio = Math.max(0, Math.min(1, c.hp / Math.max(1, hpMax)));
-    const look = `${c.dead ? 'x' : ratio <= 0.5 ? 'w' : 'ok'}${this.structure === 'heart' ? Math.ceil(ratio * 4) : ''}`;
+    const look = `${c.dead ? 'x' : ratio <= 0.5 ? 'w' : 'ok'}${this.structure === 'heart' ? Math.ceil(ratio * 4) : ''}${c.doorOpen ? 'o' : ''}`;
     if (look !== this.structureLook && this.structureGfx && this.structure) {
       this.structureLook = look;
-      drawStructure(this.structureGfx, this.structure, ratio, c.dead);
+      drawStructure(this.structureGfx, this.structure, ratio, c.dead, !!c.doorOpen);
     }
     this.bar.clear();
     const show = !c.dead && (ratio < 1 || (this.structure === 'heart' && inCombat));

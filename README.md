@@ -67,28 +67,29 @@ Au survol, le chemin du premier personnage sélectionné est tracé avec son co�
 
 ### En combat
 
-| Action                         | Commande                                                               |
-| ------------------------------ | ---------------------------------------------------------------------- |
-| Marcher                        | Clic sur une case (en bleu : 1 action, jaune : 2, orange : 3)          |
-| Frapper                        | Clic sur un ennemi (corps à corps si possible, sinon arme à distance)  |
-| Choisir une action de la barre | Touches 1 à 9, ou clic sur le bouton                                   |
-| Onglets de la barre            | Tab, ou clic : Actions, Déplacement, Sorts, Manœuvres, Objets          |
-| Page suivante de la barre      | 0, ou le bouton « ▸ 1/2 »                                              |
-| Rang, nombre d'actions         | Petit menu au-dessus du sort quand il y a un choix (1 à 9, Échap)      |
-| Détails d'une action           | Survol : infobulle en bas à droite (portée, zone, DD, raison si grisé) |
-| Annuler l'action choisie       | Échap, clic droit sans glisser, ou « Annuler » du bandeau de visée     |
-| Fin du tour                    | Entrée                                                                 |
-| Sorts                          | Onglet « Sorts » : groupés par rang, emplacements en pastilles (●●○)   |
-| Viser                          | La barre devient un bandeau : sort, zone, DD ; curseur en croix        |
-| Viser une zone                 | Survol : la zone s'affiche (violet, rouge si elle touche un allié)     |
-| Arc électrique sur 2 cibles    | Clic sur la 1re cible, puis la 2e (ou la même pour une seule)          |
-| Sauter                         | Bouton « Sauter », puis une case en surbrillance                       |
-| Charge soudaine (Kael, Bram)   | Bouton, puis clic sur l'ennemi : le trajet s'affiche au survol         |
-| Réagir (Frappe réactive…)      | Fenêtre au centre : Oui (O) ou Non (N), 10 secondes                    |
-| Réponse par défaut             | Cases à cocher de la fiche (C) : appliquées sans réponse à temps       |
-| Recommencer la rencontre       | Bouton en fin de combat (victoire ou défaite)                          |
-| Frapper un allié               | Bouton « Frapper » de la barre, puis clic sur l'allié                  |
-| Frapper dans le vide           | Bouton « Frapper », puis clic sur une case vide (1 action, aucun jet)  |
+| Action                         | Commande                                                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Marcher                        | Clic sur une case (en bleu : 1 action, jaune : 2, orange : 3)                                                       |
+| Frapper                        | Clic sur un ennemi (corps à corps si possible, sinon arme à distance)                                               |
+| Choisir une action de la barre | Touches 1 à 9, ou clic sur le bouton                                                                                |
+| Onglets de la barre            | Tab, ou clic : Actions, Déplacement, Sorts, Manœuvres, Objets                                                       |
+| Page suivante de la barre      | 0, ou le bouton « ▸ 1/2 »                                                                                           |
+| Rang, nombre d'actions         | Petit menu au-dessus du sort quand il y a un choix (1 à 9, Échap)                                                   |
+| Détails d'une action           | Survol : infobulle en bas à droite (portée, zone, DD, raison si grisé)                                              |
+| Annuler l'action choisie       | Échap, clic droit sans glisser, ou « Annuler » du bandeau de visée                                                  |
+| Fin du tour                    | Entrée                                                                                                              |
+| Sorts                          | Onglet « Sorts » : groupés par rang, emplacements en pastilles (●●○)                                                |
+| Viser                          | La barre devient un bandeau : sort, zone, DD ; curseur en croix                                                     |
+| Viser une zone                 | Survol : la zone s'affiche (violet, rouge si elle touche un allié)                                                  |
+| Arc électrique sur 2 cibles    | Clic sur la 1re cible, puis la 2e (ou la même pour une seule)                                                       |
+| Sauter                         | Bouton « Sauter », puis une case en surbrillance                                                                    |
+| Charge soudaine (Kael, Bram)   | Bouton, puis clic sur l'ennemi : le trajet s'affiche au survol                                                      |
+| Réagir (Frappe réactive…)      | Fenêtre au centre : Oui (O) ou Non (N), 10 secondes                                                                 |
+| Réponse par défaut             | Cases à cocher de la fiche (C) : appliquées sans réponse à temps                                                    |
+| Recommencer la rencontre       | Bouton en fin de combat (victoire ou défaite)                                                                       |
+| Frapper un allié               | Bouton « Frapper » de la barre, puis clic sur l'allié                                                               |
+| Frapper dans le vide           | Bouton « Frapper », puis clic sur une case vide (1 action, aucun jet)                                               |
+| Porte du donjon (survie)       | Bouton « Ouvrir / Fermer la porte » à côté d'elle (1 action) ; hors combat : clic sur la porte avec un héros à côté |
 
 Au survol d'un ennemi, une infobulle donne les chances de toucher et de critique, les dégâts moyens et le détail du jet (bonus, malus d'attaques multiples, portée, tenaille, abri). Une action impossible est grisée ; son infobulle dit pourquoi.
 
@@ -812,6 +813,44 @@ Règles relevées : Player Core (barde p. 94-101, Hymne de courage p. 370, Contr
 | Onglet retenu   | Par personnage : un lanceur de sorts retrouve l'onglet Sorts à son tour suivant                                                                                |
 | Journal         | Masqué (J) ; les jets flottent lentement au-dessus des pions (environ 2 s), avec leur nature, empilés quand ils se suivent                                     |
 | Écran           | Aide masquée en combat (H) ; initiative compacte tout en haut ; bandeau de la survie sur une ligne ; la caméra centre au-dessus des barres                     |
+
+## Hypothèses retenues au lot 12
+
+Règles relevées : Monster Core (chauve-souris géante p. 40, diablotin d'air p. 146, gargouille p. 155, gobelins pyro, chantre de guerre et commando p. 175, harpie p. 193, aura p. 360), Monster Core 2 (araignée ogre p. 302), Book of the Dead (mage squelette p. 148), GM Core (porte simple en bois : Solidité 5, 20 PV).
+
+| Sujet                 | Choix                                                                                                                                                                                                                                                                                  |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vol simplifié         | Un volant se déplace toujours en volant (sa Vitesse est sa Vitesse de vol) et se pose à la fin de chaque déplacement, sur une case praticable et libre ; jamais en l'air entre deux tours, donc ni attaque d'en haut ni chute                                                          |
+| Ce qu'un volant passe | La palissade, la porte du fortin, les barricades, les fossés et le terrain difficile ; pas un mur plus haut que 15 ft au-dessus de sa case (tours, donjon), ni un toit (sous un toit, on vole à hauteur du sol) ; graisse et chausse-trappes : seulement sur la case où il se pose     |
+| Qui vole              | Chauve-souris géante, gargouille, harpie (vagues de survie) et diablotin d'air convoqué (40 ft) ; le diablotin de terre (15 ft de vol) reste un marcheur                                                                                                                               |
+| Taille                | Toutes les créatures tiennent une case (araignée ogre Très Grande comprise) ; l'allonge 10 ft de la hache-cheval du commando compte pour 5 ft                                                                                                                                          |
+| Porte du donjon       | Ouverte au départ de la run ; les deux camps l'ouvrent et la ferment (Interagir, 1 action, manipulation : Frappe réactive possible ; libre hors combat) ; il faut des mains (un animal ne l'ouvre pas) ; on ne la ferme pas sur quelqu'un dans l'embrasure                             |
+| Porte fermée          | Arrête le passage, la vue et les tirs ; on peut la briser (Solidité 5, 20 PV) : l'IA qui a des mains l'ouvre, une bête la brise, et seulement s'il n'y a aucun autre chemin ; réparée après la vague ; elle garde son état d'une vague à l'autre                                       |
+| Battement d'ailes     | Réaction de la chauve-souris quand un ennemi adjacent lui inflige des dégâts au corps à corps : Frappe d'aile contre lui, puis contre un autre ennemi adjacent                                                                                                                         |
+| Puanteur (harpie)     | Testée au début du tour de chaque ennemi de la harpie à 30 ft (pas en entrant dans l'aura) ; réussite : immunisé 1 minute ; échec : nauséeux 1 ; échec critique : nauséeux 1 et ralenti 1 tant qu'il reste nauséeux                                                                    |
+| Vents affamés         | 2 actions, 20 ft, cible vue ; échec à la Vigueur (DD 21) : attirée sur la case libre au contact la plus proche d'elle ; puis Frappe de mâchoire si elle est au contact ; la maladie de la harpie (1d4 heures) n'a pas d'effet en combat                                                |
+| Chant gobelin         | 1 action, deux ennemis à 30 ft ; Représentation contre leur DD de Volonté ; réussite : −1 de statut en Volonté et Perception 1 round (1 minute sur un critique) ; échec critique : immunisé 1 heure ; un assourdi n'est pas affecté                                                    |
+| Lanceurs ennemis      | Pyro et chantre : spontanés ; mage squelette : sorts innés comptés comme des emplacements préparés ; seuls les sorts déjà dans le jeu sont repris (Projectile magique devient Barrage de force, Mains brûlantes Souffle de feu, Produire une flamme Allumage, Rayon de givre Engelure) |
+| Mage squelette        | Pas de version remaster : profil du Book of the Dead (légal ORC/OGL), Perception +11 supposée ; immunités et résistances de mort-vivant squelette                                                                                                                                      |
+| Échos et vue          | Écholocalisation de la chauve-souris comptée comme vision dans le noir                                                                                                                                                                                                                 |
+| Lanceur sans sort     | Un lanceur ennemi qui n'a plus de sort utile et qui a une arme de corps à corps va au contact (avant : il attendait)                                                                                                                                                                   |
+
+**Équilibrage du lot 12** (simulation : `npm run sim -- --seeds 4`, 48 runs, le joueur simulé engage deux renforts dès qu'il a 80 po et ferme la porte du donjon avant chaque vague) :
+
+| Vague | Nom                            | Budget (avant) | Ennemis                                                           |
+| ----- | ------------------------------ | -------------- | ----------------------------------------------------------------- |
+| 1     | Éclaireurs gobelins            | 50 (40)        | gobelins                                                          |
+| 2     | Bande gobeline                 | 70 (50)        | gobelins, commandos, pyros, chantres de guerre                    |
+| 3     | Meute et nuée                  | 80 (60)        | loups, chauves-souris géantes                                     |
+| 4     | Kobolds et chauves-souris      | 100 (90)       | kobolds, chauves-souris géantes                                   |
+| 5     | Morts-vivants                  | 120 (110)      | squelettes, zombis                                                |
+| 6     | Toiles et ailes                | 60 (110)       | araignée ogre faible (créature 4)                                 |
+| 7     | Orques et gargouilles          | 80 (80)        | orques, gargouilles, chantres de guerre                           |
+| 8     | Kobolds, morts-vivants et mage | 140 (120)      | mage squelette, kobolds, zombis, pyros                            |
+| 9     | Horde orque et harpie          | 130 (100)      | harpie, orques, loups (élites compris)                            |
+| 10    | Le chef de guerre              | 140 (90)       | chef de guerre, deux vétérans, orques, loups d'élite, gargouilles |
+
+Résultat : **38 % de victoires** (38 % pour chaque école ; de 17 % pour les elfes à 50 % pour les gobelins) ; défaites surtout aux vagues 3-4 (volants contre le cœur), 6 (araignée ogre) et 7 (gargouilles). Sans aucun renfort (`--sans-renforts`) : 0 % (58 % au lot 11). Les budgets des vagues 6 et 7 baissent en XP mais ces vagues sont bien plus dures qu'avant (l'araignée ogre seule tuait une run sur deux à 80 XP). Ajustement faible (Monster Core p. 6) codé pour l'araignée ogre de la vague 6 (niveau 4, venin et toile DD 20).
 
 ## Mise en ligne sur Render (service web)
 

@@ -11,7 +11,7 @@
  "tilewidth": 64,
  "tileheight": 32,
  "nextlayerid": 16,
- "nextobjectid": 65,
+ "nextobjectid": 66,
  "properties": [
   {
    "name": "id",
@@ -1212,6 +1212,30 @@
     },
     {
      "id": 47,
+     "name": "porte-donjon",
+     "type": "",
+     "x": 624,
+     "y": 560,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "point": true,
+     "properties": [
+      {
+       "name": "modele",
+       "type": "string",
+       "value": "porte-donjon"
+      },
+      {
+       "name": "groupe",
+       "type": "string",
+       "value": "fortin"
+      }
+     ]
+    },
+    {
+     "id": 48,
      "name": "garde-1",
      "type": "",
      "x": 496,
@@ -1235,7 +1259,7 @@
      ]
     },
     {
-     "id": 48,
+     "id": 49,
      "name": "garde-2",
      "type": "",
      "x": 656,
@@ -1293,7 +1317,7 @@
    "visible": true,
    "objects": [
     {
-     "id": 49,
+     "id": 50,
      "name": "brasero-cour-1",
      "type": "",
      "x": 432,
@@ -1312,7 +1336,7 @@
      ]
     },
     {
-     "id": 50,
+     "id": 51,
      "name": "brasero-cour-2",
      "type": "",
      "x": 720,
@@ -1331,7 +1355,7 @@
      ]
     },
     {
-     "id": 51,
+     "id": 52,
      "name": "brasero-cour-3",
      "type": "",
      "x": 464,
@@ -1350,7 +1374,7 @@
      ]
     },
     {
-     "id": 52,
+     "id": 53,
      "name": "brasero-cour-4",
      "type": "",
      "x": 720,
@@ -1369,7 +1393,7 @@
      ]
     },
     {
-     "id": 53,
+     "id": 54,
      "name": "brasero-pont-1",
      "type": "",
      "x": 944,
@@ -1388,7 +1412,7 @@
      ]
     },
     {
-     "id": 54,
+     "id": 55,
      "name": "brasero-pont-2",
      "type": "",
      "x": 944,
@@ -1407,7 +1431,7 @@
      ]
     },
     {
-     "id": 55,
+     "id": 56,
      "name": "torche-nord-1",
      "type": "",
      "x": 464,
@@ -1426,7 +1450,7 @@
      ]
     },
     {
-     "id": 56,
+     "id": 57,
      "name": "torche-nord-2",
      "type": "",
      "x": 688,
@@ -1445,7 +1469,7 @@
      ]
     },
     {
-     "id": 57,
+     "id": 58,
      "name": "torche-sud-1",
      "type": "",
      "x": 464,
@@ -1464,7 +1488,7 @@
      ]
     },
     {
-     "id": 58,
+     "id": 59,
      "name": "torche-sud-2",
      "type": "",
      "x": 688,
@@ -1483,7 +1507,7 @@
      ]
     },
     {
-     "id": 59,
+     "id": 60,
      "name": "torche-ouest-1",
      "type": "",
      "x": 336,
@@ -1502,7 +1526,7 @@
      ]
     },
     {
-     "id": 60,
+     "id": 61,
      "name": "torche-ouest-2",
      "type": "",
      "x": 336,
@@ -1521,7 +1545,7 @@
      ]
     },
     {
-     "id": 61,
+     "id": 62,
      "name": "torche-est-1",
      "type": "",
      "x": 816,
@@ -1540,7 +1564,7 @@
      ]
     },
     {
-     "id": 62,
+     "id": 63,
      "name": "torche-est-2",
      "type": "",
      "x": 816,
@@ -1559,7 +1583,7 @@
      ]
     },
     {
-     "id": 63,
+     "id": 64,
      "name": "lampe-donjon",
      "type": "",
      "x": 592,
@@ -1578,7 +1602,7 @@
      ]
     },
     {
-     "id": 64,
+     "id": 65,
      "name": "lampe-toit",
      "type": "",
      "x": 592,

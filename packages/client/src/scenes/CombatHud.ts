@@ -45,6 +45,8 @@ import {
   heroPointsEligible,
   heroPointsOf,
   maxHpOf,
+  canOpenDoors,
+  samePos,
 } from '@jeu-iso/shared';
 import { UI_BAR_HEIGHT, characterColor, cssColor } from '../config.ts';
 import { statusText } from '../render/characterView.ts';
@@ -1008,6 +1010,33 @@ export class CombatHud extends Phaser.Scene {
             : undefined),
       () => this.act({ type: 'takeCover', creatureId: me.id }),
     );
+    // Lot 12 : porte du donjon à côté : l'ouvrir ou la fermer (Interagir, 1 action).
+    const door = this.state.creatures.find(
+      (d) =>
+        d.structure === 'door' &&
+        !d.dead &&
+        d.mapId === me.mapId &&
+        Math.max(Math.abs(d.pos.x - me.pos.x), Math.abs(d.pos.y - me.pos.y)) === 1,
+    );
+    if (door) {
+      const inDoorway =
+        door.doorOpen &&
+        this.state.creatures.some(
+          (o) => !o.dead && o.id !== door.id && o.mapId === door.mapId && samePos(o.pos, door.pos),
+        );
+      add(
+        'actions',
+        door.doorOpen ? 'Fermer la porte' : 'Ouvrir la porte',
+        noAction ??
+          (!canOpenDoors(world, me)
+            ? 'Il faut des mains'
+            : inDoorway
+              ? 'Quelqu’un se tient dans l’embrasure'
+              : undefined),
+        () => this.act({ type: 'door', creatureId: me.id, doorId: door.id }),
+        'Interagir (1 action, manipulation : peut provoquer une Frappe réactive). Fermée, la porte arrête le passage, la vue et les tirs ; on ne peut pas la briser.',
+      );
+    }
     if (!summoned)
       add(
         'actions',
@@ -1405,7 +1434,7 @@ export class CombatHud extends Phaser.Scene {
       const short =
         c.side === 'enemy' ? `${c.name.charAt(0)}${num}` : c.npcAlly ? `Ga${num}` : c.name;
       const name = this.add
-        .text(x + cardW / 2, 4, cardW < 70 ? short : c.name, {
+        .text(x + cardW / 2, 4, cardW < 70 ? short : fitName(c.name, cardW), {
           ...FONT,
           fontSize: '11px',
           color:
@@ -2089,4 +2118,13 @@ export class CombatHud extends Phaser.Scene {
     const bg = this.sheet.list[0] as Phaser.GameObjects.Rectangle;
     bg.setSize(360, y + 6);
   }
+}
+
+/** Lot 12 : nom tronqué pour tenir dans une carte d'initiative (« Chauve-souris gé… 1 »). */
+function fitName(name: string, width: number): string {
+  const max = Math.max(4, Math.floor((width - 6) / 6.2));
+  if (name.length <= max) return name;
+  const num = name.match(/ (\d+)$/)?.[1];
+  const tail = num ? ` ${num}` : '';
+  return `${name.slice(0, max - tail.length - 1).trimEnd()}…${tail}`;
 }

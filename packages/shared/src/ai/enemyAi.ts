@@ -6,6 +6,7 @@
 import { maxHpOf } from '../combat/conditions.ts';
 import { weaponById } from '../data/items.ts';
 import { attacksOf } from '../inventory/hands.ts';
+import { sees } from '../vision/view.ts';
 import { DIRECTIONS } from '../grid/directions.ts';
 import { isValidStep } from '../grid/neighbors.ts';
 import { immobilizedByEffect, sickenedOf } from '../combat/effects.ts';
@@ -21,12 +22,14 @@ import {
   isFlankedBy,
   mapOf,
 } from '../rules/geometry.ts';
-import { pathCost } from '../rules/movement.ts';
+import { flyPathCost, pathCost } from '../rules/movement.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import {
   blocksMovement,
   evaluateSpellAttack,
   evaluateStrike,
+  canOpenDoors,
+  flies,
   needsReload,
   occupant,
   templateOf,
@@ -59,14 +62,122 @@ function withPos(s: GameState, c: Creature, pos: Pos): { s: GameState; c: Creatu
   return { s: { ...s, creatures: s.creatures.map((x) => (x.id === c.id ? moved : x)) }, c: moved };
 }
 
-function isEnemyCellFor(s: GameState, mover: Creature, cell: Pos): boolean {
-  return blocksMovement(s, mover, cell);
+function isEnemyCellFor(s: GameState, mover: Creature, cell: Pos, flying = false): boolean {
+  return blocksMovement(s, mover, cell, flying);
 }
 
 /**
  * Lot 7 (survie) : priorité des cibles : le cœur du fortin d'abord, puis les créatures, puis les
  * ouvrages (palissade, porte, barricade), qu'on n'attaque que pour se frayer un passage.
  */
+/**
+ * Lot 12 : ouvrir une porte fermée (à côté : Interagir) ou marcher jusqu'à elle. Il faut des mains
+ * (une bête ne l'ouvre pas). Pas de porte atteignable : null.
+ */
+function planDoor(s: GameState, world: World, me: Creature): PlannedIntent | null {
+  const combat = s.combat;
+  if (!combat || !canOpenDoors(world, me)) return null;
+  const doors = s.creatures.filter(
+    (c) => c.structure === 'door' && !c.dead && !c.doorOpen && c.mapId === me.mapId,
+  );
+  if (doors.length === 0) return null;
+  const near = doors.find((d) => dist(d.pos, me.pos) === 5);
+  if (near)
+    return {
+      type: 'door',
+      creatureId: me.id,
+      doorId: near.id,
+      note: `${me.name} ouvre la porte (${near.name}).`,
+    };
+  const index = mapOf(world, me);
+  const parity = combat.diagonalParity;
+  const flying = flies(world, me);
+  const tree = shortestPathTree(index, me.pos, {
+    isBlocked: (c) => isEnemyCellFor(s, me, c, flying),
+    startParity: parity,
+    fly: flying,
+  });
+  let best: { cell: Cell; cost: number } | null = null;
+  for (const d of doors) {
+    for (const n of index.def.cells) {
+      if (!n.walkable || dist(n, d.pos) !== 5 || occupant(s, me.mapId, n, me.id)) continue;
+      const cost = tree.costTo(n);
+      if (Number.isFinite(cost) && (!best || cost < best.cost)) best = { cell: n, cost };
+    }
+  }
+  if (!best) return null;
+  const path = tree.pathTo(best.cell);
+  if (!path || path.length < 2) return null;
+  const cells = path.map((p) => index.cellAtPos(p)).filter((c): c is Cell => !!c);
+  const stride = splitStrides(
+    cells,
+    me.speedFeet,
+    parity,
+    (c) => !!occupant(s, me.mapId, c, me.id),
+    flying,
+  )?.[0];
+  if (!stride) return null;
+  return { type: 'stride', creatureId: me.id, path: stride, note: `${me.name} va vers la porte.` };
+}
+
+/**
+ * Lot 12 : capacités propres des nouveaux monstres. Chant gobelin (une fois par tour, sur deux
+ * ennemis à 30 ft qui n'en souffrent pas déjà) ; Vents affamés sur un ennemi à portée, pas au
+ * contact (de préférence un lanceur de sorts, puis le plus proche).
+ */
+function planMonsterAbility(
+  s: GameState,
+  world: World,
+  me: Creature,
+  targets: Creature[],
+): PlannedIntent | null {
+  const combat = s.combat;
+  if (!combat) return null;
+  const t = templateOf(world, me);
+  const foes = targets.filter((x) => !x.structure && !x.dead && x.side !== me.side);
+  if (t.abilities.goblinSong && combat.actionsLeft >= 1 && me.songRound !== combat.round) {
+    const picks = foes
+      .filter(
+        (x) =>
+          dist(me.pos, x.pos) <= 30 &&
+          !(x.effects ?? []).some((e) => e.kind === 'goblinSong' || e.kind === 'songImmune'),
+      )
+      .sort((a, b) => dist(me.pos, a.pos) - dist(me.pos, b.pos) || a.id.localeCompare(b.id))
+      .slice(0, 2);
+    if (picks.length > 0)
+      return {
+        type: 'goblinSong',
+        creatureId: me.id,
+        targetIds: picks.map((x) => x.id),
+        note: `${me.name} entonne un chant gobelin.`,
+      };
+  }
+  const winds = t.abilities.hungryWinds;
+  if (winds && combat.actionsLeft >= 2) {
+    const pick = foes
+      .filter(
+        (x) =>
+          dist(me.pos, x.pos) <= winds.range &&
+          !inMeleeReach(world, me, x) &&
+          sees(s, world, me, x) > 0,
+      )
+      .sort(
+        (a, b) =>
+          Number(!templateOf(world, a).spellcasting) - Number(!templateOf(world, b).spellcasting) ||
+          dist(me.pos, a.pos) - dist(me.pos, b.pos) ||
+          a.id.localeCompare(b.id),
+      )[0];
+    if (pick)
+      return {
+        type: 'hungryWinds',
+        creatureId: me.id,
+        targetId: pick.id,
+        note: `${me.name} déchaîne des vents affamés sur ${pick.name}.`,
+      };
+  }
+  return null;
+}
+
 function targetRank(c: Creature): number {
   if (c.structure === 'heart') return 0;
   return c.structure ? 2 : 1;
@@ -113,6 +224,8 @@ export function splitStrides(
   speedFeet: number,
   startParity: 0 | 1,
   isOccupied: (cell: Cell) => boolean = () => false,
+  /** Lot 12 : un volant ignore le terrain et ne s'arrête que sur une case praticable. */
+  fly = false,
 ): Pos[][] | null {
   const out: Pos[][] = [];
   let start = 0;
@@ -123,11 +236,13 @@ export function splitStrides(
     let feet = 0;
     let p = parity;
     for (let e = start + 1; e < cells.length; e++) {
-      const step = pathCost([cells[e - 1] as Cell, cells[e] as Cell], p);
+      const pair = [cells[e - 1] as Cell, cells[e] as Cell];
+      const step = fly ? flyPathCost(pair, p) : pathCost(pair, p);
       feet += step.feet;
       p = step.parity;
       if (feet > speedFeet) break;
-      if (e === cells.length - 1 || !isOccupied(cells[e] as Cell)) {
+      const stopOk = !isOccupied(cells[e] as Cell) && (!fly || (cells[e] as Cell).walkable);
+      if (e === cells.length - 1 || stopOk) {
         best = e;
         bestParity = p;
       }
@@ -161,9 +276,11 @@ function planApproach(
   const index = mapOf(world, me);
   const parity = combat?.diagonalParity ?? 0;
   const candidates: (Approach & { key: number })[] = [];
+  const flying = flies(world, me);
   const tree = shortestPathTree(index, me.pos, {
-    isBlocked: (c) => isEnemyCellFor(s, me, c),
+    isBlocked: (c) => isEnemyCellFor(s, me, c, flying),
     startParity: parity,
+    fly: flying,
   });
   for (const target of targets) {
     for (const d of DIRECTIONS) {
@@ -179,6 +296,7 @@ function planApproach(
           me.speedFeet,
           parity,
           (c) => !!occupant(s, me.mapId, c, me.id),
+          flying,
         );
         if (!strides || strides.length > maxStrides) continue;
         candidates.push({
@@ -344,9 +462,11 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
   const combat = s.combat;
   const index = mapOf(world, me);
   const parity = combat?.diagonalParity ?? 0;
+  const flying = flies(world, me);
   const tree = shortestPathTree(index, me.pos, {
-    isBlocked: (c) => isEnemyCellFor(s, me, c),
+    isBlocked: (c) => isEnemyCellFor(s, me, c, flying),
     startParity: parity,
+    fly: flying,
   });
   const starts: { cell: Cell; cost: number }[] = [];
   for (const p of s.creatures) {
@@ -377,6 +497,7 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
       me.speedFeet,
       parity,
       (c) => !!occupant(s, me.mapId, c, me.id),
+      flying,
     );
     const stride = strides?.[0];
     if (!stride) continue;
@@ -403,7 +524,11 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
     (c) => c.mapId === me.mapId && c.side !== me.side && !c.dead && !c.unconscious && c.hp > 0,
   );
   // Lot 8, étape 2 : l'IA ne vise que ce qu'elle détecte (vue, ou ouïe : case connue).
-  const all = living.filter((c) => !!c.structure || knowsWhere(detectionOf(s, world, me, c)));
+  // Lot 12 : une porte ouverte n'est pas un obstacle ; fermée, on l'ouvre (planDoor) ou, sans
+  // mains, on la brise comme la palissade.
+  const all = living.filter(
+    (c) => !c.doorOpen && (!!c.structure || knowsWhere(detectionOf(s, world, me, c))),
+  );
   if (all.length === 0 && living.length > 0) {
     // Personne en vue ni à portée d'oreille : chercher autour de soi, une fois par tour.
     if (combat.actionsLeft >= turnActions(world, me, false) && !me.prone)
@@ -429,7 +554,18 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   const holdFort = !!s.survival && (!!me.npcAlly || me.id === s.survival.heroId);
   // Lot 8, étape 3 : pour forcer le passage, on vise d'abord ce que ses coups entament (la
   // Solidité de la palissade arrête les petites armes).
-  const targets = foeReachable ? foes : breakableFirst(s, world, me, obstacles);
+  // Lot 12 : adversaires hors d'atteinte derrière une porte fermée : aller l'ouvrir.
+  if (!foeReachable && !holdFort && !me.prone && !me.restraint) {
+    const door = planDoor(s, world, me);
+    if (door) return door;
+  }
+  // Lot 12 : déjà dans l'enceinte, ses adversaires derrière la porte fermée du donjon : la briser.
+  const shutDoors = obstacles.filter((o) => o.structure === 'door');
+  const targets = foeReachable
+    ? foes
+    : withinFortWalls(me.pos) && shutDoors.length > 0
+      ? shutDoors
+      : breakableFirst(s, world, me, obstacles);
   if (targets.length === 0) return { ...end, note: `${me.name} ne trouve aucune cible.` };
   const approachTargets = holdFort ? targets.filter((x) => withinFortWalls(x.pos)) : targets;
   const cellOk = holdFort ? (cell: Cell): boolean => insideFort(cell) : undefined;
@@ -464,7 +600,10 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
 
   // 0 ter (lot 8, étape 3) : pas de chemin vers l'adversaire : escalader la palissade si l'on
   // grimpe bien (ou continuer une escalade commencée).
-  if (!holdFort && (me.climb || (!foeReachable && !quickBreach(s, world, me, targets)))) {
+  if (
+    !holdFort &&
+    (me.climb || (!foeReachable && !withinFortWalls(me.pos) && !quickBreach(s, world, me, targets)))
+  ) {
     const climb = planClimb(s, world, me);
     if (climb) return climb;
   }
@@ -483,6 +622,9 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
     const spell = planSpell(s, world, me, targets);
     if (spell) return spell;
   }
+  // 0 bis bis (lot 12). Chant gobelin, puis Vents affamés de la harpie.
+  const monster = planMonsterAbility(s, world, me, targets);
+  if (monster) return monster;
   // 0 ter. Soutien : Médecine de guerre sur un allié mourant au contact.
   if (t.abilities.battleMedicine) {
     const patient = s.creatures.find(
@@ -607,8 +749,10 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   // 3. Tir à distance (lot 7 : jamais sur un ouvrage ; arbalète à recharger : 2 actions).
   const canShoot = !!ranged && (!needsReload(me, ranged.weaponId) || combat.actionsLeft >= 2);
   if (ranged && canShoot) {
+    // Lot 12 : une toile (sans dégâts) ne vise pas une cible déjà prise ou entravée.
+    const webOnly = !!ranged.noDamage;
     const options = targets
-      .filter((x) => !x.structure)
+      .filter((x) => !x.structure && !(webOnly && (x.restraint || immobilizedByEffect(x))))
       .map((x) => ({ target: x, ev: evaluateStrike(s, world, me, x, ranged.weaponId) }))
       .filter((o) => o.ev.possible && hitChance(o.ev) >= AI_HIT_THRESHOLD);
     const best = pickTarget(world, me, options);
@@ -638,7 +782,10 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
         coverBetween(s, world, me, x) !== 'blocked' && knowsWhere(detectionOf(s, world, me, x)),
     );
     const near = inSight.reduce((m, x) => Math.min(m, dist(me.pos, x.pos)), Infinity);
-    if (near <= 30) {
+    // Lot 12 : un lanceur ennemi qui n'a plus de sort utile (rien n'a été lancé ci-dessus) et qui
+    // a une arme de corps à corps va au contact au lieu d'attendre.
+    const meleeInstead = me.side === 'enemy' && !!melee;
+    if (near <= 30 && !meleeInstead) {
       if (
         combat.actionsLeft === 1 &&
         spellAvailability(world, me, 'shield').source &&
@@ -794,6 +941,8 @@ function planSpell(
       { id: 'fireball', min: 2, sleeping: true },
       { id: 'grimTendrils', min: 2, sleeping: true },
       { id: 'breatheFire', min: 2, sleeping: true },
+      // Lot 12 : Éclair (mage squelette).
+      { id: 'lightningBolt', min: 2, sleeping: true },
       { id: 'grease', min: 3, sleeping: false },
       { id: 'causticBlast', min: 2, sleeping: true },
     ];
@@ -895,7 +1044,8 @@ function planSpell(
         });
       }
     }
-    for (const id of ['telekineticProjectile', 'divineLance']) {
+    // Lot 12 : Allumage, Liane entravante (gobelin pyro, mage squelette) : attaques de sort.
+    for (const id of ['telekineticProjectile', 'divineLance', 'ignition', 'tangleVine']) {
       if (!canCast(world, me, id)) continue;
       const range = spellById(id).range;
       const options = targets
@@ -917,6 +1067,16 @@ function planSpell(
           },
         );
     }
+  }
+  // Lot 12 : Engelure (mage squelette) : Vigueur, sur l'ennemi le plus abîmé à portée.
+  if (left >= 2 && canCast(world, me, 'frostbite')) {
+    const tg = [...targets]
+      .filter((x) => !x.structure && resolveSpell(s, world, me, 'frostbite', 2, [x.id]).ok)
+      .sort((a, b) => hpRatio(world, a) - hpRatio(world, b) || a.id.localeCompare(b.id))[0];
+    if (tg)
+      return castIntent(me, 'frostbite', 2, `${me.name} lance Engelure sur ${tg.name}.`, {
+        targetIds: [tg.id],
+      });
   }
   // Une action restante : Trait de force, puis Bouclier.
   if (left === 1) {

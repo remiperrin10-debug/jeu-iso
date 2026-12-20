@@ -38,6 +38,8 @@ export interface AttackProfile {
   requiresGrabbed?: boolean;
   /** Lot 7 : la Frappe ne fait pas de dégâts (toile). */
   noDamage?: boolean;
+  /** Lot 12 : DD pour S'échapper de la toile (17 par défaut). */
+  webDc?: number;
   /** Lot 10 : rune de puissance de l'arme (déjà comprise dans `bonus`). */
   potency?: number;
   /** Lot 10 : dés de dégâts en plus (rune de frappe). */
@@ -45,6 +47,17 @@ export interface AttackProfile {
 }
 
 export interface Abilities {
+  /**
+   * Lot 12 : Battement d'ailes (chauve-souris géante, réaction) : un ennemi adjacent lui inflige
+   * des dégâts : une Frappe d'aile contre lui, et une contre un autre ennemi adjacent.
+   */
+  wingThrash?: { weaponId: string };
+  /** Lot 12 : aura de puanteur (harpie) : rayon en pieds, DD de Vigueur. */
+  stenchAura?: { radius: number; dc: number };
+  /** Lot 12 : Vents affamés (harpie, 2 actions) : attire une créature puis la mord. */
+  hungryWinds?: { dc: number; range: number; weaponId: string };
+  /** Lot 12 : Chant gobelin (chantre de guerre, 1 action). */
+  goblinSong?: boolean;
   reactiveStrike?: boolean;
   shieldBlock?: boolean;
   rage?: boolean;
@@ -143,7 +156,7 @@ export interface Abilities {
 }
 
 /** Lot 7 : ouvrages du fortin (mode survie). */
-export type StructureKind = 'palisade' | 'gate' | 'barricade' | 'heart';
+export type StructureKind = 'palisade' | 'gate' | 'barricade' | 'heart' | 'door';
 
 /** Lot 7 : souffle d'un diablotin élémentaire (Monster Core p. 146-147). */
 export interface BreathAbility {
@@ -280,6 +293,15 @@ export interface CreatureTemplate {
   acItemBonus?: number;
   /** Lot 7 : ouvrage du fortin (pas de tour, bloque le passage, ne se déplace pas). */
   structure?: StructureKind;
+  /**
+   * Lot 12 : vol simplifié : la créature se déplace toujours en volant (speedFeet est alors sa
+   * Vitesse de vol) et se pose à la fin de chaque déplacement ; elle passe au-dessus de la
+   * palissade et des toits bas. `landSpeedFeet` : sa Vitesse au sol (affichée seulement).
+   */
+  fly?: boolean;
+  landSpeedFeet?: number;
+  /** Lot 12 : pas de mains (squelette de loup, gargouille…) : n'ouvre pas les portes. */
+  noHands?: boolean;
   /** Lot 8 : hauteur d'un ouvrage, en niveaux de 5 ft (palissade 3 : elle cache ce qu'il y a derrière). */
   structureHeight?: number;
   /**

@@ -35,6 +35,8 @@ const STRUCTURE_HEIGHT: Readonly<Record<StructureKind, number>> = {
   gate: 3,
   barricade: 1,
   heart: 1,
+  // Lot 12 : la porte du donjon, dans un mur de 20 ft.
+  door: 4,
 };
 
 function structure(
@@ -81,6 +83,17 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     'Pieux de bois (structure en bois : Solidité 10, 40 PV)',
   ),
   structure('porte-fortin', 'gate', 'Porte', 5, 20, 'Porte du fortin (bois : Solidité 5, 20 PV)'),
+  // Lot 12 : porte du donjon : les deux camps l'ouvrent et la ferment (Interagir, 1 action).
+  // Fermée, elle arrête le passage, la vue et les tirs ; on peut la briser (porte simple en bois,
+  // GM Core) ; elle est réparée après la vague, comme les autres ouvrages.
+  structure(
+    'porte-donjon',
+    'door',
+    'Porte du donjon',
+    5,
+    20,
+    'Porte du donjon (bois : Solidité 5, 20 PV) : Interagir pour l’ouvrir ou la fermer',
+  ),
   // Lot 8, étape 3 : petite porte dérobée côté ouest.
   structure('poterne', 'gate', 'Poterne', 5, 20, 'Poterne (porte de bois : Solidité 5, 20 PV)'),
   structure(

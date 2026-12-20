@@ -1,4 +1,4 @@
-import { applyCombatIntent } from '../combat/actions.ts';
+import { applyCombatIntent, doorAction } from '../combat/actions.ts';
 import { applyDialogueIntent, closeDialogueIfStale } from '../dialogue/engine.ts';
 import { applyItemIntent } from '../inventory/actions.ts';
 import type { Ctx } from '../combat/core.ts';
@@ -114,6 +114,11 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => placeTrap(ctx, intent), intent, answers);
     case 'levelUp':
       return applyWithCtx(state, world, (ctx) => levelUp(ctx, intent), intent, answers);
+    // Lot 12 : porte du donjon, en combat comme hors combat.
+    case 'door':
+      return state.combat
+        ? applyCombat(state, intent, world, answers)
+        : applyWithCtx(state, world, (ctx) => doorAction(ctx, intent), intent, answers);
     default:
       return applyCombat(state, intent, world, answers);
   }
@@ -339,7 +344,7 @@ function applyMove(
     if (living.some((c) => c.side === 'enemy' && samePos(c.pos, to))) {
       return reject('invalid_step', 'Un ennemi bloque le passage.');
     }
-    if (living.some((c) => c.structure && samePos(c.pos, to))) {
+    if (living.some((c) => c.structure && !c.doorOpen && samePos(c.pos, to))) {
       return reject('invalid_step', 'Un ouvrage du fortin bloque le passage.');
     }
   }

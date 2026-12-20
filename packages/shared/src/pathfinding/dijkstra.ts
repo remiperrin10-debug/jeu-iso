@@ -1,5 +1,5 @@
 import type { MapIndex } from '../grid/mapIndex.ts';
-import { neighborsOf } from '../grid/neighbors.ts';
+import { flyNeighborsOf, neighborsOf } from '../grid/neighbors.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import type { DiagonalParity } from '../rules/movement.ts';
 import { stepCost } from '../rules/movement.ts';
@@ -14,6 +14,8 @@ export interface DijkstraOptions {
   /** Case infranchissable (occupée par un ennemi, par exemple). */
   isBlocked?: (cell: Cell) => boolean;
   startParity?: DiagonalParity;
+  /** Lot 12 : le déplaceur vole (voir grid/neighbors.ts). */
+  fly?: boolean;
 }
 
 export function dijkstraCosts(
@@ -43,9 +45,10 @@ export function dijkstraCosts(
     if (!best.has(key)) best.set(key, cost);
     const cell = index.cellByKey(key);
     if (!cell) continue;
-    for (const n of neighborsOf(index, cell)) {
+    const near = options.fly ? flyNeighborsOf(index, cell) : neighborsOf(index, cell);
+    for (const n of near) {
       if (options.isBlocked?.(n.cell)) continue;
-      const step = stepCost(n.diagonal, parity, n.cell.terrain);
+      const step = stepCost(n.diagonal, parity, options.fly ? 'normal' : n.cell.terrain);
       const ng = cost + step.feet;
       if (ng > maxCostFeet) continue;
       const nState = index.keyOf(n.cell) * 2 + step.parity;
@@ -97,9 +100,14 @@ export function shortestPathTree(
       const cell = index.cellByKey(state >> 1);
       if (!cell) continue;
       const cost = g[state] ?? Infinity;
-      for (const n of neighborsOf(index, cell)) {
+      const near = options.fly ? flyNeighborsOf(index, cell) : neighborsOf(index, cell);
+      for (const n of near) {
         if (options.isBlocked?.(n.cell)) continue;
-        const step = stepCost(n.diagonal, (state & 1) as DiagonalParity, n.cell.terrain);
+        const step = stepCost(
+          n.diagonal,
+          (state & 1) as DiagonalParity,
+          options.fly ? 'normal' : n.cell.terrain,
+        );
         const nState = index.keyOf(n.cell) * 2 + step.parity;
         if (cost + step.feet < (g[nState] ?? Infinity)) {
           g[nState] = cost + step.feet;

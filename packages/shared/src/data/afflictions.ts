@@ -47,6 +47,32 @@ export const AFFLICTIONS: Readonly<Record<string, AfflictionDef>> = {
       { damage: { count: 1, sides: 6, type: 'poison' }, offGuard: true, clumsy: 2 },
     ],
   },
+  // Lot 12 : venin d'araignée ogre (Monster Core 2 p. 302).
+  'ogre-spider-venom': {
+    id: 'ogre-spider-venom',
+    name: 'Venin d’araignée ogre',
+    dc: 22,
+    maxRounds: 6,
+    stages: [
+      { damage: { count: 1, sides: 6, type: 'poison' } },
+      { damage: { count: 1, sides: 6, type: 'poison' }, clumsy: 1, enfeebled: 1 },
+      { damage: { count: 2, sides: 6, type: 'poison' }, clumsy: 1, enfeebled: 1 },
+      { damage: { count: 2, sides: 6, type: 'poison' }, clumsy: 2, enfeebled: 2 },
+    ],
+  },
+  // Lot 12 : venin de l'araignée ogre faible (Monster Core p. 6 : DD −2).
+  'ogre-spider-venom-weak': {
+    id: 'ogre-spider-venom-weak',
+    name: 'Venin d’araignée ogre',
+    dc: 20,
+    maxRounds: 6,
+    stages: [
+      { damage: { count: 1, sides: 6, type: 'poison' } },
+      { damage: { count: 1, sides: 6, type: 'poison' }, clumsy: 1, enfeebled: 1 },
+      { damage: { count: 2, sides: 6, type: 'poison' }, clumsy: 1, enfeebled: 1 },
+      { damage: { count: 2, sides: 6, type: 'poison' }, clumsy: 2, enfeebled: 2 },
+    ],
+  },
   // Lot 7, étape 3 : venin du sort Piqûre d'araignée (Player Core p. 358) ; DD du lanceur.
   'spider-sting-venom': {
     id: 'spider-sting-venom',

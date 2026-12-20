@@ -13,11 +13,13 @@ import {
 import { offerReroll } from './heroPoints.ts';
 import { WEAPONS, weaponById } from '../data/items.ts';
 import { attacksOf, strikeBlocker } from '../inventory/hands.ts';
+import { forgetVision } from '../vision/view.ts';
+import { goblinSong, hungryWinds } from './monsters12.ts';
 import { DIRECTIONS } from '../grid/directions.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
-import { isValidStep } from '../grid/neighbors.ts';
+import { isValidFlyStep, isValidStep } from '../grid/neighbors.ts';
 import { DEGREE_LABELS, degreeOf } from '../rules/checks.ts';
 import {
   canAct,
@@ -28,7 +30,7 @@ import {
   nextToCoverFeature,
   zOf,
 } from '../rules/geometry.ts';
-import { pathCost } from '../rules/movement.ts';
+import { flyPathCost, pathCost } from '../rules/movement.ts';
 import { chooseScuttleStep, splitStrides } from '../ai/enemyAi.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import type { Ctx } from './core.ts';
@@ -37,7 +39,9 @@ import {
   consumeOffGuardUse,
   evaluateStrike,
   blocksMovement,
+  canOpenDoors,
   face,
+  flies,
   needsReload,
   fail,
   getCreature,
@@ -151,6 +155,47 @@ function notProne(c: Creature): void {
   if (why) fail('not_allowed', why);
 }
 
+/**
+ * Lot 12 : ouvrir ou fermer une porte (Interagir : 1 action en combat, trait manipulation, donc
+ * Frappe réactive possible ; libre hors combat). Il faut être à côté et avoir des mains ; on ne
+ * ferme pas une porte sur une créature qui se tient dans l'embrasure.
+ */
+export function doorAction(ctx: Ctx, intent: Extract<Intent, { type: 'door' }>): void {
+  const s = ctx.s;
+  const door = s.creatures.find((x) => x.id === intent.doorId && x.structure === 'door');
+  if (!door) fail('invalid_target', 'Porte introuvable.');
+  const c = s.combat ? requireActive(ctx, intent.creatureId, 1) : getCreature(s, intent.creatureId);
+  if (!canAct(c)) fail('not_allowed', `${c.name} ne peut pas agir.`);
+  if (
+    c.mapId !== door.mapId ||
+    Math.max(Math.abs(c.pos.x - door.pos.x), Math.abs(c.pos.y - door.pos.y)) !== 1
+  )
+    fail('out_of_range', 'Il faut se tenir à côté de la porte.');
+  if (!canOpenDoors(ctx.world, c))
+    fail('not_allowed', `${c.name} n’a pas de mains pour ouvrir une porte.`);
+  const closing = !!door.doorOpen;
+  if (closing && occupant(s, door.mapId, door.pos, door.id))
+    fail('not_allowed', 'Quelqu’un se tient dans l’embrasure : la porte ne se ferme pas.');
+  if (s.combat) {
+    spend(ctx, 1);
+    if (!tryReactiveStrikes(ctx, c, closing ? 'ferme une porte' : 'ouvre une porte')) return;
+  }
+  door.doorOpen = !closing;
+  forgetVision(s);
+  ctx.events.push({ type: 'doorToggled', doorId: door.id, open: !closing, creatureId: c.id });
+  log(ctx, 'info', `${c.name} ${closing ? 'ferme' : 'ouvre'} la porte (${door.name}).`);
+}
+
+/** Lot 12 : coût d'un déplacement : un volant ignore le terrain difficile du sol. */
+function moveCost(
+  ctx: Ctx,
+  c: Creature,
+  cells: readonly Cell[],
+  parity: 0 | 1,
+): ReturnType<typeof pathCost> {
+  return flies(ctx.world, c) ? flyPathCost(cells, parity) : pathCost(cells, parity);
+}
+
 /** Valide un chemin de déplacement (cases existantes, pas valides, pas de case ennemie). */
 function pathCells(ctx: Ctx, c: Creature, path: Pos[]): Cell[] {
   const index = mapOf(ctx.world, c);
@@ -162,12 +207,14 @@ function pathCells(ctx: Ctx, c: Creature, path: Pos[]): Cell[] {
   });
   if (!samePos(cells[0] as Cell, c.pos))
     fail('bad_start', 'Le chemin ne part pas de la position de la créature.');
+  const flying = flies(ctx.world, c);
   for (let i = 1; i < cells.length; i++) {
     const from = cells[i - 1] as Cell;
     const to = cells[i] as Cell;
-    if (!isValidStep(index, from, to))
+    // Lot 12 : un volant passe au-dessus du relief et des ouvrages.
+    if (flying ? !isValidFlyStep(from, to, index) : !isValidStep(index, from, to))
       fail('invalid_step', `Pas impossible vers (${to.x}, ${to.y}).`);
-    if (isEnemyCell(ctx, c, to))
+    if (blocksMovement(ctx.s, c, to, flying))
       fail(
         'invalid_step',
         occupant(ctx.s, c.mapId, to, c.id)?.structure
@@ -178,6 +225,8 @@ function pathCells(ctx: Ctx, c: Creature, path: Pos[]): Cell[] {
   const last = cells[cells.length - 1] as Cell;
   if (occupant(ctx.s, c.mapId, last, c.id))
     fail('destination_occupied', 'La case d’arrivée est occupée.');
+  // Lot 12 : un volant se pose toujours.
+  if (!last.walkable) fail('invalid_step', 'Un volant doit se poser sur une case praticable.');
   return cells;
 }
 
@@ -232,9 +281,11 @@ function moveAlong(ctx: Ctx, c: Creature, cells: Cell[], label: string): boolean
   let segmentStart = 0;
   let alive = true;
   let stopAt = cells.length - 1;
+  // Lot 12 : un volant ne touche le sol (graisse, chausse-trappes) qu'en se posant.
+  const flying = flies(ctx.world, c);
   for (let i = 0; i < cells.length - 1 && alive; i++) {
     c.pos = toPos(cells[i] as Cell);
-    if (i > 0) {
+    if (i > 0 && !flying) {
       const dc = greaseAt(ctx.s, c.mapId, cells[i] as Cell);
       const prevDc = greaseAt(ctx.s, c.mapId, cells[i - 1] as Cell);
       if (dc !== null && prevDc === null && !occupant(ctx.s, c.mapId, cells[i] as Cell, c.id)) {
@@ -302,7 +353,9 @@ function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {
   if (!samePos(intent.path[0] as Pos, c.pos))
     fail('bad_start', 'Le chemin ne part pas de la position de la créature.');
   const { cells, bumped } = pathCellsBumping(ctx, c, intent.path);
-  const planned = pathCost(
+  const planned = moveCost(
+    ctx,
+    c,
     intent.path.map((p) => mapOf(ctx.world, c).cellAtPos(p)).filter((x): x is Cell => !!x),
     combat.diagonalParity,
   );
@@ -314,7 +367,7 @@ function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {
   }
   spend(ctx, 1);
   if (cells.length >= 2) {
-    const cost = pathCost(cells, combat.diagonalParity);
+    const cost = moveCost(ctx, c, cells, combat.diagonalParity);
     combat.diagonalParity = cost.parity;
     if (!moveAlong(ctx, c, cells, `marche (${cost.feet} ft)`) || !bumped) {
       settle(ctx);
@@ -338,7 +391,9 @@ function sneak(ctx: Ctx, intent: Extract<Intent, { type: 'sneak' }>): void {
     fail('path_too_short', 'Le chemin doit contenir au moins deux cases.');
   if (!samePos(intent.path[0] as Pos, c.pos))
     fail('bad_start', 'Le chemin ne part pas de la position de la créature.');
-  const planned = pathCost(
+  const planned = moveCost(
+    ctx,
+    c,
     intent.path.map((p) => mapOf(ctx.world, c).cellAtPos(p)).filter((x): x is Cell => !!x),
     combat.diagonalParity,
   );
@@ -355,7 +410,7 @@ function sneak(ctx: Ctx, intent: Extract<Intent, { type: 'sneak' }>): void {
   spend(ctx, 1);
   const stealth = c.stealth ? { ...c.stealth } : undefined;
   if (cells.length >= 2) {
-    const cost = pathCost(cells, combat.diagonalParity);
+    const cost = moveCost(ctx, c, cells, combat.diagonalParity);
     combat.diagonalParity = cost.parity;
     if (!moveAlong(ctx, c, cells, `se déplace furtivement (${cost.feet} ft)`)) {
       settle(ctx);
@@ -387,10 +442,11 @@ function suddenCharge(ctx: Ctx, intent: Extract<Intent, { type: 'suddenCharge' }
     c.speedFeet,
     combat.diagonalParity,
     (cell) => !!occupant(ctx.s, c.mapId, cell, c.id),
+    flies(ctx.world, c),
   );
   if (!strides || strides.length > 2)
     fail('too_far', `Trop loin pour deux actions Marcher (Vitesse ${c.speedFeet} ft).`);
-  const cost = pathCost(cells, combat.diagonalParity);
+  const cost = moveCost(ctx, c, cells, combat.diagonalParity);
   spend(ctx, 2);
   combat.flourishUsed = true;
   combat.diagonalParity = cost.parity;
@@ -450,6 +506,7 @@ export function leapTargets(s: GameState, world: World, c: Creature): Cell[] {
         (o) =>
           !o.dead &&
           o.mapId === c.mapId &&
+          !o.doorOpen &&
           (o.side !== c.side || !!o.structure) &&
           o.pos.x === x &&
           o.pos.y === y,
@@ -1119,6 +1176,15 @@ function dispatchCombatIntent(
       return settle(ctx);
     case 'pickUp':
       pickUp(ctx, intent);
+      return settle(ctx);
+    case 'door':
+      doorAction(ctx, intent);
+      return settle(ctx);
+    case 'hungryWinds':
+      hungryWinds(ctx, intent);
+      return settle(ctx);
+    case 'goblinSong':
+      goblinSong(ctx, intent);
       return settle(ctx);
     case 'climb': {
       const c = requireActive(ctx, intent.creatureId, 1);

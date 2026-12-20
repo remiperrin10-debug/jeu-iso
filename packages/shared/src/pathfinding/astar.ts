@@ -1,7 +1,7 @@
 import { DEFAULT_SPEED_FEET } from '../constants.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
-import { neighborsOf } from '../grid/neighbors.ts';
+import { flyNeighborsOf, neighborsOf } from '../grid/neighbors.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import type { DiagonalParity } from '../rules/movement.ts';
 import { movementHeuristic, stepCost, stridesNeeded } from '../rules/movement.ts';
@@ -16,6 +16,8 @@ export interface PathOptions {
   isBlocked?: (cell: Cell) => boolean;
   /** Parité des diagonales au départ (0 par défaut). */
   startParity?: DiagonalParity;
+  /** Lot 12 : le déplaceur vole. */
+  fly?: boolean;
 }
 
 export interface PathResult {
@@ -76,9 +78,10 @@ export function findPath(
       return { path, costFeet: gHere, strides: stridesNeeded(gHere, speed) };
     }
 
-    for (const n of neighborsOf(index, cell)) {
+    const near = options.fly ? flyNeighborsOf(index, cell) : neighborsOf(index, cell);
+    for (const n of near) {
       if (options.isBlocked?.(n.cell)) continue;
-      const step = stepCost(n.diagonal, parity, n.cell.terrain);
+      const step = stepCost(n.diagonal, parity, options.fly ? 'normal' : n.cell.terrain);
       const nState = index.keyOf(n.cell) * 2 + step.parity;
       if (closed[nState] === 1) continue;
       const ng = gHere + step.feet;

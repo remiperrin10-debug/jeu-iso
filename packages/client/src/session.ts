@@ -18,6 +18,7 @@ import {
   planGroupMove,
   shortestPathTree,
   splitStrides,
+  flies,
   worldFor,
 } from '@jeu-iso/shared';
 
@@ -397,6 +398,7 @@ export class Session {
     if (knownOccupant(s, this.world, me, target)) return null;
     const blocked = (c: Cell): boolean => blocksMovementKnown(s, this.world, me, c);
     const tree = shortestPathTree(index, me.pos, {
+      fly: flies(this.world, me),
       isBlocked: blocked,
       startParity: combat.diagonalParity,
     });
@@ -408,6 +410,7 @@ export class Session {
       me.speedFeet,
       combat.diagonalParity,
       (c) => !!knownOccupant(s, this.world, me, c),
+      flies(this.world, me),
     );
     if (!strides || strides.length > combat.actionsLeft) return null;
     return { strides, costFeet: tree.costTo(target) };
@@ -426,6 +429,7 @@ export class Session {
     if (!combat || !me || !target || !index || me.prone) return null;
     const blocked = (c: Cell): boolean => blocksMovementKnown(s, this.world, me, c);
     const tree = shortestPathTree(index, me.pos, {
+      fly: flies(this.world, me),
       isBlocked: blocked,
       startParity: combat.diagonalParity,
     });
@@ -442,6 +446,7 @@ export class Session {
           me.speedFeet,
           combat.diagonalParity,
           (c) => !!knownOccupant(s, this.world, me, c),
+          flies(this.world, me),
         );
         if (!strides || strides.length > 2) continue;
         const costFeet = tree.costTo(cell);
@@ -460,6 +465,7 @@ export class Session {
     if (!combat || !me || !index || me.prone) return null;
     if (knownOccupant(s, this.world, me, target)) return null;
     const tree = shortestPathTree(index, me.pos, {
+      fly: flies(this.world, me),
       isBlocked: (c) => blocksMovementKnown(s, this.world, me, c),
       startParity: combat.diagonalParity,
     });
