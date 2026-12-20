@@ -4,9 +4,19 @@
  * resolveSpell() sert à la fois à la résolution, à l'aperçu de l'interface et à l'IA.
  */
 import { applyLot10Spell, dispelTargetAt, heldWeaponOf, tryCounterspell } from './spells10.ts';
+import type { SpellExtra } from './spells11.ts';
+import {
+  addSpellStatus,
+  applyLot11Spell,
+  bloodMagic,
+  checkComposition,
+  flurryProblem,
+  lingeringRounds,
+} from './spells11.ts';
 import { offerReroll } from './heroPoints.ts';
 import { detectionOf, knowsWhere } from '../vision/detection.ts';
 import type { SpellDef } from '../data/spells.ts';
+import type { CreatureTemplate } from '../data/templates.ts';
 import {
   DAMAGE_TYPE_LABELS,
   TRADITION_LABELS,
@@ -95,6 +105,26 @@ export function spellAvailability(
       ? { source: 'focus' }
       : { source: null, reason: 'Plus de point de focalisation.' };
   }
+  // Lot 11 : lanceur spontané : un emplacement libre d'un rang permis pour ce sort.
+  if (sc.spontaneous) {
+    if (!sc.repertoire.includes(spellId))
+      return { source: null, reason: 'Sort absent du répertoire.' };
+    const free = st.slots.some(
+      (x) =>
+        x.kind === 'normal' &&
+        !x.used &&
+        (rank === undefined || x.rank === rank) &&
+        spontaneousRankAllowed(sc, spellId, x.rank),
+    );
+    if (free) return { source: 'slot' };
+    return {
+      source: null,
+      reason:
+        rank !== undefined
+          ? `Plus d’emplacement de rang ${rank} pour ${spellById(spellId).name}.`
+          : 'Plus d’emplacement pour ce sort.',
+    };
+  }
   const prepared = st.slots.filter(
     (x) => x.spellId === spellId && (rank === undefined || x.rank === rank),
   );
@@ -115,8 +145,25 @@ export function knownSpells(world: World, c: Creature): string[] {
   };
   sc.cantrips.forEach(add);
   sc.focus?.spells.forEach(add);
-  c.spellcasting.slots.forEach((x) => add(x.spellId));
+  // Lot 11 : un lanceur spontané connaît tout son répertoire (rangs 1 et plus).
+  if (sc.spontaneous) sc.repertoire.forEach(add);
+  else c.spellcasting.slots.forEach((x) => add(x.spellId));
   return out;
+}
+
+/**
+ * Lot 11 : un lanceur spontané lance un sort de son répertoire à son rang ; plus haut seulement
+ * s'il est emblématique (Player Core p. 98 et Player Core 2 p. 146 : sorts emblématiques).
+ */
+export function spontaneousRankAllowed(
+  sc: NonNullable<CreatureTemplate['spellcasting']>,
+  spellId: string,
+  rank: number,
+): boolean {
+  if (!sc.spontaneous || !sc.repertoire.includes(spellId)) return false;
+  const base = spellById(spellId).rank;
+  if (base < 1) return false;
+  return rank === base || (rank > base && sc.spontaneous.signature.includes(spellId));
 }
 
 /**
@@ -130,6 +177,12 @@ export function castableRanks(world: World, c: Creature, spellId: string): numbe
   if (!sc || !st) return [];
   if (sc.cantrips.includes(spellId) || sc.focus?.spells.includes(spellId))
     return [autoHeightenRank(t.level)];
+  if (sc.spontaneous)
+    return st.slots
+      .filter((x) => x.kind === 'normal' && !x.used && spontaneousRankAllowed(sc, spellId, x.rank))
+      .map((x) => x.rank)
+      .filter((r, i, a) => a.indexOf(r) === i)
+      .sort((a, b) => a - b);
   const ranks = st.slots
     .filter((x) => x.spellId === spellId && !x.used)
     .map((x) => x.rank)
@@ -461,6 +514,11 @@ export function resolveSpell(
       return no('invalid_target', 'Bénédiction du guérisseur : cible consentante (un allié).');
     targets.push(t);
   }
+  // Lot 11 : Volée de griffes : deux cibles proches l'une de l'autre.
+  if (spellId === 'flurryOfClaws') {
+    const problem = flurryProblem(targets);
+    if (problem) return no('invalid_target', problem);
+  }
   const first = targets[0];
   const touchRange = spell.touch && !reach && first ? distanceFeet(caster.pos, first.pos) : range;
   return { ...base, ok: true, targets, range: touchRange };
@@ -482,6 +540,12 @@ function spendResource(ctx: Ctx, c: Creature, spellId: string, rank: number): st
   if (any.source === 'focus') {
     st.focusPoints -= 1;
     return 'point de focalisation';
+  }
+  if (any.source === 'slot' && templateOf(ctx.world, c).spellcasting?.spontaneous) {
+    // Lot 11 : lanceur spontané : un emplacement libre de ce rang.
+    const slot = st.slots.find((x) => x.kind === 'normal' && !x.used && x.rank === rank);
+    if (slot) slot.used = true;
+    return `emplacement de rang ${rank}`;
   }
   if (any.source === 'slot') {
     // Les emplacements de source divine d'abord (ils ne servent qu'à Guérison).
@@ -600,8 +664,11 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
   // Lot 7 : la créature convoquée doit être permise à ce rang (vérifié avant de rien dépenser).
   if (spell.summon && !summonChoices(spell, rank).some((t) => t.id === intent.summonId))
     fail('invalid_target', `Choisissez une créature convocable au rang ${rank}.`);
+  // Lot 11 : une composition par tour ; Composition persistante possible.
+  checkComposition(ctx, caster, spell, !!intent.lingering);
   const resource = item ? spendItem(ctx, caster, item) : spendResource(ctx, caster, spell.id, rank);
   combat.actionsLeft -= intent.actions;
+  if (spell.composition) caster.compositionRound = combat.round;
   // Lot 7, étape 3 : la métamagie en attente est consommée par ce sort.
   if (caster.spellshape) {
     const name = caster.spellshape === 'reach' ? 'Allonge de sort' : 'Élargissement de sort';
@@ -652,9 +719,20 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
       t.spellImmunities = [...(t.spellImmunities ?? []).filter((x) => x !== spell.id), spell.id];
   // Lot 10, étape 2 : les effets posés par ce sort en gardent le rang et le DD (contre-action).
   const already = new Set(ctx.s.creatures.flatMap((c) => c.effects ?? []));
+  // Lot 11 : Puissance ensorcelée (sorts lancés depuis un emplacement de l'ensorceleur).
+  const fromSlot = !item && resource.startsWith('emplacement');
+  const potency = fromSlot && templateOf(ctx.world, caster).abilities.sorcerousPotency ? rank : 0;
+  const anthemRounds =
+    spell.id === 'courageousAnthem' && intent.lingering
+      ? lingeringRounds(ctx, caster, targets)
+      : undefined;
   applySpellEffect(ctx, caster, spell, intent.actions, targets, r, rank, {
     ...(intent.energy ? { energy: intent.energy } : {}),
+    ...(potency > 0 ? { potency } : {}),
+    ...(anthemRounds ? { anthemRounds } : {}),
   });
+  // Lot 11 : magie du sang (ensorceleur) après un sort de lignage.
+  if (fromSlot || resource === 'point de focalisation') bloodMagic(ctx, caster, spell, targets);
   for (const c of ctx.s.creatures)
     for (const e of c.effects ?? [])
       if (!already.has(e) && e.spellRank === undefined) {
@@ -672,8 +750,10 @@ function applySpellEffect(
   targets: Creature[],
   r: SpellResolution,
   rank: number,
-  extra: { energy?: string } = {},
+  extra: SpellExtra = {},
 ): void {
+  // Lot 11 : barde et ensorceleur.
+  if (applyLot11Spell(ctx, caster, spell, targets, r, rank, extra)) return;
   const steps = heightenSteps(spell, rank);
   const dmgAt = spellDamageAt(spell, rank);
   const combat = ctx.s.combat;
@@ -732,6 +812,7 @@ function applySpellEffect(
       );
       if (isSuccess(degree)) {
         const roll = rollDice(ctx, dmg.count, dmg.sides, dmg.flat ?? 0);
+        addSpellStatus(caster, extra, roll);
         const critical = degree === 'critSuccess';
         const amount = critical ? roll.total * 2 : roll.total;
         const physical = dmg.type === 'bludgeoning';
@@ -758,6 +839,8 @@ function applySpellEffect(
       const texts: string[] = [];
       for (let i = 0; i < shards; i++) {
         const roll = rollDice(ctx, dmg.count, dmg.sides, dmg.flat ?? 0);
+        // Lot 11 : le bonus de statut une seule fois pour la cible.
+        if (i === 0) addSpellStatus(caster, extra, roll);
         amount += roll.total;
         texts.push(roll.text);
       }
@@ -790,14 +873,11 @@ function applySpellEffect(
           'damage',
           `${spell.name} : ${second.text} ${dmgLabel(spell.extraDamage.type)} = ${second.total} en plus.`,
         );
-      // Lot 7, étape 3 : Brûle-le ! (gobelin) : bonus de statut aux dégâts de feu des sorts.
+      // Lot 7, étape 3 : Brûle-le ! (gobelin) : bonus de statut aux dégâts de feu des sorts ;
+      // lot 11 : sans cumul avec la Puissance ensorcelée ou l'Hymne de courage (le plus fort).
       const burn = burnItBonus(ctx, caster, dmg.type, rank);
-      if (burn > 0) roll.total += burn;
-      log(
-        ctx,
-        'damage',
-        `${spell.name} : ${roll.text}${burn > 0 ? ` + ${burn} (Brûle-le !)` : ''} ${dmgLabel(dmg.type)} = ${roll.total}.`,
-      );
+      addSpellStatus(caster, extra, roll, burn, 'Brûle-le !');
+      log(ctx, 'damage', `${spell.name} : ${roll.text} ${dmgLabel(dmg.type)} = ${roll.total}.`);
       const area = spell.targeting !== 'enemy';
       for (const t of targets) {
         if (t.dead) continue;
@@ -1024,10 +1104,22 @@ export function spellSave(
 ): Degree {
   const save = spell.save ?? 'fortitude';
   const name = { fortitude: 'Vigueur', reflex: 'Réflexes', will: 'Volonté' }[save];
-  return rollCheck(ctx, t, saveParts(ctx.world, t, save, coverBonus), dc, {
-    label: `${name} contre ${spell.name}`,
-    sourceId: caster.id,
-  });
+  // Lot 11 : Hymne de courage contre la terreur ; Contre-représentation (auditif, visuel).
+  return rollCheck(
+    ctx,
+    t,
+    saveParts(ctx.world, t, save, coverBonus, false, !!spell.fearTrait),
+    dc,
+    {
+      label: `${name} contre ${spell.name}`,
+      sourceId: caster.id,
+      ...(spell.auditory
+        ? { sense: 'auditory' as const }
+        : spell.visual
+          ? { sense: 'visual' as const }
+          : {}),
+    },
+  );
 }
 
 /** Lot 7, étape 3 : les nouveaux sorts (Player Core, Remaster). */
@@ -1038,7 +1130,7 @@ function applyStage3Spell(
   targets: Creature[],
   r: SpellResolution,
   rank: number,
-  extra: { energy?: string } = {},
+  extra: SpellExtra = {},
 ): void {
   const dmg = spellDamageAt(spell, rank);
   const round = ctx.s.combat?.round ?? 0;
@@ -1097,6 +1189,7 @@ function applyStage3Spell(
     case 'vampiricFeast': {
       if (!first || !dmg) return;
       const roll = rollDice(ctx, dmg.count, dmg.sides);
+      addSpellStatus(caster, extra, roll);
       log(ctx, 'damage', `${spell.name} : ${roll.text} ${dmgLabel(dmg.type)} = ${roll.total}.`);
       const degree = spellSave(ctx, caster, first, spell, r.dc);
       const amount = Math.floor(roll.total * basicSaveFactor(degree));

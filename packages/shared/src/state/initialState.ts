@@ -56,14 +56,17 @@ export function prepareSlots(
 ): SpellcastingState['slots'] {
   const sc = t.spellcasting;
   if (!sc) return [];
+  // Lot 11 : lanceur spontané : des emplacements vides, le sort se choisit au lancement.
   const slots: SpellcastingState['slots'] = slotLayout(sc).map((l, i) => ({
-    spellId: prepared[i] ?? preparableSpells(sc, l)[0] ?? '',
+    spellId: sc.spontaneous ? '' : (prepared[i] ?? preparableSpells(sc, l)[0] ?? ''),
     kind: l.kind,
     rank: l.rank,
     used: false,
   }));
+  // Lot 11 : la source divine est au rang le plus haut des emplacements (Player Core p. 112).
+  const fontRank = Math.max(1, sc.slotsByRank.length);
   for (let i = 0; i < (sc.font?.count ?? 0); i++) {
-    slots.push({ spellId: sc.font?.spellId ?? 'heal', kind: 'font', rank: 1, used: false });
+    slots.push({ spellId: sc.font?.spellId ?? 'heal', kind: 'font', rank: fontRank, used: false });
   }
   return slots;
 }

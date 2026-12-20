@@ -33,6 +33,8 @@ import {
 import { addEffect, dropEffect } from './effects.ts';
 import { isBlinded } from './flags.ts';
 import type { SpellResolution } from './spells.ts';
+import type { SpellExtra } from './spells11.ts';
+import { addSpellStatus } from './spells11.ts';
 import { alive, basicSaveFactor, spellAttackRoll, spellDc, spellSave } from './spells.ts';
 
 /** Énergies au choix de Résistance aux énergies (Player Core p. 353). */
@@ -74,7 +76,7 @@ export function applyLot10Spell(
   targets: Creature[],
   r: SpellResolution,
   rank: number,
-  extra: { energy?: string } = {},
+  extra: SpellExtra = {},
 ): void {
   const dmg = spellDamageAt(spell, rank);
   const steps = heightenSteps(spell, rank);
@@ -91,6 +93,7 @@ export function applyLot10Spell(
         return;
       }
       const roll = rollDice(ctx, dmg.count, dmg.sides);
+      addSpellStatus(caster, extra, roll);
       log(ctx, 'damage', `${spell.name} : ${roll.text} ${label(dmg.type)} = ${roll.total}.`);
       const degree = spellSave(ctx, caster, first, spell, r.dc);
       const amount = Math.floor(roll.total * basicSaveFactor(degree));
@@ -130,6 +133,7 @@ export function applyLot10Spell(
       if (isSuccess(degree)) {
         const crit = degree === 'critSuccess';
         const roll = rollDice(ctx, dmg.count, sides);
+        addSpellStatus(caster, extra, roll);
         const amount = crit ? roll.total * 2 : roll.total;
         const blocked = tryShieldBlock(ctx, first, amount, false);
         log(
@@ -210,6 +214,7 @@ export function applyLot10Spell(
           label: `Volonté contre ${spell.name}`,
           incapacitationRank: rank,
           sourceId: caster.id,
+          sense: 'visual',
         });
         if (degree === 'critSuccess') continue;
         const blinded = (rounds: number | null): void =>
@@ -317,6 +322,7 @@ export function applyLot10Spell(
     case 'noiseBlast': {
       if (!dmg) return;
       const roll = rollDice(ctx, dmg.count, dmg.sides);
+      addSpellStatus(caster, extra, roll);
       log(ctx, 'damage', `${spell.name} : ${roll.text} son = ${roll.total}.`);
       for (const t of targets) {
         if (t.dead) continue;

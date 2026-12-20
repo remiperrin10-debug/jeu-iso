@@ -95,6 +95,15 @@ export function expireTimedEffectsAtTurnEnd(ctx: Ctx, sourceId: string, round: n
   }
 }
 
+/** Lot 11 : Pas furieux (barbare 3) : la Vitesse en plus de la rage. */
+export const FURIOUS_FOOTFALLS_LABEL = 'Pas furieux (rage)';
+
+/** Lot 11 : la rage prend fin (ou le barbare tombe) : le bonus de Vitesse de la rage aussi. */
+export function dropRageSpeed(ctx: Ctx, c: Creature): void {
+  const e = (c.effects ?? []).find((x) => x.label === FURIOUS_FOOTFALLS_LABEL);
+  if (e) dropEffect(ctx, c, e);
+}
+
 /** Fin de la rencontre : plus aucun état (ni d'armure mystique : préparatifs). */
 export function clearEffects(c: Creature): void {
   for (const e of c.effects ?? []) if (e.kind === 'speed') c.speedFeet -= e.value;

@@ -28,20 +28,20 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 Prérequis : **Node.js 22.18 ou plus récent** (il exécute directement le TypeScript du serveur et du script de cartes).
 
-| Commande             | Effet                                                                                                              |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `npm install`        | Installe les dépendances (une seule fois)                                                                          |
-| `npm run dev`        | Lance le jeu en développement sur http://localhost:5173                                                            |
-| `npm run dev:server` | Lance le serveur en développement sur le port 2567 (à côté de `npm run dev`)                                       |
-| `npm start`          | Lance le serveur, qui distribue aussi le jeu construit (`dist`)                                                    |
-| `npm test`           | Lance les tests unitaires (Vitest)                                                                                 |
-| `npm run build`      | Produit le dossier `dist`, autonome, à servir comme site statique                                                  |
-| `npm run preview`    | Sert le dossier `dist` en local pour le vérifier                                                                   |
-| `npm run lint`       | ESLint + Prettier (interdit notamment tout import de Phaser dans `shared`)                                         |
-| `npm run typecheck`  | Vérifie les types de tout le dépôt (TypeScript strict)                                                             |
-| `npm run maps`       | Régénère les deux cartes de test (`packages/client/public/maps`)                                                   |
-| `npm run sim`        | Simule des runs du mode survie (`npm run sim -- --seeds 8` : 96 runs ; options en tête de `tools/sim-survival.ts`) |
-| `npm run dialogues`  | Recompile les dialogues ink (`packages/shared/ink` vers `story.gen.ts`)                                            |
+| Commande             | Effet                                                                                                                                  |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm install`        | Installe les dépendances (une seule fois)                                                                                              |
+| `npm run dev`        | Lance le jeu en développement sur http://localhost:5173                                                                                |
+| `npm run dev:server` | Lance le serveur en développement sur le port 2567 (à côté de `npm run dev`)                                                           |
+| `npm start`          | Lance le serveur, qui distribue aussi le jeu construit (`dist`)                                                                        |
+| `npm test`           | Lance les tests unitaires (Vitest)                                                                                                     |
+| `npm run build`      | Produit le dossier `dist`, autonome, à servir comme site statique                                                                      |
+| `npm run preview`    | Sert le dossier `dist` en local pour le vérifier                                                                                       |
+| `npm run lint`       | ESLint + Prettier (interdit notamment tout import de Phaser dans `shared`)                                                             |
+| `npm run typecheck`  | Vérifie les types de tout le dépôt (TypeScript strict)                                                                                 |
+| `npm run maps`       | Régénère les deux cartes de test (`packages/client/public/maps`)                                                                       |
+| `npm run sim`        | Simule des runs du mode survie (`npm run sim -- --seeds 8` : 96 runs ; `--sans-renforts` ; options en tête de `tools/sim-survival.ts`) |
+| `npm run dialogues`  | Recompile les dialogues ink (`packages/shared/ink` vers `story.gen.ts`)                                                                |
 
 ## Commandes de jeu
 
@@ -216,6 +216,18 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Objets portés           | Ils agissent depuis le sac ; fiche (C) : « Objets portés » ; en combat, boutons « Activer le bracelet », « Toucher guérisseur », « Masque terrifiant » (une fois par combat) |
 | Bracelets de déviation  | Fenêtre de réaction quand une flèche vous touche tout juste ; fiche (C) : « Bracelets de déviation automatiques »                                                            |
 | Butin                   | Campagne : coffre d'Aldric et butin des gobelins ; survie : un consommable par vague dans le sac, et le coffre du chef (rune ou objet porté) après une élite                 |
+
+### Renforts du mode survie, barde et ensorceleur (lot 11)
+
+| Action                       | Commande                                                                                                                                     |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Engager un renfort           | Intendance, « Intendant ▸ », rubrique Renforts : Kael, Lyra, Bram, Sora, Isaure, Elio (barde), Ysolde (ensorceleuse), 80 po ; deux au plus   |
+| Renfort en récompense        | Après les vagues 2, 5 et 8, la récompense « Renfort » propose un de ces personnages (sinon des gardes)                                       |
+| Jouer un renfort             | Comme un héros : clic sur son pion ou son portrait ; il agit à son tour d'initiative                                                         |
+| Sorts spontanés              | Menu « Sorts ▸ » : un bouton par rang libre ; la fiche (C) montre les emplacements libres par rang et le répertoire (★ = sort emblématique)  |
+| Hymne de courage (Elio)      | « Hymne de courage ◆ » : +1 aux attaques, aux dégâts et contre la terreur des alliés à 60 ft ; « … · persistante » : Composition persistante |
+| Contre-représentation (Elio) | Fenêtre de réaction quand un allié à 60 ft résiste à un effet auditif ou visuel ; fiche (C) : « Contre-représentation automatique »          |
+| Volée de griffes (Ysolde)    | « Sorts ▸ », « Volée de griffes ◆◆ », clic sur deux ennemis à 10 ft l'un de l'autre (ou deux fois le même)                                   |
 
 ### Sauvegardes (lot 6)
 
@@ -759,6 +771,30 @@ Règles relevées : GM Core, objets portés (p. 285-293) : bracelets de déviati
 | Butin en survie         | Après chaque vague, un consommable tiré au sort selon la vague (potion, élixir, antidote) ; après une vague avec une élite, une rune ou un objet porté de niveau au plus celui du magicien + 1, qu'il n'a pas déjà                                                                                                                                |
 | Butin en campagne       | Coffre d'Aldric : rune de puissance d'arme +1, gants du guérisseur, élixirs de vie ; butin des gobelins : bracelets de déviation, antidote, élixir de vision dans le noir                                                                                                                                                                         |
 | Simulation de référence | Après le lot 10 : 48 runs → 52 % de victoires (60 % au lot 9). Le joueur simulé achète et grave la rune d'armure +1 (40 po) au lieu des habits +1 (160 po), et grave les runes reçues ; il n'active pas les objets portés. L'écart reste dans le bruit d'une série de 48 runs (environ ±7 points) ; la difficulté des vagues n'a pas été modifiée |
+
+## Hypothèses retenues au lot 11 (étapes 1 et 2)
+
+Règles relevées : Player Core (barde p. 94-101, Hymne de courage p. 370, Contre-représentation p. 370, Composition persistante p. 371 ; progression du guerrier, du rôdeur, du roublard et du prêtre ; DD par niveau p. 503), Player Core 2 (ensorceleur p. 144-151, lignage draconique p. 150, Volée de griffes p. 263, Puissance ensorcelée ; barbare p. 72-75, Pas furieux).
+
+| Sujet                       | Choix                                                                                                                                                                                                                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Où jouer barde, ensorceleur | Mode survie seulement, comme renforts ; la campagne garde ses six prétirés                                                                                                                                                                                                                                          |
+| Muse et lignage             | Fixés : barde maître de musique (Composition persistante, Apaisement), ensorceleur draconique arcanique (dons du sang : Bouclier, Terreur, Invisibilité, Rapidité)                                                                                                                                                  |
+| Renforts                    | Les cinq prétirés (sauf le magicien, déjà le héros) et les deux nouveaux ; 80 po pour la run (prix du jeu) ; deux au plus en plus des gardes ; joués par le joueur ; au niveau du magicien (3 à 5), montent avec lui                                                                                                |
+| Récompense                  | Après les vagues 2, 5 et 8, la récompense « Renfort » est un personnage tiré au sort parmi ceux qui peuvent venir (sinon des gardes, comme avant)                                                                                                                                                                   |
+| Chute et mort               | À terre à la fin de la vague (mourant ou inconscient) : il se relève à 1 PV (les autres récupèrent tout) ; mort : perdu pour la run, il ne peut pas être réengagé                                                                                                                                                   |
+| Progression                 | Capacités de classe aux niveaux 3 et 5 (maîtrises, Pas furieux, attaque sournoise 2d6, source divine au rang le plus haut, emplacements), primes d'attributs du niveau 5 ; un don général au niveau 3 (Robustesse le plus souvent)                                                                                  |
+| Dons fixés                  | Seuls des dons déjà codés : Allonge de sort (barde 2, ensorceleur par Ambition naturelle), Élargissement de sort (ensorceleur 2) ; les autres dons de classe et de compétence des niveaux 2 et 4 ne sont pas modélisés                                                                                              |
+| Maîtrise du guerrier        | Maître dans toutes ses armes au niveau 5 (les règles : un groupe, ici les épées : Kael n'a qu'une épée longue)                                                                                                                                                                                                      |
+| Lancement spontané          | Un emplacement lance n'importe quel sort du répertoire de son rang ; un sort emblématique (niveau 3 : un par rang) se lance aussi dans un emplacement plus haut, intensifié                                                                                                                                         |
+| Compositions                | Une par tour ; un nouvel Hymne remplace le précédent ; l'Hymne touche les alliés dans l'émanation au moment du lancement (gardes et convocations compris)                                                                                                                                                           |
+| Composition persistante     | DD standard du niveau de l'allié le plus haut dans la zone (barde compris) ; l'échec critique compte comme un échec (1 round, point gardé)                                                                                                                                                                          |
+| Contre-représentation       | Réaction et 1 point de focalisation, décidées avant le jet ; le test de Représentation sert à tous les alliés à 60 ft du barde pour le même effet (Injonction : auditif ; Couleurs étourdissantes : visuel)                                                                                                         |
+| Puissance ensorcelée        | Bonus de statut = rang aux dégâts d'un sort lancé depuis un emplacement (une fois par cible) ; sans cumul avec l'Hymne ou Brûle-le ! (le plus fort) ; les sorts de soins de l'ensorceleur ne sont pas dans son répertoire                                                                                           |
+| Magie du sang               | Peau écailleuse : +1 de statut à la CA pendant 1 round, pour l'allié visé par le sort de lignage, sinon pour l'ensorceleur ; déclenchée par Terreur, Invisibilité, Rapidité (emplacement) et Volée de griffes                                                                                                       |
+| Volée de griffes            | Une seule cible permise ; les deux attaques comptent toujours pour deux dans le malus d'attaques multiples                                                                                                                                                                                                          |
+| Bonus de statut             | Bénédiction, Cri de guerre, Hymne, Héroïsme, fortifié, Assistance divine : le plus fort compte (avant : le premier de la liste)                                                                                                                                                                                     |
+| Simulation de référence     | Après le lot 11, 48 runs : 92 % de victoires quand le joueur simulé engage deux renforts dès qu'il a 80 po (prêtre, puis guerrier…) et prend les renforts en récompense ; 58 % sans aucun renfort (`npm run sim -- --sans-renforts`, 52 % au lot 10 : dans le bruit). La difficulté des vagues n'a pas été modifiée |
 
 ## Mise en ligne sur Render (service web)
 

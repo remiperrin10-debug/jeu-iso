@@ -263,6 +263,9 @@ function applySetPrepared(
   const sc = t?.spellcasting;
   if (!c || !t || !sc || !c.spellcasting)
     return reject('not_allowed', 'Ce personnage ne prépare pas de sorts.');
+  // Lot 11 : le barde et l'ensorceleur lancent spontanément : rien à préparer.
+  if (sc.spontaneous)
+    return reject('not_allowed', `${c.name} lance ses sorts spontanément : rien à préparer.`);
   // Lot 7 : un sort par emplacement, rang par rang ; un sort de rang inférieur est intensifié.
   const layout = slotLayout(sc);
   if (intent.prepared.length !== layout.length)

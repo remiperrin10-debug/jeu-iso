@@ -69,7 +69,10 @@ export type SpellId =
   | 'seeTheUnseen'
   | 'darkvision'
   | 'darkness'
-  | 'dispelMagic';
+  | 'dispelMagic'
+  // Lot 11 : barde (composition) et ensorceleur draconique (sort de lignage).
+  | 'courageousAnthem'
+  | 'flurryOfClaws';
 
 /** Lot 10 : les quatre traditions de la magie (Player Core p. 298). */
 export type Tradition = 'arcane' | 'divine' | 'occult' | 'primal';
@@ -186,6 +189,12 @@ export interface SpellDef {
   energyChoice?: boolean;
   /** Lot 10, étape 2 : sur soi seulement en dessous de ce rang (Vision dans le noir : 3). */
   othersFromRank?: number;
+  /** Lot 11 : effet auditif (Contre-représentation du barde). */
+  auditory?: boolean;
+  /** Lot 11 : trait terreur (Hymne de courage : +1 aux sauvegardes contre la terreur). */
+  fearTrait?: boolean;
+  /** Lot 11 : composition du barde (une par tour). */
+  composition?: boolean;
 }
 
 export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
@@ -568,6 +577,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     concentrate: true,
     manipulate: true,
     save: 'will',
+    fearTrait: true,
     summary:
       '30 ft : Volonté ; réussite = effrayé 1, échec = effrayé 2, échec critique = effrayé 3 (la fuite n’est pas codée). Player Core p. 331.',
   },
@@ -748,6 +758,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     manipulate: true,
     save: 'will',
     mental: true,
+    auditory: true,
     summary:
       '30 ft : « À terre ! » Volonté ; échec : sa première action du prochain tour est de se jeter à terre ; échec critique : il y passe tout son tour. Pas de réaction d’ici là. Player Core p. 321.',
   },
@@ -1041,6 +1052,41 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     manipulate: true,
     summary:
       '120 ft : test de contre-action contre un effet de sort : sur un ennemi, son effet bénéfique ; sur un allié, l’effet hostile ; sur une case, des Ténèbres ou une Graisse ; une créature convoquée disparaît. Player Core p. 325.',
+  },
+  // --- Lot 11 ---
+  courageousAnthem: {
+    id: 'courageousAnthem',
+    traditions: [],
+    name: 'Hymne de courage',
+    rank: 0,
+    actions: [1],
+    targeting: 'emanation',
+    range: 60,
+    concentrate: true,
+    manipulate: false,
+    composition: true,
+    durationRounds: 1,
+    summary:
+      'Composition (tour de magie du barde), émanation de 60 ft, 1 round : le barde et ses alliés dans la zone gagnent +1 de statut aux jets d’attaque, aux dégâts et aux sauvegardes contre la terreur. Une composition par tour. Player Core p. 370.',
+  },
+  flurryOfClaws: {
+    id: 'flurryOfClaws',
+    traditions: [],
+    name: 'Volée de griffes',
+    rank: 1,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    maxTargets: 2,
+    concentrate: true,
+    manipulate: true,
+    attack: true,
+    focus: true,
+    damage: { count: 1, sides: 8, type: 'slashing' },
+    extraDamage: { count: 1, sides: 4, type: 'force' },
+    heighten: { every: 1, dice: 1 },
+    summary:
+      'Sort de lignage draconique (focalisation), 30 ft, deux créatures à 10 ft l’une de l’autre : une attaque de sort contre chacune (comptent pour deux attaques) ; touché : 1d8 tranchant + 1d4 force, double au critique. +1d8 et +1d4 par rang. Player Core 2 p. 263.',
   },
 };
 

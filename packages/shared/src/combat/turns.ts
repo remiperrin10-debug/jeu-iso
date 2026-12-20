@@ -25,8 +25,10 @@ import type { Creature, CombatState, Intent } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import { DAMAGE_TYPE_LABELS } from '../data/spells.ts';
 import {
+  FURIOUS_FOOTFALLS_LABEL,
   addEffect,
   clearEffects,
+  dropRageSpeed,
   expireTimedEffects,
   expireTimedEffectsAtTurnEnd,
 } from './effects.ts';
@@ -68,10 +70,14 @@ export function enterRage(ctx: Ctx, c: Creature): void {
   }
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Rage' });
   log(ctx, 'info', `${c.name} entre en rage (${c.tempHp} PV temporaires).`);
+  // Lot 11 : Pas furieux (barbare 3) : +10 ft en rage au lieu de +5 (les 5 premiers sont comptés).
+  if (t.abilities.furiousFootfalls)
+    addEffect(ctx, c, { kind: 'speed', value: 5, label: FURIOUS_FOOTFALLS_LABEL });
 }
 
 function endRage(ctx: Ctx, c: Creature): void {
   if (!c.raging) return;
+  dropRageSpeed(ctx, c);
   c.raging = false;
   c.rageRoundsLeft = 0;
   c.tempHp = 0;
@@ -95,6 +101,7 @@ export function startCombat(ctx: Ctx, target: Creature): void {
   log(ctx, 'turn', `Combat ! (graine ${s.seed})`);
   // Lot 10, étape 4 : bottes de bond : +5 ft de bonus d'objet à la Vitesse pendant le combat.
   for (const c of participants) {
+    delete c.compositionRound;
     const bonus = wornSpeedBonus(c);
     if (bonus > 0)
       addEffect(ctx, c, { kind: 'speed', value: bonus, label: `Bottes de bond (+${bonus} ft)` });
@@ -497,6 +504,8 @@ export function checkOutcome(ctx: Ctx): boolean {
       delete c.stunned;
       // Lot 10 : les immunités temporaires aux sorts ne durent pas au-delà du combat.
       delete c.spellImmunities;
+      // Lot 11 : le compte des compositions repart à chaque combat (les rounds aussi).
+      delete c.compositionRound;
       // Lot 10, étape 4 : « une fois par jour » des objets portés : une fois par combat.
       delete c.itemUses;
       // Lot 9, étape 4 : la campagne n'a pas de repos : fatigué, drainé et condamné cessent
@@ -510,7 +519,8 @@ export function checkOutcome(ctx: Ctx): boolean {
     for (const c of s.creatures) {
       if (c.side !== 'party' || c.dead) continue;
       const t = templateOf(ctx.world, c);
-      // Lot 7 : poisons et entraves cessent avec le combat.
+      // Lot 11 : un renfort à terre (mourant ou inconscient à 0 PV) se relève à 1 PV seulement.
+      const downed = !!c.companion && !!s.survival && (c.hp === 0 || c.dying > 0);
       c.afflictions = [];
       c.restraint = null;
       // Lot 7, étape 3 : et les états à durée (armure mystique comprise).
@@ -541,6 +551,10 @@ export function checkOutcome(ctx: Ctx): boolean {
         cover: 'none',
         preyId: null,
       });
+      if (downed) {
+        c.hp = 1;
+        log(ctx, 'info', `${c.name}, tombé pendant la vague, se relève à 1 PV.`);
+      }
     }
     s.zones = [];
     // Lot 7 : mode survie : vague repoussée ; sinon (lot 5) drapeau « vaincu:<groupe> » (quêtes)

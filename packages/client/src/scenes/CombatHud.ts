@@ -300,6 +300,9 @@ export class CombatHud extends Phaser.Scene {
     if (spellId === 'shield' && me.shieldSpellSpent)
       return 'Le Bouclier a déjà bloqué : plus de Bouclier pour cette rencontre';
     if (spellId === 'shield' && me.shieldSpell) return 'Le Bouclier est déjà actif';
+    // Lot 11 : une composition par tour (barde).
+    if (spellById(spellId).composition && me.compositionRound === this.state.combat?.round)
+      return 'Une seule composition par tour';
     if (
       spellId === 'stabilize' &&
       !this.state.creatures.some((c) => c.side === me.side && c.dying > 0 && !c.dead)
@@ -314,11 +317,16 @@ export class CombatHud extends Phaser.Scene {
     if (av.source === 'cantrip') return '';
     if (av.source === 'focus') return ' · focalisation';
     if (av.source === 'bond') return ' · objet lié';
+    // Lot 11 : lanceur spontané : emplacements libres du rang (communs à tous ses sorts).
+    const spontaneous = !!templateOf(this.session.world, me).spellcasting?.spontaneous;
     const n =
       me.spellcasting?.slots.filter(
-        (x) => x.spellId === spellId && !x.used && (rank === undefined || x.rank === rank),
+        (x) =>
+          (spontaneous ? x.kind === 'normal' : x.spellId === spellId) &&
+          !x.used &&
+          (rank === undefined || x.rank === rank),
       ).length ?? 0;
-    return ` · ×${n}`;
+    return spontaneous ? ` · ${n} empl.` : ` · ×${n}`;
   }
 
   private spellButtons(me: Creature): ActionButton[] {
@@ -401,7 +409,8 @@ export class CombatHud extends Phaser.Scene {
       for (const rank of rankList) {
         for (const actions of spell.actions) {
           const why = this.spellGate(me, id, actions);
-          const immediate = spell.targeting === 'self' || id === 'bless';
+          // Émanations (Bénédiction, Hymne de courage) : pas de cible à choisir.
+          const immediate = spell.targeting === 'self' || spell.targeting === 'emanation';
           const rankText =
             rank !== undefined && (spell.rank === 0 || rank > spell.rank || rankList.length > 1)
               ? ` · rang ${rank}`
@@ -421,6 +430,25 @@ export class CombatHud extends Phaser.Scene {
               else this.setMode({ kind: 'spell', spellId: id, actions, picks: [], ...r });
             },
           });
+          // Lot 11 : Composition persistante (action gratuite) avant l'Hymne de courage.
+          if (spell.composition && spell.durationRounds === 1 && ab.lingeringComposition) {
+            const focus = me.spellcasting?.focusPoints ?? 0;
+            const whyL = why ?? (focus < 1 ? 'Plus de point de focalisation' : undefined);
+            list.push({
+              label: `${spell.name} ${'◆'.repeat(actions)} · persistante (focalisation)`,
+              enabled: !whyL,
+              ...(whyL ? { why: whyL } : {}),
+              tip: 'Composition persistante (action gratuite) : test de Représentation contre le DD standard du niveau de l’allié le plus haut. Réussite : 3 rounds (critique : 4) pour 1 point de focalisation ; échec : 1 round, le point est gardé.',
+              run: () =>
+                this.act({
+                  type: 'castSpell',
+                  creatureId: me.id,
+                  spellId: id,
+                  actions,
+                  lingering: true,
+                }),
+            });
+          }
         }
       }
     }
@@ -1458,10 +1486,18 @@ export class CombatHud extends Phaser.Scene {
         `Sorts (${TRADITION_LABELS[sc.tradition]}) : attaque ${sign(sc.attack)}, DD ${sc.dc}`,
         `  Tours de magie : ${sc.cantrips.map((x) => spellById(x).name).join(', ')}`,
       );
-      if (sc.focus)
+      if (sc.focus) {
+        // Lot 11 : le barde dépense aussi ses points en Contre-représentation et en Composition
+        // persistante.
+        const uses = [
+          ...sc.focus.spells.map((x) => spellById(x).name),
+          ...(t.abilities.counterPerformance ? ['Contre-représentation (réaction)'] : []),
+          ...(t.abilities.lingeringComposition ? ['Composition persistante'] : []),
+        ];
         lines.push(
-          `  Focalisation (${c.spellcasting.focusPoints}/${sc.focus.points}) : ${sc.focus.spells.map((x) => spellById(x).name).join(', ')}`,
+          `  Focalisation (${c.spellcasting.focusPoints}/${sc.focus.points}) : ${uses.join(', ')}`,
         );
+      }
       const font = c.spellcasting.slots.filter((x) => x.kind === 'font');
       if (font.length > 0)
         lines.push(
@@ -1493,7 +1529,26 @@ export class CombatHud extends Phaser.Scene {
     };
     const party = c.side === 'party';
     const exploring = !this.state.combat;
-    if (sc && c.spellcasting) {
+    if (sc?.spontaneous && c.spellcasting) {
+      // Lot 11 : lanceur spontané : emplacements libres par rang et répertoire.
+      row('Lancement spontané (rien à préparer) :', undefined);
+      const slots = c.spellcasting.slots;
+      sc.slotsByRank.forEach((_, i) => {
+        const rank = i + 1;
+        const all = slots.filter((x) => x.kind === 'normal' && x.rank === rank);
+        const known = sc.repertoire.filter((id) => spellById(id).rank === rank);
+        row(
+          `  Rang ${rank} · ${all.filter((x) => !x.used).length}/${all.length} libres : ${known
+            .map(
+              (id) => `${spellById(id).name}${sc.spontaneous?.signature.includes(id) ? ' ★' : ''}`,
+            )
+            .join(', ')}`,
+          undefined,
+        );
+      });
+      if (sc.spontaneous.signature.length > 0)
+        row('  ★ emblématique : se lance aussi dans un emplacement de rang supérieur', undefined);
+    } else if (sc && c.spellcasting) {
       row(
         exploring && party ? 'Sorts préparés (cliquer pour changer) :' : 'Sorts préparés :',
         undefined,
@@ -1584,6 +1639,11 @@ export class CombatHud extends Phaser.Scene {
         },
         // Lot 10, étape 2 : Contresort (absent vaut « oui »).
         { key: 'counterspell', label: 'Contresort automatique', has: !!t.abilities.counterspell },
+        {
+          key: 'counterPerformance',
+          label: 'Contre-représentation automatique',
+          has: !!t.abilities.counterPerformance,
+        },
         // Lot 10, étape 4 : bracelets de déviation des projectiles (absent vaut « oui »).
         {
           key: 'missileDeflection',

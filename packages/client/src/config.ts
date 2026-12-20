@@ -88,6 +88,9 @@ const CHARACTER_COLORS: Readonly<Record<string, number>> = {
   sora: 0xe0c04f,
   isaure: 0xf2f2f2,
   fenn: 0xb27cf0,
+  // Lot 11 : renforts du mode survie.
+  elio: 0xf08ac0,
+  ysolde: 0x3cc8c8,
 };
 
 /** Lot 7, étape 3 : couleurs choisies par les joueurs (magicien du mode survie). */

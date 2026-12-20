@@ -37,7 +37,7 @@ function heroStars(c: Creature): string {
 
 export class UIScene extends Phaser.Scene {
   private session!: Session;
-  private readonly cards: Card[] = [];
+  private cards: Card[] = [];
   private bar!: Phaser.GameObjects.Rectangle;
   private help!: Phaser.GameObjects.Text;
   private mapLabel!: Phaser.GameObjects.Text;
@@ -208,6 +208,13 @@ export class UIScene extends Phaser.Scene {
 
   private refreshCards(): void {
     const state = this.session.state;
+    // Lot 11 : un renfort engagé en mode survie (ou tombé) : la barre suit la liste des héros.
+    const heroes = state.creatures.filter((c) => isHero(c));
+    if (heroes.map((c) => c.id).join('|') !== this.cards.map((c) => c.id).join('|')) {
+      for (const card of this.cards) card.container.destroy();
+      this.cards = heroes.map((c, i) => this.makeCard(c, i));
+      this.layout();
+    }
     const selected = state.selectedIds;
     this.help.setText(state.combat ? HELP_COMBAT : HELP);
     this.cards.forEach((card, i) => {

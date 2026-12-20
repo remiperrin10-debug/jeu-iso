@@ -121,6 +121,25 @@ export interface Abilities {
     prey?: boolean;
     offGuardAgile?: boolean;
   };
+  // --- Lot 11 : barde (muse maître de musique) et ensorceleur (lignage draconique) ---
+  /**
+   * Contre-représentation (sort de focalisation du barde, réaction) : quand un allié à 60 ft fait
+   * un jet de sauvegarde contre un effet auditif ou visuel, un test de Représentation, et chacun
+   * des alliés dans la zone garde le meilleur des deux résultats.
+   */
+  counterPerformance?: boolean;
+  /** Composition persistante (don de barde 1, muse maître de musique) : Hymne de 3 ou 4 rounds. */
+  lingeringComposition?: boolean;
+  /** Puissance ensorcelée : bonus de statut = rang aux dégâts et aux soins des sorts d'emplacement. */
+  sorcerousPotency?: boolean;
+  /**
+   * Magie du sang du lignage draconique (Peau écailleuse) : après un sort de lignage (dons du sang
+   * lancés depuis un emplacement, sort de focalisation du lignage), +1 de statut à la CA pendant
+   * 1 round, pour soi ou pour une cible du sort.
+   */
+  bloodMagic?: { spells: string[] };
+  /** Pas furieux (barbare 3) : +5 ft de statut à la Vitesse (compté), +10 ft en rage. */
+  furiousFootfalls?: boolean;
 }
 
 /** Lot 7 : ouvrages du fortin (mode survie). */
@@ -147,6 +166,8 @@ export interface Skills {
   /** Lot 5 : jets de dialogue. Absente : non entraîné (Charisme seul). */
   diplomacy?: number;
   deception?: number;
+  /** Lot 11 : Représentation (barde : Contre-représentation, Composition persistante). */
+  performance?: number;
 }
 
 /** Lot 5 : bonus de maîtrise (niveau compris) par catégorie d'arme ; 0 si non entraîné. */
@@ -191,13 +212,22 @@ export interface SpellcastingProfile {
    * limité aux sorts du programme.
    */
   curriculum?: { spells: string[] };
-  /** Source divine : emplacements supplémentaires réservés à Guérison. */
+  /**
+   * Source divine : emplacements supplémentaires réservés à Guérison, au rang le plus haut des
+   * emplacements du prêtre (Player Core p. 112 : 4, puis 5 au niveau 5).
+   */
   font?: { count: number; spellId: string };
   focus?: { points: number; spells: string[] };
   /** Lien arcanique : relancer une fois un sort déjà lancé (Drainer l'objet lié). */
   bondedItem?: boolean;
   /** Préparation par défaut : emplacements normaux, puis emplacement du programme. */
   defaultPrepared: string[];
+  /**
+   * Lot 11 : lanceur spontané (barde, ensorceleur) : rien à préparer ; chaque emplacement lance
+   * n'importe quel sort du répertoire de son rang. Les sorts emblématiques (niveau 3) se lancent
+   * aussi intensifiés, dans n'importe quel emplacement de rang supérieur.
+   */
+  spontaneous?: { signature: string[] };
 }
 
 export interface CreatureTemplate {

@@ -10,7 +10,9 @@ import type Phaser from 'phaser';
 import type { GameState, HeroSpec, Intent, ShopEntry } from '@jeu-iso/shared';
 import {
   LEVEL_UPS,
+  MAX_COMPANIONS,
   MAX_TRAPS,
+  aliveCompanions,
   SHOP,
   WAVE_COUNT,
   formatMoney,
@@ -250,6 +252,23 @@ export class SurvivalPanel {
         ),
       );
     }
+    // Lot 11 : renforts (personnages joués) : deux au plus, en plus des gardes.
+    const companions = s.creatures.filter((c) => !!c.companion);
+    if (companions.length > 0)
+      body.append(
+        h(
+          'p',
+          { class: 'gp-hint' },
+          `Renforts (${aliveCompanions(s).length}/${MAX_COMPANIONS}) : ${companions
+            .map((c) => {
+              const t = this.session.world.templates[c.templateId];
+              return c.dead
+                ? `${c.name} (mort)`
+                : `${c.name} (${t?.summary ?? ''}, ${c.hp}/${t?.hpMax ?? c.hp} PV)`;
+            })
+            .join(' · ')}.`,
+        ),
+      );
     if (run.pendingLevel && run.hero)
       body.append(
         h(
@@ -360,7 +379,7 @@ export class SurvivalPanel {
         h(
           'p',
           { class: 'gp-hint' },
-          'Prix du GM Core (parchemins, baguettes, runes) et du Player Core (chausse-trappes) ; le prix d’un garde est une hypothèse du jeu. Parchemins et baguettes se lancent depuis le menu Sorts.',
+          'Prix du GM Core (parchemins, baguettes, runes) et du Player Core (chausse-trappes) ; les prix d’un garde et d’un renfort sont des hypothèses du jeu. Un renfort est joué par vous, au niveau du magicien ; à terre à la fin d’une vague, il se relève à 1 PV ; mort, il ne revient pas. Parchemins et baguettes se lancent depuis le menu Sorts.',
         ),
       );
     }

@@ -3,7 +3,7 @@ import { NPC_DEFS } from '../content/npcs.ts';
 import { STORY_JSON } from '../content/story.gen.ts';
 import { BESTIARY, SURVIVAL_ELITES } from '../data/bestiary.ts';
 import { FORT_TEMPLATES } from '../data/fort.ts';
-import { FENN_LEVEL3, PREGENS } from '../data/pregens.ts';
+import { COMPANION_TEMPLATES, FENN_LEVEL3, PREGENS } from '../data/pregens.ts';
 import type { CreatureTemplate } from '../data/templates.ts';
 import { indexMap } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
@@ -13,6 +13,8 @@ import type { GameState, World } from './types.ts';
 export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
   ...PREGENS,
   FENN_LEVEL3,
+  // Lot 11 : renforts du mode survie (niveaux 3 à 5).
+  ...COMPANION_TEMPLATES,
   ...BESTIARY,
   ...SURVIVAL_ELITES,
   ...FORT_TEMPLATES,

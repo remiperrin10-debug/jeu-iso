@@ -18,11 +18,33 @@ import type {
 } from './templates.ts';
 import { ARMORS, SHIELDS, weaponById } from './items.ts';
 
-export type Rank = 'untrained' | 'trained' | 'expert';
+export type Rank = 'untrained' | 'trained' | 'expert' | 'master';
 
 export function rankBonus(rank: Rank, level: number): number {
   if (rank === 'untrained') return 0;
-  return level + (rank === 'trained' ? 2 : 4);
+  return level + (rank === 'trained' ? 2 : rank === 'expert' ? 4 : 6);
+}
+
+/** Lot 11 : compétence calculée au niveau (attribut + maîtrise). Non entraîné : l'attribut seul. */
+export interface SkillRank {
+  attr: keyof Attributes;
+  rank: Rank;
+}
+
+/**
+ * Lot 11 : ce qui change en atteignant un niveau (cumulatif) : maîtrises, attributs (primes du
+ * niveau 5), capacités, compétences, dons, sorts.
+ */
+export interface LevelStep {
+  ranks?: Partial<PregenSpec['ranks']>;
+  attributes?: Partial<Attributes>;
+  abilities?: Abilities;
+  skillRanks?: Partial<Record<keyof Skills, SkillRank>>;
+  feats?: FeatInfo[];
+  /** Bonus de Vitesse ajouté (Pas furieux, Pied léger). */
+  speedBonus?: number;
+  toughness?: boolean;
+  spellcasting?: Partial<Omit<SpellcastingProfile, 'attack' | 'dc'>>;
 }
 
 export interface PregenSpec {
@@ -65,6 +87,47 @@ export interface PregenSpec {
   classKey?: keyof Attributes;
   /** Lot 9, étape 3 : effets critiques spécialisés gagnés au niveau 5 (selon la classe). */
   critSpecAt5?: NonNullable<Abilities['critSpec']>;
+  /**
+   * Lot 11 : compétences calculées au niveau (remplacent `skills`) : attribut et maîtrise.
+   */
+  skillRanks?: Partial<Record<keyof Skills, SkillRank>>;
+  /** Lot 11 : progression par niveau (renforts du mode survie, niveaux 3 à 5). */
+  levels?: Readonly<Record<number, LevelStep>>;
+}
+
+/** Lot 11 : la fiche avec tout ce qui a été gagné jusqu'au niveau `level` compris. */
+export function specAtLevel(spec: PregenSpec, level: number): PregenSpec {
+  let out: PregenSpec = spec;
+  const steps = Object.keys(spec.levels ?? {})
+    .map(Number)
+    .filter((n) => n <= level)
+    .sort((a, b) => a - b);
+  for (const n of steps) {
+    const st = spec.levels?.[n];
+    if (!st) continue;
+    out = {
+      ...out,
+      ranks: { ...out.ranks, ...st.ranks },
+      attributes: { ...out.attributes, ...st.attributes },
+      abilities: { ...out.abilities, ...st.abilities },
+      ...(st.skillRanks ? { skillRanks: { ...out.skillRanks, ...st.skillRanks } } : {}),
+      ...(st.feats ? { feats: [...(out.feats ?? []), ...st.feats] } : {}),
+      ...(st.speedBonus ? { speedBonus: (out.speedBonus ?? 0) + st.speedBonus } : {}),
+      ...(st.toughness ? { toughness: true } : {}),
+      ...(st.spellcasting && out.spellcasting
+        ? { spellcasting: { ...out.spellcasting, ...st.spellcasting } }
+        : {}),
+    };
+  }
+  return out;
+}
+
+function skillsAt(spec: PregenSpec, level: number): Skills | undefined {
+  if (!spec.skillRanks) return spec.skills;
+  const out: Skills = {};
+  for (const [k, v] of Object.entries(spec.skillRanks) as [keyof Skills, SkillRank][])
+    out[k] = spec.attributes[v.attr] + rankBonus(v.rank, level);
+  return out;
 }
 
 /**
@@ -84,7 +147,9 @@ export function attackProfile(
   return { weaponId, bonus: attackAttr + proficiency[w.category], damageBonus };
 }
 
-export function buildPregen(spec: PregenSpec, level = 1): CreatureTemplate {
+export function buildPregen(base: PregenSpec, level = 1): CreatureTemplate {
+  const spec = specAtLevel(base, level);
+  const skills = skillsAt(spec, level);
   const a = spec.attributes;
   const r = (rank: Rank): number => rankBonus(rank, level);
   const armor = ARMORS[spec.armorId];
@@ -130,7 +195,7 @@ export function buildPregen(spec: PregenSpec, level = 1): CreatureTemplate {
         ? { ...spec.abilities, critSpec: spec.critSpecAt5 }
         : spec.abilities,
     ...(spec.abilities.rage ? { rageTempHp: level + a.con } : {}),
-    ...(spec.skills ? { skills: spec.skills } : {}),
+    ...(skills ? { skills } : {}),
     ...(spec.feats ? { feats: spec.feats } : {}),
     ...(spec.defaultExploration ? { defaultExploration: spec.defaultExploration } : {}),
     ...(spec.spellcasting ? { spellcasting: spellProfile(spec.spellcasting, a, level) } : {}),
@@ -196,7 +261,36 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
       suddenCharge: true,
       reactiveShield: true,
     },
-    skills: { acrobatics: 2 },
+    skillRanks: { acrobatics: { attr: 'dex', rank: 'untrained' } },
+    // Lot 11 : progression du guerrier (Player Core p. 138-141).
+    levels: {
+      3: {
+        ranks: { will: 'expert', athletics: 'expert' },
+        toughness: true,
+        abilities: { toughness: true },
+        feats: [
+          {
+            name: 'Bravoure (Bravery) : Volonté experte',
+            source: 'guerrier 3',
+            coded: true,
+            note: 'la baisse d’effrayé en plus n’est pas codée',
+          },
+          { name: 'Robustesse (Toughness)', source: 'don général 3', coded: true },
+        ],
+      },
+      5: {
+        ranks: { weapons: 'master', intimidation: 'expert' },
+        attributes: { dex: 3, con: 3, wis: 2 },
+        feats: [
+          {
+            name: 'Maîtrise martiale (Fighter Weapon Mastery) : maître',
+            source: 'guerrier 5',
+            coded: true,
+            note: 'compté pour toutes ses armes (hypothèse ; épées dans les règles)',
+          },
+        ],
+      },
+    },
     feats: [
       { name: 'Frappe réactive (Reactive Strike)', source: 'guerrier', coded: true },
       { name: 'Blocage au bouclier (Shield Block)', source: 'guerrier', coded: true },
@@ -246,7 +340,31 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
     classKey: 'dex',
     critSpecAt5: { prey: true },
     abilities: { huntPrey: true, precisionEdge: true, huntedShot: true, battleMedicine: true },
-    skills: { acrobatics: 4, medicine: 5 },
+    skillRanks: {
+      acrobatics: { attr: 'dex', rank: 'untrained' },
+      medicine: { attr: 'wis', rank: 'trained' },
+    },
+    // Lot 11 : progression du rôdeur (Player Core p. 146-149).
+    levels: {
+      3: {
+        ranks: { will: 'expert' },
+        skillRanks: { medicine: { attr: 'wis', rank: 'expert' } },
+        abilities: { incredibleInitiative: true },
+        feats: [
+          { name: 'Volonté experte (Will Expertise)', source: 'rôdeur 3', coded: true },
+          {
+            name: 'Initiative incroyable (Incredible Initiative)',
+            source: 'don général 3',
+            coded: true,
+          },
+        ],
+      },
+      5: {
+        ranks: { weapons: 'expert' },
+        attributes: { str: 2, con: 2, wis: 3 },
+        feats: [{ name: 'Expertise martiale du rôdeur', source: 'rôdeur 5', coded: true }],
+      },
+    },
     feats: [
       { name: 'Chasser une proie, Précision (Hunter’s Edge)', source: 'rôdeur', coded: true },
       { name: 'Tir du chasseur (Hunted Shot)', source: 'don de rôdeur 1', coded: true },
@@ -280,6 +398,28 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
     },
     classKey: 'str',
     critSpecAt5: { raging: true },
+    // Lot 11 : progression du barbare (Player Core 2 p. 72-75).
+    levels: {
+      3: {
+        speedBonus: 5,
+        ranks: { athletics: 'expert' },
+        toughness: true,
+        abilities: { furiousFootfalls: true, toughness: true },
+        feats: [
+          {
+            name: 'Pas furieux (Furious Footfalls) : +5 ft, +10 ft en rage',
+            source: 'barbare 3',
+            coded: true,
+          },
+          { name: 'Robustesse (Toughness)', source: 'don général 3', coded: true },
+        ],
+      },
+      5: {
+        ranks: { weapons: 'expert' },
+        attributes: { dex: 3, con: 3, wis: 2 },
+        feats: [{ name: 'Brutalité (Brutality) : armes expert', source: 'barbare 5', coded: true }],
+      },
+    },
     abilities: {
       rage: true,
       quickTempered: true,
@@ -287,7 +427,7 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
       suddenCharge: true,
       dwarvenDoughtiness: true,
     },
-    skills: { acrobatics: 2 },
+    skillRanks: { acrobatics: { attr: 'dex', rank: 'untrained' } },
     feats: [
       { name: 'Rage', source: 'barbare', coded: true },
       {
@@ -345,7 +485,36 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
       halflingLuck: true,
       catFallFeet: 10,
     },
-    skills: { acrobatics: 7, stealth: 7, diplomacy: 5, deception: 5 },
+    skillRanks: {
+      acrobatics: { attr: 'dex', rank: 'trained' },
+      stealth: { attr: 'dex', rank: 'trained' },
+      diplomacy: { attr: 'cha', rank: 'trained' },
+      deception: { attr: 'cha', rank: 'trained' },
+    },
+    // Lot 11 : progression du roublard (Player Core p. 158-161).
+    levels: {
+      3: {
+        speedBonus: 5,
+        skillRanks: { stealth: { attr: 'dex', rank: 'expert' } },
+        feats: [
+          { name: 'Pied léger (Fleet) : +5 ft de Vitesse', source: 'don général 3', coded: true },
+        ],
+      },
+      5: {
+        ranks: { weapons: 'expert' },
+        attributes: { con: 2, wis: 2, cha: 3 },
+        skillRanks: { acrobatics: { attr: 'dex', rank: 'expert' } },
+        abilities: { sneakAttackDice: 2 },
+        feats: [
+          { name: 'Attaque sournoise 2d6', source: 'roublard 5', coded: true },
+          {
+            name: 'Astuces martiales (Weapon Tricks) : armes expert',
+            source: 'roublard 5',
+            coded: true,
+          },
+        ],
+      },
+    },
     defaultExploration: 'avoidNotice',
     feats: [
       { name: 'Attaque sournoise 1d6, racket du voleur', source: 'roublard', coded: true },
@@ -396,7 +565,61 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
     },
     classKey: 'wis',
     abilities: { healingHands: true },
-    skills: { acrobatics: 2, medicine: 7, diplomacy: 4 },
+    skillRanks: {
+      acrobatics: { attr: 'dex', rank: 'untrained' },
+      medicine: { attr: 'wis', rank: 'trained' },
+      diplomacy: { attr: 'cha', rank: 'trained' },
+    },
+    // Lot 11 : progression du prêtre cloîtré (Player Core p. 108-113) ; source divine au rang le
+    // plus haut, 5 emplacements au niveau 5.
+    levels: {
+      3: {
+        ranks: { fortitude: 'expert' },
+        skillRanks: { medicine: { attr: 'wis', rank: 'expert' } },
+        toughness: true,
+        abilities: { toughness: true },
+        spellcasting: {
+          slotsByRank: [3, 2],
+          defaultPrepared: ['bless', 'command', 'sanctuary', 'noiseBlast', 'resistEnergy'],
+        },
+        feats: [
+          { name: 'Deuxième doctrine : Vigueur experte', source: 'prêtre cloîtré 3', coded: true },
+          { name: 'Robustesse (Toughness)', source: 'don général 3', coded: true },
+        ],
+      },
+      4: {
+        spellcasting: {
+          slotsByRank: [3, 3],
+          defaultPrepared: [
+            'bless',
+            'command',
+            'sanctuary',
+            'noiseBlast',
+            'resistEnergy',
+            'dispelMagic',
+          ],
+        },
+      },
+      5: {
+        ranks: { perception: 'expert' },
+        attributes: { dex: 3, con: 3, cha: 2 },
+        spellcasting: {
+          slotsByRank: [3, 3, 2],
+          font: { count: 5, spellId: 'heal' },
+          defaultPrepared: [
+            'bless',
+            'command',
+            'sanctuary',
+            'noiseBlast',
+            'resistEnergy',
+            'dispelMagic',
+            'heroism',
+            'blindness',
+          ],
+        },
+        feats: [{ name: 'Perception experte', source: 'prêtre 5', coded: true }],
+      },
+    },
     spellcasting: {
       key: 'wis',
       tradition: 'divine',
@@ -452,7 +675,7 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
     },
     classKey: 'int',
     abilities: {},
-    skills: { acrobatics: 2 },
+    skillRanks: { acrobatics: { attr: 'dex', rank: 'untrained' } },
     spellcasting: {
       key: 'int',
       tradition: 'arcane',
@@ -484,6 +707,295 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
 ];
 
 export const PREGENS: readonly CreatureTemplate[] = PREGEN_SPECS.map((spec) => buildPregen(spec));
+
+/**
+ * Lot 11 : le barde et l'ensorceleur, renforts du mode survie seulement (niveaux 3 à 5). Fiches
+ * du niveau 1 et progression (Player Core p. 94-101 ; Player Core 2 p. 144-151).
+ */
+export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
+  {
+    id: 'elio',
+    name: 'Elio',
+    summary: 'Gnome, barde (maître de musique)',
+    ancestry: { hp: 8, speed: 25, senses: { lowLightVision: true } },
+    classHp: 8,
+    attributes: { str: 0, dex: 2, con: 2, int: 0, wis: 1, cha: 4 },
+    ranks: {
+      perception: 'expert',
+      fortitude: 'trained',
+      reflex: 'trained',
+      will: 'expert',
+      weapons: 'trained',
+      armor: 'trained',
+      intimidation: 'trained',
+    },
+    armorId: 'leather',
+    weapons: ['rapier'],
+    weaponCategories: ['simple', 'martial'],
+    kit: {
+      items: [{ itemId: 'rapier', qty: 1 }, { itemId: 'leather', qty: 1 }, potion],
+      held: ['rapier'],
+    },
+    classKey: 'cha',
+    abilities: { counterPerformance: true, lingeringComposition: true },
+    skillRanks: {
+      acrobatics: { attr: 'dex', rank: 'trained' },
+      diplomacy: { attr: 'cha', rank: 'trained' },
+      deception: { attr: 'cha', rank: 'trained' },
+      performance: { attr: 'cha', rank: 'trained' },
+    },
+    spellcasting: {
+      key: 'cha',
+      tradition: 'occult',
+      // Hymne de courage (composition du barde) et cinq tours de magie (Player Core p. 96).
+      cantrips: [
+        'courageousAnthem',
+        'telekineticProjectile',
+        'voidWarp',
+        'daze',
+        'guidance',
+        'shield',
+      ],
+      // Deux sorts de rang 1, plus Apaisement (muse maître de musique).
+      repertoire: ['soothe', 'fear', 'command'],
+      slotsByRank: [2],
+      // Contre-représentation et Composition persistante : 2 points de focalisation.
+      focus: { points: 2, spells: [] },
+      defaultPrepared: [],
+      spontaneous: { signature: [] },
+    },
+    feats: [
+      {
+        name: 'Muse maître de musique : Composition persistante, Apaisement',
+        source: 'barde',
+        coded: true,
+      },
+      {
+        name: 'Hymne de courage, Contre-représentation (compositions)',
+        source: 'barde',
+        coded: true,
+      },
+    ],
+    levels: {
+      2: {
+        spellcasting: {
+          slotsByRank: [3],
+          repertoire: ['soothe', 'fear', 'command', 'dizzyingColors'],
+        },
+        abilities: { reachSpell: true },
+        feats: [{ name: 'Allonge de sort (Reach Spell)', source: 'don de barde 2', coded: true }],
+      },
+      3: {
+        ranks: { reflex: 'expert' },
+        skillRanks: { performance: { attr: 'cha', rank: 'expert' } },
+        toughness: true,
+        abilities: { toughness: true },
+        spellcasting: {
+          slotsByRank: [3, 2],
+          repertoire: ['soothe', 'fear', 'command', 'dizzyingColors', 'noiseBlast', 'invisibility'],
+          spontaneous: { signature: ['soothe', 'noiseBlast'] },
+        },
+        feats: [
+          { name: 'Réflexes experts, sorts emblématiques', source: 'barde 3', coded: true },
+          { name: 'Robustesse (Toughness)', source: 'don général 3', coded: true },
+        ],
+      },
+      4: {
+        spellcasting: {
+          slotsByRank: [3, 3],
+          repertoire: [
+            'soothe',
+            'fear',
+            'command',
+            'dizzyingColors',
+            'noiseBlast',
+            'invisibility',
+            'blur',
+          ],
+        },
+      },
+      5: {
+        attributes: { dex: 3, con: 3, wis: 2 },
+        skillRanks: { diplomacy: { attr: 'cha', rank: 'expert' } },
+        spellcasting: {
+          slotsByRank: [3, 3, 2],
+          repertoire: [
+            'soothe',
+            'fear',
+            'command',
+            'dizzyingColors',
+            'noiseBlast',
+            'invisibility',
+            'blur',
+            'haste',
+            'slow',
+          ],
+        },
+      },
+    },
+  },
+  {
+    id: 'ysolde',
+    name: 'Ysolde',
+    summary: 'Humaine, ensorceleuse (lignage draconique)',
+    ancestry: { hp: 8, speed: 25 },
+    classHp: 6,
+    attributes: { str: 0, dex: 2, con: 2, int: 1, wis: 1, cha: 4 },
+    ranks: {
+      perception: 'trained',
+      fortitude: 'trained',
+      reflex: 'trained',
+      will: 'expert',
+      weapons: 'trained',
+      armor: 'trained',
+      intimidation: 'trained',
+    },
+    armorId: 'clothing',
+    weapons: ['staff'],
+    weaponCategories: ['simple'],
+    kit: {
+      items: [{ itemId: 'staff', qty: 1 }, { itemId: 'clothing', qty: 1 }, potion],
+      held: ['staff'],
+    },
+    classKey: 'cha',
+    abilities: {
+      sorcerousPotency: true,
+      bloodMagic: { spells: ['fear', 'invisibility', 'haste', 'flurryOfClaws'] },
+      reachSpell: true,
+    },
+    skillRanks: { acrobatics: { attr: 'dex', rank: 'untrained' } },
+    spellcasting: {
+      key: 'cha',
+      tradition: 'arcane',
+      // Quatre tours de magie, plus Bouclier (don du sang draconique).
+      cantrips: ['shield', 'electricArc', 'ignition', 'telekineticProjectile', 'daze'],
+      // Deux sorts de rang 1, plus Terreur (don du sang).
+      repertoire: ['fear', 'forceBarrage', 'sureStrike'],
+      slotsByRank: [3],
+      focus: { points: 1, spells: ['flurryOfClaws'] },
+      defaultPrepared: [],
+      spontaneous: { signature: [] },
+    },
+    feats: [
+      {
+        name: 'Lignage draconique (arcanique) : Volée de griffes, dons du sang (Bouclier, Terreur, Invisibilité, Rapidité)',
+        source: 'ensorceleur',
+        coded: true,
+      },
+      { name: 'Magie du sang : Peau écailleuse (+1 CA)', source: 'ensorceleur', coded: true },
+      { name: 'Puissance ensorcelée (Sorcerous Potency)', source: 'ensorceleur', coded: true },
+      {
+        name: 'Ambition naturelle (Natural Ambition) → Allonge de sort (Reach Spell)',
+        source: 'don d’humain 1',
+        coded: true,
+      },
+    ],
+    levels: {
+      2: {
+        spellcasting: {
+          slotsByRank: [4],
+          repertoire: ['fear', 'forceBarrage', 'sureStrike', 'command'],
+        },
+        abilities: { widenSpell: true },
+        feats: [
+          {
+            name: 'Élargissement de sort (Widen Spell)',
+            source: 'don d’ensorceleur 2',
+            coded: true,
+          },
+        ],
+      },
+      3: {
+        skillRanks: { acrobatics: { attr: 'dex', rank: 'trained' } },
+        toughness: true,
+        abilities: { toughness: true },
+        spellcasting: {
+          slotsByRank: [4, 3],
+          repertoire: [
+            'fear',
+            'forceBarrage',
+            'sureStrike',
+            'command',
+            'invisibility',
+            'blur',
+            'noiseBlast',
+          ],
+          spontaneous: { signature: ['forceBarrage', 'noiseBlast'] },
+        },
+        feats: [
+          { name: 'Sorts emblématiques', source: 'ensorceleur 3', coded: true },
+          { name: 'Robustesse (Toughness)', source: 'don général 3', coded: true },
+        ],
+      },
+      4: {
+        spellcasting: {
+          slotsByRank: [4, 4],
+          repertoire: [
+            'fear',
+            'forceBarrage',
+            'sureStrike',
+            'command',
+            'invisibility',
+            'blur',
+            'noiseBlast',
+            'resistEnergy',
+          ],
+        },
+      },
+      5: {
+        ranks: { fortitude: 'expert' },
+        attributes: { dex: 3, con: 3, wis: 2 },
+        spellcasting: {
+          slotsByRank: [4, 4, 3],
+          repertoire: [
+            'fear',
+            'forceBarrage',
+            'sureStrike',
+            'command',
+            'invisibility',
+            'blur',
+            'noiseBlast',
+            'resistEnergy',
+            'haste',
+            'fireball',
+            'lightningBolt',
+          ],
+        },
+        feats: [
+          { name: 'Robustesse magique (Magical Fortitude)', source: 'ensorceleur 5', coded: true },
+        ],
+      },
+    },
+  },
+];
+
+/** Lot 11 : renforts du mode survie (achetables ou en récompense), dans cet ordre. */
+export const COMPANION_IDS = ['kael', 'lyra', 'bram', 'sora', 'isaure', 'elio', 'ysolde'] as const;
+export const COMPANION_LEVELS = [3, 4, 5] as const;
+
+export function companionSpec(id: string): PregenSpec {
+  const spec = [...PREGEN_SPECS, ...COMPANION_ONLY_SPECS].find((x) => x.id === id);
+  if (!spec || !(COMPANION_IDS as readonly string[]).includes(id))
+    throw new Error(`Renfort inconnu : ${id}`);
+  return spec;
+}
+
+export function companionTemplateId(id: string, level: number): string {
+  return `renfort-${id}-${level}`;
+}
+
+/** Lot 11 : profils des renforts, niveaux 3 à 5 (réservés au mode survie). */
+export const COMPANION_TEMPLATES: readonly CreatureTemplate[] = COMPANION_IDS.flatMap((id) =>
+  COMPANION_LEVELS.map((level) => {
+    const t = buildPregen(companionSpec(id), level);
+    return {
+      ...t,
+      id: companionTemplateId(id, level),
+      summary: `${t.summary}, niveau ${level}`,
+      survivalOnly: true,
+    };
+  }),
+);
 
 /** Lot 9 : un prétiré reconstruit à un autre niveau (même identifiant de profil). */
 export function pregenAtLevel(id: string, level: number): CreatureTemplate {

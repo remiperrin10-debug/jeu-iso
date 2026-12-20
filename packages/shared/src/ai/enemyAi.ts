@@ -33,6 +33,7 @@ import {
 } from '../combat/core.ts';
 import type { StrikeEvaluation } from '../combat/core.ts';
 import { resolveSpell, spellAvailability } from '../combat/spells.ts';
+import { hasEffect } from '../combat/flags.ts';
 import { spellById } from '../data/spells.ts';
 import { distanceFeet as dist } from '../rules/geometry.ts';
 import { insideFort, withinFortWalls } from '../maps/fortMap.ts';
@@ -751,6 +752,26 @@ function planSpell(
         });
     }
   }
+  // Lot 11 : Apaisement (barde) : un allié à 0 PV ou sous la moitié de ses PV, à 30 ft.
+  if (left >= 2 && canCast(world, me, 'soothe')) {
+    const hurt = allies
+      .filter((c) => !c.structure && (c.hp === 0 || hpRatio(world, c) < 0.5))
+      .sort((a, b) => a.hp - b.hp || a.id.localeCompare(b.id))
+      .find((h) => resolveSpell(s, world, me, 'soothe', 2, [h.id]).ok);
+    if (hurt)
+      return castIntent(me, 'soothe', 2, `${me.name} apaise ${hurt.name}.`, {
+        targetIds: [hurt.id],
+      });
+  }
+  // Lot 11 : Hymne de courage (1 action) si au moins deux alliés n'en profitent pas encore.
+  if (canCast(world, me, 'courageousAnthem') && me.compositionRound !== combat.round) {
+    const r = resolveSpell(s, world, me, 'courageousAnthem', 1);
+    const fresh = r.targets.filter(
+      (t) => t.side === me.side && !t.structure && !hasEffect(t, 'anthem'),
+    );
+    if (r.ok && fresh.length >= 2)
+      return castIntent(me, 'courageousAnthem', 1, `${me.name} entonne l’Hymne de courage.`);
+  }
   const dying = allies.find((c) => c.dying > 0);
   if (dying && left >= 2 && resolveSpell(s, world, me, 'stabilize', 2, [dying.id]).ok)
     return castIntent(me, 'stabilize', 2, `${me.name} stabilise ${dying.name}.`, {
@@ -819,6 +840,23 @@ function planSpell(
     };
     const big = (x: Creature): boolean =>
       templateOf(world, x).level >= templateOf(world, me).level - 1;
+    // Lot 11 : Volée de griffes (ensorceleur draconique) : deux ennemis à 10 ft l'un de l'autre.
+    const flurry = (): PlannedIntent | null => {
+      if (!canCast(world, me, 'flurryOfClaws')) return null;
+      for (const x of strongest)
+        for (const y of strongest) {
+          if (x.id === y.id || dist(x.pos, y.pos) > 10) continue;
+          if (resolveSpell(s, world, me, 'flurryOfClaws', 2, [x.id, y.id]).ok)
+            return castIntent(
+              me,
+              'flurryOfClaws',
+              2,
+              `${me.name} lance Volée de griffes sur ${x.name} et ${y.name}.`,
+              { targetIds: [x.id, y.id] },
+            );
+        }
+      return null;
+    };
     const plan =
       tryOn('slow', (x) => big(x) && !(x.effects ?? []).some((e) => e.kind === 'slowed')) ??
       tryOn('vampiricFeast', () => true) ??
@@ -831,6 +869,7 @@ function planSpell(
         'scrambleBody',
         (x) => big(x) && !(x.effects ?? []).some((e) => e.kind === 'sickened'),
       ) ??
+      flurry() ??
       tryOn('forceBarrage', () => true) ??
       tryOn('spiderSting', () => true) ??
       tryOn('gougingClaw', () => true) ??

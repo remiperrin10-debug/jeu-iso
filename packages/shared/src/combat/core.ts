@@ -21,7 +21,14 @@ import { autoHeightenRank, heightenSteps, spellById } from '../data/spells.ts';
 import { AFFLICTIONS } from '../data/afflictions.ts';
 import { RUNES, armorEnergyResistances, armorRunesOf, weaponRunesOf } from '../data/runes.ts';
 import { wornOf, wornSkillBonus, wornUsed } from '../data/worn.ts';
-import { addEffect, effectValue, enfeebledOf, fortifiedOf, sickenedOf } from './effects.ts';
+import {
+  addEffect,
+  dropRageSpeed,
+  effectValue,
+  enfeebledOf,
+  fortifiedOf,
+  sickenedOf,
+} from './effects.ts';
 import { hasEffect } from './flags.ts';
 import type { AttackProfile, CreatureTemplate } from '../data/templates.ts';
 import { facingFromStep } from '../grid/directions.ts';
@@ -76,6 +83,8 @@ export interface Ctx {
   decisions?: Decisions;
   /** Lot 9, étape 4 : dégâts qui ne viennent ni d'une attaque ni d'un sort (persistants). */
   quietDamage?: boolean;
+  /** Lot 11 : Contre-représentation déjà jouée pour l'effet en cours de résolution. */
+  counterPerformance?: { bardId: string; natural: number; total: number };
 }
 
 export interface Decisions {
@@ -342,6 +351,9 @@ export const GUIDANCE_LABEL = 'Assistance divine';
  * Lot 10 : bonus de statut aux tests (attaque, sauvegarde, compétence, Perception) : Héroïsme,
  * fortifié, puis Assistance divine (elle ne sert que s'il n'y a rien d'autre).
  */
+/** Lot 11 : Hymne de courage (barde). */
+export const ANTHEM_LABEL = 'Hymne de courage';
+
 export function checkBonus(c: Creature): ModifierPart | null {
   if (hasEffect(c, 'heroism')) return { label: 'Héroïsme', value: 1 };
   const f = fortifiedOf(c);
@@ -409,8 +421,11 @@ export function defenseParts(
     parts.push({ label: `pris au dépourvu (${offGuard.join(', ')})`, value: -2 });
   const st = statusPenalty(target, true, true, false, true);
   if (st) parts.push(st);
+  // Lot 11 : Peau écailleuse (magie du sang draconique) : +1 de statut, sans cumul avec fortifié.
   const bonus = statusBonusAll(target);
-  if (bonus) parts.push(bonus);
+  const scaly = hasEffect(target, 'scalyHide') ? { label: 'Peau écailleuse', value: 1 } : null;
+  if (bonus && (!scaly || bonus.value >= scaly.value)) parts.push(bonus);
+  else if (scaly) parts.push(scaly);
   // Lot 10, étape 3 : rune de puissance d'armure gravée (en plus de ce que compte le profil).
   const counted = templateOf(world, target).acItemBonus ?? 0;
   const etched = armorRunesOf(target).potency;
@@ -442,14 +457,21 @@ function attackParts(
   const st = statusPenalty(attacker, false, false, strBased);
   if (st) parts.push(st);
   if (attacker.prone) parts.push({ label: 'à terre', value: -2 });
-  // Bonus de statut : ils ne se cumulent pas (Bénédiction, Cri de guerre, fortifié).
-  if (blessedBy(s, attacker)) parts.push({ label: 'Bénédiction', value: 1 });
-  else if (battleCryActive(s, attacker)) parts.push({ label: 'Cri de guerre', value: 1 });
-  else {
+  // Bonus de statut : ils ne se cumulent pas (Bénédiction, Cri de guerre, Hymne de courage,
+  // Héroïsme, fortifié, Assistance divine) : le plus fort, le premier à égalité.
+  const candidates: (ModifierPart | null)[] = [
+    blessedBy(s, attacker) ? { label: 'Bénédiction', value: 1 } : null,
+    battleCryActive(s, attacker) ? { label: 'Cri de guerre', value: 1 } : null,
+    // Lot 11 : Hymne de courage du barde.
+    hasEffect(attacker, 'anthem') ? { label: ANTHEM_LABEL, value: 1 } : null,
     // Lot 10 : Héroïsme, fortifié, Assistance divine (gardée pour un jet qui en a besoin).
-    const bonus = checkBonus(attacker);
-    if (bonus) parts.push(bonus);
-  }
+    checkBonus(attacker),
+  ];
+  const best = candidates.reduce<ModifierPart | null>(
+    (a, b) => (b && (!a || b.value > a.value) ? b : a),
+    null,
+  );
+  if (best) parts.push(best);
   return parts;
 }
 
@@ -732,6 +754,8 @@ export function saveParts(
   save: SaveType,
   coverBonus = 0,
   useAcrobatics = false,
+  /** Lot 11 : sauvegarde contre un effet de terreur (Hymne de courage). */
+  vsFear = false,
 ): ModifierPart[] {
   const t = templateOf(world, c);
   const acro =
@@ -753,6 +777,7 @@ export function saveParts(
   if (st) parts.push(st);
   const bonus = checkBonus(c);
   if (bonus) parts.push(bonus);
+  else if (vsFear && hasEffect(c, 'anthem')) parts.push({ label: ANTHEM_LABEL, value: 1 });
   // Lot 10, étape 3 : rune de résilience : +1 d'objet aux sauvegardes.
   const resilient = armorRunesOf(c).resilient;
   if (resilient > 0) parts.push({ label: 'rune de résilience', value: resilient });
@@ -777,6 +802,61 @@ export interface CheckOptions {
   /** Pour Incapacité : rang du sort (la cible de niveau > 2 × rang améliore son résultat). */
   incapacitationRank?: number;
   sourceId?: string;
+  /** Lot 11 : sauvegarde contre un effet auditif ou visuel (Contre-représentation du barde). */
+  sense?: 'auditory' | 'visual';
+}
+
+/**
+ * Lot 11 : Contre-représentation (Player Core p. 370, sort de focalisation du barde, réaction) :
+ * un allié à 60 ft (ou le barde) fait un jet de sauvegarde contre un effet auditif ou visuel ; le
+ * barde dépense sa réaction et un point de focalisation, fait un test de Représentation, et chacun
+ * de ses alliés dans les 60 ft garde le meilleur des deux résultats pour cet effet. Le test est
+ * fait une fois par effet (même intention) : les sauvegardes suivantes le réutilisent.
+ */
+function counterPerformanceFor(
+  ctx: Ctx,
+  c: Creature,
+  sense: 'auditory' | 'visual',
+): { natural: number; total: number } | null {
+  const s = ctx.s;
+  const combat = s.combat;
+  if (!combat || c.structure) return null;
+  const near = (b: Creature): boolean =>
+    b.mapId === c.mapId && b.side === c.side && distanceFeet(b.pos, c.pos) <= 60;
+  const done = ctx.counterPerformance;
+  if (done) {
+    const b = s.creatures.find((x) => x.id === done.bardId);
+    return b && !b.dead && near(b) ? done : null;
+  }
+  for (const b of s.creatures) {
+    if (b.dead || !near(b) || !canAct(b)) continue;
+    const t = templateOf(ctx.world, b);
+    if (!t.abilities.counterPerformance || t.skills?.performance === undefined) continue;
+    if (!combat.reactionAvailable[b.id] || (b.spellcasting?.focusPoints ?? 0) < 1) continue;
+    const what = sense === 'auditory' ? 'auditif' : 'visuel';
+    const yes = decide(ctx, {
+      creatureId: b.id,
+      reaction: 'counterPerformance',
+      title: 'Contre-représentation',
+      text: `${c.name} doit résister à un effet ${what}. Dépenser votre réaction et 1 point de focalisation : un test de Représentation, et vos alliés à 60 ft gardent le meilleur des deux résultats ?`,
+      defaultYes: b.reactions.counterPerformance ?? true,
+    });
+    if (!yes) continue;
+    combat.reactionAvailable[b.id] = false;
+    if (b.spellcasting) b.spellcasting.focusPoints -= 1;
+    const parts = skillCheckParts(s, b, { label: 'Représentation', value: t.skills.performance });
+    const natural = ctx.dice.die(20);
+    const total = natural + sum(parts);
+    ctx.events.push({ type: 'reaction', creatureId: b.id, name: 'Contre-représentation' });
+    log(
+      ctx,
+      'reaction',
+      `${b.name} répond par une Contre-représentation : Représentation d20 ${natural} ${parts.map((p) => `${signed(p.value)} ${p.label}`).join(' ')} = ${total}.`,
+    );
+    ctx.counterPerformance = { bardId: b.id, natural, total };
+    return ctx.counterPerformance;
+  }
+  return null;
 }
 
 /** Jet de la créature `c` (sauvegarde ou compétence) contre un DD, avec Chance halfeline. */
@@ -802,6 +882,8 @@ export function rollCheck(
     }
     return { natural, total, degree };
   };
+  // Lot 11 : Contre-représentation, décidée avant le jet (déclencheur : la tentative).
+  const perf = opts.sense ? counterPerformanceFor(ctx, c, opts.sense) : null;
   let r = once();
   const emit = (): void => {
     ctx.events.push({
@@ -825,6 +907,20 @@ export function rollCheck(
     );
   };
   emit();
+  if (perf && perf.total > r.total) {
+    let degree = degreeOf(perf.total, dc, perf.natural);
+    if (
+      opts.incapacitationRank !== undefined &&
+      templateOf(ctx.world, c).level > 2 * opts.incapacitationRank
+    )
+      degree = shiftDegree(degree, 1);
+    r = { natural: perf.natural, total: perf.total, degree };
+    log(
+      ctx,
+      'roll',
+      `${c.name} garde le résultat de la Contre-représentation : ${perf.total} contre DD ${dc} → ${DEGREE_LABELS[degree]}.`,
+    );
+  }
   if (tryHalflingLuck(ctx, c, r.degree)) {
     c.halflingLuckUsed = true;
     ctx.events.push({ type: 'reaction', creatureId: c.id, name: 'Chance halfeline' });
@@ -972,6 +1068,8 @@ function damageParts(
   }
   // Lot 7 : Cri de guerre : +1 de statut aux dégâts (pas avec la Bénédiction, qui n'en donne pas).
   if (battleCryActive(s, attacker)) flat.push({ value: 1, label: 'cri de guerre' });
+  // Lot 11 : Hymne de courage : +1 de statut aux dégâts (sans cumul avec le Cri de guerre).
+  else if (hasEffect(attacker, 'anthem')) flat.push({ value: 1, label: 'hymne' });
   // Lot 7, étape 3 : affaibli : malus aux dégâts d'une arme de Force.
   const weak = enfeebledOf(attacker);
   if (weak > 0 && strBasedWeapon(t, weapon)) flat.push({ value: -weak, label: `affaibli ${weak}` });
@@ -1325,6 +1423,7 @@ function knockOut(ctx: Ctx, c: Creature, critical: boolean): void {
   c.asleep = false;
   // Perdre connaissance fait tomber à terre.
   c.prone = true;
+  if (c.raging) dropRageSpeed(ctx, c);
   c.raging = false;
   c.rageRoundsLeft = 0;
   c.tempHp = 0;

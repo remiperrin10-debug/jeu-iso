@@ -129,6 +129,13 @@ export interface Creature {
   effects?: TimedEffect[];
   /** Action de métamagie en attente (Allonge de sort, Élargissement de sort). */
   spellshape?: 'reach' | 'widen' | null;
+  /** Lot 11 : round de la dernière composition du barde (une composition par tour). */
+  compositionRound?: number;
+  /**
+   * Lot 11 : renfort du mode survie (personnage joué par le joueur, au niveau du magicien) :
+   * identifiant du prétiré (kael, elio…).
+   */
+  companion?: string;
   /** Baguettes déjà utilisées depuis les derniers préparatifs (fin de la vague). */
   wandsUsed?: string[];
   /** Lot 10, étape 4 : objets portés déjà utilisés pendant ce combat (une fois par combat). */
@@ -182,7 +189,10 @@ export interface TimedEffect {
     | 'seeUnseen'
     | 'darkvision'
     // Lot 10, étape 3 : élixir de vie, antidote : bonus d'objet contre les poisons.
-    | 'poisonBonus';
+    | 'poisonBonus'
+    // Lot 11 : Hymne de courage (barde), Peau écailleuse (magie du sang draconique).
+    | 'anthem'
+    | 'scalyHide';
   /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
   value: number;
   /** Nom de l'effet, pour la fiche et le journal. */
@@ -315,6 +325,8 @@ export interface ReactionSettings {
   counterspell?: boolean;
   /** Lot 10, étape 4 : bracelets de déviation des projectiles (absent : oui). */
   missileDeflection?: boolean;
+  /** Lot 11 : Contre-représentation du barde (absent : oui). */
+  counterPerformance?: boolean;
 }
 
 /** Réactions en direct : question posée au joueur du héros qui peut réagir. */
@@ -570,6 +582,8 @@ export type Intent =
       itemId?: string;
       /** Lot 10 : type d'énergie choisi (Résistance aux énergies). */
       energy?: string;
+      /** Lot 11 : Composition persistante (action gratuite du barde) avant l'Hymne de courage. */
+      lingering?: boolean;
     }
   /** Maintenir un sort (Bénédiction, ou une convocation : `summonId` = la créature). */
   | { type: 'sustain'; creatureId: string; spellId: string; summonId?: string }

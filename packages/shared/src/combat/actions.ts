@@ -707,10 +707,16 @@ function activateItem(ctx: Ctx, intent: Extract<Intent, { type: 'activateItem' }
       log(ctx, 'info', `${target.name}, sans esprit, ne craint pas le masque.`);
       return;
     }
-    const degree = rollCheck(ctx, target, saveParts(ctx.world, target, 'will'), 20, {
-      label: 'Volonté contre le masque de démon',
-      sourceId: c.id,
-    });
+    const degree = rollCheck(
+      ctx,
+      target,
+      saveParts(ctx.world, target, 'will', 0, false, true),
+      20,
+      {
+        label: 'Volonté contre le masque de démon',
+        sourceId: c.id,
+      },
+    );
     const value = { critSuccess: 0, success: 1, failure: 2, critFailure: 3 }[degree];
     if (value > target.frightened) {
       target.frightened = value;

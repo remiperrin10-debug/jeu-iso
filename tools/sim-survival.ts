@@ -9,6 +9,7 @@
  * Usage :
  *   node tools/sim-survival.ts [--seeds 6] [--workers 2] [--out sim.json]
  *                              [--budgets 40,50,60,...] [--only battle-elf]
+ *                              [--sans-renforts]   (lot 11 : ni achat ni récompense de renfort)
  *
  * Limites (un joueur humain fait mieux) : l'IA ne convoque pas de créatures, n'utilise ni la
  * métamagie ni les parchemins et baguettes, ne boit pas de potion, et ne se place pas : elle reste
@@ -29,7 +30,10 @@ import type {
 } from '../packages/shared/src/index.ts';
 import {
   ARCANE_CANTRIPS,
+  COMPANION_PRICE,
   GUARD_PRICE,
+  MAX_COMPANIONS,
+  aliveCompanions,
   MAX_TRAPS,
   SCHOOLS,
   WAVES,
@@ -210,6 +214,9 @@ function apply(s: GameState, intent: Intent, world: World): GameState {
 }
 
 /** Entre deux vagues : niveau, récompense, achats, pièges. */
+/** Lot 11 : le joueur simulé engage-t-il des renforts (achats et récompenses) ? */
+let companionsAllowed = true;
+
 export function betweenWaves(s0: GameState, world: World): GameState {
   let s = s0;
   const run = s.survival;
@@ -224,12 +231,23 @@ export function betweenWaves(s0: GameState, world: World): GameState {
         ? ['reinforcement', 'permanent', 'consumable']
         : ['permanent', 'reinforcement', 'consumable'];
     const pick = pref
-      .map((k) => offer.findIndex((r) => r.kind === k && r.id !== 'or'))
+      .map((k) =>
+        offer.findIndex(
+          (r) =>
+            r.kind === k && r.id !== 'or' && (companionsAllowed || !r.id.startsWith('renfort-')),
+        ),
+      )
       .find((i) => i >= 0);
     s = apply(s, { type: 'chooseReward', index: pick ?? 0 }, world);
   }
-  // Achats : rune d'armure +1 dès que possible (lot 10 : 40 po, à graver), puis des gardes
-  // (jusqu'à 5), puis des chausse-trappes.
+  // Lot 11 : un renfort (prêtre, puis guerrier, puis barbare…) dès qu'on a 80 po de côté, deux
+  // au plus. Achats ensuite : rune d'armure +1 dès que possible (lot 10 : 40 po, à graver), puis
+  // des gardes (jusqu'à 5), puis des chausse-trappes.
+  for (const id of ['isaure', 'kael', 'bram', 'elio', 'ysolde', 'lyra', 'sora']) {
+    if (!companionsAllowed) break;
+    if (aliveCompanions(s).length >= MAX_COMPANIONS || s.money < COMPANION_PRICE) break;
+    s = tryApply(s, { type: 'survivalBuy', itemId: `renfort-${id}` }, world) ?? s;
+  }
   const heroId = s.survival?.heroId ?? '';
   const hero = (): GameState['creatures'][number] | undefined =>
     s.creatures.find((c) => c.id === heroId);
@@ -384,7 +402,11 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
       (chunk) =>
         new Promise<void>((resolve, reject) => {
           const worker = new Worker(new URL(import.meta.url), {
-            workerData: { jobs: chunk, budgets },
+            workerData: {
+              jobs: chunk,
+              budgets,
+              companions: !process.argv.includes('--sans-renforts'),
+            },
           });
           worker.on('message', (r: RunResult) => {
             results.push(r);
@@ -399,15 +421,16 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
     ),
   );
   console.log(
-    `budgets : ${(WAVES as readonly { budget: number }[]).map((w, i) => budgets?.[i] ?? w.budget).join(', ')}`,
+    `budgets : ${(WAVES as readonly { budget: number }[]).map((w, i) => budgets?.[i] ?? w.budget).join(', ')}${process.argv.includes('--sans-renforts') ? ' · sans renforts' : ''}`,
   );
   console.log(summarize(results));
   console.log(`${results.length} runs en ${Math.round((Date.now() - t0) / 1000)} s`);
   const out = arg('out');
   if (out) writeFileSync(out, JSON.stringify({ budgets, results }, null, 1));
 } else if (!isMainThread) {
-  const data = workerData as { jobs: Job[]; budgets: number[] | null };
+  const data = workerData as { jobs: Job[]; budgets: number[] | null; companions: boolean };
   applyBudgets(data.budgets);
+  companionsAllowed = data.companions;
   const world = createWorld(buildTestMaps());
   for (const j of data.jobs) parentPort?.postMessage(playRun(world, j.build, j.seed));
 }

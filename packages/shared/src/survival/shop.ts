@@ -14,6 +14,7 @@
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
 import { WEAPONS } from '../data/items.ts';
+import { COMPANION_IDS, companionSpec, companionTemplateId } from '../data/pregens.ts';
 import { etchProblem, runeById } from '../data/runes.ts';
 import { wornById } from '../data/worn.ts';
 import { maxHpOf } from '../combat/conditions.ts';
@@ -48,6 +49,12 @@ export const GUARD_PRICE = 1000;
 export const CALTROPS_PRICE = 30;
 export const MAX_GUARDS = 6;
 export const MAX_TRAPS = 16;
+/** Lot 11 : un renfort (personnage joué, au niveau du magicien) : 80 po pour la run (hypothèse). */
+export const COMPANION_PRICE = 8000;
+/** Lot 11 : deux renforts au plus en même temps, en plus des gardes. */
+export const MAX_COMPANIONS = 2;
+/** Lot 11 : vagues après lesquelles la récompense « renfort » propose un personnage. */
+export const COMPANION_REWARD_WAVES: readonly number[] = [2, 5, 8];
 /** Vague repoussée → niveau atteint. */
 export const LEVEL_UPS: Readonly<Record<number, number>> = { 3: 4, 7: 5 };
 
@@ -58,7 +65,7 @@ export function waveGold(wave: number): number {
 
 export interface ShopEntry {
   id: string;
-  kind: 'item' | 'guard' | 'caltrops';
+  kind: 'item' | 'guard' | 'caltrops' | 'companion';
   name: string;
   description: string;
   price: number;
@@ -77,6 +84,25 @@ const itemEntry = (id: string, minWave: number): ShopEntry => {
     price: def.price,
     minWave,
     category: def.wand || def.permanent || def.rune || def.worn ? 'permanent' : 'consumable',
+  };
+};
+
+/** Lot 11 : « renfort-kael » → « kael ». */
+export function companionOfEntry(id: string): string | null {
+  const c = id.startsWith('renfort-') ? id.slice('renfort-'.length) : '';
+  return (COMPANION_IDS as readonly string[]).includes(c) ? c : null;
+}
+
+const companionEntry = (id: string): ShopEntry => {
+  const spec = companionSpec(id);
+  return {
+    id: `renfort-${id}`,
+    kind: 'companion',
+    name: `${spec.name}, ${spec.summary.split(', ').slice(1).join(', ')}`,
+    description: `${spec.summary} : renfort joué par vous, au niveau du magicien, pour la run. Mort, il ne revient pas ; à terre à la fin de la vague, il se relève à 1 PV. Prix : hypothèse du jeu.`,
+    price: COMPANION_PRICE,
+    minWave: 0,
+    category: 'reinforcement',
   };
 };
 
@@ -162,6 +188,8 @@ export const SHOP: readonly ShopEntry[] = [
     minWave: 0,
     category: 'reinforcement',
   },
+  // Lot 11 : les renforts (deux au plus en même temps).
+  ...COMPANION_IDS.map(companionEntry),
   {
     id: 'chausse-trappes',
     kind: 'caltrops',
@@ -204,12 +232,38 @@ function aliveGuards(s: GameState): number {
   return s.creatures.filter((c) => c.npcAlly && !c.dead && c.mapId === FORT_MAP).length;
 }
 
+/** Lot 11 : renforts encore en vie. */
+export function aliveCompanions(s: GameState): Creature[] {
+  return s.creatures.filter((c) => !!c.companion && !c.dead);
+}
+
+/** Lot 11 : pourquoi ce renfort ne peut pas rejoindre la défense, ou null. */
+function companionProblem(s: GameState, id: string): string | null {
+  const c = s.creatures.find((x) => x.companion === id);
+  const name = companionSpec(id).name;
+  if (c?.dead) return `${name} est mort : il ne reviendra pas.`;
+  if (c) return `${name} défend déjà le fortin.`;
+  if (aliveCompanions(s).length >= MAX_COMPANIONS) return `${MAX_COMPANIONS} renforts au plus.`;
+  return null;
+}
+
+/** Lot 11 : niveau des renforts : celui du magicien. */
+function companionLevel(ctx: Ctx): number {
+  const run = ctx.s.survival;
+  const hero = heroOf(ctx.s);
+  return run?.level ?? (hero ? templateOf(ctx.world, hero).level : 3);
+}
+
 /** Raison pour laquelle l'entrée n'est pas en vente maintenant, ou null. */
 export function shopProblem(s: GameState, e: ShopEntry): string | null {
   const run = s.survival;
   if (!run) return 'Pas de run de survie.';
   if (run.wave < e.minWave) return `Disponible après la vague ${e.minWave}.`;
   if (e.kind === 'guard' && aliveGuards(s) >= MAX_GUARDS) return `${MAX_GUARDS} gardes au plus.`;
+  if (e.kind === 'companion') {
+    const problem = companionProblem(s, companionOfEntry(e.id) ?? '');
+    if (problem) return problem;
+  }
   if (e.kind === 'item') {
     const def = itemById(e.id);
     const useless = runeUseless(s, e.id);
@@ -320,8 +374,20 @@ export function rollRewards(ctx: Ctx, wave: number): Reward[] {
   ];
   const room = MAX_GUARDS - aliveGuards(s);
   const recruits = Math.min(room, wave >= 6 ? 2 : 1);
-  const reinforcement: Reward =
-    recruits > 0
+  // Lot 11 : après les vagues 2, 5 et 8, la récompense « renfort » est un personnage.
+  const companions = COMPANION_REWARD_WAVES.includes(wave)
+    ? COMPANION_IDS.filter((id) => !companionProblem(s, id))
+    : [];
+  const companion = pick(ctx, companions);
+  const reinforcement: Reward = companion
+    ? {
+        kind: 'reinforcement',
+        id: `renfort-${companion}`,
+        qty: 1,
+        label: `${companionSpec(companion).name} rejoint la défense`,
+        description: `${companionSpec(companion).summary} : un renfort joué par vous, au niveau du magicien.`,
+      }
+    : recruits > 0
       ? {
           kind: 'reinforcement',
           id: 'garde',
@@ -382,7 +448,61 @@ function recruitGuard(ctx: Ctx): void {
   log(ctx, 'info', `${g.name} rejoint la défense du fortin.`);
 }
 
-function grant(ctx: Ctx, kind: 'item' | 'guard' | 'caltrops' | 'gold', id: string, qty: number) {
+/**
+ * Lot 11 : un renfort rejoint la défense, au niveau du magicien, dans la cour près du cœur. Il est
+ * joué par le joueur (pas par l'IA, contrairement aux gardes).
+ */
+function recruitCompanion(ctx: Ctx, entryId: string): void {
+  const s = ctx.s;
+  const id = companionOfEntry(entryId);
+  if (!id) fail('not_allowed', 'Renfort inconnu.');
+  const problem = companionProblem(s, id);
+  if (problem) fail('not_allowed', problem);
+  const t = ctx.world.templates[companionTemplateId(id, companionLevel(ctx))];
+  const index = ctx.world.maps[FORT_MAP];
+  if (!t || !index) fail('not_allowed', 'Renfort introuvable.');
+  const taken = (p: Pos): boolean =>
+    s.creatures.some(
+      (c) => c.mapId === FORT_MAP && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
+    ) || (s.traps ?? []).some((tr) => tr.pos.x === p.x && tr.pos.y === p.y);
+  const spot = cellsByDistance(
+    index,
+    { x: FORT_HEART[0], y: FORT_HEART[1], layer: 0 },
+    (cell) => cell.walkable && cell.layer === 0 && insideFort(cell) && !taken(cell),
+  ).map(toPos)[0];
+  if (!spot) fail('not_allowed', 'Plus de place dans la cour.');
+  const c = newCreature(t, id, companionSpec(id).name, FORT_MAP, spot);
+  c.companion = id;
+  s.creatures.push(c);
+  log(ctx, 'info', `${c.name} (${t.summary}) rejoint la défense du fortin.`);
+}
+
+/** Lot 11 : les renforts suivent le niveau du magicien (montée de niveau). */
+function levelCompanions(ctx: Ctx, level: number): void {
+  for (const c of ctx.s.creatures) {
+    if (!c.companion || c.dead) continue;
+    const t = ctx.world.templates[companionTemplateId(c.companion, level)];
+    if (!t) continue;
+    const before = maxHpOf(ctx.world, c);
+    c.templateId = t.id;
+    c.speedFeet = t.speedFeet;
+    c.hp = Math.max(1, Math.min(maxHpOf(ctx.world, c), c.hp + maxHpOf(ctx.world, c) - before));
+    c.spellcasting = t.spellcasting
+      ? {
+          slots: prepareSlots(t, t.spellcasting.defaultPrepared),
+          focusPoints: t.spellcasting.focus?.points ?? 0,
+          bondUsed: false,
+        }
+      : null;
+  }
+}
+
+function grant(
+  ctx: Ctx,
+  kind: 'item' | 'guard' | 'caltrops' | 'gold' | 'companion',
+  id: string,
+  qty: number,
+) {
   const run = ctx.s.survival;
   const hero = heroOf(ctx.s);
   if (!run || !hero) fail('not_allowed', 'Pas de magicien.');
@@ -393,6 +513,10 @@ function grant(ctx: Ctx, kind: 'item' | 'guard' | 'caltrops' | 'gold', id: strin
   }
   if (kind === 'guard') {
     for (let i = 0; i < qty; i++) recruitGuard(ctx);
+    return;
+  }
+  if (kind === 'companion') {
+    recruitCompanion(ctx, id);
     return;
   }
   if (kind === 'caltrops') {
@@ -427,7 +551,9 @@ export function chooseReward(ctx: Ctx, intent: Extract<Intent, { type: 'chooseRe
         ? 'guard'
         : r.id === 'chausse-trappes'
           ? 'caltrops'
-          : 'item';
+          : companionOfEntry(r.id)
+            ? 'companion'
+            : 'item';
   grant(ctx, kind, r.id, r.qty);
   log(ctx, 'info', `Récompense choisie : ${r.label}.`);
 }
@@ -588,6 +714,8 @@ export function levelUp(ctx: Ctx, intent: Extract<Intent, { type: 'levelUp' }>):
   run.level = level;
   run.pendingLevel = null;
   rebuildHero(ctx, true, prepared);
+  // Lot 11 : les renforts montent avec le magicien.
+  levelCompanions(ctx, level);
   const hero = heroOf(ctx.s);
   const rank3 = level === 5 ? ' Sorts de rang 3 !' : '';
   log(ctx, 'turn', `${hero?.name ?? 'Le magicien'} passe au niveau ${level}.${rank3}`);
