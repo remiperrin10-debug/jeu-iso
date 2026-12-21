@@ -681,6 +681,10 @@ export class WorldScene extends Phaser.Scene {
       case 'roll': {
         const c = this.creature(e.creatureId);
         const d = e.detail;
+        // Habillage : élan de l'attaquant (les jets de sauvegarde ont aussi une source).
+        const foe = e.targetId ? this.views.get(e.targetId) : undefined;
+        if (foe && !/contre|^(Vigueur|Réflexes|Volonté)/.test(d.label))
+          this.views.get(e.creatureId)?.strikeAt(foe.feet);
         if (d.label === 'Initiative') {
           this.float(c, `Initiative ${d.total}`, '#9fd8ff', 13);
           return next(90);
@@ -700,6 +704,7 @@ export class WorldScene extends Phaser.Scene {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
         if (c && v) v.sync(c, maxHpOf(this.session.world, c), true);
+        v?.recoil();
         this.float(
           c,
           `−${e.amount}${e.critical ? ' !' : ''}${e.blocked ? ` (bloqué ${e.blocked})` : ''}`,

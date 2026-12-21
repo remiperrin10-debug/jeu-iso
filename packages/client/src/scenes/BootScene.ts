@@ -1,10 +1,16 @@
 import Phaser from 'phaser';
+import { preloadArt } from '../render/art.ts';
 import { generateTextures } from '../render/textures.ts';
 
 /** Génère les textures puis lance le jeu ; la session (seul ou en ligne) est préparée par main.ts. */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
+  }
+
+  /** Habillage : figurines et textures ; une image absente laisse le dessin provisoire. */
+  preload(): void {
+    preloadArt(this);
   }
 
   create(): void {

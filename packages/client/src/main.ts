@@ -53,7 +53,7 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
       width: window.innerWidth,
       height: window.innerHeight,
     },
-    render: { antialias: true, roundPixels: false },
+    render: { antialias: true, roundPixels: false, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
     disableContextMenu: true,
     scene: [BootScene, WorldScene, UIScene, CombatHud],
   });

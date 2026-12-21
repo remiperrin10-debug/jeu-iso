@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { Cell, MapIndex } from '@jeu-iso/shared';
 import { LEVEL_PX, depthOf, gridToScreen } from '@jeu-iso/shared';
 import { cellColor } from '../config.ts';
+import { TilePainter, hasTerrain, materialOf } from './art.ts';
 import { DECK_THICKNESS, TEX, blockOriginY } from './textures.ts';
 
 /** Une case affichée : son image et ce qu'il faut pour les tests de recouvrement. */
@@ -14,6 +15,8 @@ export interface TileRecord {
   /** Hauteur des faces latérales dessinées sous le losange, en pixels. */
   facePx: number;
   image: Phaser.GameObjects.Image;
+  /** Couleur de la case en pleine lumière (le brouillard l'assombrit). */
+  tint: number;
 }
 
 /**
@@ -31,9 +34,11 @@ export class MapView {
   readonly index: MapIndex;
   readonly records: TileRecord[] = [];
   private readonly byKey: (TileRecord | undefined)[];
+  private readonly painter: TilePainter | null;
 
   constructor(scene: Phaser.Scene, index: MapIndex) {
     this.index = index;
+    this.painter = hasTerrain(scene) ? new TilePainter(scene, index.def.id) : null;
     this.byKey = new Array<TileRecord | undefined>(index.size).fill(undefined);
     for (const cell of index.def.cells) {
       const { x: cx, y: cy } = gridToScreen(cell.x, cell.y, cell.z);
@@ -48,15 +53,21 @@ export class MapView {
         facePx = levels * LEVEL_PX;
       }
       const depth = depthOf(cell.x, cell.y, cell.z, false);
-      const image = scene.add
-        .image(cx, cy, key)
+      const painted = this.painter?.tile(cell, facePx);
+      const tint = painted ? materialOf(cell).tint : cellColor(cell);
+      const image = (
+        painted
+          ? scene.add.image(cx, cy, painted.key, painted.frame).setScale(0.5)
+          : scene.add.image(cx, cy, key)
+      )
         .setOrigin(0.5, blockOriginY(facePx))
-        .setTint(cellColor(cell))
+        .setTint(tint)
         .setDepth(depth);
-      const record: TileRecord = { cell, depth, cx, cy, facePx, image };
+      const record: TileRecord = { cell, depth, cx, cy, facePx, image, tint };
       this.records.push(record);
       this.byKey[index.keyOf(cell)] = record;
     }
+    this.painter?.finish();
   }
 
   recordAt(x: number, y: number, layer: 0 | 1): TileRecord | undefined {
@@ -73,5 +84,6 @@ export class MapView {
   destroy(): void {
     for (const r of this.records) r.image.destroy();
     this.records.length = 0;
+    this.painter?.destroy();
   }
 }

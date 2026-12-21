@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import type { Creature, Facing, MapIndex, Pos, StructureKind } from '@jeu-iso/shared';
 import { DIRECTIONS, depthOf, gridToScreen } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
+import { figureOf } from './art.ts';
+import type { Figure } from './art.ts';
 import { PAWN, TEX } from './textures.ts';
 
 /** Profondeur des silhouettes : au-dessus de tout le décor. */
@@ -101,12 +103,12 @@ function drawStructure(
   }
   const worn = ratio <= 0.5;
   if (kind === 'palisade' || kind === 'gate') {
-    const wood = kind === 'gate' ? (worn ? 0x4f341c : 0x6b4423) : worn ? 0x6a4824 : 0x8a5a2b;
+    const wood = kind === 'gate' ? (worn ? 0x33241a : 0x4a3324) : worn ? 0x3f3022 : 0x5a4330;
     const h = 30;
     prism(g, 0, 0, 0.8, h, wood);
     // Pieux pointus (palissade) ou ferrures (porte).
     if (kind === 'palisade') {
-      g.fillStyle(worn ? 0x5a3c1e : 0x7a4f25, 1);
+      g.fillStyle(worn ? 0x33261a : 0x4b3727, 1);
       for (let i = 0; i < 4; i++) {
         const x = -22 + i * 15;
         const y = -h - 2 + Math.abs(x) * 0.25;
@@ -127,7 +129,7 @@ function drawStructure(
     return;
   }
   if (kind === 'barricade') {
-    const c = worn ? 0x7c5a35 : 0xa07040;
+    const c = worn ? 0x4a3a28 : 0x66503a;
     prism(g, -4, 3, 0.55, 14, c);
     prism(g, 8, -2, 0.35, 22, c);
     g.lineStyle(1, 0x3d2a14, 0.8).lineBetween(-20, -6, 10, 8);
@@ -215,6 +217,17 @@ export class CharacterView {
   private readonly structure: StructureKind | undefined;
   private readonly structureGfx: Phaser.GameObjects.Graphics | null = null;
   private structureLook = '';
+  /** Habillage : figurine peinte (null : pion provisoire) et son animation. */
+  private readonly figure: Figure | null;
+  /** Hauteur du pion à l'écran, en pixels. */
+  private readonly tall: number;
+  private mirrored = false;
+  private clock = Math.random() * 4000;
+  private posture: 'up' | 'low' | 'down' = 'up';
+  /** Bascule du corps : 0 debout, 1 couché (glisse vers la posture). */
+  private lean = 0;
+  private lunge: { t: number; dx: number; dy: number } | null = null;
+  private hurt = 0;
 
   /** Case logique actuellement affichée (case de départ du pas en cours pendant un trajet). */
   private pos: Pos;
@@ -244,6 +257,9 @@ export class CharacterView {
             ? GUARD_COLOR
             : characterColor(creature.id);
     const originY = PAWN.feetY / PAWN.h;
+    this.figure = figureOf(scene, creature);
+    this.tall = this.figure?.height ?? PAWN.feetY;
+    const top = -this.tall - 9;
     const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold' };
 
     const shadow = scene.add.image(0, 0, TEX.shadow);
@@ -251,17 +267,21 @@ export class CharacterView {
     this.arrow = scene.add.image(0, 0, TEX.arrow).setTint(0xffffff).setAlpha(0.9);
     setCustomColor(creature.id, creature.color);
     this.tint = color;
-    this.body = scene.add.image(0, 0, TEX.pawn).setOrigin(0.5, originY).setTint(color);
+    const fig = this.figure;
+    this.body = fig
+      ? scene.add.image(0, 0, fig.key).setOrigin(fig.footX / 256, fig.footY / 256)
+      : scene.add.image(0, 0, TEX.pawn).setOrigin(0.5, originY).setTint(color);
     const letter = scene.add
-      .text(0, -20, label, {
+      .text(0, fig ? 3 : -20, fig && creature.side === 'party' && !creature.npcAlly ? '' : label, {
         ...font,
-        fontSize: label.length > 1 ? '11px' : '14px',
-        color: creature.side === 'enemy' ? '#ffffff' : '#111111',
+        fontSize: fig ? '10px' : label.length > 1 ? '11px' : '14px',
+        color: creature.side === 'enemy' || fig ? '#ffffff' : '#111111',
+        ...(fig ? { stroke: '#000000', strokeThickness: 3 } : {}),
       })
       .setOrigin(0.5);
     this.bar = scene.add.graphics().setVisible(false);
     this.status = scene.add
-      .text(0, -60, '', {
+      .text(0, top - 6, '', {
         fontFamily: 'Arial, sans-serif',
         fontSize: '10px',
         color: '#ffffff',
@@ -269,8 +289,21 @@ export class CharacterView {
         strokeThickness: 3,
       })
       .setOrigin(0.5, 1);
+    // Habillage : le camp se lit au socle coloré sous la figurine.
+    const base = scene.add
+      .image(0, 0, TEX.ring)
+      .setTint(color)
+      .setAlpha(0.75)
+      .setScale(0.86)
+      .setVisible(!!fig);
+    // Le numéro prend la place de la flèche ; la figurine montre elle-même où elle regarde.
+    if (fig) {
+      shadow.setScale(1.25);
+      this.arrow.setVisible(false);
+    }
     this.container = scene.add.container(0, 0, [
       shadow,
+      base,
       this.ring,
       this.arrow,
       this.body,
@@ -286,11 +319,17 @@ export class CharacterView {
       this.status.setY(-44);
     }
 
-    const outline = scene.add.image(0, 0, TEX.pawnOutline).setOrigin(0.5, originY).setTint(color);
+    const outline = fig
+      ? scene.add
+          .image(0, 0, fig.key)
+          .setOrigin(fig.footX / 256, fig.footY / 256)
+          .setTintFill(color)
+          .setAlpha(0.45)
+      : scene.add.image(0, 0, TEX.pawnOutline).setOrigin(0.5, originY).setTint(color);
     this.outline = outline;
     this.letter = letter;
     const ghostLetter = scene.add
-      .text(0, -20, label, { ...font, fontSize: '12px', color: '#ffffff' })
+      .text(0, -20, fig ? '' : label, { ...font, fontSize: '12px', color: '#ffffff' })
       .setOrigin(0.5);
     this.silhouette = scene.add
       .container(0, 0, [outline, ghostLetter])
@@ -355,18 +394,21 @@ export class CharacterView {
       const tint = characterColor(c.id);
       if (tint !== this.tint) {
         this.tint = tint;
-        this.body.setTint(tint);
-        this.outline.setTint(tint);
+        if (this.figure) this.outline.setTintFill(tint);
+        else {
+          this.body.setTint(tint);
+          this.outline.setTint(tint);
+        }
       }
       const initial = c.name.charAt(0).toUpperCase();
-      if (this.letter.text !== initial) this.letter.setText(initial);
+      if (!this.figure && this.letter.text !== initial) this.letter.setText(initial);
     }
     this.bar.clear();
     const showHp = showBar && !c.dead;
     this.bar.setVisible(showHp);
     if (showHp) {
       const ratio = Math.max(0, Math.min(1, c.hp / Math.max(1, hpMax)));
-      const y = -54;
+      const y = -this.tall - 9;
       this.bar.fillStyle(0x000000, 0.7).fillRect(-BAR_W / 2 - 1, y - 1, BAR_W + 2, 6);
       this.bar
         .fillStyle(ratio > 0.5 ? 0x4fcf5a : ratio > 0.25 ? 0xe8c23a : 0xe0453a, 1)
@@ -411,7 +453,9 @@ export class CharacterView {
   private setDown(down: boolean, gone: boolean, low = false): void {
     this.down = down;
     this.gone = gone;
-    this.body.setScale(1, down ? 0.55 : low ? 0.75 : 1).setAlpha(down ? 0.7 : 1);
+    this.posture = down ? 'down' : low ? 'low' : 'up';
+    if (this.figure) this.body.setAlpha(this.concealed ? 0.45 : 1);
+    else this.body.setScale(1, down ? 0.55 : low ? 0.75 : 1).setAlpha(down ? 0.7 : 1);
     this.container.setAlpha(gone ? 0 : 1);
     if (gone) this.silhouette.setVisible(false);
   }
@@ -437,6 +481,7 @@ export class CharacterView {
 
   /** Avance l'animation ; renvoie true tant que le pion se déplace. */
   update(deltaMs: number): boolean {
+    this.animate(deltaMs);
     if (!this.moving) return false;
     this.t += deltaMs / STEP_MS;
     while (this.t >= 1 && this.moving) {
@@ -457,14 +502,71 @@ export class CharacterView {
     return this.moving;
   }
 
+  /** Élan vers une cible (Frappe, sort). */
+  strikeAt(target: { x: number; y: number }): void {
+    const dx = target.x - this.feet.x;
+    const dy = target.y - this.feet.y;
+    const n = Math.hypot(dx, dy) || 1;
+    if (Math.abs(dx) > 1) this.mirrored = dx < 0;
+    this.lunge = { t: 0, dx: dx / n, dy: dy / n };
+  }
+
+  /** Recul et éclat rouge quand la créature est touchée. */
+  recoil(): void {
+    this.hurt = 1;
+  }
+
+  /** Vie de la figurine : respiration, pas, élan, recul, chute. */
+  private animate(deltaMs: number): void {
+    const fig = this.figure;
+    if (!fig) return;
+    this.clock += deltaMs;
+    const goal = this.posture === 'down' ? 1 : this.posture === 'low' ? 0.8 : 0;
+    this.lean += Phaser.Math.Clamp(goal - this.lean, -deltaMs / 260, deltaMs / 260);
+    const upright = 1 - this.lean;
+    const walk = this.moving ? Math.sin((this.t + this.step) * Math.PI) : 0;
+    const breath = Math.sin(this.clock / 620) * 0.012 * upright;
+    let x = 0;
+    let y = -Math.abs(walk) * 4;
+    let tilt = this.moving ? Math.sin((this.t + this.step) * Math.PI) * 0.035 : 0;
+    const side = this.mirrored ? -1 : 1;
+    if (this.lunge) {
+      this.lunge.t += deltaMs / 380;
+      if (this.lunge.t >= 1) this.lunge = null;
+      else {
+        // Prise d'élan en arrière, puis coup vers l'avant, puis retour.
+        const t = this.lunge.t;
+        const k =
+          t < 0.25 ? -0.3 * (t / 0.25) : t < 0.5 ? -0.3 + 1.3 * ((t - 0.25) / 0.25) : 2 - 2 * t;
+        x += this.lunge.dx * 15 * k;
+        y += this.lunge.dy * 15 * k;
+        tilt += 0.16 * k * side;
+      }
+    }
+    if (this.hurt > 0) {
+      this.hurt = Math.max(0, this.hurt - deltaMs / 320);
+      x -= side * 6 * Math.sin(this.hurt * Math.PI);
+      if (this.hurt > 0.45) this.body.setTintFill(0xffd0c0);
+      else if (this.hurt > 0) this.body.setTint(0xff8878);
+      else this.body.clearTint();
+    }
+    const rotation = tilt - side * this.lean * 1.35;
+    for (const o of [this.body, this.outline])
+      o.setFlipX(this.mirrored)
+        .setOrigin((this.mirrored ? 256 - fig.footX : fig.footX) / 256, fig.footY / 256)
+        .setScale(fig.scale * (1 - breath * 0.4), fig.scale * (1 + breath))
+        .setRotation(rotation)
+        .setPosition(x, y + this.lean * 5);
+  }
+
   hitTest(wx: number, wy: number): boolean {
     if (this.gone) return false;
     if (this.structure)
       return Math.abs(wx - this.feet.x) <= 28 && wy <= this.feet.y + 14 && wy >= this.feet.y - 46;
     return (
-      Math.abs(wx - this.feet.x) <= PAWN.w / 2 &&
-      wy <= this.feet.y + 4 &&
-      wy >= this.feet.y - PAWN.feetY
+      Math.abs(wx - this.feet.x) <= (this.figure ? 18 : PAWN.w / 2) &&
+      wy <= this.feet.y + (this.figure ? 8 : 4) &&
+      wy >= this.feet.y - this.tall
     );
   }
 
@@ -514,6 +616,8 @@ export class CharacterView {
     const sx = (d.dx - d.dy) * 32;
     const sy = (d.dx + d.dy) * 16;
     const angle = Math.atan2(sy, sx);
+    // Les figurines regardent vers la droite : miroir pour l'autre côté.
+    if (sx !== 0) this.mirrored = sx < 0;
     this.arrow.setRotation(angle).setPosition(Math.cos(angle) * 16, Math.sin(angle) * 10);
   }
 }

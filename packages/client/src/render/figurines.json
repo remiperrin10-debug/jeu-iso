@@ -1,0 +1,38 @@
+{
+  "fenn": {
+    "contentH": 244,
+    "footX": 141.0,
+    "footY": 246,
+    "height": 83
+  },
+  "gargoyle": {
+    "contentH": 244,
+    "footX": 122.8,
+    "footY": 246,
+    "height": 78
+  },
+  "goblin-warrior": {
+    "contentH": 244,
+    "footX": 83.6,
+    "footY": 246,
+    "height": 60
+  },
+  "kael": {
+    "contentH": 244,
+    "footX": 115.1,
+    "footY": 246,
+    "height": 80
+  },
+  "lyra": {
+    "contentH": 244,
+    "footX": 115.0,
+    "footY": 246,
+    "height": 78
+  },
+  "skeletal-mage": {
+    "contentH": 244,
+    "footX": 110.5,
+    "footY": 246,
+    "height": 82
+  }
+}

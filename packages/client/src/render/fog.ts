@@ -10,7 +10,6 @@
  */
 import type { Creature, GameState, MapIndex, World } from '@jeu-iso/shared';
 import { SEEN_CLEAR, SEEN_CONCEALED, SEEN_DARKVISION, SEEN_NONE, viewOf } from '@jeu-iso/shared';
-import { cellColor } from '../config.ts';
 import type { MapView } from './mapView.ts';
 
 /** Assombrit une couleur (facteur de 0 à 1). */
@@ -143,7 +142,7 @@ export class Fog {
       const v = view[k] ?? 0;
       const code = v > SEEN_NONE ? 4 + v : mem[k] === KNOWN ? 1 : 0;
       if (prev && prev[k] === code) continue;
-      const base = cellColor(r.cell);
+      const base = r.tint;
       if (code === 0) {
         r.image.setVisible(false);
       } else {
