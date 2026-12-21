@@ -2,6 +2,11 @@
 
 python3 tools/assets/decoupe.py figurines planche.png kael:74 fenn:76 lyra:72
     fond magenta retiré, une figurine par colonne ; nombre = hauteur affichée au zoom 1 (px).
+python3 tools/assets/decoupe.py decor planche.png palissade:66:16:c22 porte-ouverte:44:12:m
+    objets de décor : largeur affichée au zoom 1, distance entre le bas de l'image et le centre de
+    la case ; options : m (miroir), cN (retire N pixels de hauteur dans le bas d'un bloc carré, dont
+    les angles restent d'aplomb), hN (écrase la hauteur à N %),
+    p (ancré au milieu du pied : tronc, poteau), v (feuillage : retire les reflets roses).
 python3 tools/assets/decoupe.py portraits planche.png kael fenn lyra bram sora isaure elio ysolde
     grille de 4 x 2 bustes.
 python3 tools/assets/decoupe.py terrain planche.png
@@ -36,14 +41,20 @@ def key(img):
     return np.dstack([np.clip(out, 0, 1), alpha])
 
 
-def figurines(path, specs):
+def sujets(path, count):
+    """Un masque par sujet de la planche, de gauche à droite."""
     img = cv2.imread(path)
     img = img[3:-3, 3:-3]  # liseré des captures d'écran
     rgba = key(img)
     solid = (rgba[..., 3] > 0.35).astype(np.uint8)
     n, lab, stats, cent = cv2.connectedComponentsWithStats(solid, connectivity=8)
-    big = sorted(range(1, n), key=lambda i: -stats[i, 4])[: len(specs)]
+    big = sorted(range(1, n), key=lambda i: -stats[i, 4])[:count]
     big.sort(key=lambda i: cent[i][0])
+    return rgba, lab, stats, big
+
+
+def figurines(path, specs):
+    rgba, lab, stats, big = sujets(path, len(specs))
     manifest_path = ROOT / 'src/render/figurines.json'
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
     out_dir = ROOT / 'public/images/figurines'
@@ -83,6 +94,75 @@ def figurines(path, specs):
             'footY': SIZE - MARGIN - 4,
         }
         print(name, w, h)
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
+
+
+def decor(path, specs):
+    """Objets de décor : image serrée autour du sujet, ancrée au centre de sa case."""
+    img = cv2.imread(path)[3:-3, 3:-3]
+    rgba = key(img)
+    solid = (rgba[..., 3] > 0.35).astype(np.uint8)
+    # Morceaux proches (éclats, pointes séparées) réunis avant de compter les sujets.
+    _, lab, stats, cent = cv2.connectedComponentsWithStats(cv2.dilate(solid, np.ones((9, 9))))
+    big = sorted(range(1, len(stats)), key=lambda i: -stats[i, 4])[: len(specs)]
+    big.sort(key=lambda i: cent[i][0])
+    manifest_path = ROOT / 'src/render/decor.json'
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    out_dir = ROOT / 'public/images/decor'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for i, spec in zip(big, specs):
+        name, width, base, *opts = spec.split(':')
+        width, base = int(width), int(base)
+        mask = (lab == i).astype(np.float32)
+        ys, xs = np.where((rgba[..., 3] * mask) > 0.1)
+        x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+        crop = rgba[y0:y1, x0:x1].copy()
+        crop[..., 3] *= mask[y0:y1, x0:x1]
+        crop[..., :3] *= crop[..., 3:]
+        k = crop.shape[1] / width
+        for o in opts:
+            if o == 'v':
+                # Feuillage : le rouge ne dépasse pas le vert (reste de fond magenta).
+                crop[..., 2] = np.minimum(crop[..., 2], crop[..., 1] * 0.95)
+                crop[..., 0] = np.minimum(crop[..., 0], crop[..., 1] * 0.8)
+            elif o == 'm':
+                crop = crop[:, ::-1]
+            elif o[0] == 'h':
+                crop = cv2.resize(crop, (crop.shape[1], round(crop.shape[0] * int(o[1:]) / 100)),
+                                  interpolation=cv2.INTER_AREA)
+            elif o[0] == 'c':
+                # Coupe en V, parallèle aux arêtes du bas : on retire une bande de chaque face.
+                cut, (h, w) = round(int(o[1:]) * k), crop.shape[:2]
+                out = np.zeros_like(crop)
+                for x in range(w):
+                    low = int(h - 0.45 * abs(x - w / 2) - 0.11 * w)
+                    out[low:, x] = crop[low:, x]
+                    out[cut:low, x] = crop[: low - cut, x]
+                crop = out[cut:]
+        h, w = crop.shape[:2]
+        # 2,6 pixels d'image par pixel au zoom 1 au plus.
+        q = min(1, 2.6 * width / w)
+        crop = cv2.resize(crop, (round(w * q), round(h * q)), interpolation=cv2.INTER_AREA)
+        a = crop[..., 3:]
+        crop = np.dstack([np.where(a > 1e-3, crop[..., :3] / np.maximum(a, 1e-3), 0), a])
+        crop = cv2.copyMakeBorder(crop.astype(np.float32), 2, 2, 2, 2, cv2.BORDER_CONSTANT)
+        cv2.imwrite(str(out_dir / f'{name}.webp'),
+                    (np.clip(crop, 0, 1) * 255).round().astype(np.uint8),
+                    [cv2.IMWRITE_WEBP_QUALITY, 92])
+        h, w = crop.shape[:2]
+        scale = width / (w - 4)
+        # Pieds : pour un tronc ou un poteau (option p), le milieu de ce qui touche le sol.
+        foot = w / 2
+        if 'p' in opts:
+            low = crop[int(h * 0.88) :, :, 3].sum(axis=0)
+            foot = float((low * np.arange(w)).sum() / low.sum())
+        manifest[name] = {
+            'scale': round(scale, 4),
+            'originX': round(foot / w, 4),
+            'originY': round(1 - (2 + base / scale) / h, 4),
+            'top': round((h - 4) * scale - base, 1),
+        }
+        print(name, w, h, manifest[name])
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
 
 
@@ -137,6 +217,8 @@ def portraits(path, names):
 if __name__ == '__main__':
     if sys.argv[1] == 'figurines':
         figurines(sys.argv[2], sys.argv[3:])
+    elif sys.argv[1] == 'decor':
+        decor(sys.argv[2], sys.argv[3:])
     elif sys.argv[1] == 'portraits':
         portraits(sys.argv[2], sys.argv[3:])
     else:

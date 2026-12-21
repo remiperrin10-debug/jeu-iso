@@ -852,18 +852,21 @@ Règles relevées : Monster Core (chauve-souris géante p. 40, diablotin d'air p
 
 Résultat : **38 % de victoires** (38 % pour chaque école ; de 17 % pour les elfes à 50 % pour les gobelins) ; défaites surtout aux vagues 3-4 (volants contre le cœur), 6 (araignée ogre) et 7 (gargouilles). Sans aucun renfort (`--sans-renforts`) : 0 % (58 % au lot 11). Les budgets des vagues 6 et 7 baissent en XP mais ces vagues sont bien plus dures qu'avant (l'araignée ogre seule tuait une run sur deux à 80 XP). Ajustement faible (Monster Core p. 6) codé pour l'araignée ogre de la vague 6 (niveau 4, venin et toile DD 20).
 
-## Habillage (étapes 1 et 2)
+## Habillage (étapes 1 à 3)
 
 Figurines, portraits et textures peints avec Gemini (images marquées par Google comme générées par IA), puis découpés par `tools/assets/decoupe.py` (opencv et numpy) vers `packages/client/public/images`.
 
-| Sujet     | Choix                                                                                                                                                    |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Figurines | Une image par créature, animée en code (respiration, pas, élan, recul, chute), en miroir selon la direction ; sans image, l'ancien pion s'affiche        |
-| Camp      | Anneau au sol : rouge pour les ennemis, couleur du personnage pour les héros                                                                             |
-| Portraits | Barre des héros, barre d'initiative, fiche, conversations, création du magicien                                                                          |
-| Magicien  | Figurine et portrait selon l'ascendance (elfe, humain, gobelin, orc)                                                                                     |
-| Élites    | Les versions d'élite ou faibles ont l'image du profil de base                                                                                            |
-| Terrain   | Huit textures raccordables, peintes case par case dans de grandes planches (`render/art.ts`) ; les règles, les hauteurs et le brouillard ne changent pas |
+| Sujet     | Choix                                                                                                                                                                        |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Figurines | Une image par créature, animée en code (respiration, pas, élan, recul, chute), en miroir selon la direction ; sans image, l'ancien pion s'affiche                            |
+| Camp      | Anneau au sol : rouge pour les ennemis, couleur du personnage pour les héros                                                                                                 |
+| Portraits | Barre des héros, barre d'initiative, fiche, conversations, création du magicien                                                                                              |
+| Magicien  | Figurine et portrait selon l'ascendance (elfe, humain, gobelin, orc)                                                                                                         |
+| Élites    | Les versions d'élite ou faibles ont l'image du profil de base                                                                                                                |
+| Terrain   | Huit textures raccordables, peintes case par case dans de grandes planches (`render/art.ts`) ; les règles, les hauteurs et le brouillard ne changent pas                     |
+| Ouvrages  | Palissade, porte, barricades et porte du donjon peintes, intactes, abîmées (à la moitié des PV) ou détruites ; un pion caché derrière garde sa silhouette                    |
+| Décor     | Arbres, rochers, caisses et puits remplacent les blocs isolés, fougères sur les fourrés (`render/scenery.ts`) : dessin seulement, hauteur, couverture et vue ne changent pas |
+| Objets    | Coffres, caisses, sacs de butin, torches, lanternes, chausse-trappes ; fenêtres et meurtrières dessinées sur les murs                                                        |
 
 ## Mise en ligne sur Render (service web)
 

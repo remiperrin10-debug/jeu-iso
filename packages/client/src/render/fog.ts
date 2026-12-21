@@ -145,17 +145,18 @@ export class Fog {
       const base = r.tint;
       if (code === 0) {
         r.image.setVisible(false);
+        r.prop?.setVisible(false);
       } else {
-        r.image.setVisible(true);
-        r.image.setTint(
+        const shade = (c: number): number =>
           code === 1
-            ? grey(base, 0.32)
+            ? grey(c, 0.32)
             : v === SEEN_DARKVISION
-              ? grey(base, 0.62)
+              ? grey(c, 0.62)
               : v === SEEN_CONCEALED
-                ? scale(base, 0.62)
-                : base,
-        );
+                ? scale(c, 0.62)
+                : c;
+        r.image.setVisible(true).setTint(shade(base));
+        r.prop?.setVisible(true).setTint(shade(0xffffff));
       }
     }
     const applied = new Uint8Array(index.size);

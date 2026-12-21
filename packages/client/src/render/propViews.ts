@@ -5,7 +5,7 @@
 import Phaser from 'phaser';
 import type { ContainerState, Facing, MapIndex, NpcState, Pos, Trap } from '@jeu-iso/shared';
 import { DIRECTIONS, depthOf, gridToScreen, npcDef } from '@jeu-iso/shared';
-import { figureById } from './art.ts';
+import { addDecor, decorById, figureById } from './art.ts';
 import { PAWN, TEX } from './textures.ts';
 
 function feetOf(
@@ -118,26 +118,33 @@ export class ContainerView {
   readonly id: string;
   readonly image: Phaser.GameObjects.Image;
   readonly feet: { x: number; y: number };
+  private readonly tall: number;
 
   constructor(scene: Phaser.Scene, box: ContainerState, index: MapIndex) {
     this.id = box.id;
     const f = feetOf(index, box.pos);
     this.feet = { x: f.x, y: f.y };
     const tex = box.kind === 'coffre' ? TEX.chest : box.kind === 'caisse' ? TEX.crate : TEX.sack;
-    this.image = scene.add
-      .image(f.x, f.y + 2, tex)
-      .setOrigin(0.5, 1)
-      .setTint(CONTAINER_TINT[box.kind])
-      .setDepth(depthOf(box.pos.x, box.pos.y, f.z, true) - 1);
+    const art = box.kind === 'coffre' ? 'coffre' : box.kind === 'caisse' ? 'caisses' : 'sac';
+    this.tall = decorById(scene, art)?.top ?? 26;
+    this.image = (
+      addDecor(scene, art, f.x, f.y) ??
+      scene.add
+        .image(f.x, f.y + 2, tex)
+        .setOrigin(0.5, 1)
+        .setTint(CONTAINER_TINT[box.kind])
+    ).setDepth(depthOf(box.pos.x, box.pos.y, f.z, true) - 1);
     this.setEmpty(box.items.length === 0 && box.money === 0);
   }
 
   setEmpty(empty: boolean): void {
-    this.image.setAlpha(empty ? 0.45 : 1);
+    this.image.setAlpha(empty ? 0.5 : 1);
   }
 
   hitTest(wx: number, wy: number): boolean {
-    return Math.abs(wx - this.feet.x) <= 16 && wy <= this.feet.y + 6 && wy >= this.feet.y - 26;
+    return (
+      Math.abs(wx - this.feet.x) <= 16 && wy <= this.feet.y + 8 && wy >= this.feet.y - this.tall
+    );
   }
 
   destroy(): void {
@@ -149,12 +156,16 @@ export class ContainerView {
 export class TrapView {
   readonly id: string;
   private readonly gfx: Phaser.GameObjects.Graphics;
+  private readonly image: Phaser.GameObjects.Image | null;
 
   constructor(scene: Phaser.Scene, trap: Trap, index: MapIndex) {
     this.id = trap.id;
     const f = feetOf(index, trap.pos);
     this.gfx = scene.add.graphics().setPosition(f.x, f.y);
     this.gfx.setDepth(depthOf(trap.pos.x, trap.pos.y, f.z, true) - 2);
+    this.image = addDecor(scene, 'chausse-trappes', f.x, f.y);
+    this.image?.setDepth(this.gfx.depth);
+    if (this.image) return;
     const spikes: [number, number][] = [
       [-14, -2],
       [-4, -6],
@@ -174,10 +185,12 @@ export class TrapView {
 
   setVisible(v: boolean): void {
     this.gfx.setVisible(v);
+    this.image?.setVisible(v);
   }
 
   destroy(): void {
     this.gfx.destroy();
+    this.image?.destroy();
   }
 }
 
@@ -186,6 +199,7 @@ export class LightView {
   readonly id: string;
   readonly pos: Pos;
   readonly kind: 'brazier' | 'orb' | 'torch' | 'lamp';
+  private readonly baseY: number;
   private readonly gfx: Phaser.GameObjects.Graphics;
   private readonly glow: Phaser.GameObjects.Graphics;
   private readonly image: Phaser.GameObjects.Image | null = null;
@@ -201,6 +215,7 @@ export class LightView {
     this.pos = { ...pos };
     this.kind = kind;
     const f = feetOf(index, pos);
+    this.baseY = f.y;
     const depth = depthOf(pos.x, pos.y, f.z, true);
     this.glow = scene.add
       .graphics()
@@ -209,7 +224,7 @@ export class LightView {
     this.glow.setBlendMode(Phaser.BlendModes.ADD);
     const warm = kind === 'orb' ? 0xfff2b0 : 0xff9a3c;
     // Torche : en haut de la palissade (15 ft) ; brasero : sur sa vasque ; orbe : à hauteur d'homme.
-    const glowY = kind === 'brazier' ? -38 : kind === 'lamp' ? -10 : kind === 'torch' ? -50 : -30;
+    const glowY = kind === 'brazier' ? -38 : kind === 'lamp' ? -10 : kind === 'torch' ? -64 : -30;
     if (kind === 'torch') this.glow.setDepth(depth + 3);
     for (const [r, a] of [
       [34, 0.08],
@@ -223,7 +238,11 @@ export class LightView {
       .graphics()
       .setPosition(f.x, f.y)
       .setDepth(depth + (kind === 'torch' ? 4 : 0));
-    if (kind === 'lamp') {
+    const art = kind === 'lamp' ? 'lanterne' : kind === 'torch' ? 'torche' : '';
+    const painted = art ? addDecor(scene, art, f.x, f.y - (kind === 'torch' ? 26 : 0)) : null;
+    if (painted) {
+      this.image = painted.setDepth(this.gfx.depth);
+    } else if (kind === 'lamp') {
       // Lanterne posée : cage sombre, verre chaud.
       this.gfx.fillStyle(0x2b2724, 1);
       this.gfx.fillRect(-4, -12, 8, 2);
@@ -266,6 +285,14 @@ export class LightView {
       this.gfx.fillStyle(0xffffff, 1);
       this.gfx.fillCircle(-1, -31, 2);
     }
+  }
+
+  /** Torche dont la palissade est tombée : plantée dans les débris. */
+  setFallen(fallen: boolean): void {
+    if (this.kind !== 'torch') return;
+    const y = this.baseY + (fallen ? 26 : 0);
+    this.glow.setY(y);
+    this.image?.setY(y - 26);
   }
 
   setVisible(v: boolean): void {

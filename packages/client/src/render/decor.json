@@ -1,0 +1,128 @@
+{
+  "arbre-mort": {
+    "originX": 0.5151,
+    "originY": 0.9036,
+    "scale": 0.3855,
+    "top": 90.9
+  },
+  "barricade": {
+    "originX": 0.5,
+    "originY": 0.7323,
+    "scale": 0.3851,
+    "top": 42.4
+  },
+  "barricade-abimee": {
+    "originX": 0.5,
+    "originY": 0.7375,
+    "scale": 0.3851,
+    "top": 43.5
+  },
+  "caisses": {
+    "originX": 0.5,
+    "originY": 0.7653,
+    "scale": 0.386,
+    "top": 40.9
+  },
+  "chausse-trappes": {
+    "originX": 0.5,
+    "originY": 0.621,
+    "scale": 0.3833,
+    "top": 18.5
+  },
+  "chene": {
+    "originX": 0.4948,
+    "originY": 0.9109,
+    "scale": 0.3849,
+    "top": 99.2
+  },
+  "coffre": {
+    "originX": 0.5,
+    "originY": 0.7576,
+    "scale": 0.3838,
+    "top": 29.8
+  },
+  "debris": {
+    "originX": 0.5,
+    "originY": 0.5281,
+    "scale": 0.3841,
+    "top": 16.9
+  },
+  "fougeres": {
+    "originX": 0.5,
+    "originY": 0.7342,
+    "scale": 0.386,
+    "top": 29.0
+  },
+  "lanterne": {
+    "originX": 0.5,
+    "originY": 0.8967,
+    "scale": 0.3824,
+    "top": 23.2
+  },
+  "palissade": {
+    "originX": 0.5,
+    "originY": 0.7208,
+    "scale": 0.3851,
+    "top": 42.5
+  },
+  "palissade-abimee": {
+    "originX": 0.5,
+    "originY": 0.7172,
+    "scale": 0.3851,
+    "top": 41.8
+  },
+  "porte": {
+    "originX": 0.5,
+    "originY": 0.7743,
+    "scale": 0.3851,
+    "top": 56.8
+  },
+  "porte-brisee": {
+    "originX": 0.5,
+    "originY": 0.7415,
+    "scale": 0.3833,
+    "top": 41.6
+  },
+  "porte-fermee": {
+    "originX": 0.5,
+    "originY": 0.7432,
+    "scale": 0.3833,
+    "top": 42.0
+  },
+  "porte-ouverte": {
+    "originX": 0.5,
+    "originY": 0.7415,
+    "scale": 0.3833,
+    "top": 41.6
+  },
+  "puits": {
+    "originX": 0.5,
+    "originY": 0.828,
+    "scale": 0.3846,
+    "top": 60.7
+  },
+  "rocher": {
+    "originX": 0.5,
+    "originY": 0.7766,
+    "scale": 0.3836,
+    "top": 43.6
+  },
+  "sac": {
+    "originX": 0.5,
+    "originY": 0.82,
+    "scale": 0.3836,
+    "top": 30.1
+  },
+  "sapin": {
+    "originX": 0.5084,
+    "originY": 0.9238,
+    "scale": 0.3851,
+    "top": 105.6
+  },
+  "torche": {
+    "originX": 0.4914,
+    "originY": 0.9866,
+    "scale": 0.3824,
+    "top": 55.4
+  }
+}

@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { Creature, Facing, MapIndex, Pos, StructureKind } from '@jeu-iso/shared';
 import { DIRECTIONS, depthOf, gridToScreen } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
-import { figureById, figureOf } from './art.ts';
+import { decorById, figureById, figureOf } from './art.ts';
 import type { Figure } from './art.ts';
 import { PAWN, TEX } from './textures.ts';
 
@@ -146,6 +146,15 @@ function drawStructure(
   g.lineStyle(1, 0xffffff, 0.8).lineBetween(0, -52, 0, -12);
 }
 
+/** Habillage : image d'un ouvrage selon son état. */
+function structureImage(kind: StructureKind, worn: boolean, dead: boolean, open: boolean): string {
+  if (kind === 'door') return dead ? 'porte-brisee' : open ? 'porte-ouverte' : 'porte-fermee';
+  if (dead) return 'debris';
+  if (kind === 'gate') return 'porte';
+  if (kind === 'barricade') return worn ? 'barricade-abimee' : 'barricade';
+  return worn ? 'palissade-abimee' : 'palissade';
+}
+
 /** Texte court des états d'une créature, affiché au-dessus de sa barre de PV. */
 export function statusText(c: Creature): string {
   const parts: string[] = [];
@@ -218,6 +227,9 @@ export class CharacterView {
   private readonly structureGfx: Phaser.GameObjects.Graphics | null = null;
   private structureLook = '';
   private heart: Phaser.GameObjects.Image | null = null;
+  /** Habillage : ouvrage peint, et hauteur de ce qu'il cache au-dessus de sa case. */
+  private readonly work: Phaser.GameObjects.Image | null = null;
+  private workTop = 0;
   /** Habillage : figurine peinte (null : pion provisoire) et son animation. */
   private readonly figure: Figure | null;
   /** Hauteur du pion à l'écran, en pixels. */
@@ -336,6 +348,10 @@ export class CharacterView {
           .setScale(heart.scale);
         this.container.addAt(this.heart, 2);
       }
+      if (decorById(scene, 'debris')) {
+        this.work = scene.add.image(0, 0, TEX.shadow).setVisible(false);
+        this.container.addAt(this.work, 2);
+      }
       this.status.setY(-44);
     }
 
@@ -453,27 +469,54 @@ export class CharacterView {
     if (look !== this.structureLook && this.structureGfx && this.structure) {
       this.structureLook = look;
       drawStructure(this.structureGfx, this.structure, ratio, c.dead, !!c.doorOpen);
+      this.paintWork(ratio <= 0.5, c.dead, !!c.doorOpen);
       if (this.heart) {
         // La pierre de garde rougit quand elle faiblit ; détruite, il reste les débris.
         this.heart
           .setVisible(!c.dead)
           .setTint(ratio > 0.5 ? 0xffffff : ratio > 0.25 ? 0xffd88a : 0xff8a78);
-        this.structureGfx.setVisible(c.dead);
+        this.structureGfx.setVisible(c.dead && !this.work);
       }
     }
     this.bar.clear();
     const show = !c.dead && (ratio < 1 || (this.structure === 'heart' && inCombat));
     this.bar.setVisible(show);
     if (show) {
-      const y = this.structure === 'heart' ? -68 : -40;
+      const y = this.structure === 'heart' ? -68 : this.work ? -this.workTop - 8 : -40;
       this.bar.fillStyle(0x000000, 0.7).fillRect(-BAR_W / 2 - 1, y - 1, BAR_W + 2, 6);
       this.bar
         .fillStyle(ratio > 0.5 ? 0x4fcf5a : ratio > 0.25 ? 0xe8c23a : 0xe0453a, 1)
         .fillRect(-BAR_W / 2, y, BAR_W * ratio, 4);
     }
-    this.status.setText(c.dead ? 'Détruit' : '');
+    this.status.setText(c.dead && !this.work ? 'Détruit' : '');
     this.gone = false;
     this.container.setAlpha(1);
+  }
+
+  /** Image peinte de l'ouvrage (le dessin simple reste en secours si l'image manque). */
+  private paintWork(worn: boolean, dead: boolean, open: boolean): void {
+    if (!this.work || !this.structure) return;
+    const d =
+      this.structure === 'heart' && !dead
+        ? null
+        : decorById(this.work.scene, structureImage(this.structure, worn, dead, open));
+    this.work.setVisible(!!d);
+    this.workTop = d && !dead && !open ? d.top : 0;
+    if (!d) return;
+    this.work.setTexture(d.key).setOrigin(d.originX, d.originY).setScale(d.scale);
+    this.structureGfx?.setVisible(false);
+  }
+
+  /** Ouvrage debout, assez haut pour cacher un pion. */
+  get tallWork(): boolean {
+    return this.workTop > 0;
+  }
+
+  /** L'ouvrage cache-t-il ce point de l'écran ? */
+  covers(px: number, py: number): boolean {
+    if (this.workTop <= 0 || this.fogHidden) return false;
+    const dx = Math.abs(px - this.feet.x);
+    return dx < 32 && py > this.feet.y - this.workTop + 6 + dx * 0.4 && py < this.feet.y + 16;
   }
 
   /** Inconscient : pion couché ; à terre ou endormi : pion tassé ; ennemi mort : pion effacé. */

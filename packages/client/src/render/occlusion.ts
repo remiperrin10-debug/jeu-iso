@@ -21,6 +21,12 @@ export function blockContains(r: TileRecord, px: number, py: number): boolean {
   return py >= r.cy - reach && py <= r.cy + r.facePx + reach;
 }
 
+export interface Cover {
+  depth: number;
+  feet: { x: number; y: number };
+  covers(px: number, py: number): boolean;
+}
+
 /**
  * Un pion est masqué si un bloc dessiné après lui (profondeur plus grande) recouvre son corps.
  * Seules les cases situées devant lui à l'écran peuvent le faire : on les parcourt.
@@ -31,7 +37,12 @@ export function isOccluded(
   depth: number,
   gx: number,
   gy: number,
+  /** Habillage : ouvrages peints (palissade, portes…), plus hauts que leur case. */
+  works: readonly Cover[] = [],
 ): boolean {
+  for (const w of works)
+    if (w.depth > depth && Math.abs(w.feet.x - feet.x) < 48)
+      for (const s of BODY_SAMPLES) if (w.covers(feet.x + s.dx, feet.y + s.dy)) return true;
   for (let i = 0; i <= 4; i++) {
     for (let j = 0; j <= 4; j++) {
       for (const layer of [0, 1] as const) {

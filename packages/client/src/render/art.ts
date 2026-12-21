@@ -6,6 +6,7 @@ import type Phaser from 'phaser';
 import type { Cell, Creature } from '@jeu-iso/shared';
 import figures from './figurines.json';
 import portraits from './portraits.json';
+import decor from './decor.json';
 
 /** Figurine : image carrée, pieds en (footX, footY), taille du sujet en pixels. */
 interface FigureDef {
@@ -22,6 +23,19 @@ export interface Figure extends FigureDef {
   scale: number;
 }
 
+/** Objet de décor : ancré au centre de sa case, `top` = hauteur affichée au-dessus de ce point. */
+interface DecorDef {
+  scale: number;
+  originX: number;
+  originY: number;
+  top: number;
+}
+
+export interface Decor extends DecorDef {
+  key: string;
+}
+
+const DECOR = decor as Readonly<Record<string, DecorDef>>;
 const FIGURES = figures as Readonly<Record<string, FigureDef>>;
 export const TERRAIN_NAMES = [
   'herbe',
@@ -42,6 +56,7 @@ const PORTRAITS = new Set<string>(portraits as string[]);
 export function preloadArt(scene: Phaser.Scene): void {
   for (const id of Object.keys(FIGURES))
     scene.load.image(`fig-${id}`, `images/figurines/${id}.webp`);
+  for (const id of Object.keys(DECOR)) scene.load.image(`dec-${id}`, `images/decor/${id}.webp`);
   for (const id of PORTRAITS) scene.load.image(`por-${id}`, `images/portraits/${id}.webp`);
   for (const id of TERRAIN_NAMES) scene.load.image(`sol-${id}`, `images/terrain/${id}.webp`);
 }
@@ -51,6 +66,24 @@ export function figureById(scene: Phaser.Scene, id: string): Figure | null {
   const key = `fig-${id}`;
   if (!def || !scene.textures.exists(key)) return null;
   return { ...def, key, scale: def.height / def.contentH };
+}
+
+export function decorById(scene: Phaser.Scene, id: string): Decor | null {
+  const def = DECOR[id];
+  const key = `dec-${id}`;
+  return def && scene.textures.exists(key) ? { ...def, key } : null;
+}
+
+/** Pose un objet de décor au point donné (centre de la case), ou null si l'image manque. */
+export function addDecor(
+  scene: Phaser.Scene,
+  id: string,
+  x: number,
+  y: number,
+): Phaser.GameObjects.Image | null {
+  const d = decorById(scene, id);
+  if (!d) return null;
+  return scene.add.image(x, y, d.key).setOrigin(d.originX, d.originY).setScale(d.scale);
 }
 
 /**
@@ -115,20 +148,21 @@ const PAGE = 2048;
 const HALF_W = 33;
 const HALF_H = 17;
 
-interface Material {
+export interface Material {
   top: TerrainName;
   side: TerrainName;
   /** Teinte (blanc : couleurs d'origine). */
   tint: number;
 }
 
-export function materialOf(cell: Cell): Material {
+/** Matière d'une case ; `indoor` : sol de planches et meubles de bois au lieu d'herbe et de ronces. */
+export function materialOf(cell: Cell, indoor = false): Material {
   const light = Math.min(255, 205 + cell.z * 9);
   const white = (light << 16) | (light << 8) | light;
   if (cell.layer === 1) return { top: 'planches', side: 'rondins', tint: 0xffffff };
   if (cell.transitionId !== undefined) return { top: 'dalles', side: 'pierre', tint: 0xffd36b };
-  if (cell.opening === 'slit') return { top: 'pierre', side: 'pierre', tint: 0x6d7484 };
-  if (cell.opening === 'window') return { top: 'pierre', side: 'pierre', tint: 0x8fb0e0 };
+  if (cell.opening === 'slit') return { top: 'pierre', side: 'pierre', tint: 0xc4c8d2 };
+  if (cell.opening === 'window') return { top: 'pierre', side: 'pierre', tint: 0xdadde6 };
   if (cell.decor === 'water') return { top: 'eau', side: 'boue', tint: 0xffffff };
   if (cell.decor === 'foliage')
     return { top: 'ronces', side: 'ronces', tint: cell.walkable ? 0xffffff : 0xb9c4b0 };
@@ -141,6 +175,8 @@ export function materialOf(cell: Cell): Material {
       ? { top: 'dalles', side: 'pierre', tint: white }
       : { top: 'dalles', side: 'pierre', tint: 0xdadde6 };
   if (cell.decor === 'ruin') return { top: 'dalles', side: 'pierre', tint: 0xd8c8ac };
+  if (indoor && cell.z < 3 && !cell.stairs)
+    return { top: 'planches', side: 'rondins', tint: cell.z > 0 ? 0xffe9cf : white };
   if (!cell.walkable && cell.npcId === undefined)
     return cell.z >= 3
       ? { top: 'dalles', side: 'pierre', tint: 0xd0d0d8 }
@@ -205,13 +241,12 @@ export class TilePainter {
     return p;
   }
 
-  tile(cell: Cell, facePx: number): PaintedTile {
-    const m = materialOf(cell);
+  tile(cell: Cell, facePx: number, m: Material): PaintedTile {
     const u = ((cell.x % SPAN) + SPAN) % SPAN;
     const v = ((cell.y % SPAN) + SPAN) % SPAN;
     // Les pentes de la berge restent de l'eau, sans marches.
     const stairs = !!cell.stairs && m.top !== 'eau';
-    const id = `${m.top}.${m.side}.${facePx}.${u}.${v}.${stairs ? 1 : 0}`;
+    const id = `${m.top}.${m.side}.${facePx}.${u}.${v}.${stairs ? 1 : 0}.${cell.opening ?? ''}`;
     const hit = this.known.get(id);
     if (hit) return hit;
     const w = HALF_W * 2 * RES;
@@ -224,7 +259,7 @@ export class TilePainter {
     }
     if (this.y + h + 2 > PAGE) page = this.newPage();
     this.rowH = Math.max(this.rowH, h);
-    this.paint(page.getContext(), this.x, this.y, m, u, v, facePx, stairs);
+    this.paint(page.getContext(), this.x, this.y, m, u, v, facePx, stairs, cell.opening);
     page.add(id, 0, this.x, this.y, w, h);
     const out = { key: page.key, frame: id };
     this.x += w + 2;
@@ -250,6 +285,7 @@ export class TilePainter {
     v: number,
     facePx: number,
     stairs: boolean,
+    opening: Cell['opening'],
   ): void {
     const size = (this.scene.textures.get(`sol-${m.top}`).getSourceImage() as HTMLImageElement)
       .width;
@@ -327,6 +363,42 @@ export class TilePainter {
       };
       shade(left, 0.12, 0.42);
       shade(right, 0.42, 0.68);
+      if (opening && facePx >= 24) {
+        // Meurtrière (fente sombre) ou fenêtre (lueur chaude et barreaux), sur les deux faces.
+        const wide = opening === 'slit' ? 0.1 : 0.4;
+        const y0 = opening === 'slit' ? 7 : 9;
+        const y1 = opening === 'slit' ? 27 : 25;
+        for (const side of [0, 1] as const) {
+          const p = (t: number, y: number): [number, number] => [
+            side * HALF_W + t * HALF_W,
+            HALF_H + (side === 0 ? t : 1 - t) * HALF_H + y,
+          ];
+          const hole = (g: number): [number, number][] => [
+            p(0.5 - wide / 2 - g, y0 - g * 32),
+            p(0.5 + wide / 2 + g, y0 - g * 32),
+            p(0.5 + wide / 2 + g, y1 + g * 32),
+            p(0.5 - wide / 2 - g, y1 + g * 32),
+          ];
+          shape(hole(0.07));
+          ctx.fillStyle = side === 0 ? 'rgba(150,148,142,.55)' : 'rgba(96,95,94,.55)';
+          ctx.fill();
+          shape(hole(0));
+          ctx.fillStyle = opening === 'slit' ? '#07070a' : side === 0 ? '#5a3a16' : '#40290f';
+          ctx.fill();
+          if (opening === 'window') {
+            ctx.strokeStyle = '#15110d';
+            ctx.lineWidth = 1.3 * RES;
+            const bar = (a: [number, number], b: [number, number]): void => {
+              ctx.beginPath();
+              ctx.moveTo(...at(...a));
+              ctx.lineTo(...at(...b));
+              ctx.stroke();
+            };
+            for (const t of [0.4, 0.5, 0.6]) bar(p(t, y0), p(t, y1));
+            bar(p(0.5 - wide / 2, (y0 + y1) / 2), p(0.5 + wide / 2, (y0 + y1) / 2));
+          }
+        }
+      }
     }
     shape(top);
     fill(m.top, HALF_W, HALF_H, -HALF_W, HALF_H, HALF_W - (u - v) * HALF_W, -(u + v) * HALF_H);

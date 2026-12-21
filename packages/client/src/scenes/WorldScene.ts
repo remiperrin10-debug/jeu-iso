@@ -442,6 +442,12 @@ export class WorldScene extends Phaser.Scene {
                   : 'brazier',
           ),
         );
+    for (const v of this.lightViews.values())
+      v.setFallen(
+        s.creatures.some(
+          (c) => c.structure && c.dead && c.mapId === this.displayedMapId && samePos(c.pos, v.pos),
+        ),
+      );
   }
 
   private npcAt(wx: number, wy: number, cell: Cell | undefined): NpcState | undefined {
@@ -2148,8 +2154,9 @@ export class WorldScene extends Phaser.Scene {
     }
 
     // Silhouettes (F3) : un pion recouvert par un bloc dessiné après lui reste visible en contour.
+    const works = [...this.views.values()].filter((v) => v.tallWork);
     for (const v of this.views.values()) {
-      v.setOccluded(isOccluded(this.mapView, v.feet, v.depth, v.gridPos.x, v.gridPos.y));
+      v.setOccluded(isOccluded(this.mapView, v.feet, v.depth, v.gridPos.x, v.gridPos.y, works));
     }
     this.applyFog();
 
