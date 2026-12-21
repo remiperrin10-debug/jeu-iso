@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import type { ContainerState, Facing, MapIndex, NpcState, Pos, Trap } from '@jeu-iso/shared';
 import { DIRECTIONS, depthOf, gridToScreen, npcDef } from '@jeu-iso/shared';
+import { figureById } from './art.ts';
 import { PAWN, TEX } from './textures.ts';
 
 function feetOf(
@@ -24,6 +25,10 @@ export class NpcView {
   private readonly marker: Phaser.GameObjects.Image;
   readonly feet: { x: number; y: number };
   readonly depth: number;
+  private readonly tall: number;
+  private readonly body: Phaser.GameObjects.Image;
+  /** Origine horizontale de la figurine, à l'endroit et en miroir (null : pion). */
+  private readonly mirror: [number, number] | null;
 
   constructor(scene: Phaser.Scene, npc: NpcState, index: MapIndex) {
     this.id = npc.id;
@@ -33,12 +38,23 @@ export class NpcView {
     this.depth = depthOf(npc.pos.x, npc.pos.y, f.z, true);
     const shadow = scene.add.image(0, 0, TEX.shadow);
     this.arrow = scene.add.image(0, 0, TEX.arrow).setTint(0xffffff).setAlpha(0.8);
-    const body = scene.add
-      .image(0, 0, TEX.pawn)
-      .setOrigin(0.5, PAWN.feetY / PAWN.h)
-      .setTint(def.color);
+    const fig = figureById(scene, npc.id);
+    this.tall = fig?.height ?? 50;
+    const body = fig
+      ? scene.add
+          .image(0, 0, fig.key)
+          .setOrigin(fig.footX / 256, fig.footY / 256)
+          .setScale(fig.scale)
+      : scene.add
+          .image(0, 0, TEX.pawn)
+          .setOrigin(0.5, PAWN.feetY / PAWN.h)
+          .setTint(def.color);
+    this.arrow.setVisible(!fig);
+    if (fig) shadow.setScale(1.25);
+    this.body = body;
+    this.mirror = fig ? [fig.footX / 256, 1 - fig.footX / 256] : null;
     const letter = scene.add
-      .text(0, -20, def.name.charAt(0), {
+      .text(0, -20, fig ? '' : def.name.charAt(0), {
         fontFamily: 'Arial, sans-serif',
         fontStyle: 'bold',
         fontSize: '14px',
@@ -46,7 +62,7 @@ export class NpcView {
       })
       .setOrigin(0.5);
     const name = scene.add
-      .text(0, -50, def.name, {
+      .text(0, -this.tall - 4, def.name, {
         fontFamily: 'Arial, sans-serif',
         fontSize: '11px',
         color: '#ffe9a8',
@@ -54,7 +70,10 @@ export class NpcView {
         strokeThickness: 3,
       })
       .setOrigin(0.5, 1);
-    this.marker = scene.add.image(0, -66, TEX.marker).setOrigin(0.5, 1).setVisible(false);
+    this.marker = scene.add
+      .image(0, -this.tall - 20, TEX.marker)
+      .setOrigin(0.5, 1)
+      .setVisible(false);
     this.container = scene.add
       .container(f.x, f.y, [shadow, this.arrow, body, letter, name, this.marker])
       .setDepth(this.depth);
@@ -65,6 +84,9 @@ export class NpcView {
     const d = DIRECTIONS[facing];
     if (!d) return;
     const angle = Math.atan2((d.dx + d.dy) * 16, (d.dx - d.dy) * 32);
+    const sx = d.dx - d.dy;
+    if (this.mirror && sx !== 0)
+      this.body.setFlipX(sx < 0).setOrigin(this.mirror[sx < 0 ? 1 : 0], this.body.originY);
     this.arrow.setRotation(angle).setPosition(Math.cos(angle) * 16, Math.sin(angle) * 10);
   }
 
@@ -76,7 +98,9 @@ export class NpcView {
   }
 
   hitTest(wx: number, wy: number): boolean {
-    return Math.abs(wx - this.feet.x) <= 15 && wy <= this.feet.y + 4 && wy >= this.feet.y - 50;
+    return (
+      Math.abs(wx - this.feet.x) <= 16 && wy <= this.feet.y + 6 && wy >= this.feet.y - this.tall
+    );
   }
 
   destroy(): void {
@@ -164,6 +188,7 @@ export class LightView {
   readonly kind: 'brazier' | 'orb' | 'torch' | 'lamp';
   private readonly gfx: Phaser.GameObjects.Graphics;
   private readonly glow: Phaser.GameObjects.Graphics;
+  private readonly image: Phaser.GameObjects.Image | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -184,7 +209,7 @@ export class LightView {
     this.glow.setBlendMode(Phaser.BlendModes.ADD);
     const warm = kind === 'orb' ? 0xfff2b0 : 0xff9a3c;
     // Torche : en haut de la palissade (15 ft) ; brasero : sur sa vasque ; orbe : à hauteur d'homme.
-    const glowY = kind === 'brazier' || kind === 'lamp' ? -10 : kind === 'torch' ? -50 : -30;
+    const glowY = kind === 'brazier' ? -38 : kind === 'lamp' ? -10 : kind === 'torch' ? -50 : -30;
     if (kind === 'torch') this.glow.setDepth(depth + 3);
     for (const [r, a] of [
       [34, 0.08],
@@ -214,6 +239,14 @@ export class LightView {
       this.gfx.fillTriangle(-4, -50, 0, -62, 4, -50);
       this.gfx.fillStyle(0xffd35c, 1);
       this.gfx.fillTriangle(-2, -50, 0, -57, 2, -50);
+    } else if (kind === 'brazier' && figureById(scene, 'brasero')) {
+      const fig = figureById(scene, 'brasero');
+      if (fig)
+        this.image = scene.add
+          .image(f.x, f.y + 5, fig.key)
+          .setOrigin(fig.footX / 256, fig.footY / 256)
+          .setScale(fig.scale)
+          .setDepth(depth);
     } else if (kind === 'brazier') {
       // Pied, vasque, braises et flammes.
       this.gfx.fillStyle(0x2b2724, 1);
@@ -238,10 +271,12 @@ export class LightView {
   setVisible(v: boolean): void {
     this.gfx.setVisible(v);
     this.glow.setVisible(v);
+    this.image?.setVisible(v);
   }
 
   destroy(): void {
     this.gfx.destroy();
     this.glow.destroy();
+    this.image?.destroy();
   }
 }

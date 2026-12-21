@@ -76,6 +76,7 @@ import {
 import { FADE_MS, UI_BAR_HEIGHT } from '../config.ts';
 import { CameraController } from '../input/cameraController.ts';
 import { bindShortcuts } from '../input/shortcuts.ts';
+import { figureOf } from '../render/art.ts';
 import { CharacterView } from '../render/characterView.ts';
 import { DebugOverlay } from '../render/debugOverlay.ts';
 import { DEGREE_COLORS, floatText } from '../render/floatingText.ts';
@@ -346,7 +347,7 @@ export class WorldScene extends Phaser.Scene {
     this.views.clear();
     for (const c of state.creatures) {
       if (c.mapId !== state.mapId || (c.dead && c.side === 'enemy')) continue;
-      this.views.set(c.id, new CharacterView(this, c, index, this.labelOf(c)));
+      this.views.set(c.id, new CharacterView(this, c, index, this.labelOf(c), this.heroAncestry));
     }
     this.addMissingViews();
     for (const v of this.npcViews.values()) v.destroy();
@@ -563,13 +564,36 @@ export class WorldScene extends Phaser.Scene {
     else this.darkZones.show(this.index, dark, DARKNESS_COLOR, 0.7);
   }
 
+  /** Ascendance choisie pour le magicien de la survie : elle décide de sa figurine. */
+  private get heroAncestry(): string | undefined {
+    return this.session.state.survival?.hero?.ancestry;
+  }
+
+  /** L'apparence du magicien de la survie suit l'ascendance choisie : son pion est refait. */
+  private refreshHeroArt(): void {
+    const run = this.session.state.survival;
+    const c = run ? this.creature(run.heroId) : undefined;
+    const v = c ? this.views.get(c.id) : undefined;
+    if (!c || !v || !this.mapView || v.moving) return;
+    const fig = figureOf(this, c, this.heroAncestry);
+    if (!fig || fig.key === v.art) return;
+    v.destroy();
+    this.views.set(
+      c.id,
+      new CharacterView(this, c, this.index, this.labelOf(c), this.heroAncestry),
+    );
+  }
+
   /** Lot 7 : pions des créatures convoquées apparues depuis (ou présentes au chargement). */
   private addMissingViews(): void {
     const state = this.session.state;
     if (!this.mapView || this.displayedMapId !== state.mapId) return;
     for (const c of state.creatures) {
       if (c.mapId !== state.mapId || c.dead || this.views.has(c.id)) continue;
-      this.views.set(c.id, new CharacterView(this, c, this.index, this.labelOf(c)));
+      this.views.set(
+        c.id,
+        new CharacterView(this, c, this.index, this.labelOf(c), this.heroAncestry),
+      );
     }
   }
 
@@ -585,6 +609,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Aligne tous les pions sur l'état (PV, états, positions des pions immobiles, anneaux). */
   private syncAll(snap = false): void {
+    this.refreshHeroArt();
     const state = this.session.state;
     const combat = state.combat;
     this.removeGoneViews();

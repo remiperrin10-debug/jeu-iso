@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Creature, GameState, ManeuverKind, ReactionSettings } from '@jeu-iso/shared';
+import { addPortrait, portraitOf } from '../render/art.ts';
 import {
   SHIELDS,
   canClimb,
@@ -65,7 +66,7 @@ const LOG_LINES = 22;
 /** Barre d'initiative : sous l'aide (deux lignes) si elle est affichée, sinon tout en haut. */
 const INITIATIVE_Y_HELP = 58;
 const INITIATIVE_Y = 4;
-const INITIATIVE_H = 42;
+const INITIATIVE_H = 84;
 /** Début des boutons, après les losanges d'actions et le nom du personnage. */
 const BUTTONS_X = 124;
 /** Largeur du cadre de la partie en ligne (net/onlinePanel.ts), en haut à droite. */
@@ -118,6 +119,7 @@ export class CombatHud extends Phaser.Scene {
   private endPanel!: Phaser.GameObjects.Container;
   private sheet!: Phaser.GameObjects.Container;
   private sheetText!: Phaser.GameObjects.Text;
+  private sheetFace: Phaser.GameObjects.Image | null = null;
   private sheetRows: Phaser.GameObjects.Text[] = [];
   private sheetId: string | null = null;
   private busy = false;
@@ -1419,7 +1421,7 @@ export class CombatHud extends Phaser.Scene {
           .setOrigin(0, 0)
           .setStrokeStyle(active ? 3 : 1, active ? 0x5fe3ff : 0x3a424d);
         const q = this.add
-          .text(x + cardW / 2, 10, '?', { ...FONT, fontSize: '18px', color: '#8a929c' })
+          .text(x + cardW / 2, 28, '?', { ...FONT, fontSize: '18px', color: '#8a929c' })
           .setOrigin(0.5, 0);
         this.initiative.add([box, q]);
         return;
@@ -1429,12 +1431,19 @@ export class CombatHud extends Phaser.Scene {
         .rectangle(x, 0, cardW, h, color, 0.95)
         .setOrigin(0, 0)
         .setStrokeStyle(active ? 3 : 1, active ? 0x5fe3ff : 0x3a424d);
+      // Habillage : portrait peint, texte sur un bandeau sombre en bas de la carte.
+      const art = portraitOf(this, c, this.state.survival?.hero?.ancestry);
+      const face = art ? [addPortrait(this, art, x + 1, 1, cardW - 2, h - 36)] : [];
+      if (c.dead) for (const f of face) f.setTint(0x555555);
+      const strip = this.add
+        .rectangle(x + 1, h - 37, cardW - 2, 36, 0x0a0d11, 0.72)
+        .setOrigin(0, 0);
       // Initiale et numéro (« G1 » pour Gobelin 1, « O2 » pour Orque bagarreur 2…).
       const num = c.name.match(/(\d+)$/)?.[1] ?? '';
       const short =
         c.side === 'enemy' ? `${c.name.charAt(0)}${num}` : c.npcAlly ? `Ga${num}` : c.name;
       const name = this.add
-        .text(x + cardW / 2, 4, cardW < 70 ? short : fitName(c.name, cardW), {
+        .text(x + cardW / 2, h - 35, cardW < 70 ? short : fitName(c.name, cardW), {
           ...FONT,
           fontSize: '11px',
           color:
@@ -1455,7 +1464,7 @@ export class CombatHud extends Phaser.Scene {
       const hp = this.add
         .text(
           x + cardW / 2,
-          19,
+          h - 21,
           c.dead ? 'Mort' : flag || `${c.hp}/${max}${cardW < 60 ? '' : ' PV'}`,
           { ...FONT, fontSize: '11px', color: flag ? '#ff8a80' : '#ffffff' },
         )
@@ -1488,8 +1497,8 @@ export class CombatHud extends Phaser.Scene {
           ),
       );
       box.on('pointerout', () => this.tooltip.setVisible(false));
-      if (delayed) for (const o of [box, name, hp, bar]) o.setAlpha(0.55);
-      this.initiative.add([box, name, hp, bar]);
+      if (delayed) for (const o of [...face, name, hp, bar]) o.setAlpha(0.55);
+      this.initiative.add([box, ...face, strip, name, hp, bar]);
     });
   }
 
@@ -1957,6 +1966,14 @@ export class CombatHud extends Phaser.Scene {
         );
     }
     lines.push('', `États : ${statusText(c) || 'aucun'}`);
+    // Habillage : portrait à droite de la fiche.
+    this.sheetFace?.destroy();
+    this.sheetFace = null;
+    const art = portraitOf(this, c, this.state.survival?.hero?.ancestry);
+    if (art) {
+      this.sheetFace = addPortrait(this, art, 366, 76, 176, 200);
+      this.sheet.add(this.sheetFace);
+    }
     this.sheetText.setText(lines.join('\n'));
 
     // Lignes cliquables : emplacements à préparer, activité d'exploration, réactions.

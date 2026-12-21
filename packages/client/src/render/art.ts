@@ -5,6 +5,7 @@
 import type Phaser from 'phaser';
 import type { Cell, Creature } from '@jeu-iso/shared';
 import figures from './figurines.json';
+import portraits from './portraits.json';
 
 /** Figurine : image carrée, pieds en (footX, footY), taille du sujet en pixels. */
 interface FigureDef {
@@ -35,33 +36,71 @@ export const TERRAIN_NAMES = [
 export type TerrainName = (typeof TERRAIN_NAMES)[number];
 
 /** Profils qui empruntent la figurine d'un autre. */
-const ALIASES: Readonly<Record<string, string>> = {
-  'goblin-commando': 'goblin-warrior',
-};
+const ALIASES: Readonly<Record<string, string>> = {};
+const PORTRAITS = new Set<string>(portraits as string[]);
 
 export function preloadArt(scene: Phaser.Scene): void {
   for (const id of Object.keys(FIGURES))
     scene.load.image(`fig-${id}`, `images/figurines/${id}.webp`);
+  for (const id of PORTRAITS) scene.load.image(`por-${id}`, `images/portraits/${id}.webp`);
   for (const id of TERRAIN_NAMES) scene.load.image(`sol-${id}`, `images/terrain/${id}.webp`);
 }
 
-function figureById(scene: Phaser.Scene, id: string): Figure | null {
+export function figureById(scene: Phaser.Scene, id: string): Figure | null {
   const def = FIGURES[id];
   const key = `fig-${id}`;
   if (!def || !scene.textures.exists(key)) return null;
   return { ...def, key, scale: def.height / def.contentH };
 }
 
-/** Figurine d'une créature, ou null (le pion dessiné la remplace). */
-export function figureOf(scene: Phaser.Scene, c: Creature): Figure | null {
-  if (c.structure) return null;
-  // « renfort-kael-4 », « fenn-3 », « orc-veteran-elite » : la figurine du profil de base.
+/**
+ * Nom de l'image d'une créature : « renfort-kael-4 », « fenn-3 », « orc-veteran-elite » ont celle
+ * du profil de base ; le magicien de la survie (profil fabriqué), celle de son ascendance.
+ */
+export function artId(c: Creature, ancestry?: string): string {
+  if (c.templateId === 'magicien-survie')
+    return ancestry && ancestry !== 'elf' ? `magicien-${ancestry}` : 'fenn';
   const base = c.templateId.replace(/^renfort-/, '').replace(/-(\d+|elite|weak)$/, '');
-  return (
-    figureById(scene, ALIASES[base] ?? base) ??
-    // Le magicien de la survie a un profil fabriqué à la volée.
-    (c.side === 'party' && !c.summon && !c.npcAlly ? figureById(scene, c.id) : null)
-  );
+  return ALIASES[base] ?? base;
+}
+
+/** Figurine d'une créature, ou null (le pion dessiné la remplace). */
+export function figureOf(scene: Phaser.Scene, c: Creature, ancestry?: string): Figure | null {
+  return c.structure ? null : figureById(scene, artId(c, ancestry));
+}
+
+/** Clé de texture du portrait d'une créature, ou null. */
+export function portraitOf(scene: Phaser.Scene, c: Creature, ancestry?: string): string | null {
+  const key = `por-${artId(c, ancestry)}`;
+  return scene.textures.exists(key) ? key : null;
+}
+
+/** Adresse du portrait pour les panneaux HTML, ou null. */
+export function portraitUrl(id: string): string | null {
+  return PORTRAITS.has(id) ? `images/portraits/${id}.webp` : null;
+}
+
+/** Portrait cadré sur le visage, qui remplit le rectangle (x, y, w, h). */
+export function addPortrait(
+  scene: Phaser.Scene,
+  key: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): Phaser.GameObjects.Image {
+  const src = scene.textures.get(key).getSourceImage() as HTMLImageElement;
+  const k = Math.max(w / src.width, h / src.height);
+  const cw = w / k;
+  const ch = h / k;
+  // Le visage est dans le haut du portrait.
+  const cx = (src.width - cw) / 2;
+  const cy = Math.min(src.height - ch, src.height * 0.06);
+  return scene.add
+    .image(x - cx * k, y - cy * k, key)
+    .setOrigin(0, 0)
+    .setScale(k)
+    .setCrop(cx, cy, cw, ch);
 }
 
 // ---------------------------------------------------------------------------

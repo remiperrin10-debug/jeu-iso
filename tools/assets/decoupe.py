@@ -2,6 +2,8 @@
 
 python3 tools/assets/decoupe.py figurines planche.png kael:74 fenn:76 lyra:72
     fond magenta retiré, une figurine par colonne ; nombre = hauteur affichée au zoom 1 (px).
+python3 tools/assets/decoupe.py portraits planche.png kael fenn lyra bram sora isaure elio ysolde
+    grille de 4 x 2 bustes.
 python3 tools/assets/decoupe.py terrain planche.png
     grille de 4 x 2 textures, rendues raccordables.
 """
@@ -35,7 +37,9 @@ def key(img):
 
 
 def figurines(path, specs):
-    rgba = key(cv2.imread(path))
+    img = cv2.imread(path)
+    img = img[3:-3, 3:-3]  # liseré des captures d'écran
+    rgba = key(img)
     solid = (rgba[..., 3] > 0.35).astype(np.uint8)
     n, lab, stats, cent = cv2.connectedComponentsWithStats(solid, connectivity=8)
     big = sorted(range(1, n), key=lambda i: -stats[i, 4])[: len(specs)]
@@ -115,8 +119,25 @@ def terrain(path):
                     [cv2.IMWRITE_WEBP_QUALITY, 90])
 
 
+def portraits(path, names):
+    """Planche de 4 x 2 bustes : une image par cellule, sans les traits noirs."""
+    img = cv2.imread(path)
+    h, w = img.shape[:2]
+    out_dir = ROOT / 'public/images/portraits'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for i, name in enumerate(names):
+        c, r = i % 4, i // 4
+        cell = img[int(r * h / 2) + 4 : int((r + 1) * h / 2) - 4, int(c * w / 4) + 4 : int((c + 1) * w / 4) - 4]
+        cv2.imwrite(str(out_dir / f'{name}.webp'), cell, [cv2.IMWRITE_WEBP_QUALITY, 92])
+    known = sorted(p.stem for p in out_dir.glob('*.webp'))
+    (ROOT / 'src/render/portraits.json').write_text(json.dumps(known, indent=2) + '\n')
+    print(len(known), 'portraits')
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'figurines':
         figurines(sys.argv[2], sys.argv[3:])
+    elif sys.argv[1] == 'portraits':
+        portraits(sys.argv[2], sys.argv[3:])
     else:
         terrain(sys.argv[2])

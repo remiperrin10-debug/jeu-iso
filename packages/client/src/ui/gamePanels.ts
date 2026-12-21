@@ -23,6 +23,7 @@ import {
   resistEnergyChoices,
   runeById,
 } from '@jeu-iso/shared';
+import { portraitUrl } from '../render/art.ts';
 import type { Session } from '../session.ts';
 
 export type Child = Node | string | null | undefined | false;
@@ -39,6 +40,12 @@ export function h(tag: string, attrs: Attrs = {}, ...children: Child[]): HTMLEle
   }
   for (const c of children) if (c !== null && c !== undefined && c !== false) el.append(c);
   return el;
+}
+
+/** Habillage : portrait peint d'un personnage (rien si l'image n'existe pas). */
+export function portraitImg(id: string): HTMLElement | null {
+  const src = portraitUrl(id);
+  return src ? h('img', { class: 'gp-portrait', src, alt: '' }) : null;
 }
 
 export function button(
@@ -233,6 +240,7 @@ export class GamePanels {
       h(
         'div',
         { class: 'gp-head' },
+        portraitImg(npc.id),
         h('span', { class: 'gp-title' }, npc.name),
         h('span', { class: 'gp-sub' }, `${npc.summary} · ${who}`),
         leave,

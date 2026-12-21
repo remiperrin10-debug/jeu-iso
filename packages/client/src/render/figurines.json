@@ -1,9 +1,69 @@
 {
+  "air-scamp": {
+    "contentH": 244,
+    "footX": 112.3,
+    "footY": 246,
+    "height": 58
+  },
+  "aldric": {
+    "contentH": 244,
+    "footX": 117.4,
+    "footY": 246,
+    "height": 77
+  },
+  "bram": {
+    "contentH": 244,
+    "footX": 93.9,
+    "footY": 246,
+    "height": 66
+  },
+  "brasero": {
+    "contentH": 244,
+    "footX": 132.4,
+    "footY": 246,
+    "height": 58
+  },
+  "brunehilde": {
+    "contentH": 244,
+    "footX": 129.2,
+    "footY": 246,
+    "height": 79
+  },
+  "coeur": {
+    "contentH": 244,
+    "footX": 127.3,
+    "footY": 246,
+    "height": 62
+  },
+  "earth-scamp": {
+    "contentH": 244,
+    "footX": 99.3,
+    "footY": 246,
+    "height": 58
+  },
+  "elio": {
+    "contentH": 244,
+    "footX": 100.0,
+    "footY": 246,
+    "height": 58
+  },
   "fenn": {
     "contentH": 244,
     "footX": 141.0,
     "footY": 246,
     "height": 83
+  },
+  "fire-scamp": {
+    "contentH": 244,
+    "footX": 113.2,
+    "footY": 246,
+    "height": 62
+  },
+  "garde-fortin": {
+    "contentH": 244,
+    "footX": 148.8,
+    "footY": 246,
+    "height": 81
   },
   "gargoyle": {
     "contentH": 244,
@@ -11,11 +71,59 @@
     "footY": 246,
     "height": 78
   },
+  "giant-bat": {
+    "contentH": 244,
+    "footX": 130.4,
+    "footY": 246,
+    "height": 66
+  },
+  "giant-rat": {
+    "contentH": 174,
+    "footX": 125.5,
+    "footY": 246,
+    "height": 38
+  },
+  "goblin-commando": {
+    "contentH": 244,
+    "footX": 73.0,
+    "footY": 246,
+    "height": 60
+  },
+  "goblin-pyro": {
+    "contentH": 244,
+    "footX": 107.7,
+    "footY": 246,
+    "height": 70
+  },
+  "goblin-war-chanter": {
+    "contentH": 244,
+    "footX": 98.2,
+    "footY": 246,
+    "height": 62
+  },
   "goblin-warrior": {
     "contentH": 244,
     "footX": 83.6,
     "footY": 246,
     "height": 60
+  },
+  "harpy": {
+    "contentH": 244,
+    "footX": 100.5,
+    "footY": 246,
+    "height": 80
+  },
+  "hunting-spider": {
+    "contentH": 198,
+    "footX": 132.7,
+    "footY": 246,
+    "height": 44
+  },
+  "isaure": {
+    "contentH": 244,
+    "footX": 138.5,
+    "footY": 246,
+    "height": 78
   },
   "kael": {
     "contentH": 244,
@@ -23,16 +131,124 @@
     "footY": 246,
     "height": 80
   },
+  "kobold-scout": {
+    "contentH": 244,
+    "footX": 92.0,
+    "footY": 246,
+    "height": 63
+  },
+  "kobold-warrior": {
+    "contentH": 244,
+    "footX": 110.8,
+    "footY": 246,
+    "height": 62
+  },
   "lyra": {
     "contentH": 244,
     "footX": 115.0,
     "footY": 246,
     "height": 78
   },
+  "magicien-goblin": {
+    "contentH": 244,
+    "footX": 103.1,
+    "footY": 246,
+    "height": 64
+  },
+  "magicien-human": {
+    "contentH": 244,
+    "footX": 126.8,
+    "footY": 246,
+    "height": 80
+  },
+  "magicien-orc": {
+    "contentH": 244,
+    "footX": 141.4,
+    "footY": 246,
+    "height": 88
+  },
+  "mira": {
+    "contentH": 244,
+    "footX": 122.2,
+    "footY": 246,
+    "height": 76
+  },
+  "ogre-spider": {
+    "contentH": 206,
+    "footX": 117.9,
+    "footY": 246,
+    "height": 62
+  },
+  "orc-scrapper": {
+    "contentH": 244,
+    "footX": 106.1,
+    "footY": 246,
+    "height": 84
+  },
+  "orc-veteran": {
+    "contentH": 244,
+    "footX": 116.9,
+    "footY": 246,
+    "height": 84
+  },
+  "orc-warchief": {
+    "contentH": 244,
+    "footX": 139.0,
+    "footY": 246,
+    "height": 98
+  },
+  "plague-zombie": {
+    "contentH": 244,
+    "footX": 140.4,
+    "footY": 246,
+    "height": 80
+  },
   "skeletal-mage": {
     "contentH": 244,
     "footX": 110.5,
     "footY": 246,
     "height": 82
+  },
+  "skeleton-guard": {
+    "contentH": 244,
+    "footX": 116.7,
+    "footY": 246,
+    "height": 78
+  },
+  "sora": {
+    "contentH": 244,
+    "footX": 108.2,
+    "footY": 246,
+    "height": 56
+  },
+  "viper": {
+    "contentH": 232,
+    "footX": 124.5,
+    "footY": 246,
+    "height": 42
+  },
+  "wolf": {
+    "contentH": 207,
+    "footX": 158.9,
+    "footY": 246,
+    "height": 50
+  },
+  "wolf-skeleton": {
+    "contentH": 210,
+    "footX": 143.3,
+    "footY": 246,
+    "height": 49
+  },
+  "ysolde": {
+    "contentH": 244,
+    "footX": 133.8,
+    "footY": 246,
+    "height": 79
+  },
+  "zombie-shambler": {
+    "contentH": 244,
+    "footX": 92.4,
+    "footY": 246,
+    "height": 77
   }
 }

@@ -20,7 +20,7 @@ import {
   spellById,
 } from '@jeu-iso/shared';
 import type { AncestryId, FeatKind, SchoolId } from '@jeu-iso/shared';
-import { button, h } from './gamePanels.ts';
+import { button, h, portraitImg } from './gamePanels.ts';
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 
@@ -248,6 +248,7 @@ export class HeroSetupForm {
           class: `hb-card${s.ancestry === id ? ' on' : ''}`,
           onclick: () => this.update({ ancestry: id, ancestryFeats: [a.feats[0] ?? ''] }),
         },
+        portraitImg(id === 'elf' ? 'fenn' : `magicien-${id}`),
         h('b', {}, a.name),
         h('span', {}, a.summary),
       );

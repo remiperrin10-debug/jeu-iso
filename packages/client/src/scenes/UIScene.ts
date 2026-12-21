@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { Creature } from '@jeu-iso/shared';
 import { heroPointsEligible, heroPointsOf, isHero, maxHpOf } from '@jeu-iso/shared';
+import { addPortrait, portraitOf } from '../render/art.ts';
 import { MAP_LABELS, UI_BAR_HEIGHT, characterColor, setCustomColor } from '../config.ts';
 import type { Session } from '../session.ts';
 
@@ -23,7 +24,9 @@ interface Card {
   /** En ligne : qui joue ce héros (clic : le prendre ou le rendre). */
   owner: Phaser.GameObjects.Text | null;
   container: Phaser.GameObjects.Container;
-  disc: Phaser.GameObjects.Arc;
+  disc: Phaser.GameObjects.Arc | Phaser.GameObjects.Rectangle;
+  /** Portrait affiché (null : disque et initiale). */
+  art: string | null;
   initial: Phaser.GameObjects.Text;
   name: Phaser.GameObjects.Text;
 }
@@ -148,9 +151,14 @@ export class UIScene extends Phaser.Scene {
       .setOrigin(0, 0)
       .setStrokeStyle(2, 0x3a424d)
       .setInteractive({ useHandCursor: true });
-    const disc = this.add.circle(30, CARD_H / 2, 18, color).setStrokeStyle(2, 0x000000, 0.6);
+    // Habillage : portrait peint, cerclé de la couleur du personnage ; sinon un disque.
+    const art = portraitOf(this, c, this.session.state.survival?.hero?.ancestry);
+    const disc = art
+      ? this.add.rectangle(27, CARD_H / 2, 46, 50, color)
+      : this.add.circle(30, CARD_H / 2, 18, color).setStrokeStyle(2, 0x000000, 0.6);
+    const face = art ? addPortrait(this, art, 6, 5, 42, CARD_H - 10) : null;
     const initial = this.add
-      .text(30, CARD_H / 2, c.name.charAt(0), {
+      .text(30, CARD_H / 2, art ? '' : c.name.charAt(0), {
         ...font,
         fontSize: '18px',
         fontStyle: 'bold',
@@ -177,6 +185,7 @@ export class UIScene extends Phaser.Scene {
     const container = this.add.container(0, 0, [
       box,
       disc,
+      ...(face ? [face] : []),
       initial,
       name,
       hint,
@@ -197,7 +206,7 @@ export class UIScene extends Phaser.Scene {
       else if (current.includes(c.id)) this.session.select(current.filter((id) => id !== c.id));
       else this.session.select([...current, c.id]);
     });
-    return { id: c.id, box, hint, owner, container, disc, initial, name };
+    return { art, id: c.id, box, hint, owner, container, disc, initial, name };
   }
 
   /** Prendre un héros libre (ou celui d'un joueur absent), rendre le sien. */
@@ -221,7 +230,11 @@ export class UIScene extends Phaser.Scene {
     const state = this.session.state;
     // Lot 11 : un renfort engagé en mode survie (ou tombé) : la barre suit la liste des héros.
     const heroes = state.creatures.filter((c) => isHero(c));
-    if (heroes.map((c) => c.id).join('|') !== this.cards.map((c) => c.id).join('|')) {
+    const ancestry = state.survival?.hero?.ancestry;
+    if (
+      heroes.map((c) => `${c.id}:${portraitOf(this, c, ancestry)}`).join('|') !==
+      this.cards.map((c) => `${c.id}:${c.art}`).join('|')
+    ) {
       for (const card of this.cards) card.container.destroy();
       this.cards = heroes.map((c, i) => this.makeCard(c, i));
       this.layout();
@@ -248,7 +261,8 @@ export class UIScene extends Phaser.Scene {
         setCustomColor(c.id, c.color);
         card.disc.setFillStyle(characterColor(c.id));
         if (card.name.text !== c.name) card.name.setText(c.name);
-        if (card.initial.text !== c.name.charAt(0)) card.initial.setText(c.name.charAt(0));
+        if (!card.art && card.initial.text !== c.name.charAt(0))
+          card.initial.setText(c.name.charAt(0));
       }
       if (card.owner) {
         const label = this.ownerLabel(card.id);

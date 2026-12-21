@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { Creature, Facing, MapIndex, Pos, StructureKind } from '@jeu-iso/shared';
 import { DIRECTIONS, depthOf, gridToScreen } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
-import { figureOf } from './art.ts';
+import { figureById, figureOf } from './art.ts';
 import type { Figure } from './art.ts';
 import { PAWN, TEX } from './textures.ts';
 
@@ -217,6 +217,7 @@ export class CharacterView {
   private readonly structure: StructureKind | undefined;
   private readonly structureGfx: Phaser.GameObjects.Graphics | null = null;
   private structureLook = '';
+  private heart: Phaser.GameObjects.Image | null = null;
   /** Habillage : figurine peinte (null : pion provisoire) et son animation. */
   private readonly figure: Figure | null;
   /** Hauteur du pion à l'écran, en pixels. */
@@ -241,7 +242,18 @@ export class CharacterView {
   feet = { x: 0, y: 0 };
   depth = 0;
 
-  constructor(scene: Phaser.Scene, creature: Creature, index: MapIndex, label: string) {
+  /** Image affichée (pour refaire le pion si l'apparence du héros change). */
+  get art(): string {
+    return this.figure?.key ?? '';
+  }
+
+  constructor(
+    scene: Phaser.Scene,
+    creature: Creature,
+    index: MapIndex,
+    label: string,
+    ancestry?: string,
+  ) {
     this.id = creature.id;
     this.side = creature.side;
     this.index = index;
@@ -257,7 +269,7 @@ export class CharacterView {
             ? GUARD_COLOR
             : characterColor(creature.id);
     const originY = PAWN.feetY / PAWN.h;
-    this.figure = figureOf(scene, creature);
+    this.figure = figureOf(scene, creature, ancestry);
     this.tall = this.figure?.height ?? PAWN.feetY;
     const top = -this.tall - 9;
     const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold' };
@@ -316,6 +328,14 @@ export class CharacterView {
       for (const o of [shadow, this.arrow, this.body, letter]) o.setVisible(false);
       this.structureGfx = scene.add.graphics();
       this.container.addAt(this.structureGfx, 1);
+      const heart = this.structure === 'heart' ? figureById(scene, 'coeur') : null;
+      if (heart) {
+        this.heart = scene.add
+          .image(0, 6, heart.key)
+          .setOrigin(heart.footX / 256, heart.footY / 256)
+          .setScale(heart.scale);
+        this.container.addAt(this.heart, 2);
+      }
       this.status.setY(-44);
     }
 
@@ -324,7 +344,7 @@ export class CharacterView {
           .image(0, 0, fig.key)
           .setOrigin(fig.footX / 256, fig.footY / 256)
           .setTintFill(color)
-          .setAlpha(0.45)
+          .setAlpha(0.32)
       : scene.add.image(0, 0, TEX.pawnOutline).setOrigin(0.5, originY).setTint(color);
     this.outline = outline;
     this.letter = letter;
@@ -433,12 +453,19 @@ export class CharacterView {
     if (look !== this.structureLook && this.structureGfx && this.structure) {
       this.structureLook = look;
       drawStructure(this.structureGfx, this.structure, ratio, c.dead, !!c.doorOpen);
+      if (this.heart) {
+        // La pierre de garde rougit quand elle faiblit ; détruite, il reste les débris.
+        this.heart
+          .setVisible(!c.dead)
+          .setTint(ratio > 0.5 ? 0xffffff : ratio > 0.25 ? 0xffd88a : 0xff8a78);
+        this.structureGfx.setVisible(c.dead);
+      }
     }
     this.bar.clear();
     const show = !c.dead && (ratio < 1 || (this.structure === 'heart' && inCombat));
     this.bar.setVisible(show);
     if (show) {
-      const y = this.structure === 'heart' ? -62 : -40;
+      const y = this.structure === 'heart' ? -68 : -40;
       this.bar.fillStyle(0x000000, 0.7).fillRect(-BAR_W / 2 - 1, y - 1, BAR_W + 2, 6);
       this.bar
         .fillStyle(ratio > 0.5 ? 0x4fcf5a : ratio > 0.25 ? 0xe8c23a : 0xe0453a, 1)
