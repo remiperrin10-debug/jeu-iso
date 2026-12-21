@@ -10,6 +10,8 @@ python3 tools/assets/decoupe.py decor planche.png palissade:66:16:c22 porte-ouve
 python3 tools/assets/decoupe.py effets planche.png feu flamme glace ... fumee+
     grille de 4 x 2 effets sur fond noir, affichés en lumière ajoutée ; « + » : image opaque
     (fumée, lianes…), transparence tirée de la luminosité.
+python3 tools/assets/decoupe.py icones planche.png heal bless sleep ... (24 noms)
+    grille de 6 x 4 icônes ; une icône peinte remplace l'icône provisoire du même nom.
 python3 tools/assets/decoupe.py portraits planche.png kael fenn lyra bram sora isaure elio ysolde
     grille de 4 x 2 bustes.
 python3 tools/assets/decoupe.py terrain planche.png
@@ -231,6 +233,24 @@ def effets(path, names):
                     [cv2.IMWRITE_WEBP_QUALITY, 92])
 
 
+def icones(path, names):
+    """Planche de 6 x 4 icônes : un carré par cellule, sans les traits noirs."""
+    img = cv2.imread(path)[1:-1, 1:-1]
+    h, w = img.shape[:2]
+    out_dir = ROOT / 'public/images/icones'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for i, name in enumerate(names):
+        c, r = i % 6, i // 6
+        y0, y1 = round(r * h / 4) + 3, round((r + 1) * h / 4) - 3
+        side = y1 - y0
+        mid = round((c + 0.5) * w / 6)
+        cell = img[y0:y1, mid - side // 2 : mid - side // 2 + side]
+        cv2.imwrite(str(out_dir / f'{name}.webp'), cell, [cv2.IMWRITE_WEBP_QUALITY, 92])
+    known = sorted(p.stem for p in out_dir.glob('*.webp'))
+    (ROOT / 'src/render/icones.json').write_text(json.dumps(known, indent=2) + '\n')
+    print(len(known), 'icônes')
+
+
 def portraits(path, names):
     """Planche de 4 x 2 bustes : une image par cellule, sans les traits noirs."""
     img = cv2.imread(path)
@@ -253,6 +273,8 @@ if __name__ == '__main__':
         decor(sys.argv[2], sys.argv[3:])
     elif sys.argv[1] == 'effets':
         effets(sys.argv[2], sys.argv[3:])
+    elif sys.argv[1] == 'icones':
+        icones(sys.argv[2], sys.argv[3:])
     elif sys.argv[1] == 'portraits':
         portraits(sys.argv[2], sys.argv[3:])
     else:

@@ -3,6 +3,7 @@ import type { Cell, MapIndex, Pos } from '@jeu-iso/shared';
 import { depthOf, formatMoveCost, gridToScreen } from '@jeu-iso/shared';
 import { COLORS } from '../config.ts';
 import { TEX } from './textures.ts';
+import { FONT_TEXT } from './skin.ts';
 
 const PREVIEW_DEPTH = 2_000_000;
 
@@ -17,8 +18,8 @@ export class PathPreview {
     this.line = scene.add.graphics().setDepth(PREVIEW_DEPTH);
     this.label = scene.add
       .text(0, 0, '', {
-        fontFamily: 'Arial, sans-serif',
-        fontSize: '14px',
+        fontFamily: FONT_TEXT,
+        fontSize: '15px',
         color: '#ffffff',
         backgroundColor: 'rgba(0,0,0,0.7)',
         padding: { x: 6, y: 3 },

@@ -3,6 +3,7 @@ import type { Creature } from '@jeu-iso/shared';
 import { heroPointsEligible, heroPointsOf, isHero, maxHpOf } from '@jeu-iso/shared';
 import { addPortrait, portraitOf } from '../render/art.ts';
 import { MAP_LABELS, UI_BAR_HEIGHT, characterColor, setCustomColor } from '../config.ts';
+import { FONT_TEXT, FONT_TITLE, SkinPanel } from '../render/skin.ts';
 import type { Session } from '../session.ts';
 
 const CARD_W = 150;
@@ -21,6 +22,8 @@ interface Card {
   id: string;
   box: Phaser.GameObjects.Rectangle;
   hint: Phaser.GameObjects.Text;
+  /** Barre de vie, au bas de la carte. */
+  life: Phaser.GameObjects.Rectangle;
   /** En ligne : qui joue ce héros (clic : le prendre ou le rendre). */
   owner: Phaser.GameObjects.Text | null;
   container: Phaser.GameObjects.Container;
@@ -47,7 +50,8 @@ export class UIScene extends Phaser.Scene {
   private helpShown(): boolean {
     return this.helpPref ?? !this.session.state.combat;
   }
-  private bar!: Phaser.GameObjects.Rectangle;
+  private bar!: SkinPanel;
+  private barEdge!: Phaser.GameObjects.Rectangle;
   private help!: Phaser.GameObjects.Text;
   private mapLabel!: Phaser.GameObjects.Text;
   private fps!: Phaser.GameObjects.Text;
@@ -61,9 +65,10 @@ export class UIScene extends Phaser.Scene {
 
   create(): void {
     this.session = this.registry.get('session') as Session;
-    const font = { fontFamily: 'Arial, sans-serif' };
+    const font = { fontFamily: FONT_TEXT };
 
-    this.bar = this.add.rectangle(0, 0, 10, UI_BAR_HEIGHT, 0x0d1014, 0.82).setOrigin(0, 0);
+    this.bar = new SkinPanel(this, 'wood', false);
+    this.barEdge = this.add.rectangle(0, 0, 10, 2, 0xb98d45).setOrigin(0, 0);
     this.session.state.creatures
       .filter((c) => isHero(c))
       .forEach((c, i) => this.cards.push(this.makeCard(c, i)));
@@ -71,29 +76,29 @@ export class UIScene extends Phaser.Scene {
     this.help = this.add
       .text(10, 10, HELP, {
         ...font,
-        fontSize: '12px',
-        color: '#e8e8e8',
-        backgroundColor: 'rgba(0,0,0,0.55)',
+        fontSize: '13px',
+        color: '#ecdfc4',
+        backgroundColor: 'rgba(21,16,12,0.78)',
         padding: { x: 8, y: 6 },
         lineSpacing: 4,
       })
       .setOrigin(0, 0);
     this.mapLabel = this.add
       .text(0, 10, '', {
-        ...font,
+        fontFamily: FONT_TITLE,
         fontSize: '15px',
         fontStyle: 'bold',
-        color: '#ffe9a8',
-        backgroundColor: 'rgba(0,0,0,0.55)',
+        color: '#f3d68c',
+        backgroundColor: 'rgba(21,16,12,0.78)',
         padding: { x: 8, y: 5 },
       })
       .setOrigin(1, 0);
     this.fps = this.add
       .text(0, 44, '', {
         ...font,
-        fontSize: '13px',
+        fontSize: '14px',
         color: '#9be59b',
-        backgroundColor: 'rgba(0,0,0,0.55)',
+        backgroundColor: 'rgba(21,16,12,0.78)',
         padding: { x: 8, y: 4 },
       })
       .setOrigin(1, 0)
@@ -101,9 +106,9 @@ export class UIScene extends Phaser.Scene {
     this.toast = this.add
       .text(0, 0, '', {
         ...font,
-        fontSize: '15px',
+        fontSize: '16px',
         color: '#ffffff',
-        backgroundColor: 'rgba(160,30,30,0.85)',
+        backgroundColor: 'rgba(122,34,24,0.92)',
         padding: { x: 10, y: 6 },
       })
       .setOrigin(0.5, 1)
@@ -144,12 +149,12 @@ export class UIScene extends Phaser.Scene {
   }
 
   private makeCard(c: Creature, i: number): Card {
-    const font = { fontFamily: 'Arial, sans-serif' };
+    const font = { fontFamily: FONT_TEXT };
     const color = characterColor(c.id);
     const box = this.add
-      .rectangle(0, 0, CARD_W, CARD_H, 0x1f252d, 1)
+      .rectangle(0, 0, CARD_W, CARD_H, 0x2b2018, 1)
       .setOrigin(0, 0)
-      .setStrokeStyle(2, 0x3a424d)
+      .setStrokeStyle(2, 0x6b5330)
       .setInteractive({ useHandCursor: true });
     // Habillage : portrait peint, cerclé de la couleur du personnage ; sinon un disque.
     const art = portraitOf(this, c, this.session.state.survival?.hero?.ancestry);
@@ -160,30 +165,34 @@ export class UIScene extends Phaser.Scene {
     const initial = this.add
       .text(30, CARD_H / 2, art ? '' : c.name.charAt(0), {
         ...font,
-        fontSize: '18px',
+        fontSize: '19px',
         fontStyle: 'bold',
         color: '#111111',
       })
       .setOrigin(0.5);
     const online = this.session.online;
-    const name = this.add.text(56, online ? 6 : 12, c.name, {
+    const name = this.add.text(56, online ? 1 : 7, c.name, {
       ...font,
-      fontSize: '15px',
+      fontSize: '16px',
       color: '#ffffff',
     });
-    const hint = this.add.text(56, online ? 25 : 32, `[${i + 1}]`, {
+    const hint = this.add.text(56, online ? 18 : 27, `[${i + 1}]`, {
       ...font,
-      fontSize: '11px',
-      color: '#9aa3ad',
+      fontSize: '12px',
+      color: '#b3a283',
     });
     const owner = online
       ? this.add
-          .text(56, 40, '', { ...font, fontSize: '11px', fontStyle: 'bold', color: '#9fd8ff' })
+          .text(56, 31, '', { ...font, fontSize: '12px', fontStyle: 'bold', color: '#9fd8ff' })
           .setInteractive({ useHandCursor: true })
       : null;
     owner?.on('pointerdown', () => this.toggleOwner(c.id));
+    const lifeBack = this.add.rectangle(56, CARD_H - 9, CARD_W - 64, 4, 0x0b0704).setOrigin(0, 0);
+    const life = this.add.rectangle(56, CARD_H - 9, CARD_W - 64, 4, 0x4fae52).setOrigin(0, 0);
     const container = this.add.container(0, 0, [
       box,
+      lifeBack,
+      life,
       disc,
       ...(face ? [face] : []),
       initial,
@@ -206,7 +215,7 @@ export class UIScene extends Phaser.Scene {
       else if (current.includes(c.id)) this.session.select(current.filter((id) => id !== c.id));
       else this.session.select([...current, c.id]);
     });
-    return { art, id: c.id, box, hint, owner, container, disc, initial, name };
+    return { art, id: c.id, box, hint, life, owner, container, disc, initial, name };
   }
 
   /** Prendre un héros libre (ou celui d'un joueur absent), rendre le sien. */
@@ -220,7 +229,7 @@ export class UIScene extends Phaser.Scene {
   private ownerLabel(id: string): { text: string; color: string } {
     const owner = this.session.controllerOf(id);
     if (!owner) return { text: 'Libre · prendre', color: '#8fe39b' };
-    if (owner.me) return { text: 'À toi · rendre', color: '#ffd23f' };
+    if (owner.me) return { text: 'À toi · rendre', color: '#e2b857' };
     if (!this.session.isOnline(owner.userId))
       return { text: `${owner.pseudo} (absent) · prendre`, color: '#c9a36b' };
     return { text: owner.pseudo, color: '#9fd8ff' };
@@ -255,6 +264,10 @@ export class UIScene extends Phaser.Scene {
           ? 'Mort'
           : `${c.hp}/${max} PV${c.dying ? ` · mourant ${c.dying}` : ''}${heroStars(c)}`
         : '';
+      const ratio = c && max > 0 ? Math.max(0, Math.min(1, c.hp / max)) : 0;
+      card.life
+        .setSize(Math.max(0.01, (CARD_W - 64) * ratio), 4)
+        .setFillStyle(ratio > 0.5 ? 0x4fae52 : ratio > 0.25 ? 0xd8a83a : 0xc0392b);
       card.hint.setText(state.combat ? hp : `[${i + 1}] ${hp}`);
       // Lot 7, étape 3 : le magicien créé par le joueur (nom et couleur choisis).
       if (c?.color) {
@@ -273,13 +286,14 @@ export class UIScene extends Phaser.Scene {
       const pos = selected.indexOf(card.id);
       if (pos === 0) card.box.setStrokeStyle(3, 0xffe066);
       else if (pos > 0) card.box.setStrokeStyle(3, 0xb8a04a);
-      else card.box.setStrokeStyle(2, 0x3a424d);
+      else card.box.setStrokeStyle(2, 0x6b5330);
     }
   }
 
   private layout(): void {
     const { width, height } = this.scale;
-    this.bar.setPosition(0, height - UI_BAR_HEIGHT).setSize(width, UI_BAR_HEIGHT);
+    this.bar.place(0, height - UI_BAR_HEIGHT, width, UI_BAR_HEIGHT);
+    this.barEdge.setPosition(0, height - UI_BAR_HEIGHT).setSize(width, 2);
     // 6 portraits : on les réduit si l'écran est trop étroit.
     // Lot 5 : à gauche, les boutons « Sac » et « Quêtes » (ui/gamePanels.ts).
     const left = 96;
@@ -309,7 +323,7 @@ export class UIScene extends Phaser.Scene {
     this.tweens.killTweensOf(this.toast);
     this.toast
       .setText(message)
-      .setBackgroundColor(kind === 'info' ? 'rgba(30,70,110,0.9)' : 'rgba(160,30,30,0.85)')
+      .setBackgroundColor(kind === 'info' ? 'rgba(74,55,26,0.95)' : 'rgba(122,34,24,0.92)')
       .setAlpha(1);
     this.tweens.add({
       targets: this.toast,

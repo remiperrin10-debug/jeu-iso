@@ -1,0 +1,3 @@
+Texte Jeu : Alegreya Sans (licence SIL OFL 1.1, voir LICENCE-Alegreya-Sans.txt), dont les chiffres
+par défaut ont été remplacés par les chiffres alignés de la même police, plus lisibles en jeu.
+Cinzel : police d'origine, licence SIL OFL 1.1 (LICENCE-Cinzel.txt).

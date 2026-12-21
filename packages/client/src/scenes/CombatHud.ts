@@ -49,18 +49,24 @@ import {
   canOpenDoors,
   samePos,
 } from '@jeu-iso/shared';
-import { UI_BAR_HEIGHT, characterColor, cssColor } from '../config.ts';
+import { UI_BAR_HEIGHT, characterColor } from '../config.ts';
 import { statusText } from '../render/characterView.ts';
+import { FONT_TEXT, FONT_TITLE, SkinPanel, buttonBack, iconKey } from '../render/skin.ts';
 import type { Session } from '../session.ts';
 import type { GamePanels } from '../ui/gamePanels.ts';
 import type { CombatMode } from './WorldScene.ts';
 
-const FONT = { fontFamily: 'Arial, sans-serif' };
+const FONT = { fontFamily: FONT_TEXT };
 const ACTION_BAR_H = 56;
-/** Barre d'actions façon BG3 : une rangée d'onglets, deux rangées de boutons au plus (pages). */
-const BUTTON_ROWS = 2;
-const ROW_H = 30;
-const TABBED_BAR_H = 30 + BUTTON_ROWS * ROW_H + 4;
+/** Barre d'actions façon BG3 : une rangée d'onglets, une rangée de tuiles (icône et nom), en pages. */
+const TILE_W = 74;
+/** Fiche : abscisse de la deuxième colonne. */
+const SHEET_COL = 372;
+const TILE_Y = 33;
+const ICON = 42;
+/** Titre de groupe entre les tuiles (« Rang 1 ●●○ »). */
+const GROUP_W = 66;
+const TABBED_BAR_H = TILE_Y + ICON + 32;
 const LOG_W = 380;
 const LOG_LINES = 22;
 /** Barre d'initiative : sous l'aide (deux lignes) si elle est affichée, sinon tout en haut. */
@@ -92,6 +98,8 @@ interface ActionButton {
   tip?: string;
   run: () => void;
   tab?: Tab;
+  /** Icône du sort (sinon choisie d'après le libellé). */
+  icon?: string;
   /** Titre de groupe (« Rang 1 ●●○ ») : affiché, ni numéroté ni cliquable. */
   header?: boolean;
 }
@@ -113,6 +121,8 @@ export class CombatHud extends Phaser.Scene {
   private initiative!: Phaser.GameObjects.Container;
   private actionBar!: Phaser.GameObjects.Container;
   private logPanel!: Phaser.GameObjects.Container;
+  private logBg!: SkinPanel;
+  private sheetBg!: SkinPanel;
   private logText!: Phaser.GameObjects.Text;
   private tooltip!: Phaser.GameObjects.Text;
   private banner!: Phaser.GameObjects.Text;
@@ -141,7 +151,6 @@ export class CombatHud extends Phaser.Scene {
   private pressedX = BUTTONS_X;
   /** Lot 8 : créatures hors de vue (fournies par la scène du monde). */
   private hidden = new Set<string>();
-  private measure!: Phaser.GameObjects.Text;
   /** Hauteur courante de la barre d'actions (elle passe sur plusieurs lignes si besoin). */
   private barHeight = ACTION_BAR_H;
   private lastActiveId = '';
@@ -152,29 +161,26 @@ export class CombatHud extends Phaser.Scene {
 
   create(): void {
     this.session = this.registry.get('session') as Session;
-    this.measure = this.add
-      .text(-1000, -1000, '', { ...FONT, fontSize: '12px', padding: { x: 7, y: 5 } })
-      .setVisible(false);
     this.initiative = this.add.container(0, 0);
     this.actionBar = this.add.container(0, 0);
 
     this.logPanel = this.add.container(0, 0);
-    const logBg = this.add.rectangle(0, 0, LOG_W, 10, 0x0d1014, 0.85).setOrigin(0, 0).setName('bg');
-    this.logText = this.add.text(10, 8, '', {
+    this.logBg = new SkinPanel(this, 'wood');
+    this.logText = this.add.text(16, 14, '', {
       ...FONT,
-      fontSize: '12px',
-      color: '#e8e8e8',
-      wordWrap: { width: LOG_W - 20 },
+      fontSize: '13px',
+      color: '#ecdfc4',
+      wordWrap: { width: LOG_W - 32 },
       lineSpacing: 3,
     });
-    this.logPanel.add([logBg, this.logText]);
+    this.logPanel.add([...this.logBg.parts, this.logText]);
 
     this.tooltip = this.add
       .text(0, 0, '', {
         ...FONT,
-        fontSize: '13px',
+        fontSize: '14px',
         color: '#ffffff',
-        backgroundColor: 'rgba(10,12,16,0.92)',
+        backgroundColor: 'rgba(24,17,11,0.95)',
         padding: { x: 10, y: 8 },
         lineSpacing: 4,
       })
@@ -182,10 +188,10 @@ export class CombatHud extends Phaser.Scene {
       .setVisible(false);
     this.banner = this.add
       .text(0, 0, '', {
-        ...FONT,
+        fontFamily: FONT_TITLE,
         fontSize: '44px',
         fontStyle: 'bold',
-        color: '#ffe9a8',
+        color: '#f3d68c',
         stroke: '#000000',
         strokeThickness: 8,
       })
@@ -195,18 +201,15 @@ export class CombatHud extends Phaser.Scene {
 
     this.endPanel = this.add.container(0, 0).setVisible(false).setDepth(15);
     this.sheet = this.add.container(0, 0).setVisible(false).setDepth(12);
-    const sheetBg = this.add
-      .rectangle(0, 0, 360, 420, 0x11161c, 0.95)
-      .setOrigin(0, 0)
-      .setStrokeStyle(2, 0x3a424d);
-    this.sheetText = this.add.text(14, 12, '', {
+    this.sheetBg = new SkinPanel(this, 'paper').block();
+    this.sheetText = this.add.text(18, 16, '', {
       ...FONT,
-      fontSize: '13px',
-      color: '#e8e8e8',
+      fontSize: '14px',
+      color: '#2b1d10',
       lineSpacing: 4,
       wordWrap: { width: 330 },
     });
-    this.sheet.add([sheetBg, this.sheetText]);
+    this.sheet.add([...this.sheetBg.parts, this.sheetText]);
 
     const kb = this.input.keyboard;
     if (kb) {
@@ -560,12 +563,14 @@ export class CombatHud extends Phaser.Scene {
     tip: string,
     variants: ActionButton[],
     tab: Tab,
+    icon: string,
   ): ActionButton {
     const ok = variants.filter((v) => v.enabled);
     const why = ok.length === 0 ? variants[0]?.why : undefined;
     return {
       tab,
       label,
+      icon,
       enabled: ok.length > 0,
       ...(why ? { why } : {}),
       tip,
@@ -672,6 +677,7 @@ export class CombatHud extends Phaser.Scene {
             this.spellTip(me, id),
             this.spellVariants(me, id),
             'spells',
+            id,
           ),
         );
       }
@@ -709,6 +715,7 @@ export class CombatHud extends Phaser.Scene {
           `${def.name} — ${this.spellDetails(me, spell.id, src.rank)}\n${spell.summary}`,
           variants,
           'items',
+          spell.id,
         ),
       );
     }
@@ -1304,7 +1311,7 @@ export class CombatHud extends Phaser.Scene {
         items.push(
           this.add.text(16, 18, combat.outcome === 'defeat' ? 'Défaite' : this.turnLabel(active), {
             ...FONT,
-            fontSize: '16px',
+            fontSize: '17px',
             color: combat.outcome === 'defeat' ? '#ff8a80' : '#ffb3ab',
           }),
         );
@@ -1314,29 +1321,20 @@ export class CombatHud extends Phaser.Scene {
         items.push(...this.drawSelf(me, combat));
         if (aiming) items.push(...this.drawAimBanner(me, width));
         else items.push(...this.drawTabsAndButtons(me, width));
-        const end = this.add
-          .text(
-            width - 16,
-            aiming ? 12 : 22,
-            me.summon ? 'Rendre la main (Entrée)' : 'Fin du tour (Entrée)',
-            {
-              ...FONT,
-              fontSize: '13px',
-              fontStyle: 'bold',
-              color: '#111111',
-              backgroundColor: '#ffd23f',
-              padding: { x: 10, y: 6 },
-            },
-          )
-          .setOrigin(1, 0)
-          .setInteractive({ useHandCursor: true });
-        end.on('pointerdown', () => this.endTurn());
-        items.push(end);
+        const end = this.textButton(
+          width - 16,
+          aiming ? 5 : 40,
+          me.summon ? 'Rendre la main\n(Entrée)' : 'Fin du tour\n(Entrée)',
+          'primary',
+          () => this.endTurn(),
+        );
+        items.push(...end);
       }
       const barY = height - UI_BAR_HEIGHT - this.barHeight;
-      const bg = this.add.rectangle(0, 0, width, this.barHeight, 0x0a0d11, 0.88).setOrigin(0, 0);
+      const bg = new SkinPanel(this, 'wood', false).place(0, 0, width, this.barHeight);
+      const edge = this.add.rectangle(0, 0, width, 2, 0xb98d45).setOrigin(0, 0);
       this.actionBar.setPosition(0, barY);
-      this.actionBar.add([bg, ...items]);
+      this.actionBar.add([...bg.parts, edge, ...items]);
       // Petit menu au-dessus du bouton (rang, actions, créature).
       if (this.popover && me && this.mode.kind === 'auto') {
         const r = this.drawPopover(this.popover, barY, width);
@@ -1360,13 +1358,10 @@ export class CombatHud extends Phaser.Scene {
         .slice(-LOG_LINES)
         .map((l) => this.maskHidden(l.kind === 'turn' ? `▸ ${l.text}` : l.text));
       this.logPanel.setPosition(width - LOG_W - 8, top);
-      (this.logPanel.getByName('bg') as Phaser.GameObjects.Rectangle).setSize(
-        LOG_W,
-        Math.max(80, bottom - top),
-      );
+      this.logBg.place(0, 0, LOG_W, Math.max(80, bottom - top));
       this.logText.setText([`Journal (J) — graine ${this.state.seed}`, ...lines].join('\n'));
       // On n'affiche que la fin si le texte déborde.
-      while (this.logText.height > bottom - top - 16 && this.logText.text.includes('\n')) {
+      while (this.logText.height > bottom - top - 28 && this.logText.text.includes('\n')) {
         const t = this.logText.text.split('\n');
         t.splice(1, 1);
         this.logText.setText(t.join('\n'));
@@ -1402,10 +1397,10 @@ export class CombatHud extends Phaser.Scene {
     this.initiative.add(
       this.add
         .text(x0 - 10, 14, `Round ${combat.round}`, {
-          ...FONT,
-          fontSize: '13px',
+          fontFamily: FONT_TITLE,
+          fontSize: '14px',
           fontStyle: 'bold',
-          color: '#ffe9a8',
+          color: '#f3d68c',
         })
         .setOrigin(1, 0),
     );
@@ -1417,26 +1412,26 @@ export class CombatHud extends Phaser.Scene {
       if (this.hidden.has(id)) {
         // Lot 8 : hors de vue : on sait seulement que quelque chose joue à ce rang.
         const box = this.add
-          .rectangle(x, 0, cardW, h, 0x2a2d33, 0.95)
+          .rectangle(x, 0, cardW, h, 0x2b241c, 0.95)
           .setOrigin(0, 0)
-          .setStrokeStyle(active ? 3 : 1, active ? 0x5fe3ff : 0x3a424d);
+          .setStrokeStyle(active ? 3 : 1, active ? 0xffe9ae : 0x6b5330);
         const q = this.add
-          .text(x + cardW / 2, 28, '?', { ...FONT, fontSize: '18px', color: '#8a929c' })
+          .text(x + cardW / 2, 28, '?', { ...FONT, fontSize: '19px', color: '#8a929c' })
           .setOrigin(0.5, 0);
         this.initiative.add([box, q]);
         return;
       }
-      const color = c.side === 'enemy' ? 0x5a1f1c : 0x1f252d;
+      const color = c.side === 'enemy' ? 0x5a1f1c : 0x2b2018;
       const box = this.add
         .rectangle(x, 0, cardW, h, color, 0.95)
         .setOrigin(0, 0)
-        .setStrokeStyle(active ? 3 : 1, active ? 0x5fe3ff : 0x3a424d);
+        .setStrokeStyle(active ? 3 : 1, active ? 0xffe9ae : 0x6b5330);
       // Habillage : portrait peint, texte sur un bandeau sombre en bas de la carte.
       const art = portraitOf(this, c, this.state.survival?.hero?.ancestry);
       const face = art ? [addPortrait(this, art, x + 1, 1, cardW - 2, h - 36)] : [];
       if (c.dead) for (const f of face) f.setTint(0x555555);
       const strip = this.add
-        .rectangle(x + 1, h - 37, cardW - 2, 36, 0x0a0d11, 0.72)
+        .rectangle(x + 1, h - 37, cardW - 2, 36, 0x15100c, 0.72)
         .setOrigin(0, 0);
       // Initiale et numéro (« G1 » pour Gobelin 1, « O2 » pour Orque bagarreur 2…).
       const num = c.name.match(/(\d+)$/)?.[1] ?? '';
@@ -1445,9 +1440,8 @@ export class CombatHud extends Phaser.Scene {
       const name = this.add
         .text(x + cardW / 2, h - 35, cardW < 70 ? short : fitName(c.name, cardW), {
           ...FONT,
-          fontSize: '11px',
-          color:
-            c.side === 'enemy' ? '#ffb3ab' : c.npcAlly ? '#b9c8dc' : cssColor(characterColor(c.id)),
+          fontSize: '12px',
+          color: c.side === 'enemy' ? '#ffb3ab' : c.npcAlly ? '#b9c8dc' : nameColor(c.id),
         })
         .setOrigin(0.5, 0);
       const delayed = (combat.delayed ?? []).some((d) => d.id === id);
@@ -1466,7 +1460,7 @@ export class CombatHud extends Phaser.Scene {
           x + cardW / 2,
           h - 21,
           c.dead ? 'Mort' : flag || `${c.hp}/${max}${cardW < 60 ? '' : ' PV'}`,
-          { ...FONT, fontSize: '11px', color: flag ? '#ff8a80' : '#ffffff' },
+          { ...FONT, fontSize: '12px', color: flag ? '#ff8a80' : '#ffffff' },
         )
         .setOrigin(0.5, 0);
       const ratio = Math.max(0, c.hp / max);
@@ -1511,7 +1505,7 @@ export class CombatHud extends Phaser.Scene {
     for (let i = 0; i < 3; i++) {
       const cx = 22 + i * 22;
       const cy = 18;
-      pips.fillStyle(i < combat.actionsLeft ? 0xffd23f : 0x3a424d, 1);
+      pips.fillStyle(i < combat.actionsLeft ? 0xe2b857 : 0x6b5330, 1);
       pips.fillPoints(
         [
           { x: cx, y: cy - 8 },
@@ -1525,18 +1519,18 @@ export class CombatHud extends Phaser.Scene {
     // Lot 7 : un sbire n'a pas de réaction.
     if (!me.summon)
       pips
-        .fillStyle(combat.reactionAvailable[me.id] ? 0x5fe3ff : 0x3a424d, 1)
+        .fillStyle(combat.reactionAvailable[me.id] ? 0x5fe3ff : 0x6b5330, 1)
         .fillCircle(94, 18, 7);
     const who = this.add.text(14, 31, me.name, {
       ...FONT,
-      fontSize: '12px',
+      fontSize: '13px',
       fontStyle: 'bold',
-      color: cssColor(characterColor(me.id)),
+      color: nameColor(me.id),
     });
     const status = this.add.text(14, 46, statusText(me), {
       ...FONT,
-      fontSize: '10px',
-      color: '#c9d1d9',
+      fontSize: '11px',
+      color: '#d9ccb0',
       wordWrap: { width: 104 },
       maxLines: 2,
     });
@@ -1555,27 +1549,20 @@ export class CombatHud extends Phaser.Scene {
       const head = `${spell.name} ${'◆'.repeat(m.actions)}${rank}`;
       what = `${head} — ${this.spellDetails(me, m.spellId, m.rank)} — ${what.replace(`${spell.name} : `, '')}`;
     }
-    const cancel = this.add
-      .text(width - 200, 12, 'Annuler (Échap · clic droit)', {
-        ...FONT,
-        fontSize: '13px',
-        color: '#ffffff',
-        backgroundColor: '#5a2a2a',
-        padding: { x: 10, y: 6 },
-      })
-      .setOrigin(1, 0)
-      .setInteractive({ useHandCursor: true });
-    cancel.on('pointerdown', () => this.cancel());
+    const cancel = this.textButton(width - 150, 5, 'Annuler\n(Échap · clic droit)', 'danger', () =>
+      this.cancel(),
+    );
+    const cancelW = 130;
     const text = this.add.text(BUTTONS_X, 12, `◎ ${what}`, {
       ...FONT,
-      fontSize: '14px',
-      color: '#ffe9a8',
-      backgroundColor: '#1b2530',
+      fontSize: '15px',
+      color: '#f3d68c',
+      backgroundColor: 'rgba(0,0,0,0)',
       padding: { x: 10, y: 6 },
-      wordWrap: { width: Math.max(200, width - BUTTONS_X - 220 - cancel.width) },
+      wordWrap: { width: Math.max(200, width - BUTTONS_X - 180 - cancelW) },
       maxLines: 2,
     });
-    return [text, cancel];
+    return [text, ...cancel];
   }
 
   /** Onglets, puis une rangée de boutons (pages : touche 0 ou ◂ ▸). */
@@ -1587,44 +1574,46 @@ export class CombatHud extends Phaser.Scene {
     let tx = BUTTONS_X;
     for (const tab of tabs) {
       const on = tab === this.tab;
-      const pill = this.add
-        .text(tx, 4, TAB_LABELS[tab], {
-          ...FONT,
-          fontSize: '12px',
-          fontStyle: on ? 'bold' : 'normal',
-          color: on ? '#111111' : '#c9d1d9',
-          backgroundColor: on ? '#ffd23f' : '#1f252d',
-          padding: { x: 10, y: 3 },
-        })
+      const label = this.add.text(tx + 11, 7, TAB_LABELS[tab], {
+        ...FONT,
+        fontSize: '13px',
+        fontStyle: on ? 'bold' : 'normal',
+        color: on ? '#1a1008' : '#d9ccb0',
+      });
+      const w = label.width + 22;
+      const back = buttonBack(this, tx, 5, w, 22, on ? 'primary' : 'plain');
+      const zone = this.add
+        .zone(tx, 5, w, 22)
+        .setOrigin(0, 0)
         .setInteractive({ useHandCursor: true });
-      pill.on('pointerdown', () => this.setTab(tab));
-      items.push(pill);
-      tx += pill.width + 4;
+      zone.on('pointerdown', () => this.setTab(tab));
+      items.push(back, label, zone);
+      tx += w + 4;
     }
-    const help = this.add.text(tx + 8, 7, 'Tab : onglet · 1–9 : action · survol : détails', {
-      ...FONT,
-      fontSize: '11px',
-      color: '#6b7480',
-    });
-    items.push(help);
+    items.push(
+      this.add.text(tx + 8, 9, 'Tab : onglet · 1–9 : action · survol : détails', {
+        ...FONT,
+        fontSize: '12px',
+        color: '#94866b',
+      }),
+    );
 
-    // Pages de deux rangées, jusqu'à la place du bouton « Fin du tour ».
+    // Pages d'une rangée de tuiles, jusqu'à la place du bouton « Fin du tour ».
     const list = all.filter((b) => b.tab === this.tab);
-    const right = width - 230;
+    const right = width - 190;
     const pages: ActionButton[][] = [[]];
     let x = BUTTONS_X;
-    let row = 0;
+    let group: ActionButton | undefined;
     for (const b of list) {
-      const page = pages[pages.length - 1] ?? [];
-      const n = page.filter((y) => !y.header).length;
-      const w = this.measure.setText(b.header ? b.label : `${n + 1} · ${b.label}`).width + 5;
-      // Un titre de groupe ne reste pas seul en fin de rangée.
-      if (x + w + (b.header ? 80 : 0) > right && x > BUTTONS_X) {
-        row += 1;
+      const w = b.header ? GROUP_W : TILE_W;
+      if (b.header) group = b;
+      // Un titre de groupe ne reste pas seul en fin de page ; il est rappelé sur la suivante.
+      if (x + w + (b.header ? TILE_W : 0) > right && x > BUTTONS_X) {
+        pages.push([]);
         x = BUTTONS_X;
-        if (row >= BUTTON_ROWS) {
-          pages.push([]);
-          row = 0;
+        if (group && !b.header) {
+          pages[pages.length - 1]?.push(group);
+          x += GROUP_W;
         }
       }
       pages[pages.length - 1]?.push(b);
@@ -1633,61 +1622,163 @@ export class CombatHud extends Phaser.Scene {
     this.pageCount = pages.length;
     if (this.page >= pages.length) this.page = 0;
     x = BUTTONS_X;
-    let y = 30;
     for (const b of pages[this.page] ?? []) {
-      const n = this.buttons.length;
-      const w = this.measure.setText(b.header ? b.label : `${n + 1} · ${b.label}`).width + 5;
-      if (x + w + (b.header ? 80 : 0) > right && x > BUTTONS_X) {
-        x = BUTTONS_X;
-        y += ROW_H;
-      }
       if (b.header) {
-        const h = this.add.text(x, y + 6, b.label, {
-          ...FONT,
-          fontSize: '11px',
-          fontStyle: 'bold',
-          color: '#9fb4c8',
-        });
+        const h = this.add
+          .text(x + GROUP_W / 2 - 2, TILE_Y + ICON / 2, b.label.replace(/ ([●○]+)$/, '\n$1'), {
+            ...FONT,
+            fontSize: '12px',
+            fontStyle: 'bold',
+            color: '#f3d68c',
+            align: 'center',
+            wordWrap: { width: GROUP_W - 6 },
+          })
+          .setOrigin(0.5);
         items.push(h);
-        x += h.width + 8;
+        x += GROUP_W;
         continue;
       }
-      const i = this.buttons.length;
-      this.buttons.push(b);
-      this.buttonX.push(x);
-      const popped = this.popover && Math.abs(this.popover.x - x) < 1;
-      const txt = this.add
-        .text(x, y, `${i < 9 ? `${i + 1} · ` : ''}${b.label}`, {
-          ...FONT,
-          fontSize: '12px',
-          color: b.enabled && !this.busy ? '#ffffff' : '#6b7480',
-          backgroundColor: popped ? '#2f5d7a' : '#1f252d',
-          padding: { x: 7, y: 5 },
-        })
-        .setInteractive({ useHandCursor: b.enabled });
-      txt.on('pointerdown', () => this.press(i));
-      txt.on('pointerover', () => {
-        const lines = [b.tip, b.why ? `Impossible : ${b.why}` : undefined].filter(Boolean);
-        this.tooltip.setVisible(lines.length > 0).setText(lines.join('\n'));
-      });
-      txt.on('pointerout', () => this.tooltip.setVisible(false));
-      items.push(txt);
-      x += txt.width + 5;
+      items.push(...this.drawTile(b, x));
+      x += TILE_W;
     }
-    if (pages.length > 1) {
-      const nav = this.add
-        .text(x + 4, y, `▸ ${this.page + 1}/${pages.length} (0)`, {
-          ...FONT,
-          fontSize: '12px',
-          color: '#ffe9a8',
-          backgroundColor: '#2a3340',
-          padding: { x: 8, y: 6 },
-        })
-        .setInteractive({ useHandCursor: true });
-      nav.on('pointerdown', () => this.nextPage());
-      items.push(nav);
-    }
+    if (pages.length > 1)
+      items.push(
+        ...this.textButton(
+          width - 16,
+          5,
+          `Page ${this.page + 1}/${pages.length} ▸ (0)`,
+          'plain',
+          () => this.nextPage(),
+          22,
+        ),
+      );
     return items;
+  }
+
+  /** Tuile d'une action : icône, touche, coût en losanges, nombre restant, nom sur deux lignes. */
+  private drawTile(b: ActionButton, x: number): Phaser.GameObjects.GameObject[] {
+    const i = this.buttons.length;
+    this.buttons.push(b);
+    this.buttonX.push(x);
+    const usable = b.enabled && !this.busy;
+    const popped = this.popover !== null && Math.abs(this.popover.x - x) < 1;
+    const cx = x + TILE_W / 2;
+    const left = cx - ICON / 2;
+    const cost = b.label.match(/◆+/)?.[0].length ?? 0;
+    const count = b.label.match(/×(\d+)/)?.[1];
+    const name = b.label
+      .replace(/\s*◆+/g, '')
+      .replace(/\s*×\d+/, '')
+      .replace(/\s*(▸|\(I\))/g, '')
+      .trim();
+    const icon = this.add
+      .image(cx, TILE_Y + ICON / 2, iconKey(this, b.label, b.icon))
+      .setDisplaySize(ICON, ICON);
+    if (!usable) icon.setTint(0x5a5550).setAlpha(0.75);
+    const rim = this.add.graphics();
+    const edge = (color: number, w: number): void => {
+      rim.clear();
+      rim.lineStyle(4, 0x0b0704, 1).strokeRect(left - 1, TILE_Y - 1, ICON + 2, ICON + 2);
+      rim.lineStyle(w, color, 1).strokeRect(left - 1, TILE_Y - 1, ICON + 2, ICON + 2);
+    };
+    const calm = popped ? 0xffe9ae : usable ? 0xb98d45 : 0x4a3a24;
+    edge(calm, popped ? 3 : 1.5);
+    const out: Phaser.GameObjects.GameObject[] = [icon, rim];
+    if (cost > 0) {
+      const g = this.add.graphics();
+      for (let k = 0; k < cost; k++) {
+        const px = left + ICON - 6 - k * 9;
+        const py = TILE_Y + 6;
+        const diamond = (r: number): { x: number; y: number }[] => [
+          { x: px, y: py - r },
+          { x: px + r, y: py },
+          { x: px, y: py + r },
+          { x: px - r, y: py },
+        ];
+        g.fillStyle(0x0b0704, 1).fillPoints(diamond(6), true);
+        g.fillStyle(usable ? 0xffd87a : 0x8a7a5a, 1).fillPoints(diamond(4), true);
+      }
+      out.push(g);
+    }
+    const small = { ...FONT, fontStyle: 'bold', stroke: '#0b0704', strokeThickness: 4 };
+    if (i < 9)
+      out.push(
+        this.add.text(left + 1, TILE_Y - 3, `${i + 1}`, {
+          ...small,
+          fontSize: '13px',
+          color: '#f3e6c8',
+        }),
+      );
+    if (count)
+      out.push(
+        this.add
+          .text(left + ICON - 1, TILE_Y + ICON + 1, `×${count}`, {
+            ...small,
+            fontSize: '13px',
+            color: '#f3d68c',
+          })
+          .setOrigin(1, 1),
+      );
+    out.push(
+      this.add
+        .text(cx, TILE_Y + ICON + 3, name, {
+          ...FONT,
+          fontSize: '12px',
+          color: usable ? '#ecdfc4' : '#94866b',
+          align: 'center',
+          lineSpacing: -4,
+          wordWrap: { width: TILE_W - 2 },
+          maxLines: 2,
+        })
+        .setOrigin(0.5, 0),
+    );
+    const zone = this.add
+      .zone(x, TILE_Y - 2, TILE_W, ICON + 32)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: b.enabled });
+    zone.on('pointerdown', () => this.press(i));
+    zone.on('pointerover', () => {
+      if (usable) edge(0xffe9ae, 2.5);
+      const head = b.tip?.startsWith(name) ? undefined : b.label;
+      const lines = [head, b.tip, b.why ? `Impossible : ${b.why}` : undefined].filter(Boolean);
+      this.tooltip.setVisible(true).setText(lines.join('\n'));
+    });
+    zone.on('pointerout', () => {
+      edge(calm, popped ? 3 : 1.5);
+      this.tooltip.setVisible(false);
+    });
+    out.push(zone);
+    return out;
+  }
+
+  /** Bouton à texte calé à droite sur `x`. */
+  private textButton(
+    x: number,
+    y: number,
+    label: string,
+    kind: 'plain' | 'primary' | 'danger',
+    run: () => void,
+    height = 0,
+  ): Phaser.GameObjects.GameObject[] {
+    const t = this.add
+      .text(0, 0, label, {
+        ...FONT,
+        fontSize: height ? '13px' : '15px',
+        fontStyle: 'bold',
+        align: 'center',
+        color: kind === 'primary' ? '#1a1008' : '#f3e6c8',
+      })
+      .setOrigin(0.5);
+    const w = t.width + 24;
+    const h = height || t.height + 10;
+    t.setPosition(x - w / 2, y + h / 2);
+    const back = buttonBack(this, x - w, y, w, h, kind);
+    const zone = this.add
+      .zone(x - w, y, w, h)
+      .setOrigin(0, 0)
+      .setInteractive({ useHandCursor: true });
+    zone.on('pointerdown', run);
+    return [back, t, zone];
   }
 
   /** Petit menu au-dessus d'un bouton (BG3) ; renvoie sa zone (les clics n'y vont pas au monde). */
@@ -1701,17 +1792,17 @@ export class CombatHud extends Phaser.Scene {
       this.add
         .text(0, 0, `${i < 9 ? `${i + 1} · ` : ''}${b.label}`, {
           ...FONT,
-          fontSize: '13px',
-          color: b.enabled && !this.busy ? '#ffffff' : '#6b7480',
+          fontSize: '14px',
+          color: b.enabled && !this.busy ? '#ffffff' : '#94866b',
           padding: { x: 10, y: 6 },
         })
         .setInteractive({ useHandCursor: b.enabled }),
     );
     const title = this.add.text(0, 0, pop.title, {
       ...FONT,
-      fontSize: '12px',
+      fontSize: '13px',
       fontStyle: 'bold',
-      color: '#ffe9a8',
+      color: '#f3d68c',
       padding: { x: 10, y: 6 },
     });
     const w = Math.max(title.width, ...texts.map((t) => t.width)) + 4;
@@ -1719,9 +1810,9 @@ export class CombatHud extends Phaser.Scene {
     const x = Math.max(8, Math.min(pop.x, width - w - 8));
     const y = barY - h - 4;
     const bg = this.add
-      .rectangle(x, y, w, h, 0x11161c, 0.97)
+      .rectangle(x, y, w, h, 0x1c140e, 0.98)
       .setOrigin(0, 0)
-      .setStrokeStyle(1, 0x5f7a96);
+      .setStrokeStyle(2, 0xb98d45);
     title.setPosition(x, y);
     const objs: Phaser.GameObjects.GameObject[] = [bg, title];
     texts.forEach((t, i) => {
@@ -1729,7 +1820,7 @@ export class CombatHud extends Phaser.Scene {
       t.setPosition(x + 2, y + 26 + i * rowH);
       t.on('pointerdown', () => this.press(i));
       t.on('pointerover', () => {
-        t.setBackgroundColor('#2f5d7a');
+        t.setBackgroundColor('#5a4426');
         const lines = [b?.tip, b?.why ? `Impossible : ${b.why}` : undefined].filter(Boolean);
         this.tooltip.setVisible(lines.length > 0).setText(lines.join('\n'));
       });
@@ -1789,7 +1880,7 @@ export class CombatHud extends Phaser.Scene {
     this.showBanner(result === 'victory' ? 'Victoire !' : 'Défaite…');
     this.endPanel.removeAll(true);
     const bg = this.add
-      .rectangle(0, 0, 380, 130, 0x11161c, 0.95)
+      .rectangle(0, 0, 380, 130, 0x1c140e, 0.95)
       .setStrokeStyle(2, result === 'victory' ? 0x4fcf5a : 0xe0453a);
     const title = this.add
       .text(
@@ -1798,15 +1889,15 @@ export class CombatHud extends Phaser.Scene {
         result === 'victory'
           ? 'Victoire : le groupe reprend son souffle.'
           : 'Défaite : tout le groupe est hors de combat.',
-        { ...FONT, fontSize: '14px', color: '#ffffff' },
+        { ...FONT, fontSize: '15px', color: '#ffffff' },
       )
       .setOrigin(0.5);
     const restart = this.add
       .text(result === 'victory' ? -85 : 0, 20, 'Recommencer la rencontre', {
         ...FONT,
-        fontSize: '14px',
+        fontSize: '15px',
         color: '#111111',
-        backgroundColor: '#ffd23f',
+        backgroundColor: '#e2b857',
         padding: { x: 10, y: 7 },
       })
       .setOrigin(0.5)
@@ -1820,9 +1911,9 @@ export class CombatHud extends Phaser.Scene {
       const cont = this.add
         .text(105, 20, 'Continuer', {
           ...FONT,
-          fontSize: '14px',
+          fontSize: '15px',
           color: '#ffffff',
-          backgroundColor: '#2f5d7a',
+          backgroundColor: '#5a4426',
           padding: { x: 10, y: 7 },
         })
         .setOrigin(0.5)
@@ -1840,6 +1931,7 @@ export class CombatHud extends Phaser.Scene {
   private toggleSheet(): void {
     if (this.sheet.visible) {
       this.sheet.setVisible(false);
+      this.registry.set('sheetRect', null);
       return;
     }
     const combat = this.state.combat;
@@ -1971,7 +2063,7 @@ export class CombatHud extends Phaser.Scene {
     this.sheetFace = null;
     const art = portraitOf(this, c, this.state.survival?.hero?.ancestry);
     if (art) {
-      this.sheetFace = addPortrait(this, art, 366, 76, 176, 200);
+      this.sheetFace = addPortrait(this, art, SHEET_COL, 16, 150, 150);
       this.sheet.add(this.sheetFace);
     }
     this.sheetText.setText(lines.join('\n'));
@@ -1979,12 +2071,13 @@ export class CombatHud extends Phaser.Scene {
     // Lignes cliquables : emplacements à préparer, activité d'exploration, réactions.
     for (const r of this.sheetRows) r.destroy();
     this.sheetRows = [];
-    let y = this.sheetText.y + this.sheetText.height + 8;
-    const row = (text: string, onClick?: () => void, color = '#9fd8ff'): void => {
-      const txt = this.add.text(14, y, text, {
+    // Deuxième colonne, sous le portrait : préparation des sorts, réactions.
+    let y = art ? 176 : 16;
+    const row = (text: string, onClick?: () => void, color = '#7a2f12'): void => {
+      const txt = this.add.text(SHEET_COL, y, text, {
         ...FONT,
-        fontSize: '13px',
-        color: onClick ? color : '#c9d1d9',
+        fontSize: '14px',
+        color: onClick ? color : '#4a3826',
         wordWrap: { width: 330 },
       });
       if (onClick) txt.setInteractive({ useHandCursor: true }).on('pointerdown', onClick);
@@ -2132,9 +2225,26 @@ export class CombatHud extends Phaser.Scene {
       }
     }
     row('C : fermer la fiche', undefined);
-    const bg = this.sheet.list[0] as Phaser.GameObjects.Rectangle;
-    bg.setSize(360, y + 6);
+    const h = Math.max(y, this.sheetText.y + this.sheetText.height) + 14;
+    this.sheetBg.place(0, 0, SHEET_COL + 348, h);
+    // Écran bas : la fiche se réduit au lieu de déborder.
+    const room = this.scale.height - UI_BAR_HEIGHT - this.sheet.y - 6;
+    const k = Math.max(0.6, Math.min(1, room / h));
+    this.sheet.setScale(k);
+    this.registry.set('sheetRect', {
+      x: this.sheet.x,
+      y: this.sheet.y,
+      w: (SHEET_COL + 348) * k,
+      h: h * k,
+    });
   }
+}
+
+/** Couleur d'un personnage éclaircie, pour rester lisible sur le bois sombre. */
+function nameColor(id: string): string {
+  const c = Phaser.Display.Color.IntegerToColor(characterColor(id));
+  const up = (v: number): number => Math.round(v + (255 - v) * 0.45);
+  return Phaser.Display.Color.RGBToString(up(c.red), up(c.green), up(c.blue));
 }
 
 /** Lot 12 : nom tronqué pour tenir dans une carte d'initiative (« Chauve-souris gé… 1 »). */

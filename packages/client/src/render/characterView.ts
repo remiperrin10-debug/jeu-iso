@@ -5,6 +5,7 @@ import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.
 import { decorById, figureById, figureOf } from './art.ts';
 import type { Figure } from './art.ts';
 import { PAWN, TEX } from './textures.ts';
+import { FONT_TEXT } from './skin.ts';
 
 /** Profondeur des silhouettes : au-dessus de tout le décor. */
 const SILHOUETTE_DEPTH = 1_500_000;
@@ -284,7 +285,7 @@ export class CharacterView {
     this.figure = figureOf(scene, creature, ancestry);
     this.tall = this.figure?.height ?? PAWN.feetY;
     const top = -this.tall - 9;
-    const font = { fontFamily: 'Arial, sans-serif', fontStyle: 'bold' };
+    const font = { fontFamily: FONT_TEXT, fontStyle: 'bold' };
 
     const shadow = scene.add.image(0, 0, TEX.shadow);
     this.ring = scene.add.image(0, 0, TEX.ring).setTint(0xffe066).setVisible(false);
@@ -306,8 +307,8 @@ export class CharacterView {
     this.bar = scene.add.graphics().setVisible(false);
     this.status = scene.add
       .text(0, top - 6, '', {
-        fontFamily: 'Arial, sans-serif',
-        fontSize: '10px',
+        fontFamily: FONT_TEXT,
+        fontSize: '11px',
         color: '#ffffff',
         stroke: '#000000',
         strokeThickness: 3,
@@ -365,7 +366,7 @@ export class CharacterView {
     this.outline = outline;
     this.letter = letter;
     const ghostLetter = scene.add
-      .text(0, -20, fig ? '' : label, { ...font, fontSize: '12px', color: '#ffffff' })
+      .text(0, -20, fig ? '' : label, { ...font, fontSize: '13px', color: '#ffffff' })
       .setOrigin(0.5);
     this.silhouette = scene.add
       .container(0, 0, [outline, ghostLetter])

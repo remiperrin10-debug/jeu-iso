@@ -91,6 +91,7 @@ import { Fog } from '../render/fog.ts';
 import { TileOverlay } from '../render/tileOverlay.ts';
 import type { Session, SessionMeta } from '../session.ts';
 import type { GamePanels } from '../ui/gamePanels.ts';
+import { FONT_TEXT } from '../render/skin.ts';
 
 /** Mode de clic en combat, choisi depuis la barre d'actions. */
 export type CombatMode =
@@ -1037,7 +1038,9 @@ export class WorldScene extends Phaser.Scene {
     // Refonte du HUD : le petit menu au-dessus de la barre d'actions.
     const rects =
       (this.registry.get('hudRects') as { x: number; y: number; w: number; h: number }[]) ?? [];
-    return rects.some(
+    // La fiche du personnage, si elle est ouverte.
+    const sheet = this.registry.get('sheetRect') as (typeof rects)[number] | null | undefined;
+    return [...rects, ...(sheet ? [sheet] : [])].some(
       (r) =>
         pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h,
     );
@@ -1159,7 +1162,7 @@ export class WorldScene extends Phaser.Scene {
         if (!cell) continue;
         const p = gridToScreen(pos.x, pos.y, cell.z);
         t = this.add
-          .text(p.x + 10, p.y + 4, '🗡', { fontFamily: 'Arial, sans-serif', fontSize: '16px' })
+          .text(p.x + 10, p.y + 4, '🗡', { fontFamily: FONT_TEXT, fontSize: '16px' })
           .setOrigin(0.5)
           .setDepth(depthOf(pos.x, pos.y, cell.z, false) + 1);
         this.droppedMarkers.set(key, t);
@@ -1183,7 +1186,7 @@ export class WorldScene extends Phaser.Scene {
       const p = gridToScreen(pos.x, pos.y, cell.z);
       const text = this.add
         .text(p.x, p.y - 18, '?', {
-          fontFamily: 'Arial, sans-serif',
+          fontFamily: FONT_TEXT,
           fontStyle: 'bold',
           fontSize: '22px',
           color: '#ffd27a',

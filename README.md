@@ -852,7 +852,7 @@ Règles relevées : Monster Core (chauve-souris géante p. 40, diablotin d'air p
 
 Résultat : **38 % de victoires** (38 % pour chaque école ; de 17 % pour les elfes à 50 % pour les gobelins) ; défaites surtout aux vagues 3-4 (volants contre le cœur), 6 (araignée ogre) et 7 (gargouilles). Sans aucun renfort (`--sans-renforts`) : 0 % (58 % au lot 11). Les budgets des vagues 6 et 7 baissent en XP mais ces vagues sont bien plus dures qu'avant (l'araignée ogre seule tuait une run sur deux à 80 XP). Ajustement faible (Monster Core p. 6) codé pour l'araignée ogre de la vague 6 (niveau 4, venin et toile DD 20).
 
-## Habillage (étapes 1 à 4)
+## Habillage (étapes 1 à 5)
 
 Figurines, portraits et textures peints avec Gemini (images marquées par Google comme générées par IA), puis découpés par `tools/assets/decoupe.py` (opencv et numpy) vers `packages/client/public/images`.
 
@@ -870,6 +870,10 @@ Figurines, portraits et textures peints avec Gemini (images marquées par Google
 | Sorts     | `render/spellFx.ts` : incantation, trajet, impact ; l'image et la couleur viennent du type de dégâts, la forme du ciblage, avec quelques exceptions par sort. Les dégâts s'affichent à l'impact. Rien n'est montré d'une créature hors de vue |
 | Écran     | Léger tremblement sur les gros sorts et les coups critiques, coupé si le système demande moins d'animations                                                                                                                                   |
 | Coups     | Sang, os ou bois selon la cible, flèche au-delà de 15 ft, fumée quand un ouvrage tombe                                                                                                                                                        |
+| Interface | Cadres de bois et de laiton, parchemin pour les conversations, les quêtes et la fiche : `render/skin.ts` (Phaser) et `ui/skin.css` (HTML) ; cadre et parchemin dessinés par `tools/assets/interface.py`                                       |
+| Actions   | Tuiles façon BG3 : icône, touche, coût en losanges, nombre restant, nom ; détails au survol                                                                                                                                                   |
+| Icônes    | `images/icones/<nom>.webp`, au nom du sort ou de l'action ; `decoupe.py icones` remplace une icône provisoire par la peinte                                                                                                                   |
+| Polices   | Cinzel (titres) et Alegreya Sans modifiée (« Texte Jeu »), licence SIL OFL, dans `public/polices`                                                                                                                                             |
 
 ## Mise en ligne sur Render (service web)
 

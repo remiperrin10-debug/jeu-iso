@@ -17,6 +17,8 @@ import { GamePanels } from './ui/gamePanels.ts';
 import { ReactionPrompt } from './ui/reactionPrompt.ts';
 import { SavesPanel } from './ui/savesPanel.ts';
 import { SurvivalPanel } from './ui/survivalPanel.ts';
+// Après les autres feuilles de style : habillage des panneaux.
+import './ui/skin.css';
 
 declare global {
   interface Window {

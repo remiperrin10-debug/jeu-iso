@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { FONT_TEXT } from './skin.ts';
 
 const FLOAT_DEPTH = 2_500_000;
 
@@ -18,8 +19,8 @@ export function floatText(
   const duration = opts.duration ?? 2400;
   const t = scene.add
     .text(x, y, text, {
-      fontFamily: 'Arial, sans-serif',
-      fontSize: `${opts.size ?? 15}px`,
+      fontFamily: FONT_TEXT,
+      fontSize: `${(opts.size ?? 15) + 2}px`,
       fontStyle: 'bold',
       color,
       stroke: '#000000',

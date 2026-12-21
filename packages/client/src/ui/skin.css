@@ -1,0 +1,215 @@
+/* Habillage, étape 5 : polices et matières (les mêmes que render/skin.ts pour Phaser). */
+@font-face {
+  font-family: 'Texte Jeu';
+  font-weight: 500;
+  font-display: swap;
+  src: url('/polices/texte-jeu-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Texte Jeu';
+  font-weight: 700;
+  font-display: swap;
+  src: url('/polices/texte-jeu-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: Cinzel;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/polices/cinzel-latin-700-normal.woff2') format('woff2');
+}
+:root {
+  --bois:
+    linear-gradient(rgba(20, 13, 8, 0.8), rgba(14, 9, 6, 0.88)),
+    url('/images/terrain/planches.webp') 0 0 / 280px;
+  --parchemin:
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 60%, rgba(70, 40, 12, 0.35) 100%),
+    url('/images/ui/parchemin.webp') 0 0 / 512px;
+  --bouton: linear-gradient(#3a2b1d, #211710);
+  --laiton: linear-gradient(#e9c878, #a97c36);
+}
+
+/* Cadre de bois et de laiton. */
+.gp-panel,
+.acc-card,
+.sv-run:not(.in-combat) {
+  background: var(--bois);
+  border: 11px solid transparent;
+  border-image: url('/images/ui/cadre-2x.webp') 52 / 26px / 2px stretch;
+  border-radius: 0;
+}
+.sv-run:not(.in-combat) {
+  padding: 2px 8px;
+}
+.sv-run.in-combat {
+  border-color: #b98d45;
+  border-radius: 2px;
+}
+.net-panel {
+  background: var(--bois);
+  border: 1px solid #b98d45;
+  border-radius: 2px;
+}
+.gp-title,
+.acc h1,
+.acc h2,
+.gp-quest .name,
+.hb-label,
+.gp-panel h3 {
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 700;
+}
+.gp-title {
+  font-size: 18px;
+}
+
+/* Boutons. */
+.gp-btn,
+.acc .btn,
+.net-panel button,
+.hb-card,
+.sv-reward {
+  background: var(--bouton);
+  border: 1px solid #6b5330;
+  border-radius: 2px;
+  box-shadow:
+    0 0 0 1px #0b0704,
+    inset 0 1px 0 rgba(255, 233, 174, 0.12);
+  color: #f3e6c8;
+}
+.gp-btn:hover:not(:disabled),
+.acc .btn:hover:not(:disabled),
+.net-panel button:hover,
+.hb-card:hover,
+.sv-reward:hover {
+  border-color: #e2b857;
+  filter: brightness(1.15);
+}
+.gp-btn.primary,
+.acc .btn.primary,
+.net-banner button {
+  background: var(--laiton);
+  border-color: #ffe9ae;
+  color: #1a1008;
+}
+.acc .btn.primary:hover:not(:disabled) {
+  background: var(--laiton);
+}
+.gp-btn.on,
+.gp-heroes .gp-btn.on,
+.acc-tabs button.on,
+.hb-card.on {
+  background: linear-gradient(#5a4426, #3a2a16);
+  border-color: #e2b857;
+}
+.sv-reward {
+  border-left-width: 4px;
+}
+.sv-reward.consumable {
+  border-left-color: #5fb0ff;
+}
+.sv-reward.reinforcement {
+  border-left-color: #6fd36a;
+}
+.sv-reward.permanent {
+  border-left-color: #c9a7ff;
+}
+.gp-panel select,
+.hb-name,
+.sv-name,
+.acc input,
+.acc-bar,
+.acc-tabs,
+.acc-box,
+.acc-game,
+.acc-panel {
+  border-radius: 2px !important;
+}
+.gp-portrait {
+  border: 2px solid #b98d45;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px #0b0704;
+}
+
+/* Parchemin : conversations et journal des quêtes, à l'encre brune. */
+.gp-dialogue,
+.gp-quests {
+  background: var(--parchemin);
+  color: #2b1d10;
+}
+.gp-dialogue .gp-head,
+.gp-dialogue .gp-choices,
+.gp-dialogue .gp-shop,
+.gp-quests .gp-head,
+.gp-quests .gp-foot,
+.gp-quest {
+  border-color: rgba(90, 60, 25, 0.45);
+}
+.gp-dialogue .gp-title,
+.gp-quests .gp-title,
+.gp-dialogue h3,
+.gp-quests h3 {
+  color: #5a1f12;
+}
+.gp-dialogue .gp-sub,
+.gp-dialogue .gp-hint,
+.gp-quests .gp-sub,
+.gp-quests .gp-hint,
+.gp-dialogue .gp-items .desc,
+.gp-dialogue .gp-items td.qty {
+  color: #5c4527;
+}
+.gp-dialogue .gp-money {
+  color: #6b4508;
+}
+.gp-dialogue .gp-items td {
+  border-color: rgba(90, 60, 25, 0.3);
+}
+.gp-line b {
+  color: #5a1f12;
+}
+.gp-line.heros,
+.gp-line.heros b {
+  color: #1f3f5c;
+}
+.gp-line.narration {
+  color: #5c4527;
+}
+.gp-line.info {
+  color: #1f5a45;
+  border-left-color: #2f7a66;
+}
+.gp-choice {
+  background: rgba(70, 42, 14, 0.12);
+  border-color: rgba(90, 60, 25, 0.35);
+  border-radius: 2px;
+  color: #2b1d10;
+}
+.gp-choice:hover:not(:disabled) {
+  background: rgba(70, 42, 14, 0.26);
+  border-color: #6b3a12;
+}
+.gp-choice:disabled {
+  color: #6b563a;
+}
+.gp-choice .num {
+  color: #7a2f12;
+}
+.gp-quest .status {
+  color: #f3e6c8;
+}
+.gp-quest .old {
+  color: #6b563a;
+}
+
+/* Ascenseurs discrets. */
+.gp-panel *,
+.acc {
+  scrollbar-color: #8a6a38 rgba(0, 0, 0, 0.25);
+  scrollbar-width: thin;
+}
+
+/* L'intendance se place sous le bandeau de la run. */
+.sv-camp {
+  top: 158px;
+  max-height: calc(100vh - 250px);
+}

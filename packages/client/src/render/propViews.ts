@@ -7,6 +7,7 @@ import type { ContainerState, Facing, MapIndex, NpcState, Pos, Trap } from '@jeu
 import { DIRECTIONS, depthOf, gridToScreen, npcDef } from '@jeu-iso/shared';
 import { addDecor, decorById, figureById } from './art.ts';
 import { PAWN, TEX } from './textures.ts';
+import { FONT_TEXT } from './skin.ts';
 
 function feetOf(
   index: MapIndex,
@@ -55,16 +56,16 @@ export class NpcView {
     this.mirror = fig ? [fig.footX / 256, 1 - fig.footX / 256] : null;
     const letter = scene.add
       .text(0, -20, fig ? '' : def.name.charAt(0), {
-        fontFamily: 'Arial, sans-serif',
+        fontFamily: FONT_TEXT,
         fontStyle: 'bold',
-        fontSize: '14px',
+        fontSize: '15px',
         color: '#111111',
       })
       .setOrigin(0.5);
     const name = scene.add
       .text(0, -this.tall - 4, def.name, {
-        fontFamily: 'Arial, sans-serif',
-        fontSize: '11px',
+        fontFamily: FONT_TEXT,
+        fontSize: '12px',
         color: '#ffe9a8',
         stroke: '#000000',
         strokeThickness: 3,
