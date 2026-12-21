@@ -581,6 +581,17 @@ export class CharacterView {
     this.lunge = { t: 0, dx: dx / n, dy: dy / n };
   }
 
+  /** Convocation : le pion apparaît en fondu après `delay` ms. */
+  appear(delay: number): void {
+    this.body.setAlpha(0);
+    this.body.scene.tweens.add({
+      targets: this.body,
+      alpha: this.concealed ? 0.45 : 1,
+      delay,
+      duration: 450,
+    });
+  }
+
   /** Recul et éclat rouge quand la créature est touchée. */
   recoil(): void {
     this.hurt = 1;

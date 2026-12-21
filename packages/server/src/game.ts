@@ -289,7 +289,7 @@ export function animationDelay(events: readonly GameEvent[]): number {
     if (e.type === 'moved') ms += Math.max(0, e.path.length - 1) * 160;
     else if (e.type === 'roll') ms += 380;
     else if (e.type === 'damage' || e.type === 'reaction' || e.type === 'healed') ms += 250;
-    else if (e.type === 'spellCast') ms += 650;
+    else if (e.type === 'spellCast') ms += 1300;
     else if (e.type === 'turnStarted') ms += 250;
   }
   return Math.min(ms, 6000);

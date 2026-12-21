@@ -724,7 +724,14 @@ export type GameEvent =
   | { type: 'damage'; creatureId: string; amount: number; critical: boolean; blocked: number }
   | { type: 'healed'; creatureId: string; amount: number }
   | { type: 'strikeMissed'; creatureId: string; cell: Pos }
-  | { type: 'spellCast'; creatureId: string; spellId: string; cells: Pos[] }
+  /** `targetIds` : créatures visées ou prises dans la zone (sert seulement à l'affichage). */
+  | {
+      type: 'spellCast';
+      creatureId: string;
+      spellId: string;
+      cells: Pos[];
+      targetIds?: string[];
+    }
   | { type: 'conditionChanged'; creatureId: string; text: string }
   | { type: 'reaction'; creatureId: string; name: string }
   | { type: 'creatureDown'; creatureId: string; dead: boolean }

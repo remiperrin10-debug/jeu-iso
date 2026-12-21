@@ -612,6 +612,7 @@ function castLightOutsideCombat(ctx: Ctx, intent: Extract<Intent, { type: 'castS
     creatureId: caster.id,
     spellId: r.spell.id,
     cells: r.cells,
+    targetIds: r.targets.map((t) => t.id),
   });
   log(ctx, 'info', `${caster.name} lance ${r.spell.name} — tour de magie.`);
   applyStage3Spell(ctx, caster, r.spell, r.targets, r, rank);
@@ -678,7 +679,13 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
   const first = r.targets[0];
   if (first && first.id !== caster.id) face(caster, first.pos);
   else if (intent.point) face(caster, intent.point);
-  ctx.events.push({ type: 'spellCast', creatureId: caster.id, spellId: spell.id, cells: r.cells });
+  ctx.events.push({
+    type: 'spellCast',
+    creatureId: caster.id,
+    spellId: spell.id,
+    cells: r.cells,
+    targetIds: r.targets.map((t) => t.id),
+  });
   const heightened = spell.rank === 0 || rank > spell.rank ? ` au rang ${rank}` : '';
   const shapedText =
     r.shaped === 'reach' ? ' (Allonge de sort)' : r.shaped === 'widen' ? ' (Élargissement)' : '';

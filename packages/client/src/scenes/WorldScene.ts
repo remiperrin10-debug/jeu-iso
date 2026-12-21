@@ -80,6 +80,8 @@ import { figureOf } from '../render/art.ts';
 import { CharacterView } from '../render/characterView.ts';
 import { DebugOverlay } from '../render/debugOverlay.ts';
 import { DEGREE_COLORS, floatText } from '../render/floatingText.ts';
+import type { FxPoint } from '../render/spellFx.ts';
+import { SpellFx } from '../render/spellFx.ts';
 import { MapView } from '../render/mapView.ts';
 import { isOccluded } from '../render/occlusion.ts';
 import { PathPreview } from '../render/pathPreview.ts';
@@ -195,6 +197,9 @@ export class WorldScene extends Phaser.Scene {
   private darkZones!: TileOverlay;
   /** Flash de la zone d'un sort lancé. */
   private flash!: TileOverlay;
+  private fx!: SpellFx;
+  /** Dernier sort joué : ses jets et ses dégâts n'ont pas les effets d'un coup d'arme. */
+  private castName: string | null = null;
   private anyMoving = false;
   private pendingTransition = false;
   private transitioning = false;
@@ -231,6 +236,7 @@ export class WorldScene extends Phaser.Scene {
     this.darkZones = new TileOverlay(this, 0.45);
     this.area = new TileOverlay(this, 0.55);
     this.flash = new TileOverlay(this, 0.6);
+    this.fx = new SpellFx(this);
     this.buildMap();
     this.centerOnSelection(false);
 
@@ -684,6 +690,37 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
+  /** Point d'effet d'une créature affichée, ou null si le joueur ne la voit pas. */
+  private fxPoint(id: string | undefined): FxPoint | null {
+    const c = id ? this.creature(id) : undefined;
+    const v = c ? this.views.get(c.id) : undefined;
+    if (!c || !v || !this.shownCreature(c)) return null;
+    return { x: v.feet.x, y: v.feet.y, depth: v.depth };
+  }
+
+  /** Effet d'un sort ou d'un souffle ; renvoie la durée avant ses conséquences. */
+  private playSpell(e: Extract<GameEvent, { type: 'spellCast' }>, c: Creature | undefined): number {
+    const breath =
+      e.spellId === 'breath' && c ? templateOf(this.session.world, c).abilities.breath : undefined;
+    const spell = e.spellId === 'breath' ? undefined : spellById(e.spellId);
+    this.castName = spell?.name ?? breath?.name ?? null;
+    const cells: FxPoint[] = [];
+    for (const p of e.cells) {
+      const cell = this.index.cellAtPos(p);
+      if (!cell || this.fog.seen(this.index, p) === SEEN_NONE) continue;
+      const s = gridToScreen(p.x, p.y, cell.z);
+      cells.push({ x: s.x, y: s.y, depth: depthOf(p.x, p.y, cell.z, true) });
+    }
+    return this.fx.cast({
+      spellId: e.spellId,
+      damage: spell?.damage?.type ?? breath?.damage.type,
+      targeting: spell?.targeting ?? 'cone',
+      from: this.fxPoint(e.creatureId),
+      targets: (e.targetIds ?? []).map((id) => this.fxPoint(id)).filter((p) => p !== null),
+      cells,
+    });
+  }
+
   private playNext(): void {
     const e = this.queue.shift();
     if (!e) {
@@ -714,8 +751,18 @@ export class WorldScene extends Phaser.Scene {
         const d = e.detail;
         // Habillage : élan de l'attaquant (les jets de sauvegarde ont aussi une source).
         const foe = e.targetId ? this.views.get(e.targetId) : undefined;
-        if (foe && !/contre|^(Vigueur|Réflexes|Volonté)/.test(d.label))
+        const attack = !!foe && !/contre|^(Vigueur|Réflexes|Volonté)/.test(d.label);
+        const bySpell = this.castName !== null && d.label.startsWith(this.castName);
+        if (attack && !bySpell) {
+          this.castName = null;
           this.views.get(e.creatureId)?.strikeAt(foe.feet);
+          // Tir : au-delà de l'allonge, la flèche part.
+          const a = this.creature(e.creatureId);
+          const b = this.creature(e.targetId ?? '');
+          const from = this.fxPoint(e.creatureId);
+          const to = this.fxPoint(e.targetId);
+          if (a && b && from && to && distanceFeet(a.pos, b.pos) > 15) this.fx.shot(from, to);
+        }
         if (d.label === 'Initiative') {
           this.float(c, `Initiative ${d.total}`, '#9fd8ff', 13);
           return next(90);
@@ -736,6 +783,12 @@ export class WorldScene extends Phaser.Scene {
         const v = c ? this.views.get(c.id) : undefined;
         if (c && v) v.sync(c, maxHpOf(this.session.world, c), true);
         v?.recoil();
+        const at = this.fxPoint(e.creatureId);
+        if (c && at && this.castName === null) {
+          const traits = c.structure ? [] : (templateOf(this.session.world, c).traits ?? []);
+          const dry = traits.some((t) => /undead|construct|elemental|ooze|plant/.test(t));
+          this.fx.hit(at, c.structure ? 'wood' : dry ? 'bone' : 'blood', e.critical);
+        }
         this.float(
           c,
           `−${e.amount}${e.critical ? ' !' : ''}${e.blocked ? ` (bloqué ${e.blocked})` : ''}`,
@@ -754,6 +807,8 @@ export class WorldScene extends Phaser.Scene {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
         if (c && v) v.sync(c, maxHpOf(this.session.world, c), true);
+        const at = this.fxPoint(e.creatureId);
+        if (at && this.castName === null) this.fx.mend(at);
         this.float(c, `+${e.amount}`, '#6fe36f', 17);
         return next(350);
       }
@@ -767,13 +822,15 @@ export class WorldScene extends Phaser.Scene {
         this.float(c, name, '#d7b6ff', 15);
         if (e.cells.length > 0) {
           this.flash.show(this.index, e.cells, AREA_COLOR, 0.6);
-          this.time.delayedCall(650, () => this.flash.clear());
+          this.time.delayedCall(900, () => this.flash.clear());
         }
-        return next(650);
+        return next(this.playSpell(e, c));
       }
       case 'creatureDown': {
+        const gone = this.fxPoint(e.creatureId);
         this.syncAll();
         const c = this.creature(e.creatureId);
+        if (gone && (c?.structure || c?.summon)) this.fx.puff(gone, c.structure ? 1.4 : 1);
         this.float(
           c,
           c?.structure ? 'Détruit !' : e.dead ? 'Mort' : 'Hors de combat',
@@ -816,6 +873,7 @@ export class WorldScene extends Phaser.Scene {
         return next(300);
       }
       case 'turnStarted': {
+        this.castName = null;
         this.syncAll();
         const v = this.views.get(e.creatureId);
         // Lot 8 : la caméra ne va pas montrer une créature hors de vue.
@@ -875,11 +933,23 @@ export class WorldScene extends Phaser.Scene {
         const v = c ? this.views.get(c.id) : undefined;
         if (v) this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
         this.float(c, 'Convoqué !', '#9fd8ff', 14);
-        return next(500);
+        const at = this.fxPoint(e.creatureId);
+        if (!c || !v || !at) return next(500);
+        const traits = templateOf(this.session.world, c).traits ?? [];
+        const kind = traits.includes('undead')
+          ? 'undead'
+          : traits.includes('elemental')
+            ? 'elemental'
+            : 'animal';
+        v.appear(this.fx.summon(at, kind));
+        return next(1200);
       }
       case 'banished': {
         const v = this.views.get(e.creatureId);
-        if (v) floatText(this, v.feet.x, v.feet.y - FLOAT_Y, 'Disparaît', '#9fd8ff', { size: 13 });
+        if (v) {
+          this.fx.puff({ x: v.feet.x, y: v.feet.y, depth: v.depth });
+          floatText(this, v.feet.x, v.feet.y - FLOAT_Y, 'Disparaît', '#9fd8ff', { size: 13 });
+        }
         this.time.delayedCall(250, () => this.removeGoneViews());
         return next(350);
       }

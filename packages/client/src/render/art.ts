@@ -49,6 +49,27 @@ export const TERRAIN_NAMES = [
 ] as const;
 export type TerrainName = (typeof TERRAIN_NAMES)[number];
 
+/** Éclats de magie (images/effets) : voir render/spellFx.ts. */
+export const EFFECT_NAMES = [
+  'feu',
+  'flamme',
+  'glace',
+  'foudre',
+  'lumiere',
+  'arcane',
+  'acide',
+  'onde',
+  'cercle-arcane',
+  'cercle-mort',
+  'cercle-sacre',
+  'fumee',
+  'lianes',
+  'ombres',
+  'griffes',
+  'roches',
+] as const;
+export type EffectName = (typeof EFFECT_NAMES)[number];
+
 /** Profils qui empruntent la figurine d'un autre. */
 const ALIASES: Readonly<Record<string, string>> = {};
 const PORTRAITS = new Set<string>(portraits as string[]);
@@ -58,6 +79,7 @@ export function preloadArt(scene: Phaser.Scene): void {
     scene.load.image(`fig-${id}`, `images/figurines/${id}.webp`);
   for (const id of Object.keys(DECOR)) scene.load.image(`dec-${id}`, `images/decor/${id}.webp`);
   for (const id of PORTRAITS) scene.load.image(`por-${id}`, `images/portraits/${id}.webp`);
+  for (const id of EFFECT_NAMES) scene.load.image(`fx-${id}`, `images/effets/${id}.webp`);
   for (const id of TERRAIN_NAMES) scene.load.image(`sol-${id}`, `images/terrain/${id}.webp`);
 }
 

@@ -24,7 +24,7 @@ import { samePos } from '../grid/mapIndex.ts';
 import { isValidStep } from '../grid/neighbors.ts';
 import type { Pos } from '../grid/types.ts';
 import { DEGREE_LABELS, isSuccess } from '../rules/checks.ts';
-import { coneColumns, inColumns } from '../rules/areas.ts';
+import { columnsToCells, coneColumns, inColumns } from '../rules/areas.ts';
 import {
   canAct,
   coverBetween,
@@ -456,7 +456,13 @@ export function breathAttack(ctx: Ctx, intent: Extract<Intent, { type: 'breath' 
   const recharge = ctx.dice.die(4);
   c.breathReadyRound = combat.round + recharge + 1;
   const roll = rollDice(ctx, b.damage.count, b.damage.sides);
-  ctx.events.push({ type: 'spellCast', creatureId: c.id, spellId: 'breath', cells: [] });
+  ctx.events.push({
+    type: 'spellCast',
+    creatureId: c.id,
+    spellId: 'breath',
+    cells: columnsToCells(mapOf(ctx.world, c), cols),
+    targetIds: targets.map((t) => t.id),
+  });
   log(
     ctx,
     'info',

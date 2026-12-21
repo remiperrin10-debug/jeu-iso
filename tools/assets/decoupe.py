@@ -7,6 +7,9 @@ python3 tools/assets/decoupe.py decor planche.png palissade:66:16:c22 porte-ouve
     la case ; options : m (miroir), cN (retire N pixels de hauteur dans le bas d'un bloc carré, dont
     les angles restent d'aplomb), hN (écrase la hauteur à N %),
     p (ancré au milieu du pied : tronc, poteau), v (feuillage : retire les reflets roses).
+python3 tools/assets/decoupe.py effets planche.png feu flamme glace ... fumee+
+    grille de 4 x 2 effets sur fond noir, affichés en lumière ajoutée ; « + » : image opaque
+    (fumée, lianes…), transparence tirée de la luminosité.
 python3 tools/assets/decoupe.py portraits planche.png kael fenn lyra bram sora isaure elio ysolde
     grille de 4 x 2 bustes.
 python3 tools/assets/decoupe.py terrain planche.png
@@ -199,6 +202,35 @@ def terrain(path):
                     [cv2.IMWRITE_WEBP_QUALITY, 90])
 
 
+def effets(path, names):
+    """Planche de 4 x 2 effets lumineux sur fond noir."""
+    img = cv2.imread(path)[2:-2, 2:-2].astype(np.float32)
+    h, w = img.shape[:2]
+    out_dir = ROOT / 'public/images/effets'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for i, name in enumerate(names):
+        c, r = i % 4, i // 4
+        cell = img[round(r * h / 2) : round((r + 1) * h / 2), round(c * w / 4) : round((c + 1) * w / 4)]
+        ch, cw = cell.shape[:2]
+        cell = np.clip((cell - 9) * 255 / 246, 0, 255)
+        # Bords éteints : aucun carré visible autour de l'effet.
+        dx = np.minimum(np.arange(cw), np.arange(cw)[::-1]) / 9
+        dy = np.minimum(np.arange(ch), np.arange(ch)[::-1]) / 9
+        fade = np.clip(np.minimum(dx[None, :], dy[:, None]), 0, 1)
+        if name.endswith('+'):
+            lum = cell.max(axis=2) / 255
+            # Les lianes sont mates : plus opaques et un peu éclaircies.
+            gain, light = (9, 2.6) if name == 'lianes+' else (3.2, 1)
+            a = np.clip(lum * gain, 0, 1)
+            rgb = light * cell / np.maximum(a, 0.05)[..., None]
+            a = a * fade
+            cell = np.dstack([np.clip(rgb, 0, 255), a * 255])
+        else:
+            cell = cell * fade[..., None]
+        cv2.imwrite(str(out_dir / f"{name.rstrip('+')}.webp"), cell.round().astype(np.uint8),
+                    [cv2.IMWRITE_WEBP_QUALITY, 92])
+
+
 def portraits(path, names):
     """Planche de 4 x 2 bustes : une image par cellule, sans les traits noirs."""
     img = cv2.imread(path)
@@ -219,6 +251,8 @@ if __name__ == '__main__':
         figurines(sys.argv[2], sys.argv[3:])
     elif sys.argv[1] == 'decor':
         decor(sys.argv[2], sys.argv[3:])
+    elif sys.argv[1] == 'effets':
+        effets(sys.argv[2], sys.argv[3:])
     elif sys.argv[1] == 'portraits':
         portraits(sys.argv[2], sys.argv[3:])
     else:
