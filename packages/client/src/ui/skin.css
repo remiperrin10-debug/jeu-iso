@@ -314,3 +314,33 @@
   font-size: 14px;
   color: #d9c9a6;
 }
+
+/* Survie : événements et reliques. */
+.sv-event {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  z-index: 60;
+}
+.sv-event .story {
+  font-size: 18px;
+  line-height: 1.45;
+  margin: 0 0 12px;
+}
+.sv-event .gain {
+  color: #f3d68c;
+}
+.sv-reward.relic {
+  border-left: 4px solid #58c9c2;
+}
+.sv-reward:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sv-boons {
+  color: #f3d68c;
+}

@@ -3,6 +3,7 @@
  * choix des cibles et des zones, jets d'attaque de sort, jets de sauvegarde, soins.
  * resolveSpell() sert à la fois à la résolution, à l'aperçu de l'interface et à l'IA.
  */
+import { hasRelic } from '../survival/relics.ts';
 import { applyLot10Spell, dispelTargetAt, heldWeaponOf, tryCounterspell } from './spells10.ts';
 import type { SpellExtra } from './spells11.ts';
 import {
@@ -540,6 +541,19 @@ function spendResource(ctx: Ctx, c: Creature, spellId: string, rank: number): st
   if (any.source === 'focus') {
     st.focusPoints -= 1;
     return 'point de focalisation';
+  }
+  // Relique « Grimoire sans fin » : le premier sort préparé de la vague est gratuit.
+  const run = ctx.s.survival;
+  if (
+    any.source === 'slot' &&
+    ctx.s.combat &&
+    c.id === run?.heroId &&
+    !run.grimoireUsed &&
+    hasRelic(ctx.s, 'grimoire')
+  ) {
+    run.grimoireUsed = true;
+    ctx.events.push({ type: 'reaction', creatureId: c.id, name: 'Grimoire sans fin' });
+    return 'Grimoire sans fin : emplacement conservé';
   }
   if (any.source === 'slot' && templateOf(ctx.world, c).spellcasting?.spontaneous) {
     // Lot 11 : lanceur spontané : un emplacement libre de ce rang.

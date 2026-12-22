@@ -1,3 +1,4 @@
+import type { BoonId } from '../survival/relics.ts';
 import type { PactOffer, Threat } from '../survival/threats.ts';
 import type { ArmorRunes, WeaponRunes } from '../data/runes.ts';
 import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts';
@@ -550,6 +551,16 @@ export interface SurvivalState {
   nextThreat?: number | null;
   /** Menace de la vague en cours (ou de la dernière). */
   threat?: Threat | null;
+  /** Étape B : reliques gagnées, et leurs usages « une fois par vague ». */
+  relics?: string[];
+  phenixUsed?: boolean;
+  grimoireUsed?: boolean;
+  /** Événement en attente d'un choix, texte du dernier dénouement, événements déjà vus. */
+  eventId?: string | null;
+  eventNote?: { title: string; text: string; got: string[] } | null;
+  eventsSeen?: string[];
+  /** Effets de la prochaine vague (puis de la vague en cours). */
+  boons?: BoonId[];
   /** Pactes proposés (null : rien à décider), et pactes acceptés depuis le début. */
   pactOffer?: PactOffer[] | null;
   pacts?: string[];
@@ -686,6 +697,8 @@ export type Intent =
   | { type: 'chooseReward'; index: number }
   /** Survie : choisir la prochaine menace (on peut changer d'avis avant de lancer la vague). */
   | { type: 'chooseThreat'; index: number }
+  /** Survie : répondre à l'événement en cours. */
+  | { type: 'chooseEvent'; index: number }
   /** Survie : accepter un des pactes proposés, ou tous les refuser (null). */
   | { type: 'choosePact'; index: number | null }
   /** Lot 7, étape 3 (survie) : acheter à l'intendant du fortin (objet, garde, piège). */

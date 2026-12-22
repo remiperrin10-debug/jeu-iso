@@ -13,6 +13,12 @@
  * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
+import { gainHeroPoints } from '../combat/heroPoints.ts';
+import { degreeOf } from '../rules/checks.ts';
+import type { World } from '../state/types.ts';
+import { CHECK_NAMES, EVENTS, eventById, eventChoiceProblem, eventDc } from './events.ts';
+import type { EventCheck, EventEffects } from './events.ts';
+import { BOONS, MAX_RELICS, RELICS, hasRelic, relicById } from './relics.ts';
 import { WEAPONS } from '../data/items.ts';
 import { COMPANION_IDS, companionSpec, companionTemplateId } from '../data/pregens.ts';
 import { etchProblem, runeById } from '../data/runes.ts';
@@ -419,7 +425,7 @@ export function rollRewards(ctx: Ctx, wave: number): Reward[] {
           id: 'garde',
           qty: recruits,
           label: recruits > 1 ? 'Deux recrues' : 'Une recrue',
-          description: `${recruits > 1 ? 'Deux gardes' : 'Un garde'} du fortin (niveau 1, matraque et arbalète) rejoi${recruits > 1 ? 'gnent' : 'nt'} la défense.`,
+          description: `${recruits > 1 ? 'Deux gardes' : 'Un garde'} (niveau 1, matraque et arbalète) rejoi${recruits > 1 ? 'gnent' : 'nt'} la défense.`,
         }
       : goldReward('reinforcement', 25);
   const permanents = SHOP.filter(
@@ -576,6 +582,12 @@ export function chooseReward(ctx: Ctx, intent: Extract<Intent, { type: 'chooseRe
 
 function giveReward(ctx: Ctx, r: Reward): void {
   const run = ctx.s.survival;
+  const relic = relicById(r.id);
+  if (relic) {
+    if (run) run.relics = [...(run.relics ?? []), relic.id];
+    log(ctx, 'info', `Relique « ${relic.name} » : ${relic.effect}`);
+    return;
+  }
   if (r.id === 'pieces') {
     if (run?.works) run.works = { ...run.works, points: run.works.points + r.qty };
     return;
@@ -602,6 +614,14 @@ export function grantReward(ctx: Ctx, r: Reward, why: string): void {
   const stale =
     (r.id === 'garde' && aliveGuards(s) + r.qty > MAX_GUARDS) ||
     (r.kind === 'permanent' && r.id !== 'or' && owns(s, r.id));
+  // Relique déjà gagnée entre-temps, ou maximum atteint : une autre, ou de l'or.
+  if (r.kind === 'relic' && r.id !== 'or') {
+    const full = (s.survival?.relics ?? []).length >= MAX_RELICS;
+    if (full || hasRelic(s, r.id)) {
+      grantReward(ctx, relicReward(ctx) ?? goldReward('relic', 80), why);
+      return;
+    }
+  }
   const given = stale ? goldReward(r.kind, r.id === 'garde' ? 10 * r.qty : 30) : r;
   giveReward(ctx, given);
   log(ctx, 'info', `${why} : ${given.label}.`);
@@ -627,18 +647,29 @@ const guardReward = (qty: number): Reward => ({
   description: 'Gardes de niveau 1 : matraque et arbalète.',
 });
 
+/** Une relique que l'on n'a pas, ou null (déjà MAX_RELICS). */
+export function relicReward(ctx: Ctx): Reward | null {
+  const s = ctx.s;
+  if ((s.survival?.relics ?? []).length >= MAX_RELICS) return null;
+  const r = pick(
+    ctx,
+    RELICS.filter((x) => !hasRelic(s, x.id)),
+  );
+  return r
+    ? { kind: 'relic', id: r.id, qty: 1, label: `Relique : ${r.name}`, description: r.effect }
+    : null;
+}
+
 /** Un gain de valeur 1 (petit) à 3 (gros). */
 function rollGain(ctx: Ctx, size: Danger, wave: number): Reward {
   const s = ctx.s;
+  // Une fois sur deux, un gros gain est une relique.
+  if (size === 3 && ctx.dice.die(2) === 1) {
+    const relic = relicReward(ctx);
+    if (relic) return relic;
+  }
   const room = MAX_GUARDS - aliveGuards(s);
-  const permanents = SHOP.filter(
-    (e) =>
-      e.category === 'permanent' &&
-      wave >= e.minWave &&
-      !owns(s, e.id) &&
-      !runeUseless(s, e.id) &&
-      (!itemById(e.id).permanent || !!s.survival?.hero),
-  ).map((e) => itemReward('permanent', e.id));
+  const permanents = permanentRewards(s, wave);
   const potion = wave >= 6 ? 'potion-soins-moderee' : 'potion-soins-inferieure';
   const options: Reward[] =
     size === 1
@@ -656,6 +687,126 @@ function rollGain(ctx: Ctx, size: Danger, wave: number): Reward {
             ...[pick(ctx, permanents)].filter((r) => r !== undefined),
           ];
   return pick(ctx, options) ?? goldReward('consumable', 25);
+}
+
+/** Objets permanents qui serviraient encore au magicien. */
+function permanentRewards(s: GameState, wave: number): Reward[] {
+  return SHOP.filter(
+    (e) =>
+      e.category === 'permanent' &&
+      wave >= e.minWave &&
+      !owns(s, e.id) &&
+      !runeUseless(s, e.id) &&
+      (!itemById(e.id).permanent || !!s.survival?.hero),
+  ).map((e) => itemReward('permanent', e.id));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Événements (étape B)
+// ---------------------------------------------------------------------------------------------
+
+/** Un événement que cette run n'a pas encore vu. */
+export function rollEvent(ctx: Ctx): string | null {
+  const s = ctx.s;
+  const seen = s.survival?.eventsSeen ?? [];
+  const fits = EVENTS.filter((e) => !e.needsGuard || aliveGuards(s) > 0);
+  const fresh = fits.filter((e) => !seen.includes(e.id));
+  return pick(ctx, fresh.length > 0 ? fresh : fits)?.id ?? null;
+}
+
+/** Bonus du magicien au jet d'un événement. */
+export function eventBonus(s: GameState, world: World, check: EventCheck): number {
+  const hero = heroOf(s);
+  if (!hero) return 0;
+  const t = templateOf(world, hero);
+  // Arcanes maîtrisées : Intelligence +4, 2 de maîtrise, plus le niveau.
+  return check === 'arcana' ? 6 + t.level : t[check];
+}
+
+export function chooseEvent(ctx: Ctx, intent: Extract<Intent, { type: 'chooseEvent' }>): void {
+  const run = requirePrep(ctx);
+  const s = ctx.s;
+  const event = eventById(run.eventId ?? '');
+  const choice = event?.choices[intent.index];
+  if (!event || !choice) fail('not_allowed', 'Aucun événement en cours.');
+  const problem = eventChoiceProblem(s, choice);
+  if (problem) fail('not_allowed', problem);
+  const spent = (choice.cost?.gold ?? 0) * 100;
+  if (spent) {
+    s.money -= spent;
+    ctx.events.push({ type: 'moneyChanged', delta: -spent });
+  }
+  if (choice.cost?.pieces && run.works)
+    run.works = { ...run.works, points: run.works.points - choice.cost.pieces };
+  let out = choice.success;
+  let roll = '';
+  if (choice.check) {
+    const natural = ctx.dice.die(20);
+    const bonus = eventBonus(s, ctx.world, choice.check);
+    const dc = eventDc(run.level ?? 3);
+    const degree = degreeOf(natural + bonus, dc, natural);
+    const ok = degree === 'success' || degree === 'critSuccess';
+    if (!ok) out = choice.failure ?? { text: '' };
+    roll = `${CHECK_NAMES[choice.check]} ${natural} + ${bonus} = ${natural + bonus} contre DD ${dc} : ${ok ? 'réussi' : 'raté'}. `;
+  }
+  run.eventId = null;
+  run.eventsSeen = [...(run.eventsSeen ?? []), event.id];
+  log(ctx, 'info', `${event.title} — ${choice.label}. ${roll}${out.text}`);
+  const got = applyOutcome(ctx, out);
+  run.eventNote = { title: event.title, text: `${roll}${out.text}`, got };
+}
+
+/** Applique un dénouement et renvoie ce qui a changé, en clair. */
+function applyOutcome(ctx: Ctx, o: EventEffects): string[] {
+  const s = ctx.s;
+  const run = s.survival;
+  if (!run) return [];
+  const got: string[] = [];
+  const give = (r: Reward): void => {
+    const relics = run.relics?.length ?? 0;
+    const money = s.money;
+    grantReward(ctx, r, 'Événement');
+    // Ce qui a vraiment été donné (de l'or remplace un gain devenu impossible).
+    const relic = (run.relics?.length ?? 0) > relics ? run.relics?.at(-1) : undefined;
+    const def = relic ? relicById(relic) : undefined;
+    got.push(
+      def
+        ? `Relique « ${def.name} » : ${def.effect}`
+        : s.money > money
+          ? `+${formatMoney(s.money - money)}`
+          : r.label,
+    );
+  };
+  if (o.gold) give(goldReward('consumable', o.gold));
+  if (o.pieces) give(piecesReward(o.pieces));
+  if (o.item) give(itemReward('consumable', o.item.id, o.item.qty));
+  if (o.caltrops)
+    give({
+      kind: 'consumable',
+      id: 'chausse-trappes',
+      qty: o.caltrops,
+      label: `Chausse-trappes à poser : +${o.caltrops}`,
+      description: '',
+    });
+  if (o.relic) give(relicReward(ctx) ?? goldReward('relic', 80));
+  if (o.permanent) give(pick(ctx, permanentRewards(s, run.wave)) ?? goldReward('permanent', 60));
+  if (o.guards && o.guards > 0) give(guardReward(o.guards));
+  if (o.guards && o.guards < 0) {
+    const lost = s.creatures.filter((c) => c.npcAlly && !c.dead).at(-1);
+    if (lost) {
+      s.creatures = s.creatures.filter((c) => c.id !== lost.id);
+      got.push(`${lost.name} est perdu`);
+    }
+  }
+  if (o.heroPoint) {
+    gainHeroPoints(ctx, 'événement');
+    got.push('+1 point d’héroïsme');
+  }
+  if (o.boons?.length) {
+    run.boons = [...new Set([...(run.boons ?? []), ...o.boons])];
+    got.push(...o.boons.map((b) => BOONS[b]));
+  }
+  return got;
 }
 
 /** Trois menaces de thèmes différents (faible, moyen, élevé), ou null avant le chef. */

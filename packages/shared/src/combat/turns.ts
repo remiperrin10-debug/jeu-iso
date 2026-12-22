@@ -6,6 +6,9 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { maxHpOf } from './conditions.ts';
+import { heal } from './core.ts';
+import { hasRelic } from '../survival/relics.ts';
 import { stenchAtTurnStart } from './monsters12.ts';
 import {
   confusedTurn,
@@ -399,6 +402,7 @@ function advance(ctx: Ctx, turnEnded = true): void {
       next = 0;
       combat.round += 1;
       combat.precisionUsedThisRound = {};
+      mendHeart(ctx);
     }
     const id = combat.order[next] ?? '';
     const c = ctx.s.creatures.find((x) => x.id === id);
@@ -586,4 +590,12 @@ export function checkOutcome(ctx: Ctx): boolean {
     return true;
   }
   return false;
+}
+
+/** Relique « Pierre de garde » : le cœur regagne 5 PV à chaque nouveau round. */
+function mendHeart(ctx: Ctx): void {
+  if (!hasRelic(ctx.s, 'pierre')) return;
+  const heart = ctx.s.creatures.find((c) => c.id === ctx.s.survival?.heartId);
+  if (!heart || heart.dead || heart.hp >= maxHpOf(ctx.world, heart)) return;
+  heal(ctx, heart, 5, 'Pierre de garde');
 }

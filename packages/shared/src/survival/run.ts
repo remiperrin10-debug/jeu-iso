@@ -13,6 +13,8 @@
  * Défaite : le cœur du fortin est détruit, le magicien meurt, ou plus personne ne peut se battre.
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
+import { EVENT_WAVES } from './events.ts';
+import { hasBoon, hasRelic } from './relics.ts';
 import { restRecovery } from '../combat/conditions.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
 import { FENN_LEVEL3 } from '../data/pregens.ts';
@@ -34,6 +36,7 @@ import {
   dropWaveLoot,
   goldOf,
   grantReward,
+  rollEvent,
   rollPacts,
   rollRewards,
   rollThreats,
@@ -126,6 +129,7 @@ export function startNextWave(ctx: Ctx): void {
   if (run.phase !== 'prep') fail('not_allowed', 'La run est terminée.');
   if (run.pendingLevel) fail('not_allowed', `Montez d’abord au niveau ${run.pendingLevel}.`);
   if (run.offer?.length) fail('not_allowed', 'Choisissez d’abord une récompense.');
+  if (run.eventId) fail('not_allowed', 'Répondez d’abord à l’événement.');
   if (run.pactOffer?.length) fail('not_allowed', 'Acceptez ou refusez d’abord un pacte.');
   if (run.threats?.length && !chosenThreat(run))
     fail('not_allowed', 'Choisissez d’abord la prochaine menace.');
@@ -170,6 +174,8 @@ export function startNextWave(ctx: Ctx): void {
     c.facing = 3;
     if (hasPact(s, 'fievre')) c.speedFeet += 10;
     if (hasPact(s, 'endurcis')) c.tempHp = wave >= 7 ? 8 : 4;
+    if (hasBoon(s, 'lents')) c.speedFeet = Math.max(5, c.speedFeet - 10);
+    if (hasBoon(s, 'effrayes') || hasRelic(s, 'masque')) c.frightened = 1;
     s.creatures.push(c);
     spawned.push(c);
   });
@@ -180,6 +186,8 @@ export function startNextWave(ctx: Ctx): void {
   run.threat = threat;
   run.threats = null;
   run.nextThreat = null;
+  run.eventNote = null;
+  armDefenders(ctx);
   const xp = spawned.reduce(
     (n, c) => n + creatureXp(templateOf(ctx.world, c).level, partyLevel),
     0,
@@ -191,6 +199,29 @@ export function startNextWave(ctx: Ctx): void {
     `Vague ${wave}/${WAVE_COUNT} — ${def.name} : ${spawned.length} ennemis (${xp} XP), par ${sides.length} côté${sides.length > 1 ? 's' : ''}.`,
   );
   startCombat(ctx, first);
+}
+
+/** Reliques et effets d'événement qui touchent la défense au début d'une vague. */
+function armDefenders(ctx: Ctx): void {
+  const s = ctx.s;
+  const run = s.survival;
+  if (!run) return;
+  run.phenixUsed = false;
+  run.grimoireUsed = false;
+  for (const c of s.creatures) {
+    if (c.side !== 'party' || c.dead) continue;
+    if (c.structure) {
+      if (c.id === run.heartId && hasBoon(s, 'fendu')) c.hp = Math.max(1, c.hp - 20);
+      continue;
+    }
+    const hero = c.id === run.heroId;
+    // Les PV temporaires ne se cumulent pas : on garde les plus nombreux.
+    if (hasBoon(s, 'benis') || (!hero && hasRelic(s, 'banniere'))) c.tempHp = Math.max(c.tempHp, 8);
+    if (!hero) continue;
+    if (hasRelic(s, 'vent')) c.speedFeet += 10;
+    if (hasRelic(s, 'gemme') && c.spellcasting) c.spellcasting.focusPoints += 1;
+    if (hasBoon(s, 'fatigue')) c.fatigued = true;
+  }
 }
 
 /**
@@ -217,6 +248,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     c.unconscious = false;
     c.hp = repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax);
   }
+  run.boons = [];
   regroupInside(ctx);
   // Lot 8 : préparatifs quotidiens : les orbes de Lumière s'éteignent.
   s.lights = [];
@@ -225,6 +257,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     if (c.side !== 'party' || c.dead) continue;
     const t = templateOf(ctx.world, c);
     c.speedFeet = t.speedFeet;
+    c.tempHp = 0;
     c.unloaded = [];
     delete c.battleCryBy;
     // Étape 3 : « une fois par jour » : baguettes et Férocité orque reviennent.
@@ -239,7 +272,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     }
   }
   const won = run.wave >= WAVE_COUNT;
-  const gold = goldOf(s, run.wave);
+  const gold = goldOf(s, run.wave) + (hasRelic(s, 'passeur') ? fallen.length * 100 : 0);
   run.phase = won ? 'won' : 'prep';
   if (!won) {
     // Étape 3 : or, récompense à choisir, montée de niveau.
@@ -256,6 +289,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
       run.threats = rollThreats(ctx, run.wave + 1);
       run.nextThreat = null;
       if (PACT_WAVES.includes(run.wave)) run.pactOffer = rollPacts(ctx);
+      if (EVENT_WAVES.includes(run.wave)) run.eventId = rollEvent(ctx);
     }
     const next = LEVEL_UPS[run.wave];
     if (run.hero && next) run.pendingLevel = next;

@@ -10,6 +10,7 @@
  * fin de la feuille de route (étape E). Ici, seulement les données et leurs effets chiffrés ; les
  * tirages et les gains sont dans shop.ts, l'arrivée des ennemis dans run.ts.
  */
+import { hasBoon } from './relics.ts';
 import type { GameState, SurvivalState } from '../state/types.ts';
 import type { Reward } from './hero.ts';
 import { waveDef } from './waves.ts';
@@ -303,7 +304,12 @@ export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
   const bats = hasPact(s, 'ailes') ? (wave >= 7 ? 2 : 1) : 0;
   return {
     ...def,
-    budget: Math.round(def.budget * (hasPact(s, 'horde') ? 1.2 : 1)),
+    budget: Math.round(
+      def.budget *
+        (hasPact(s, 'horde') ? 1.2 : 1) *
+        (hasBoon(s, 'renforces') ? 1.25 : 1) *
+        (hasBoon(s, 'affaiblis') ? 0.8 : 1),
+    ),
     sides: hasPact(s, 'encerclement') ? 4 : def.sides,
     ...(bats ? { extra: Array.from({ length: bats }, () => 'giant-bat') } : {}),
   };

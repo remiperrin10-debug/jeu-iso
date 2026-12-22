@@ -12,6 +12,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
 
+**Survie, deuxième version, étape B** : un événement après chaque vague impaire (14 textes à choix, certains avec un jet du magicien) et 14 reliques aux effets permanents, 4 au plus par run.
+
 **Survie, deuxième version, étape A** : après chaque vague, trois menaces au choix (danger faible, moyen ou élevé, avec une prime), sauf avant le chef ; après les vagues 2, 4, 6 et 8, trois pactes : un malus jusqu'à la fin de la run contre un gain immédiat. Difficulté pas encore réglée (elle le sera à l'étape E).
 
 **Cartes de survie** : quatre cartes au choix avant la run : le fortin, le village assiégé, les trois ponts et la crypte. Trois réglages : nuit ou jour, brume, défenses intactes ou en ruine (jour et brume : à ciel ouvert seulement). Entre les vagues, on construit barricades, palissades, braseros et chausse-trappes avec des pièces comptées. Un seul tableau des scores, avec le nom de la carte. Les vagues sont les mêmes partout : ces cartes n'ont **pas** été équilibrées. Voir « Cartes de survie ».
@@ -252,6 +254,18 @@ Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/sr
 | Vagues fixes | La 1re (éclaireurs gobelins) et la 10e (le chef de guerre)                                                                                                          |
 | Pactes       | 11 malus, cumulables ; le gain grossit avec le malus ; on peut refuser les trois                                                                                    |
 | Simuler      | `npm run sim -- --danger 3` ; `--pactes` accepte toujours le premier pacte                                                                                          |
+
+### Événements et reliques (survie, étape B)
+
+Données : `packages/shared/src/survival/events.ts` et `relics.ts`. Inventions du jeu, sauf le DD par niveau (GM Core).
+
+| Règle          | Détail                                                                                                                                                                  |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Événements     | Après les vagues 1, 3, 5, 7 et 9 ; jamais deux fois le même tant qu'il en reste ; toujours un choix gratuit et sans jet                                                 |
+| Jets           | Perception ou sauvegarde du magicien, ou Arcanes (hypothèse : maîtrisées, Intelligence +4) ; DD 18, 19 ou 20 aux niveaux 3, 4, 5 ; pas de point d'héroïsme sur ces jets |
+| Conséquences   | Immédiates (or, pièces, garde, relique…) ou pour la prochaine vague seulement                                                                                           |
+| Reliques       | 4 au plus ; une fois sur deux, la prime d'une menace de danger élevé ou le gain d'un pacte lourd ; certains événements ; au maximum, 80 po à la place                   |
+| PV temporaires | Ne se cumulent pas : on garde les plus nombreux (Player Core)                                                                                                           |
 
 ### Renforts du mode survie, barde et ensorceleur (lot 11)
 

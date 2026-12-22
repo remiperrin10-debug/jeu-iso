@@ -430,7 +430,7 @@ export interface LevelUpChoices {
 
 /** Récompense proposée après une vague (on en garde une sur trois). */
 export interface Reward {
-  kind: 'consumable' | 'reinforcement' | 'permanent';
+  kind: 'consumable' | 'reinforcement' | 'permanent' | 'relic';
   /** Objet du catalogue, « garde » ou « chausse-trappes ». */
   id: string;
   qty: number;

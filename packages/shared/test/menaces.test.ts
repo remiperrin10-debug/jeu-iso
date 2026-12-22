@@ -48,6 +48,7 @@ function after(wave: number, mapId: SurvivalMapId = 'village', seed = 7): GameSt
   // La montée de niveau et la récompense ne sont pas le sujet ici.
   out.survival!.pendingLevel = null;
   out.survival!.offer = null;
+  out.survival!.eventId = null;
   return out;
 }
 

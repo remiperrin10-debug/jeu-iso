@@ -46,6 +46,8 @@ import {
   buildTestMaps,
   createSurvivalState,
   createWorld,
+  eventById,
+  eventChoiceProblem,
   isSurvivalMap,
   defaultHeroSpec,
   heroSpecProblem,
@@ -255,6 +257,12 @@ export function betweenWaves(s0: GameState, world: World): GameState {
       )
       .find((i) => i >= 0);
     s = apply(s, { type: 'chooseReward', index: pick ?? 0 }, world);
+  }
+  // Événement : premier choix payable (l'action), sinon le dernier (« rien ne se passe »).
+  const event = eventById(s.survival?.eventId ?? '');
+  if (event) {
+    const index = event.choices.findIndex((c) => !eventChoiceProblem(s, c));
+    s = apply(s, { type: 'chooseEvent', index }, world);
   }
   if (s.survival?.pactOffer?.length)
     s = apply(s, { type: 'choosePact', index: pactsAccepted ? 0 : null }, world);

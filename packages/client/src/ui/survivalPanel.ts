@@ -21,7 +21,15 @@ import {
   formatMoney,
   shopProblem,
   templateOf,
+  BOONS,
+  CHECK_NAMES,
   DANGER_NAMES,
+  MAX_RELICS,
+  eventBonus,
+  eventById,
+  eventChoiceProblem,
+  eventDc,
+  relicById,
   chosenThreat,
   cursedDef,
   pactById,
@@ -56,6 +64,7 @@ const REWARD_KIND: Readonly<Record<string, string>> = {
   consumable: 'Consommable',
   reinforcement: 'Renfort',
   permanent: 'Objet permanent',
+  relic: 'Relique',
 };
 
 export class SurvivalPanel {
@@ -67,6 +76,10 @@ export class SurvivalPanel {
   private readonly end: HTMLElement;
   private readonly camp: HTMLElement;
   private readonly modal: HTMLElement;
+  /** Événement entre deux vagues, puis son dénouement. */
+  private readonly event: HTMLElement;
+  private eventKey = '';
+  private noteClosed = '';
   private readonly links: SurvivalLinks;
   private busy = false;
   private shownEnd = '';
@@ -88,7 +101,8 @@ export class SurvivalPanel {
     this.end = h('div', { class: 'gp-panel sv-run-end hidden' });
     this.camp = h('div', { class: 'gp-panel sv-camp hidden' });
     this.modal = h('div', { class: 'hb-backdrop hidden' });
-    document.body.append(this.bar, this.camp, this.end, this.modal);
+    this.event = h('div', { class: 'gp-panel sv-event hidden' });
+    document.body.append(this.bar, this.camp, this.end, this.event, this.modal);
     session.subscribe(() => this.refresh());
     // Pendant les animations, on ne lance pas la vague suivante.
     game.events.on('combat-busy', (b: boolean) => {
@@ -158,11 +172,13 @@ export class SurvivalPanel {
           ? `Montez d’abord au niveau ${run.pendingLevel} (panneau Intendance).`
           : run.offer?.length
             ? 'Choisissez d’abord une récompense (panneau Intendance).'
-            : run.pactOffer?.length
-              ? 'Acceptez ou refusez d’abord un pacte (panneau Intendance).'
-              : undecided
-                ? 'Choisissez d’abord la prochaine menace (panneau Intendance).'
-                : false;
+            : run.eventId
+              ? 'Répondez d’abord à l’événement.'
+              : run.pactOffer?.length
+                ? 'Acceptez ou refusez d’abord un pacte (panneau Intendance).'
+                : undecided
+                  ? 'Choisissez d’abord la prochaine menace (panneau Intendance).'
+                  : false;
       this.next.append(
         h(
           'span',
@@ -177,6 +193,7 @@ export class SurvivalPanel {
     if (!prep || (this.tool === 'trap' && (run.stock?.caltrops ?? 0) === 0)) this.setTool(null);
     this.refreshCamp(s, prep);
     this.refreshLevelUp(s, prep);
+    this.refreshEvent(s, prep);
     this.showEnd(s);
   }
 
@@ -333,7 +350,7 @@ export class SurvivalPanel {
         ),
       );
     }
-    body.append(...this.pactSection(run), ...this.threatSection(run));
+    body.append(...this.relicSection(run), ...this.pactSection(run), ...this.threatSection(run));
     if (run.works) body.append(...this.worksSection(run.works));
     // Pièges
     const stock = run.stock?.caltrops ?? 0;
@@ -413,6 +430,107 @@ export class SurvivalPanel {
     const scroll = this.camp.querySelector('.sv-camp-body')?.scrollTop ?? 0;
     this.camp.replaceChildren(head, body);
     body.scrollTop = scroll;
+  }
+
+  /** Événement : texte et choix, puis le dénouement jusqu'à « Continuer ». */
+  private refreshEvent(s: GameState, prep: boolean): void {
+    const run = s.survival;
+    const event = prep && run?.eventId ? eventById(run.eventId) : undefined;
+    const note = prep ? run?.eventNote : null;
+    const noteKey = note ? `${run?.wave}|${note.title}` : '';
+    const wanted =
+      !this.busy && !this.levelForm && (event || (note && noteKey !== this.noteClosed));
+    if (!run || !wanted) {
+      this.event.classList.add('hidden');
+      this.eventKey = '';
+      return;
+    }
+    const key = `${s.rev}|${event?.id ?? noteKey}`;
+    if (key === this.eventKey) return;
+    this.eventKey = key;
+    this.event.classList.remove('hidden');
+    const title = (t: string): HTMLElement =>
+      h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, t));
+    if (!event) {
+      this.event.replaceChildren(
+        title(note?.title ?? ''),
+        h(
+          'div',
+          { class: 'gp-body' },
+          h('p', {}, note?.text ?? ''),
+          ...(note?.got ?? []).map((g) => h('p', { class: 'gain' }, g)),
+          button(
+            'Continuer',
+            () => {
+              this.noteClosed = noteKey;
+              this.refresh();
+            },
+            { primary: true },
+          ),
+        ),
+      );
+      return;
+    }
+    const dc = eventDc(run.level ?? 3);
+    this.event.replaceChildren(
+      title(event.title),
+      h(
+        'div',
+        { class: 'gp-body' },
+        h('p', { class: 'story' }, event.text),
+        h(
+          'div',
+          { class: 'sv-rewards' },
+          ...event.choices.map((c, i) => {
+            const why = eventChoiceProblem(s, c);
+            // Chances de réussir : un 20 naturel monte d'un degré, un 1 en perd un.
+            const bonus = c.check ? eventBonus(s, this.session.world, c.check) : 0;
+            const chance = Math.min(95, Math.max(5, (21 - (dc - bonus)) * 5));
+            return h(
+              'button',
+              {
+                type: 'button',
+                class: 'sv-reward',
+                disabled: !!why,
+                title: why ?? '',
+                onclick: () => this.act({ type: 'chooseEvent', index: i }),
+              },
+              h('b', {}, c.label),
+              c.check
+                ? h(
+                    'span',
+                    { class: 'gain' },
+                    `${CHECK_NAMES[c.check]} DD ${dc} : ${chance} % de réussite`,
+                  )
+                : null,
+              h('span', { class: 'desc' }, why ? `${c.hint} — ${why}` : c.hint),
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
+  /** Reliques gagnées, et ce qui attend la prochaine vague. */
+  private relicSection(run: SurvivalState): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    if (run.relics?.length)
+      out.push(
+        h('h3', {}, `Reliques : ${run.relics.length}/${MAX_RELICS}`),
+        h(
+          'ul',
+          { class: 'sv-pacts' },
+          ...run.relics.map((id) => {
+            const r = relicById(id);
+            return h('li', {}, h('b', {}, r?.name ?? id), ` : ${r?.effect ?? ''}`);
+          }),
+        ),
+      );
+    if (run.boons?.length)
+      out.push(
+        h('ul', { class: 'sv-pacts sv-boons' }, ...run.boons.map((b) => h('li', {}, BOONS[b]))),
+      );
+    return out;
   }
 
   /** Pactes proposés (un malus jusqu'à la fin contre un gain), et ceux déjà acceptés. */

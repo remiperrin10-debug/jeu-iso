@@ -4,6 +4,7 @@
  * Les fonctions de ce fichier travaillent sur une COPIE de l'état (ctx.s), créée par applyIntent :
  * l'état reçu n'est jamais modifié.
  */
+import { hasRelic } from '../survival/relics.ts';
 import {
   confusionRecovery,
   deathThreshold,
@@ -1361,6 +1362,7 @@ function die(ctx: Ctx, c: Creature): void {
   // La créature reste dans l'ordre d'initiative : son tour est simplement sauté.
   ctx.events.push({ type: 'creatureDown', creatureId: c.id, dead: true });
   log(ctx, 'damage', c.structure ? `${c.name} est détruit.` : `${c.name} meurt.`);
+  relicsOnKill(ctx, c);
 }
 
 /**
@@ -1463,6 +1465,11 @@ export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: s
     return 0;
   }
   let out = amount;
+  // Relique « Cœur de braise ».
+  if (type === 'fire' && target.side === 'enemy' && hasRelic(ctx.s, 'braise')) {
+    out += 3;
+    log(ctx, 'damage', `Cœur de braise : +3 dégâts de feu.`);
+  }
   // Lot 10 : résistances et faiblesses posées par des sorts (Résistance aux énergies, Morsure du
   // froid) : on garde la plus forte de chaque.
   const fromEffects = (kind: 'resistance' | 'weakness'): number =>
@@ -1541,7 +1548,9 @@ export function applyDamage(
     log(ctx, 'damage', `${target.name} est immunisé aux attaques non létales.`);
     amount = 0;
   }
-  const hardness = templateOf(ctx.world, target).hardness ?? 0;
+  const hardness =
+    (templateOf(ctx.world, target).hardness ?? 0) +
+    (target.structure && hasRelic(ctx.s, 'macon') ? 2 : 0);
   if (hardness > 0 && amount > 0) {
     const after = Math.max(0, amount - hardness);
     log(ctx, 'damage', `Solidité ${hardness} de ${target.name} : ${amount} → ${after}.`);
@@ -1573,6 +1582,19 @@ export function applyDamage(
   target.tempHp -= absorbed;
   rest -= absorbed;
   target.hp = Math.max(0, target.hp - rest);
+  const run = ctx.s.survival;
+  if (
+    target.hp === 0 &&
+    target.id === run?.heroId &&
+    !run.phenixUsed &&
+    hasRelic(ctx.s, 'phenix')
+  ) {
+    target.hp = 1;
+    run.phenixUsed = true;
+    ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Larme de phénix' });
+    log(ctx, 'reaction', `Larme de phénix : ${target.name} reste debout à 1 PV.`);
+  }
+  if (run?.relics?.length) relicBacklash(ctx, target, rest);
   if (target.hp === 0) {
     // Lot 7, étape 3 : Férocité orque d'un héros (« pas tué sur le coup »).
     if (!diesAtZero(target) && !target.unconscious && tryFerocity(ctx, target)) return;
@@ -1585,6 +1607,55 @@ export function applyDamage(
     ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Réveillé' });
     log(ctx, 'info', `${target.name} se réveille sous le coup.`);
   }
+}
+
+/** Reliques « Miroir fêlé » et « Ronces vivantes » : l'ennemi qui frappe au contact est blessé. */
+function relicBacklash(ctx: Ctx, target: Creature, hurt: number): void {
+  const s = ctx.s;
+  const by = s.creatures.find((c) => c.id === s.combat?.activeId);
+  if (!by || by.dead || by.side !== 'enemy' || by.id === target.id) return;
+  if (by.mapId !== target.mapId || distanceFeet(by.pos, target.pos) > 5) return;
+  if (target.id === s.survival?.heroId && hurt > 0 && hasRelic(s, 'miroir')) {
+    log(ctx, 'damage', `Miroir fêlé : ${by.name} subit 4 dégâts de force.`);
+    applyDamage(ctx, by, 4, false, 0, 'force');
+  } else if (
+    (target.structure === 'barricade' ||
+      target.structure === 'palisade' ||
+      target.structure === 'gate') &&
+    hasRelic(s, 'ronces')
+  ) {
+    log(ctx, 'damage', `Ronces vivantes : ${by.name} subit 3 dégâts perforants.`);
+    applyDamage(ctx, by, 3, false, 0, 'piercing');
+  }
+}
+
+/** Reliques « Crâne affamé » et « Éclat d'orage » : un ennemi vient de mourir. */
+function relicsOnKill(ctx: Ctx, c: Creature): void {
+  const s = ctx.s;
+  if (c.side !== 'enemy' || c.structure || !s.survival?.relics?.length) return;
+  const hero = s.creatures.find((x) => x.id === s.survival?.heroId);
+  if (
+    hero &&
+    !hero.dead &&
+    hero.hp > 0 &&
+    hero.hp < maxHpOf(ctx.world, hero) &&
+    hasRelic(s, 'crane')
+  )
+    heal(ctx, hero, 3, 'Crâne affamé');
+  if (!hasRelic(s, 'orage')) return;
+  const next = s.creatures
+    .filter(
+      (x) =>
+        x.side === 'enemy' &&
+        !x.dead &&
+        !x.structure &&
+        x.mapId === c.mapId &&
+        distanceFeet(x.pos, c.pos) <= 10,
+    )
+    .sort((a, b) => distanceFeet(a.pos, c.pos) - distanceFeet(b.pos, c.pos))[0];
+  if (!next) return;
+  log(ctx, 'damage', `Éclat d’orage : un éclair saute sur ${next.name}.`);
+  applyDamage(ctx, next, adjustDamage(ctx, next, 5, 'electricity'), false, 0);
 }
 
 /**

@@ -72,7 +72,8 @@ export function isDaylight(state: GameState, mapId: string): boolean {
 export const MIST_FEET = 30;
 export function inMist(state: GameState, mapId: string, a: Pos, b: Pos): boolean {
   const run = state.survival;
-  return !!run?.settings?.fog && run.mapId === mapId && distanceFeet(a, b) > MIST_FEET;
+  const mist = !!run?.settings?.fog || !!run?.boons?.includes('brume');
+  return mist && run?.mapId === mapId && distanceFeet(a, b) > MIST_FEET;
 }
 
 const lightCache = new WeakMap<object, Map<string, Uint8Array>>();

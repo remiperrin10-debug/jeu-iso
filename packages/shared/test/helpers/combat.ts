@@ -4,6 +4,7 @@ import {
   buildTestMaps,
   createDraft,
   createWorld,
+  eventById,
   finalizeDraft,
   newCreature,
   patchRect,
@@ -116,6 +117,9 @@ export function apply(state: GameState, intent: Intent, world: World): GameState
 /** Survie : refuse les pactes et prend la menace moyenne, puis lance la vague. */
 export function launchWave(state: GameState, world: World): GameState {
   let s = state;
+  const event = eventById(s.survival?.eventId ?? '');
+  // Dernier choix : toujours gratuit et sans jet.
+  if (event) s = apply(s, { type: 'chooseEvent', index: event.choices.length - 1 }, world);
   if (s.survival?.pactOffer?.length) s = apply(s, { type: 'choosePact', index: null }, world);
   if (s.survival?.threats?.length) s = apply(s, { type: 'chooseThreat', index: 1 }, world);
   return apply(s, { type: 'nextWave' }, world);
