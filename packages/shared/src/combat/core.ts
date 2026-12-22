@@ -2373,6 +2373,9 @@ export function blocksMovement(
   const o = occupant(s, mover.mapId, cell, mover.id);
   if (!o) return false;
   if (flying && o.structure && o.structure !== 'door') return false;
+  // Une créature assommée (0 PV) ne barre pas la route : on l'enjambe, sans s'arrêter sur sa case
+  // (Player Core : le MJ le permet ; sinon un corps dans une embrasure fermait le passage).
+  if (!o.structure && o.unconscious && o.hp <= 0) return false;
   return o.side !== mover.side || !!o.structure;
 }
 

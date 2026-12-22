@@ -46,6 +46,11 @@ export interface WaveDef {
 }
 
 export const WAVE_COUNT = 10;
+
+/** « Vague 4/10 », puis « Vague 12 (sans fin) ». */
+export function waveLabel(wave: number): string {
+  return wave > WAVE_COUNT ? `Vague ${wave} (sans fin)` : `Vague ${wave}/${WAVE_COUNT}`;
+}
 /**
  * Lot 7, étape 4 : niveau de référence du budget d'XP des vagues : celui du magicien au départ.
  * Les vagues ne grossissent pas quand il monte de niveau : ses niveaux 4 et 5 le rendent plus fort,
@@ -172,7 +177,8 @@ export function waveRoster(
   const out: string[] = [...(def.fixed ?? [])];
   let left = def.budget - out.reduce((n, id) => n + xpOf(id), 0);
   const pool = def.pool.filter((id) => xpOf(id) > 0);
-  while (out.length < WAVE_MAX_CREATURES) {
+  const most = WAVE_MAX_CREATURES + Math.min(4, Math.max(0, wave - WAVE_COUNT));
+  while (out.length < most) {
     const fits = pool.filter((id) => xpOf(id) <= left);
     if (fits.length === 0) break;
     const pick = fits[dice.die(fits.length) - 1] ?? fits[0] ?? '';

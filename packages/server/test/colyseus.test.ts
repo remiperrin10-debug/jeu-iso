@@ -1,6 +1,7 @@
 /**
  * Bout en bout : vrai serveur (HTTP + Colyseus) et deux joueurs connectés avec le SDK client.
  */
+import { dailyDate } from '@jeu-iso/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Room } from '@colyseus/sdk';
 import { Client } from '@colyseus/sdk';
@@ -315,6 +316,26 @@ describe('serveur multijoueur', () => {
     expect(scores.body.scores).toMatchObject([
       { rank: 1, pseudo: 'Gil', wave: 6, won: false, kills: 31, xp: 520, mine: true },
     ]);
+    // Étape E : défi du jour, puis victoire poursuivie en mode sans fin.
+    const defi = (await api('/api/parties', gil.token, 'POST', { mode: 'survie', daily: true }))
+      .body.code as string;
+    const sd = (await api(`/api/parties/${defi}/solo`, gil.token)).body
+      .state as EtatMessage['state'];
+    expect(sd.survival?.daily).toBe(dailyDate());
+    const put = (survival: object, rev: number) =>
+      api(`/api/parties/${defi}/solo`, gil.token, 'PUT', {
+        state: { ...sd, rev, survival: { ...sd.survival, daily: '1999-01-01', ...survival } },
+      });
+    const win = { wave: 10, phase: 'won', victory: true, xp: 1500 };
+    expect((await put(win, 50)).body.ok).toBe(true);
+    expect((await put({ ...win, phase: 'prep' }, 51)).status).toBe(400);
+    expect((await put({ ...win, phase: 'prep', endless: true }, 52)).body.ok).toBe(true);
+    expect(
+      (await put({ ...win, phase: 'lost', wave: 13, xp: 2400, endless: true }, 60)).body.ok,
+    ).toBe(true);
+    const day = await api('/api/scores?defi=1', gil.token);
+    expect(day.body.date).toBe(dailyDate());
+    expect(day.body.scores).toMatchObject([{ rank: 1, pseudo: 'Gil', wave: 13, won: true }]);
     // Une victoire invraisemblable (vague 4) n'entre pas au tableau.
     const code2 = (await api('/api/parties', gil.token, 'POST', { mode: 'survie' })).body
       .code as string;

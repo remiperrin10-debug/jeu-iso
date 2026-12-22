@@ -15,6 +15,7 @@ import {
   defaultHeroSpec,
   goldOf,
   lightAt,
+  pressureAt,
   priceOf,
   SHOP,
   threatDef,
@@ -161,7 +162,9 @@ describe('pactes', () => {
   it('chaque malus fait ce qu’il annonce', () => {
     const s = after(2);
     const def = threatDef(3, null);
-    expect(cursedDef(withPact(s, 'horde'), 3, def).budget).toBe(Math.round(def.budget * 1.2));
+    expect(cursedDef(withPact(s, 'horde'), 3, def).budget).toBe(
+      Math.round(def.budget * pressureAt(s, 3) * 1.2),
+    );
     expect(cursedDef(withPact(s, 'encerclement'), 3, def).sides).toBe(4);
     expect(cursedDef(withPact(s, 'ailes'), 7, def).extra).toEqual(['giant-bat', 'giant-bat']);
     const item = SHOP[0]!;

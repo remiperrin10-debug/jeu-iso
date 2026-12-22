@@ -66,6 +66,7 @@ export * from './survival/hero.ts';
 export * from './survival/shop.ts';
 export * from './survival/threats.ts';
 export * from './survival/relics.ts';
+export * from './survival/daily.ts';
 export * from './survival/events.ts';
 export * from './data/bosses.ts';
 export * from './combat/bosses.ts';

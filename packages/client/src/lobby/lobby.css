@@ -483,3 +483,32 @@
 .acc-score-table .won {
   color: #8fe39b;
 }
+
+/* Survie, étape E : défi du jour. */
+.acc-daily {
+  display: grid;
+  grid-template-columns: minmax(180px, 320px) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.acc-daily > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.acc-daily h2 {
+  margin: 0;
+}
+.acc-daily img {
+  width: 100%;
+  border: 1px solid #0b0704;
+}
+.acc-daily-scores {
+  width: 100%;
+}
+@media (max-width: 640px) {
+  .acc-daily {
+    grid-template-columns: 1fr;
+  }
+}

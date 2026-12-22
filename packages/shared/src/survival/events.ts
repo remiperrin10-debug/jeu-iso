@@ -9,6 +9,11 @@ import type { BoonId } from './relics.ts';
 
 export const EVENT_WAVES: readonly number[] = [1, 3, 5, 7, 9];
 
+/** Un événement après chaque vague impaire, mode sans fin compris. */
+export function isEventWave(wave: number): boolean {
+  return wave % 2 === 1;
+}
+
 export type EventCheck = 'arcana' | 'perception' | 'will' | 'fortitude' | 'reflex';
 
 export const CHECK_NAMES: Readonly<Record<EventCheck, string>> = {

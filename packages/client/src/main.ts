@@ -1,3 +1,4 @@
+import { dailyDate } from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type { GameState, InitMessage, World } from '@jeu-iso/shared';
 import { createInitialState, createSurvivalState, createWorld, parseTmj } from '@jeu-iso/shared';
@@ -70,7 +71,9 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
   // Lot 7 : mode survie : bandeau de la run, sans points de sauvegarde (pas de retour en arrière).
   if (session.state.survival)
     new SurvivalPanel(session, game, {
-      ...(saved?.saver ? { newRun: () => void newSurvivalRun() } : {}),
+      ...(saved?.saver
+        ? { newRun: () => void newSurvivalRun(!!session.state.survival?.daily) }
+        : {}),
       // Étape 4 : place de la run au tableau des scores (après le dernier enregistrement).
       ...(saved?.saver
         ? {
@@ -141,10 +144,10 @@ function playEssai(world: World): void {
 }
 
 /** Lot 7 : nouvelle run de survie sur le compte, puis rechargement de la page sur elle. */
-async function newSurvivalRun(): Promise<void> {
+async function newSurvivalRun(daily: boolean): Promise<void> {
   const r = await api<{ code: string }>('/api/parties', {
     method: 'POST',
-    body: { mode: 'survie' },
+    body: { mode: 'survie', daily },
   });
   if (!r.ok) {
     window.alert(r.error);
@@ -156,9 +159,18 @@ async function newSurvivalRun(): Promise<void> {
 /** Lot 7 : run de survie hors ligne, sans sauvegarde (?survie=essai) : pour les essais. */
 function playSurvivalTrial(world: World): void {
   const seed = Math.floor(Math.random() * 1_000_000) + 1;
+  const defi = new URLSearchParams(window.location.search).get('defi') !== null;
   document.title = 'Jeu iso — survie (essai sans sauvegarde)';
   startGame(
-    new Session(world, createSurvivalState(world, { seed, askReactions: true, setup: true })),
+    new Session(
+      world,
+      createSurvivalState(world, {
+        seed,
+        askReactions: true,
+        setup: true,
+        ...(defi ? { daily: dailyDate() } : {}),
+      }),
+    ),
   );
 }
 

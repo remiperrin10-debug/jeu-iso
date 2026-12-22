@@ -14,7 +14,7 @@
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
 import { bossById } from '../data/bosses.ts';
-import { EVENT_WAVES } from './events.ts';
+import { isEventWave } from './events.ts';
 import { hasBoon, hasRelic } from './relics.ts';
 import { restRecovery } from '../combat/conditions.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
@@ -31,7 +31,7 @@ import { canAct } from '../rules/geometry.ts';
 import { cellsByDistance } from '../state/formation.ts';
 import { FORT_MAP, createInitialState, newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
-import { WAVE_COUNT, WAVE_REFERENCE_LEVEL, creatureXp, waveRoster } from './waves.ts';
+import { WAVE_COUNT, WAVE_REFERENCE_LEVEL, creatureXp, waveLabel, waveRoster } from './waves.ts';
 import {
   LEVEL_UPS,
   dropWaveLoot,
@@ -45,7 +45,8 @@ import {
   rollRewards,
   rollThreats,
 } from './shop.ts';
-import { PACT_WAVES, chosenThreat, cursedDef, hasPact, repairedHp, threatDef } from './threats.ts';
+import { isPactWave, chosenThreat, cursedDef, hasPact, repairedHp, threatDef } from './threats.ts';
+import { withRunDice } from './daily.ts';
 import { fieldOf } from './field.ts';
 import { WORK_POINTS_PER_WAVE, WORK_POINTS_START } from './works.ts';
 import { formatMoney } from '../data/equipment.ts';
@@ -53,6 +54,8 @@ import { formatMoney } from '../data/equipment.ts';
 export const SURVIVAL_HERO = FENN_LEVEL3.id;
 
 export interface SurvivalOptions {
+  /** Défi du jour : sa date. */
+  daily?: string;
   seed?: number;
   askReactions?: boolean;
   /**
@@ -86,6 +89,7 @@ export function createSurvivalState(world: World, options: SurvivalOptions = {})
       kills: 0,
       xp: 0,
       lostReason: null,
+      ...(options.daily ? { daily: options.daily } : {}),
       ...(options.setup
         ? {
             pendingLevel: null,
@@ -147,7 +151,9 @@ export function startNextWave(ctx: Ctx): void {
   // Étape 4 : composition au niveau de départ du magicien (les vagues ne suivent pas ses niveaux).
   const engines = def.engines ?? [];
   const roster = [
-    ...waveRoster(ctx.world, wave, WAVE_REFERENCE_LEVEL, ctx.dice, def),
+    ...withRunDice(ctx, `vague ${wave}`, () =>
+      waveRoster(ctx.world, wave, WAVE_REFERENCE_LEVEL, ctx.dice, def),
+    ),
     ...(engines.includes('ram') ? ['belier'] : []),
     ...(engines.includes('catapult') ? ['catapulte'] : []),
   ];
@@ -155,10 +161,12 @@ export function startNextWave(ctx: Ctx): void {
   // Côtés d'arrivée : tirés au hasard, sans doublon.
   const sides: string[] = [];
   const left = [...WAVE_SPAWNS] as string[];
-  while (sides.length < Math.min(def.sides, WAVE_SPAWNS.length)) {
-    const i = ctx.dice.die(left.length) - 1;
-    sides.push(...left.splice(i, 1));
-  }
+  withRunDice(ctx, `côtés ${wave}`, () => {
+    while (sides.length < Math.min(def.sides, WAVE_SPAWNS.length)) {
+      const i = ctx.dice.die(left.length) - 1;
+      sides.push(...left.splice(i, 1));
+    }
+  });
   const index = ctx.world.maps[survivalMapOf(s).id];
   if (!index) fail('unknown_map', 'Carte de la run absente.');
   const group = `vague-${wave}`;
@@ -188,8 +196,10 @@ export function startNextWave(ctx: Ctx): void {
       spawned.push(c);
       return;
     }
+    // Mode sans fin : 3 PV temporaires de plus par vague au-delà de la 10e.
+    if (wave > WAVE_COUNT) c.tempHp = 3 * (wave - WAVE_COUNT);
     if (hasPact(s, 'fievre')) c.speedFeet += 10;
-    if (hasPact(s, 'endurcis')) c.tempHp = wave >= 7 ? 8 : 4;
+    if (hasPact(s, 'endurcis')) c.tempHp += wave >= 7 ? 8 : 4;
     if (hasBoon(s, 'lents')) c.speedFeet = Math.max(5, c.speedFeet - 10);
     if (hasBoon(s, 'effrayes') || hasRelic(s, 'masque')) c.frightened = 1;
     s.creatures.push(c);
@@ -216,9 +226,56 @@ export function startNextWave(ctx: Ctx): void {
   log(
     ctx,
     'turn',
-    `Vague ${wave}/${WAVE_COUNT} — ${def.name} : ${spawned.length} ennemis (${xp} XP), par ${sides.length} côté${sides.length > 1 ? 's' : ''}.`,
+    `${waveLabel(wave)} — ${def.name} : ${spawned.length} ennemis (${xp} XP), par ${sides.length} côté${sides.length > 1 ? 's' : ''}.`,
   );
   startCombat(ctx, first);
+}
+
+/** Gains d'une vague, et tout ce qui prépare la suivante. */
+function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
+  const s = ctx.s;
+  const run = s.survival;
+  if (!run) return;
+  // Étape 3 : or, récompense à choisir, montée de niveau.
+  s.money += gold;
+  ctx.events.push({ type: 'moneyChanged', delta: gold });
+  withRunDice(ctx, `fin ${run.wave}`, () => {
+    // Bonus de la menace repoussée, avant de tirer la suite.
+    if (run.boss) grantReward(ctx, relicReward(ctx) ?? RELIC_GOLD, 'Trésor du boss');
+    if (run.threat?.bonus) grantReward(ctx, run.threat.bonus, 'Prime de la menace');
+  });
+  withRunDice(ctx, `récompense ${run.wave}`, () => {
+    run.offer = rollRewards(ctx, run.wave);
+    // Lot 10, étape 4 : butin des ennemis (et coffre du chef après une élite).
+    dropWaveLoot(ctx, run.wave, fallen);
+  });
+  if (run.works) {
+    run.works = { ...run.works, points: run.works.points + WORK_POINTS_PER_WAVE };
+    // Deuxième version : la prochaine menace ; un pacte après une vague paire, un événement sinon.
+    withRunDice(ctx, `menaces ${run.wave}`, () => {
+      run.nextBoss = rollBoss(ctx, run.wave + 1);
+      run.threats = run.nextBoss ? null : rollThreats(ctx, run.wave + 1);
+      run.nextThreat = null;
+    });
+    withRunDice(ctx, `pactes ${run.wave}`, () => {
+      if (isPactWave(run.wave)) run.pactOffer = rollPacts(ctx);
+      if (isEventWave(run.wave)) run.eventId = rollEvent(ctx);
+    });
+  }
+  const next = LEVEL_UPS[run.wave];
+  if (run.hero && next) run.pendingLevel = next;
+}
+
+/** Après la victoire : mode sans fin. La victoire reste acquise. */
+export function continueRun(ctx: Ctx): void {
+  const run = ctx.s.survival;
+  if (!run || run.phase !== 'won' || !run.works)
+    fail('not_allowed', 'On ne continue qu’après la victoire.');
+  run.victory = true;
+  run.endless = true;
+  run.phase = 'prep';
+  spoils(ctx, [], goldOf(ctx.s, run.wave));
+  log(ctx, 'turn', 'Mode sans fin : les vagues reprennent, toujours plus fortes.');
 }
 
 /** Reliques et effets d'événement qui touchent la défense au début d'une vague. */
@@ -293,31 +350,11 @@ export function waveRepelled(ctx: Ctx, group: string): void {
       c.spellcasting.focusPoints = t.spellcasting?.focus?.points ?? 0;
     }
   }
-  const won = run.wave >= WAVE_COUNT;
+  const won = run.wave >= WAVE_COUNT && !run.endless;
   const gold = goldOf(s, run.wave) + (hasRelic(s, 'passeur') ? fallen.length * 100 : 0);
   run.phase = won ? 'won' : 'prep';
-  if (!won) {
-    // Étape 3 : or, récompense à choisir, montée de niveau.
-    s.money += gold;
-    ctx.events.push({ type: 'moneyChanged', delta: gold });
-    // Bonus de la menace repoussée, avant de tirer la suite.
-    if (run.boss) grantReward(ctx, relicReward(ctx) ?? RELIC_GOLD, 'Trésor du boss');
-    if (run.threat?.bonus) grantReward(ctx, run.threat.bonus, 'Prime de la menace');
-    run.offer = rollRewards(ctx, run.wave);
-    // Lot 10, étape 4 : butin des ennemis (et coffre du chef après une élite).
-    dropWaveLoot(ctx, run.wave, fallen);
-    if (run.works) run.works = { ...run.works, points: run.works.points + WORK_POINTS_PER_WAVE };
-    // Deuxième version : la prochaine menace et, une vague sur deux, un pacte.
-    if (run.works) {
-      run.nextBoss = rollBoss(ctx, run.wave + 1);
-      run.threats = run.nextBoss ? null : rollThreats(ctx, run.wave + 1);
-      run.nextThreat = null;
-      if (PACT_WAVES.includes(run.wave)) run.pactOffer = rollPacts(ctx);
-      if (EVENT_WAVES.includes(run.wave)) run.eventId = rollEvent(ctx);
-    }
-    const next = LEVEL_UPS[run.wave];
-    if (run.hero && next) run.pendingLevel = next;
-  }
+  if (won) run.victory = true;
+  else spoils(ctx, fallen, gold);
   // Lot 9 : un point d'héroïsme par vague repoussée.
   if (!won) gainHeroPoints(ctx, `vague ${run.wave} repoussée`);
   ctx.events.push({ type: 'waveEnded', wave: run.wave, result: won ? 'won' : 'repelled' });

@@ -10,6 +10,7 @@
  * fin de la feuille de route (étape E). Ici, seulement les données et leurs effets chiffrés ; les
  * tirages et les gains sont dans shop.ts, l'arrivée des ennemis dans run.ts.
  */
+import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { bossById } from '../data/bosses.ts';
 import { hasBoon } from './relics.ts';
 import type { GameState, SurvivalState } from '../state/types.ts';
@@ -180,6 +181,21 @@ export const THREAT_THEMES: readonly ThreatTheme[] = [
 /** Budget d'XP d'une vague de poids 1 (vagues 1 à 10 ; hors thème, celui de waves.ts). */
 const BASE_BUDGET: readonly number[] = [50, 70, 80, 100, 120, 125, 130, 140, 150, 140];
 
+/** Budget de base ; au-delà de la 10e vague (mode sans fin), 12 % de plus par vague. */
+function baseBudget(wave: number): number {
+  const last = BASE_BUDGET[BASE_BUDGET.length - 1] ?? 140;
+  return wave <= BASE_BUDGET.length ? (BASE_BUDGET[wave - 1] ?? last) : last * endlessGrowth(wave);
+}
+
+function endlessGrowth(wave: number): number {
+  return 1 + 0.12 * Math.max(0, wave - BASE_BUDGET.length);
+}
+
+/** Ce thème peut-il venir à cette vague ? Mode sans fin : ceux des dernières vagues. */
+export function themeFits(t: ThreatTheme, wave: number): boolean {
+  return wave > BASE_BUDGET.length ? t.to >= 7 : t.from <= wave && wave <= t.to;
+}
+
 export function themeById(id: string): ThreatTheme | undefined {
   return THREAT_THEMES.find((t) => t.id === id);
 }
@@ -195,14 +211,15 @@ export function threatDef(
     return {
       ...(boss.engines ? { engines: boss.engines } : {}),
       name: boss.name,
-      budget: boss.budget,
+      budget: Math.round(boss.budget * endlessGrowth(wave)),
       fixed: [boss.templateId, ...boss.guards],
       pool: boss.pool,
       sides: boss.sides,
     };
   const theme = threat ? themeById(threat.themeId) : undefined;
-  if (!threat || !theme) return waveDef(wave);
-  const base = BASE_BUDGET[wave - 1] ?? 140;
+  // Mode sans fin, menace pas encore choisie : la dernière vague connue sert de repère.
+  if (!threat || !theme) return waveDef(Math.min(wave, BASE_BUDGET.length));
+  const base = baseBudget(wave);
   const full = Math.round((base * theme.weight * DANGER_BUDGET[threat.danger]) / 5) * 5;
   const engines = threat.engines ?? [];
   // Les engins prennent la place d'une partie des ennemis (jamais plus de la moitié).
@@ -237,6 +254,11 @@ export function chosenThreat(run: SurvivalState): Threat | null {
 
 /** Vagues repoussées après lesquelles on propose des pactes. */
 export const PACT_WAVES: readonly number[] = [2, 4, 6, 8];
+
+/** Un pacte après chaque vague paire, mode sans fin compris. */
+export function isPactWave(wave: number): boolean {
+  return wave > 0 && wave % 2 === 0;
+}
 
 export interface PactDef {
   id: string;
@@ -329,13 +351,20 @@ export function hasPact(s: GameState, id: string): boolean {
   return !!s.survival?.pacts?.includes(id);
 }
 
-/** Vague modifiée par les pactes acceptés. */
+/** Pression de la carte : nulle à la 1re vague, entière à partir de la 7e. */
+export function pressureAt(s: GameState, wave: number): number {
+  const p = survivalMapOf(s).pressure;
+  return 1 + (p - 1) * Math.min(1, (wave - 1) / 6);
+}
+
+/** Vague modifiée par la carte et par les pactes acceptés. */
 export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
   const bats = hasPact(s, 'ailes') ? (wave >= 7 ? 2 : 1) : 0;
   return {
     ...def,
     budget: Math.round(
       def.budget *
+        pressureAt(s, wave) *
         (hasPact(s, 'horde') ? 1.2 : 1) *
         (hasBoon(s, 'renforces') ? 1.25 : 1) *
         (hasBoon(s, 'affaiblis') ? 0.8 : 1),

@@ -10,6 +10,7 @@
  *   node tools/sim-survival.ts [--seeds 6] [--workers 2] [--out sim.json]
  *                              [--budgets 40,50,60,...] [--only battle-elf]
  *                              [--carte village|ponts|crypte] [--jour] [--brume] [--ruine]
+ *                              [--pression 1.4]  (budget de la carte, pour le réglage)
  *                              [--danger 1|2|3] [--pactes]  (menace choisie ; accepter les pactes)
  *                              [--sans-renforts]   (lot 11 : ni achat ni récompense de renfort)
  *
@@ -49,6 +50,7 @@ import {
   eventById,
   eventChoiceProblem,
   isSurvivalMap,
+  SURVIVAL_MAPS,
   survivalMapOf,
   defaultHeroSpec,
   heroSpecProblem,
@@ -225,7 +227,10 @@ function apply(s: GameState, intent: Intent, world: World): GameState {
 /** Lot 11 : le joueur simulé engage-t-il des renforts (achats et récompenses) ? */
 let companionsAllowed = true;
 /** Deuxième version : menace choisie (1 à 3), et premier pacte proposé accepté ou tous refusés. */
-let dangerChosen = 2;
+export let dangerChosen = 2;
+export const setDanger = (d: number): void => {
+  dangerChosen = d;
+};
 let pactsAccepted = false;
 
 export function betweenWaves(s0: GameState, world: World): GameState {
@@ -483,6 +488,7 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
               jobs: chunk,
               budgets,
               field,
+              pression: Number(arg('pression') ?? 0),
               danger: Number(arg('danger') ?? 2),
               pacts: process.argv.includes('--pactes'),
               companions: !process.argv.includes('--sans-renforts'),
@@ -512,6 +518,7 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
     jobs: Job[];
     budgets: number[] | null;
     field: Field;
+    pression: number;
     danger: number;
     pacts: boolean;
     companions: boolean;
@@ -519,6 +526,8 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
   applyBudgets(data.budgets);
   companionsAllowed = data.companions;
   dangerChosen = data.danger;
+  if (data.pression)
+    (SURVIVAL_MAPS[data.field.mapId] as { pressure: number }).pressure = data.pression;
   pactsAccepted = data.pacts;
   const world = createWorld(buildTestMaps());
   for (const j of data.jobs) parentPort?.postMessage(playRun(world, j.build, j.seed, data.field));

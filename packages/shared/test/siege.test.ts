@@ -23,6 +23,7 @@ import {
   pushCreature,
   rollEngines,
   threatDef,
+  wearWorks,
   workProblem,
   worldFor,
 } from '../src/index.ts';
@@ -180,6 +181,23 @@ describe('engins ennemis', () => {
     expect(wall.hp).toBe(hpWall - 20);
     expect(heart.hp).toBe(hpHeart);
     expect(s.survival!.siege!.shots).toEqual([]);
+  });
+
+  it('après le 30e round, les ouvrages s’usent ; jamais le cœur', () => {
+    const ctx = siege([GOBLIN], 'gob');
+    const s = ctx.s;
+    const wall = s.creatures.find((c) => c.structure === 'palisade')!;
+    const heart = creature(s, s.survival!.heartId);
+    const [hpWall, hpHeart] = [wall.hp, heart.hp];
+    s.combat!.round = 30;
+    wearWorks(ctx);
+    expect(wall.hp).toBe(hpWall);
+    for (let r = 31; r < 40; r++) {
+      s.combat!.round = r;
+      wearWorks(ctx);
+    }
+    expect(wall.dead).toBe(true);
+    expect(heart.hp).toBe(hpHeart);
   });
 
   it('engins sans servants : abandonnés, la vague est repoussée', () => {

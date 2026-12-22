@@ -530,6 +530,12 @@ export interface SurvivalState {
   settings?: SurvivalSettings;
   /** Construction : points restants, et ouvrages posés par le joueur (ids de créatures). */
   works?: { points: number; placed: string[] };
+  /** Étape E : date du défi du jour (« 2026-12-22 »), absente d'une run ordinaire. */
+  daily?: string;
+  /** Les 10 vagues ont été repoussées (reste vrai si l'on continue et que l'on tombe). */
+  victory?: boolean;
+  /** Mode sans fin : on a continué après la victoire. */
+  endless?: boolean;
   /** Vague en cours (combat) ou dernière vague repoussée (préparation) ; 0 avant la première. */
   wave: number;
   /**
@@ -722,6 +728,8 @@ export type Intent =
   | { type: 'chooseReward'; index: number }
   /** Survie : choisir la prochaine menace (on peut changer d'avis avant de lancer la vague). */
   | { type: 'chooseThreat'; index: number }
+  /** Survie : continuer après la victoire (mode sans fin). */
+  | { type: 'continueRun' }
   /** Survie : répondre à l'événement en cours. */
   | { type: 'chooseEvent'; index: number }
   /** Survie : accepter un des pactes proposés, ou tous les refuser (null). */

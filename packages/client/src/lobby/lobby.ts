@@ -3,6 +3,7 @@
  * « Nouvelle partie », « Rejoindre » par code, « Mes parties », mot de passe, administration.
  * Le jeu hors ligne reste accessible sans compte ni serveur.
  */
+import { SURVIVAL_MAPS, dailyChallenge, dailyDate, pactById, waveLabel } from '@jeu-iso/shared';
 import './lobby.css';
 import type { PublicUser } from '../net/api.ts';
 import { api, copyText, getToken, inviteLink, setToken } from '../net/api.ts';
@@ -87,6 +88,17 @@ const MAP_NAMES: Record<string, string> = {
   ponts: 'Ponts',
   crypte: 'Crypte',
 };
+
+/** « Victoire : 10 vagues », « Victoire, puis vague 14 », « Vague 6 — … ». */
+function resultOf(s: ScoreLine): HTMLElement {
+  if (s.won)
+    return h(
+      'b',
+      { class: 'won' },
+      s.wave > 10 ? `Victoire, puis vague ${s.wave}` : 'Victoire : 10 vagues',
+    );
+  return h('span', {}, h('b', {}, `Vague ${s.wave}`), s.reason ? ` — ${s.reason}` : '');
+}
 
 function cleanCode(s: string): string {
   return s
@@ -352,6 +364,7 @@ export class Lobby {
   private homeMsg: HTMLElement | null = null;
   private gamesBox: HTMLElement | null = null;
   private scoresBox: HTMLElement | null = null;
+  private dailyScores: HTMLElement | null = null;
 
   private say(text: string, ok = false): void {
     if (!this.homeMsg) return;
@@ -463,7 +476,7 @@ export class Lobby {
           h(
             'p',
             { class: 'hint' },
-            'Crée ton magicien de niveau 3 (ascendance, école, dons, sorts) choisis ta carte (fortin, village, ponts ou crypte), fortifie-la et tiens contre 10 vagues d’ennemis de plus en plus forts, jusqu’au chef de guerre. Sauvegarde automatique, sans retour en arrière ; les runs terminées entrent au tableau des scores.',
+            'Crée ton magicien de niveau 3 (ascendance, école, dons, sorts), choisis ta carte (fortin, village, ponts ou crypte), fortifie-la et tiens contre 10 vagues d’ennemis de plus en plus forts, avec un boss à la 5e et à la 10e. Sauvegarde automatique, sans retour en arrière ; les runs terminées entrent au tableau des scores.',
           ),
           h(
             'button',
@@ -475,6 +488,7 @@ export class Lobby {
             'Nouvelle run de survie',
           ),
         ),
+        this.dailyBox(),
       ),
       this.homeMsg,
       this.gamesBox,
@@ -505,6 +519,76 @@ export class Lobby {
     );
     void this.refreshGames();
     this.refreshTimer = window.setInterval(() => void this.refreshGames(), 10000);
+  }
+
+  /** Étape E : défi du jour (carte, réglages et pacte de la date), avec son classement. */
+  private dailyBox(): HTMLElement {
+    const d = dailyChallenge(dailyDate());
+    const map = SURVIVAL_MAPS[d.mapId];
+    const pact = pactById(d.pactId);
+    const words = [
+      map.name,
+      map.outdoor ? (d.settings.light === 'day' ? 'de jour' : 'de nuit') : '',
+      d.settings.fog ? 'brume' : '',
+      d.settings.ruined ? 'défenses en ruine' : '',
+    ].filter(Boolean);
+    this.dailyScores = h('div', { class: 'acc-daily-scores' });
+    return h(
+      'div',
+      { class: 'acc-box acc-survie acc-daily' },
+      h('img', { src: `/images/cartes/${d.mapId}.webp`, alt: '' }),
+      h(
+        'div',
+        {},
+        h('h2', {}, 'Défi du jour'),
+        h('p', {}, h('b', {}, words.join(', '))),
+        pact ? h('p', { class: 'hint' }, `Pacte imposé, « ${pact.name} » : ${pact.curse}`) : null,
+        h(
+          'p',
+          { class: 'hint' },
+          'La même run pour tout le monde jusqu’à minuit : mêmes menaces, mêmes événements, même boss. Autant d’essais que tu veux, le meilleur compte.',
+        ),
+        h(
+          'button',
+          {
+            class: 'btn primary big',
+            type: 'button',
+            onclick: () => void this.create('survie', true),
+          },
+          'Relever le défi',
+        ),
+        this.dailyScores,
+      ),
+    );
+  }
+
+  private async refreshDaily(): Promise<void> {
+    const box = this.dailyScores;
+    if (!box) return;
+    const r = await api<{ scores: ScoreLine[] }>('/api/scores?defi=1&limit=10');
+    if (!r.ok) return;
+    box.replaceChildren(
+      r.scores.length === 0
+        ? h('p', { class: 'hint' }, 'Personne n’a encore fini le défi d’aujourd’hui.')
+        : h(
+            'table',
+            { class: 'acc-score-table' },
+            h(
+              'tbody',
+              {},
+              ...r.scores.map((s) =>
+                h(
+                  'tr',
+                  { class: s.mine ? 'mine' : '' },
+                  h('td', { class: 'rank' }, `${s.rank}`),
+                  h('td', {}, s.pseudo),
+                  h('td', {}, resultOf(s)),
+                  h('td', { class: 'num' }, `${s.xp} XP`),
+                ),
+              ),
+            ),
+          ),
+    );
   }
 
   /** Lot 7, étape 4 : tableau des meilleurs scores du mode survie (tous les joueurs). */
@@ -555,13 +639,7 @@ export class Lobby {
               h('td', { class: 'rank' }, `${s.rank}`),
               h('td', {}, s.pseudo),
               h('td', {}, MAP_NAMES[s.map ?? 'fortin'] ?? s.map ?? ''),
-              h(
-                'td',
-                {},
-                s.won
-                  ? h('b', { class: 'won' }, 'Victoire : 10 vagues')
-                  : h('span', {}, h('b', {}, `Vague ${s.wave}`), s.reason ? ` — ${s.reason}` : ''),
-              ),
+              h('td', {}, resultOf(s)),
               h('td', { class: 'num' }, plural(s.kills, 'ennemi')),
               h('td', { class: 'num' }, `${s.xp}`),
             ),
@@ -578,6 +656,7 @@ export class Lobby {
 
   private async refreshGames(): Promise<void> {
     void this.refreshScores();
+    void this.refreshDaily();
     const box = this.gamesBox;
     if (!box) return;
     const r = await api<{ parties: PartieSummary[] }>('/api/parties');
@@ -671,14 +750,14 @@ export class Lobby {
       ? run.phase === 'lost'
         ? `Perdue à la vague ${run.wave}`
         : run.phase === 'won'
-          ? 'Gagnée : 10 vagues repoussées'
+          ? 'Gagnée : 10 vagues repoussées (mode sans fin possible)'
           : run.phase === 'fight'
-            ? `Vague ${run.wave}/10 en cours`
+            ? `${waveLabel(run.wave)} en cours`
             : run.phase === 'setup'
               ? 'Création du magicien'
               : run.wave === 0
                 ? 'Avant la 1re vague'
-                : `Vague ${run.wave}/10 repoussée`
+                : `${waveLabel(run.wave)} repoussée`
       : p.combat
         ? p.combat.outcome === 'defeat'
           ? 'Combat perdu'
@@ -721,9 +800,12 @@ export class Lobby {
     );
   }
 
-  private async create(mode: 'multi' | 'solo' | 'survie'): Promise<void> {
+  private async create(mode: 'multi' | 'solo' | 'survie', daily = false): Promise<void> {
     this.say(mode === 'survie' ? 'Préparation du fortin…' : 'Création de la partie…', true);
-    const r = await api<{ code: string }>('/api/parties', { method: 'POST', body: { mode } });
+    const r = await api<{ code: string }>('/api/parties', {
+      method: 'POST',
+      body: { mode, daily },
+    });
     if (!r.ok) return this.say(r.error);
     if (mode !== 'multi') await this.resume(r.code);
     else await this.join(r.code);

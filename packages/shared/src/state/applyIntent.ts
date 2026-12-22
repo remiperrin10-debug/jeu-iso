@@ -5,7 +5,7 @@ import { applyItemIntent } from '../inventory/actions.ts';
 import type { Ctx } from '../combat/core.ts';
 import { NeedDecision, RuleError, log } from '../combat/core.ts';
 import { isHero } from '../combat/summons.ts';
-import { startNextWave } from '../survival/run.ts';
+import { startNextWave, continueRun } from '../survival/run.ts';
 import {
   chooseEvent,
   choosePact,
@@ -120,6 +120,8 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => chooseReward(ctx, intent), intent, answers);
     case 'chooseThreat':
       return applyWithCtx(state, world, (ctx) => chooseThreat(ctx, intent), intent, answers);
+    case 'continueRun':
+      return applyWithCtx(state, world, (ctx) => continueRun(ctx), intent, answers);
     case 'chooseEvent':
       return applyWithCtx(state, world, (ctx) => chooseEvent(ctx, intent), intent, answers);
     case 'choosePact':

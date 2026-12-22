@@ -70,6 +70,35 @@ export function abandonEngines(ctx: Ctx): void {
   }
 }
 
+/** Round à partir duquel les ouvrages s'usent. */
+export const WEAR_ROUND = 30;
+
+/**
+ * Une vague ne peut pas s'éterniser : après le 30e round, portes, palissades et barricades perdent
+ * 10 PV par round. Sinon, un ennemi trop faible pour les entamer et des défenseurs enfermés
+ * derrière resteraient face à face sans fin.
+ */
+export function wearWorks(ctx: Ctx): void {
+  const s = ctx.s;
+  const round = s.combat?.round ?? 0;
+  if (!s.survival || round <= WEAR_ROUND) return;
+  const works = s.creatures.filter(
+    (c) =>
+      !c.dead &&
+      (c.structure === 'gate' ||
+        c.structure === 'palisade' ||
+        c.structure === 'barricade' ||
+        c.structure === 'door'),
+  );
+  if (works.length === 0) return;
+  if (round === WEAR_ROUND + 1)
+    log(ctx, 'turn', 'Le siège dure : les ouvrages cèdent peu à peu (10 PV par round).');
+  ctx.quietDamage = true;
+  for (const c of works)
+    applyDamage(ctx, c, Math.min(10, c.hp) + (templateOf(ctx.world, c).hardness ?? 0) + 2, false);
+  ctx.quietDamage = false;
+}
+
 /** Nouveau round : le rocher annoncé tombe, puis la catapulte vise ailleurs. */
 export function catapultRound(ctx: Ctx): void {
   const s = ctx.s;

@@ -3,6 +3,8 @@
  * les vagues 3 et 7). Tout est vérifié par le moteur commun (heroSpecProblem, configureHero,
  * levelUp) ; l'écran ne fait que proposer les choix permis et montrer le profil obtenu.
  */
+import { pactById } from '@jeu-iso/shared';
+import type { DailyChallenge } from '@jeu-iso/shared';
 import type { SurvivalMapId, SurvivalSettings } from '@jeu-iso/shared';
 import { SURVIVAL_MAPS, SURVIVAL_MAP_IDS } from '@jeu-iso/shared';
 import type { CreatureTemplate, HeroSpec, SpellcastingProfile } from '@jeu-iso/shared';
@@ -216,6 +218,8 @@ export interface FieldChoice {
 }
 
 export interface SetupFormHandlers {
+  /** Défi du jour : carte, réglages et pacte imposés. */
+  daily?: DailyChallenge;
   submit: (spec: HeroSpec, prepared: string[], field: FieldChoice) => string | null;
 }
 
@@ -233,6 +237,8 @@ export class HeroSetupForm {
 
   constructor(handlers: SetupFormHandlers, initial?: HeroSpec) {
     this.handlers = handlers;
+    if (handlers.daily)
+      this.field = { mapId: handlers.daily.mapId, settings: handlers.daily.settings };
     this.spec = initial ?? defaultHeroSpec();
     this.prepared = buildHeroTemplate(this.spec, 3).spellcasting?.defaultPrepared ?? [];
     this.el = h('div', { class: 'gp-panel hb-panel' });
@@ -241,6 +247,33 @@ export class HeroSetupForm {
 
   /** Choix de la carte et réglages (jour ou nuit, brume, fortifications). */
   private mapSection(): HTMLElement {
+    const daily = this.handlers.daily;
+    if (daily) {
+      const m = SURVIVAL_MAPS[daily.mapId];
+      const pact = pactById(daily.pactId);
+      const words = [
+        m.outdoor ? (daily.settings.light === 'day' ? 'Jour' : 'Nuit') : '',
+        daily.settings.fog ? 'Brume' : '',
+        daily.settings.ruined ? 'Défenses en ruine' : '',
+      ].filter(Boolean);
+      return h(
+        'div',
+        { class: 'hb-field' },
+        h('label', { class: 'hb-label' }, `Défi du ${daily.date.split('-').reverse().join('/')}`),
+        h(
+          'div',
+          { class: 'hb-daily' },
+          h('img', { src: `/images/cartes/${daily.mapId}.webp`, alt: '' }),
+          h(
+            'div',
+            {},
+            h('b', {}, m.name),
+            h('p', {}, words.join(' · ') || m.summary),
+            pact ? h('p', {}, `Pacte imposé, « ${pact.name} » : ${pact.curse}`) : null,
+          ),
+        ),
+      );
+    }
     const { mapId, settings } = this.field;
     const outdoor = SURVIVAL_MAPS[mapId].outdoor;
     const set = (patch: Partial<SurvivalSettings>): void => {

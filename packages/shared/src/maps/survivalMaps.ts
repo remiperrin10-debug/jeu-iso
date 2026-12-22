@@ -51,6 +51,12 @@ export interface SurvivalMap {
   guards: readonly XY[];
   caltrops: readonly XY[];
   bridges: readonly CuttableBridge[];
+  /**
+   * Pression de l'ennemi (étape E) : multiplie le budget d'XP des vagues, à plein à partir de la 7e.
+   * Réglée par simulation pour que l'ordinateur gagne 4 à 8 % des runs en danger moyen, sur chaque
+   * carte (demande de Rémi, 22/12/2026).
+   */
+  pressure: number;
   /** Zone tenue par les défenseurs (postes, retour après une vague). */
   inside: (p: { x: number; y: number }) => boolean;
   /** La même, bords compris. */
@@ -77,6 +83,7 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
     heart: FORT_HEART,
     guards: FORT_GUARDS,
     caltrops: FORT_CALTROPS,
+    pressure: 1.65,
     bridges: [],
     inside: insideFort,
     walls: withinFortWalls,
@@ -104,6 +111,7 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
       [17, 6],
       [18, 28],
     ],
+    pressure: 1.65,
     bridges: [],
     inside: box(8, 9, 27, 26),
     walls: box(7, 8, 28, 27),
@@ -131,6 +139,7 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
       [28, 18],
       [7, 16],
     ],
+    pressure: 1.9,
     bridges: [
       { id: 'nord', name: 'pont nord', cells: rect(17, 8, 17, 11) },
       { id: 'est', name: 'pont est', cells: rect(24, 17, 27, 18) },
@@ -162,6 +171,7 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
       [14, 26],
       [21, 26],
     ],
+    pressure: 2.35,
     bridges: [],
     inside: box(12, 12, 23, 23),
     walls: box(11, 11, 24, 24),

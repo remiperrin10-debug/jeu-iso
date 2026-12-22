@@ -3,6 +3,7 @@
  * Le jeton de session voyage dans l'en-tête « Authorization: Bearer … ».
  * Le même serveur distribue aussi le jeu (dossier dist produit par `npm run build`).
  */
+import { dailyDate, isDailyDate } from '@jeu-iso/shared';
 import { isSurvivalMap } from '@jeu-iso/shared';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -134,25 +135,27 @@ function checkSaved(x: unknown): Saved | null {
 function scoreOf(code: string, user: PublicUser, state: GameState): NewScore | null {
   const run = state.survival;
   if (!run || (run.phase !== 'won' && run.phase !== 'lost')) return null;
-  const won = run.phase === 'won';
+  // Une victoire poursuivie en mode sans fin reste une victoire.
+  const won = run.phase === 'won' || run.victory === true;
   const int = (v: unknown, max: number): number | null =>
     Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : null;
-  const wave = int(run.wave, WAVE_COUNT);
-  const kills = int(run.kills, 500);
-  const xp = int(run.xp, 20000);
+  const wave = int(run.wave, won && run.endless ? 200 : WAVE_COUNT);
+  const kills = int(run.kills, won ? 5000 : 500);
+  const xp = int(run.xp, won ? 200000 : 20000);
   if (wave === null || kills === null || xp === null || wave < 1) return null;
-  if (won && wave !== WAVE_COUNT) return null;
+  if (won && wave < WAVE_COUNT) return null;
   // Un seul tableau pour toutes les cartes : le nom de la carte suit le score (colonne « hero »).
   const map = isSurvivalMap(String(run.mapId)) ? String(run.mapId) : 'fortin';
+  const extra = { map, ...(isDailyDate(run.daily) ? { daily: run.daily } : {}) };
   const hero = run.hero
     ? {
-        map,
+        ...extra,
         name: cleanName(run.hero.name).slice(0, 24),
         ancestry: String(run.hero.ancestry).slice(0, 12),
         school: String(run.hero.school).slice(0, 12),
         level: int(run.level, 20) ?? 3,
       }
-    : { map };
+    : extra;
   return {
     code,
     userId: user.id,
@@ -321,17 +324,33 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
     route('user', async (req, res) => {
       const user = req.user as PublicUser;
       const mine = await context().store.listPartiesOf(user.id);
-      if (mine.filter((p) => p.createdBy === user.id).length >= 20)
-        return res
-          .status(400)
-          .json({ ok: false, error: '20 parties créées au maximum : supprime-en une.' });
       const asked = (req.body as { mode?: unknown })?.mode;
       const mode: PartieMode = asked === 'solo' || asked === 'survie' ? asked : 'multi';
+      // Étape E : défi du jour (essais illimités).
+      const daily = mode === 'survie' && (req.body as { daily?: unknown })?.daily === true;
+      const created = mine.filter((p) => p.createdBy === user.id);
+      if (created.length >= 20) {
+        // En survie, la plus ancienne run perdue laisse sa place (son score reste au tableau).
+        const old =
+          mode === 'survie'
+            ? created
+                .filter(
+                  (p) =>
+                    p.mode === 'survie' && (p.data as PartieData).state.survival?.phase === 'lost',
+                )
+                .at(-1)
+            : undefined;
+        if (!old)
+          return res
+            .status(400)
+            .json({ ok: false, error: '20 parties créées au maximum : supprime-en une.' });
+        await context().store.deletePartie(old.code);
+      }
       const seed = crypto.randomInt(1, 1_000_000);
       // Lot 7 : une run du mode survie part du fortin, avec le magicien niveau 3.
       const data =
         mode === 'survie'
-          ? newSurvivalData(context().world, seed)
+          ? newSurvivalData(context().world, seed, daily ? dailyDate() : undefined)
           : newPartieData(context().world, seed);
       data.names[String(user.id)] = user.pseudo;
       // En solo (et en survie), le joueur mène tous les héros.
@@ -422,6 +441,10 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
         if (!saved.state.survival)
           return res.status(400).json({ ok: false, error: 'Ce n’est pas une run de survie.' });
         saved.beforeCombat = null;
+        // La date du défi est celle donnée par le serveur à la création.
+        const date = (row.data as PartieData).state.survival?.daily;
+        if (date) saved.state.survival.daily = date;
+        else delete saved.state.survival.daily;
       }
       const d = row.data as PartieData;
       // Une sauvegarde plus ancienne arrivée en retard ne remplace pas la plus récente.
@@ -431,7 +454,9 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
       if (
         row.mode === 'survie' &&
         ended(d.state.survival?.phase) &&
-        saved.state.survival?.phase !== d.state.survival?.phase
+        saved.state.survival?.phase !== d.state.survival?.phase &&
+        // Sauf une victoire que l'on poursuit en mode sans fin.
+        !(d.state.survival?.phase === 'won' && saved.state.survival?.endless === true)
       )
         return res.status(400).json({ ok: false, error: 'Cette run est terminée.' });
       await context().store.savePartie(row.code, { ...d, ...saved }, row.players);
@@ -450,7 +475,11 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
     route('user', async (req, res) => {
       const me = (req.user as PublicUser).id;
       const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
-      const rows = await context().store.listScores(limit);
+      // Étape E : ?defi=1 : le classement du jour (un essai par joueur, le meilleur).
+      const daily = req.query.defi ? dailyDate() : null;
+      const rows = daily
+        ? await context().store.listDaily(daily, limit)
+        : await context().store.listScores(limit);
       let rank = 0;
       const scores = rows.map((r, i) => {
         const prev = rows[i - 1];
@@ -465,10 +494,11 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
           xp: r.xp,
           at: r.createdAt,
           map: (r.hero as { map?: string } | null)?.map ?? 'fortin',
+          daily: (r.hero as { daily?: string } | null)?.daily ?? null,
           mine: r.userId === me,
         };
       });
-      res.json({ ok: true, scores });
+      res.json({ ok: true, scores, ...(daily ? { date: daily } : {}) });
     }),
   );
   app.get(

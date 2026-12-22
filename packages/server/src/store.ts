@@ -85,6 +85,17 @@ export function better(a: Pick<NewScore, 'won' | 'wave' | 'xp'>, b: typeof a): b
   return a.won !== b.won ? a.won : a.wave !== b.wave ? a.wave > b.wave : a.xp > b.xp;
 }
 
+/** Le meilleur score de chaque joueur, dans l'ordre du tableau. */
+export function bestPerPlayer(rows: readonly ScoreRow[]): ScoreRow[] {
+  const seen = new Set<string>();
+  return [...rows].sort(compareScores).filter((r) => {
+    const who = `${r.userId ?? r.pseudo}`;
+    if (seen.has(who)) return false;
+    seen.add(who);
+    return true;
+  });
+}
+
 export interface Store {
   readonly kind: 'postgres' | 'memoire';
   init(): Promise<void>;
@@ -113,10 +124,15 @@ export interface Store {
   /** Crée un point et efface les plus anciens au-delà de MAX_POINTS ; renvoie son id. */
   createPoint(code: string, name: string, createdBy: number, data: unknown): Promise<number>;
   deletePoint(id: number): Promise<void>;
-  /** Lot 7, étape 4 : enregistre une run terminée ; false si elle l'est déjà. */
+  /**
+   * Lot 7, étape 4 : enregistre une run terminée ; false si elle l'est déjà. Une victoire poursuivie
+   * en mode sans fin remplace son score quand il s'améliore.
+   */
   addScore(score: NewScore): Promise<boolean>;
   /** Les meilleurs scores, dans l'ordre du tableau. */
   listScores(limit: number): Promise<ScoreRow[]>;
+  /** Classement d'un défi du jour : le meilleur essai de chaque joueur. */
+  listDaily(date: string, limit: number): Promise<ScoreRow[]>;
   /** Score d'une run, avec son rang et le nombre de runs classées. */
   scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null>;
 }
@@ -285,9 +301,19 @@ export class MemoryStore implements Store {
     this.points = this.points.filter((p) => p.id !== id);
   }
   async addScore(score: NewScore): Promise<boolean> {
-    if (this.scores.some((x) => x.code === score.code)) return false;
+    const old = this.scores.find((x) => x.code === score.code);
+    if (old) {
+      if (!old.won || !score.won || !better(score, old)) return false;
+      Object.assign(old, score);
+      return true;
+    }
     this.scores.push({ ...score, id: this.scores.length + 1, createdAt: nowIso() });
     return true;
+  }
+  async listDaily(date: string, limit: number): Promise<ScoreRow[]> {
+    return bestPerPlayer(
+      this.scores.filter((x) => (x.hero as { daily?: string } | null)?.daily === date),
+    ).slice(0, limit);
   }
   async listScores(limit: number): Promise<ScoreRow[]> {
     return [...this.scores].sort(compareScores).slice(0, limit);
@@ -556,7 +582,12 @@ export class SqlStore implements Store {
     const r = await this.db.query(
       `INSERT INTO jeu_iso.scores (partie_code, user_id, pseudo, wave, won, reason, kills, xp, hero)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       ON CONFLICT (partie_code) DO NOTHING RETURNING id`,
+       ON CONFLICT (partie_code) DO UPDATE
+         SET wave = excluded.wave, reason = excluded.reason, kills = excluded.kills,
+             xp = excluded.xp, hero = excluded.hero
+         WHERE jeu_iso.scores.won AND excluded.won
+           AND (excluded.wave, excluded.xp) > (jeu_iso.scores.wave, jeu_iso.scores.xp)
+       RETURNING id`,
       [
         score.code,
         score.userId,
@@ -570,6 +601,14 @@ export class SqlStore implements Store {
       ],
     );
     return r.rows.length > 0;
+  }
+  async listDaily(date: string, limit: number): Promise<ScoreRow[]> {
+    const r = await this.db.query(
+      `SELECT DISTINCT ON (user_id, pseudo) * FROM jeu_iso.scores WHERE hero->>'daily' = $1
+       ORDER BY user_id, pseudo, won DESC, wave DESC, xp DESC, created_at ASC`,
+      [date],
+    );
+    return bestPerPlayer(r.rows.map(toScore)).slice(0, limit);
   }
   async listScores(limit: number): Promise<ScoreRow[]> {
     const r = await this.db.query(

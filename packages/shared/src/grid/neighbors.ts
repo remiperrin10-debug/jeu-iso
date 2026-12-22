@@ -62,7 +62,11 @@ export function isValidFlyStep(from: Cell, to: Cell, index?: MapIndex): boolean 
 }
 
 /** Lot 12 : voisins d'une case pour un volant (toutes couches). */
-export function flyNeighborsOf(index: MapIndex, from: Cell): Neighbor[] {
+export function flyNeighborsOf(index: MapIndex, from: Cell): readonly Neighbor[] {
+  return remembered(FLY, index, from, () => computeFly(index, from));
+}
+
+function computeFly(index: MapIndex, from: Cell): Neighbor[] {
   const out: Neighbor[] = [];
   for (const d of DIRECTIONS) {
     for (const cell of index.cellsAt(from.x + d.dx, from.y + d.dy)) {
@@ -72,13 +76,36 @@ export function flyNeighborsOf(index: MapIndex, from: Cell): Neighbor[] {
   return out;
 }
 
+/** Les cartes ne changent pas : les voisins de chaque case ne se calculent qu'une fois. */
+type NeighborCache = WeakMap<MapIndex, (readonly Neighbor[] | undefined)[]>;
+const WALK: NeighborCache = new WeakMap();
+const FLY: NeighborCache = new WeakMap();
+
+function remembered(
+  cache: NeighborCache,
+  index: MapIndex,
+  from: Cell,
+  compute: () => Neighbor[],
+): readonly Neighbor[] {
+  let list = cache.get(index);
+  if (!list) cache.set(index, (list = []));
+  const key = index.keyOf(from);
+  // Une case d'une autre définition (test) ne se met pas en mémoire.
+  if (index.cellByKey(key) !== from) return compute();
+  return (list[key] ??= compute());
+}
+
 export interface Neighbor {
   cell: Cell;
   diagonal: boolean;
 }
 
 /** Cases atteignables en un pas depuis `from`, dans l'ordre de DIRECTIONS puis des couches. */
-export function neighborsOf(index: MapIndex, from: Cell): Neighbor[] {
+export function neighborsOf(index: MapIndex, from: Cell): readonly Neighbor[] {
+  return remembered(WALK, index, from, () => computeWalk(index, from));
+}
+
+function computeWalk(index: MapIndex, from: Cell): Neighbor[] {
   const out: Neighbor[] = [];
   for (const d of DIRECTIONS) {
     for (const cell of index.cellsAt(from.x + d.dx, from.y + d.dy)) {

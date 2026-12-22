@@ -179,6 +179,39 @@ describe.each(STORES)('comptes et parties — %s', (_name, make) => {
     expect(await store.scoreOf('ZZZZ')).toBeNull();
     expect(await store.listScores(2)).toHaveLength(2);
   });
+
+  it('étape E : victoire poursuivie sans fin, et classement du défi du jour', async () => {
+    const a = await acc.register('Rémi', 'secret12', '1');
+    const b = await acc.register('Bob', 'secret12', '1');
+    if (!a.ok || !b.ok) throw new Error();
+    const add = (code: string, u: typeof a.user, wave: number, xp: number, daily?: string) =>
+      store.addScore({
+        code,
+        userId: u.id,
+        pseudo: u.pseudo,
+        wave,
+        xp,
+        won: wave >= 10,
+        kills: wave,
+        reason: null,
+        hero: { map: 'ponts', ...(daily ? { daily } : {}) },
+      });
+    // La victoire, puis la vague 14 de la même run : le score s'améliore, jamais l'inverse.
+    expect(await add('AAAA', a.user, 10, 1000)).toBe(true);
+    expect(await add('AAAA', a.user, 14, 1900)).toBe(true);
+    expect(await add('AAAA', a.user, 12, 1500)).toBe(false);
+    expect((await store.scoreOf('AAAA'))?.score).toMatchObject({ wave: 14, xp: 1900, won: true });
+    // Défi : le meilleur essai de chaque joueur, pour cette date.
+    const day = '2026-12-22';
+    await add('BBBB', a.user, 4, 200, day);
+    await add('CCCC', a.user, 6, 400, day);
+    await add('DDDD', b.user, 5, 300, day);
+    await add('EEEE', b.user, 9, 900, '2026-12-21');
+    expect((await store.listDaily(day, 10)).map((x) => x.code)).toEqual(['CCCC', 'DDDD']);
+    expect(await store.listDaily('2026-12-20', 10)).toEqual([]);
+    // Le tableau général garde tout.
+    expect(await store.listScores(10)).toHaveLength(5);
+  });
 });
 
 describe('migrations Postgres', () => {

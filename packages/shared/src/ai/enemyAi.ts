@@ -22,7 +22,9 @@ import { immobilizedByEffect, sickenedOf } from '../combat/effects.ts';
 import { turnActions } from '../combat/summons.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
+import type { MapIndex } from '../grid/mapIndex.ts';
 import { shortestPathTree } from '../pathfinding/dijkstra.ts';
+import type { PathTree } from '../pathfinding/dijkstra.ts';
 import {
   canAct,
   coverBetween,
@@ -32,6 +34,7 @@ import {
   mapOf,
 } from '../rules/geometry.ts';
 import { flyPathCost, pathCost } from '../rules/movement.ts';
+import type { DiagonalParity } from '../rules/movement.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import {
   blocksMovement,
@@ -71,6 +74,41 @@ function withPos(s: GameState, c: Creature, pos: Pos): { s: GameState; c: Creatu
   return { s: { ...s, creatures: s.creatures.map((x) => (x.id === c.id ? moved : x)) }, c: moved };
 }
 
+/** Arbres de déplacement déjà calculés pendant la décision en cours. */
+let trees = new Map<string, PathTree>();
+let treesFor: GameState | null = null;
+
+/** Plus courts chemins de `me` ; calculés une seule fois par décision. */
+function treeOf(
+  s: GameState,
+  index: MapIndex,
+  me: Creature,
+  parity: DiagonalParity,
+  flying: boolean,
+): PathTree {
+  if (treesFor !== s) {
+    trees = new Map();
+    treesFor = s;
+  }
+  const key = `${index.def.id}|${me.id}|${me.pos.x},${me.pos.y},${me.pos.layer}|${parity}|${flying}`;
+  const known = trees.get(key);
+  if (known) return known;
+  // Occupants relevés d'avance : le premier de la liste compte, comme dans occupant().
+  const taken = new Map<number, boolean>();
+  for (const c of s.creatures) {
+    if (c.mapId !== me.mapId || c.dead || c.doorOpen || c.id === me.id) continue;
+    const k = index.keyOf(c.pos);
+    if (!taken.has(k)) taken.set(k, blocksMovement(s, me, c.pos, flying));
+  }
+  const tree = shortestPathTree(index, me.pos, {
+    isBlocked: (c) => taken.get(index.keyOf(c)) === true,
+    startParity: parity,
+    fly: flying,
+  });
+  trees.set(key, tree);
+  return tree;
+}
+
 function isEnemyCellFor(s: GameState, mover: Creature, cell: Pos, flying = false): boolean {
   return blocksMovement(s, mover, cell, flying);
 }
@@ -104,11 +142,7 @@ function planDoor(s: GameState, world: World, me: Creature): PlannedIntent | nul
   const index = mapOf(world, me);
   const parity = combat.diagonalParity;
   const flying = flies(world, me);
-  const tree = shortestPathTree(index, me.pos, {
-    isBlocked: (c) => isEnemyCellFor(s, me, c, flying),
-    startParity: parity,
-    fly: flying,
-  });
+  const tree = treeOf(s, index, me, parity, flying);
   let best: { cell: Cell; cost: number } | null = null;
   for (const d of doors) {
     if (dist(d.pos, me.pos) === 5)
@@ -297,11 +331,7 @@ function planApproach(
   const parity = combat?.diagonalParity ?? 0;
   const candidates: (Approach & { key: number })[] = [];
   const flying = flies(world, me);
-  const tree = shortestPathTree(index, me.pos, {
-    isBlocked: (c) => isEnemyCellFor(s, me, c, flying),
-    startParity: parity,
-    fly: flying,
-  });
+  const tree = treeOf(s, index, me, parity, flying);
   for (const target of targets) {
     for (const d of DIRECTIONS) {
       for (const cell of index.cellsAt(target.pos.x + d.dx, target.pos.y + d.dy)) {
@@ -515,11 +545,7 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
   const index = mapOf(world, me);
   const parity = combat?.diagonalParity ?? 0;
   const flying = flies(world, me);
-  const tree = shortestPathTree(index, me.pos, {
-    isBlocked: (c) => isEnemyCellFor(s, me, c, flying),
-    startParity: parity,
-    fly: flying,
-  });
+  const tree = treeOf(s, index, me, parity, flying);
   const starts: { cell: Cell; cost: number }[] = [];
   for (const p of s.creatures) {
     if (p.mapId !== me.mapId || p.dead || (p.structure !== 'palisade' && p.structure !== 'gate'))
@@ -569,31 +595,43 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
 
 /** Prochaine intention du combattant actif. */
 export function planNextAction(s: GameState, world: World): PlannedIntent {
+  // L'état a pu changer depuis la dernière décision, même si c'est le même objet.
+  treesFor = null;
   const me = s.creatures.find((c) => c.id === s.combat?.activeId);
   if (me && s.survival) {
     if (isEngine(world, me)) return planEngine(s, world, me);
     const job = inOmen(s, me.pos) ? null : (planLadder(s, me) ?? planCrew(s, world, me));
     if (job) return job;
   }
-  const plan = planUsual(s, world);
+  const usual = planUsual(s, world);
+  // Un servant reste à sa baliste tant que personne n'est entré.
+  const plan: PlannedIntent =
+    me?.npcAlly &&
+    s.survival &&
+    usual.type === 'stride' &&
+    ballistaInReach(s, me) &&
+    !leaveBallista(s, me)
+      ? { type: 'endTurn', creatureId: me.id, note: `${me.name} reste à la baliste.` }
+      : usual;
   // Zone annoncée par un boss : un défenseur mené par l'ordinateur en sort avec sa dernière action.
   if (me?.side === 'party' && (plan.type === 'endTurn' || s.combat?.actionsLeft === 1)) {
     const dodge = planDodge(s, world, me);
     if (dodge) return dodge;
   }
-  if (plan.type !== 'endTurn' || !me || !isSortie(s, me) || (s.combat?.actionsLeft ?? 0) <= 0)
+  if (plan.type !== 'endTurn' || !me || !isSortie(s) || (s.combat?.actionsLeft ?? 0) <= 0)
     return plan;
   return planSortie(s, world, me) ?? plan;
 }
 
 /**
- * Survie : au-delà de ce round, les défenseurs sortent. Sans cela, une vague ne finirait jamais
- * quand il ne reste qu'une bête dehors (sans mains pour ouvrir) et des gardes derrière leur porte.
+ * Au-delà de ce round, qui n'a plus rien à faire marche vers l'adversaire le plus proche, vu ou non.
+ * Sans cela, un combat pourrait ne jamais finir : une bête dehors et des gardes derrière leur porte
+ * (survie), ou deux survivants qui se sont perdus de vue (campagne).
  */
 export const SORTIE_ROUND = 20;
 
-function isSortie(s: GameState, me: Creature): boolean {
-  return !!s.survival && me.side === 'party' && (s.combat?.round ?? 0) > SORTIE_ROUND;
+function isSortie(s: GameState): boolean {
+  return (s.combat?.round ?? 0) > SORTIE_ROUND;
 }
 
 /** Aller à l'ennemi le plus proche, vu ou non ; une porte fermée sur le chemin : l'ouvrir. */
@@ -604,7 +642,13 @@ function planSortie(s: GameState, world: World, me: Creature): PlannedIntent | n
   );
   if (foes.length === 0 || foes.some((x) => inMeleeReach(world, me, x))) return null;
   const path = planApproach(s, world, me, foes, Infinity)?.strides[0];
-  if (path) return { type: 'stride', creatureId: me.id, path, note: `${me.name} fait une sortie.` };
+  if (path)
+    return {
+      type: 'stride',
+      creatureId: me.id,
+      path,
+      note: `${me.name} part à la recherche de l’adversaire.`,
+    };
   return planDoor(s, world, me);
 }
 
@@ -616,11 +660,7 @@ function planDodge(s: GameState, world: World, me: Creature): PlannedIntent | nu
   const index = mapOf(world, me);
   const map = survivalMapOf(s);
   const home = map.inside(me.pos);
-  const tree = shortestPathTree(index, me.pos, {
-    isBlocked: (c) => isEnemyCellFor(s, me, c, false),
-    startParity: s.combat.diagonalParity,
-    fly: false,
-  });
+  const tree = treeOf(s, index, me, s.combat.diagonalParity, false);
   let best: { cell: Cell; cost: number } | null = null;
   for (const c of index.def.cells) {
     if (!c.walkable || inOmen(s, c) || occupant(s, me.mapId, c, me.id)) continue;
@@ -673,6 +713,23 @@ function planEngine(s: GameState, world: World, me: Creature): PlannedIntent {
   return end;
 }
 
+/** Un ennemi est entré, ou la vague s'éternise : on quitte la baliste pour aller au contact. */
+function leaveBallista(s: GameState, me: Creature): boolean {
+  const map = survivalMapOf(s);
+  return (
+    isSortie(s) ||
+    s.creatures.some(
+      (c) =>
+        c.side === 'enemy' &&
+        !c.dead &&
+        c.hp > 0 &&
+        !c.structure &&
+        c.mapId === me.mapId &&
+        map.walls(c.pos),
+    )
+  );
+}
+
 /** Garde : servir une baliste (tirer, recharger), ou aller à celle que personne ne sert. */
 function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | null {
   const combat = s.combat;
@@ -712,6 +769,7 @@ function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | nul
         }
       : null;
   }
+  if (leaveBallista(s, me)) return null;
   // Une baliste sans servant, à deux déplacements au plus : le garde le plus proche y va.
   for (const free of s.creatures) {
     if (free.structure !== 'ballista' || free.dead || free.mapId !== me.mapId) continue;
@@ -787,8 +845,7 @@ function planUsual(s: GameState, world: World): PlannedIntent {
   // Lot 7 (survie) : un garde tient le fortin : il ne sort pas de la cour pour aller au contact
   // (il tire à l'arbalète sur ce qui est dehors).
   // Étape 4 : le magicien du mode survie joué par l'ordinateur (simulations) tient aussi le fortin.
-  const holdFort =
-    !!s.survival && (!!me.npcAlly || me.id === s.survival.heroId) && !isSortie(s, me);
+  const holdFort = !!s.survival && (!!me.npcAlly || me.id === s.survival.heroId) && !isSortie(s);
   // Lot 8, étape 3 : pour forcer le passage, on vise d'abord ce que ses coups entament (la
   // Solidité de la palissade arrête les petites armes).
   // Lot 12 : adversaires hors d'atteinte derrière une porte fermée : aller l'ouvrir.

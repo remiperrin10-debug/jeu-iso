@@ -19,7 +19,7 @@ import { degreeOf } from '../rules/checks.ts';
 import type { World } from '../state/types.ts';
 import { CHECK_NAMES, EVENTS, eventById, eventChoiceProblem, eventDc } from './events.ts';
 import type { EventCheck, EventEffects } from './events.ts';
-import { BOONS, MAX_RELICS, RELICS, hasRelic, relicById } from './relics.ts';
+import { BOONS, RELICS, maxRelics, hasRelic, relicById } from './relics.ts';
 import { WEAPONS } from '../data/items.ts';
 import { COMPANION_IDS, companionSpec, companionTemplateId } from '../data/pregens.ts';
 import { etchProblem, runeById } from '../data/runes.ts';
@@ -35,6 +35,7 @@ import { cellsByDistance } from '../state/formation.ts';
 import { newCreature, preparableSpells, prepareSlots, slotLayout } from '../state/initialState.ts';
 import type { Creature, GameState, Intent, ItemStack } from '../state/types.ts';
 import { worldFor } from '../state/world.ts';
+import { dailyChallenge } from './daily.ts';
 import { moveToMap } from './field.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from './hero.ts';
 import {
@@ -45,6 +46,7 @@ import {
   pactById,
   repairedHp,
   themeById,
+  themeFits,
 } from './threats.ts';
 import type { Danger, PactOffer, Threat } from './threats.ts';
 import { WAVE_COUNT } from './waves.ts';
@@ -618,7 +620,7 @@ export function grantReward(ctx: Ctx, r: Reward, why: string): void {
     (r.kind === 'permanent' && r.id !== 'or' && owns(s, r.id));
   // Relique déjà gagnée entre-temps, ou maximum atteint : une autre, ou de l'or.
   if (r.kind === 'relic' && r.id !== 'or') {
-    const full = (s.survival?.relics ?? []).length >= MAX_RELICS;
+    const full = (s.survival?.relics ?? []).length >= maxRelics(s);
     if (full || hasRelic(s, r.id)) {
       grantReward(ctx, relicReward(ctx) ?? goldReward('relic', 80), why);
       return;
@@ -655,7 +657,7 @@ export const RELIC_GOLD: Reward = goldReward('relic', 80);
 /** Une relique que l'on n'a pas, ou null (déjà MAX_RELICS). */
 export function relicReward(ctx: Ctx): Reward | null {
   const s = ctx.s;
-  if ((s.survival?.relics ?? []).length >= MAX_RELICS) return null;
+  if ((s.survival?.relics ?? []).length >= maxRelics(s)) return null;
   const r = pick(
     ctx,
     RELICS.filter((x) => !hasRelic(s, x.id)),
@@ -819,7 +821,8 @@ export function rollBoss(ctx: Ctx, wave: number): string | null {
   return (
     pick(
       ctx,
-      BOSSES.filter((b) => b.wave === wave),
+      // Mode sans fin : un des six, toutes les cinq vagues.
+      wave > WAVE_COUNT ? (wave % 5 === 0 ? BOSSES : []) : BOSSES.filter((b) => b.wave === wave),
     )?.id ?? null
   );
 }
@@ -848,9 +851,9 @@ export function rollEngines(ctx: Ctx, wave: number, danger: Danger): EngineKind[
 
 /** Trois menaces de thèmes différents (faible, moyen, élevé), ou null avant le chef. */
 export function rollThreats(ctx: Ctx, wave: number): Threat[] | null {
-  if (wave >= WAVE_COUNT) return null;
+  if (wave === WAVE_COUNT) return null;
   const last = ctx.s.survival?.threat?.themeId;
-  let left = THREAT_THEMES.filter((t) => t.from <= wave && wave <= t.to);
+  let left = THREAT_THEMES.filter((t) => themeFits(t, wave));
   // Pas deux fois de suite le même thème, s'il en reste assez.
   if (left.length > 3) left = left.filter((t) => t.id !== last);
   const out: Threat[] = [];
@@ -1061,7 +1064,17 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
   if (problem) fail('not_allowed', problem);
   const t = buildHeroTemplate(spec, 3);
   const prepared = checkPrepared(t, intent.prepared);
-  if (intent.mapId || intent.settings) moveToMap(ctx, intent.mapId ?? 'fortin', intent.settings);
+  // Défi du jour : la carte, les réglages et le pacte viennent de la date.
+  const daily = run.daily ? dailyChallenge(run.daily) : null;
+  if (daily) {
+    moveToMap(ctx, daily.mapId, daily.settings);
+    run.pacts = [daily.pactId];
+    if (daily.pactId === 'brume') run.settings = { ...daily.settings, fog: true };
+    for (const c of s.creatures)
+      if (c.structure)
+        c.hp = Math.min(c.hp, repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax));
+  } else if (intent.mapId || intent.settings)
+    moveToMap(ctx, intent.mapId ?? 'fortin', intent.settings);
   const fresh = newCreature(t, hero.id, spec.name, hero.mapId, hero.pos);
   Object.assign(hero, fresh, { facing: hero.facing });
   run.hero = spec;

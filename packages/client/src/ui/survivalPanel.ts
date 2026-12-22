@@ -27,7 +27,9 @@ import {
   CHECK_NAMES,
   DANGER_NAMES,
   ENGINES,
-  MAX_RELICS,
+  maxRelics,
+  waveLabel,
+  dailyChallenge,
   eventBonus,
   eventById,
   eventChoiceProblem,
@@ -155,14 +157,14 @@ export class SurvivalPanel {
     const heartMax = heart ? templateOf(this.session.world, heart).hpMax : 0;
     const wave =
       run.phase === 'fight'
-        ? `Vague ${run.wave}/${WAVE_COUNT} — ${runWaveDef(run).name}`
+        ? `${waveLabel(run.wave)} — ${runWaveDef(run).name}`
         : run.phase === 'lost'
-          ? `Run perdue à la vague ${run.wave}/${WAVE_COUNT}`
+          ? `Run finie à la ${waveLabel(run.wave).toLowerCase()}`
           : run.phase === 'won'
             ? `Les ${WAVE_COUNT} vagues sont repoussées !`
             : run.wave === 0
               ? `Survie — ${WAVE_COUNT} vagues à repousser`
-              : `Vague ${run.wave}/${WAVE_COUNT} repoussée`;
+              : `${waveLabel(run.wave)} repoussée`;
     const heartHp = `${heart && !heart.dead ? heart.hp : 0}/${heartMax} PV`;
     // Étape C : les PV du boss.
     const alive = livingBoss(s);
@@ -229,7 +231,9 @@ export class SurvivalPanel {
       return;
     }
     if (this.setupForm) return;
+    const date = s.survival?.daily;
     this.setupForm = new HeroSetupForm({
+      ...(date ? { daily: dailyChallenge(date) } : {}),
       submit: (spec, prepared, field) =>
         this.session.act({ type: 'configureHero', spec, prepared, ...field }),
     });
@@ -367,7 +371,7 @@ export class SurvivalPanel {
         ),
       );
     }
-    body.append(...this.relicSection(run), ...this.pactSection(run), ...this.threatSection(run));
+    body.append(...this.relicSection(s, run), ...this.pactSection(run), ...this.threatSection(run));
     if (run.works) body.append(...this.worksSection(run.works));
     // Pièges
     const stock = run.stock?.caltrops ?? 0;
@@ -529,11 +533,11 @@ export class SurvivalPanel {
   }
 
   /** Reliques gagnées, et ce qui attend la prochaine vague. */
-  private relicSection(run: SurvivalState): HTMLElement[] {
+  private relicSection(s: GameState, run: SurvivalState): HTMLElement[] {
     const out: HTMLElement[] = [];
     if (run.relics?.length)
       out.push(
-        h('h3', {}, `Reliques : ${run.relics.length}/${MAX_RELICS}`),
+        h('h3', {}, `Reliques : ${run.relics.length}/${maxRelics(s)}`),
         h(
           'ul',
           { class: 'sv-pacts' },
@@ -618,7 +622,7 @@ export class SurvivalPanel {
                 `${boss.zone.name} : une zone rouge apparaît au sol ; vous avez un round pour en sortir.`,
               )
             : null,
-          run.wave + 1 < WAVE_COUNT ? h('span', { class: 'gain' }, 'Trésor : une relique') : null,
+          run.wave + 1 !== WAVE_COUNT ? h('span', { class: 'gain' }, 'Trésor : une relique') : null,
         ),
       ];
     if (!run.threats?.length) return [];
@@ -742,7 +746,11 @@ export class SurvivalPanel {
       h(
         'div',
         { class: 'gp-head' },
-        h('span', { class: 'gp-title' }, won ? survivalMapOf(s).held : survivalMapOf(s).fallen),
+        h(
+          'span',
+          { class: 'gp-title' },
+          won || run.victory ? survivalMapOf(s).held : survivalMapOf(s).fallen,
+        ),
       ),
       h(
         'div',
@@ -752,20 +760,38 @@ export class SurvivalPanel {
           {},
           won
             ? `Les ${WAVE_COUNT} vagues sont repoussées et ${bossById(run.boss?.id)?.name ?? 'le chef de guerre'} est vaincu.`
-            : `${run.lostReason ?? 'Défaite.'} Vague atteinte : ${run.wave}/${WAVE_COUNT}.`,
+            : `${run.lostReason ?? 'Défaite.'} ${run.victory ? `Votre victoire reste acquise. Mode sans fin : vague ${run.wave}.` : `Vague atteinte : ${run.wave}/${WAVE_COUNT}.`}`,
         ),
         h('p', {}, `Ennemis vaincus : ${run.kills} · XP gagnés : ${run.xp}.`),
         rankLine,
         h(
           'p',
           { class: 'gp-hint' },
-          'Pas de retour en arrière en mode survie : cette run est terminée.',
+          won
+            ? 'Vous pouvez vous arrêter là, ou continuer en mode sans fin : la victoire reste acquise, et chaque vague tenue améliore votre score.'
+            : 'Pas de retour en arrière en mode survie : cette run est terminée.',
         ),
         h(
           'div',
           { class: 'sv-run-buttons' },
+          won && run.works
+            ? button(
+                'Continuer (mode sans fin)',
+                () => {
+                  this.end.classList.add('hidden');
+                  this.act({ type: 'continueRun' });
+                },
+                { primary: true },
+              )
+            : null,
           this.links.newRun
-            ? button('Nouvelle run', () => this.links.newRun?.(), { primary: true })
+            ? button(
+                run.daily ? 'Nouvel essai du défi' : 'Nouvelle run',
+                () => this.links.newRun?.(),
+                {
+                  primary: !won,
+                },
+              )
             : null,
           button('Accueil', () => this.links.home()),
           button('Voir la carte', () => this.end.classList.add('hidden')),

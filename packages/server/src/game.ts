@@ -49,10 +49,15 @@ export interface Outcome {
 }
 
 /** Lot 7 : nouvelle run du mode survie (le magicien niveau 3 dans son fortin). */
-export function newSurvivalData(world: World, seed: number): PartieData {
+export function newSurvivalData(world: World, seed: number, daily?: string): PartieData {
   return {
     version: 1,
-    state: createSurvivalState(world, { seed, askReactions: true, setup: true }),
+    state: createSurvivalState(world, {
+      seed,
+      askReactions: true,
+      setup: true,
+      ...(daily ? { daily } : {}),
+    }),
     beforeCombat: null,
     controllers: {},
     names: {},

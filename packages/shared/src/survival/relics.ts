@@ -9,6 +9,12 @@ import type { GameState } from '../state/types.ts';
 
 export const MAX_RELICS = 4;
 
+/** Mode sans fin : une relique de plus par boss (toutes les cinq vagues). */
+export function maxRelics(s: GameState): number {
+  const run = s.survival;
+  return run?.endless ? MAX_RELICS + Math.floor((run.wave - 5) / 5) : MAX_RELICS;
+}
+
 export interface RelicDef {
   id: string;
   name: string;
