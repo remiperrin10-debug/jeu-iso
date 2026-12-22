@@ -1,4 +1,10 @@
-import { cutBridgeProblem, survivalMapOf } from '@jeu-iso/shared';
+import {
+  ballistaInReach,
+  ballistaLoaded,
+  cutBridgeProblem,
+  ladderInReach,
+  survivalMapOf,
+} from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type { Creature, GameState, ManeuverKind, ReactionSettings } from '@jeu-iso/shared';
 import { addPortrait, portraitOf } from '../render/art.ts';
@@ -1047,6 +1053,38 @@ export class CombatHud extends Phaser.Scene {
         'Interagir (1 action, manipulation : peut provoquer une Frappe réactive). Fermée, la porte arrête le passage, la vue et les tirs ; on ne peut pas la briser.',
       );
     }
+    // Étape D : baliste voisine (tirer, recharger) et échelle à renverser.
+    const ballista = summoned ? undefined : ballistaInReach(this.state, me);
+    if (ballista) {
+      const hands = canOpenDoors(world, me) ? undefined : 'Il faut des mains';
+      if (ballistaLoaded(ballista))
+        add(
+          'actions',
+          'Tirer à la baliste',
+          noAction ??
+            hands ??
+            ((combat?.actionsLeft ?? 0) < 2 ? '2 actions nécessaires' : undefined),
+          () => this.setMode({ kind: 'ballista', ballistaId: ballista.id }),
+          '2 actions. Portée 120 ft, 3d8 + 4 perforants ; critique : double, et repoussé de 10 ft. À recharger ensuite.',
+        );
+      else
+        add(
+          'actions',
+          'Recharger la baliste',
+          noAction ?? hands,
+          () => this.act({ type: 'reloadBallista', creatureId: me.id, ballistaId: ballista.id }),
+          'Interagir (1 action, manipulation).',
+        );
+    }
+    const ladder = summoned || me.side !== 'party' ? undefined : ladderInReach(this.state, me);
+    if (ladder)
+      add(
+        'actions',
+        'Renverser l’échelle',
+        noAction ?? (canOpenDoors(world, me) ? undefined : 'Il faut des mains'),
+        () => this.act({ type: 'dropLadder', creatureId: me.id, structureId: ladder.id }),
+        'Interagir (1 action, manipulation). Qui grimpe à cette échelle tombe.',
+      );
     // Carte des ponts : couper le pont dont on tient la tête.
     if (!summoned && this.state.survival)
       for (const b of survivalMapOf(this.state).bridges) {
@@ -1250,6 +1288,8 @@ export class CombatHud extends Phaser.Scene {
         return 'Escalader : cliquez sur une case en surbrillance (Échap pour annuler)';
       case 'seek':
         return 'Chercher : cliquez sur une case en vue (15 ft autour ; Échap pour annuler)';
+      case 'ballista':
+        return 'Baliste : cliquez sur un ennemi à 120 ft ou moins (Échap pour annuler)';
       case 'demoralize':
         return 'Démoraliser : cliquez sur un ennemi à 30 ft ou moins (Échap pour annuler)';
       case 'maneuver':

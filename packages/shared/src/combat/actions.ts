@@ -2,6 +2,7 @@
  * Une fonction par intention de combat. Chacune valide, dépense ses actions et résout ses effets
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
+import { checkBallista, dropLadder, fireBallista, raiseLadder, reloadBallista } from './siege.ts';
 import { cutBridgeProblem, dropBridge } from './chasm.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
 import { endOwnSanctuary, sanctuaryBlocks } from './spells10.ts';
@@ -1181,6 +1182,27 @@ function dispatchCombatIntent(
     case 'door':
       doorAction(ctx, intent);
       return settle(ctx);
+    case 'raiseLadder':
+    case 'dropLadder':
+    case 'reloadBallista': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      notProne(c);
+      spend(ctx, 1);
+      // Interagir (manipulation) : Frappe réactive possible.
+      if (!tryReactiveStrikes(ctx, c, 'manipule un engin')) return settle(ctx);
+      if (intent.type === 'raiseLadder') raiseLadder(ctx, c, intent.structureId);
+      else if (intent.type === 'dropLadder') dropLadder(ctx, c, intent.structureId);
+      else reloadBallista(ctx, c, intent.ballistaId);
+      return settle(ctx);
+    }
+    case 'fireBallista': {
+      const c = requireActive(ctx, intent.creatureId, 2);
+      notProne(c);
+      const { b, target } = checkBallista(ctx, c, intent);
+      spend(ctx, 2);
+      if (tryReactiveStrikes(ctx, c, 'tire à la baliste')) fireBallista(ctx, c, b, target);
+      return settle(ctx);
+    }
     case 'cutBridge': {
       const c = requireActive(ctx, intent.creatureId, 2);
       notProne(c);

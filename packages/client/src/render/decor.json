@@ -124,5 +124,17 @@
     "originY": 0.9866,
     "scale": 0.3824,
     "top": 55.4
+  },
+  "baliste": {
+    "originX": 0.5536,
+    "originY": 0.9181,
+    "scale": 0.3846,
+    "top": 31.8
+  },
+  "echelle": {
+    "originX": 0.4662,
+    "originY": 0.8742,
+    "scale": 0.3846,
+    "top": 51.0
   }
 }

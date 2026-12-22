@@ -250,5 +250,17 @@
     "footX": 92.4,
     "footY": 246,
     "height": 77
+  },
+  "belier": {
+    "contentH": 240,
+    "footX": 125.2,
+    "footY": 201.3,
+    "height": 63.7
+  },
+  "catapulte": {
+    "contentH": 244,
+    "footX": 127.5,
+    "footY": 204.6,
+    "height": 69.8
   }
 }

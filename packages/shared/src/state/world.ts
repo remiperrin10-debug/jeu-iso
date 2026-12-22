@@ -3,7 +3,7 @@ import { CONTAINER_DEFS } from '../content/containers.ts';
 import { NPC_DEFS } from '../content/npcs.ts';
 import { STORY_JSON } from '../content/story.gen.ts';
 import { BESTIARY, SURVIVAL_ELITES, SURVIVAL_WEAKS } from '../data/bestiary.ts';
-import { FORT_TEMPLATES } from '../data/fort.ts';
+import { FORT_TEMPLATES, SIEGE_TEMPLATES } from '../data/fort.ts';
 import { COMPANION_TEMPLATES, FENN_LEVEL3, PREGENS } from '../data/pregens.ts';
 import type { CreatureTemplate } from '../data/templates.ts';
 import { indexMap } from '../grid/mapIndex.ts';
@@ -19,6 +19,7 @@ export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
   ...BESTIARY,
   ...SURVIVAL_ELITES,
   ...BOSS_TEMPLATES,
+  ...SIEGE_TEMPLATES,
   ...SURVIVAL_WEAKS,
   ...FORT_TEMPLATES,
 ];

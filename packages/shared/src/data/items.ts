@@ -528,6 +528,13 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
     damageType: 'slashing',
     agile: true,
   }),
+  // Survie, étape D : tête de bélier.
+  belier: natural({
+    id: 'belier',
+    name: 'Tête de bélier',
+    die: 10,
+    damageType: 'bludgeoning',
+  }),
   greatclub: natural({
     id: 'greatclub',
     group: 'club',

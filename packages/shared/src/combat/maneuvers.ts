@@ -155,7 +155,8 @@ export function evaluateManeuver(
     crit: 0,
     flatDc: 0,
   });
-  if (target.structure) return no('On ne manœuvre pas un ouvrage.');
+  if (target.structure || templateOf(world, target).engine)
+    return no('On ne manœuvre pas un ouvrage.');
   if (target.side === c.side) return no('Seulement contre un adversaire.');
   if (!inMeleeReach(world, c, target)) return no(`${target.name} n’est pas au contact.`);
   if (c.restraint?.kind === 'restrained') return no(`${c.name} est entravé.`);

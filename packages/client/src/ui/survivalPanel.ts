@@ -26,6 +26,7 @@ import {
   livingBoss,
   CHECK_NAMES,
   DANGER_NAMES,
+  ENGINES,
   MAX_RELICS,
   eventBonus,
   eventById,
@@ -603,6 +604,13 @@ export class SurvivalPanel {
           portraitImg(BOSS_PORTRAITS[boss.id] ?? ''),
           h('b', {}, boss.name),
           h('span', { class: 'desc' }, boss.summary),
+          boss.engines?.length
+            ? h(
+                'span',
+                { class: 'desc sv-siege' },
+                `Siège : ${boss.engines.map((e) => ENGINES[e].name).join(', ')}`,
+              )
+            : null,
           boss.zone
             ? h(
                 'span',
@@ -632,6 +640,13 @@ export class SurvivalPanel {
             h('span', { class: 'kind' }, DANGER_NAMES[t.danger]),
             h('b', {}, theme?.name ?? t.themeId),
             h('span', { class: 'desc' }, theme?.foes ?? ''),
+            t.engines?.length
+              ? h(
+                  'span',
+                  { class: 'desc sv-siege' },
+                  `Siège : ${t.engines.map((e) => ENGINES[e].name).join(', ')}`,
+                )
+              : null,
             h(
               'span',
               { class: 'gain' },

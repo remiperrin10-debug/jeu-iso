@@ -157,7 +157,7 @@ export interface Abilities {
 
 /** Lot 7 : ouvrages du fortin (mode survie). */
 export type StructureKind =
-  'palisade' | 'gate' | 'barricade' | 'heart' | 'door' | 'brazier' | 'gap';
+  'palisade' | 'gate' | 'barricade' | 'heart' | 'door' | 'brazier' | 'gap' | 'ballista';
 
 /** Lot 7 : souffle d'un diablotin élémentaire (Monster Core p. 146-147). */
 export interface BreathAbility {
@@ -305,6 +305,8 @@ export interface CreatureTemplate {
   noHands?: boolean;
   /** Lot 8 : hauteur d'un ouvrage, en niveaux de 5 ft (palissade 3 : elle cache ce qu'il y a derrière). */
   structureHeight?: number;
+  /** Survie, étape D : engin de siège ennemi (joue un tour, ignore la peur, sans mains). */
+  engine?: 'ram' | 'catapult';
   /**
    * Lot 8 : sens spéciaux (Player Core p. 433). Vision nocturne : la lumière faible compte comme
    * vive. Vision dans le noir : voit dans la lumière faible et les ténèbres. Sans rien : vision normale.

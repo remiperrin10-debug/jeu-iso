@@ -520,7 +520,7 @@ export interface SurvivalSettings {
 }
 
 /** Ce que le joueur construit avec ses points, entre les vagues. */
-export type WorkKind = 'barricade' | 'palisade' | 'brazier' | 'caltrops';
+export type WorkKind = 'barricade' | 'palisade' | 'brazier' | 'caltrops' | 'ballista';
 
 /** Lot 7 : run du mode survie (défendre le fortin contre 10 vagues). */
 export interface SurvivalState {
@@ -571,6 +571,12 @@ export interface SurvivalState {
     omen: { x: number; y: number }[] | null;
     /** Ennemis déjà relevés par le Fossoyeur (une seule fois chacun). */
     raised?: string[];
+  } | null;
+  /** Étape D : échelles restantes et dressées (ids d'ouvrages), rochers en l'air. */
+  siege?: {
+    ladders: number;
+    placed?: string[];
+    shots?: { engineId: string; cells: { x: number; y: number }[] }[];
   } | null;
   /** Feux de la carte éteints par un boss jusqu'à la fin de la vague. */
   doused?: boolean;
@@ -706,6 +712,12 @@ export type Intent =
   | { type: 'removeWork'; pos: Pos }
   /** Couper un pont depuis le côté défendu (2 actions, Interagir). */
   | { type: 'cutBridge'; creatureId: string; bridgeId: string }
+  /** Étape D : dresser (ennemi) ou renverser (défenseur) une échelle : Interagir, 1 action. */
+  | { type: 'raiseLadder'; creatureId: string; structureId: string }
+  | { type: 'dropLadder'; creatureId: string; structureId: string }
+  /** Étape D : tirer à la baliste (2 actions), la recharger (1 action). */
+  | { type: 'fireBallista'; creatureId: string; ballistaId: string; targetId: string }
+  | { type: 'reloadBallista'; creatureId: string; ballistaId: string }
   /** Lot 7, étape 3 (survie) : garder une des récompenses proposées après la vague. */
   | { type: 'chooseReward'; index: number }
   /** Survie : choisir la prochaine menace (on peut changer d'avis avant de lancer la vague). */
@@ -818,6 +830,7 @@ export type GameEvent =
   | { type: 'reactionAsked'; creatureId: string }
   // Lot 7
   /** Une créature convoquée apparaît. */
+  | { type: 'ladder'; structureId: string; creatureId: string; raised: boolean }
   | { type: 'bossPhase'; creatureId: string; name: string; text: string }
   | { type: 'bossOmen'; creatureId: string; name: string; text: string; at: Pos }
   | { type: 'bossZone'; creatureId: string; name: string; damage: string; cells: Pos[] }

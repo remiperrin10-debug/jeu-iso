@@ -1,5 +1,12 @@
 import type { MapTool } from '../ui/survivalPanel.ts';
-import { WORKS, isCut, survivalMapOf, workProblem } from '@jeu-iso/shared';
+import {
+  WORKS,
+  evaluateBallista,
+  isCut,
+  omenCells,
+  survivalMapOf,
+  workProblem,
+} from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type {
   Awareness,
@@ -78,7 +85,7 @@ import {
 import { FADE_MS, UI_BAR_HEIGHT } from '../config.ts';
 import { CameraController } from '../input/cameraController.ts';
 import { bindShortcuts } from '../input/shortcuts.ts';
-import { figureOf } from '../render/art.ts';
+import { addDecor, figureOf } from '../render/art.ts';
 import { CharacterView } from '../render/characterView.ts';
 import { DebugOverlay } from '../render/debugOverlay.ts';
 import { DEGREE_COLORS, floatText } from '../render/floatingText.ts';
@@ -101,6 +108,8 @@ export type CombatMode =
   | { kind: 'strike'; weaponId: string; thrown?: boolean }
   | { kind: 'step' }
   | { kind: 'demoralize' }
+  /** Survie, étape D : tir de la baliste voisine. */
+  | { kind: 'ballista'; ballistaId: string }
   /** Lot 9 : manœuvres d'Athlétisme et Feinter. */
   | { kind: 'maneuver'; maneuver: ManeuverKind }
   | { kind: 'feint' }
@@ -201,6 +210,8 @@ export class WorldScene extends Phaser.Scene {
   private darkZones!: TileOverlay;
   /** Survie, étape C : zone qu'un boss frappera au prochain round. */
   private omenZone!: TileOverlay;
+  /** Survie, étape D : échelles dressées, par ouvrage. */
+  private readonly ladderViews = new Map<string, Phaser.GameObjects.Image>();
   /** Flash de la zone d'un sort lancé. */
   private flash!: TileOverlay;
   private fx!: SpellFx;
@@ -373,6 +384,8 @@ export class WorldScene extends Phaser.Scene {
     this.trapViews.clear();
     for (const v of this.lightViews.values()) v.destroy();
     this.lightViews.clear();
+    for (const v of this.ladderViews.values()) v.destroy();
+    this.ladderViews.clear();
     for (const m of this.heardMarkers.values()) m.text.destroy();
     this.heardMarkers.clear();
     for (const t of this.droppedMarkers.values()) t.destroy();
@@ -583,7 +596,7 @@ export class WorldScene extends Phaser.Scene {
     const dark = here.filter((z) => z.kind === 'darkness').flatMap((z) => z.cells);
     if (dark.length === 0) this.darkZones.clear();
     else this.darkZones.show(this.index, dark, DARKNESS_COLOR, 0.7);
-    const omen = (s.survival?.mapId === s.mapId ? (s.survival.boss?.omen ?? []) : []).flatMap((p) =>
+    const omen = (s.survival?.mapId === s.mapId ? omenCells(s) : []).flatMap((p) =>
       this.index.cellsAt(p.x, p.y).filter((c) => c.walkable),
     );
     if (omen.length === 0) this.omenZone.clear();
@@ -623,6 +636,42 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** Survie, étape D : échelles dressées, posées du côté de l'assaillant. */
+  private syncLadders(): void {
+    const s = this.session.state;
+    const map = survivalMapOf(s);
+    const placed = this.displayedMapId === s.mapId ? (s.survival?.siege?.placed ?? []) : [];
+    const walls = s.creatures.filter((c) => placed.includes(c.id) && !c.dead);
+    for (const [id, img] of this.ladderViews) {
+      if (walls.some((w) => w.id === id)) continue;
+      img.destroy();
+      this.ladderViews.delete(id);
+    }
+    for (const w of walls) {
+      if (this.ladderViews.has(w.id)) continue;
+      const out = [
+        { x: 1, y: 0 },
+        { x: 0, y: 1 },
+        { x: -1, y: 0 },
+        { x: 0, y: -1 },
+      ].find(
+        (d) =>
+          !map.inside({ x: w.pos.x + d.x, y: w.pos.y + d.y }) &&
+          this.index.cellAt(w.pos.x + d.x, w.pos.y + d.y, 0)?.walkable,
+      );
+      const cell = out ? this.index.cellAt(w.pos.x + out.x, w.pos.y + out.y, 0) : undefined;
+      if (!out || !cell) continue;
+      const a = gridToScreen(w.pos.x + out.x * 0.55, w.pos.y + out.y * 0.55, cell.z);
+      const img = addDecor(this, 'echelle', a.x, a.y);
+      if (!img) continue;
+      // L'échelle s'appuie vers la palissade ; derrière elle quand l'assaillant est derrière.
+      img
+        .setFlipX(out.y !== 0)
+        .setDepth(depthOf(w.pos.x, w.pos.y, cell.z, true) + (out.x + out.y > 0 ? 8 : -8));
+      this.ladderViews.set(w.id, img);
+    }
+  }
+
   /** Lot 7 : les pions des créatures qui ont quitté la partie (convocations renvoyées). */
   private removeGoneViews(): void {
     const ids = new Set(this.session.state.creatures.map((c) => c.id));
@@ -639,6 +688,7 @@ export class WorldScene extends Phaser.Scene {
     const state = this.session.state;
     const combat = state.combat;
     this.removeGoneViews();
+    this.syncLadders();
     if (this.mapView && this.displayedMapId === state.mapId)
       this.fog.refresh(state, this.session.world, this.mapView, (id) =>
         this.session.canControl(id),
@@ -901,6 +951,16 @@ export class WorldScene extends Phaser.Scene {
         this.game.events.emit('banner', 'Combat !');
         return next(900);
       // Lot 12 : la porte du donjon s'ouvre ou se ferme (le passage et la vue changent).
+      case 'ladder': {
+        this.syncAll();
+        this.float(
+          this.creature(e.structureId),
+          e.raised ? 'Échelle !' : 'Échelle renversée',
+          e.raised ? '#ffb347' : '#9fe08a',
+          14,
+        );
+        return next(450);
+      }
       case 'bossPhase': {
         this.syncAll();
         const v = this.views.get(e.creatureId);
@@ -1470,7 +1530,13 @@ export class WorldScene extends Phaser.Scene {
     if (target.dead || target.id === me.id) return false;
     if (target.side === 'enemy') return true;
     const k = this.mode.kind;
-    return k === 'strike' || k === 'demoralize' || k === 'huntPrey' || k === 'suddenCharge';
+    return (
+      k === 'strike' ||
+      k === 'demoralize' ||
+      k === 'ballista' ||
+      k === 'huntPrey' ||
+      k === 'suddenCharge'
+    );
   }
 
   /** Lot 8, étape 3 : escalade possible vers la colonne visée. */
@@ -1757,6 +1823,13 @@ export class WorldScene extends Phaser.Scene {
         weaponId: this.mode.weaponId,
       });
     }
+    if (this.mode.kind === 'ballista')
+      return this.session.act({
+        type: 'fireBallista',
+        creatureId: me.id,
+        ballistaId: this.mode.ballistaId,
+        targetId: target.id,
+      });
     if (this.mode.kind === 'demoralize')
       return this.session.act({ type: 'demoralize', creatureId: me.id, targetId: target.id });
     if (this.mode.kind === 'maneuver')
@@ -2115,7 +2188,22 @@ export class WorldScene extends Phaser.Scene {
         );
         return;
       }
-      if (this.mode.kind === 'demoralize') {
+      if (this.mode.kind === 'ballista') {
+        const id = this.mode.ballistaId;
+        const b = this.creature(id);
+        const ev = b
+          ? evaluateBallista(this.session.state, this.session.world, me, b, target)
+          : null;
+        this.game.events.emit(
+          'hud-tooltip',
+          ev?.possible
+            ? [
+                `Baliste sur ${target.name} : ${Math.round((ev.chances.success + ev.chances.critSuccess) * 100)} % de toucher (critique ${Math.round(ev.chances.critSuccess * 100)} %)`,
+                '3d8 + 4 perforants ; critique : double, et repoussé de 10 ft',
+              ]
+            : [`Baliste : ${ev?.reason ?? 'impossible'}`],
+        );
+      } else if (this.mode.kind === 'demoralize') {
         const t = templateOf(this.session.world, target);
         const mine = templateOf(this.session.world, me);
         const dc = 10 + t.will - target.frightened;

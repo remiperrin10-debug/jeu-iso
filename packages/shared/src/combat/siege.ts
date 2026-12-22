@@ -1,0 +1,363 @@
+/**
+ * Survie, étape D : engins de siège.
+ *
+ *  - Bélier (ennemi) : avance et frappe portes, palissades et barricades. Il ignore les défenseurs et
+ *    le cœur (hypothèse : trop encombrant).
+ *  - Échelles (ennemi) : dressée contre une palissade ou une porte (Interagir), une échelle permet de
+ *    la franchir sans jet. Un défenseur à côté la renverse (Interagir) ; qui grimpait tombe.
+ *  - Catapulte (ennemi) : immobile à son point d'arrivée. Aux rounds pairs, elle annonce une zone de
+ *    10 ft ; au round suivant, le rocher tombe : Réflexes de base pour tous, ennemis compris, et
+ *    dégâts doublés contre les ouvrages. Le cœur et ce qui est sous un toit sont à l'abri.
+ *  - Baliste (joueur) : voir fireBallista.
+ *
+ * Un engin ennemi sans plus aucun ennemi pour le servir est abandonné : il ne prolonge pas la vague.
+ * Chiffres inspirés des armes de siège du GM Core, simplifiés pour une seule case : hypothèses.
+ */
+import { DEGREE_LABELS, degreeChances, degreeOf } from '../rules/checks.ts';
+import type { DegreeChances } from '../rules/checks.ts';
+import { burstRadiusColumns } from '../rules/areas.ts';
+import { coverBetween, distanceFeet } from '../rules/geometry.ts';
+import type { Pos } from '../grid/types.ts';
+import type { Creature, GameState, Intent, World } from '../state/types.ts';
+import { detectionOf, knowsWhere } from '../vision/detection.ts';
+import { fallDamageAndProne } from './climb.ts';
+import type { Ctx } from './core.ts';
+import {
+  adjustDamage,
+  applyDamage,
+  canOpenDoors,
+  defenseParts,
+  fail,
+  log,
+  logAttack,
+  offGuardReasons,
+  passFlatCheck,
+  rollCheck,
+  saveParts,
+  sum,
+  templateOf,
+} from './core.ts';
+import type { ModifierPart } from './core.ts';
+import { basicSaveFactor } from './spells.ts';
+import { pushCreature } from './summons.ts';
+
+export const CATAPULT_DC = 18;
+export const BALLISTA_RANGE = 120;
+/** Marque « déchargée » (champ `unloaded` de la baliste). */
+const EMPTY = 'baliste';
+
+export function isEngine(world: World, c: Creature): boolean {
+  return !!world.templates[c.templateId]?.engine;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Engins ennemis
+// ---------------------------------------------------------------------------------------------
+
+/** Avant chaque tour : plus personne pour servir les engins, ils sont abandonnés. */
+export function abandonEngines(ctx: Ctx): void {
+  const s = ctx.s;
+  if (!s.survival) return;
+  const foes = s.creatures.filter((c) => c.side === 'enemy' && !c.dead && !c.structure);
+  const engines = foes.filter((c) => isEngine(ctx.world, c));
+  if (engines.length === 0 || foes.some((c) => !isEngine(ctx.world, c) && c.hp > 0)) return;
+  for (const c of engines) {
+    c.dead = true;
+    c.unconscious = true;
+    c.hp = 0;
+    ctx.events.push({ type: 'creatureDown', creatureId: c.id, dead: true });
+    log(ctx, 'info', `${c.name} : plus personne pour le servir, l’engin est abandonné.`);
+  }
+}
+
+/** Nouveau round : le rocher annoncé tombe, puis la catapulte vise ailleurs. */
+export function catapultRound(ctx: Ctx): void {
+  const s = ctx.s;
+  const siege = s.survival?.siege;
+  if (!siege) return;
+  const shots = siege.shots ?? [];
+  siege.shots = [];
+  for (const shot of shots) {
+    const engine = s.creatures.find((c) => c.id === shot.engineId);
+    if (engine && !engine.dead) boulder(ctx, engine, shot.cells);
+  }
+  if ((s.combat?.round ?? 0) % 2 !== 0) return;
+  for (const c of s.creatures)
+    if (!c.dead && templateOf(ctx.world, c).engine === 'catapult') aim(ctx, c);
+}
+
+function aim(ctx: Ctx, engine: Creature): void {
+  const s = ctx.s;
+  const index = ctx.world.maps[engine.mapId];
+  const siege = s.survival?.siege;
+  if (!index || !siege) return;
+  const works = s.creatures.filter(
+    (c) =>
+      c.mapId === engine.mapId &&
+      !c.dead &&
+      (c.structure === 'palisade' ||
+        c.structure === 'gate' ||
+        c.structure === 'barricade' ||
+        c.structure === 'ballista'),
+  );
+  const people = s.creatures.filter(
+    (c) => c.mapId === engine.mapId && c.side === 'party' && !c.structure && !c.dead && c.hp > 0,
+  );
+  // Une fois sur deux un ouvrage, sinon un défenseur.
+  const pool = works.length > 0 && (people.length === 0 || ctx.dice.die(2) === 1) ? works : people;
+  const target = pool[ctx.dice.die(Math.max(1, pool.length)) - 1];
+  if (!target) return;
+  const cells = burstRadiusColumns(target.pos, 10).filter((c) =>
+    index.cellsAt(c.x, c.y).some((k) => k.walkable),
+  );
+  siege.shots = [...(siege.shots ?? []), { engineId: engine.id, cells }];
+  const at: Pos = { ...target.pos };
+  ctx.events.push({
+    type: 'bossOmen',
+    creatureId: engine.id,
+    name: 'Tir de catapulte',
+    text: 'Un rocher s’élève…',
+    at,
+  });
+  log(
+    ctx,
+    'turn',
+    `${engine.name} tire : le rocher tombera au début du prochain round (3d6, Réflexes DD ${CATAPULT_DC}, double contre les ouvrages).`,
+  );
+}
+
+/** Sous un toit (une case praticable au-dessus) : à l'abri du rocher. */
+function sheltered(ctx: Ctx, c: Creature): boolean {
+  const index = ctx.world.maps[c.mapId];
+  return c.pos.layer === 0 && !!index?.cellAt(c.pos.x, c.pos.y, 1)?.walkable;
+}
+
+function boulder(ctx: Ctx, engine: Creature, cells: readonly { x: number; y: number }[]): void {
+  const s = ctx.s;
+  const hit = s.creatures.filter(
+    (c) =>
+      c.mapId === engine.mapId &&
+      !c.dead &&
+      c.id !== engine.id &&
+      c.structure !== 'heart' &&
+      c.structure !== 'gap' &&
+      cells.some((k) => k.x === c.pos.x && k.y === c.pos.y) &&
+      !sheltered(ctx, c),
+  );
+  ctx.events.push({
+    type: 'bossZone',
+    creatureId: engine.id,
+    name: 'Tir de catapulte',
+    damage: 'bludgeoning',
+    cells: cells.map((c): Pos => ({ x: c.x, y: c.y, layer: 0 })),
+  });
+  const total = ctx.dice.dice(3, 6).reduce((a, b) => a + b, 0);
+  log(
+    ctx,
+    'damage',
+    `Le rocher tombe : 3d6 = ${total}${hit.length ? '' : ', personne n’est touché'}.`,
+  );
+  ctx.quietDamage = true;
+  for (const c of hit) {
+    if (c.structure) {
+      applyDamage(ctx, c, total * 2, false, 0, 'bludgeoning');
+      continue;
+    }
+    const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex'), CATAPULT_DC, {
+      label: 'Tir de catapulte',
+      sourceId: engine.id,
+    });
+    const amount = Math.floor(total * basicSaveFactor(degree));
+    if (amount > 0)
+      applyDamage(ctx, c, adjustDamage(ctx, c, amount, 'bludgeoning'), degree === 'critFailure');
+  }
+  ctx.quietDamage = false;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Échelles
+// ---------------------------------------------------------------------------------------------
+
+export function hasLadder(s: GameState, structureId: string): boolean {
+  return !!s.survival?.siege?.placed?.includes(structureId);
+}
+
+/** Dresser une échelle contre l'ouvrage voisin (coût payé par l'appelant). */
+export function raiseLadder(ctx: Ctx, c: Creature, structureId: string): void {
+  const siege = ctx.s.survival?.siege;
+  const wall = ctx.s.creatures.find((x) => x.id === structureId);
+  if (!siege || siege.ladders < 1 || c.side !== 'enemy') fail('not_allowed', 'Pas d’échelle.');
+  if (!canOpenDoors(ctx.world, c)) fail('not_allowed', `${c.name} n’a pas de mains.`);
+  if (
+    !wall ||
+    wall.dead ||
+    (wall.structure !== 'palisade' && wall.structure !== 'gate') ||
+    wall.mapId !== c.mapId ||
+    Math.abs(wall.pos.x - c.pos.x) + Math.abs(wall.pos.y - c.pos.y) !== 1 ||
+    hasLadder(ctx.s, structureId)
+  )
+    fail('invalid_target', 'On dresse une échelle contre une palissade ou une porte voisine.');
+  siege.ladders -= 1;
+  siege.placed = [...(siege.placed ?? []), structureId];
+  ctx.events.push({ type: 'ladder', structureId, creatureId: c.id, raised: true });
+  log(ctx, 'info', `${c.name} dresse une échelle contre ${wall.name}.`);
+}
+
+/** Échelle qu'un défenseur peut renverser d'ici. */
+export function ladderInReach(s: GameState, c: Creature): Creature | undefined {
+  return s.creatures.find(
+    (x) =>
+      !x.dead &&
+      x.mapId === c.mapId &&
+      hasLadder(s, x.id) &&
+      Math.max(Math.abs(x.pos.x - c.pos.x), Math.abs(x.pos.y - c.pos.y)) === 1,
+  );
+}
+
+/** Renverser une échelle (coût payé par l'appelant) : qui grimpait par là tombe. */
+export function dropLadder(ctx: Ctx, c: Creature, structureId: string): void {
+  const s = ctx.s;
+  const siege = s.survival?.siege;
+  const wall = s.creatures.find((x) => x.id === structureId);
+  if (!siege || !wall || c.side !== 'party' || !hasLadder(s, structureId))
+    fail('invalid_target', 'Pas d’échelle ici.');
+  if (!canOpenDoors(ctx.world, c)) fail('not_allowed', `${c.name} n’a pas de mains.`);
+  if (Math.max(Math.abs(wall.pos.x - c.pos.x), Math.abs(wall.pos.y - c.pos.y)) !== 1)
+    fail('out_of_range', 'Il faut être à côté de l’échelle.');
+  siege.placed = (siege.placed ?? []).filter((id) => id !== structureId);
+  ctx.events.push({ type: 'ladder', structureId, creatureId: c.id, raised: false });
+  log(ctx, 'info', `${c.name} renverse l’échelle.`);
+  for (const x of s.creatures) {
+    if (!x.climb || x.dead || x.side !== 'enemy') continue;
+    // La palissade est entre le grimpeur et sa case d'arrivée.
+    const via =
+      Math.abs(x.pos.x - wall.pos.x) + Math.abs(x.pos.y - wall.pos.y) === 1 &&
+      Math.abs(x.climb.to.x - wall.pos.x) + Math.abs(x.climb.to.y - wall.pos.y) === 1;
+    if (via) fallDamageAndProne(ctx, x);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Baliste
+// ---------------------------------------------------------------------------------------------
+
+export function ballistaLoaded(b: Creature): boolean {
+  return !(b.unloaded ?? []).includes(EMPTY);
+}
+
+/** Baliste debout à portée de main. */
+export function ballistaInReach(s: GameState, c: Creature): Creature | undefined {
+  return s.creatures.find(
+    (b) =>
+      b.structure === 'ballista' &&
+      !b.dead &&
+      b.mapId === c.mapId &&
+      distanceFeet(b.pos, c.pos) <= 5,
+  );
+}
+
+export interface BallistaEvaluation {
+  possible: boolean;
+  reason?: string;
+  modifier: number;
+  dc: number;
+  dcParts: ModifierPart[];
+  chances: DegreeChances;
+}
+
+/** Tir de baliste : bonus 8 + niveau du servant (hypothèse), depuis la case de l'engin. */
+export function evaluateBallista(
+  s: GameState,
+  world: World,
+  user: Creature,
+  b: Creature,
+  target: Creature,
+): BallistaEvaluation {
+  const cover = coverBetween(s, world, b, target);
+  const modifier = 8 + templateOf(world, user).level;
+  const dcParts = defenseParts(world, target, cover, offGuardReasons(s, world, b, target, false));
+  const dc = sum(dcParts);
+  let reason: string | undefined;
+  if (target.dead || target.id === user.id || target.id === b.id) reason = 'Cible impossible.';
+  else if (distanceFeet(b.pos, target.pos) > BALLISTA_RANGE)
+    reason = `${target.name} est à plus de ${BALLISTA_RANGE} ft.`;
+  else if (cover === 'blocked') reason = `Pas de ligne de tir vers ${target.name}.`;
+  else if (!knowsWhere(detectionOf(s, world, user, target))) reason = 'Cible non détectée.';
+  return {
+    possible: !reason,
+    ...(reason ? { reason } : {}),
+    modifier,
+    dc,
+    dcParts,
+    chances: degreeChances(modifier, dc),
+  };
+}
+
+function crewed(ctx: Ctx, c: Creature, ballistaId: string): Creature {
+  const b = ctx.s.creatures.find((x) => x.id === ballistaId && x.structure === 'ballista');
+  if (!b || b.dead) fail('invalid_target', 'Pas de baliste.');
+  if (b.mapId !== c.mapId || distanceFeet(b.pos, c.pos) > 5)
+    fail('out_of_range', 'Il faut être à côté de la baliste.');
+  if (!canOpenDoors(ctx.world, c)) fail('not_allowed', `${c.name} n’a pas de mains.`);
+  return b;
+}
+
+/** Raison de refuser le tir, avant de payer les actions. */
+export function checkBallista(
+  ctx: Ctx,
+  c: Creature,
+  intent: Extract<Intent, { type: 'fireBallista' }>,
+): { b: Creature; target: Creature } {
+  const b = crewed(ctx, c, intent.ballistaId);
+  if (!ballistaLoaded(b)) fail('not_allowed', 'La baliste est à recharger.');
+  const target = ctx.s.creatures.find((x) => x.id === intent.targetId);
+  if (!target) fail('invalid_target', 'Cible inconnue.');
+  const ev = evaluateBallista(ctx.s, ctx.world, c, b, target);
+  if (!ev.possible) fail('invalid_target', ev.reason ?? 'Tir impossible.');
+  return { b, target };
+}
+
+/** Le trait part : 3d8 + 4 perforants ; critique : dégâts doublés et cible repoussée de 10 ft. */
+export function fireBallista(ctx: Ctx, c: Creature, b: Creature, target: Creature): void {
+  b.unloaded = [EMPTY];
+  const ev = evaluateBallista(ctx.s, ctx.world, c, b, target);
+  if (!passFlatCheck(ctx, c, target, detectionOf(ctx.s, ctx.world, c, target))) return;
+  const natural = ctx.dice.die(20);
+  const total = natural + ev.modifier;
+  const degree = degreeOf(total, ev.dc, natural);
+  ctx.events.push({
+    type: 'roll',
+    creatureId: b.id,
+    targetId: target.id,
+    detail: { label: 'Baliste', natural, modifier: ev.modifier, total, dc: ev.dc, degree },
+  });
+  logAttack(
+    ctx,
+    c,
+    target,
+    'tire à la baliste sur',
+    natural,
+    [{ label: 'baliste', value: ev.modifier }],
+    total,
+    ev.dc,
+    ev.dcParts,
+    degree,
+  );
+  if (degree !== 'success' && degree !== 'critSuccess') return;
+  const rolls = ctx.dice.dice(3, 8);
+  const crit = degree === 'critSuccess';
+  const base = rolls.reduce((a, x) => a + x, 0) + 4;
+  const amount = adjustDamage(ctx, target, crit ? base * 2 : base, 'piercing');
+  log(ctx, 'damage', `Baliste : 3d8 + 4 = ${base}${crit ? ' ×2' : ''} (${DEGREE_LABELS[degree]}).`);
+  applyDamage(ctx, target, amount, crit);
+  const now = ctx.s.creatures.find((x) => x.id === target.id);
+  if (crit && now && !now.dead && !now.structure) pushCreature(ctx, b, now, 10);
+}
+
+export function reloadBallista(ctx: Ctx, c: Creature, ballistaId: string): void {
+  const b = crewed(ctx, c, ballistaId);
+  if (ballistaLoaded(b)) fail('not_allowed', 'La baliste est déjà chargée.');
+  b.unloaded = [];
+  log(ctx, 'info', `${c.name} recharge la baliste.`);
+  ctx.events.push({ type: 'conditionChanged', creatureId: b.id, text: 'Rechargée' });
+}

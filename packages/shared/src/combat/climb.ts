@@ -29,7 +29,7 @@ import type { Creature, GameState, World } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import { applyDamage, fail, log, occupant, setProne, templateOf } from './core.ts';
 
-export type ClimbKind = 'palisade' | 'wall' | 'window' | 'ledge';
+export type ClimbKind = 'palisade' | 'ladder' | 'wall' | 'window' | 'ledge';
 
 export interface ClimbOption {
   to: Pos;
@@ -40,6 +40,8 @@ export interface ClimbOption {
 
 export const CLIMB_DC: Readonly<Record<ClimbKind, number>> = {
   palisade: 15,
+  // Une échelle : pas de jet.
+  ladder: 0,
   wall: 20,
   window: 10,
   ledge: 15,
@@ -47,6 +49,7 @@ export const CLIMB_DC: Readonly<Record<ClimbKind, number>> = {
 
 export const CLIMB_LABELS: Readonly<Record<ClimbKind, string>> = {
   palisade: 'la palissade',
+  ladder: 'l’échelle',
   wall: 'le mur',
   window: 'la fenêtre',
   ledge: 'le rebord',
@@ -93,13 +96,14 @@ export function climbOptions(s: GameState, world: World, c: Creature): ClimbOpti
     const h = wall?.structure ? (world.templates[wall.templateId]?.structureHeight ?? 0) : 0;
     // Pardessus une palissade ou une porte debout, vers la case juste derrière.
     if (wall?.structure && h >= 2) {
+      const ladder = !!s.survival?.siege?.placed?.includes(wall.id);
       const top = a.z * CELL_FEET + h * CELL_FEET;
       const to = highest(beyond.filter((b) => free(b) && b.z * CELL_FEET <= top));
       if (to)
         out.push({
           to: toPos(to),
-          kind: 'palisade',
-          dc: CLIMB_DC.palisade,
+          kind: ladder ? 'ladder' : 'palisade',
+          dc: ladder ? CLIMB_DC.ladder : CLIMB_DC.palisade,
           neededFeet: Math.max(CELL_FEET, top - fromFeet),
         });
       continue;
@@ -162,6 +166,19 @@ export function climbingOffGuard(world: World, c: Creature): boolean {
   return !!c.climb && c.climb.progressFeet > 0 && !templateOf(world, c).climbSpeedFeet;
 }
 
+/** Chute pendant l'escalade : dégâts de la moitié de la hauteur, et à terre. */
+export function fallDamageAndProne(ctx: Ctx, c: Creature): void {
+  const fell = c.climb?.progressFeet ?? 0;
+  delete c.climb;
+  if (fell > 0) {
+    const dmg = Math.floor(fell / 2);
+    log(ctx, 'damage', `${c.name} tombe de ${fell} ft : ${dmg} dégâts contondants.`);
+    applyDamage(ctx, c, dmg, false, 0, 'bludgeoning');
+  }
+  const now = ctx.s.creatures.find((x) => x.id === c.id);
+  if (now && !now.dead) setProne(ctx, now, 'tombe');
+}
+
 /** Une action Escalader (le coût est payé par l'appelant). */
 export function climbAction(ctx: Ctx, c: Creature, to: Pos): void {
   const option = climbOptions(ctx.s, ctx.world, c).find((o) => samePos(o.to, to));
@@ -176,6 +193,9 @@ export function climbAction(ctx: Ctx, c: Creature, to: Pos): void {
   if (t.climbSpeedFeet) {
     climb.progressFeet += t.climbSpeedFeet;
     log(ctx, 'info', `${c.name} grimpe ${what} (Vitesse d'escalade).`);
+  } else if (option.kind === 'ladder') {
+    climb.progressFeet += climbStep(c, true);
+    log(ctx, 'info', `${c.name} monte à l’échelle.`);
   } else {
     const natural = ctx.dice.die(20);
     const mod = athleticsOf(ctx.world, c);
@@ -192,15 +212,8 @@ export function climbAction(ctx: Ctx, c: Creature, to: Pos): void {
       `${c.name} escalade ${what} : Athlétisme d20 ${natural} ${mod >= 0 ? '+' : '−'}${Math.abs(mod)} = ${total} contre DD ${option.dc} → ${DEGREE_LABELS[degree]}.`,
     );
     if (degree === 'critFailure') {
-      const fell = climb.progressFeet;
-      delete c.climb;
-      if (fell > 0) {
-        const dmg = Math.floor(fell / 2);
-        log(ctx, 'damage', `${c.name} tombe de ${fell} ft : ${dmg} dégâts contondants.`);
-        applyDamage(ctx, c, dmg, false, 0, 'bludgeoning');
-      }
-      const now = ctx.s.creatures.find((x) => x.id === c.id);
-      if (now && !now.dead) setProne(ctx, now, 'tombe');
+      c.climb = climb;
+      fallDamageAndProne(ctx, c);
       return;
     }
     if (degree === 'success' || degree === 'critSuccess')

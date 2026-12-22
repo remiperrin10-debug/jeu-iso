@@ -145,7 +145,13 @@ export function startNextWave(ctx: Ctx): void {
   const def = cursedDef(s, wave, threatDef(wave, threat, run.nextBoss));
   const partyLevel = templateOf(ctx.world, hero).level;
   // Étape 4 : composition au niveau de départ du magicien (les vagues ne suivent pas ses niveaux).
-  const roster = waveRoster(ctx.world, wave, WAVE_REFERENCE_LEVEL, ctx.dice, def);
+  const engines = def.engines ?? [];
+  const roster = [
+    ...waveRoster(ctx.world, wave, WAVE_REFERENCE_LEVEL, ctx.dice, def),
+    ...(engines.includes('ram') ? ['belier'] : []),
+    ...(engines.includes('catapult') ? ['catapulte'] : []),
+  ];
+  run.siege = { ladders: engines.includes('ladders') ? 2 : 0 };
   // Côtés d'arrivée : tirés au hasard, sans doublon.
   const sides: string[] = [];
   const left = [...WAVE_SPAWNS] as string[];
@@ -177,6 +183,11 @@ export function startNextWave(ctx: Ctx): void {
     );
     c.side = 'enemy';
     c.facing = 3;
+    if (t.engine) {
+      s.creatures.push(c);
+      spawned.push(c);
+      return;
+    }
     if (hasPact(s, 'fievre')) c.speedFeet += 10;
     if (hasPact(s, 'endurcis')) c.tempHp = wave >= 7 ? 8 : 4;
     if (hasBoon(s, 'lents')) c.speedFeet = Math.max(5, c.speedFeet - 10);
@@ -259,6 +270,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   }
   run.boons = [];
   run.doused = false;
+  run.siege = null;
   regroupInside(ctx);
   // Lot 8 : préparatifs quotidiens : les orbes de Lumière s'éteignent.
   s.lights = [];

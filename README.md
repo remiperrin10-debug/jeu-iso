@@ -12,6 +12,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
 
+**Survie, deuxième version, étape D** : engins de siège. L'ennemi peut amener bélier, échelles et catapulte ; le joueur bâtit une baliste, que ses gardes servent.
+
 **Survie, deuxième version, étape C** : six boss, trois possibles à la vague 5 et trois à la vague 10, avec une zone annoncée un round à l'avance et un changement de phase à mi-vie. Le boss de la vague 5 donne une relique.
 
 **Survie, deuxième version, étape B** : un événement après chaque vague impaire (14 textes à choix, certains avec un jet du magicien) et 14 reliques aux effets permanents, 4 au plus par run.
@@ -282,6 +284,19 @@ Données : `packages/shared/src/data/bosses.ts` ; règles : `packages/shared/src
 | Fossoyeur | Pas de zone ; un round sur deux, il relève un ennemi tombé à la moitié de ses PV, une fois chacun                                                                                                                             |
 | Gardes    | Menés par l'ordinateur, ils sortent de la zone avec leur dernière action                                                                                                                                                      |
 | Relique   | Boss de la vague 5 ; aussi une prime de danger moyen sur cinq                                                                                                                                                                 |
+
+### Engins de siège (survie, étape D)
+
+Règles : `packages/shared/src/combat/siege.ts`. Chiffres simplifiés pour une seule case : hypothèses du jeu. Images : `tools/assets/engins` (volumes calculés, sans Gemini).
+
+| Engin     | Détail                                                                                                                                                                                                                                                                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quand     | Dès la vague 3, pour les ennemis organisés (gobelins, kobolds, squelettes, orques) : 25 %, 50 % ou 70 % des menaces selon le danger, deux engins parfois au danger élevé ; annoncés dans l'Intendance ; ils remplacent une partie des ennemis. Le chef de guerre a toujours un bélier |
+| Bélier    | 45 PV, Solidité 5, 20 ft ; une charge par tour contre une porte, une palissade ou une barricade (+12, 2d10 + 10) ; ignore les défenseurs et le cœur                                                                                                                                   |
+| Échelles  | Deux par vague, s'il y a une palissade ; dresser : 1 action ; monter : sans jet ; renverser : Interagir, 1 action, et qui grimpe tombe                                                                                                                                                |
+| Catapulte | 40 PV, immobile, jamais dans la crypte ; zone rouge aux rounds pairs, rocher au round suivant : 3d6, Réflexes DD 18, ennemis compris, double contre les ouvrages ; sans effet sur le cœur ni sous un toit                                                                             |
+| Abandon   | Plus aucun ennemi pour les servir : les engins sont abandonnés, la vague est repoussée                                                                                                                                                                                                |
+| Baliste   | 5 pièces, deux au plus, au sol ou sur un toit ; tir : 2 actions, 120 ft, 8 + niveau du servant, 3d8 + 4 perforants, critique doublé et cible repoussée de 10 ft ; recharger : 1 action ; un garde proche vient la servir                                                              |
 
 ### Renforts du mode survie, barde et ensorceleur (lot 11)
 

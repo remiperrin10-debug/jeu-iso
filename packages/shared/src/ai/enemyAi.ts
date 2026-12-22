@@ -3,6 +3,14 @@
  * Elle décide une action à la fois (planNextAction), pour s'adapter aux réactions.
  * Elle sert aux ennemis, et aussi au groupe dans les combats simulés des tests.
  */
+import {
+  ballistaInReach,
+  ballistaLoaded,
+  evaluateBallista,
+  hasLadder,
+  isEngine,
+  ladderInReach,
+} from '../combat/siege.ts';
 import { inOmen } from '../combat/bosses.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { weaponById } from '../data/items.ts';
@@ -452,7 +460,7 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
   if (!canClimb(world, me)) return null;
   const here = climbOptions(s, world, me).filter(
     (o) =>
-      (o.kind === 'palisade' || o.kind === 'ledge') &&
+      (o.kind === 'palisade' || o.kind === 'ladder' || o.kind === 'ledge') &&
       survivalMapOf(s).inside(o.to) &&
       !survivalMapOf(s).inside(me.pos),
   );
@@ -466,7 +474,35 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
         note: `${me.name} continue d’escalader.`,
       };
   }
-  if (climbChance(world, me, CLIMB_DC.palisade) < 0.45) return null;
+  // Étape D : une échelle dressée d'abord ; sinon, en dresser une s'il en reste.
+  const up = here.find((o) => o.kind === 'ladder');
+  if (up)
+    return { type: 'climb', creatureId: me.id, to: up.to, note: `${me.name} monte à l’échelle.` };
+  const spare = canOpenDoors(world, me) ? (s.survival?.siege?.ladders ?? 0) : 0;
+  const wall =
+    spare > 0
+      ? here
+          .filter((o) => o.kind === 'palisade')
+          .map((o) =>
+            s.creatures.find(
+              (c) =>
+                !c.dead &&
+                (c.structure === 'palisade' || c.structure === 'gate') &&
+                Math.abs(c.pos.x - me.pos.x) + Math.abs(c.pos.y - me.pos.y) === 1 &&
+                Math.abs(c.pos.x - o.to.x) + Math.abs(c.pos.y - o.to.y) === 1,
+            ),
+          )
+          .find((c) => !!c)
+      : undefined;
+  if (wall)
+    return {
+      type: 'raiseLadder',
+      creatureId: me.id,
+      structureId: wall.id,
+      note: `${me.name} dresse une échelle.`,
+    };
+  const ladders = spare > 0 || (s.survival?.siege?.placed ?? []).length > 0;
+  if (!ladders && climbChance(world, me, CLIMB_DC.palisade) < 0.45) return null;
   const first = here[0];
   if (first)
     return {
@@ -495,7 +531,9 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
       if (!survivalMapOf(s).inside({ x: p.pos.x + d.dx, y: p.pos.y + d.dy })) continue;
       if (occupant(s, me.mapId, start, me.id)) continue;
       const cost = samePos(start, me.pos) ? 0 : tree.costTo(start);
-      if (Number.isFinite(cost)) starts.push({ cell: start, cost });
+      // Une échelle déjà dressée vaut un détour.
+      if (Number.isFinite(cost))
+        starts.push({ cell: start, cost: cost - (hasLadder(s, p.id) ? 25 : 0) });
     }
   }
   starts.sort((a, b) => a.cost - b.cost || a.cell.y - b.cell.y || a.cell.x - b.cell.x);
@@ -503,7 +541,7 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
     const moved = withPos(s, me, st.cell);
     if (
       !climbOptions(moved.s, world, moved.c).some(
-        (o) => o.kind === 'palisade' && survivalMapOf(s).inside(o.to),
+        (o) => (o.kind === 'palisade' || o.kind === 'ladder') && survivalMapOf(s).inside(o.to),
       )
     )
       continue;
@@ -531,8 +569,13 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
 
 /** Prochaine intention du combattant actif. */
 export function planNextAction(s: GameState, world: World): PlannedIntent {
-  const plan = planUsual(s, world);
   const me = s.creatures.find((c) => c.id === s.combat?.activeId);
+  if (me && s.survival) {
+    if (isEngine(world, me)) return planEngine(s, world, me);
+    const job = inOmen(s, me.pos) ? null : (planLadder(s, me) ?? planCrew(s, world, me));
+    if (job) return job;
+  }
+  const plan = planUsual(s, world);
   // Zone annoncée par un boss : un défenseur mené par l'ordinateur en sort avec sa dernière action.
   if (me?.side === 'party' && (plan.type === 'endTurn' || s.combat?.actionsLeft === 1)) {
     const dodge = planDodge(s, world, me);
@@ -588,6 +631,113 @@ function planDodge(s: GameState, world: World, me: Creature): PlannedIntent | nu
   const path = best ? tree.pathTo(best.cell) : null;
   if (!path || path.length < 2) return null;
   return { type: 'stride', creatureId: me.id, path, note: `${me.name} s’écarte de la zone.` };
+}
+
+/** Engins : le bélier va à l'ouvrage le plus proche et le frappe une fois ; la catapulte attend. */
+function planEngine(s: GameState, world: World, me: Creature): PlannedIntent {
+  const end: PlannedIntent = { type: 'endTurn', creatureId: me.id };
+  const combat = s.combat;
+  if (!combat || combat.actionsLeft <= 0 || templateOf(world, me).engine !== 'ram') return end;
+  const works = s.creatures.filter(
+    (c) =>
+      c.mapId === me.mapId &&
+      !c.dead &&
+      !c.doorOpen &&
+      (c.structure === 'gate' ||
+        c.structure === 'door' ||
+        c.structure === 'palisade' ||
+        c.structure === 'barricade' ||
+        c.structure === 'ballista'),
+  );
+  const near = works
+    .filter((x) => inMeleeReach(world, me, x))
+    // Une porte ou une barricade cède plus vite qu'une palissade.
+    .sort((a, b) => (templateOf(world, a).hardness ?? 0) - (templateOf(world, b).hardness ?? 0));
+  const target = near[0];
+  if (target) {
+    if (combat.attacksThisTurn >= 1)
+      return { ...end, note: `${me.name} recule pour reprendre son élan.` };
+    return {
+      type: 'strike',
+      creatureId: me.id,
+      targetId: target.id,
+      weaponId: 'belier',
+      note: `${me.name} enfonce ${target.name}.`,
+    };
+  }
+  const gates = works.filter((x) => x.structure !== 'palisade');
+  for (const list of [gates, works]) {
+    const path = planApproach(s, world, me, list, Infinity)?.strides[0];
+    if (path) return { type: 'stride', creatureId: me.id, path, note: `${me.name} avance.` };
+  }
+  return end;
+}
+
+/** Garde : servir une baliste (tirer, recharger), ou aller à celle que personne ne sert. */
+function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | null {
+  const combat = s.combat;
+  if (!combat || !me.npcAlly || !canAct(me) || me.prone || me.restraint) return null;
+  const foes = s.creatures.filter(
+    (c) => c.side === 'enemy' && !c.dead && c.hp > 0 && c.mapId === me.mapId && !c.structure,
+  );
+  if (foes.some((x) => inMeleeReach(world, me, x))) return null;
+  const b = ballistaInReach(s, me);
+  if (b) {
+    if (!ballistaLoaded(b))
+      return combat.actionsLeft >= 1
+        ? {
+            type: 'reloadBallista',
+            creatureId: me.id,
+            ballistaId: b.id,
+            note: `${me.name} recharge la baliste.`,
+          }
+        : null;
+    if (combat.actionsLeft < 2) return null;
+    const best = foes
+      .map((target) => ({ target, ev: evaluateBallista(s, world, me, b, target) }))
+      .filter((o) => o.ev.possible)
+      // Un engin, puis la cible la plus solide.
+      .sort(
+        (x, y) =>
+          Number(isEngine(world, y.target)) - Number(isEngine(world, x.target)) ||
+          y.target.hp - x.target.hp,
+      )[0];
+    return best
+      ? {
+          type: 'fireBallista',
+          creatureId: me.id,
+          ballistaId: b.id,
+          targetId: best.target.id,
+          note: `${me.name} tire à la baliste sur ${best.target.name}.`,
+        }
+      : null;
+  }
+  // Une baliste sans servant, à deux déplacements au plus : le garde le plus proche y va.
+  for (const free of s.creatures) {
+    if (free.structure !== 'ballista' || free.dead || free.mapId !== me.mapId) continue;
+    const crew = s.creatures.filter((c) => c.npcAlly && !c.dead && c.hp > 0);
+    if (crew.some((c) => dist(c.pos, free.pos) <= 5)) continue;
+    const closest = [...crew].sort((x, y) => dist(x.pos, free.pos) - dist(y.pos, free.pos))[0];
+    if (closest?.id !== me.id) continue;
+    const path = planApproach(s, world, me, [free], 4)?.strides[0];
+    if (path)
+      return { type: 'stride', creatureId: me.id, path, note: `${me.name} court à la baliste.` };
+  }
+  return null;
+}
+
+/** Défenseur mené par l'ordinateur : renverser l'échelle voisine. */
+function planLadder(s: GameState, me: Creature): PlannedIntent | null {
+  if (!me.npcAlly || !canAct(me) || me.prone || (s.combat?.actionsLeft ?? 0) < 1) return null;
+  const wall = ladderInReach(s, me);
+  return wall
+    ? {
+        type: 'dropLadder',
+        creatureId: me.id,
+        structureId: wall.id,
+        note: `${me.name} renverse l’échelle.`,
+      }
+    : null;
 }
 
 function planUsual(s: GameState, world: World): PlannedIntent {

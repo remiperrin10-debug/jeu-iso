@@ -40,6 +40,7 @@ const STRUCTURE_HEIGHT: Readonly<Record<StructureKind, number>> = {
   brazier: 1,
   // Pont coupé : un trou, il ne cache rien.
   gap: 0,
+  ballista: 1,
 };
 
 function structure(
@@ -130,6 +131,14 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     20,
     'Brasero : éclaire à 20 ft (Solidité 5, 20 PV)',
   ),
+  structure(
+    'baliste',
+    'ballista',
+    'Baliste',
+    5,
+    40,
+    'Baliste : tir à 120 ft, 3d8 + 4 perforants (2 actions) ; recharger : 1 action. Solidité 5, 40 PV',
+  ),
   structure('pont-coupe', 'gap', 'Pont coupé', 0, 1, 'Pont coupé : infranchissable à pied'),
   // Lot 8, étape 3 : petite porte dérobée côté ouest.
   structure('poterne', 'gate', 'Poterne', 5, 20, 'Poterne (porte de bois : Solidité 5, 20 PV)'),
@@ -175,6 +184,58 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     abilities: { reactiveStrike: true },
     traits: ['humanoid', 'human'],
     npcAlly: true,
+    survivalOnly: true,
+  },
+];
+
+/** Survie, étape D : engins de siège ennemis (combat/siege.ts). Chiffres : hypothèses du jeu. */
+export const SIEGE_TEMPLATES: readonly CreatureTemplate[] = [
+  {
+    id: 'belier',
+    name: 'Bélier',
+    level: 1,
+    side: 'enemy',
+    summary: 'Engin de siège : frappe portes, palissades et barricades (Solidité 5)',
+    attributes: { str: 5, dex: -5, con: 5, int: -5, wis: -5, cha: -5 },
+    hpMax: 45,
+    ac: 14,
+    speedFeet: 20,
+    perception: -5,
+    fortitude: 12,
+    reflex: 0,
+    will: 0,
+    intimidation: 0,
+    attacks: [{ weaponId: 'belier', bonus: 12, damageBonus: 10, striking: 1 }],
+    abilities: {},
+    traits: ['object'],
+    immunities: OBJECT_IMMUNITIES,
+    hardness: 5,
+    noHands: true,
+    engine: 'ram',
+    survivalOnly: true,
+  },
+  {
+    id: 'catapulte',
+    name: 'Catapulte',
+    level: 2,
+    side: 'enemy',
+    summary: 'Engin de siège immobile : un rocher annoncé, un round sur deux (Solidité 5)',
+    attributes: { str: 5, dex: -5, con: 5, int: -5, wis: -5, cha: -5 },
+    hpMax: 40,
+    ac: 12,
+    speedFeet: 0,
+    perception: -5,
+    fortitude: 12,
+    reflex: 0,
+    will: 0,
+    intimidation: 0,
+    attacks: [],
+    abilities: {},
+    traits: ['object'],
+    immunities: OBJECT_IMMUNITIES,
+    hardness: 5,
+    noHands: true,
+    engine: 'catapult',
     survivalOnly: true,
   },
 ];

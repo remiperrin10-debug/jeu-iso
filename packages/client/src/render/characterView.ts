@@ -131,7 +131,7 @@ function drawStructure(
     }
     return;
   }
-  if (kind === 'barricade') {
+  if (kind === 'barricade' || kind === 'ballista') {
     const c = worn ? 0x4a3a28 : 0x66503a;
     prism(g, -4, 3, 0.55, 14, c);
     prism(g, 8, -2, 0.35, 22, c);
@@ -153,6 +153,7 @@ function drawStructure(
 function structureImage(kind: StructureKind, worn: boolean, dead: boolean, open: boolean): string {
   if (kind === 'door') return dead ? 'porte-brisee' : open ? 'porte-ouverte' : 'porte-fermee';
   if (dead) return 'debris';
+  if (kind === 'ballista') return 'baliste';
   if (kind === 'gate') return 'porte';
   if (kind === 'barricade') return worn ? 'barricade-abimee' : 'barricade';
   return worn ? 'palissade-abimee' : 'palissade';
@@ -235,6 +236,7 @@ export class CharacterView {
   private workTop = 0;
   /** Habillage : figurine peinte (null : pion provisoire) et son animation. */
   private readonly figure: Figure | null;
+  private readonly engine: boolean;
   /** Hauteur du pion à l'écran, en pixels. */
   private readonly tall: number;
   private mirrored = false;
@@ -285,6 +287,7 @@ export class CharacterView {
             : characterColor(creature.id);
     const originY = PAWN.feetY / PAWN.h;
     this.figure = figureOf(scene, creature, ancestry);
+    this.engine = creature.templateId === 'belier' || creature.templateId === 'catapulte';
     this.tall = this.figure?.height ?? PAWN.feetY;
     const top = -this.tall - 9;
     const font = { fontFamily: FONT_TEXT, fontStyle: 'bold' };
@@ -614,7 +617,8 @@ export class CharacterView {
     this.lean += Phaser.Math.Clamp(goal - this.lean, -deltaMs / 260, deltaMs / 260);
     const upright = 1 - this.lean;
     const walk = this.moving ? Math.sin((this.t + this.step) * Math.PI) : 0;
-    const breath = Math.sin(this.clock / 620) * 0.012 * upright;
+    // Un engin de siège ne respire pas.
+    const breath = this.engine ? 0 : Math.sin(this.clock / 620) * 0.012 * upright;
     let x = 0;
     let y = -Math.abs(walk) * 4;
     let tilt = this.moving ? Math.sin((this.t + this.step) * Math.PI) * 0.035 : 0;

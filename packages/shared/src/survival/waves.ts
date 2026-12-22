@@ -22,6 +22,14 @@
 import type { Roller } from '../rules/dice.ts';
 import type { World } from '../state/types.ts';
 
+export type EngineKind = 'ram' | 'ladders' | 'catapult';
+
+export const ENGINES: Readonly<Record<EngineKind, { name: string; xp: number }>> = {
+  ram: { name: 'bélier', xp: 20 },
+  ladders: { name: 'échelles', xp: 15 },
+  catapult: { name: 'catapulte', xp: 30 },
+};
+
 export interface WaveDef {
   name: string;
   budget: number;
@@ -31,6 +39,8 @@ export interface WaveDef {
   fixed?: readonly string[];
   /** En plus du budget (pacte « Ailes noires »). */
   extra?: readonly string[];
+  /** Engins de siège (étape D), déjà déduits du budget. */
+  engines?: readonly EngineKind[];
   /** Nombre de côtés d'où arrivent les ennemis. */
   sides: number;
 }

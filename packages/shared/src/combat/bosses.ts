@@ -41,8 +41,16 @@ export function livingBoss(s: GameState): { def: BossDef; boss: Creature } | nul
   return def && boss && !boss.dead && boss.hp > 0 && !boss.unconscious ? { def, boss } : null;
 }
 
+/** Cases frappées au prochain round : zone d'un boss, rochers de catapulte. */
+export function omenCells(s: GameState): { x: number; y: number }[] {
+  return [
+    ...(s.survival?.boss?.omen ?? []),
+    ...(s.survival?.siege?.shots ?? []).flatMap((x) => x.cells),
+  ];
+}
+
 export function inOmen(s: GameState, p: { x: number; y: number }): boolean {
-  return !!s.survival?.boss?.omen?.some((c) => c.x === p.x && c.y === p.y);
+  return omenCells(s).some((c) => c.x === p.x && c.y === p.y);
 }
 
 export function bossRound(ctx: Ctx): void {
@@ -150,6 +158,7 @@ function raiseDead(ctx: Ctx, boss: Creature): void {
       c.dead &&
       c.group === boss.group &&
       !c.structure &&
+      !templateOf(ctx.world, c).engine &&
       !raised.includes(c.id),
   );
   const c = fallen[fallen.length - 1];

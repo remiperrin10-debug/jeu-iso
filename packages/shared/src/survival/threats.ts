@@ -14,8 +14,8 @@ import { bossById } from '../data/bosses.ts';
 import { hasBoon } from './relics.ts';
 import type { GameState, SurvivalState } from '../state/types.ts';
 import type { Reward } from './hero.ts';
-import { waveDef } from './waves.ts';
-import type { WaveDef } from './waves.ts';
+import { ENGINES, waveDef } from './waves.ts';
+import type { EngineKind, WaveDef } from './waves.ts';
 
 export type Danger = 1 | 2 | 3;
 
@@ -32,6 +32,8 @@ export const DANGER_BUDGET: Readonly<Record<Danger, number>> = { 1: 0.8, 2: 1, 3
 export interface Threat {
   themeId: string;
   danger: Danger;
+  /** Engins de siège qui accompagnent la vague (étape D). */
+  engines?: EngineKind[];
   /** Gagné en plus en repoussant la vague ; null pour la menace prudente (et or divisé par 2). */
   bonus: Reward | null;
 }
@@ -49,6 +51,8 @@ export interface ThreatTheme {
   pool: readonly string[];
   fixed?: readonly string[];
   sides: number;
+  /** Assez organisés pour amener des engins de siège. */
+  siege?: boolean;
 }
 
 export const THREAT_THEMES: readonly ThreatTheme[] = [
@@ -60,6 +64,7 @@ export const THREAT_THEMES: readonly ThreatTheme[] = [
     to: 5,
     weight: 1,
     pool: ['goblin-warrior', 'goblin-commando', 'goblin-pyro', 'goblin-war-chanter'],
+    siege: true,
     sides: 2,
   },
   {
@@ -90,6 +95,7 @@ export const THREAT_THEMES: readonly ThreatTheme[] = [
     to: 6,
     weight: 1,
     pool: ['kobold-warrior', 'kobold-scout'],
+    siege: true,
     sides: 3,
   },
   {
@@ -100,6 +106,7 @@ export const THREAT_THEMES: readonly ThreatTheme[] = [
     to: 7,
     weight: 1,
     pool: ['skeleton-guard', 'zombie-shambler', 'plague-zombie', 'wolf-skeleton'],
+    siege: true,
     sides: 2,
   },
   {
@@ -121,6 +128,7 @@ export const THREAT_THEMES: readonly ThreatTheme[] = [
     to: 8,
     weight: 0.62,
     pool: ['orc-scrapper', 'orc-veteran', 'gargoyle', 'goblin-war-chanter'],
+    siege: true,
     sides: 2,
   },
   {
@@ -131,6 +139,7 @@ export const THREAT_THEMES: readonly ThreatTheme[] = [
     to: 9,
     weight: 1,
     pool: ['goblin-commando', 'goblin-pyro', 'kobold-scout', 'kobold-scout-elite'],
+    siege: true,
     sides: 4,
   },
   {
@@ -153,6 +162,7 @@ export const THREAT_THEMES: readonly ThreatTheme[] = [
     weight: 0.87,
     fixed: ['harpy'],
     pool: ['orc-scrapper', 'orc-veteran', 'orc-scrapper-elite', 'orc-veteran-elite', 'wolf-elite'],
+    siege: true,
     sides: 3,
   },
   {
@@ -183,6 +193,7 @@ export function threatDef(
   const boss = bossById(bossId);
   if (boss)
     return {
+      ...(boss.engines ? { engines: boss.engines } : {}),
       name: boss.name,
       budget: boss.budget,
       fixed: [boss.templateId, ...boss.guards],
@@ -192,9 +203,14 @@ export function threatDef(
   const theme = threat ? themeById(threat.themeId) : undefined;
   if (!threat || !theme) return waveDef(wave);
   const base = BASE_BUDGET[wave - 1] ?? 140;
+  const full = Math.round((base * theme.weight * DANGER_BUDGET[threat.danger]) / 5) * 5;
+  const engines = threat.engines ?? [];
+  // Les engins prennent la place d'une partie des ennemis (jamais plus de la moitié).
+  const cost = engines.reduce((n, e) => n + ENGINES[e].xp, 0);
   return {
     name: theme.name,
-    budget: Math.round((base * theme.weight * DANGER_BUDGET[threat.danger]) / 5) * 5,
+    budget: Math.max(Math.ceil(full / 2), full - cost),
+    ...(engines.length ? { engines } : {}),
     pool: theme.pool,
     ...(theme.fixed ? { fixed: theme.fixed } : {}),
     sides: theme.sides,

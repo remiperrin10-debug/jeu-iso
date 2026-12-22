@@ -55,6 +55,13 @@ export const WORKS: Readonly<Record<WorkKind, WorkDef>> = {
     template: 'brasero',
     text: 'Éclaire à 20 ft (lumière vive).',
   },
+  ballista: {
+    kind: 'ballista',
+    name: 'Baliste',
+    cost: 5,
+    template: 'baliste',
+    text: 'Tir à 120 ft, 3d8 + 4 perforants (2 actions), à recharger (1 action). Un garde vient la servir. Sur le sol, un chemin de ronde ou un toit.',
+  },
   caltrops: {
     kind: 'caltrops',
     name: 'Chausse-trappes',
@@ -76,7 +83,10 @@ export function heartReachable(s: GameState, index: MapIndex, extra: readonly Po
     if (
       c.mapId === index.def.id &&
       !c.dead &&
-      (c.structure === 'palisade' || c.structure === 'brazier' || c.structure === 'gap')
+      (c.structure === 'palisade' ||
+        c.structure === 'brazier' ||
+        c.structure === 'ballista' ||
+        c.structure === 'gap')
     )
       solid.add(index.keyOf(c.pos));
   for (const p of extra) solid.add(index.keyOf(p));
@@ -109,8 +119,12 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
   if (run.works.points < def.cost) return 'Pas assez de pièces de construction.';
   const map = survivalMapOf(s);
   const index = world.maps[map.id];
-  const cell = index?.cellAt(p.x, p.y, 0);
-  if (!index || !cell || !cell.walkable || p.layer !== 0) return 'On bâtit sur le sol praticable.';
+  // La baliste se pose aussi sur un toit ; le reste, au sol.
+  const cell = index?.cellAt(p.x, p.y, kind === 'ballista' ? p.layer : 0);
+  if (!index || !cell || !cell.walkable || (p.layer !== 0 && kind !== 'ballista'))
+    return 'On bâtit sur le sol praticable.';
+  if (kind === 'ballista' && s.creatures.filter((c) => c.structure === 'ballista').length >= 2)
+    return 'Deux balistes au plus.';
   if (s.creatures.some((c) => c.mapId === map.id && !c.dead && c.pos.x === p.x && c.pos.y === p.y))
     return 'La case est occupée.';
   if ((s.traps ?? []).some((t) => t.mapId === map.id && t.pos.x === p.x && t.pos.y === p.y))
@@ -125,7 +139,7 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
     return (s.traps ?? []).length >= MAX_TRAPS ? `${MAX_TRAPS} pièges au plus.` : null;
   if (cell.stairs) return 'Pas sur un escalier.';
   if (run.works.placed.length >= MAX_WORKS) return `${MAX_WORKS} ouvrages au plus.`;
-  if (kind !== 'barricade' && !heartReachable(s, index, [{ x: p.x, y: p.y, layer: 0 }]))
+  if (kind !== 'barricade' && !heartReachable(s, index, [{ x: p.x, y: p.y, layer: p.layer }]))
     return 'Il doit rester un chemin jusqu’au cœur (porte ou barricade).';
   return null;
 }
@@ -137,7 +151,7 @@ export function buildWork(ctx: Ctx, intent: Extract<Intent, { type: 'buildWork' 
   if (problem || !run?.works) fail('not_allowed', problem ?? 'Pas de construction.');
   const def = WORKS[intent.kind];
   const mapId = survivalMapOf(s).id;
-  const pos: Pos = { x: intent.pos.x, y: intent.pos.y, layer: 0 };
+  const pos: Pos = { x: intent.pos.x, y: intent.pos.y, layer: intent.pos.layer };
   let n = 1;
   if (!def.template) {
     while ((s.traps ?? []).some((t) => t.id === `bati-${n}`)) n++;

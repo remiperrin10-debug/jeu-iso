@@ -49,6 +49,7 @@ import {
   eventById,
   eventChoiceProblem,
   isSurvivalMap,
+  survivalMapOf,
   defaultHeroSpec,
   heroSpecProblem,
   planNextAction,
@@ -266,6 +267,26 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   }
   if (s.survival?.pactOffer?.length)
     s = apply(s, { type: 'choosePact', index: pactsAccepted ? 0 : null }, world);
+  // Étape D : une baliste dès qu'on a les pièces, à côté d'un garde.
+  if ((s.survival?.works?.points ?? 0) >= 5) {
+    const map = survivalMapOf(s);
+    spot: for (const [gx, gy] of map.guards)
+      for (const [dx, dy] of [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+      ] as const) {
+        const t = tryApply(
+          s,
+          { type: 'buildWork', kind: 'ballista', pos: { x: gx + dx, y: gy + dy, layer: 0 } },
+          world,
+        );
+        if (!t) continue;
+        s = t;
+        break spot;
+      }
+  }
   const threats = s.survival?.threats;
   if (threats?.length) {
     const wanted = threats.findIndex((t) => t.danger === dangerChosen);

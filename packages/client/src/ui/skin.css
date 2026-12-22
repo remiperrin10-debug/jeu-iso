@@ -355,3 +355,7 @@
   object-fit: cover;
   object-position: 50% 18%;
 }
+
+.sv-siege {
+  color: #e39a72 !important;
+}

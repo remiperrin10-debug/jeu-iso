@@ -54,6 +54,12 @@ export function fallIntoChasm(ctx: Ctx, t: Creature, edge: Pos): void {
     else log(ctx, 'info', `${t.name} se rattrape au bord du ravin.`);
     return;
   }
+  if (templateOf(ctx.world, t).engine) {
+    log(ctx, 'damage', `${t.name} bascule dans le ravin et s’y brise.`);
+    t.tempHp = 0;
+    applyDamage(ctx, t, t.hp + 5, false);
+    return;
+  }
   ctx.events.push({ type: 'conditionChanged', creatureId: t.id, text: 'Chute !' });
   const feet = CHASM_FEET - (templateOf(ctx.world, t).abilities.catFallFeet ?? 0);
   const amount = Math.max(0, Math.floor(feet / 2));

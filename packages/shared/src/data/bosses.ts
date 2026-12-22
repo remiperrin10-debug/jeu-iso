@@ -32,6 +32,8 @@ export interface BossDef {
   guards: readonly string[];
   pool: readonly string[];
   sides: number;
+  /** Engins de siège (étape D). */
+  engines?: readonly ('ram' | 'ladders' | 'catapult')[];
   zone?: BossZone;
   /** Relève un ennemi tombé, un round sur deux. */
   raises?: boolean;
@@ -253,6 +255,7 @@ export const BOSSES: readonly BossDef[] = [
     budget: 140,
     guards: ['orc-veteran', 'orc-veteran'],
     pool: ['orc-scrapper', 'orc-scrapper-elite', 'orc-veteran', 'wolf-elite', 'gargoyle'],
+    engines: ['ram'],
     sides: 2,
     zone: {
       name: 'Volée de javelots',

@@ -48,6 +48,7 @@ import {
 } from './threats.ts';
 import type { Danger, PactOffer, Threat } from './threats.ts';
 import { WAVE_COUNT } from './waves.ts';
+import type { EngineKind } from './waves.ts';
 import { forgetVision } from '../vision/view.ts';
 import {
   ANCESTRIES,
@@ -823,6 +824,28 @@ export function rollBoss(ctx: Ctx, wave: number): string | null {
   );
 }
 
+/** Vague à partir de laquelle l'ennemi peut amener des engins de siège. */
+export const SIEGE_FROM = 3;
+
+/** Engins d'une menace : un le plus souvent, deux parfois quand le danger est élevé. */
+export function rollEngines(ctx: Ctx, wave: number, danger: Danger): EngineKind[] {
+  if (wave < SIEGE_FROM) return [];
+  const map = survivalMapOf(ctx.s);
+  let left: EngineKind[] = ['ram'];
+  if (map.outdoor) left.push('catapult');
+  // Les échelles ne servent que contre une palissade ou une grande porte.
+  if (ctx.s.creatures.some((c) => c.structure === 'palisade')) left.push('ladders');
+  const out: EngineKind[] = [];
+  for (const chance of danger === 3 ? [70, 30] : danger === 2 ? [50] : [25]) {
+    if (left.length === 0 || ctx.dice.die(100) > chance) break;
+    const e = pick(ctx, left);
+    if (!e) break;
+    left = left.filter((x) => x !== e);
+    out.push(e);
+  }
+  return out;
+}
+
 /** Trois menaces de thèmes différents (faible, moyen, élevé), ou null avant le chef. */
 export function rollThreats(ctx: Ctx, wave: number): Threat[] | null {
   if (wave >= WAVE_COUNT) return null;
@@ -835,9 +858,11 @@ export function rollThreats(ctx: Ctx, wave: number): Threat[] | null {
     const theme = pick(ctx, left);
     if (!theme) break;
     left = left.filter((t) => t.id !== theme.id);
+    const engines = theme.siege ? rollEngines(ctx, wave, danger) : [];
     out.push({
       themeId: theme.id,
       danger,
+      ...(engines.length ? { engines } : {}),
       // Danger moyen : une relique une fois sur cinq, sinon une petite prime.
       bonus:
         danger === 1
