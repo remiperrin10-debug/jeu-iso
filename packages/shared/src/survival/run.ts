@@ -28,8 +28,17 @@ import { canAct } from '../rules/geometry.ts';
 import { cellsByDistance } from '../state/formation.ts';
 import { FORT_MAP, createInitialState, newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
-import { WAVE_COUNT, WAVE_REFERENCE_LEVEL, creatureXp, waveDef, waveRoster } from './waves.ts';
-import { LEVEL_UPS, dropWaveLoot, rollRewards, waveGold } from './shop.ts';
+import { WAVE_COUNT, WAVE_REFERENCE_LEVEL, creatureXp, waveRoster } from './waves.ts';
+import {
+  LEVEL_UPS,
+  dropWaveLoot,
+  goldOf,
+  grantReward,
+  rollPacts,
+  rollRewards,
+  rollThreats,
+} from './shop.ts';
+import { PACT_WAVES, chosenThreat, cursedDef, hasPact, repairedHp, threatDef } from './threats.ts';
 import { fieldOf } from './field.ts';
 import { WORK_POINTS_PER_WAVE, WORK_POINTS_START } from './works.ts';
 import { formatMoney } from '../data/equipment.ts';
@@ -117,14 +126,18 @@ export function startNextWave(ctx: Ctx): void {
   if (run.phase !== 'prep') fail('not_allowed', 'La run est terminée.');
   if (run.pendingLevel) fail('not_allowed', `Montez d’abord au niveau ${run.pendingLevel}.`);
   if (run.offer?.length) fail('not_allowed', 'Choisissez d’abord une récompense.');
+  if (run.pactOffer?.length) fail('not_allowed', 'Acceptez ou refusez d’abord un pacte.');
+  if (run.threats?.length && !chosenThreat(run))
+    fail('not_allowed', 'Choisissez d’abord la prochaine menace.');
   if (s.dialogue) fail('not_allowed', 'Une conversation est en cours.');
   const hero = s.creatures.find((c) => c.id === run.heroId);
   if (!hero || hero.dead) fail('not_allowed', 'Le magicien n’est plus là.');
   const wave = run.wave + 1;
-  const def = waveDef(wave);
+  const threat = chosenThreat(run);
+  const def = cursedDef(s, wave, threatDef(wave, threat));
   const partyLevel = templateOf(ctx.world, hero).level;
   // Étape 4 : composition au niveau de départ du magicien (les vagues ne suivent pas ses niveaux).
-  const roster = waveRoster(ctx.world, wave, WAVE_REFERENCE_LEVEL, ctx.dice);
+  const roster = waveRoster(ctx.world, wave, WAVE_REFERENCE_LEVEL, ctx.dice, def);
   // Côtés d'arrivée : tirés au hasard, sans doublon.
   const sides: string[] = [];
   const left = [...WAVE_SPAWNS] as string[];
@@ -155,6 +168,8 @@ export function startNextWave(ctx: Ctx): void {
     );
     c.side = 'enemy';
     c.facing = 3;
+    if (hasPact(s, 'fievre')) c.speedFeet += 10;
+    if (hasPact(s, 'endurcis')) c.tempHp = wave >= 7 ? 8 : 4;
     s.creatures.push(c);
     spawned.push(c);
   });
@@ -162,6 +177,9 @@ export function startNextWave(ctx: Ctx): void {
   if (!first) fail('not_allowed', 'Impossible de placer les ennemis de la vague.');
   run.wave = wave;
   run.phase = 'fight';
+  run.threat = threat;
+  run.threats = null;
+  run.nextThreat = null;
   const xp = spawned.reduce(
     (n, c) => n + creatureXp(templateOf(ctx.world, c).level, partyLevel),
     0,
@@ -197,7 +215,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     if (c.dead) log(ctx, 'info', `${c.name} est reconstruit.`);
     c.dead = false;
     c.unconscious = false;
-    c.hp = templateOf(ctx.world, c).hpMax;
+    c.hp = repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax);
   }
   regroupInside(ctx);
   // Lot 8 : préparatifs quotidiens : les orbes de Lumière s'éteignent.
@@ -221,16 +239,24 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     }
   }
   const won = run.wave >= WAVE_COUNT;
+  const gold = goldOf(s, run.wave);
   run.phase = won ? 'won' : 'prep';
   if (!won) {
     // Étape 3 : or, récompense à choisir, montée de niveau.
-    const gold = waveGold(run.wave);
     s.money += gold;
     ctx.events.push({ type: 'moneyChanged', delta: gold });
+    // Bonus de la menace repoussée, avant de tirer la suite.
+    if (run.threat?.bonus) grantReward(ctx, run.threat.bonus, 'Prime de la menace');
     run.offer = rollRewards(ctx, run.wave);
     // Lot 10, étape 4 : butin des ennemis (et coffre du chef après une élite).
     dropWaveLoot(ctx, run.wave, fallen);
     if (run.works) run.works = { ...run.works, points: run.works.points + WORK_POINTS_PER_WAVE };
+    // Deuxième version : la prochaine menace et, une vague sur deux, un pacte.
+    if (run.works) {
+      run.threats = rollThreats(ctx, run.wave + 1);
+      run.nextThreat = null;
+      if (PACT_WAVES.includes(run.wave)) run.pactOffer = rollPacts(ctx);
+    }
     const next = LEVEL_UPS[run.wave];
     if (run.hero && next) run.pendingLevel = next;
   }
@@ -242,7 +268,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     'turn',
     won
       ? `Le chef de guerre est vaincu : les ${WAVE_COUNT} vagues sont repoussées ! (${run.kills} ennemis, ${run.xp} XP)`
-      : `Vague ${run.wave} repoussée ! Tout le monde récupère ; les ouvrages sont réparés ; +${formatMoney(waveGold(run.wave))}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
+      : `Vague ${run.wave} repoussée ! Tout le monde récupère ; les ouvrages sont réparés ; +${formatMoney(gold)}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
   );
 }
 

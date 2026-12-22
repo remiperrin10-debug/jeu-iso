@@ -112,3 +112,11 @@ export function apply(state: GameState, intent: Intent, world: World): GameState
   if (!r.ok) throw new Error(`intention refusée : ${r.reason} — ${r.message}`);
   return r.state;
 }
+
+/** Survie : refuse les pactes et prend la menace moyenne, puis lance la vague. */
+export function launchWave(state: GameState, world: World): GameState {
+  let s = state;
+  if (s.survival?.pactOffer?.length) s = apply(s, { type: 'choosePact', index: null }, world);
+  if (s.survival?.threats?.length) s = apply(s, { type: 'chooseThreat', index: 1 }, world);
+  return apply(s, { type: 'nextWave' }, world);
+}

@@ -7,7 +7,7 @@
  *    chausse-trappes à poser d'un clic sur la carte.
  */
 import type Phaser from 'phaser';
-import type { GameState, Intent, ShopEntry, WorkKind } from '@jeu-iso/shared';
+import type { GameState, Intent, ShopEntry, SurvivalState, WorkKind } from '@jeu-iso/shared';
 import {
   LEVEL_UPS,
   MAX_WORKS,
@@ -21,7 +21,13 @@ import {
   formatMoney,
   shopProblem,
   templateOf,
-  waveDef,
+  DANGER_NAMES,
+  chosenThreat,
+  cursedDef,
+  pactById,
+  priceOf,
+  runWaveDef,
+  themeById,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 import { button, h } from './gamePanels.ts';
@@ -123,7 +129,7 @@ export class SurvivalPanel {
     const heartMax = heart ? templateOf(this.session.world, heart).hpMax : 0;
     const wave =
       run.phase === 'fight'
-        ? `Vague ${run.wave}/${WAVE_COUNT} — ${waveDef(run.wave).name}`
+        ? `Vague ${run.wave}/${WAVE_COUNT} — ${runWaveDef(run).name}`
         : run.phase === 'lost'
           ? `Run perdue à la vague ${run.wave}/${WAVE_COUNT}`
           : run.phase === 'won'
@@ -143,19 +149,27 @@ export class SurvivalPanel {
     const prep = run.phase === 'prep' && !s.combat;
     if (prep) {
       const n = run.wave + 1;
-      const def = waveDef(n);
+      const chosen = chosenThreat(run);
+      const undecided = !!run.threats?.length && !chosen;
+      const def = cursedDef(s, n, runWaveDef(run));
       const wait = this.busy
         ? 'Attendez la fin des animations.'
         : run.pendingLevel
           ? `Montez d’abord au niveau ${run.pendingLevel} (panneau Intendance).`
           : run.offer?.length
             ? 'Choisissez d’abord une récompense (panneau Intendance).'
-            : false;
+            : run.pactOffer?.length
+              ? 'Acceptez ou refusez d’abord un pacte (panneau Intendance).'
+              : undecided
+                ? 'Choisissez d’abord la prochaine menace (panneau Intendance).'
+                : false;
       this.next.append(
         h(
           'span',
           { class: 'gp-sub' },
-          `Prochaine : ${def.name}${n === WAVE_COUNT ? ' (le chef)' : ''}, par ${def.sides} côté${def.sides > 1 ? 's' : ''}. Préparez vos sorts (C : fiche) et placez-vous.`,
+          undecided
+            ? `Vague ${n} : choisissez la prochaine menace dans l’Intendance.`
+            : `Prochaine : ${def.name}${n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''}, par ${def.sides} côté${def.sides > 1 ? 's' : ''}. Préparez vos sorts (C : fiche) et placez-vous.`,
         ),
         button(`Lancer la vague ${n}`, () => this.launch(), { primary: true, disabled: wait }),
       );
@@ -319,6 +333,7 @@ export class SurvivalPanel {
         ),
       );
     }
+    body.append(...this.pactSection(run), ...this.threatSection(run));
     if (run.works) body.append(...this.worksSection(run.works));
     // Pièges
     const stock = run.stock?.caltrops ?? 0;
@@ -373,7 +388,7 @@ export class SurvivalPanel {
                 'tr',
                 { title: e.description },
                 h('td', {}, e.name),
-                h('td', { class: 'qty' }, formatMoney(e.price)),
+                h('td', { class: 'qty' }, formatMoney(priceOf(s, e))),
                 h(
                   'td',
                   { class: 'acts' },
@@ -394,7 +409,84 @@ export class SurvivalPanel {
         ),
       );
     }
+    // Garder la position de lecture : le panneau est redessiné à chaque choix.
+    const scroll = this.camp.querySelector('.sv-camp-body')?.scrollTop ?? 0;
     this.camp.replaceChildren(head, body);
+    body.scrollTop = scroll;
+  }
+
+  /** Pactes proposés (un malus jusqu'à la fin contre un gain), et ceux déjà acceptés. */
+  private pactSection(run: SurvivalState): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    if (run.pactOffer?.length)
+      out.push(
+        h('h3', {}, 'Un pacte ? Le malus dure toute la run'),
+        h(
+          'div',
+          { class: 'sv-rewards' },
+          ...run.pactOffer.map((o, i) => {
+            const p = pactById(o.pactId);
+            return h(
+              'button',
+              {
+                type: 'button',
+                class: 'sv-reward sv-pact',
+                title: o.gain.description,
+                onclick: () => this.act({ type: 'choosePact', index: i }),
+              },
+              h('b', {}, p?.name ?? o.pactId),
+              h('span', { class: 'desc' }, p?.curse ?? ''),
+              h('span', { class: 'gain' }, `Vous gagnez : ${o.gain.label}`),
+            );
+          }),
+          button('Refuser les trois', () => this.act({ type: 'choosePact', index: null })),
+        ),
+      );
+    if (run.pacts?.length)
+      out.push(
+        h('h3', {}, `Pactes en cours : ${run.pacts.length}`),
+        h(
+          'ul',
+          { class: 'sv-pacts' },
+          ...run.pacts.map((id) => {
+            const p = pactById(id);
+            return h('li', {}, h('b', {}, p?.name ?? id), ` : ${p?.curse ?? ''}`);
+          }),
+        ),
+      );
+    return out;
+  }
+
+  /** Prochaine menace : trois vagues au choix, du danger faible au danger élevé. */
+  private threatSection(run: SurvivalState): HTMLElement[] {
+    if (!run.threats?.length) return [];
+    return [
+      h('h3', {}, `Vague ${run.wave + 1} : choisissez la menace`),
+      h(
+        'div',
+        { class: 'sv-rewards' },
+        ...run.threats.map((t, i) => {
+          const theme = themeById(t.themeId);
+          return h(
+            'button',
+            {
+              type: 'button',
+              class: `sv-reward sv-threat d${t.danger}${run.nextThreat === i ? ' on' : ''}`,
+              title: t.bonus?.description ?? '',
+              onclick: () => this.act({ type: 'chooseThreat', index: i }),
+            },
+            h('span', { class: 'kind' }, DANGER_NAMES[t.danger]),
+            h('b', {}, theme?.name ?? t.themeId),
+            h('span', { class: 'desc' }, theme?.foes ?? ''),
+            h(
+              'span',
+              { class: 'gain' },
+              t.bonus ? `Prime : ${t.bonus.label}` : 'Pas de prime, moitié moins d’or',
+            ),
+          );
+        }),
+      ),
+    ];
   }
 
   /** Construction : ouvrages à poser sur la carte avec des pièces limitées. */

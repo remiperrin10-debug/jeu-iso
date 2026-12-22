@@ -29,6 +29,8 @@ export interface WaveDef {
   pool: readonly string[];
   /** Profils toujours présents (le chef et sa garde), comptés dans le budget. */
   fixed?: readonly string[];
+  /** En plus du budget (pacte « Ailes noires »). */
+  extra?: readonly string[];
   /** Nombre de côtés d'où arrivent les ennemis. */
   sides: number;
 }
@@ -145,8 +147,13 @@ export function waveDef(wave: number): WaveDef {
 }
 
 /** Profils des ennemis de la vague (ordre de tirage). */
-export function waveRoster(world: World, wave: number, partyLevel: number, dice: Roller): string[] {
-  const def = waveDef(wave);
+export function waveRoster(
+  world: World,
+  wave: number,
+  partyLevel: number,
+  dice: Roller,
+  def: WaveDef = waveDef(wave),
+): string[] {
   const xpOf = (id: string): number => {
     const t = world.templates[id];
     if (!t) throw new Error(`Profil inconnu : ${id}`);
@@ -162,5 +169,5 @@ export function waveRoster(world: World, wave: number, partyLevel: number, dice:
     out.push(pick);
     left -= xpOf(pick);
   }
-  return out;
+  return [...out, ...(def.extra ?? [])];
 }

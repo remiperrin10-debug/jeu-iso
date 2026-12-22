@@ -12,6 +12,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
 
+**Survie, deuxième version, étape A** : après chaque vague, trois menaces au choix (danger faible, moyen ou élevé, avec une prime), sauf avant le chef ; après les vagues 2, 4, 6 et 8, trois pactes : un malus jusqu'à la fin de la run contre un gain immédiat. Difficulté pas encore réglée (elle le sera à l'étape E).
+
 **Cartes de survie** : quatre cartes au choix avant la run : le fortin, le village assiégé, les trois ponts et la crypte. Trois réglages : nuit ou jour, brume, défenses intactes ou en ruine (jour et brume : à ciel ouvert seulement). Entre les vagues, on construit barricades, palissades, braseros et chausse-trappes avec des pièces comptées. Un seul tableau des scores, avec le nom de la carte. Les vagues sont les mêmes partout : ces cartes n'ont **pas** été équilibrées. Voir « Cartes de survie ».
 
 **Lot 8** : ligne de vue, brouillard et discrétion, nouveau fortin. L'écran ne montre que ce que voit son personnage (lumière, vision nocturne ou dans le noir, murs, hauteurs) ; le terrain déjà vu reste en grisé. Les règles de détection du Player Core sont complètes : masqué, caché (« ? » sur la case d'une créature qu'on entend), non détecté, inaperçu, tests nus, Se cacher, Être furtif, Chercher, Éviter d'être remarqué ; les ennemis suivent les mêmes règles. Le fortin du mode survie, la nuit, a été refait : fossé, pont et poterne, chemin de ronde d'où l'on tire par-dessus la palissade, tours à meurtrières, donjon à fenêtres et toit-terrasse, butte et ruines dehors, sous-bois qui masquent ; on peut escalader (Athlétisme), et les ennemis aussi. Sort Lumière et lanterne pour y voir. Les vagues ont été réglées à nouveau par simulation.
@@ -238,6 +240,18 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Couper un pont (hypothèse) | Interagir, 2 actions, à la tête du pont ; ceux qui sont dessus tombent ; jamais le dernier ; retendu après la vague                                                                                                                                                       |
 | Sortie des défenseurs      | Après 20 rounds, les gardes ouvrent la porte et vont à l'ennemi : une vague ne peut plus s'éterniser (toutes les cartes, fortin compris)                                                                                                                                  |
 | Simuler                    | `npm run sim -- --carte ponts --brume --ruine --seeds 1`                                                                                                                                                                                                                  |
+
+### Menaces et pactes (survie, étape A)
+
+Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/src/survival/threats.ts`.
+
+| Règle        | Détail                                                                                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Menaces      | 11 thèmes, selon le numéro de la vague ; trois thèmes différents proposés, jamais deux fois de suite le même                                                        |
+| Danger       | Faible : 80 % du budget d'XP, pas de prime, moitié moins d'or. Moyen : 100 %, petite prime. Élevé : 130 %, grosse prime (80 po, deux recrues ou un objet permanent) |
+| Vagues fixes | La 1re (éclaireurs gobelins) et la 10e (le chef de guerre)                                                                                                          |
+| Pactes       | 11 malus, cumulables ; le gain grossit avec le malus ; on peut refuser les trois                                                                                    |
+| Simuler      | `npm run sim -- --danger 3` ; `--pactes` accepte toujours le premier pacte                                                                                          |
 
 ### Renforts du mode survie, barde et ensorceleur (lot 11)
 

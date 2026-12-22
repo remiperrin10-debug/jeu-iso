@@ -10,6 +10,7 @@
  *   node tools/sim-survival.ts [--seeds 6] [--workers 2] [--out sim.json]
  *                              [--budgets 40,50,60,...] [--only battle-elf]
  *                              [--carte village|ponts|crypte] [--jour] [--brume] [--ruine]
+ *                              [--danger 1|2|3] [--pactes]  (menace choisie ; accepter les pactes)
  *                              [--sans-renforts]   (lot 11 : ni achat ni récompense de renfort)
  *
  * Limites (un joueur humain fait mieux) : l'IA ne convoque pas de créatures, n'utilise ni la
@@ -220,6 +221,9 @@ function apply(s: GameState, intent: Intent, world: World): GameState {
 /** Entre deux vagues : niveau, récompense, achats, pièges. */
 /** Lot 11 : le joueur simulé engage-t-il des renforts (achats et récompenses) ? */
 let companionsAllowed = true;
+/** Deuxième version : menace choisie (1 à 3), et premier pacte proposé accepté ou tous refusés. */
+let dangerChosen = 2;
+let pactsAccepted = false;
 
 export function betweenWaves(s0: GameState, world: World): GameState {
   // Lot 12 : le joueur simulé ferme la porte du donjon avant chaque vague (elle reste comme on
@@ -251,6 +255,13 @@ export function betweenWaves(s0: GameState, world: World): GameState {
       )
       .find((i) => i >= 0);
     s = apply(s, { type: 'chooseReward', index: pick ?? 0 }, world);
+  }
+  if (s.survival?.pactOffer?.length)
+    s = apply(s, { type: 'choosePact', index: pactsAccepted ? 0 : null }, world);
+  const threats = s.survival?.threats;
+  if (threats?.length) {
+    const wanted = threats.findIndex((t) => t.danger === dangerChosen);
+    s = apply(s, { type: 'chooseThreat', index: Math.max(0, wanted) }, world);
   }
   // Lot 11 : un renfort (prêtre, puis guerrier, puis barbare…) dès qu'on a 80 po de côté, deux
   // au plus. Achats ensuite : rune d'armure +1 dès que possible (lot 10 : 40 po, à graver), puis
@@ -443,6 +454,8 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
               jobs: chunk,
               budgets,
               field,
+              danger: Number(arg('danger') ?? 2),
+              pacts: process.argv.includes('--pactes'),
               companions: !process.argv.includes('--sans-renforts'),
             },
           });
@@ -470,10 +483,14 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
     jobs: Job[];
     budgets: number[] | null;
     field: Field;
+    danger: number;
+    pacts: boolean;
     companions: boolean;
   };
   applyBudgets(data.budgets);
   companionsAllowed = data.companions;
+  dangerChosen = data.danger;
+  pactsAccepted = data.pacts;
   const world = createWorld(buildTestMaps());
   for (const j of data.jobs) parentPort?.postMessage(playRun(world, j.build, j.seed, data.field));
 }

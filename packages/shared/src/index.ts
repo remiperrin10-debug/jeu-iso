@@ -64,6 +64,7 @@ export * from './combat/effects.ts';
 export * from './combat/monsters12.ts';
 export * from './survival/hero.ts';
 export * from './survival/shop.ts';
+export * from './survival/threats.ts';
 export * from './survival/works.ts';
 export * from './combat/chasm.ts';
 // Lot 8 : vision

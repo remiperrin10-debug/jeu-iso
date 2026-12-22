@@ -288,3 +288,29 @@
 .sv-works + .sv-traps {
   margin-top: 8px;
 }
+
+/* Survie : menaces et pactes. */
+.sv-reward .gain {
+  color: #f3d68c;
+  font-size: 14px;
+}
+.sv-threat.d1 {
+  border-left: 4px solid #6fd36a;
+}
+.sv-threat.d2 {
+  border-left: 4px solid #e8b23a;
+}
+.sv-threat.d3,
+.sv-pact {
+  border-left: 4px solid #d5493c;
+}
+.sv-threat.on {
+  border-color: #ffe9ae;
+  background: #4a3416;
+}
+.sv-pacts {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+  color: #d9c9a6;
+}

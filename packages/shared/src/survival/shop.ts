@@ -31,6 +31,18 @@ import { worldFor } from '../state/world.ts';
 import { moveToMap } from './field.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from './hero.ts';
 import {
+  DANGER_NAMES,
+  PACTS,
+  THREAT_THEMES,
+  hasPact,
+  pactById,
+  repairedHp,
+  themeById,
+} from './threats.ts';
+import type { Danger, PactOffer, Threat } from './threats.ts';
+import { WAVE_COUNT } from './waves.ts';
+import { forgetVision } from '../vision/view.ts';
+import {
   ANCESTRIES,
   HERO_TEMPLATE_ID,
   SCHOOLS,
@@ -273,8 +285,21 @@ export function shopProblem(s: GameState, e: ShopEntry): string | null {
       return 'Déjà possédé.';
     if (def.permanent && !run.hero) return 'Pas pour le magicien de l’essai de l’étape 2.';
   }
-  if (s.money < e.price) return 'Pas assez d’or.';
+  if (s.money < priceOf(s, e)) return 'Pas assez d’or.';
   return null;
+}
+
+/** Prix du moment (pacte « Marché noir » : moitié plus cher). */
+export function priceOf(s: GameState, e: ShopEntry): number {
+  return hasPact(s, 'marche-noir') ? Math.ceil((e.price * 1.5) / 10) * 10 : e.price;
+}
+
+/** Or de la vague repoussée : moitié pour une menace prudente, moitié avec la « Dette de sang ». */
+export function goldOf(s: GameState, wave: number): number {
+  let gold = waveGold(wave);
+  if (s.survival?.threat?.danger === 1) gold /= 2;
+  if (hasPact(s, 'dette')) gold /= 2;
+  return Math.round(gold / 10) * 10;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -545,6 +570,16 @@ export function chooseReward(ctx: Ctx, intent: Extract<Intent, { type: 'chooseRe
   const r = run.offer?.[intent.index];
   if (!r) fail('not_allowed', 'Aucune récompense à choisir.');
   run.offer = null;
+  giveReward(ctx, r);
+  log(ctx, 'info', `Récompense choisie : ${r.label}.`);
+}
+
+function giveReward(ctx: Ctx, r: Reward): void {
+  const run = ctx.s.survival;
+  if (r.id === 'pieces') {
+    if (run?.works) run.works = { ...run.works, points: run.works.points + r.qty };
+    return;
+  }
   const kind =
     r.id === 'or'
       ? 'gold'
@@ -556,7 +591,149 @@ export function chooseReward(ctx: Ctx, intent: Extract<Intent, { type: 'chooseRe
             ? 'companion'
             : 'item';
   grant(ctx, kind, r.id, r.qty);
-  log(ctx, 'info', `Récompense choisie : ${r.label}.`);
+}
+
+/**
+ * Gain promis plus tôt (prime d'une menace, gain d'un pacte). S'il n'a plus d'objet (garnison
+ * pleine, objet acheté entre-temps), de l'or à la place.
+ */
+export function grantReward(ctx: Ctx, r: Reward, why: string): void {
+  const s = ctx.s;
+  const stale =
+    (r.id === 'garde' && aliveGuards(s) + r.qty > MAX_GUARDS) ||
+    (r.kind === 'permanent' && r.id !== 'or' && owns(s, r.id));
+  const given = stale ? goldReward(r.kind, r.id === 'garde' ? 10 * r.qty : 30) : r;
+  giveReward(ctx, given);
+  log(ctx, 'info', `${why} : ${given.label}.`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Prochaine menace et pactes (deuxième version, étape A)
+// ---------------------------------------------------------------------------------------------
+
+const piecesReward = (qty: number): Reward => ({
+  kind: 'reinforcement',
+  id: 'pieces',
+  qty,
+  label: `${qty} pièces de construction`,
+  description: 'Pour bâtir barricades, palissades, braseros et chausse-trappes.',
+});
+
+const guardReward = (qty: number): Reward => ({
+  kind: 'reinforcement',
+  id: 'garde',
+  qty,
+  label: qty > 1 ? 'Deux recrues' : 'Une recrue',
+  description: 'Gardes de niveau 1 : matraque et arbalète.',
+});
+
+/** Un gain de valeur 1 (petit) à 3 (gros). */
+function rollGain(ctx: Ctx, size: Danger, wave: number): Reward {
+  const s = ctx.s;
+  const room = MAX_GUARDS - aliveGuards(s);
+  const permanents = SHOP.filter(
+    (e) =>
+      e.category === 'permanent' &&
+      wave >= e.minWave &&
+      !owns(s, e.id) &&
+      !runeUseless(s, e.id) &&
+      (!itemById(e.id).permanent || !!s.survival?.hero),
+  ).map((e) => itemReward('permanent', e.id));
+  const potion = wave >= 6 ? 'potion-soins-moderee' : 'potion-soins-inferieure';
+  const options: Reward[] =
+    size === 1
+      ? [goldReward('consumable', 25), piecesReward(5), itemReward('consumable', potion, 1)]
+      : size === 2
+        ? [
+            goldReward('consumable', 45),
+            piecesReward(9),
+            itemReward('consumable', potion, 2),
+            ...(room >= 1 ? [guardReward(1)] : []),
+          ]
+        : [
+            goldReward('consumable', 80),
+            ...(room >= 2 ? [guardReward(2)] : []),
+            ...[pick(ctx, permanents)].filter((r) => r !== undefined),
+          ];
+  return pick(ctx, options) ?? goldReward('consumable', 25);
+}
+
+/** Trois menaces de thèmes différents (faible, moyen, élevé), ou null avant le chef. */
+export function rollThreats(ctx: Ctx, wave: number): Threat[] | null {
+  if (wave >= WAVE_COUNT) return null;
+  const last = ctx.s.survival?.threat?.themeId;
+  let left = THREAT_THEMES.filter((t) => t.from <= wave && wave <= t.to);
+  // Pas deux fois de suite le même thème, s'il en reste assez.
+  if (left.length > 3) left = left.filter((t) => t.id !== last);
+  const out: Threat[] = [];
+  for (const danger of [1, 2, 3] as const) {
+    const theme = pick(ctx, left);
+    if (!theme) break;
+    left = left.filter((t) => t.id !== theme.id);
+    out.push({
+      themeId: theme.id,
+      danger,
+      bonus: danger === 1 ? null : rollGain(ctx, danger === 2 ? 1 : 3, wave),
+    });
+  }
+  return out.length > 0 ? out : null;
+}
+
+export function chooseThreat(ctx: Ctx, intent: Extract<Intent, { type: 'chooseThreat' }>): void {
+  const run = requirePrep(ctx);
+  const t = run.threats?.[intent.index];
+  if (!t) fail('not_allowed', 'Aucune menace à choisir.');
+  run.nextThreat = intent.index;
+  const theme = themeById(t.themeId);
+  log(ctx, 'info', `Prochaine menace : ${theme?.name ?? t.themeId} (${DANGER_NAMES[t.danger]}).`);
+}
+
+/** Pourquoi ce pacte n'a pas de sens dans cette run (déjà pris, sans effet…). */
+function pactUseless(s: GameState, id: string): boolean {
+  if (hasPact(s, id)) return true;
+  const set = s.survival?.settings;
+  if (id === 'nuit') return set?.light === 'day';
+  if (id === 'brume') return !survivalMapOf(s).outdoor || !!set?.fog;
+  return false;
+}
+
+export function rollPacts(ctx: Ctx): PactOffer[] | null {
+  const s = ctx.s;
+  let left = PACTS.filter((p) => !pactUseless(s, p.id));
+  const out: PactOffer[] = [];
+  while (out.length < 3) {
+    const p = pick(ctx, left);
+    if (!p) break;
+    left = left.filter((x) => x.id !== p.id);
+    out.push({ pactId: p.id, gain: rollGain(ctx, p.weight, s.survival?.wave ?? 0) });
+  }
+  return out.length > 0 ? out : null;
+}
+
+export function choosePact(ctx: Ctx, intent: Extract<Intent, { type: 'choosePact' }>): void {
+  const run = requirePrep(ctx);
+  const s = ctx.s;
+  if (!run.pactOffer?.length) fail('not_allowed', 'Aucun pacte proposé.');
+  if (intent.index === null) {
+    run.pactOffer = null;
+    log(ctx, 'info', 'Vous refusez tous les pactes.');
+    return;
+  }
+  const o = run.pactOffer[intent.index];
+  const pact = o ? pactById(o.pactId) : undefined;
+  if (!o || !pact) fail('not_allowed', 'Pacte inconnu.');
+  run.pactOffer = null;
+  run.pacts = [...(run.pacts ?? []), pact.id];
+  log(ctx, 'info', `Pacte « ${pact.name} » : ${pact.curse}`);
+  if (pact.id === 'brume')
+    run.settings = { light: 'night', ruined: false, ...run.settings, fog: true };
+  // Les ouvrages déjà debout perdent leurs PV tout de suite.
+  if (pact.id === 'coeur' || pact.id === 'vermoulu')
+    for (const c of s.creatures)
+      if (c.structure && !c.dead)
+        c.hp = Math.min(c.hp, repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax));
+  forgetVision(s);
+  grantReward(ctx, o.gain, 'Gain du pacte');
 }
 
 export function survivalBuy(ctx: Ctx, intent: Extract<Intent, { type: 'survivalBuy' }>): void {
@@ -565,10 +742,11 @@ export function survivalBuy(ctx: Ctx, intent: Extract<Intent, { type: 'survivalB
   if (!e) fail('not_allowed', 'Article inconnu.');
   const problem = shopProblem(ctx.s, e);
   if (problem) fail('not_allowed', `${e.name} : ${problem}`);
-  ctx.s.money -= e.price;
-  ctx.events.push({ type: 'moneyChanged', delta: -e.price });
+  const price = priceOf(ctx.s, e);
+  ctx.s.money -= price;
+  ctx.events.push({ type: 'moneyChanged', delta: -price });
   grant(ctx, e.kind, e.id, 1);
-  log(ctx, 'info', `Acheté : ${e.name} (${formatMoney(e.price)}).`);
+  log(ctx, 'info', `Acheté : ${e.name} (${formatMoney(price)}).`);
 }
 
 export function placeTrap(ctx: Ctx, intent: Extract<Intent, { type: 'placeTrap' }>): void {

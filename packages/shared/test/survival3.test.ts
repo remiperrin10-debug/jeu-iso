@@ -27,7 +27,16 @@ import {
   turnActions,
   worldFor,
 } from '../src/index.ts';
-import { P, apply, arenaWorld, combatState, creature, ctxOf, scripted } from './helpers/combat.ts';
+import {
+  P,
+  apply,
+  arenaWorld,
+  combatState,
+  creature,
+  ctxOf,
+  launchWave,
+  scripted,
+} from './helpers/combat.ts';
 
 const world = arenaWorld(14, 14);
 
@@ -448,7 +457,7 @@ describe('entre deux vagues', () => {
   function winWave(s: GameState): GameState {
     let x = s;
     if (x.survival?.offer?.length) x = apply(x, { type: 'chooseReward', index: 0 }, world);
-    x = apply(x, { type: 'nextWave' }, world);
+    x = launchWave(x, world);
     const ctx = ctxOf(worldFor(world, x), x, createRoller(9));
     for (const e of ctx.s.creatures.filter((c) => c.side === 'enemy' && !c.dead)) {
       if (ctx.s.combat) ctx.s.combat.reactionAvailable[e.id] = false;
@@ -587,7 +596,7 @@ describe('entre deux vagues', () => {
             world,
           );
         }
-        s = apply(s, { type: 'nextWave' }, world);
+        s = launchWave(s, world);
         continue;
       }
       const plan = planNextAction(s, worldFor(world, s));

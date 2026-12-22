@@ -6,7 +6,15 @@ import type { Ctx } from '../combat/core.ts';
 import { NeedDecision, RuleError, log } from '../combat/core.ts';
 import { isHero } from '../combat/summons.ts';
 import { startNextWave } from '../survival/run.ts';
-import { chooseReward, configureHero, levelUp, placeTrap, survivalBuy } from '../survival/shop.ts';
+import {
+  choosePact,
+  chooseReward,
+  chooseThreat,
+  configureHero,
+  levelUp,
+  placeTrap,
+  survivalBuy,
+} from '../survival/shop.ts';
 import { worldFor } from './world.ts';
 import { facingFromStep } from '../grid/directions.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
@@ -109,6 +117,10 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => configureHero(ctx, intent), intent, answers);
     case 'chooseReward':
       return applyWithCtx(state, world, (ctx) => chooseReward(ctx, intent), intent, answers);
+    case 'chooseThreat':
+      return applyWithCtx(state, world, (ctx) => chooseThreat(ctx, intent), intent, answers);
+    case 'choosePact':
+      return applyWithCtx(state, world, (ctx) => choosePact(ctx, intent), intent, answers);
     case 'survivalBuy':
       return applyWithCtx(state, world, (ctx) => survivalBuy(ctx, intent), intent, answers);
     case 'placeTrap':

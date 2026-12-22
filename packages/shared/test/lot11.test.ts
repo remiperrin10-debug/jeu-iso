@@ -30,7 +30,16 @@ import {
   spellSave,
 } from '../src/index.ts';
 import type { Placement } from './helpers/combat.ts';
-import { P, apply, arenaWorld, combatState, creature, ctxOf, scripted } from './helpers/combat.ts';
+import {
+  P,
+  apply,
+  arenaWorld,
+  combatState,
+  creature,
+  ctxOf,
+  launchWave,
+  scripted,
+} from './helpers/combat.ts';
 
 const world: World = arenaWorld(14, 14);
 
@@ -266,7 +275,7 @@ describe('renforts du mode survie', () => {
   function winWave(s: GameState, during?: (ctx: Ctx) => void): GameState {
     let x = s;
     if (x.survival?.offer?.length) x = apply(x, { type: 'chooseReward', index: 0 }, world);
-    x = apply(x, { type: 'nextWave' }, world);
+    x = launchWave(x, world);
     const ctx = ctxOf(worldFor(world, x), x, createRoller(9));
     during?.(ctx);
     for (const e of ctx.s.creatures.filter((c) => c.side === 'enemy' && !c.dead)) {

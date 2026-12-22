@@ -31,7 +31,9 @@ export interface LightSourceAt {
 export function lightSources(state: GameState, world: World, mapId: string): LightSourceAt[] {
   const index = world.maps[mapId];
   if (!index) return [];
-  const out: LightSourceAt[] = (index.def.lights ?? []).map((l) => ({
+  // Pacte « Nuit sans feu » : les feux de la carte sont éteints.
+  const doused = state.survival?.mapId === mapId && !!state.survival.pacts?.includes('nuit');
+  const out: LightSourceAt[] = (doused ? [] : (index.def.lights ?? [])).map((l) => ({
     id: l.id,
     pos: l.pos,
     brightFeet: l.brightFeet,

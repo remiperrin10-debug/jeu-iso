@@ -1,3 +1,4 @@
+import type { PactOffer, Threat } from '../survival/threats.ts';
 import type { ArmorRunes, WeaponRunes } from '../data/runes.ts';
 import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts';
 import type { SurvivalMapId } from '../maps/survivalMaps.ts';
@@ -544,6 +545,14 @@ export interface SurvivalState {
   pendingLevel?: number | null;
   /** Récompenses proposées après la vague (on en garde une), ou null. */
   offer?: Reward[] | null;
+  /** Menaces proposées pour la prochaine vague (null : la vague d'origine), et celle choisie. */
+  threats?: Threat[] | null;
+  nextThreat?: number | null;
+  /** Menace de la vague en cours (ou de la dernière). */
+  threat?: Threat | null;
+  /** Pactes proposés (null : rien à décider), et pactes acceptés depuis le début. */
+  pactOffer?: PactOffer[] | null;
+  pacts?: string[];
   /** Pièges achetés, pas encore posés. */
   stock?: { caltrops: number };
   /** Héros de la run (le magicien). */
@@ -675,6 +684,10 @@ export type Intent =
   | { type: 'cutBridge'; creatureId: string; bridgeId: string }
   /** Lot 7, étape 3 (survie) : garder une des récompenses proposées après la vague. */
   | { type: 'chooseReward'; index: number }
+  /** Survie : choisir la prochaine menace (on peut changer d'avis avant de lancer la vague). */
+  | { type: 'chooseThreat'; index: number }
+  /** Survie : accepter un des pactes proposés, ou tous les refuser (null). */
+  | { type: 'choosePact'; index: number | null }
   /** Lot 7, étape 3 (survie) : acheter à l'intendant du fortin (objet, garde, piège). */
   | { type: 'survivalBuy'; itemId: string }
   /** Lot 7, étape 3 (survie) : poser un piège ou une barricade du stock sur une case. */
