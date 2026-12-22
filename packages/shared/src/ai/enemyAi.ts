@@ -39,7 +39,7 @@ import { resolveSpell, spellAvailability } from '../combat/spells.ts';
 import { hasEffect } from '../combat/flags.ts';
 import { spellById } from '../data/spells.ts';
 import { distanceFeet as dist } from '../rules/geometry.ts';
-import { insideFort, withinFortWalls } from '../maps/fortMap.ts';
+import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { detectionOf, flatCheckChance, knowsWhere } from '../vision/detection.ts';
 import { CLIMB_DC, athleticsOf, canClimb, climbOptions } from '../combat/climb.ts';
 
@@ -81,14 +81,17 @@ function planDoor(s: GameState, world: World, me: Creature): PlannedIntent | nul
     (c) => c.structure === 'door' && !c.dead && !c.doorOpen && c.mapId === me.mapId,
   );
   if (doors.length === 0) return null;
-  const near = doors.find((d) => dist(d.pos, me.pos) === 5);
-  if (near)
-    return {
-      type: 'door',
-      creatureId: me.id,
-      doorId: near.id,
-      note: `${me.name} ouvre la porte (${near.name}).`,
-    };
+  // Plusieurs portes : d'abord celle qui rapproche le plus d'un adversaire.
+  const goals = s.creatures.filter(
+    (c) =>
+      c.mapId === me.mapId &&
+      c.side !== me.side &&
+      !c.dead &&
+      c.hp > 0 &&
+      (!c.structure || c.structure === 'heart'),
+  );
+  const toGoal = (d: Creature): number => Math.min(...goals.map((g) => dist(d.pos, g.pos)));
+  doors.sort((a, b) => toGoal(a) - toGoal(b) || dist(a.pos, me.pos) - dist(b.pos, me.pos));
   const index = mapOf(world, me);
   const parity = combat.diagonalParity;
   const flying = flies(world, me);
@@ -99,11 +102,19 @@ function planDoor(s: GameState, world: World, me: Creature): PlannedIntent | nul
   });
   let best: { cell: Cell; cost: number } | null = null;
   for (const d of doors) {
+    if (dist(d.pos, me.pos) === 5)
+      return {
+        type: 'door',
+        creatureId: me.id,
+        doorId: d.id,
+        note: `${me.name} ouvre la porte (${d.name}).`,
+      };
     for (const n of index.def.cells) {
       if (!n.walkable || dist(n, d.pos) !== 5 || occupant(s, me.mapId, n, me.id)) continue;
       const cost = tree.costTo(n);
       if (Number.isFinite(cost) && (!best || cost < best.cost)) best = { cell: n, cost };
     }
+    if (best) break;
   }
   if (!best) return null;
   const path = tree.pathTo(best.cell);
@@ -380,17 +391,18 @@ function planLookout(
   targets: Creature[],
 ): PlannedIntent | null {
   // Un ennemi dans l'enceinte : on le combat dans la cour (pas de guet).
-  if (targets.some((x) => !x.structure && withinFortWalls(x.pos))) return null;
+  if (targets.some((x) => !x.structure && survivalMapOf(s).walls(x.pos))) return null;
   const foes = targets.filter((x) => !x.structure);
   if (foes.length === 0) return null;
   const index = mapOf(world, me);
   const nearest = (p: Pos): number => Math.min(...foes.map((f) => dist(p, f.pos)));
   const here = index.cellAtPos(me.pos);
-  const high = (c: Cell): boolean => c.z >= 3 && insideFort(c);
+  const high = (c: Cell): boolean =>
+    c.z >= survivalMapOf(s).ground + 2 && survivalMapOf(s).inside(c);
   const combat = s.combat;
   const parity = combat?.diagonalParity ?? 0;
   const tree = shortestPathTree(index, me.pos, {
-    isBlocked: (c) => isEnemyCellFor(s, me, c) || !insideFort(c),
+    isBlocked: (c) => isEnemyCellFor(s, me, c) || !survivalMapOf(s).inside(c),
     startParity: parity,
   });
   let best: { cell: Cell; d: number; cost: number } | null = null;
@@ -438,7 +450,10 @@ function climbChance(world: World, me: Creature, dc: number): number {
 function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | null {
   if (!canClimb(world, me)) return null;
   const here = climbOptions(s, world, me).filter(
-    (o) => (o.kind === 'palisade' || o.kind === 'ledge') && insideFort(o.to) && !insideFort(me.pos),
+    (o) =>
+      (o.kind === 'palisade' || o.kind === 'ledge') &&
+      survivalMapOf(s).inside(o.to) &&
+      !survivalMapOf(s).inside(me.pos),
   );
   if (me.climb) {
     const going = climbOptions(s, world, me).find((o) => me.climb && samePos(o.to, me.climb.to));
@@ -475,8 +490,8 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
     for (const d of DIRECTIONS) {
       if (d.dx !== 0 && d.dy !== 0) continue;
       const start = index.cellAt(p.pos.x - d.dx, p.pos.y - d.dy, 0);
-      if (!start || !start.walkable || insideFort(start)) continue;
-      if (!insideFort({ x: p.pos.x + d.dx, y: p.pos.y + d.dy })) continue;
+      if (!start || !start.walkable || survivalMapOf(s).inside(start)) continue;
+      if (!survivalMapOf(s).inside({ x: p.pos.x + d.dx, y: p.pos.y + d.dy })) continue;
       if (occupant(s, me.mapId, start, me.id)) continue;
       const cost = samePos(start, me.pos) ? 0 : tree.costTo(start);
       if (Number.isFinite(cost)) starts.push({ cell: start, cost });
@@ -486,7 +501,9 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
   for (const st of starts.slice(0, 6)) {
     const moved = withPos(s, me, st.cell);
     if (
-      !climbOptions(moved.s, world, moved.c).some((o) => o.kind === 'palisade' && insideFort(o.to))
+      !climbOptions(moved.s, world, moved.c).some(
+        (o) => o.kind === 'palisade' && survivalMapOf(s).inside(o.to),
+      )
     )
       continue;
     const path = tree.pathTo(st.cell);
@@ -513,6 +530,36 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
 
 /** Prochaine intention du combattant actif. */
 export function planNextAction(s: GameState, world: World): PlannedIntent {
+  const plan = planUsual(s, world);
+  const me = s.creatures.find((c) => c.id === s.combat?.activeId);
+  if (plan.type !== 'endTurn' || !me || !isSortie(s, me) || (s.combat?.actionsLeft ?? 0) <= 0)
+    return plan;
+  return planSortie(s, world, me) ?? plan;
+}
+
+/**
+ * Survie : au-delà de ce round, les défenseurs sortent. Sans cela, une vague ne finirait jamais
+ * quand il ne reste qu'une bête dehors (sans mains pour ouvrir) et des gardes derrière leur porte.
+ */
+export const SORTIE_ROUND = 20;
+
+function isSortie(s: GameState, me: Creature): boolean {
+  return !!s.survival && me.side === 'party' && (s.combat?.round ?? 0) > SORTIE_ROUND;
+}
+
+/** Aller à l'ennemi le plus proche, vu ou non ; une porte fermée sur le chemin : l'ouvrir. */
+function planSortie(s: GameState, world: World, me: Creature): PlannedIntent | null {
+  if (!canAct(me) || me.prone || me.restraint || immobilizedByEffect(me)) return null;
+  const foes = s.creatures.filter(
+    (c) => c.mapId === me.mapId && c.side !== me.side && !c.dead && c.hp > 0 && !c.structure,
+  );
+  if (foes.length === 0 || foes.some((x) => inMeleeReach(world, me, x))) return null;
+  const path = planApproach(s, world, me, foes, Infinity)?.strides[0];
+  if (path) return { type: 'stride', creatureId: me.id, path, note: `${me.name} fait une sortie.` };
+  return planDoor(s, world, me);
+}
+
+function planUsual(s: GameState, world: World): PlannedIntent {
   const combat = s.combat;
   if (!combat) throw new Error('Aucun combat en cours.');
   const me = s.creatures.find((c) => c.id === combat.activeId);
@@ -521,7 +568,15 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   if (combat.actionsLeft <= 0 || !canAct(me)) return end;
   // Les cibles endormies restent des cibles (elles sont même prises au dépourvu).
   const living = s.creatures.filter(
-    (c) => c.mapId === me.mapId && c.side !== me.side && !c.dead && !c.unconscious && c.hp > 0,
+    (c) =>
+      c.mapId === me.mapId &&
+      c.side !== me.side &&
+      !c.dead &&
+      !c.unconscious &&
+      c.hp > 0 &&
+      // Un brasero ou un pont coupé n'est pas une cible.
+      c.structure !== 'brazier' &&
+      c.structure !== 'gap',
   );
   // Lot 8, étape 2 : l'IA ne vise que ce qu'elle détecte (vue, ou ouïe : case connue).
   // Lot 12 : une porte ouverte n'est pas un obstacle ; fermée, on l'ouvre (planDoor) ou, sans
@@ -551,7 +606,8 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   // Lot 7 (survie) : un garde tient le fortin : il ne sort pas de la cour pour aller au contact
   // (il tire à l'arbalète sur ce qui est dehors).
   // Étape 4 : le magicien du mode survie joué par l'ordinateur (simulations) tient aussi le fortin.
-  const holdFort = !!s.survival && (!!me.npcAlly || me.id === s.survival.heroId);
+  const holdFort =
+    !!s.survival && (!!me.npcAlly || me.id === s.survival.heroId) && !isSortie(s, me);
   // Lot 8, étape 3 : pour forcer le passage, on vise d'abord ce que ses coups entament (la
   // Solidité de la palissade arrête les petites armes).
   // Lot 12 : adversaires hors d'atteinte derrière une porte fermée : aller l'ouvrir.
@@ -563,12 +619,12 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   const shutDoors = obstacles.filter((o) => o.structure === 'door');
   const targets = foeReachable
     ? foes
-    : withinFortWalls(me.pos) && shutDoors.length > 0
+    : survivalMapOf(s).walls(me.pos) && shutDoors.length > 0
       ? shutDoors
       : breakableFirst(s, world, me, obstacles);
   if (targets.length === 0) return { ...end, note: `${me.name} ne trouve aucune cible.` };
-  const approachTargets = holdFort ? targets.filter((x) => withinFortWalls(x.pos)) : targets;
-  const cellOk = holdFort ? (cell: Cell): boolean => insideFort(cell) : undefined;
+  const approachTargets = holdFort ? targets.filter((x) => survivalMapOf(s).walls(x.pos)) : targets;
+  const cellOk = holdFort ? (cell: Cell): boolean => survivalMapOf(s).inside(cell) : undefined;
   const t = templateOf(world, me);
   const attacks = attacksOf(world, me);
   const melee = attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
@@ -602,7 +658,8 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   // grimpe bien (ou continuer une escalade commencée).
   if (
     !holdFort &&
-    (me.climb || (!foeReachable && !withinFortWalls(me.pos) && !quickBreach(s, world, me, targets)))
+    (me.climb ||
+      (!foeReachable && !survivalMapOf(s).walls(me.pos) && !quickBreach(s, world, me, targets)))
   ) {
     const climb = planClimb(s, world, me);
     if (climb) return climb;

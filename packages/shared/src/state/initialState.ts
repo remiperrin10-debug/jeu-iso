@@ -1,3 +1,4 @@
+import { isSurvivalMap } from '../maps/survivalMaps.ts';
 import { CONTAINER_DEFS } from '../content/containers.ts';
 import { npcDef } from '../content/npcs.ts';
 import { SHIELDS } from '../data/items.ts';
@@ -269,7 +270,7 @@ export function createInitialState(
 
   const enemies: Creature[] = [];
   for (const m of Object.values(world.maps)) {
-    if (options.maps ? !options.maps.includes(m.def.id) : m.def.id === FORT_MAP) continue;
+    if (options.maps ? !options.maps.includes(m.def.id) : isSurvivalMap(m.def.id)) continue;
     m.def.enemies.forEach((e, i) => {
       if (options.enemies && !options.enemies(e.id)) return;
       const t = world.templates[e.templateId];

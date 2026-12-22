@@ -26,6 +26,8 @@ export interface MapDraft {
   containers: Placement[];
   /** Lot 8 : lumière ambiante et sources fixes. */
   ambient?: LightLevel;
+  /** Souterrain. */
+  indoor?: boolean;
   lights: LightPlacement[];
 }
 
@@ -186,6 +188,7 @@ export function finalizeDraft(d: MapDraft): MapDef {
     npcs: d.npcs.map((e) => ({ ...e, pos: { ...e.pos } })),
     containers: d.containers.map((e) => ({ ...e, pos: { ...e.pos } })),
     ...(d.ambient && d.ambient !== 'bright' ? { ambient: d.ambient } : {}),
+    ...(d.indoor ? { indoor: true } : {}),
     ...(d.lights.length ? { lights: d.lights.map((l) => ({ ...l, pos: { ...l.pos } })) } : {}),
   };
 }

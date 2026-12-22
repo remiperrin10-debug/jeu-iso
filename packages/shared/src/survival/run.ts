@@ -22,30 +22,19 @@ import { fail } from '../combat/core.ts';
 import { startCombat } from '../combat/turns.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
-import {
-  FORT_CALTROPS,
-  FORT_GUARDS,
-  FORT_HEART,
-  WAVE_SPAWNS,
-  insideFort,
-} from '../maps/fortMap.ts';
+import { WAVE_SPAWNS } from '../maps/fortMap.ts';
+import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { canAct } from '../rules/geometry.ts';
 import { cellsByDistance } from '../state/formation.ts';
 import { FORT_MAP, createInitialState, newCreature } from '../state/initialState.ts';
-import type { Creature, GameState, Trap, World } from '../state/types.ts';
+import type { Creature, GameState, World } from '../state/types.ts';
 import { WAVE_COUNT, WAVE_REFERENCE_LEVEL, creatureXp, waveDef, waveRoster } from './waves.ts';
 import { LEVEL_UPS, dropWaveLoot, rollRewards, waveGold } from './shop.ts';
+import { fieldOf } from './field.ts';
+import { WORK_POINTS_PER_WAVE, WORK_POINTS_START } from './works.ts';
 import { formatMoney } from '../data/equipment.ts';
 
 export const SURVIVAL_HERO = FENN_LEVEL3.id;
-
-const STRUCTURE_NAMES: Readonly<Record<string, string>> = {
-  palisade: 'Palissade',
-  gate: 'Porte',
-  barricade: 'Barricade',
-  heart: 'Cœur du fortin',
-  door: 'Porte du donjon',
-};
 
 export interface SurvivalOptions {
   seed?: number;
@@ -57,15 +46,6 @@ export interface SurvivalOptions {
   setup?: boolean;
 }
 
-function startingCaltrops(): Trap[] {
-  return FORT_CALTROPS.map(([x, y], i) => ({
-    id: `chausse-trappes-${i + 1}`,
-    kind: 'caltrops' as const,
-    mapId: FORT_MAP,
-    pos: { x, y, layer: 0 as const },
-  }));
-}
-
 /** Nouvelle run : le magicien niveau 3 dans la cour du fortin, avant la première vague. */
 export function createSurvivalState(world: World, options: SurvivalOptions = {}): GameState {
   const base = createInitialState(world, FORT_MAP, 'depart', {
@@ -74,28 +54,14 @@ export function createSurvivalState(world: World, options: SurvivalOptions = {})
     party: [SURVIVAL_HERO],
     maps: [],
   });
-  const index = world.maps[FORT_MAP];
-  if (!index) throw new Error('Carte du fortin absente.');
-  const fort: Creature[] = [];
-  let guards = 0;
-  for (const e of index.def.enemies) {
-    const t = world.templates[e.templateId];
-    if (!t) throw new Error(`Profil inconnu : ${e.templateId}`);
-    // Lot 8, étape 3 : la poterne garde son nom (c'est une porte).
-    const name = t.structure
-      ? t.id === 'poterne'
-        ? t.name
-        : (STRUCTURE_NAMES[t.structure] ?? t.name)
-      : `${t.name} ${t.npcAlly ? ++guards : ''}`.trim();
-    fort.push(newCreature(t, e.id, name, FORT_MAP, e.pos, e.group));
-  }
+  const { creatures: fort, traps } = fieldOf(world, 'fortin');
   const heart = fort.find((c) => c.structure === 'heart');
   const hero = base.creatures[0];
   if (!heart || !hero) throw new Error('Fortin incomplet : cœur ou héros absent.');
   return {
     ...base,
     creatures: [...base.creatures, ...fort],
-    traps: startingCaltrops(),
+    traps,
     survival: {
       wave: 0,
       phase: options.setup ? 'setup' : 'prep',
@@ -104,13 +70,20 @@ export function createSurvivalState(world: World, options: SurvivalOptions = {})
       kills: 0,
       xp: 0,
       lostReason: null,
-      ...(options.setup ? { pendingLevel: null, offer: null, stock: { caltrops: 0 } } : {}),
+      ...(options.setup
+        ? {
+            pendingLevel: null,
+            offer: null,
+            stock: { caltrops: 0 },
+            works: { points: WORK_POINTS_START, placed: [] },
+          }
+        : {}),
     },
     log: [
       {
         kind: 'info',
         text: options.setup
-          ? `Mode survie : créez votre magicien, puis défendez le fortin pendant ${WAVE_COUNT} vagues.`
+          ? `Mode survie : créez votre magicien, puis tenez pendant ${WAVE_COUNT} vagues.`
           : `Mode survie : défendez le fortin pendant ${WAVE_COUNT} vagues. Préparez vos sorts, puis lancez la première vague.`,
       },
     ],
@@ -119,11 +92,12 @@ export function createSurvivalState(world: World, options: SurvivalOptions = {})
 
 /** Cases libres où faire apparaître les ennemis autour d'un point d'arrivée. */
 function freeCellsAround(ctx: Ctx, anchor: Pos): Pos[] {
-  const index = ctx.world.maps[FORT_MAP];
+  const s = ctx.s;
+  const index = ctx.world.maps[survivalMapOf(s).id];
   if (!index) return [];
   const taken = (p: Pos): boolean =>
     ctx.s.creatures.some(
-      (c) => c.mapId === FORT_MAP && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
+      (c) => c.mapId === survivalMapOf(s).id && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
     ) || (ctx.s.traps ?? []).some((t) => t.pos.x === p.x && t.pos.y === p.y);
   return cellsByDistance(
     index,
@@ -158,8 +132,8 @@ export function startNextWave(ctx: Ctx): void {
     const i = ctx.dice.die(left.length) - 1;
     sides.push(...left.splice(i, 1));
   }
-  const index = ctx.world.maps[FORT_MAP];
-  if (!index) fail('unknown_map', 'Carte du fortin absente.');
+  const index = ctx.world.maps[survivalMapOf(s).id];
+  if (!index) fail('unknown_map', 'Carte de la run absente.');
   const group = `vague-${wave}`;
   const counts: Record<string, number> = {};
   const spawned: Creature[] = [];
@@ -175,7 +149,7 @@ export function startNextWave(ctx: Ctx): void {
       t,
       `v${wave}-${i + 1}`,
       `${t.name} ${counts[t.id]}`,
-      FORT_MAP,
+      survivalMapOf(s).id,
       cell,
       group,
     );
@@ -215,6 +189,8 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   run.kills += fallen.length;
   run.xp += fallen.reduce((n, c) => n + creatureXp(templateOf(ctx.world, c).level, partyLevel), 0);
   s.creatures = s.creatures.filter((c) => !(c.side === 'enemy' && c.group === group));
+  // Ponts coupés : retendus.
+  s.creatures = s.creatures.filter((c) => c.structure !== 'gap');
   // Ouvrages reconstruits (provisoire, étape 2), chausse-trappes reposées.
   for (const c of s.creatures) {
     if (!c.structure) continue;
@@ -254,6 +230,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     run.offer = rollRewards(ctx, run.wave);
     // Lot 10, étape 4 : butin des ennemis (et coffre du chef après une élite).
     dropWaveLoot(ctx, run.wave, fallen);
+    if (run.works) run.works = { ...run.works, points: run.works.points + WORK_POINTS_PER_WAVE };
     const next = LEVEL_UPS[run.wave];
     if (run.hero && next) run.pendingLevel = next;
   }
@@ -264,8 +241,8 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     ctx,
     'turn',
     won
-      ? `Le chef de guerre est vaincu : le fortin a tenu ${WAVE_COUNT} vagues ! (${run.kills} ennemis, ${run.xp} XP)`
-      : `Vague ${run.wave} repoussée ! Tout le monde récupère ; le fortin est réparé ; +${formatMoney(waveGold(run.wave))}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
+      ? `Le chef de guerre est vaincu : les ${WAVE_COUNT} vagues sont repoussées ! (${run.kills} ennemis, ${run.xp} XP)`
+      : `Vague ${run.wave} repoussée ! Tout le monde récupère ; les ouvrages sont réparés ; +${formatMoney(waveGold(run.wave))}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
   );
 }
 
@@ -275,33 +252,38 @@ export function waveRepelled(ctx: Ctx, group: string): void {
  */
 function regroupInside(ctx: Ctx): void {
   const s = ctx.s;
-  const index = ctx.world.maps[FORT_MAP];
+  const index = ctx.world.maps[survivalMapOf(s).id];
   if (!index) return;
   const occupied = (p: Pos, except: string): boolean =>
     s.creatures.some(
       (c) =>
-        c.id !== except && c.mapId === FORT_MAP && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
+        c.id !== except &&
+        c.mapId === survivalMapOf(s).id &&
+        !c.dead &&
+        c.pos.x === p.x &&
+        c.pos.y === p.y,
     );
   const freeInside = (from: Pos, who: string): Pos | undefined =>
     cellsByDistance(
       index,
       from,
-      (cell) => cell.walkable && insideFort(cell) && !occupied(cell, who),
+      (cell) => cell.walkable && survivalMapOf(s).inside(cell) && !occupied(cell, who),
     ).map(toPos)[0];
+  const heart = survivalMapOf(s).heart;
   let guard = 0;
   for (const c of s.creatures) {
-    if (c.side !== 'party' || c.structure || c.dead || c.mapId !== FORT_MAP) continue;
+    if (c.side !== 'party' || c.structure || c.dead || c.mapId !== survivalMapOf(s).id) continue;
     if (c.npcAlly) {
-      const post = FORT_GUARDS[guard++];
+      const post = survivalMapOf(s).guards[guard++];
       const p = post ? { x: post[0], y: post[1], layer: 0 as const } : null;
       if (p && !occupied(p, c.id)) {
         c.pos = p;
         continue;
       }
     }
-    if (insideFort(c.pos) && !occupied(c.pos, c.id)) continue;
+    if (survivalMapOf(s).inside(c.pos) && !occupied(c.pos, c.id)) continue;
     const spot =
-      freeInside(c.pos, c.id) ?? freeInside({ x: FORT_HEART[0], y: FORT_HEART[1], layer: 0 }, c.id);
+      freeInside(c.pos, c.id) ?? freeInside({ x: heart[0], y: heart[1], layer: 0 }, c.id);
     if (spot) c.pos = spot;
   }
 }
@@ -311,13 +293,14 @@ export function survivalLoss(s: GameState): string | null {
   const run = s.survival;
   if (!run) return null;
   const heart = s.creatures.find((c) => c.id === run.heartId);
-  if (!heart || heart.dead) return 'Le cœur du fortin est détruit.';
+  if (!heart || heart.dead)
+    return `Le ${survivalMapOf(s).heartName.replace('Cœur', 'cœur')} est détruit.`;
   const hero = s.creatures.find((c) => c.id === run.heroId);
   if (!hero || hero.dead) return `${hero?.name ?? 'Le magicien'} est mort.`;
   const defenders = s.creatures.some(
     (c) => c.side === 'party' && !c.structure && c.mapId === hero.mapId && canAct(c),
   );
-  if (!defenders) return 'Plus personne ne peut défendre le fortin.';
+  if (!defenders) return `Plus personne ne peut défendre ${survivalMapOf(s).the}.`;
   return null;
 }
 

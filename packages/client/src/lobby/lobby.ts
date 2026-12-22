@@ -28,6 +28,8 @@ interface ScoreLine {
   reason: string | null;
   kills: number;
   xp: number;
+  /** Carte de survie de la run. */
+  map?: string;
   mine: boolean;
 }
 
@@ -81,6 +83,9 @@ const MAP_NAMES: Record<string, string> = {
   exterieur: 'Extérieur',
   interieur: 'Maison',
   fortin: 'Fortin',
+  village: 'Village',
+  ponts: 'Ponts',
+  crypte: 'Crypte',
 };
 
 function cleanCode(s: string): string {
@@ -458,7 +463,7 @@ export class Lobby {
           h(
             'p',
             { class: 'hint' },
-            'Crée ton magicien de niveau 3 (ascendance, école, dons, sorts) et défends ton fortin contre 10 vagues d’ennemis de plus en plus forts, jusqu’au chef de guerre. Sauvegarde automatique, sans retour en arrière ; les runs terminées entrent au tableau des scores.',
+            'Crée ton magicien de niveau 3 (ascendance, école, dons, sorts) choisis ta carte (fortin, village, ponts ou crypte), fortifie-la et tiens contre 10 vagues d’ennemis de plus en plus forts, jusqu’au chef de guerre. Sauvegarde automatique, sans retour en arrière ; les runs terminées entrent au tableau des scores.',
           ),
           h(
             'button',
@@ -534,6 +539,7 @@ export class Lobby {
             {},
             h('th', {}, 'Rang'),
             h('th', {}, 'Joueur'),
+            h('th', {}, 'Carte'),
             h('th', {}, 'Résultat'),
             h('th', { class: 'num' }, 'Ennemis'),
             h('th', { class: 'num' }, 'XP'),
@@ -548,6 +554,7 @@ export class Lobby {
               { class: s.mine ? 'mine' : '' },
               h('td', { class: 'rank' }, `${s.rank}`),
               h('td', {}, s.pseudo),
+              h('td', {}, MAP_NAMES[s.map ?? 'fortin'] ?? s.map ?? ''),
               h(
                 'td',
                 {},
@@ -564,7 +571,7 @@ export class Lobby {
       h(
         'p',
         { class: 'hint' },
-        'Classement : la vague atteinte (une victoire d’abord), puis l’XP gagnée. Les runs d’essai sans compte n’y entrent pas.',
+        'Classement : la vague atteinte (une victoire d’abord), puis l’XP gagnée, toutes cartes confondues. Les runs d’essai sans compte n’y entrent pas.',
       ),
     );
   }

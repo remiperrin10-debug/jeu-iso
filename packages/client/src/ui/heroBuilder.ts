@@ -3,6 +3,8 @@
  * les vagues 3 et 7). Tout est vérifié par le moteur commun (heroSpecProblem, configureHero,
  * levelUp) ; l'écran ne fait que proposer les choix permis et montrer le profil obtenu.
  */
+import type { SurvivalMapId, SurvivalSettings } from '@jeu-iso/shared';
+import { SURVIVAL_MAPS, SURVIVAL_MAP_IDS } from '@jeu-iso/shared';
 import type { CreatureTemplate, HeroSpec, SpellcastingProfile } from '@jeu-iso/shared';
 import {
   ANCESTRIES,
@@ -207,8 +209,14 @@ function normalize(spec: HeroSpec, level: number, firstFeats: Record<FeatKind, n
   return s;
 }
 
+/** Carte et réglages de la run. */
+export interface FieldChoice {
+  mapId: SurvivalMapId;
+  settings: SurvivalSettings;
+}
+
 export interface SetupFormHandlers {
-  submit: (spec: HeroSpec, prepared: string[]) => string | null;
+  submit: (spec: HeroSpec, prepared: string[], field: FieldChoice) => string | null;
 }
 
 /** Écran de création du magicien (niveau 3). */
@@ -218,6 +226,10 @@ export class HeroSetupForm {
   private prepared: string[];
   private readonly handlers: SetupFormHandlers;
   private error = '';
+  private field: FieldChoice = {
+    mapId: 'fortin',
+    settings: { light: 'night', fog: false, ruined: false },
+  };
 
   constructor(handlers: SetupFormHandlers, initial?: HeroSpec) {
     this.handlers = handlers;
@@ -225,6 +237,75 @@ export class HeroSetupForm {
     this.prepared = buildHeroTemplate(this.spec, 3).spellcasting?.defaultPrepared ?? [];
     this.el = h('div', { class: 'gp-panel hb-panel' });
     this.render();
+  }
+
+  /** Choix de la carte et réglages (jour ou nuit, brume, fortifications). */
+  private mapSection(): HTMLElement {
+    const { mapId, settings } = this.field;
+    const outdoor = SURVIVAL_MAPS[mapId].outdoor;
+    const set = (patch: Partial<SurvivalSettings>): void => {
+      this.field = { mapId, settings: { ...settings, ...patch } };
+      this.render();
+    };
+    const cards = SURVIVAL_MAP_IDS.map((id) => {
+      const m = SURVIVAL_MAPS[id];
+      return h(
+        'button',
+        {
+          type: 'button',
+          class: `hb-card hb-map${mapId === id ? ' on' : ''}`,
+          onclick: () => {
+            this.field = { mapId: id, settings };
+            this.render();
+          },
+        },
+        h('img', { src: `/images/cartes/${id}.webp`, alt: '', loading: 'lazy' }),
+        h('b', {}, m.name),
+        h('span', {}, m.summary),
+      );
+    });
+    const choice = (label: string, on: boolean, pick: () => void, off = false): HTMLElement =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `hb-toggle${on ? ' on' : ''}`,
+          disabled: off,
+          title: off ? 'Seulement à ciel ouvert' : '',
+          onclick: pick,
+        },
+        label,
+      );
+    const day = outdoor && settings.light === 'day';
+    const fog = outdoor && settings.fog;
+    return h(
+      'div',
+      { class: 'hb-field' },
+      h('label', { class: 'hb-label' }, 'Carte'),
+      h('div', { class: 'hb-maps' }, ...cards),
+      h(
+        'div',
+        { class: 'hb-toggles' },
+        h(
+          'span',
+          {},
+          choice('Nuit', !day, () => set({ light: 'night' })),
+          choice('Jour', day, () => set({ light: 'day' }), !outdoor),
+        ),
+        h(
+          'span',
+          {},
+          choice('Temps clair', !fog, () => set({ fog: false })),
+          choice('Brume (vue à 30 ft)', fog, () => set({ fog: true }), !outdoor),
+        ),
+        h(
+          'span',
+          {},
+          choice('Défenses intactes', !settings.ruined, () => set({ ruined: false })),
+          choice('Défenses en ruine', settings.ruined, () => set({ ruined: true })),
+        ),
+      ),
+    );
   }
 
   private update(patch: Partial<HeroSpec>): void {
@@ -302,6 +383,7 @@ export class HeroSetupForm {
       h(
         'div',
         { class: 'gp-body hb-body' },
+        this.mapSection(),
         h(
           'div',
           { class: 'hb-col' },
@@ -443,7 +525,7 @@ export class HeroSetupForm {
         'div',
         { class: 'gp-foot hb-foot' },
         h('span', { class: 'hb-error' }, this.error || problem || ''),
-        button('Défendre le fortin', () => this.submit(), {
+        button(`Défendre ${SURVIVAL_MAPS[this.field.mapId].the}`, () => this.submit(), {
           primary: true,
           disabled: problem ?? false,
         }),
@@ -452,7 +534,7 @@ export class HeroSetupForm {
   }
 
   private submit(): void {
-    const err = this.handlers.submit(this.spec, this.prepared);
+    const err = this.handlers.submit(this.spec, this.prepared, this.field);
     if (err) {
       this.error = err;
       this.render();

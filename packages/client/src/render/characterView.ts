@@ -79,6 +79,8 @@ function drawStructure(
   open = false,
 ): void {
   g.clear();
+  // Le brasero est dessiné par sa lumière ; un pont coupé, c'est l'absence de planches.
+  if (kind === 'gap' || (kind === 'brazier' && !destroyed)) return;
   if (kind === 'door') {
     // Lot 12 : porte du donjon : battant de chêne ferré ; ouverte, rabattue contre le mur.
     if (open) {
@@ -497,6 +499,11 @@ export class CharacterView {
   /** Image peinte de l'ouvrage (le dessin simple reste en secours si l'image manque). */
   private paintWork(worn: boolean, dead: boolean, open: boolean): void {
     if (!this.work || !this.structure) return;
+    if (this.structure === 'gap' || (this.structure === 'brazier' && !dead)) {
+      this.work.setVisible(false);
+      this.workTop = 0;
+      return;
+    }
     const d =
       this.structure === 'heart' && !dead
         ? null

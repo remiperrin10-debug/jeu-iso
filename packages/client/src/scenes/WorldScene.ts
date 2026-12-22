@@ -1,3 +1,5 @@
+import type { MapTool } from '../ui/survivalPanel.ts';
+import { WORKS, isCut, survivalMapOf, workProblem } from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type {
   Awareness,
@@ -210,7 +212,8 @@ export class WorldScene extends Phaser.Scene {
   /** Refonte du HUD : position du clic droit (annuler s'il n'a pas glissé). */
   private rightDown: { x: number; y: number } | null = null;
   /** Lot 7, étape 3 : pose de chausse-trappes au clic (panneau Intendance). */
-  private trapMode = false;
+  /** Survie, entre les vagues : ce que pose (ou reprend) un clic sur la carte. */
+  private tool: MapTool | null = null;
   private rangeKey = '';
   private areaKey = '';
   private readonly queue: GameEvent[] = [];
@@ -277,8 +280,8 @@ export class WorldScene extends Phaser.Scene {
       if (mode.kind !== 'auto') this.keepActiveAboveHud();
     };
     this.game.events.on('combat-mode', onMode);
-    const onTrapMode = (on: boolean): void => {
-      this.trapMode = on;
+    const onTrapMode = (tool: MapTool | null): void => {
+      this.tool = tool;
       this.hoverKey = '';
     };
     this.game.events.on('trap-mode', onTrapMode);
@@ -630,6 +633,15 @@ export class WorldScene extends Phaser.Scene {
       this.fog.refresh(state, this.session.world, this.mapView, (id) =>
         this.session.canControl(id),
       );
+    // Pont coupé : ses planches disparaissent ; retendu, elles reviennent.
+    if (state.survival && this.displayedMapId === state.mapId)
+      for (const b of survivalMapOf(state).bridges) {
+        const cut = isCut(state, b.cells);
+        for (const [x, y] of b.cells)
+          this.mapView
+            ?.recordAt(x, y, 1)
+            ?.image.setVisible(!cut && this.fog.known(this.index, { x, y, layer: 1 }));
+      }
     for (const c of state.creatures) {
       const v = this.views.get(c.id);
       if (!v) continue;
@@ -670,6 +682,17 @@ export class WorldScene extends Phaser.Scene {
       this.centerOnSelection(false);
       this.game.events.emit('combat-busy', false);
       return;
+    }
+    // Survie, entre les vagues : un ouvrage posé ou repris n'a pas d'événement à jouer.
+    const run = this.session.state.survival;
+    if (
+      run?.phase === 'prep' &&
+      !this.playing &&
+      events.length === 0 &&
+      this.displayedMapId === this.session.state.mapId
+    ) {
+      this.addMissingViews();
+      this.syncAll();
     }
     this.queue.push(...events);
     if (!this.playing) this.playNext();
@@ -868,6 +891,12 @@ export class WorldScene extends Phaser.Scene {
         this.game.events.emit('banner', 'Combat !');
         return next(900);
       // Lot 12 : la porte du donjon s'ouvre ou se ferme (le passage et la vue changent).
+      case 'bridgeCut': {
+        this.syncAll();
+        this.float(this.creature(e.creatureId), 'Pont coupé !', '#ffb347', 16);
+        this.cameras.main.shake(260, 0.006);
+        return next(500);
+      }
       case 'doorToggled': {
         this.syncAll();
         this.float(this.creature(e.doorId), e.open ? 'Ouverte' : 'Fermée', '#e8d9a8', 13);
@@ -1207,6 +1236,16 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** Un ouvrage ou un piège construit par le joueur se trouve-t-il ici ? */
+  private ownWorkAt(p: { x: number; y: number }): boolean {
+    const s = this.session.state;
+    const placed = s.survival?.works?.placed ?? [];
+    return (
+      s.creatures.some((c) => placed.includes(c.id) && c.pos.x === p.x && c.pos.y === p.y) ||
+      (s.traps ?? []).some((t) => t.id.startsWith('bati-') && t.pos.x === p.x && t.pos.y === p.y)
+    );
+  }
+
   /** Héros dont c'est le tour, s'il peut agir et si ce joueur le commande. */
   private activePartyMember(): Creature | undefined {
     const combat = this.session.state.combat;
@@ -1223,13 +1262,16 @@ export class WorldScene extends Phaser.Scene {
     const shift = pointer.event instanceof MouseEvent && pointer.event.shiftKey;
     const state = this.session.state;
 
-    if (!state.combat && this.trapMode) {
+    if (!state.combat && this.tool) {
       if (!cell) return;
-      const err = this.session.act({
-        type: 'placeTrap',
-        kind: 'caltrops',
-        pos: { x: cell.x, y: cell.y, layer: cell.layer },
-      });
+      const pos = { x: cell.x, y: cell.y, layer: cell.layer };
+      const err = this.session.act(
+        this.tool === 'trap'
+          ? { type: 'placeTrap', kind: 'caltrops', pos }
+          : this.tool === 'remove'
+            ? { type: 'removeWork', pos }
+            : { type: 'buildWork', kind: this.tool, pos },
+      );
       if (err) this.game.events.emit('toast', err);
       return;
     }
@@ -1749,12 +1791,43 @@ export class WorldScene extends Phaser.Scene {
       cell = pickCell(this.index, wx, wy);
     }
     const target = cell || wx ? this.creatureAt(wx, wy, cell) : undefined;
-    const key = `${cell ? this.index.keyOf(cell) : -1}|${target?.id ?? ''}|${state.rev}|${this.busy}|${this.mode.kind}|${cam.zoom.toFixed(3)}|${this.trapMode}`;
+    const key = `${cell ? this.index.keyOf(cell) : -1}|${target?.id ?? ''}|${state.rev}|${this.busy}|${this.mode.kind}|${cam.zoom.toFixed(3)}|${this.tool ?? ''}`;
     if (key === this.hoverKey) return;
     this.hoverKey = key;
     this.game.events.emit('hud-tooltip', null);
 
-    if (!state.combat && this.trapMode) {
+    if (!state.combat && this.tool && this.tool !== 'trap') {
+      this.preview.clear();
+      const lines: string[] = [];
+      let ok: boolean;
+      if (this.tool === 'remove') {
+        ok = !!cell && this.ownWorkAt(cell);
+        lines.push(
+          ok
+            ? 'Clic : reprendre cet ouvrage (ses pièces reviennent)'
+            : 'On ne reprend que ce qu’on a construit.',
+        );
+      } else {
+        const def = WORKS[this.tool];
+        const why = cell
+          ? workProblem(state, this.session.world, this.tool, {
+              x: cell.x,
+              y: cell.y,
+              layer: cell.layer,
+            })
+          : 'Hors du sol.';
+        ok = !why;
+        lines.push(
+          `${def.name} (${def.cost} pièce${def.cost > 1 ? 's' : ''}) : ${def.text}`,
+          why ?? 'Clic : construire ici',
+        );
+      }
+      this.preview.showHover(cell, ok);
+      this.game.events.emit('hud-tooltip', [...lines, 'Échap : terminer']);
+      return;
+    }
+
+    if (!state.combat && this.tool) {
       this.preview.clear();
       const free = !!cell && cell.walkable && cell.layer === 0 && !target;
       this.preview.showHover(cell, free);

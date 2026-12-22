@@ -1,3 +1,4 @@
+import { buildWork, removeWork } from '../survival/works.ts';
 import { applyCombatIntent, doorAction } from '../combat/actions.ts';
 import { applyDialogueIntent, closeDialogueIfStale } from '../dialogue/engine.ts';
 import { applyItemIntent } from '../inventory/actions.ts';
@@ -112,6 +113,10 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => survivalBuy(ctx, intent), intent, answers);
     case 'placeTrap':
       return applyWithCtx(state, world, (ctx) => placeTrap(ctx, intent), intent, answers);
+    case 'buildWork':
+      return applyWithCtx(state, world, (ctx) => buildWork(ctx, intent), intent, answers);
+    case 'removeWork':
+      return applyWithCtx(state, world, (ctx) => removeWork(ctx, intent), intent, answers);
     case 'levelUp':
       return applyWithCtx(state, world, (ctx) => levelUp(ctx, intent), intent, answers);
     // Lot 12 : porte du donjon, en combat comme hors combat.

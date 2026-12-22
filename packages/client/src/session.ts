@@ -161,7 +161,7 @@ export class Session {
     if (!c) return 'Personnage inconnu.';
     if (c.side !== 'party') return 'Les ennemis sont joués par le serveur.';
     if (c.npcAlly) return `${c.name} est mené par l’ordinateur.`;
-    if (c.structure) return `${c.name} est un ouvrage du fortin.`;
+    if (c.structure) return `${c.name} est un ouvrage de défense.`;
     return owner ? `${c.name} est joué par ${owner.pseudo}.` : '';
   }
 

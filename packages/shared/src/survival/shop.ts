@@ -23,17 +23,12 @@ import { fail, log, templateOf } from '../combat/core.ts';
 import { formatMoney, itemById } from '../data/equipment.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
-import { FORT_HEART, insideFort } from '../maps/fortMap.ts';
+import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { cellsByDistance } from '../state/formation.ts';
-import {
-  FORT_MAP,
-  newCreature,
-  preparableSpells,
-  prepareSlots,
-  slotLayout,
-} from '../state/initialState.ts';
+import { newCreature, preparableSpells, prepareSlots, slotLayout } from '../state/initialState.ts';
 import type { Creature, GameState, Intent, ItemStack } from '../state/types.ts';
 import { worldFor } from '../state/world.ts';
+import { moveToMap } from './field.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from './hero.ts';
 import {
   ANCESTRIES,
@@ -202,6 +197,12 @@ export const SHOP: readonly ShopEntry[] = [
   },
 ];
 
+/** Case du cœur à défendre. */
+function heartPos(s: GameState): Pos {
+  const [x, y] = survivalMapOf(s).heart;
+  return { x, y, layer: 0 };
+}
+
 function heroOf(s: GameState): Creature | undefined {
   const run = s.survival;
   return run ? s.creatures.find((c) => c.id === run.heroId) : undefined;
@@ -229,7 +230,7 @@ function runeUseless(s: GameState, itemId: string): string | null {
 }
 
 function aliveGuards(s: GameState): number {
-  return s.creatures.filter((c) => c.npcAlly && !c.dead && c.mapId === FORT_MAP).length;
+  return s.creatures.filter((c) => c.npcAlly && !c.dead && c.mapId === survivalMapOf(s).id).length;
 }
 
 /** Lot 11 : renforts encore en vie. */
@@ -242,7 +243,7 @@ function companionProblem(s: GameState, id: string): string | null {
   const c = s.creatures.find((x) => x.companion === id);
   const name = companionSpec(id).name;
   if (c?.dead) return `${name} est mort : il ne reviendra pas.`;
-  if (c) return `${name} défend déjà le fortin.`;
+  if (c) return `${name} défend déjà ${survivalMapOf(s).the}.`;
   if (aliveCompanions(s).length >= MAX_COMPANIONS) return `${MAX_COMPANIONS} renforts au plus.`;
   return null;
 }
@@ -429,23 +430,23 @@ function addItem(ctx: Ctx, hero: Creature, itemId: string, qty: number): void {
 function recruitGuard(ctx: Ctx): void {
   const s = ctx.s;
   const t = ctx.world.templates[GUARD_TEMPLATE];
-  const index = ctx.world.maps[FORT_MAP];
+  const index = ctx.world.maps[survivalMapOf(s).id];
   if (!t || !index) fail('not_allowed', 'Garde introuvable.');
   const taken = (p: Pos): boolean =>
     s.creatures.some(
-      (c) => c.mapId === FORT_MAP && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
+      (c) => c.mapId === survivalMapOf(s).id && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
     ) || (s.traps ?? []).some((tr) => tr.pos.x === p.x && tr.pos.y === p.y);
   const spot = cellsByDistance(
     index,
-    { x: FORT_HEART[0], y: FORT_HEART[1], layer: 0 },
-    (cell) => cell.walkable && cell.layer === 0 && insideFort(cell) && !taken(cell),
+    heartPos(s),
+    (cell) => cell.walkable && cell.layer === 0 && survivalMapOf(s).inside(cell) && !taken(cell),
   ).map(toPos)[0];
   if (!spot) fail('not_allowed', 'Plus de place dans la cour.');
   let n = 1;
   while (s.creatures.some((c) => c.id === `garde-${n}`)) n++;
-  const g = newCreature(t, `garde-${n}`, `${t.name} ${n}`, FORT_MAP, spot);
+  const g = newCreature(t, `garde-${n}`, `${t.name} ${n}`, survivalMapOf(s).id, spot);
   s.creatures.push(g);
-  log(ctx, 'info', `${g.name} rejoint la défense du fortin.`);
+  log(ctx, 'info', `${g.name} rejoint la défense ${survivalMapOf(s).of}.`);
 }
 
 /**
@@ -459,22 +460,22 @@ function recruitCompanion(ctx: Ctx, entryId: string): void {
   const problem = companionProblem(s, id);
   if (problem) fail('not_allowed', problem);
   const t = ctx.world.templates[companionTemplateId(id, companionLevel(ctx))];
-  const index = ctx.world.maps[FORT_MAP];
+  const index = ctx.world.maps[survivalMapOf(s).id];
   if (!t || !index) fail('not_allowed', 'Renfort introuvable.');
   const taken = (p: Pos): boolean =>
     s.creatures.some(
-      (c) => c.mapId === FORT_MAP && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
+      (c) => c.mapId === survivalMapOf(s).id && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
     ) || (s.traps ?? []).some((tr) => tr.pos.x === p.x && tr.pos.y === p.y);
   const spot = cellsByDistance(
     index,
-    { x: FORT_HEART[0], y: FORT_HEART[1], layer: 0 },
-    (cell) => cell.walkable && cell.layer === 0 && insideFort(cell) && !taken(cell),
+    heartPos(s),
+    (cell) => cell.walkable && cell.layer === 0 && survivalMapOf(s).inside(cell) && !taken(cell),
   ).map(toPos)[0];
   if (!spot) fail('not_allowed', 'Plus de place dans la cour.');
-  const c = newCreature(t, id, companionSpec(id).name, FORT_MAP, spot);
+  const c = newCreature(t, id, companionSpec(id).name, survivalMapOf(s).id, spot);
   c.companion = id;
   s.creatures.push(c);
-  log(ctx, 'info', `${c.name} (${t.summary}) rejoint la défense du fortin.`);
+  log(ctx, 'info', `${c.name} (${t.summary}) rejoint la défense ${survivalMapOf(s).of}.`);
 }
 
 /** Lot 11 : les renforts suivent le niveau du magicien (montée de niveau). */
@@ -576,22 +577,33 @@ export function placeTrap(ctx: Ctx, intent: Extract<Intent, { type: 'placeTrap' 
   if (intent.kind !== 'caltrops') fail('not_allowed', 'Piège inconnu.');
   if ((run.stock?.caltrops ?? 0) < 1) fail('not_allowed', 'Plus de chausse-trappes à poser.');
   if ((s.traps ?? []).length >= MAX_TRAPS) fail('not_allowed', `${MAX_TRAPS} pièges au plus.`);
-  const index = ctx.world.maps[FORT_MAP];
+  const index = ctx.world.maps[survivalMapOf(s).id];
   const p = intent.pos;
   const cell = index?.cellsAt(p.x, p.y)[0];
   if (!cell || !cell.walkable || cell.layer !== 0)
     fail('invalid_target', 'On pose les chausse-trappes sur le sol praticable.');
   if (
-    s.creatures.some((c) => c.mapId === FORT_MAP && !c.dead && c.pos.x === p.x && c.pos.y === p.y)
+    s.creatures.some(
+      (c) => c.mapId === survivalMapOf(s).id && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
+    )
   )
     fail('destination_occupied', 'La case est occupée.');
-  if ((s.traps ?? []).some((t) => t.mapId === FORT_MAP && t.pos.x === p.x && t.pos.y === p.y))
+  if (
+    (s.traps ?? []).some(
+      (t) => t.mapId === survivalMapOf(s).id && t.pos.x === p.x && t.pos.y === p.y,
+    )
+  )
     fail('destination_occupied', 'Il y a déjà un piège ici.');
   let n = 1;
   while ((s.traps ?? []).some((t) => t.id === `piege-${n}`)) n++;
   s.traps = [
     ...(s.traps ?? []),
-    { id: `piege-${n}`, kind: 'caltrops', mapId: FORT_MAP, pos: { x: p.x, y: p.y, layer: 0 } },
+    {
+      id: `piege-${n}`,
+      kind: 'caltrops',
+      mapId: survivalMapOf(s).id,
+      pos: { x: p.x, y: p.y, layer: 0 },
+    },
   ];
   run.stock = { caltrops: (run.stock?.caltrops ?? 0) - 1 };
   log(ctx, 'info', `Chausse-trappes posées en (${p.x}, ${p.y}).`);
@@ -675,6 +687,7 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
   if (problem) fail('not_allowed', problem);
   const t = buildHeroTemplate(spec, 3);
   const prepared = checkPrepared(t, intent.prepared);
+  if (intent.mapId || intent.settings) moveToMap(ctx, intent.mapId ?? 'fortin', intent.settings);
   const fresh = newCreature(t, hero.id, spec.name, hero.mapId, hero.pos);
   Object.assign(hero, fresh, { facing: hero.facing });
   run.hero = spec;
@@ -688,7 +701,7 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
   log(
     ctx,
     'turn',
-    `${spec.name}, ${anc.name.toLowerCase()} magicien de niveau 3 (${SCHOOLS[spec.school].name}), prend la défense du fortin.`,
+    `${spec.name}, ${anc.name.toLowerCase()} magicien de niveau 3 (${SCHOOLS[spec.school].name}), prend la défense ${survivalMapOf(s).of}.`,
   );
 }
 

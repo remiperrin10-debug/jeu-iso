@@ -1,0 +1,183 @@
+/**
+ * Construction (mode survie) : entre les vagues, le joueur pose des ouvrages avec un nombre limité
+ * de pièces, et reprend ceux qu'il a posés (pièces rendues). Un ouvrage construit est réparé après
+ * chaque vague, comme les autres.
+ *
+ * Hypothèses du jeu (pas de règle de Pathfinder) : 12 pièces au départ, 4 de plus par vague ;
+ * 24 ouvrages posés au plus ; on ne bâtit pas à moins de 30 ft d'une arrivée ennemie, ni de façon à
+ * fermer tout chemin vers le cœur (une porte ou une barricade compte comme un passage : elle cède).
+ */
+import type { Ctx } from '../combat/core.ts';
+import { fail, log } from '../combat/core.ts';
+import { forgetVision } from '../vision/view.ts';
+import { neighborsOf } from '../grid/neighbors.ts';
+import type { MapIndex } from '../grid/mapIndex.ts';
+import type { Cell, Pos } from '../grid/types.ts';
+import { survivalMapOf } from '../maps/survivalMaps.ts';
+import { newCreature } from '../state/initialState.ts';
+import type { GameState, Intent, WorkKind, World } from '../state/types.ts';
+import { MAX_TRAPS } from './shop.ts';
+
+export const WORK_POINTS_START = 12;
+export const WORK_POINTS_PER_WAVE = 4;
+export const MAX_WORKS = 24;
+/** Distance des arrivées ennemies où l'on ne bâtit pas (cases). */
+export const WORK_SPAWN_GAP = 6;
+
+export interface WorkDef {
+  kind: WorkKind;
+  name: string;
+  cost: number;
+  /** Profil de l'ouvrage (les chausse-trappes sont un piège, pas un ouvrage). */
+  template?: string;
+  text: string;
+}
+
+export const WORKS: Readonly<Record<WorkKind, WorkDef>> = {
+  barricade: {
+    kind: 'barricade',
+    name: 'Barricade',
+    cost: 1,
+    template: 'barricade',
+    text: 'Bloque le passage, laisse voir. Solidité 3, 12 PV.',
+  },
+  palisade: {
+    kind: 'palisade',
+    name: 'Palissade',
+    cost: 2,
+    template: 'palissade',
+    text: 'Bloque le passage et la vue. Solidité 10, 40 PV.',
+  },
+  brazier: {
+    kind: 'brazier',
+    name: 'Brasero',
+    cost: 1,
+    template: 'brasero',
+    text: 'Éclaire à 20 ft (lumière vive).',
+  },
+  caltrops: {
+    kind: 'caltrops',
+    name: 'Chausse-trappes',
+    cost: 1,
+    text: 'Piège : Acrobaties DD 14, sinon 1d4 perforants, saignement 1 et −5 ft.',
+  },
+};
+
+/**
+ * Chaque arrivée ennemie rejoint-elle le cœur à pied ? Seuls arrêtent les ouvrages qu'un ennemi
+ * faible n'entame pas (palissade), les braseros et les ponts coupés.
+ */
+export function heartReachable(s: GameState, index: MapIndex, extra: readonly Pos[] = []): boolean {
+  const run = s.survival;
+  const heart = s.creatures.find((c) => c.id === run?.heartId);
+  if (!heart) return true;
+  const solid = new Set<number>();
+  for (const c of s.creatures)
+    if (
+      c.mapId === index.def.id &&
+      !c.dead &&
+      (c.structure === 'palisade' || c.structure === 'brazier' || c.structure === 'gap')
+    )
+      solid.add(index.keyOf(c.pos));
+  for (const p of extra) solid.add(index.keyOf(p));
+  const start = index.cellAtPos(heart.pos);
+  if (!start) return true;
+  const seen = new Set<number>([index.keyOf(start)]);
+  const queue: Cell[] = [start];
+  for (let i = 0; i < queue.length; i++) {
+    const at = queue[i];
+    if (!at) break;
+    for (const n of neighborsOf(index, at)) {
+      const key = index.keyOf(n.cell);
+      if (seen.has(key) || solid.has(key)) continue;
+      seen.add(key);
+      queue.push(n.cell);
+    }
+  }
+  return Object.entries(index.def.spawns)
+    .filter(([name]) => name.startsWith('vague-'))
+    .every(([, p]) => seen.has(index.keyOf(p)));
+}
+
+/** Pourquoi on ne peut pas bâtir ici, ou null. */
+export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos): string | null {
+  const run = s.survival;
+  if (!run?.works) return 'Pas de construction dans cette run.';
+  if (s.combat || run.phase !== 'prep') return 'On bâtit entre les vagues.';
+  const def = WORKS[kind];
+  if (!def) return 'Ouvrage inconnu.';
+  if (run.works.points < def.cost) return 'Pas assez de pièces de construction.';
+  const map = survivalMapOf(s);
+  const index = world.maps[map.id];
+  const cell = index?.cellAt(p.x, p.y, 0);
+  if (!index || !cell || !cell.walkable || p.layer !== 0) return 'On bâtit sur le sol praticable.';
+  if (s.creatures.some((c) => c.mapId === map.id && !c.dead && c.pos.x === p.x && c.pos.y === p.y))
+    return 'La case est occupée.';
+  if ((s.traps ?? []).some((t) => t.mapId === map.id && t.pos.x === p.x && t.pos.y === p.y))
+    return 'Il y a un piège ici.';
+  for (const [name, a] of Object.entries(index.def.spawns))
+    if (
+      name.startsWith('vague-') &&
+      Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) < WORK_SPAWN_GAP
+    )
+      return 'Trop près d’une arrivée ennemie.';
+  if (kind === 'caltrops')
+    return (s.traps ?? []).length >= MAX_TRAPS ? `${MAX_TRAPS} pièges au plus.` : null;
+  if (cell.stairs) return 'Pas sur un escalier.';
+  if (run.works.placed.length >= MAX_WORKS) return `${MAX_WORKS} ouvrages au plus.`;
+  if (kind !== 'barricade' && !heartReachable(s, index, [{ x: p.x, y: p.y, layer: 0 }]))
+    return 'Il doit rester un chemin jusqu’au cœur (porte ou barricade).';
+  return null;
+}
+
+export function buildWork(ctx: Ctx, intent: Extract<Intent, { type: 'buildWork' }>): void {
+  const s = ctx.s;
+  const run = s.survival;
+  const problem = workProblem(s, ctx.world, intent.kind, intent.pos);
+  if (problem || !run?.works) fail('not_allowed', problem ?? 'Pas de construction.');
+  const def = WORKS[intent.kind];
+  const mapId = survivalMapOf(s).id;
+  const pos: Pos = { x: intent.pos.x, y: intent.pos.y, layer: 0 };
+  let n = 1;
+  if (!def.template) {
+    while ((s.traps ?? []).some((t) => t.id === `bati-${n}`)) n++;
+    s.traps = [...(s.traps ?? []), { id: `bati-${n}`, kind: 'caltrops', mapId, pos }];
+  } else {
+    const t = ctx.world.templates[def.template];
+    if (!t) fail('not_allowed', 'Ouvrage introuvable.');
+    while (s.creatures.some((c) => c.id === `bati-${n}`)) n++;
+    s.creatures.push(newCreature(t, `bati-${n}`, def.name, mapId, pos, 'fortin'));
+    run.works = { ...run.works, placed: [...run.works.placed, `bati-${n}`] };
+  }
+  run.works = { ...run.works, points: run.works.points - def.cost };
+  forgetVision(s);
+  log(ctx, 'info', `${def.name} : posé (${run.works.points} pièces de construction restantes).`);
+}
+
+/** Reprendre un ouvrage ou un piège posé par le joueur : ses pièces reviennent. */
+export function removeWork(ctx: Ctx, intent: Extract<Intent, { type: 'removeWork' }>): void {
+  const s = ctx.s;
+  const run = s.survival;
+  if (!run?.works || s.combat || run.phase !== 'prep')
+    fail('not_allowed', 'On démonte entre les vagues.');
+  const placed = run.works.placed;
+  const p = intent.pos;
+  const c = s.creatures.find((x) => placed.includes(x.id) && x.pos.x === p.x && x.pos.y === p.y);
+  const trap = (s.traps ?? []).find(
+    (t) => t.id.startsWith('bati-') && t.pos.x === p.x && t.pos.y === p.y,
+  );
+  const def = c
+    ? Object.values(WORKS).find((w) => w.template === c.templateId)
+    : trap
+      ? WORKS.caltrops
+      : undefined;
+  if (!def) fail('invalid_target', 'On ne reprend que ce qu’on a construit.');
+  if (c) s.creatures = s.creatures.filter((x) => x.id !== c.id);
+  else s.traps = (s.traps ?? []).filter((t) => t.id !== trap?.id);
+  run.works = {
+    points: run.works.points + def.cost,
+    placed: placed.filter((id) => id !== c?.id),
+  };
+  forgetVision(s);
+  log(ctx, 'info', `${def.name} : repris (${run.works.points} pièces de construction).`);
+}

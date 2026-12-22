@@ -1743,10 +1743,10 @@
    "name": "marqueurs",
    "tilewidth": 64,
    "tileheight": 32,
-   "tilecount": 11,
-   "columns": 11,
+   "tilecount": 13,
+   "columns": 13,
    "image": "tuiles/marqueurs.png",
-   "imagewidth": 704,
+   "imagewidth": 832,
    "imageheight": 32,
    "margin": 0,
    "spacing": 0,
@@ -1844,6 +1844,26 @@
        "name": "decor",
        "type": "string",
        "value": "ruine"
+      }
+     ]
+    },
+    {
+     "id": 11,
+     "properties": [
+      {
+       "name": "decor",
+       "type": "string",
+       "value": "gouffre"
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "properties": [
+      {
+       "name": "decor",
+       "type": "string",
+       "value": "roche"
       }
      ]
     }

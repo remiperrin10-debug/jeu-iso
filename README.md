@@ -12,6 +12,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
 
+**Cartes de survie** : quatre cartes au choix avant la run : le fortin, le village assiégé, les trois ponts et la crypte. Trois réglages : nuit ou jour, brume, défenses intactes ou en ruine (jour et brume : à ciel ouvert seulement). Entre les vagues, on construit barricades, palissades, braseros et chausse-trappes avec des pièces comptées. Un seul tableau des scores, avec le nom de la carte. Les vagues sont les mêmes partout : ces cartes n'ont **pas** été équilibrées. Voir « Cartes de survie ».
+
 **Lot 8** : ligne de vue, brouillard et discrétion, nouveau fortin. L'écran ne montre que ce que voit son personnage (lumière, vision nocturne ou dans le noir, murs, hauteurs) ; le terrain déjà vu reste en grisé. Les règles de détection du Player Core sont complètes : masqué, caché (« ? » sur la case d'une créature qu'on entend), non détecté, inaperçu, tests nus, Se cacher, Être furtif, Chercher, Éviter d'être remarqué ; les ennemis suivent les mêmes règles. Le fortin du mode survie, la nuit, a été refait : fossé, pont et poterne, chemin de ronde d'où l'on tire par-dessus la palissade, tours à meurtrières, donjon à fenêtres et toit-terrasse, butte et ruines dehors, sous-bois qui masquent ; on peut escalader (Athlétisme), et les ennemis aussi. Sort Lumière et lanterne pour y voir. Les vagues ont été réglées à nouveau par simulation.
 
 **Lot 7, étape 1** (mode survie en préparation) : le magicien de niveau 3 et les convocations. Les fiches se calculent désormais à tout niveau ; les emplacements de sorts ont un rang ; un sort préparé dans un emplacement plus haut est intensifié, comme les tours de magie (rang = moitié du niveau). Trois sorts de convocation du Player Core : Convocation d'animal, de mort-vivant (rang 1) et d'élémentaire (rang 2), avec 2 à 4 créatures du Monster Core au choix selon le rang. La créature apparaît à 30 ft, agit aussitôt (2 actions), puis à chaque Maintenir ; c'est le joueur qui la fait agir. S'ajoutent les capacités de ces créatures : renversement, empoignade et S'échapper, attaque en meute, venin, toile, souffle des diablotins, lenteur des zombis, résistances, faiblesses et immunités. Accueil → « Essai : magicien niveau 3 » (ou `?essai=magicien`) : Fenn seul au niveau 3 contre 4 gobelins.
@@ -146,7 +148,7 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Action                           | Commande                                                                                                                                       |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Nouvelle run                     | Accueil : « Nouvelle run de survie » (compte nécessaire) ; `?survie=essai` sans sauvegarde                                                     |
-| Créer son magicien               | Écran « Mode survie — votre magicien » au début de la run ; « Défendre le fortin »                                                             |
+| Créer son magicien               | Écran « Mode survie — votre magicien » au début de la run ; « Défendre… »                                                                      |
 | Préparer la vague                | Entre deux vagues : se déplacer dans la cour, préparer ses sorts (C : fiche)                                                                   |
 | Récompense, achats, pièges       | Panneau « Intendance » à droite : une récompense sur trois, « Intendant ▸ », « Poser sur la carte » puis clic sur les cases (Échap : terminer) |
 | Monter de niveau                 | Après les vagues 3 et 7 : fenêtre de montée de niveau (« Plus tard » possible, avant la vague suivante)                                        |
@@ -156,7 +158,7 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Lancer la vague suivante         | Bandeau du haut : « Lancer la vague N » (nom de la vague et nombre de côtés d'arrivée affichés)                                                |
 | Fiche d'un ouvrage ou d'un garde | Clic dessus hors combat : PV, Solidité                                                                                                         |
 | Reprendre une run                | « Mes parties » : ligne marquée « Survie » (vague atteinte, ennemis vaincus), « Reprendre »                                                    |
-| Fin de run                       | Fenêtre « Le fortin est tombé » ou « Le fortin a tenu ! » : nouvelle run ou accueil                                                            |
+| Fin de run                       | Fenêtre « … est tombé » ou « … a tenu ! » : nouvelle run ou accueil                                                                            |
 
 ### Ligne de vue, brouillard et discrétion (lot 8)
 
@@ -224,6 +226,19 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Bracelets de déviation  | Fenêtre de réaction quand une flèche vous touche tout juste ; fiche (C) : « Bracelets de déviation automatiques »                                                            |
 | Butin                   | Campagne : coffre d'Aldric et butin des gobelins ; survie : un consommable par vague dans le sac, et le coffre du chef (rune ou objet porté) après une élite                 |
 
+### Cartes de survie
+
+| Règle                      | Détail                                                                                                                                                                                                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fiche d'une carte          | `packages/shared/src/maps/survivalMaps.ts` : zone défendue, cœur, gardes, pièges, ponts ; les vagues, l'intendant et l'IA la lisent                                                                                                                                       |
+| Brume (hypothèse)          | Au-delà de 30 ft, tout est masqué                                                                                                                                                                                                                                         |
+| En ruine (hypothèse)       | Un ouvrage sur trois manque au départ (jamais le cœur)                                                                                                                                                                                                                    |
+| Construction (hypothèse)   | 12 pièces au départ, +4 par vague repoussée, 24 ouvrages au plus. Barricade 1, palissade 2, brasero 1, chausse-trappes 1 ; reprendre un ouvrage rend ses pièces. Pas à moins de 6 cases d'une arrivée, ni en fermant tout chemin vers le cœur ; réparé après chaque vague |
+| Ravin (hypothèse)          | Repoussé dans le vide : Réflexes DD 20 pour se rattraper ; raté : chute de 60 ft, 30 dégâts, puis à terre sur la berge. Les créatures volantes ne tombent pas                                                                                                             |
+| Couper un pont (hypothèse) | Interagir, 2 actions, à la tête du pont ; ceux qui sont dessus tombent ; jamais le dernier ; retendu après la vague                                                                                                                                                       |
+| Sortie des défenseurs      | Après 20 rounds, les gardes ouvrent la porte et vont à l'ennemi : une vague ne peut plus s'éterniser (toutes les cartes, fortin compris)                                                                                                                                  |
+| Simuler                    | `npm run sim -- --carte ponts --brume --ruine --seeds 1`                                                                                                                                                                                                                  |
+
 ### Renforts du mode survie, barde et ensorceleur (lot 11)
 
 | Action                       | Commande                                                                                                                                                 |
@@ -278,7 +293,7 @@ jeu-iso/
 │  │  ├─ src/ui/            panneaux HTML : conversation et boutique, sac, fouille, journal des quêtes
 │  │  ├─ src/render/        textures, blocs, pions, silhouettes, chemin, portée, zones, textes flottants, debug
 │  │  ├─ src/input/         caméra, raccourcis clavier
-│  │  └─ public/maps/       exterieur.tmj, interieur.tmj, fortin.tmj et images de tuiles pour Tiled
+│  │  └─ public/maps/       exterieur, interieur, fortin, village, ponts, crypte (.tmj) et images de tuiles pour Tiled
 │  └─ server/        Node + Express + Colyseus : comptes, parties, salle de jeu autoritaire
 │     ├─ src/index.ts       démarrage (un seul port : jeu, API et WebSocket)
 │     ├─ src/http.ts        routes /api (comptes, parties, administration) et fichiers du jeu

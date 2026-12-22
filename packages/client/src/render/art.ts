@@ -185,6 +185,9 @@ export function materialOf(cell: Cell, indoor = false): Material {
   if (cell.transitionId !== undefined) return { top: 'dalles', side: 'pierre', tint: 0xffd36b };
   if (cell.opening === 'slit') return { top: 'pierre', side: 'pierre', tint: 0xc4c8d2 };
   if (cell.opening === 'window') return { top: 'pierre', side: 'pierre', tint: 0xdadde6 };
+  // Ravin : le fond se perd dans le noir. Roche : pleine, sombre.
+  if (cell.decor === 'chasm') return { top: 'pierre', side: 'pierre', tint: 0x15131c };
+  if (cell.decor === 'rock') return { top: 'pierre', side: 'pierre', tint: 0x4c4852 };
   if (cell.decor === 'water') return { top: 'eau', side: 'boue', tint: 0xffffff };
   if (cell.decor === 'foliage')
     return { top: 'ronces', side: 'ronces', tint: cell.walkable ? 0xffffff : 0xb9c4b0 };

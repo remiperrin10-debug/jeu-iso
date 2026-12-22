@@ -42,6 +42,7 @@ export * from './ai/enemyAi.ts';
 export * from './maps/builder.ts';
 export * from './maps/testMaps.ts';
 export * from './maps/fortMap.ts';
+export * from './maps/survivalMaps.ts';
 export * from './net/messages.ts';
 // Lot 5
 export * from './data/equipment.ts';
@@ -63,6 +64,8 @@ export * from './combat/effects.ts';
 export * from './combat/monsters12.ts';
 export * from './survival/hero.ts';
 export * from './survival/shop.ts';
+export * from './survival/works.ts';
+export * from './combat/chasm.ts';
 // Lot 8 : vision
 export * from './vision/sight.ts';
 export * from './vision/light.ts';

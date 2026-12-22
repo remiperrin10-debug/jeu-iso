@@ -3,6 +3,7 @@
  * Le jeton de session voyage dans l'en-tête « Authorization: Bearer … ».
  * Le même serveur distribue aussi le jeu (dossier dist produit par `npm run build`).
  */
+import { isSurvivalMap } from '@jeu-iso/shared';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -141,14 +142,17 @@ function scoreOf(code: string, user: PublicUser, state: GameState): NewScore | n
   const xp = int(run.xp, 20000);
   if (wave === null || kills === null || xp === null || wave < 1) return null;
   if (won && wave !== WAVE_COUNT) return null;
+  // Un seul tableau pour toutes les cartes : le nom de la carte suit le score (colonne « hero »).
+  const map = isSurvivalMap(String(run.mapId)) ? String(run.mapId) : 'fortin';
   const hero = run.hero
     ? {
+        map,
         name: cleanName(run.hero.name).slice(0, 24),
         ancestry: String(run.hero.ancestry).slice(0, 12),
         school: String(run.hero.school).slice(0, 12),
         level: int(run.level, 20) ?? 3,
       }
-    : null;
+    : { map };
   return {
     code,
     userId: user.id,
@@ -460,6 +464,7 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
           kills: r.kills,
           xp: r.xp,
           at: r.createdAt,
+          map: (r.hero as { map?: string } | null)?.map ?? 'fortin',
           mine: r.userId === me,
         };
       });

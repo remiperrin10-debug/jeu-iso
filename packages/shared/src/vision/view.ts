@@ -21,6 +21,7 @@ import {
   darknessGrid,
   forgetLight,
   lightGrid,
+  inMist,
 } from './light.ts';
 import { EYE_FEET, sightGrid, sightLine } from './sight.ts';
 
@@ -99,7 +100,13 @@ export function viewOf(state: GameState, world: World, observer: Creature): Uint
       if (dark && crossesDarkness(dark, index.width, observer.pos, cell)) continue;
       const line = sightLine(g, observer.pos, eye, cell, targetFeet(cell));
       if (line.blocked) continue;
-      out[key] = veil(seen, dazzled || line.veiled || cell.decor === 'foliage');
+      out[key] = veil(
+        seen,
+        dazzled ||
+          line.veiled ||
+          cell.decor === 'foliage' ||
+          inMist(state, observer.mapId, observer.pos, cell),
+      );
     }
   }
   if (!byObs) {
@@ -150,5 +157,11 @@ function seesCell(state: GameState, world: World, observer: Creature, target: Cr
   const g = sightGrid(state, world, observer.mapId);
   const line = sightLine(g, observer.pos, eye, cell, targetFeet(cell));
   if (line.blocked) return SEEN_NONE;
-  return veil(seen, dazzled || line.veiled || cell.decor === 'foliage');
+  return veil(
+    seen,
+    dazzled ||
+      line.veiled ||
+      cell.decor === 'foliage' ||
+      inMist(state, observer.mapId, observer.pos, cell),
+  );
 }

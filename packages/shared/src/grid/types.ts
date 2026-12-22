@@ -33,7 +33,8 @@ export interface Cell {
   npcId?: string;
 }
 
-export type CellDecor = 'water' | 'wood' | 'stone' | 'foliage' | 'ruin';
+/** `chasm` : vide d'un ravin (infranchissable, on y tombe) ; `rock` : roche pleine (souterrain). */
+export type CellDecor = 'water' | 'wood' | 'stone' | 'foliage' | 'ruin' | 'chasm' | 'rock';
 
 export interface Transition {
   id: string;
@@ -66,6 +67,8 @@ export interface MapDef {
   containers: Placement[];
   /** Lot 8 : lumière ambiante (vive par défaut : le jour). */
   ambient?: LightLevel;
+  /** Souterrain : la roche monte jusqu'au plafond (rien ne vole par-dessus). */
+  indoor?: boolean;
   /** Lot 8 : sources de lumière fixes (braseros, torches murales), rayon de lumière vive en pieds. */
   lights?: LightPlacement[];
 }

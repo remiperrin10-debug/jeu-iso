@@ -1,3 +1,4 @@
+import { cutBridgeProblem, survivalMapOf } from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type { Creature, GameState, ManeuverKind, ReactionSettings } from '@jeu-iso/shared';
 import { addPortrait, portraitOf } from '../render/art.ts';
@@ -1046,6 +1047,26 @@ export class CombatHud extends Phaser.Scene {
         'Interagir (1 action, manipulation : peut provoquer une Frappe réactive). Fermée, la porte arrête le passage, la vue et les tirs ; on ne peut pas la briser.',
       );
     }
+    // Carte des ponts : couper le pont dont on tient la tête.
+    if (!summoned && this.state.survival)
+      for (const b of survivalMapOf(this.state).bridges) {
+        const near = b.cells.some(
+          ([x, y]) => Math.max(Math.abs(me.pos.x - x), Math.abs(me.pos.y - y)) <= 2,
+        );
+        if (!near || !survivalMapOf(this.state).walls(me.pos)) continue;
+        add(
+          'actions',
+          `Couper le ${b.name}`,
+          noAction ??
+            (!canOpenDoors(world, me)
+              ? 'Il faut des mains'
+              : ((combat?.actionsLeft ?? 0) < 2
+                  ? '2 actions nécessaires'
+                  : cutBridgeProblem({ s: this.state, world }, me, b.id)) || undefined),
+          () => this.act({ type: 'cutBridge', creatureId: me.id, bridgeId: b.id }),
+          'Interagir (2 actions). Le pont tombe jusqu’à la fin de la vague. Ceux qui sont dessus, alliés compris, font un jet de Réflexes DD 20 ou tombent de 60 ft (30 dégâts). On ne coupe pas le dernier pont.',
+        );
+      }
     if (!summoned)
       add(
         'actions',
@@ -1868,10 +1889,10 @@ export class CombatHud extends Phaser.Scene {
     if (run) {
       this.showBanner(
         run.phase === 'won'
-          ? 'Le fortin a tenu !'
+          ? survivalMapOf(this.state).held
           : result === 'victory'
             ? `Vague ${run.wave} repoussée !`
-            : 'Le fortin est tombé…',
+            : `${survivalMapOf(this.state).fallen}…`,
       );
       this.endPanel.setVisible(false);
       this.refresh();

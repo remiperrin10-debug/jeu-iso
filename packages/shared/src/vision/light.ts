@@ -42,6 +42,10 @@ export function lightSources(state: GameState, world: World, mapId: string): Lig
     for (const id of c.held) best = Math.max(best, ITEMS[id]?.light ?? 0);
     if (best > 0) out.push({ id: `tenue-${c.id}`, pos: c.pos, brightFeet: best, holderId: c.id });
   }
+  // Braseros construits : éclairent tant qu'ils sont debout.
+  for (const c of state.creatures)
+    if (c.structure === 'brazier' && !c.dead && c.mapId === mapId)
+      out.push({ id: `brasero-${c.id}`, pos: c.pos, brightFeet: 20 });
   for (const l of state.lights ?? []) {
     if (l.mapId !== mapId) continue;
     const holder = l.attachedTo ? state.creatures.find((c) => c.id === l.attachedTo) : undefined;
@@ -54,6 +58,19 @@ export function lightSources(state: GameState, world: World, mapId: string): Lig
     });
   }
   return out;
+}
+
+/** La run se joue de jour sur cette carte. */
+export function isDaylight(state: GameState, mapId: string): boolean {
+  const run = state.survival;
+  return run?.settings?.light === 'day' && run.mapId === mapId;
+}
+
+/** Brume (réglage de la run) : ce qui est à plus de 30 ft est masqué. */
+export const MIST_FEET = 30;
+export function inMist(state: GameState, mapId: string, a: Pos, b: Pos): boolean {
+  const run = state.survival;
+  return !!run?.settings?.fog && run.mapId === mapId && distanceFeet(a, b) > MIST_FEET;
 }
 
 const lightCache = new WeakMap<object, Map<string, Uint8Array>>();
@@ -114,7 +131,8 @@ export function lightGrid(state: GameState, world: World, mapId: string): Uint8A
   const index = world.maps[mapId];
   if (!index) throw new Error(`Carte inconnue : ${mapId}`);
   const { width, height } = index;
-  const ambient = LEVELS[index.def.ambient ?? 'bright'];
+  // Réglage de la run : le jour, à ciel ouvert.
+  const ambient = LEVELS[isDaylight(state, mapId) ? 'bright' : (index.def.ambient ?? 'bright')];
   const grid = new Uint8Array(width * height).fill(ambient);
   if (ambient < LIGHT_BRIGHT) {
     const g = sightGrid(state, world, mapId);

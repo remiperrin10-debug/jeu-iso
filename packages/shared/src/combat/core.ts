@@ -556,6 +556,7 @@ export function evaluateStrike(
   // Lot 3 : on peut frapper un allié (rien ne l'interdit dans les règles), mais pas soi-même.
   if (target.id === attacker.id) deny('invalid_target', 'On ne se frappe pas soi-même.');
   // Lot 12 : une porte ouverte ne gêne personne : on ne la frappe pas.
+  if (target.structure === 'gap') deny('invalid_target', 'Il n’y a plus rien à frapper.');
   if (target.structure === 'door' && target.doorOpen)
     deny('invalid_target', 'La porte est ouverte : il suffit de passer.');
   if (opts.thrown && (!base.thrown || !usesHands(world, attacker)))

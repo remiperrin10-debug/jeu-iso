@@ -14,6 +14,7 @@
  * - S'échapper (Player Core p. 416) : 1 action d'attaque, Athlétisme, Acrobaties ou attaque à mains
  *   nues contre le DD de l'entrave.
  */
+import { fallIntoChasm, isChasm } from './chasm.ts';
 import { maxHpOf } from './conditions.ts';
 import { afflictionById } from '../data/afflictions.ts';
 import { summonOptions } from '../data/bestiary.ts';
@@ -503,20 +504,28 @@ export function pushCreature(ctx: Ctx, from: Creature, t: Creature, feet: number
   const dy = Math.sign(t.pos.y - from.pos.y);
   if (dx === 0 && dy === 0) return;
   const path: Pos[] = [{ ...t.pos }];
+  let over = false;
   let cur = index.cellAtPos(t.pos);
   for (let i = 0; i < Math.floor(feet / 5) && cur; i++) {
     const next = index
       .cellsAt(cur.x + dx, cur.y + dy)
       .find((n) => cur !== undefined && isValidStep(index, cur, n));
+    // Rien où poser le pied : le vide d'un ravin.
+    if (!next && isChasm(index, cur.x + dx, cur.y + dy)) {
+      over = true;
+      break;
+    }
     if (!next || occupant(ctx.s, t.mapId, next, t.id)) break;
     cur = next;
     path.push({ x: next.x, y: next.y, layer: next.layer });
   }
   const end = path[path.length - 1];
-  if (!end || samePos(end, t.pos)) return;
-  t.pos = { ...end };
-  ctx.events.push({ type: 'pushed', creatureId: t.id, path });
-  log(ctx, 'info', `${t.name} est repoussé de ${(path.length - 1) * 5} ft.`);
+  if (end && !samePos(end, t.pos)) {
+    t.pos = { ...end };
+    ctx.events.push({ type: 'pushed', creatureId: t.id, path });
+    log(ctx, 'info', `${t.name} est repoussé de ${(path.length - 1) * 5} ft.`);
+  }
+  if (over) fallIntoChasm(ctx, t, { ...t.pos });
 }
 
 /** Le sbire rend la main à son lanceur. */

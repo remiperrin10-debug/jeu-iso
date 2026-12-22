@@ -213,3 +213,78 @@
   top: 158px;
   max-height: calc(100vh - 250px);
 }
+
+/* Cartes de survie : choix de la carte, réglages, construction. */
+.hb-body > .hb-field {
+  grid-column: 1 / -1;
+}
+.hb-maps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .hb-maps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.hb-map img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 1px solid #0b0704;
+}
+.hb-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 8px;
+}
+.hb-toggles > span {
+  display: inline-flex;
+}
+.hb-toggle,
+.sv-work {
+  background: var(--bouton);
+  border: 1px solid #6b5330;
+  color: #d9c9a6;
+  font: inherit;
+  padding: 5px 11px;
+  cursor: pointer;
+}
+.hb-toggle + .hb-toggle {
+  border-left: 0;
+}
+.hb-toggle.on,
+.sv-work.on {
+  background: var(--laiton);
+  border-color: #ffe9ae;
+  color: #1a1008;
+}
+.hb-toggle:disabled,
+.sv-work:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sv-works {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.sv-work {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  text-align: left;
+}
+.sv-work span {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.sv-camp .gp-money {
+  white-space: nowrap;
+}
+.sv-works + .sv-traps {
+  margin-top: 8px;
+}

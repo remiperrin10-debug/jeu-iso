@@ -14,7 +14,10 @@ export interface Prop {
 }
 
 /** Cases qui ont un objet à elles (carte:x,y). */
-const NAMED: Readonly<Record<string, string>> = { 'fortin:13,13': 'puits' };
+const NAMED: Readonly<Record<string, string>> = {
+  'fortin:13,13': 'puits',
+  'village:20,22': 'puits',
+};
 
 /** Tirage stable d'une case (0 à 1) : le décor est le même à chaque partie. */
 function pick(x: number, y: number): number {

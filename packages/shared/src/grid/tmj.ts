@@ -271,7 +271,10 @@ export function parseTmj(json: unknown): MapDef {
     const v = tileProps.get(gid)?.get('decor');
     const d = typeof v === 'string' ? DECOR_NAMES[v] : undefined;
     return (
-      d ?? fail(`propriété decor invalide en (${x}, ${y}) : eau, bois, pierre, feuillage ou ruine.`)
+      d ??
+      fail(
+        `propriété decor invalide en (${x}, ${y}) : eau, bois, pierre, feuillage, ruine, gouffre ou roche.`,
+      )
     );
   };
 
@@ -501,6 +504,7 @@ export function parseTmj(json: unknown): MapDef {
     npcs,
     containers,
     ...(ambient ? { ambient } : {}),
+    ...(mapProps.get('souterrain') === true ? { indoor: true } : {}),
     ...(lights.length ? { lights } : {}),
   };
 }
@@ -512,7 +516,7 @@ export function parseTmj(json: unknown): MapDef {
 export const GENERATED_TILESETS = {
   sol: { firstgid: 1, tilecount: 1, image: 'tuiles/sol.png' },
   hauteurs: { firstgid: 2, tilecount: Z_MAX + 1, image: 'tuiles/hauteurs.png' },
-  marqueurs: { firstgid: 2 + Z_MAX + 1, tilecount: 11, image: 'tuiles/marqueurs.png' },
+  marqueurs: { firstgid: 2 + Z_MAX + 1, tilecount: 13, image: 'tuiles/marqueurs.png' },
 } as const;
 
 /** Index des tuiles du jeu « marqueurs ». */
@@ -528,6 +532,8 @@ export const MARKER_TILES = {
   pierre: 8,
   feuillage: 9,
   ruine: 10,
+  gouffre: 11,
+  roche: 12,
 } as const;
 
 /** Lot 8, étape 3 : nature des cases, nom dans Tiled ↔ valeur. */
@@ -537,6 +543,8 @@ const DECOR_NAMES: Readonly<Record<string, CellDecor>> = {
   pierre: 'stone',
   feuillage: 'foliage',
   ruine: 'ruin',
+  gouffre: 'chasm',
+  roche: 'rock',
 };
 const DECOR_TILES: Readonly<Record<CellDecor, number>> = {
   water: MARKER_TILES.eau,
@@ -544,6 +552,8 @@ const DECOR_TILES: Readonly<Record<CellDecor, number>> = {
   stone: MARKER_TILES.pierre,
   foliage: MARKER_TILES.feuillage,
   ruin: MARKER_TILES.ruine,
+  chasm: MARKER_TILES.gouffre,
+  rock: MARKER_TILES.roche,
 };
 
 function tileset(name: keyof typeof GENERATED_TILESETS, tiles: TiledTile[]): TiledTileset {
@@ -773,6 +783,7 @@ export function mapDefToTmj(def: MapDef): TiledMap {
     nextobjectid: nextObjectId,
     properties: [
       { name: 'id', type: 'string', value: def.id },
+      ...(def.indoor ? [{ name: 'souterrain', type: 'bool' as const, value: true }] : []),
       ...(def.ambient && def.ambient !== 'bright'
         ? [
             {

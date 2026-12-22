@@ -37,6 +37,9 @@ const STRUCTURE_HEIGHT: Readonly<Record<StructureKind, number>> = {
   heart: 1,
   // Lot 12 : la porte du donjon, dans un mur de 20 ft.
   door: 4,
+  brazier: 1,
+  // Pont coupé : un trou, il ne cache rien.
+  gap: 0,
 };
 
 function structure(
@@ -94,6 +97,40 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     20,
     'Porte du donjon (bois : Solidité 5, 20 PV) : Interagir pour l’ouvrir ou la fermer',
   ),
+  structure(
+    'porte-maison',
+    'door',
+    'Porte de maison',
+    5,
+    20,
+    'Porte de maison (bois : Solidité 5, 20 PV) : Interagir pour l’ouvrir ou la fermer',
+  ),
+  structure(
+    'porte-chapelle',
+    'door',
+    'Porte de la chapelle',
+    5,
+    20,
+    'Porte de la chapelle (bois : Solidité 5, 20 PV) : Interagir pour l’ouvrir ou la fermer',
+  ),
+  structure(
+    'porte-crypte',
+    'door',
+    'Porte de la crypte',
+    5,
+    20,
+    'Porte de la crypte (bois : Solidité 5, 20 PV) : Interagir pour l’ouvrir ou la fermer',
+  ),
+  // Construction du joueur : brasero (20 ft de lumière vive tant qu'il est debout).
+  structure(
+    'brasero',
+    'brazier',
+    'Brasero',
+    5,
+    20,
+    'Brasero : éclaire à 20 ft (Solidité 5, 20 PV)',
+  ),
+  structure('pont-coupe', 'gap', 'Pont coupé', 0, 1, 'Pont coupé : infranchissable à pied'),
   // Lot 8, étape 3 : petite porte dérobée côté ouest.
   structure('poterne', 'gate', 'Poterne', 5, 20, 'Poterne (porte de bois : Solidité 5, 20 PV)'),
   structure(
@@ -112,7 +149,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     'Cœur du fortin',
     5,
     80,
-    'Cœur du fortin : s’il est détruit, la run est perdue (Solidité 5, 80 PV, choix de jeu)',
+    'Le cœur : s’il est détruit, la run est perdue (Solidité 5, 80 PV, choix de jeu)',
   ),
   {
     // Garde (NPC Core p. 110, créature 1). Matraque et poing non létaux ; arbalète à recharger.

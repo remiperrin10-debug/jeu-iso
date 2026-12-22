@@ -156,7 +156,8 @@ export interface Abilities {
 }
 
 /** Lot 7 : ouvrages du fortin (mode survie). */
-export type StructureKind = 'palisade' | 'gate' | 'barricade' | 'heart' | 'door';
+export type StructureKind =
+  'palisade' | 'gate' | 'barricade' | 'heart' | 'door' | 'brazier' | 'gap';
 
 /** Lot 7 : souffle d'un diablotin élémentaire (Monster Core p. 146-147). */
 export interface BreathAbility {

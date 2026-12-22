@@ -56,6 +56,8 @@ export function isValidFlyStep(from: Cell, to: Cell, index?: MapIndex): boolean 
     if (roofed(from) && to.z > from.z + 1) return false;
   }
   if (to.walkable) return true;
+  // Souterrain : la roche touche le plafond.
+  if (index?.def.indoor) return false;
   return to.z <= from.z + FLY_CLEARANCE_LEVELS;
 }
 

@@ -77,6 +77,9 @@ for (const [tile, rgba, glyph] of [
   [MARKER_TILES.pierre, [140, 140, 150, 220], 'P'],
   [MARKER_TILES.feuillage, [46, 120, 52, 220], 'V'],
   [MARKER_TILES.ruine, [120, 110, 96, 220], 'R'],
+  // Cartes de survie : vide d'un ravin, roche pleine.
+  [MARKER_TILES.gouffre, [16, 14, 24, 235], 'G'],
+  [MARKER_TILES.roche, [70, 66, 74, 235], 'K'],
 ] as const) {
   fillDiamond(marqueurs, tile * TILE_W, 0, TILE_W, TILE_H, [...rgba]);
   drawGlyph(marqueurs, glyph, tile * TILE_W + 32, 16, 3, WHITE);

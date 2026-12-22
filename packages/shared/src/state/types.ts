@@ -1,5 +1,6 @@
 import type { ArmorRunes, WeaponRunes } from '../data/runes.ts';
 import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts';
+import type { SurvivalMapId } from '../maps/survivalMaps.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from '../survival/hero.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Facing, Pos } from '../grid/types.ts';
@@ -507,8 +508,26 @@ export interface SpellLight {
   brightFeet: number;
 }
 
+/** Réglages d'une run (le jour et la brume seulement à ciel ouvert). */
+export interface SurvivalSettings {
+  light: 'night' | 'day';
+  /** Brume : au-delà de 30 ft, tout est masqué. */
+  fog: boolean;
+  /** Fortifications en ruine : un ouvrage sur trois manque au départ. */
+  ruined: boolean;
+}
+
+/** Ce que le joueur construit avec ses points, entre les vagues. */
+export type WorkKind = 'barricade' | 'palisade' | 'brazier' | 'caltrops';
+
 /** Lot 7 : run du mode survie (défendre le fortin contre 10 vagues). */
 export interface SurvivalState {
+  /** Carte de la run (absente des runs d'avant les nouvelles cartes : le fortin). */
+  mapId?: SurvivalMapId;
+  /** Réglages choisis avant la run. */
+  settings?: SurvivalSettings;
+  /** Construction : points restants, et ouvrages posés par le joueur (ids de créatures). */
+  works?: { points: number; placed: string[] };
   /** Vague en cours (combat) ou dernière vague repoussée (préparation) ; 0 avant la première. */
   wave: number;
   /**
@@ -641,7 +660,19 @@ export type Intent =
   /** Lot 8, étape 2 : Être furtif (Marcher à la moitié de sa Vitesse, sans être vu). */
   | { type: 'sneak'; creatureId: string; path: Pos[] }
   /** Lot 7, étape 3 (survie) : création du magicien avant la run. */
-  | { type: 'configureHero'; spec: HeroSpec; prepared: string[] }
+  | {
+      type: 'configureHero';
+      spec: HeroSpec;
+      prepared: string[];
+      /** Carte et réglages de la run (absents : le fortin, la nuit). */
+      mapId?: SurvivalMapId;
+      settings?: SurvivalSettings;
+    }
+  /** Construction (survie, entre les vagues) : poser un ouvrage, ou reprendre un de ceux posés. */
+  | { type: 'buildWork'; kind: WorkKind; pos: Pos }
+  | { type: 'removeWork'; pos: Pos }
+  /** Couper un pont depuis le côté défendu (2 actions, Interagir). */
+  | { type: 'cutBridge'; creatureId: string; bridgeId: string }
   /** Lot 7, étape 3 (survie) : garder une des récompenses proposées après la vague. */
   | { type: 'chooseReward'; index: number }
   /** Lot 7, étape 3 (survie) : acheter à l'intendant du fortin (objet, garde, piège). */
@@ -720,6 +751,7 @@ export type GameEvent =
   | { type: 'turnStarted'; creatureId: string; round: number }
   | { type: 'roll'; creatureId: string; targetId?: string; detail: RollDetail }
   /** Lot 12 : une porte s'ouvre ou se ferme. */
+  | { type: 'bridgeCut'; bridgeId: string; creatureId: string }
   | { type: 'doorToggled'; doorId: string; open: boolean; creatureId: string }
   | { type: 'damage'; creatureId: string; amount: number; critical: boolean; blocked: number }
   | { type: 'healed'; creatureId: string; amount: number }

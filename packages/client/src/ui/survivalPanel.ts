@@ -7,9 +7,12 @@
  *    chausse-trappes à poser d'un clic sur la carte.
  */
 import type Phaser from 'phaser';
-import type { GameState, HeroSpec, Intent, ShopEntry } from '@jeu-iso/shared';
+import type { GameState, Intent, ShopEntry, WorkKind } from '@jeu-iso/shared';
 import {
   LEVEL_UPS,
+  MAX_WORKS,
+  WORKS,
+  survivalMapOf,
   MAX_COMPANIONS,
   MAX_TRAPS,
   aliveCompanions,
@@ -23,6 +26,9 @@ import {
 import type { Session } from '../session.ts';
 import { button, h } from './gamePanels.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
+
+/** Outil de pose sur la carte, entre les vagues (événement « trap-mode »). */
+export type MapTool = 'trap' | 'remove' | WorkKind;
 
 export interface SurvivalLinks {
   /** Nouvelle run (sur le compte) ; absent hors ligne. */
@@ -61,7 +67,7 @@ export class SurvivalPanel {
   private setupForm: HeroSetupForm | null = null;
   private levelForm: { level: number; form: LevelUpForm } | null = null;
   private levelLater = 0;
-  private trapMode = false;
+  private tool: MapTool | null = null;
   private campOpen = true;
   private shopOpen = false;
   private campKey = '';
@@ -84,7 +90,7 @@ export class SurvivalPanel {
       this.refresh();
     });
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.trapMode) this.setTrapMode(false);
+      if (e.key === 'Escape' && this.tool) this.setTool(null);
     });
     this.refresh();
   }
@@ -95,10 +101,10 @@ export class SurvivalPanel {
     return err;
   }
 
-  private setTrapMode(on: boolean): void {
-    if (this.trapMode === on) return;
-    this.trapMode = on;
-    this.game.events.emit('trap-mode', on);
+  private setTool(tool: MapTool | null): void {
+    if (this.tool === tool) return;
+    this.tool = tool;
+    this.game.events.emit('trap-mode', tool);
     this.campKey = '';
     this.refresh();
   }
@@ -131,7 +137,7 @@ export class SurvivalPanel {
       h('b', {}, wave),
       s.combat
         ? ` · Cœur ${heartHp}`
-        : ` · Cœur du fortin : ${heartHp} · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
+        : ` · ${survivalMapOf(s).heartName} : ${heartHp} · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
     );
     this.next.replaceChildren();
     const prep = run.phase === 'prep' && !s.combat;
@@ -154,7 +160,7 @@ export class SurvivalPanel {
         button(`Lancer la vague ${n}`, () => this.launch(), { primary: true, disabled: wait }),
       );
     }
-    if (!prep || (run.stock?.caltrops ?? 0) === 0) this.setTrapMode(false);
+    if (!prep || (this.tool === 'trap' && (run.stock?.caltrops ?? 0) === 0)) this.setTool(null);
     this.refreshCamp(s, prep);
     this.refreshLevelUp(s, prep);
     this.showEnd(s);
@@ -176,8 +182,8 @@ export class SurvivalPanel {
     }
     if (this.setupForm) return;
     this.setupForm = new HeroSetupForm({
-      submit: (spec: HeroSpec, prepared: string[]) =>
-        this.session.act({ type: 'configureHero', spec, prepared }),
+      submit: (spec, prepared, field) =>
+        this.session.act({ type: 'configureHero', spec, prepared, ...field }),
     });
     this.modal.replaceChildren(this.setupForm.el);
     this.modal.classList.remove('hidden');
@@ -226,14 +232,14 @@ export class SurvivalPanel {
       this.campKey = '';
       return;
     }
-    const key = `${s.rev}|${this.campOpen}|${this.shopOpen}|${this.trapMode}|${this.levelLater}`;
+    const key = `${s.rev}|${this.campOpen}|${this.shopOpen}|${this.tool ?? ''}|${this.levelLater}`;
     if (key === this.campKey) return;
     this.campKey = key;
     this.camp.classList.remove('hidden');
     const head = h(
       'div',
       { class: 'gp-head' },
-      h('span', { class: 'gp-title' }, 'Intendance du fortin'),
+      h('span', { class: 'gp-title' }, 'Intendance'),
       h('span', { class: 'gp-money' }, formatMoney(s.money)),
       button(this.campOpen ? '▾' : '▸', () => {
         this.campOpen = !this.campOpen;
@@ -313,6 +319,7 @@ export class SurvivalPanel {
         ),
       );
     }
+    if (run.works) body.append(...this.worksSection(run.works));
     // Pièges
     const stock = run.stock?.caltrops ?? 0;
     const placed = (s.traps ?? []).length;
@@ -323,15 +330,15 @@ export class SurvivalPanel {
         { class: 'sv-traps' },
         h('span', {}, `Chausse-trappes à poser : ${stock} · posées : ${placed}/${MAX_TRAPS}`),
         stock > 0
-          ? this.trapMode
-            ? button('Terminer', () => this.setTrapMode(false), { primary: true })
-            : button('Poser sur la carte', () => this.setTrapMode(true), {
+          ? this.tool === 'trap'
+            ? button('Terminer', () => this.setTool(null), { primary: true })
+            : button('Poser sur la carte', () => this.setTool('trap'), {
                 disabled: placed >= MAX_TRAPS ? `${MAX_TRAPS} pièges au plus.` : false,
               })
           : null,
       ),
     );
-    if (this.trapMode)
+    if (this.tool === 'trap')
       body.append(
         h(
           'p',
@@ -390,8 +397,51 @@ export class SurvivalPanel {
     this.camp.replaceChildren(head, body);
   }
 
+  /** Construction : ouvrages à poser sur la carte avec des pièces limitées. */
+  private worksSection(works: { points: number; placed: string[] }): HTMLElement[] {
+    const cards = Object.values(WORKS).map((w) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `sv-work${this.tool === w.kind ? ' on' : ''}`,
+          title: w.text,
+          disabled: works.points < w.cost,
+          onclick: () => this.setTool(this.tool === w.kind ? null : w.kind),
+        },
+        h('b', {}, w.name),
+        h('span', {}, `${w.cost} pièce${w.cost > 1 ? 's' : ''}`),
+      ),
+    );
+    const out = [
+      h('h3', {}, `Construction : ${works.points} pièce${works.points > 1 ? 's' : ''}`),
+      h('div', { class: 'sv-works' }, ...cards),
+      h(
+        'div',
+        { class: 'sv-traps' },
+        h('span', {}, `Ouvrages construits : ${works.placed.length}/${MAX_WORKS}`),
+        this.tool === 'remove'
+          ? button('Terminer', () => this.setTool(null), { primary: true })
+          : button('Reprendre', () => this.setTool('remove'), {
+              title: 'Démonter ce que vous avez construit : les pièces reviennent',
+            }),
+      ),
+    ];
+    if (this.tool && this.tool !== 'trap')
+      out.push(
+        h(
+          'p',
+          { class: 'gp-hint' },
+          this.tool === 'remove'
+            ? 'Cliquez sur un ouvrage que vous avez construit (Échap : terminer).'
+            : 'Cliquez sur des cases libres du sol (Échap : terminer).',
+        ),
+      );
+    return out;
+  }
+
   private launch(): void {
-    this.setTrapMode(false);
+    this.setTool(null);
     const r = this.session.dispatch([{ type: 'nextWave' }]);
     if (r.rejected[0]) this.game.events.emit('toast', r.rejected[0], 'error');
   }
@@ -431,7 +481,7 @@ export class SurvivalPanel {
       h(
         'div',
         { class: 'gp-head' },
-        h('span', { class: 'gp-title' }, won ? 'Le fortin a tenu !' : 'Le fortin est tombé'),
+        h('span', { class: 'gp-title' }, won ? survivalMapOf(s).held : survivalMapOf(s).fallen),
       ),
       h(
         'div',
@@ -457,7 +507,7 @@ export class SurvivalPanel {
             ? button('Nouvelle run', () => this.links.newRun?.(), { primary: true })
             : null,
           button('Accueil', () => this.links.home()),
-          button('Voir le fortin', () => this.end.classList.add('hidden')),
+          button('Voir la carte', () => this.end.classList.add('hidden')),
         ),
       ),
     );

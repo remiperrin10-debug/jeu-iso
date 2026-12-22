@@ -2,6 +2,7 @@
  * Une fonction par intention de combat. Chacune valide, dépense ses actions et résout ses effets
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
+import { cutBridgeProblem, dropBridge } from './chasm.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
 import { endOwnSanctuary, sanctuaryBlocks } from './spells10.ts';
 import {
@@ -1180,6 +1181,16 @@ function dispatchCombatIntent(
     case 'door':
       doorAction(ctx, intent);
       return settle(ctx);
+    case 'cutBridge': {
+      const c = requireActive(ctx, intent.creatureId, 2);
+      notProne(c);
+      if (!canOpenDoors(ctx.world, c)) fail('not_allowed', `${c.name} n’a pas de mains.`);
+      const problem = cutBridgeProblem(ctx, c, intent.bridgeId);
+      if (problem) fail('not_allowed', problem);
+      spend(ctx, 2);
+      if (tryReactiveStrikes(ctx, c, 'coupe un pont')) dropBridge(ctx, c, intent.bridgeId);
+      return settle(ctx);
+    }
     case 'hungryWinds':
       hungryWinds(ctx, intent);
       return settle(ctx);

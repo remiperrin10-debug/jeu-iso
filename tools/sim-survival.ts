@@ -9,6 +9,7 @@
  * Usage :
  *   node tools/sim-survival.ts [--seeds 6] [--workers 2] [--out sim.json]
  *                              [--budgets 40,50,60,...] [--only battle-elf]
+ *                              [--carte village|ponts|crypte] [--jour] [--brume] [--ruine]
  *                              [--sans-renforts]   (lot 11 : ni achat ni récompense de renfort)
  *
  * Limites (un joueur humain fait mieux) : l'IA ne convoque pas de créatures, n'utilise ni la
@@ -26,6 +27,8 @@ import type {
   LevelUpChoices,
   SchoolId,
   SpellcastingProfile,
+  SurvivalMapId,
+  SurvivalSettings,
   World,
 } from '../packages/shared/src/index.ts';
 import {
@@ -42,6 +45,7 @@ import {
   buildTestMaps,
   createSurvivalState,
   createWorld,
+  isSurvivalMap,
   defaultHeroSpec,
   heroSpecProblem,
   planNextAction,
@@ -295,12 +299,22 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   return s;
 }
 
-export function playRun(world: World, b: Build, seed: number): RunResult {
+/** Carte et réglages des runs simulées (le fortin, la nuit, par défaut). */
+export interface Field {
+  mapId: SurvivalMapId;
+  settings: SurvivalSettings;
+}
+
+export function playRun(world: World, b: Build, seed: number, field?: Field): RunResult {
   const t0 = Date.now();
   let s = createSurvivalState(world, { seed, setup: true });
   const spec = buildSpec(b);
   const sc = buildHeroTemplate(spec, 3).spellcasting;
-  s = apply(s, { type: 'configureHero', spec, prepared: sc ? preparePolicy(sc) : [] }, world);
+  s = apply(
+    s,
+    { type: 'configureHero', spec, prepared: sc ? preparePolicy(sc) : [], ...(field ?? {}) },
+    world,
+  );
   const rounds: number[] = [];
   let lastRound = 0;
   let steps = 0;
@@ -406,6 +420,15 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
   const jobs: Job[] = builds.flatMap((build) =>
     Array.from({ length: seeds }, (_, i) => ({ build, seed: 1000 + i * 7919 })),
   );
+  const carte = arg('carte');
+  const field: Field = {
+    mapId: carte && isSurvivalMap(carte) ? carte : 'fortin',
+    settings: {
+      light: process.argv.includes('--jour') ? 'day' : 'night',
+      fog: process.argv.includes('--brume'),
+      ruined: process.argv.includes('--ruine'),
+    },
+  };
   const t0 = Date.now();
   const results: RunResult[] = [];
   const chunks = Array.from({ length: workers }, (_, w) =>
@@ -419,6 +442,7 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
             workerData: {
               jobs: chunk,
               budgets,
+              field,
               companions: !process.argv.includes('--sans-renforts'),
             },
           });
@@ -442,9 +466,14 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
   const out = arg('out');
   if (out) writeFileSync(out, JSON.stringify({ budgets, results }, null, 1));
 } else if (!isMainThread) {
-  const data = workerData as { jobs: Job[]; budgets: number[] | null; companions: boolean };
+  const data = workerData as {
+    jobs: Job[];
+    budgets: number[] | null;
+    field: Field;
+    companions: boolean;
+  };
   applyBudgets(data.budgets);
   companionsAllowed = data.companions;
   const world = createWorld(buildTestMaps());
-  for (const j of data.jobs) parentPort?.postMessage(playRun(world, j.build, j.seed));
+  for (const j of data.jobs) parentPort?.postMessage(playRun(world, j.build, j.seed, data.field));
 }
