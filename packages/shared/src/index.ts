@@ -67,6 +67,8 @@ export * from './survival/shop.ts';
 export * from './survival/threats.ts';
 export * from './survival/relics.ts';
 export * from './survival/events.ts';
+export * from './data/bosses.ts';
+export * from './combat/bosses.ts';
 export * from './survival/works.ts';
 export * from './combat/chasm.ts';
 // Lot 8 : vision

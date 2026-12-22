@@ -65,7 +65,8 @@ const withPact = (s: GameState, id: string): GameState => {
 
 describe('prochaine menace', () => {
   it('trois thèmes différents, du danger faible au danger élevé, à toutes les vagues', () => {
-    for (let w = 1; w < WAVE_COUNT - 1; w++)
+    for (let w = 1; w < WAVE_COUNT - 1; w++) {
+      if (w === 4) continue; // vague 5 : un boss
       for (const seed of [1, 2, 3]) {
         const t = after(w, 'village', seed).survival!.threats!;
         expect(t.map((x) => x.danger)).toEqual([1, 2, 3]);
@@ -73,9 +74,11 @@ describe('prochaine menace', () => {
         expect(t[0]!.bonus).toBeNull();
         expect(t[2]!.bonus).not.toBeNull();
       }
+    }
   });
 
-  it('avant le chef : pas de choix', () => {
+  it('avant un boss : pas de choix', () => {
+    expect(after(4).survival!.threats).toBeNull();
     expect(after(9).survival!.threats).toBeNull();
   });
 

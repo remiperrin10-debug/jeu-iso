@@ -3,6 +3,7 @@
  * Elle décide une action à la fois (planNextAction), pour s'adapter aux réactions.
  * Elle sert aux ennemis, et aussi au groupe dans les combats simulés des tests.
  */
+import { inOmen } from '../combat/bosses.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { weaponById } from '../data/items.ts';
 import { attacksOf } from '../inventory/hands.ts';
@@ -532,6 +533,11 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
 export function planNextAction(s: GameState, world: World): PlannedIntent {
   const plan = planUsual(s, world);
   const me = s.creatures.find((c) => c.id === s.combat?.activeId);
+  // Zone annoncée par un boss : un défenseur mené par l'ordinateur en sort avec sa dernière action.
+  if (me?.side === 'party' && (plan.type === 'endTurn' || s.combat?.actionsLeft === 1)) {
+    const dodge = planDodge(s, world, me);
+    if (dodge) return dodge;
+  }
   if (plan.type !== 'endTurn' || !me || !isSortie(s, me) || (s.combat?.actionsLeft ?? 0) <= 0)
     return plan;
   return planSortie(s, world, me) ?? plan;
@@ -557,6 +563,31 @@ function planSortie(s: GameState, world: World, me: Creature): PlannedIntent | n
   const path = planApproach(s, world, me, foes, Infinity)?.strides[0];
   if (path) return { type: 'stride', creatureId: me.id, path, note: `${me.name} fait une sortie.` };
   return planDoor(s, world, me);
+}
+
+/** Sortir de la zone qu'un boss va frapper (case libre la plus proche, sans quitter l'enceinte). */
+function planDodge(s: GameState, world: World, me: Creature): PlannedIntent | null {
+  if (!s.combat || s.combat.actionsLeft < 1 || !inOmen(s, me.pos) || !canAct(me)) return null;
+  if (me.prone) return { type: 'stand', creatureId: me.id, note: `${me.name} se relève.` };
+  if (me.restraint || immobilizedByEffect(me)) return null;
+  const index = mapOf(world, me);
+  const map = survivalMapOf(s);
+  const home = map.inside(me.pos);
+  const tree = shortestPathTree(index, me.pos, {
+    isBlocked: (c) => isEnemyCellFor(s, me, c, false),
+    startParity: s.combat.diagonalParity,
+    fly: false,
+  });
+  let best: { cell: Cell; cost: number } | null = null;
+  for (const c of index.def.cells) {
+    if (!c.walkable || inOmen(s, c) || occupant(s, me.mapId, c, me.id)) continue;
+    if (home && !map.inside(c)) continue;
+    const cost = tree.costTo(c);
+    if (cost <= me.speedFeet && (!best || cost < best.cost)) best = { cell: c, cost };
+  }
+  const path = best ? tree.pathTo(best.cell) : null;
+  if (!path || path.length < 2) return null;
+  return { type: 'stride', creatureId: me.id, path, note: `${me.name} s’écarte de la zone.` };
 }
 
 function planUsual(s: GameState, world: World): PlannedIntent {

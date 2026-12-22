@@ -13,6 +13,7 @@
  * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
+import { BOSSES } from '../data/bosses.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
 import { degreeOf } from '../rules/checks.ts';
 import type { World } from '../state/types.ts';
@@ -647,6 +648,9 @@ const guardReward = (qty: number): Reward => ({
   description: 'Gardes de niveau 1 : matraque et arbalète.',
 });
 
+/** Le trésor d'un boss quand on a déjà toutes ses reliques. */
+export const RELIC_GOLD: Reward = goldReward('relic', 80);
+
 /** Une relique que l'on n'a pas, ou null (déjà MAX_RELICS). */
 export function relicReward(ctx: Ctx): Reward | null {
   const s = ctx.s;
@@ -809,6 +813,16 @@ function applyOutcome(ctx: Ctx, o: EventEffects): string[] {
   return got;
 }
 
+/** Boss tiré au hasard aux vagues 5 et 10 ; null aux autres. */
+export function rollBoss(ctx: Ctx, wave: number): string | null {
+  return (
+    pick(
+      ctx,
+      BOSSES.filter((b) => b.wave === wave),
+    )?.id ?? null
+  );
+}
+
 /** Trois menaces de thèmes différents (faible, moyen, élevé), ou null avant le chef. */
 export function rollThreats(ctx: Ctx, wave: number): Threat[] | null {
   if (wave >= WAVE_COUNT) return null;
@@ -824,7 +838,13 @@ export function rollThreats(ctx: Ctx, wave: number): Threat[] | null {
     out.push({
       themeId: theme.id,
       danger,
-      bonus: danger === 1 ? null : rollGain(ctx, danger === 2 ? 1 : 3, wave),
+      // Danger moyen : une relique une fois sur cinq, sinon une petite prime.
+      bonus:
+        danger === 1
+          ? null
+          : danger === 3
+            ? rollGain(ctx, 3, wave)
+            : ((ctx.dice.die(5) === 1 ? relicReward(ctx) : null) ?? rollGain(ctx, 1, wave)),
     });
   }
   return out.length > 0 ? out : null;

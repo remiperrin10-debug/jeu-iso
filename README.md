@@ -12,6 +12,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
 
+**Survie, deuxième version, étape C** : six boss, trois possibles à la vague 5 et trois à la vague 10, avec une zone annoncée un round à l'avance et un changement de phase à mi-vie. Le boss de la vague 5 donne une relique.
+
 **Survie, deuxième version, étape B** : un événement après chaque vague impaire (14 textes à choix, certains avec un jet du magicien) et 14 reliques aux effets permanents, 4 au plus par run.
 
 **Survie, deuxième version, étape A** : après chaque vague, trois menaces au choix (danger faible, moyen ou élevé, avec une prime), sauf avant le chef ; après les vagues 2, 4, 6 et 8, trois pactes : un malus jusqu'à la fin de la run contre un gain immédiat. Difficulté pas encore réglée (elle le sera à l'étape E).
@@ -266,6 +268,20 @@ Données : `packages/shared/src/survival/events.ts` et `relics.ts`. Inventions d
 | Conséquences   | Immédiates (or, pièces, garde, relique…) ou pour la prochaine vague seulement                                                                                           |
 | Reliques       | 4 au plus ; une fois sur deux, la prime d'une menace de danger élevé ou le gain d'un pacte lourd ; certains événements ; au maximum, 80 po à la place                   |
 | PV temporaires | Ne se cumulent pas : on garde les plus nombreux (Player Core)                                                                                                           |
+
+### Boss (survie, étape C)
+
+Données : `packages/shared/src/data/bosses.ts` ; règles : `packages/shared/src/combat/bosses.ts`. Profils dérivés du Monster Core et ajustés à la main (créations du jeu) ; réglage provisoire.
+
+| Règle     | Détail                                                                                                                                                                                                                        |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vague 5   | Grotgar, roi gobelin ; la Mère des toiles ; le Fossoyeur                                                                                                                                                                      |
+| Vague 10  | Le chef de guerre ; Karnoth, gargouille ancienne ; Vashara, l'archimage d'os                                                                                                                                                  |
+| Zone      | Rayon de 10 ft sur le groupe le plus serré, annoncée aux rounds 2, 5, 8…, frappée au début du round suivant ; Réflexes, sauvegarde de base ; ne touche ni le cœur, ni les ouvrages, ni les ennemis ; annulée si le boss tombe |
+| Phase     | Une seule fois, sous la moitié des PV, avant le tour suivant                                                                                                                                                                  |
+| Fossoyeur | Pas de zone ; un round sur deux, il relève un ennemi tombé à la moitié de ses PV, une fois chacun                                                                                                                             |
+| Gardes    | Menés par l'ordinateur, ils sortent de la zone avec leur dernière action                                                                                                                                                      |
+| Relique   | Boss de la vague 5 ; aussi une prime de danger moyen sur cinq                                                                                                                                                                 |
 
 ### Renforts du mode survie, barde et ensorceleur (lot 11)
 

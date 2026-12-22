@@ -32,7 +32,8 @@ export function lightSources(state: GameState, world: World, mapId: string): Lig
   const index = world.maps[mapId];
   if (!index) return [];
   // Pacte « Nuit sans feu » : les feux de la carte sont éteints.
-  const doused = state.survival?.mapId === mapId && !!state.survival.pacts?.includes('nuit');
+  const run = state.survival;
+  const doused = run?.mapId === mapId && (!!run.pacts?.includes('nuit') || !!run.doused);
   const out: LightSourceAt[] = (doused ? [] : (index.def.lights ?? [])).map((l) => ({
     id: l.id,
     pos: l.pos,

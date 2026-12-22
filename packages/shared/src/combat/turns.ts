@@ -6,6 +6,7 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { bossPhase, bossRound } from './bosses.ts';
 import { maxHpOf } from './conditions.ts';
 import { heal } from './core.ts';
 import { hasRelic } from '../survival/relics.ts';
@@ -394,6 +395,7 @@ function advance(ctx: Ctx, turnEnded = true): void {
     rejoin(ctx, back.id, ended);
     return;
   }
+  bossPhase(ctx);
   let next = combat.order.indexOf(ended);
   // Les morts restent dans l'ordre (pour l'affichage du journal) mais n'ont plus de tour.
   for (let step = 0; step <= combat.order.length; step++) {
@@ -403,6 +405,7 @@ function advance(ctx: Ctx, turnEnded = true): void {
       combat.round += 1;
       combat.precisionUsedThisRound = {};
       mendHeart(ctx);
+      bossRound(ctx);
     }
     const id = combat.order[next] ?? '';
     const c = ctx.s.creatures.find((x) => x.id === id);

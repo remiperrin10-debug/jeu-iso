@@ -1594,7 +1594,7 @@ export function applyDamage(
     ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Larme de phénix' });
     log(ctx, 'reaction', `Larme de phénix : ${target.name} reste debout à 1 PV.`);
   }
-  if (run?.relics?.length) relicBacklash(ctx, target, rest);
+  if (run?.relics?.length && !ctx.quietDamage) relicBacklash(ctx, target, rest);
   if (target.hp === 0) {
     // Lot 7, étape 3 : Férocité orque d'un héros (« pas tué sur le coup »).
     if (!diesAtZero(target) && !target.unconscious && tryFerocity(ctx, target)) return;

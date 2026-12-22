@@ -10,6 +10,7 @@
  * fin de la feuille de route (étape E). Ici, seulement les données et leurs effets chiffrés ; les
  * tirages et les gains sont dans shop.ts, l'arrivée des ennemis dans run.ts.
  */
+import { bossById } from '../data/bosses.ts';
 import { hasBoon } from './relics.ts';
 import type { GameState, SurvivalState } from '../state/types.ts';
 import type { Reward } from './hero.ts';
@@ -173,8 +174,21 @@ export function themeById(id: string): ThreatTheme | undefined {
   return THREAT_THEMES.find((t) => t.id === id);
 }
 
-/** Composition de la vague : la menace choisie, ou la vague d'origine sans choix. */
-export function threatDef(wave: number, threat: Threat | null | undefined): WaveDef {
+/** Composition de la vague : le boss, la menace choisie, ou la vague d'origine sans choix. */
+export function threatDef(
+  wave: number,
+  threat: Threat | null | undefined,
+  bossId?: string | null,
+): WaveDef {
+  const boss = bossById(bossId);
+  if (boss)
+    return {
+      name: boss.name,
+      budget: boss.budget,
+      fixed: [boss.templateId, ...boss.guards],
+      pool: boss.pool,
+      sides: boss.sides,
+    };
   const theme = threat ? themeById(threat.themeId) : undefined;
   if (!threat || !theme) return waveDef(wave);
   const base = BASE_BUDGET[wave - 1] ?? 140;
@@ -190,8 +204,8 @@ export function threatDef(wave: number, threat: Threat | null | undefined): Wave
 /** Vague en cours, ou à venir quand elle est connue. */
 export function runWaveDef(run: SurvivalState): WaveDef {
   return run.phase === 'prep'
-    ? threatDef(run.wave + 1, chosenThreat(run))
-    : threatDef(Math.max(1, run.wave), run.threat);
+    ? threatDef(run.wave + 1, chosenThreat(run), run.nextBoss)
+    : threatDef(Math.max(1, run.wave), run.threat, run.boss?.id);
 }
 
 /** Menace choisie pour la prochaine vague. */

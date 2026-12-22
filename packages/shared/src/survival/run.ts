@@ -13,6 +13,7 @@
  * Défaite : le cœur du fortin est détruit, le magicien meurt, ou plus personne ne peut se battre.
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
+import { bossById } from '../data/bosses.ts';
 import { EVENT_WAVES } from './events.ts';
 import { hasBoon, hasRelic } from './relics.ts';
 import { restRecovery } from '../combat/conditions.ts';
@@ -36,6 +37,9 @@ import {
   dropWaveLoot,
   goldOf,
   grantReward,
+  RELIC_GOLD,
+  relicReward,
+  rollBoss,
   rollEvent,
   rollPacts,
   rollRewards,
@@ -138,7 +142,7 @@ export function startNextWave(ctx: Ctx): void {
   if (!hero || hero.dead) fail('not_allowed', 'Le magicien n’est plus là.');
   const wave = run.wave + 1;
   const threat = chosenThreat(run);
-  const def = cursedDef(s, wave, threatDef(wave, threat));
+  const def = cursedDef(s, wave, threatDef(wave, threat, run.nextBoss));
   const partyLevel = templateOf(ctx.world, hero).level;
   // Étape 4 : composition au niveau de départ du magicien (les vagues ne suivent pas ses niveaux).
   const roster = waveRoster(ctx.world, wave, WAVE_REFERENCE_LEVEL, ctx.dice, def);
@@ -154,6 +158,7 @@ export function startNextWave(ctx: Ctx): void {
   const group = `vague-${wave}`;
   const counts: Record<string, number> = {};
   const spawned: Creature[] = [];
+  const boss = bossById(run.nextBoss);
   roster.forEach((templateId, i) => {
     const t = ctx.world.templates[templateId];
     const anchorName = sides[i % sides.length] ?? 'vague-a';
@@ -165,7 +170,7 @@ export function startNextWave(ctx: Ctx): void {
     const c = newCreature(
       t,
       `v${wave}-${i + 1}`,
-      `${t.name} ${counts[t.id]}`,
+      t.id === boss?.templateId ? t.name : `${t.name} ${counts[t.id]}`,
       survivalMapOf(s).id,
       cell,
       group,
@@ -185,6 +190,10 @@ export function startNextWave(ctx: Ctx): void {
   run.phase = 'fight';
   run.threat = threat;
   run.threats = null;
+  const chief = boss ? spawned.find((c) => c.templateId === boss.templateId) : undefined;
+  run.boss =
+    boss && chief ? { id: boss.id, creatureId: chief.id, enraged: false, omen: null } : null;
+  run.nextBoss = null;
   run.nextThreat = null;
   run.eventNote = null;
   armDefenders(ctx);
@@ -249,6 +258,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     c.hp = repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax);
   }
   run.boons = [];
+  run.doused = false;
   regroupInside(ctx);
   // Lot 8 : préparatifs quotidiens : les orbes de Lumière s'éteignent.
   s.lights = [];
@@ -279,6 +289,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     s.money += gold;
     ctx.events.push({ type: 'moneyChanged', delta: gold });
     // Bonus de la menace repoussée, avant de tirer la suite.
+    if (run.boss) grantReward(ctx, relicReward(ctx) ?? RELIC_GOLD, 'Trésor du boss');
     if (run.threat?.bonus) grantReward(ctx, run.threat.bonus, 'Prime de la menace');
     run.offer = rollRewards(ctx, run.wave);
     // Lot 10, étape 4 : butin des ennemis (et coffre du chef après une élite).
@@ -286,7 +297,8 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     if (run.works) run.works = { ...run.works, points: run.works.points + WORK_POINTS_PER_WAVE };
     // Deuxième version : la prochaine menace et, une vague sur deux, un pacte.
     if (run.works) {
-      run.threats = rollThreats(ctx, run.wave + 1);
+      run.nextBoss = rollBoss(ctx, run.wave + 1);
+      run.threats = run.nextBoss ? null : rollThreats(ctx, run.wave + 1);
       run.nextThreat = null;
       if (PACT_WAVES.includes(run.wave)) run.pactOffer = rollPacts(ctx);
       if (EVENT_WAVES.includes(run.wave)) run.eventId = rollEvent(ctx);
@@ -301,7 +313,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     ctx,
     'turn',
     won
-      ? `Le chef de guerre est vaincu : les ${WAVE_COUNT} vagues sont repoussées ! (${run.kills} ennemis, ${run.xp} XP)`
+      ? `${bossById(run.boss?.id)?.name ?? 'Le chef de guerre'} : vaincu ! Les ${WAVE_COUNT} vagues sont repoussées ! (${run.kills} ennemis, ${run.xp} XP)`
       : `Vague ${run.wave} repoussée ! Tout le monde récupère ; les ouvrages sont réparés ; +${formatMoney(gold)}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
   );
 }

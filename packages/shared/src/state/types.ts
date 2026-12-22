@@ -561,6 +561,19 @@ export interface SurvivalState {
   eventsSeen?: string[];
   /** Effets de la prochaine vague (puis de la vague en cours). */
   boons?: BoonId[];
+  /** Étape C : boss annoncé pour la prochaine vague (null : pas de boss). */
+  nextBoss?: string | null;
+  /** Boss de la vague en cours : phase déjà passée, zone annoncée (cases à éviter). */
+  boss?: {
+    id: string;
+    creatureId: string;
+    enraged: boolean;
+    omen: { x: number; y: number }[] | null;
+    /** Ennemis déjà relevés par le Fossoyeur (une seule fois chacun). */
+    raised?: string[];
+  } | null;
+  /** Feux de la carte éteints par un boss jusqu'à la fin de la vague. */
+  doused?: boolean;
   /** Pactes proposés (null : rien à décider), et pactes acceptés depuis le début. */
   pactOffer?: PactOffer[] | null;
   pacts?: string[];
@@ -805,6 +818,9 @@ export type GameEvent =
   | { type: 'reactionAsked'; creatureId: string }
   // Lot 7
   /** Une créature convoquée apparaît. */
+  | { type: 'bossPhase'; creatureId: string; name: string; text: string }
+  | { type: 'bossOmen'; creatureId: string; name: string; text: string; at: Pos }
+  | { type: 'bossZone'; creatureId: string; name: string; damage: string; cells: Pos[] }
   | { type: 'summoned'; creatureId: string; casterId: string }
   /** Une créature convoquée disparaît (0 PV ou fin du sort). */
   | { type: 'banished'; creatureId: string }

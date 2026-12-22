@@ -71,7 +71,15 @@ export const EFFECT_NAMES = [
 export type EffectName = (typeof EFFECT_NAMES)[number];
 
 /** Profils qui empruntent la figurine d'un autre. */
-const ALIASES: Readonly<Record<string, string>> = {};
+const ALIASES: Readonly<Record<string, string>> = {
+  'boss-grotgar': 'goblin-commando',
+  'boss-matriarche': 'ogre-spider',
+  'boss-fossoyeur': 'plague-zombie',
+  'boss-karnoth': 'gargoyle',
+  'boss-vashara': 'skeletal-mage',
+};
+/** Les boss sont dessinés plus grands. */
+const BOSS_SCALE = 1.4;
 const PORTRAITS = new Set<string>(portraits as string[]);
 
 export function preloadArt(scene: Phaser.Scene): void {
@@ -121,7 +129,9 @@ export function artId(c: Creature, ancestry?: string): string {
 
 /** Figurine d'une créature, ou null (le pion dessiné la remplace). */
 export function figureOf(scene: Phaser.Scene, c: Creature, ancestry?: string): Figure | null {
-  return c.structure ? null : figureById(scene, artId(c, ancestry));
+  const fig = c.structure ? null : figureById(scene, artId(c, ancestry));
+  if (!fig || !c.templateId.startsWith('boss-')) return fig;
+  return { ...fig, scale: fig.scale * BOSS_SCALE, height: fig.height * BOSS_SCALE };
 }
 
 /** Clé de texture du portrait d'une créature, ou null. */

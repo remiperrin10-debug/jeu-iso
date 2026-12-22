@@ -1,3 +1,4 @@
+import { BOSS_TEMPLATES } from '../data/bosses.ts';
 import { CONTAINER_DEFS } from '../content/containers.ts';
 import { NPC_DEFS } from '../content/npcs.ts';
 import { STORY_JSON } from '../content/story.gen.ts';
@@ -17,6 +18,7 @@ export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
   ...COMPANION_TEMPLATES,
   ...BESTIARY,
   ...SURVIVAL_ELITES,
+  ...BOSS_TEMPLATES,
   ...SURVIVAL_WEAKS,
   ...FORT_TEMPLATES,
 ];

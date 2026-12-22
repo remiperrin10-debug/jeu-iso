@@ -22,6 +22,8 @@ import {
   shopProblem,
   templateOf,
   BOONS,
+  bossById,
+  livingBoss,
   CHECK_NAMES,
   DANGER_NAMES,
   MAX_RELICS,
@@ -38,11 +40,20 @@ import {
   themeById,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
-import { button, h } from './gamePanels.ts';
+import { button, h, portraitImg } from './gamePanels.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 
 /** Outil de pose sur la carte, entre les vagues (événement « trap-mode »). */
 export type MapTool = 'trap' | 'remove' | WorkKind;
+
+const BOSS_PORTRAITS: Readonly<Record<string, string>> = {
+  grotgar: 'goblin-commando',
+  matriarche: 'ogre-spider',
+  fossoyeur: 'plague-zombie',
+  warchief: 'orc-warchief',
+  karnoth: 'gargoyle',
+  vashara: 'skeletal-mage',
+};
 
 export interface SurvivalLinks {
   /** Nouvelle run (sur le compte) ; absent hors ligne. */
@@ -152,11 +163,16 @@ export class SurvivalPanel {
               ? `Survie — ${WAVE_COUNT} vagues à repousser`
               : `Vague ${run.wave}/${WAVE_COUNT} repoussée`;
     const heartHp = `${heart && !heart.dead ? heart.hp : 0}/${heartMax} PV`;
+    // Étape C : les PV du boss.
+    const alive = livingBoss(s);
+    const boss = alive
+      ? ` · Boss ${alive.boss.hp}/${templateOf(this.session.world, alive.boss).hpMax} PV`
+      : '';
     // Refonte du HUD : en combat, une ligne courte.
     this.info.replaceChildren(
       h('b', {}, wave),
       s.combat
-        ? ` · Cœur ${heartHp}`
+        ? `${boss} · Cœur ${heartHp}`
         : ` · ${survivalMapOf(s).heartName} : ${heartHp} · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
     );
     this.next.replaceChildren();
@@ -185,7 +201,7 @@ export class SurvivalPanel {
           { class: 'gp-sub' },
           undecided
             ? `Vague ${n} : choisissez la prochaine menace dans l’Intendance.`
-            : `Prochaine : ${def.name}${n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''}, par ${def.sides} côté${def.sides > 1 ? 's' : ''}. Préparez vos sorts (C : fiche) et placez-vous.`,
+            : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''}, par ${def.sides} côté${def.sides > 1 ? 's' : ''}. Préparez vos sorts (C : fiche) et placez-vous.`,
         ),
         button(`Lancer la vague ${n}`, () => this.launch(), { primary: true, disabled: wait }),
       );
@@ -577,6 +593,26 @@ export class SurvivalPanel {
 
   /** Prochaine menace : trois vagues au choix, du danger faible au danger élevé. */
   private threatSection(run: SurvivalState): HTMLElement[] {
+    const boss = bossById(run.nextBoss);
+    if (boss)
+      return [
+        h('h3', {}, `Vague ${run.wave + 1} : un boss arrive`),
+        h(
+          'div',
+          { class: 'sv-reward sv-threat sv-boss d3' },
+          portraitImg(BOSS_PORTRAITS[boss.id] ?? ''),
+          h('b', {}, boss.name),
+          h('span', { class: 'desc' }, boss.summary),
+          boss.zone
+            ? h(
+                'span',
+                { class: 'desc' },
+                `${boss.zone.name} : une zone rouge apparaît au sol ; vous avez un round pour en sortir.`,
+              )
+            : null,
+          run.wave + 1 < WAVE_COUNT ? h('span', { class: 'gain' }, 'Trésor : une relique') : null,
+        ),
+      ];
     if (!run.threats?.length) return [];
     return [
       h('h3', {}, `Vague ${run.wave + 1} : choisissez la menace`),
@@ -700,7 +736,7 @@ export class SurvivalPanel {
           'p',
           {},
           won
-            ? `Les ${WAVE_COUNT} vagues sont repoussées et le chef de guerre est vaincu.`
+            ? `Les ${WAVE_COUNT} vagues sont repoussées et ${bossById(run.boss?.id)?.name ?? 'le chef de guerre'} est vaincu.`
             : `${run.lostReason ?? 'Défaite.'} Vague atteinte : ${run.wave}/${WAVE_COUNT}.`,
         ),
         h('p', {}, `Ennemis vaincus : ${run.kills} · XP gagnés : ${run.xp}.`),

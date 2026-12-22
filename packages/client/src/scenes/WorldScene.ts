@@ -141,6 +141,7 @@ const LEAP_COLOR = 0x5fe3ff;
 const GREASE_COLOR = 0xb08a3e;
 /** Lot 10, étape 2 : Ténèbres. */
 const DARKNESS_COLOR = 0x07070d;
+const OMEN_COLOR = 0xe0301e;
 
 /** Délai entre deux actions de l'IA, en millisecondes. */
 const AI_DELAY_MS = 500;
@@ -198,6 +199,8 @@ export class WorldScene extends Phaser.Scene {
   private zones!: TileOverlay;
   /** Lot 10, étape 2 : zones de Ténèbres. */
   private darkZones!: TileOverlay;
+  /** Survie, étape C : zone qu'un boss frappera au prochain round. */
+  private omenZone!: TileOverlay;
   /** Flash de la zone d'un sort lancé. */
   private flash!: TileOverlay;
   private fx!: SpellFx;
@@ -238,6 +241,7 @@ export class WorldScene extends Phaser.Scene {
     this.range = new RangeOverlay(this);
     this.zones = new TileOverlay(this, 0.4);
     this.darkZones = new TileOverlay(this, 0.45);
+    this.omenZone = new TileOverlay(this, 0.42);
     this.area = new TileOverlay(this, 0.55);
     this.flash = new TileOverlay(this, 0.6);
     this.fx = new SpellFx(this);
@@ -339,6 +343,7 @@ export class WorldScene extends Phaser.Scene {
   private labelOf(c: Creature): string {
     // Lot 7 : ouvrages sans lettre ; gardes « Ga1 », « Ga2 ».
     if (c.structure) return '';
+    if (c.id === this.session.state.survival?.boss?.creatureId) return 'BOSS';
     if (c.npcAlly) return `Ga${c.name.match(/(\d+)$/)?.[1] ?? ''}`;
     if (c.side === 'party') return c.name.charAt(0).toUpperCase();
     const n = c.name.match(/(\d+)$/)?.[1] ?? '';
@@ -578,6 +583,11 @@ export class WorldScene extends Phaser.Scene {
     const dark = here.filter((z) => z.kind === 'darkness').flatMap((z) => z.cells);
     if (dark.length === 0) this.darkZones.clear();
     else this.darkZones.show(this.index, dark, DARKNESS_COLOR, 0.7);
+    const omen = (s.survival?.mapId === s.mapId ? (s.survival.boss?.omen ?? []) : []).flatMap((p) =>
+      this.index.cellsAt(p.x, p.y).filter((c) => c.walkable),
+    );
+    if (omen.length === 0) this.omenZone.clear();
+    else this.omenZone.show(this.index, omen, OMEN_COLOR, 0.8);
   }
 
   /** Ascendance choisie pour le magicien de la survie : elle décide de sa figurine. */
@@ -891,6 +901,44 @@ export class WorldScene extends Phaser.Scene {
         this.game.events.emit('banner', 'Combat !');
         return next(900);
       // Lot 12 : la porte du donjon s'ouvre ou se ferme (le passage et la vue changent).
+      case 'bossPhase': {
+        this.syncAll();
+        const v = this.views.get(e.creatureId);
+        if (v) this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
+        this.game.events.emit('banner', e.name);
+        this.game.events.emit('toast', e.text);
+        this.cameras.main.shake(420, 0.008);
+        return next(1400);
+      }
+      case 'bossOmen': {
+        const cell = this.index.cellAtPos(e.at);
+        const p = cell ? gridToScreen(cell.x, cell.y, cell.z) : null;
+        if (p) this.cameraCtl.centerOn(p.x, p.y, true);
+        this.game.events.emit('banner', e.name);
+        this.game.events.emit('toast', `${e.text} Quittez la zone rouge avant le prochain round.`);
+        return next(1300);
+      }
+      case 'bossZone': {
+        const cells: FxPoint[] = [];
+        for (const p of e.cells) {
+          const cell = this.index.cellsAt(p.x, p.y).find((c) => c.walkable);
+          if (!cell || this.fog.seen(this.index, cell) === SEEN_NONE) continue;
+          const at = gridToScreen(cell.x, cell.y, cell.z);
+          cells.push({ x: at.x, y: at.y, depth: depthOf(cell.x, cell.y, cell.z, true) });
+        }
+        this.cameras.main.shake(300, 0.007);
+        this.syncAll();
+        if (cells.length === 0) return next(200);
+        const wait = this.fx.cast({
+          spellId: 'boss',
+          damage: e.damage,
+          targeting: 'burst',
+          from: null,
+          targets: [],
+          cells,
+        });
+        return next(wait);
+      }
       case 'bridgeCut': {
         this.syncAll();
         this.float(this.creature(e.creatureId), 'Pont coupé !', '#ffb347', 16);
