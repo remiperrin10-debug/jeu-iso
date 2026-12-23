@@ -10,7 +10,12 @@ import type { Creature, GameState, ManeuverKind, ReactionSettings } from '@jeu-i
 import { addPortrait, portraitOf } from '../render/art.ts';
 import {
   SHIELDS,
+  LORE_LABELS,
   canClimb,
+  defenseLines,
+  defensesKnown,
+  loreSkillsOf,
+  recallDc,
   climbOptions,
   detectionOf,
   WEAPONS,
@@ -158,6 +163,8 @@ export class CombatHud extends Phaser.Scene {
   private pressedX = BUTTONS_X;
   /** Lot 8 : créatures hors de vue (fournies par la scène du monde). */
   private hidden = new Set<string>();
+  /** Portrait survolé dans la barre d'initiative : identifiant et texte. */
+  private card: { id: string; text: string } | null = null;
   /** Hauteur courante de la barre d'actions (elle passe sur plusieurs lignes si besoin). */
   private barHeight = ACTION_BAR_H;
   private lastActiveId = '';
@@ -247,7 +254,8 @@ export class CombatHud extends Phaser.Scene {
       this.refresh();
     };
     const onTooltip = (lines: string[] | null): void => {
-      this.tooltip.setVisible(!!lines && lines.length > 0).setText(lines ? lines.join('\n') : '');
+      const all = [...(this.card ? [this.card.text] : []), ...(lines ?? [])];
+      this.tooltip.setVisible(all.length > 0).setText(all.join('\n'));
     };
     const onBanner = (text: string): void => this.showBanner(text);
     const onEnded = (result: 'victory' | 'defeat'): void => this.showEnd(result);
@@ -970,6 +978,13 @@ export class CombatHud extends Phaser.Scene {
       () => this.setMode({ kind: 'seek' }),
       'Perception contre la Discrétion de ce qui se cache à 15 ft d’une case en vue.',
     );
+    add(
+      'actions',
+      'Se souvenir',
+      noAction ?? (me.raging ? 'Pas d’action de concentration pendant la rage' : undefined),
+      () => this.setMode({ kind: 'recall' }),
+      'Résistances, faiblesses et immunités d’une créature en vue : Religion pour un mort-vivant, Société pour un humanoïde, Nature pour un animal… Réussite : tout le groupe le sait, pour toute la partie.',
+    );
     // Lot 8, étape 3 : Escalader (palissade, mur, fenêtre, rebord).
     const climbable = climbOptions(this.state, world, me);
     add(
@@ -1296,6 +1311,8 @@ export class CombatHud extends Phaser.Scene {
         return `${MANEUVER_LABELS[this.mode.maneuver]} : cliquez sur un ennemi au contact (Échap pour annuler)`;
       case 'feint':
         return 'Feinter : cliquez sur un ennemi au contact (Échap pour annuler)';
+      case 'recall':
+        return 'Se souvenir : cliquez sur un ennemi en vue, ou sur son portrait (Échap pour annuler)';
       case 'delay':
         return 'Retarder : cliquez la créature après laquelle jouer, sur la carte ou dans la barre d’initiative (Échap pour annuler)';
       case 'huntPrey':
@@ -1546,20 +1563,27 @@ export class CombatHud extends Phaser.Scene {
           ratio > 0.5 ? 0x4fcf5a : ratio > 0.25 ? 0xe8c23a : 0xe0453a,
         )
         .setOrigin(0, 0);
-      box.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
-        if (!this.delayAfter(c.id)) this.openSheet(c.id);
+      // Le portrait vaut la créature : survolé, elle clignote sur la carte ; cliqué, on la vise.
+      box.setInteractive({ useHandCursor: true }).on('pointerdown', (p: Phaser.Input.Pointer) => {
+        if (p.rightButtonDown()) this.openSheet(c.id);
+        else this.game.events.emit('card-click', c.id);
       });
       box.on('pointerover', () =>
-        this.tooltip
-          .setVisible(true)
-          .setText(
-            `${c.name} — initiative ${combat.initiative[id] ?? '?'}${flag ? ` · ${flag}` : ''}\nClic : fiche`,
-          ),
+        this.hoverCard({
+          id: c.id,
+          text: `${c.name} — initiative ${combat.initiative[id] ?? '?'}${flag ? ` · ${flag}` : ''}\nClic : viser, ou centrer la vue · Clic droit : fiche`,
+        }),
       );
-      box.on('pointerout', () => this.tooltip.setVisible(false));
+      box.on('pointerout', () => this.hoverCard(null));
       if (delayed) for (const o of [...face, name, hp, bar]) o.setAlpha(0.55);
       this.initiative.add([box, ...face, strip, name, hp, bar]);
     });
+  }
+
+  private hoverCard(card: { id: string; text: string } | null): void {
+    this.card = card;
+    this.tooltip.setVisible(!!card).setText(card?.text ?? '');
+    this.game.events.emit('card-hover', card?.id ?? null);
   }
 
   /** Lot 9 : Retarder : la carte choisie est la créature après laquelle jouer. */
@@ -2022,6 +2046,18 @@ export class CombatHud extends Phaser.Scene {
     this.fillSheet(id);
   }
 
+  /** Résistances, faiblesses et immunités : ce que le groupe en sait (Se souvenir). */
+  private defenseText(c: Creature): string[] {
+    const lines = defenseLines(templateOf(this.session.world, c));
+    if (c.side === 'party') return lines;
+    if (defensesKnown(this.state, c))
+      return lines.length > 0 ? lines : ['Aucune résistance, faiblesse ni immunité.'];
+    const skills = loreSkillsOf(templateOf(this.session.world, c)).map((k) => LORE_LABELS[k]);
+    return [
+      `Résistances, faiblesses, immunités : inconnues. Action Se souvenir (${skills.join(' ou ')}, DD ${recallDc(this.session.world, c)}).`,
+    ];
+  }
+
   private fillSheet(id: string): void {
     const c = this.creature(id);
     if (!c) return;
@@ -2034,6 +2070,7 @@ export class CombatHud extends Phaser.Scene {
       `PV ${c.hp}/${maxHpOf(world, c)}${c.tempHp ? ` (+${c.tempHp} temporaires)` : ''} · CA ${t.ac + Math.max(0, armorRunesOf(c).potency - (t.acItemBonus ?? 0))} · Vitesse ${c.speedFeet} ft${heroPointsEligible(c) ? ` · Héroïsme ${'★'.repeat(heroPointsOf(c))}${'☆'.repeat(HERO_POINTS_MAX - heroPointsOf(c))}` : ''}`,
       `For ${sign(a.str)}  Dex ${sign(a.dex)}  Con ${sign(a.con)}  Int ${sign(a.int)}  Sag ${sign(a.wis)}  Cha ${sign(a.cha)}`,
       `Perception ${sign(t.perception)} · Vig ${sign(t.fortitude)} · Réf ${sign(t.reflex)} · Vol ${sign(t.will)}`,
+      ...this.defenseText(c),
       [
         `Intimidation ${sign(t.intimidation)}`,
         t.athletics !== undefined ? `Athlétisme ${sign(t.athletics)}` : '',

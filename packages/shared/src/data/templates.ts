@@ -182,6 +182,13 @@ export interface Skills {
   deception?: number;
   /** Lot 11 : Représentation (barde : Contre-représentation, Composition persistante). */
   performance?: number;
+  /** Savoirs, pour Se souvenir. Absents : non entraîné (Intelligence ou Sagesse seule). */
+  arcana?: number;
+  crafting?: number;
+  nature?: number;
+  occultism?: number;
+  religion?: number;
+  society?: number;
 }
 
 /** Lot 5 : bonus de maîtrise (niveau compris) par catégorie d'arme ; 0 si non entraîné. */

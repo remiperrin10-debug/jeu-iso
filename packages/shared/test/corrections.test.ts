@@ -5,6 +5,9 @@ import {
   applyCombatIntent,
   applyDamage,
   checkOutcome,
+  defensesKnown,
+  evaluateRecall,
+  evaluateStrike,
   worldFor,
 } from '../src/index.ts';
 import type { Pos } from '../src/index.ts';
@@ -88,5 +91,94 @@ describe('n° 9 : morts-vivants à 0 PV', () => {
   it('un squelette frappé à la matraque est détruit ; un gobelin est assommé', () => {
     expect(club('skeleton-guard')).toMatchObject({ dead: true, hp: 0 });
     expect(club('goblin-warrior')).toMatchObject({ dead: false, unconscious: true, hp: 0 });
+  });
+});
+
+describe('n° 13 : test nu', () => {
+  it('raté contre une cible masquée : un événement dit pourquoi, pour l’afficher', () => {
+    const s = combatState(world, [
+      { id: 'kael', templateId: 'kael', pos: P(2, 2) },
+      { id: 'gob', templateId: 'goblin-warrior', pos: P(3, 2) },
+    ]);
+    creature(s, 'gob').effects = [
+      { kind: 'blur', value: 1, label: 'Flou', sourceId: 'gob' },
+    ];
+    const ctx = ctxOf(world, s, scripted([3]));
+    applyCombatIntent(ctx, {
+      type: 'strike',
+      creatureId: 'kael',
+      targetId: 'gob',
+      weaponId: 'longsword',
+    });
+    expect(ctx.events.find((e) => e.type === 'flatCheck')).toMatchObject({
+      creatureId: 'kael',
+      targetId: 'gob',
+      awareness: 'concealed',
+      dc: 5,
+      natural: 3,
+      ok: false,
+    });
+  });
+});
+
+describe('n° 14 : Se souvenir', () => {
+  const scene = () => {
+    const s = combatState(world, [
+      { id: 'fenn', templateId: 'fenn-3', pos: P(2, 2) },
+      { id: 'os-1', templateId: 'skeleton-guard', pos: P(4, 2) },
+      { id: 'os-2', templateId: 'skeleton-guard', pos: P(5, 2) },
+      { id: 'mort', templateId: 'plague-zombie', pos: P(6, 3) },
+      { id: 'gob', templateId: 'goblin-warrior', pos: P(7, 3) },
+    ]);
+    for (const id of ['os-1', 'os-2', 'mort', 'gob']) creature(s, id).side = 'enemy';
+    return s;
+  };
+  const recall = (s: ReturnType<typeof scene>, targetId: string, die: number) => {
+    const ctx = ctxOf(world, s, scripted([die]));
+    applyCombatIntent(ctx, { type: 'recall', creatureId: 'fenn', targetId });
+    return ctx.s;
+  };
+
+  it('la compétence et le DD dépendent de la créature', () => {
+    const s = scene();
+    const ev = (id: string) => evaluateRecall(s, world, creature(s, 'fenn'), creature(s, id));
+    // Garde squelette : niveau −1, mort-vivant ; gobelin : humanoïde.
+    expect(ev('os-1')).toMatchObject({ possible: true, skill: 'religion', dc: 13 });
+    expect(ev('gob')).toMatchObject({ possible: true, skill: 'society', dc: 13 });
+  });
+
+  it('réussite : toutes les créatures de cette sorte, et l’aperçu compte la résistance', () => {
+    const before = scene();
+    const hit = (s: ReturnType<typeof scene>) =>
+      evaluateStrike(s, world, creature(s, 'fenn'), creature(s, 'os-2'), 'staff', {
+        defenses: true,
+      });
+    expect(defensesKnown(before, creature(before, 'os-1'))).toBe(false);
+    const s = recall(before, 'os-1', 10);
+    expect(s.combat!.actionsLeft).toBe(2);
+    expect(defensesKnown(s, creature(s, 'os-2'))).toBe(true);
+    expect(defensesKnown(s, creature(s, 'mort'))).toBe(false);
+    // Bâton : contondant, le squelette n'y résiste pas ; arbalète : perforant, 5 de moins.
+    expect(hit(s).against!.notes).toEqual([]);
+    const bolt = evaluateStrike(
+      s,
+      world,
+      { ...creature(s, 'fenn'), templateId: 'garde-fortin' },
+      creature(s, 'os-2'),
+      'crossbow',
+      { defenses: true },
+    );
+    expect(bolt.against!.notes).toEqual(['résistance 5 (perforants)']);
+    expect(bolt.against!.total).toBeLessThan(bolt.averageHit);
+  });
+
+  it('réussite critique : une autre créature du même savoir ; échec : ce héros n’insiste pas', () => {
+    const crit = recall(scene(), 'os-1', 20);
+    expect(crit.lore!.known).toEqual(['skeleton-guard', 'plague-zombie']);
+    const miss = recall(scene(), 'os-1', 2);
+    expect(miss.lore!.known).toEqual([]);
+    expect(() => recall(miss, 'os-2', 20)).toThrow();
+    // Un gobelin relève d'un autre savoir : il peut essayer.
+    expect(recall(miss, 'gob', 15).lore!.known).toEqual(['goblin-warrior']);
   });
 });

@@ -261,7 +261,10 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
       suddenCharge: true,
       reactiveShield: true,
     },
-    skillRanks: { acrobatics: { attr: 'dex', rank: 'untrained' } },
+    skillRanks: {
+      acrobatics: { attr: 'dex', rank: 'untrained' },
+      society: { attr: 'int', rank: 'trained' },
+    },
     // Lot 11 : progression du guerrier (Player Core p. 138-141).
     levels: {
       3: {
@@ -343,6 +346,7 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
     skillRanks: {
       acrobatics: { attr: 'dex', rank: 'untrained' },
       medicine: { attr: 'wis', rank: 'trained' },
+      nature: { attr: 'wis', rank: 'trained' },
     },
     // Lot 11 : progression du rôdeur (Player Core p. 146-149).
     levels: {
@@ -427,7 +431,10 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
       suddenCharge: true,
       dwarvenDoughtiness: true,
     },
-    skillRanks: { acrobatics: { attr: 'dex', rank: 'untrained' } },
+    skillRanks: {
+      acrobatics: { attr: 'dex', rank: 'untrained' },
+      nature: { attr: 'wis', rank: 'trained' },
+    },
     feats: [
       { name: 'Rage', source: 'barbare', coded: true },
       {
@@ -490,6 +497,8 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
       stealth: { attr: 'dex', rank: 'trained' },
       diplomacy: { attr: 'cha', rank: 'trained' },
       deception: { attr: 'cha', rank: 'trained' },
+      crafting: { attr: 'int', rank: 'trained' },
+      society: { attr: 'int', rank: 'trained' },
     },
     // Lot 11 : progression du roublard (Player Core p. 158-161).
     levels: {
@@ -569,6 +578,7 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
       acrobatics: { attr: 'dex', rank: 'untrained' },
       medicine: { attr: 'wis', rank: 'trained' },
       diplomacy: { attr: 'cha', rank: 'trained' },
+      religion: { attr: 'wis', rank: 'trained' },
     },
     // Lot 11 : progression du prêtre cloîtré (Player Core p. 108-113) ; source divine au rang le
     // plus haut, 5 emplacements au niveau 5.
@@ -675,7 +685,15 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
     },
     classKey: 'int',
     abilities: {},
-    skillRanks: { acrobatics: { attr: 'dex', rank: 'untrained' } },
+    skillRanks: {
+      acrobatics: { attr: 'dex', rank: 'untrained' },
+      arcana: { attr: 'int', rank: 'trained' },
+      crafting: { attr: 'int', rank: 'trained' },
+      nature: { attr: 'wis', rank: 'trained' },
+      occultism: { attr: 'int', rank: 'trained' },
+      religion: { attr: 'wis', rank: 'trained' },
+      society: { attr: 'int', rank: 'trained' },
+    },
     spellcasting: {
       key: 'int',
       tradition: 'arcane',
@@ -739,6 +757,8 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
     classKey: 'cha',
     abilities: { counterPerformance: true, lingeringComposition: true },
     skillRanks: {
+      occultism: { attr: 'int', rank: 'trained' },
+      society: { attr: 'int', rank: 'trained' },
       acrobatics: { attr: 'dex', rank: 'trained' },
       diplomacy: { attr: 'cha', rank: 'trained' },
       deception: { attr: 'cha', rank: 'trained' },
@@ -863,7 +883,10 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
       bloodMagic: { spells: ['fear', 'invisibility', 'haste', 'flurryOfClaws'] },
       reachSpell: true,
     },
-    skillRanks: { acrobatics: { attr: 'dex', rank: 'untrained' } },
+    skillRanks: {
+      acrobatics: { attr: 'dex', rank: 'untrained' },
+      arcana: { attr: 'int', rank: 'trained' },
+    },
     spellcasting: {
       key: 'cha',
       tradition: 'arcane',
@@ -1048,7 +1071,15 @@ function fennLevel3(): CreatureTemplate {
         held: ['staff'],
       },
       abilities: { toughness: true },
-      skills: { acrobatics: 2 },
+      skills: {
+        acrobatics: 2,
+        arcana: 11,
+        crafting: 9,
+        nature: 6,
+        occultism: 9,
+        religion: 6,
+        society: 9,
+      },
       spellcasting: {
         key: 'int',
         tradition: 'arcane',

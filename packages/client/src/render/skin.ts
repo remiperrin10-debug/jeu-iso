@@ -112,6 +112,8 @@ const BY_LABEL: readonly [RegExp, string][] = [
   [/^Être furtif/, 'furtif'],
   [/^Se cacher/, 'cacher'],
   [/^Chercher/, 'chercher'],
+  // En attendant sa propre icône (« souvenir »).
+  [/^Se souvenir/, 'parchemin'],
   [/^Escalader/, 'escalader'],
   [/^Sauter/, 'sauter'],
   [/^Charge/, 'charger'],

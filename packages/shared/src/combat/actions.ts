@@ -77,6 +77,7 @@ import { delayTurn, endTurn, enterRage, settle, startCombat } from './turns.ts';
 import { hide, refreshStealth, revealAfter, seek, sneakResolve, sneakStart } from './stealth.ts';
 import { abandonClimb, climbAction, clearBrokenClimbs } from './climb.ts';
 import { feint, maneuver, pickUp, throwAway } from './maneuvers.ts';
+import { recallKnowledge } from './recall.ts';
 import { detectionOf, knowsWhere, setStealth } from '../vision/detection.ts';
 
 export function requireActive(ctx: Ctx, id: string, cost: number): Creature {
@@ -1175,6 +1176,9 @@ function dispatchCombatIntent(
       return settle(ctx);
     case 'feint':
       feint(ctx, intent);
+      return settle(ctx);
+    case 'recall':
+      recallKnowledge(ctx, intent);
       return settle(ctx);
     case 'pickUp':
       pickUp(ctx, intent);

@@ -567,7 +567,17 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
         ...(has('undying-ferocity') ? { undyingFerocity: true } : {}),
         ...(has('incredible-initiative') ? { incredibleInitiative: true } : {}),
       },
-      skills: { acrobatics: attributes.dex + 2 + level },
+      // Savoirs : Arcanes (sa classe), expert dès le niveau 3 (hausse de compétence) ; les cinq
+      // autres pris parmi ses 2 + Intelligence compétences au choix (hypothèse).
+      skills: {
+        acrobatics: attributes.dex + 2 + level,
+        arcana: attributes.int + 4 + level,
+        crafting: attributes.int + 2 + level,
+        nature: attributes.wis + 2 + level,
+        occultism: attributes.int + 2 + level,
+        religion: attributes.wis + 2 + level,
+        society: attributes.int + 2 + level,
+      },
       spellcasting: {
         key: 'int',
         tradition: 'arcane',

@@ -50,6 +50,9 @@ export const COLORS = {
   transition: 0xd9b13b,
   hover: 0xffffff,
   hoverBad: 0xff4d4d,
+  /** Case de la créature visée : ennemie, alliée. */
+  targetFoe: 0xff7a4a,
+  targetAlly: 0x7ee08a,
   path: 0xfff3c4,
   // Lot 8, étape 3 : nature des cases et ouvertures.
   water: 0x2f5f96,

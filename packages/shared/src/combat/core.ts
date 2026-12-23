@@ -18,7 +18,7 @@ import { attackFor, attacksOf, handsUsed, strikeBlocker, usesHands } from '../in
 import { SHIELDS, weaponById } from '../data/items.ts';
 import type { WeaponDef } from '../data/items.ts';
 import type { SaveType } from '../data/spells.ts';
-import { autoHeightenRank, heightenSteps, spellById } from '../data/spells.ts';
+import { DAMAGE_TYPE_LABELS, autoHeightenRank, heightenSteps, spellById } from '../data/spells.ts';
 import { AFFLICTIONS } from '../data/afflictions.ts';
 import { RUNES, armorEnergyResistances, armorRunesOf, weaponRunesOf } from '../data/runes.ts';
 import { wornOf, wornSkillBonus, wornUsed } from '../data/worn.ts';
@@ -508,6 +508,8 @@ export interface StrikeEvaluation {
   /** Lot 8, étape 2 : comment l'attaquant détecte la cible, et le test nu à réussir (0 : aucun). */
   awareness: Awareness;
   flatDc: number;
+  /** Aperçu demandé (`defenses`) : moyenne d'un coup après résistances et faiblesses. */
+  against?: { total: number; notes: string[] };
 }
 
 /** Lot 10 : Sanctuaire : l'attaquant ne peut plus attaquer la cible (ce tour-ci ou jusqu'au bout). */
@@ -530,6 +532,8 @@ export function evaluateStrike(
     guess?: boolean;
     /** Lot 9, étape 3 : arme lancée (trait lancer) : Frappe à distance. */
     thrown?: boolean;
+    /** Aperçu : dégâts moyens après les défenses de la cible, quand le groupe les connaît. */
+    defenses?: boolean;
   } = {},
 ): StrikeEvaluation {
   const base = weaponById(weaponId);
@@ -668,6 +672,15 @@ export function evaluateStrike(
     averageHit: avg.hit,
     awareness,
     flatDc,
+    ...(opts.defenses
+      ? {
+          against: throughDefenses(
+            world,
+            target,
+            damageByType(damageParts(s, world, attacker, target, weapon, attack, offGuard)),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -1126,6 +1139,17 @@ const DAMAGE_LABEL: Readonly<Record<string, string>> = {
   electricity: 'électricité',
 };
 
+/** Moyenne d'un coup, type par type. */
+function damageByType(parts: DamageParts): Record<string, number> {
+  const out: Record<string, number> = {};
+  const add = (type: string, n: number): void => {
+    out[type] = (out[type] ?? 0) + n;
+  };
+  for (const d of parts.dice) add(d.type ?? parts.mainType, (d.count * (d.sides + 1)) / 2);
+  for (const f of parts.flat) add(parts.mainType, f.value);
+  return out;
+}
+
 function averageDamage(
   s: GameState,
   world: World,
@@ -1461,24 +1485,13 @@ function knockOut(ctx: Ctx, c: Creature, critical: boolean): void {
   increaseDying(ctx, c, (critical ? 2 : 1) + c.wounded);
 }
 
-/**
- * Lot 7 : immunité, résistance et faiblesse de la cible à ce type de dégâts (Player Core p. 408).
- * Renvoie les dégâts après ajustement, et l'écrit au journal quand ils changent.
- */
-export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: string): number {
-  if (amount <= 0) return amount;
-  const t = templateOf(ctx.world, target);
-  const label = DAMAGE_LABEL[type] ?? type;
-  if (t.immunities?.includes(type)) {
-    log(ctx, 'damage', `${target.name} est immunisé aux dégâts de ${label}.`);
-    return 0;
-  }
-  let out = amount;
-  // Relique « Cœur de braise ».
-  if (type === 'fire' && target.side === 'enemy' && hasRelic(ctx.s, 'braise')) {
-    out += 3;
-    log(ctx, 'damage', `Cœur de braise : +3 dégâts de feu.`);
-  }
+/** Ce que la cible oppose à un type de dégâts : profil, sorts en cours, runes d'armure. */
+export function defenseAgainst(
+  world: World,
+  target: Creature,
+  type: string,
+): { immune: boolean; resistance: number; weakness: number } {
+  const t = templateOf(world, target);
   // Lot 10 : résistances et faiblesses posées par des sorts (Résistance aux énergies, Morsure du
   // froid) : on garde la plus forte de chaque.
   const fromEffects = (kind: 'resistance' | 'weakness'): number =>
@@ -1488,12 +1501,60 @@ export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: s
     );
   // Lot 10, étape 3 : rune de résistance aux énergies sur l'armure : résistance 5.
   const rune = armorEnergyResistances(target).includes(type) ? 5 : 0;
-  const res = Math.max(t.resistances?.[type] ?? 0, fromEffects('resistance'), rune);
+  return {
+    immune: !!t.immunities?.includes(type),
+    resistance: Math.max(t.resistances?.[type] ?? 0, fromEffects('resistance'), rune),
+    weakness: Math.max(t.weaknesses?.[type] ?? 0, fromEffects('weakness')),
+  };
+}
+
+/** Dégâts moyens par type, une fois passées les défenses de la cible (aperçu seulement). */
+export function throughDefenses(
+  world: World,
+  target: Creature,
+  byType: Readonly<Record<string, number>>,
+): { total: number; notes: string[] } {
+  const notes: string[] = [];
+  let total = 0;
+  for (const [type, amount] of Object.entries(byType)) {
+    const d = defenseAgainst(world, target, type);
+    const label = DAMAGE_TYPE_LABELS[type] ?? type;
+    if (d.immune) {
+      notes.push(`immunisé (${label})`);
+      continue;
+    }
+    if (d.resistance > 0) notes.push(`résistance ${d.resistance} (${label})`);
+    if (d.weakness > 0) notes.push(`faiblesse ${d.weakness} (${label})`);
+    const left = Math.max(0, amount - d.resistance);
+    total += left > 0 ? left + d.weakness : 0;
+  }
+  const hard = templateOf(world, target).hardness ?? 0;
+  if (hard > 0) notes.push(`Solidité ${hard}`);
+  return { total: Math.max(0, total - hard), notes };
+}
+
+/**
+ * Lot 7 : immunité, résistance et faiblesse de la cible à ce type de dégâts (Player Core p. 408).
+ * Renvoie les dégâts après ajustement, et l'écrit au journal quand ils changent.
+ */
+export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: string): number {
+  if (amount <= 0) return amount;
+  const label = DAMAGE_LABEL[type] ?? type;
+  if (defenseAgainst(ctx.world, target, type).immune) {
+    log(ctx, 'damage', `${target.name} est immunisé aux dégâts de ${label}.`);
+    return 0;
+  }
+  let out = amount;
+  // Relique « Cœur de braise ».
+  if (type === 'fire' && target.side === 'enemy' && hasRelic(ctx.s, 'braise')) {
+    out += 3;
+    log(ctx, 'damage', `Cœur de braise : +3 dégâts de feu.`);
+  }
+  const { resistance: res, weakness: weak } = defenseAgainst(ctx.world, target, type);
   if (res > 0) {
     out = Math.max(0, out - res);
     log(ctx, 'damage', `Résistance ${res} de ${target.name} : ${amount} → ${out}.`);
   }
-  const weak = Math.max(t.weaknesses?.[type] ?? 0, fromEffects('weakness'));
   if (weak > 0 && out > 0) {
     log(ctx, 'damage', `Faiblesse ${weak} de ${target.name} : ${out} → ${out + weak}.`);
     out += weak;
@@ -1901,6 +1962,16 @@ export function passFlatCheck(
     if (!ok) log(ctx, 'roll', `${actor.name} frappe au hasard… et ne touche rien.`);
     return ok;
   }
+  if (awareness === 'concealed' || awareness === 'hidden')
+    ctx.events.push({
+      type: 'flatCheck',
+      creatureId: actor.id,
+      targetId: target.id,
+      awareness,
+      dc,
+      natural,
+      ok,
+    });
   log(
     ctx,
     'roll',

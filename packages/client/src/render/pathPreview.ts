@@ -10,11 +10,20 @@ const PREVIEW_DEPTH = 2_000_000;
 /** Case survolée (F5) et prévisualisation du chemin et de son coût (F7). */
 export class PathPreview {
   private readonly hover: Phaser.GameObjects.Image;
+  /** Case de la créature visée, au-dessus du décor : visible même derrière un mur. */
+  private readonly mark: Phaser.GameObjects.Image;
+  private pulse: Phaser.Tweens.Tween | null = null;
+  private readonly scene: Phaser.Scene;
   private readonly line: Phaser.GameObjects.Graphics;
   private readonly label: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene) {
+    this.scene = scene;
     this.hover = scene.add.image(0, 0, TEX.hover).setVisible(false);
+    this.mark = scene.add
+      .image(0, 0, TEX.hover)
+      .setVisible(false)
+      .setDepth(PREVIEW_DEPTH - 1);
     this.line = scene.add.graphics().setDepth(PREVIEW_DEPTH);
     this.label = scene.add
       .text(0, 0, '', {
@@ -29,8 +38,41 @@ export class PathPreview {
       .setVisible(false);
   }
 
+  /**
+   * Case réelle de la créature visée (rien : plus de cible). Elle remplace la case sous la souris,
+   * qui tombe souvent à côté quand on pointe le corps. `blink` : visée depuis son portrait.
+   */
+  showTarget(cell: Cell | undefined, hostile: boolean, blink = false): void {
+    if (!cell) {
+      this.mark.setVisible(false);
+      this.pulse?.remove();
+      this.pulse = null;
+      return;
+    }
+    const s = gridToScreen(cell.x, cell.y, cell.z);
+    this.mark
+      .setPosition(s.x, s.y)
+      .setTint(hostile ? COLORS.targetFoe : COLORS.targetAlly)
+      .setVisible(true);
+    this.hover.setVisible(false);
+    if (blink && !this.pulse)
+      this.pulse = this.scene.tweens.add({
+        targets: this.mark,
+        alpha: { from: 1, to: 0.25 },
+        duration: 330,
+        yoyo: true,
+        repeat: -1,
+      });
+    else if (!blink) {
+      this.pulse?.remove();
+      this.pulse = null;
+      this.mark.setAlpha(1);
+    }
+  }
+
   /** Surligne la case survolée, en rouge si elle est inaccessible. */
   showHover(cell: Cell | undefined, accessible: boolean): void {
+    if (this.mark.visible) return;
     if (!cell) {
       this.hover.setVisible(false);
       return;

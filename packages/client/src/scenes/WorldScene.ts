@@ -25,6 +25,12 @@ import type {
 import {
   SEEN_NONE,
   CLIMB_LABELS,
+  LORE_LABELS,
+  defensesKnown,
+  evaluateRecall,
+  flatCheckChance,
+  flatCheckDc,
+  throughDefenses,
   CRIT_SPEC_TEXT,
   MANEUVER_LABELS,
   bestDamageType,
@@ -113,6 +119,8 @@ export type CombatMode =
   /** Lot 9 : manœuvres d'Athlétisme et Feinter. */
   | { kind: 'maneuver'; maneuver: ManeuverKind }
   | { kind: 'feint' }
+  /** Se souvenir des défenses d'une créature. */
+  | { kind: 'recall' }
   /** Lot 9 : Retarder (choix dans la barre d'initiative). */
   | { kind: 'delay' }
   | { kind: 'huntPrey' }
@@ -221,6 +229,10 @@ export class WorldScene extends Phaser.Scene {
   private pendingTransition = false;
   private transitioning = false;
   private hoverKey = '';
+  /** Créature dont le portrait est survolé dans la barre d'initiative. */
+  private card: string | null = null;
+  /** Clics sans effet au même endroit : on vise la créature suivante de la pile. */
+  private pick = { x: 0, y: 0, shift: 0 };
   /** Refonte du HUD : instants des derniers textes flottants, par créature (empilement). */
   private floatStack = new Map<string, number[]>();
   /** Refonte du HUD : position du clic droit (annuler s'il n'a pas glissé). */
@@ -300,10 +312,20 @@ export class WorldScene extends Phaser.Scene {
       this.hoverKey = '';
     };
     this.game.events.on('trap-mode', onTrapMode);
+    // Portraits de la barre d'initiative : les survoler montre la créature, les cliquer la vise.
+    const onCard = (id: string | null): void => {
+      this.card = id;
+      this.hoverKey = '';
+    };
+    this.game.events.on('card-hover', onCard);
+    const onCardClick = (id: string): void => this.clickCard(id);
+    this.game.events.on('card-click', onCardClick);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribe();
       this.game.events.off('combat-mode', onMode);
       this.game.events.off('trap-mode', onTrapMode);
+      this.game.events.off('card-hover', onCard);
+      this.game.events.off('card-click', onCardClick);
     });
   }
 
@@ -941,6 +963,19 @@ export class WorldScene extends Phaser.Scene {
         this.float(this.creature(e.creatureId), 'Chausse-trappes !', '#c4c9d0', 13);
         return next(350);
       }
+      case 'flatCheck': {
+        const t = this.creature(e.targetId);
+        const view = t ? this.views.get(t.id) : undefined;
+        if (e.ok || !t || !view) return next(0);
+        const text = `${e.awareness === 'concealed' ? 'Masqué' : 'Caché'} : ${e.natural} contre ${e.dc}, raté`;
+        if (this.shownCreature(t)) this.float(t, text, '#ffb26b', 15);
+        // Cible cachée : on connaît sa case, pas sa silhouette.
+        else {
+          const at = gridToScreen(t.pos.x, t.pos.y, this.index.cellAtPos(t.pos)?.z ?? 0);
+          floatText(this, at.x, at.y - FLOAT_Y / 2, text, '#ffb26b', { size: 15 });
+        }
+        return next(650);
+      }
       case 'conditionChanged':
         this.syncAll();
         this.float(this.creature(e.creatureId), e.text, '#d7b6ff', 12);
@@ -1162,7 +1197,11 @@ export class WorldScene extends Phaser.Scene {
     if (views.length === 0) return;
     const x = views.reduce((s, v) => s + v.feet.x, 0) / views.length;
     const y = views.reduce((s, v) => s + v.feet.y, 0) / views.length;
-    // Centré dans la partie visible, au-dessus des barres du bas.
+    this.lookAt(x, y, animate);
+  }
+
+  /** Centre ce point dans la partie visible, au-dessus des barres du bas. */
+  private lookAt(x: number, y: number, animate: boolean): void {
     const offset = this.hudBottom() / 2 / this.cameras.main.zoom;
     this.cameraCtl.centerOn(x, y - 20 + offset, animate);
   }
@@ -1183,19 +1222,88 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
-  /** Créature sous le pointeur : pion touché, ou occupant de la case visée. */
+  /** Créature sous le pointeur, ou la suivante de la pile après un clic resté sans effet. */
   private creatureAt(wx: number, wy: number, cell: Cell | undefined): Creature | undefined {
+    const stack = this.stackAt(wx, wy, cell);
+    return stack[this.pick.shift % Math.max(1, stack.length)];
+  }
+
+  /**
+   * Créatures sous le pointeur : pions touchés, puis occupant de la case. Celles que l'action en
+   * cours vise d'habitude passent devant (un ennemi derrière un garde), puis la plus proche.
+   */
+  private stackAt(wx: number, wy: number, cell: Cell | undefined): Creature[] {
     // Lot 8 : une créature hors de vue n'est ni survolée ni cliquée ; une créature cachée (case
     // connue, marquée « ? ») se vise sur sa case.
-    const hit = [...this.views.values()]
+    const hits = [...this.views.values()]
       .filter((v) => v.container.visible && v.hitTest(wx, wy))
-      .sort((a, b) => b.depth - a.depth)[0];
-    if (hit) return this.creature(hit.id);
-    if (!cell) return undefined;
-    const c = occupant(this.session.state, this.session.state.mapId, cell);
-    if (!c) return undefined;
-    if (this.views.get(c.id)?.container.visible !== false) return c;
-    return this.awarenessOf(c) === 'hidden' && this.session.state.combat ? c : undefined;
+      .sort((a, b) => b.depth - a.depth)
+      .map((v) => this.creature(v.id))
+      .filter((c) => c !== undefined);
+    const state = this.session.state;
+    const on = cell ? occupant(state, state.mapId, cell) : undefined;
+    if (on && !hits.includes(on)) {
+      const shown = this.views.get(on.id)?.container.visible !== false;
+      if (shown || (this.awarenessOf(on) === 'hidden' && state.combat)) hits.push(on);
+    }
+    return hits
+      .map((c, i) => ({ c, i, rank: this.aimRank(c) }))
+      .sort((a, b) => a.rank - b.rank || a.i - b.i)
+      .map((x) => x.c);
+  }
+
+  /** Préférence entre des pions qui se recouvrent : 0 pour ce que l'action vise d'habitude. */
+  private aimRank(c: Creature): number {
+    if (c.dead) return 3;
+    const me = this.activePartyMember();
+    if (!me) return 0;
+    const m = this.mode;
+    const ally = c.side === me.side;
+    let helps = m.kind === 'battleMedicine' || (m.kind === 'item' && m.itemId !== 'masque-demon');
+    if (m.kind === 'spell') {
+      const spell = spellById(m.spellId);
+      helps = spell.id === 'heal' || (!spell.damage && !spell.attack && !spell.save);
+    }
+    if (ally === helps) return 0;
+    return c.structure ? 2 : 1;
+  }
+
+  /** L'action en cours vise-t-elle cette créature, et non la case sous la souris ? */
+  private aimsAt(me: Creature, target: Creature | undefined): target is Creature {
+    if (!target || target.dead) return false;
+    const m = this.mode;
+    switch (m.kind) {
+      case 'spell':
+        return !this.isAreaSpell(m) && spellById(m.spellId).targeting !== 'summon';
+      case 'item':
+      case 'battleMedicine':
+      case 'delay':
+        return true;
+      case 'breath':
+      case 'seek':
+      case 'leap':
+      case 'climb':
+      case 'sneak':
+      case 'step':
+        return false;
+      default:
+        return this.isOffensiveTarget(me, target);
+    }
+  }
+
+  /** Clic sur un portrait : comme un clic sur la créature si on la vise, sinon la caméra y va. */
+  private clickCard(id: string): void {
+    const c = this.creature(id);
+    if (!c) return;
+    const me = this.activePartyMember();
+    const cell = this.index.cellAtPos(c.pos);
+    if (me && !this.busy && this.aimsAt(me, c)) {
+      const err = this.combatClick(me, c, cell);
+      if (err) this.game.events.emit('toast', err);
+      return;
+    }
+    const v = this.views.get(id);
+    if (v) this.lookAt(v.feet.x, v.feet.y, true);
   }
 
   /**
@@ -1446,11 +1554,29 @@ export class WorldScene extends Phaser.Scene {
 
     const me = this.activePartyMember();
     if (!me || this.busy) return;
+    const err = this.combatClick(me, target, cell);
+    if (!err) return;
+    // Rien ne s'est passé et d'autres pions sont dessous : le prochain clic au même endroit y va.
+    const stack = this.stackAt(world.x, world.y, cell).filter((c) => !c.dead);
+    if (stack.length > 1) {
+      this.pick = { x: pointer.x, y: pointer.y, shift: this.pick.shift + 1 };
+      this.hoverKey = '';
+      const next = stack[this.pick.shift % stack.length];
+      this.game.events.emit('toast', `${err} Recliquez ici pour viser ${next?.name}.`);
+    } else this.game.events.emit('toast', err);
+  }
+
+  /** Clic pendant notre tour : renvoie ce qui l'empêche, ou null si l'action est partie. */
+  private combatClick(
+    me: Creature,
+    target: Creature | undefined,
+    cell: Cell | undefined,
+  ): string | null {
     let err: string | null = null;
     const mode = this.mode;
     if (mode.kind === 'spell') {
       const r = this.castFromMode(me, mode, target, cell);
-      if (r === 'keep') return;
+      if (r === 'keep') return null;
       err = r;
     } else if (mode.kind === 'breath') {
       err = cell
@@ -1518,8 +1644,11 @@ export class WorldScene extends Phaser.Scene {
       else if (mode.kind === 'auto') err = this.session.combatMove(cell);
       else err = 'Choisissez une cible.';
     }
-    if (err) this.game.events.emit('toast', err);
-    else this.setMode({ kind: 'auto' });
+    if (!err) {
+      this.pick.shift = 0;
+      this.setMode({ kind: 'auto' });
+    }
+    return err;
   }
 
   /**
@@ -1668,6 +1797,17 @@ export class WorldScene extends Phaser.Scene {
     return this.session.act({ ...base, targetIds: picks });
   }
 
+  /** Test nu à réussir d'abord, contre une cible masquée ou cachée. */
+  private flatLines(me: Creature, targets: readonly Creature[]): string[] {
+    return targets.flatMap((t) => {
+      const a = detectionOf(this.session.state, this.session.world, me, t);
+      const dc = flatCheckDc(a);
+      if (dc <= 0) return [];
+      const who = targets.length > 1 ? `${t.name}, ` : '';
+      return `D’abord un test nu DD ${dc} (${who}${a === 'concealed' ? 'masquée' : 'cachée'}) : ${Math.round(flatCheckChance(dc) * 100)} %, sinon l’action est perdue`;
+    });
+  }
+
   /** Infobulle d'un sort sur une cible ou une zone. */
   private spellTooltip(
     me: Creature,
@@ -1731,20 +1871,28 @@ export class WorldScene extends Phaser.Scene {
     if (!area && !target) return { lines: [head, spell.summary], cells: [], ok: false };
     if (!r.ok)
       return { lines: [head, `Impossible : ${r.reason ?? ''}`], cells: r.cells, ok: false };
-    const lines = [head];
+    // Un sort qui vise (et non une zone) demande le test nu, comme une Frappe.
+    const lines = [head, ...(area ? [] : this.flatLines(me, r.targets))];
     const dmg = spellDamageAt(spell, rank);
     // Lot 7, étape 3 : Brûle-le ! (gobelin) : bonus aux dégâts de feu des sorts.
     const burn =
       dmg?.type === 'fire' && templateOf(world, me).abilities.burnIt
         ? Math.max(1, Math.floor(rank / 2))
         : 0;
+    // Ce que la cible oppose à ce type de dégâts, si le groupe s'en est souvenu.
+    const defense = (t: Creature): string =>
+      dmg && t.side === 'enemy' && defensesKnown(s, t)
+        ? throughDefenses(world, t, { [dmg.type]: 1 })
+            .notes.map((n) => ` · ${n}`)
+            .join('')
+        : '';
     const dmgText = dmg
       ? `${dmg.count}d${dmg.sides}${dmg.flat ? `+${dmg.flat}` : ''}${burn ? ` +${burn} (Brûle-le !)` : ''} ${DAMAGE_TYPE_LABELS[dmg.type] ?? dmg.type}`
       : '';
     if (spell.attack && target) {
       const ev = evaluateSpellAttack(s, world, me, target, r.range);
       lines.push(
-        `Toucher ${pct(ev.chances.success + ev.chances.critSuccess)} · critique ${pct(ev.chances.critSuccess)} · ${dmgText}`,
+        `Toucher ${pct(ev.chances.success + ev.chances.critSuccess)} · critique ${pct(ev.chances.critSuccess)} · ${dmgText}${defense(target)}`,
         `Jet : ${ev.modifierParts.map((p) => `${p.value >= 0 ? '+' : '−'}${Math.abs(p.value)} ${p.label}`).join(', ')} contre ${ev.dc}`,
       );
     } else if ((spell.id === 'forceBarrage' || spell.id === 'forceBolt') && dmg) {
@@ -1755,7 +1903,7 @@ export class WorldScene extends Phaser.Scene {
           : 1;
       const avg = n * ((dmg.count * (dmg.sides + 1)) / 2 + (dmg.flat ?? 0));
       lines.push(
-        `Touche automatiquement : ${n} × ${dmg.count}d${dmg.sides}+${dmg.flat ?? 0} force (moyenne ${avg.toFixed(1).replace('.', ',')})`,
+        `Touche automatiquement : ${n} × ${dmg.count}d${dmg.sides}+${dmg.flat ?? 0} force (moyenne ${avg.toFixed(1).replace('.', ',')})${target ? defense(target) : ''}`,
       );
     } else if (spell.id === 'heal') {
       const sides = templateOf(world, me).abilities.healingHands ? 10 : 8;
@@ -1777,7 +1925,7 @@ export class WorldScene extends Phaser.Scene {
         );
         const ch = degreeChances(mod, r.dc);
         lines.push(
-          `  ${t.name}${t.side === me.side ? ' (allié !)' : ''} : rate ${pct(ch.failure + ch.critFailure)}`,
+          `  ${t.name}${t.side === me.side ? ' (allié !)' : ''} : ${pct(ch.failure + ch.critFailure)} de rater sa sauvegarde${defense(t)}`,
         );
       }
       if (r.targets.length > 6) lines.push(`  … et ${r.targets.length - 6} autres`);
@@ -1843,6 +1991,8 @@ export class WorldScene extends Phaser.Scene {
       });
     if (this.mode.kind === 'feint')
       return this.session.act({ type: 'feint', creatureId: me.id, targetId: target.id });
+    if (this.mode.kind === 'recall')
+      return this.session.act({ type: 'recall', creatureId: me.id, targetId: target.id });
     if (this.mode.kind === 'huntPrey')
       return this.session.act({ type: 'huntPrey', creatureId: me.id, targetId: target.id });
     const weaponId = this.weaponFor(me, target);
@@ -1862,8 +2012,10 @@ export class WorldScene extends Phaser.Scene {
   private strikeTooltip(me: Creature, target: Creature, weaponId: string): string[] {
     const thrown =
       this.mode.kind === 'strike' && this.mode.weaponId === weaponId && !!this.mode.thrown;
+    const known = defensesKnown(this.session.state, target);
     const ev = evaluateStrike(this.session.state, this.session.world, me, target, weaponId, {
       thrown,
+      defenses: known,
     });
     const pct = (x: number): string => `${Math.round(x * 100)} %`;
     const hidden = this.awarenessOf(target) === 'hidden';
@@ -1874,13 +2026,16 @@ export class WorldScene extends Phaser.Scene {
     // Lot 8, étape 2 : test nu avant le jet d'attaque.
     if (ev.flatDc > 0)
       lines.push(
-        `D’abord un test nu DD ${ev.flatDc} (${ev.awareness === 'concealed' ? 'masquée' : 'cachée'}) : ${pct((21 - ev.flatDc) / 20)}`,
+        `D’abord un test nu DD ${ev.flatDc} (${ev.awareness === 'concealed' ? 'masquée' : 'cachée'}) : ${pct((21 - ev.flatDc) / 20)}, sinon l’action est perdue`,
       );
     lines.push(
       `Toucher ${pct(ev.chances.success + ev.chances.critSuccess)} · critique ${pct(ev.chances.critSuccess)}`,
     );
+    const num = (x: number): string => x.toFixed(1).replace('.', ',');
     lines.push(
-      `Dégâts moyens : ${ev.averageHit.toFixed(1).replace('.', ',')} (${ev.expectedDamage.toFixed(1).replace('.', ',')} en tenant compte du toucher)`,
+      ev.against?.notes.length
+        ? `Dégâts moyens : ${num(ev.against.total)} au lieu de ${num(ev.averageHit)} : ${ev.against.notes.join(', ')}`
+        : `Dégâts moyens : ${num(ev.averageHit)} (${num(ev.expectedDamage)} en tenant compte du toucher)`,
     );
     lines.push(
       `Jet : ${ev.modifierParts.map((p) => `${p.value >= 0 ? '+' : '−'}${Math.abs(p.value)} ${p.label}`).join(', ')}`,
@@ -1890,7 +2045,7 @@ export class WorldScene extends Phaser.Scene {
     );
     // Lot 9, étape 3 : polyvalent (type choisi) et effet critique spécialisé, s'il y a lieu.
     const type = bestDamageType(this.session.world, target, ev.weapon);
-    if (type !== ev.weapon.damageType)
+    if (known && type !== ev.weapon.damageType)
       lines.push(`Polyvalente : dégâts ${TYPE_LABELS[type] ?? type} (meilleur contre la cible)`);
     if (ev.weapon.group && critSpecApplies(this.session.world, me, target, ev.weapon, ev.offGuard))
       lines.push(`Sur un critique : ${CRIT_SPEC_TEXT[ev.weapon.group]}`);
@@ -1905,17 +2060,30 @@ export class WorldScene extends Phaser.Scene {
     let cell: Cell | undefined;
     let wx = 0;
     let wy = 0;
-    if (!this.isOverUi(pointer) && !this.cameraCtl.isDragging) {
+    if (Math.hypot(pointer.x - this.pick.x, pointer.y - this.pick.y) > 8) this.pick.shift = 0;
+    const card = this.card ? this.creature(this.card) : undefined;
+    if (!this.card && !this.isOverUi(pointer) && !this.cameraCtl.isDragging) {
       const world = cam.getWorldPoint(pointer.x, pointer.y);
       wx = world.x;
       wy = world.y;
       cell = pickCell(this.index, wx, wy);
     }
-    const target = cell || wx ? this.creatureAt(wx, wy, cell) : undefined;
-    const key = `${cell ? this.index.keyOf(cell) : -1}|${target?.id ?? ''}|${state.rev}|${this.busy}|${this.mode.kind}|${cam.zoom.toFixed(3)}|${this.tool ?? ''}`;
+    let target = cell || wx ? this.creatureAt(wx, wy, cell) : undefined;
+    if (card && card.mapId === state.mapId) {
+      target = card;
+      cell = this.index.cellAtPos(card.pos);
+    }
+    const key = `${cell ? this.index.keyOf(cell) : -1}|${target?.id ?? ''}|${state.rev}|${this.busy}|${this.mode.kind}|${cam.zoom.toFixed(3)}|${this.tool ?? ''}|${this.card ?? ''}`;
     if (key === this.hoverKey) return;
     this.hoverKey = key;
     this.game.events.emit('hud-tooltip', null);
+    const me = this.activePartyMember();
+    const aimed = !!card || (!!me && !this.busy && !!state.combat && this.aimsAt(me, target));
+    this.preview.showTarget(
+      aimed && target ? this.index.cellAtPos(target.pos) : undefined,
+      target?.side === 'enemy',
+      !!card,
+    );
 
     if (!state.combat && this.tool && this.tool !== 'trap') {
       this.preview.clear();
@@ -2048,7 +2216,7 @@ export class WorldScene extends Phaser.Scene {
   private updateCombatHover(cell: Cell | undefined, target: Creature | undefined): void {
     const cam = this.cameras.main;
     const me = this.activePartyMember();
-    if (!me || this.busy) {
+    if (!me || this.busy || (this.card && !this.aimsAt(me, target))) {
       this.preview.showHover(cell, true);
       this.preview.clear();
       return;
@@ -2167,7 +2335,7 @@ export class WorldScene extends Phaser.Scene {
             ? [
                 `${MANEUVER_LABELS[this.mode.maneuver]} ${target.name}${ev.weaponId ? ` (avec ${weaponById(ev.weaponId).name})` : ''}`,
                 `Athlétisme ${mod >= 0 ? '+' : ''}${mod} contre DD ${ev.dc} · réussite ${pct(ev.success)} (critique ${pct(ev.crit)})`,
-                ...(ev.flatDc > 0 ? [`D’abord un test nu DD ${ev.flatDc}`] : []),
+                ...this.flatLines(me, [target]),
                 MANEUVER_HINTS[this.mode.maneuver],
               ]
             : [`${MANEUVER_LABELS[this.mode.maneuver]} : ${ev.reason ?? 'impossible'}`],
@@ -2182,9 +2350,26 @@ export class WorldScene extends Phaser.Scene {
           ev.possible
             ? [
                 `Feinter ${target.name} : Duperie contre DD de Perception ${ev.dc} · réussite ${pct(ev.success)} (critique ${pct(ev.crit)})`,
+                ...this.flatLines(me, [target]),
                 'Réussite : pris au dépourvu contre votre prochaine attaque au corps à corps ce tour-ci ; critique : jusqu’à la fin de votre prochain tour',
               ]
             : [`Feinter : ${ev.reason ?? 'impossible'}`],
+        );
+        return;
+      }
+      if (this.mode.kind === 'recall') {
+        const ev = evaluateRecall(this.session.state, this.session.world, me, target);
+        const mod = ev.parts.reduce((n, p) => n + p.value, 0);
+        const ch = degreeChances(mod, ev.dc);
+        this.game.events.emit(
+          'hud-tooltip',
+          ev.possible
+            ? [
+                `Se souvenir : ${target.name}`,
+                `${LORE_LABELS[ev.skill]} ${mod >= 0 ? '+' : ''}${mod} contre DD ${ev.dc} · réussite ${Math.round((ch.success + ch.critSuccess) * 100)} %`,
+                'Réussite : ses résistances, faiblesses et immunités entrent dans la fiche et les aperçus, pour toute la partie. Échec : ce héros ne retente pas.',
+              ]
+            : [`Se souvenir : ${ev.reason ?? 'impossible'}`],
         );
         return;
       }
@@ -2199,6 +2384,7 @@ export class WorldScene extends Phaser.Scene {
           ev?.possible
             ? [
                 `Baliste sur ${target.name} : ${Math.round((ev.chances.success + ev.chances.critSuccess) * 100)} % de toucher (critique ${Math.round(ev.chances.critSuccess * 100)} %)`,
+                ...this.flatLines(me, [target]),
                 '3d8 + 4 perforants ; critique : double, et repoussé de 10 ft',
               ]
             : [`Baliste : ${ev?.reason ?? 'impossible'}`],
@@ -2214,6 +2400,7 @@ export class WorldScene extends Phaser.Scene {
           far
             ? 'Impossible : cible à plus de 30 ft'
             : `DD de Volonté ${dc} · réussite ${Math.round((ch.success + ch.critSuccess) * 100)} %`,
+          ...(far ? [] : this.flatLines(me, [target])),
         ]);
       } else if (this.mode.kind === 'huntPrey') {
         this.game.events.emit('hud-tooltip', [

@@ -497,6 +497,8 @@ export interface GameState {
   customTemplates?: Record<string, CreatureTemplate>;
   /** Lot 8 : lumières des sorts (Lumière), posées sur une case ou attachées à une créature. */
   lights?: SpellLight[];
+  /** Se souvenir : sortes de créatures dont on connaît les défenses ; échecs de chaque héros. */
+  lore?: { known: string[]; failed: Record<string, string[]> };
 }
 
 /** Lot 8 : orbe du sort Lumière (Player Core p. 340). */
@@ -688,6 +690,8 @@ export type Intent =
     }
   /** Lot 9 : Feinter (Duperie contre Perception). */
   | { type: 'feint'; creatureId: string; targetId: string }
+  /** Se souvenir : ce que le héros sait des défenses de cette créature. */
+  | { type: 'recall'; creatureId: string; targetId: string }
   /** Lot 9 : ramasser une arme tombée sur sa case (Interagir). */
   | { type: 'pickUp'; creatureId: string; itemId: string }
   /** Lot 8, étape 3 : Escalader (Athlétisme) vers une case au-delà d'une palissade ou d'un mur. */
@@ -824,6 +828,16 @@ export type GameEvent =
       targetIds?: string[];
     }
   | { type: 'conditionChanged'; creatureId: string; text: string }
+  /** Test nu contre une cible masquée ou cachée : `creatureId` la vise, `natural` contre `dc`. */
+  | {
+      type: 'flatCheck';
+      creatureId: string;
+      targetId: string;
+      awareness: 'concealed' | 'hidden';
+      dc: number;
+      natural: number;
+      ok: boolean;
+    }
   | { type: 'reaction'; creatureId: string; name: string }
   | { type: 'creatureDown'; creatureId: string; dead: boolean }
   | { type: 'combatEnded'; result: 'victory' | 'defeat' }
