@@ -185,7 +185,12 @@ describe('pactes', () => {
     s = withPact(s, 'endurcis');
     s = apply(s, { type: 'chooseThreat', index: 1 }, world);
     s = apply(s, { type: 'nextWave' }, world);
-    for (const c of s.creatures.filter((x) => x.side === 'enemy')) {
+    // Un engin de siège n'est pas une créature : le pacte ne le change pas.
+    const foes = s.creatures.filter(
+      (x) => x.side === 'enemy' && !world.templates[x.templateId]?.engine,
+    );
+    expect(foes.length).toBeGreaterThan(2);
+    for (const c of foes) {
       expect(c.tempHp).toBe(4);
       expect(c.speedFeet).toBe((world.templates[c.templateId]?.speedFeet ?? 0) + 10);
     }
