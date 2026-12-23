@@ -301,6 +301,16 @@ function armDefenders(ctx: Ctx): void {
   }
 }
 
+/** Ennemis vaincus : décompte et XP de la run (le tableau des scores s'en sert). */
+function countKills(ctx: Ctx, fallen: readonly Creature[]): void {
+  const run = ctx.s.survival;
+  if (!run) return;
+  const hero = ctx.s.creatures.find((c) => c.id === run.heroId);
+  const partyLevel = hero ? templateOf(ctx.world, hero).level : 1;
+  run.kills += fallen.length;
+  run.xp += fallen.reduce((n, c) => n + creatureXp(templateOf(ctx.world, c).level, partyLevel), 0);
+}
+
 /**
  * Vague repoussée (appelé à la victoire, à la place du butin de la campagne) : décompte, retrait
  * des ennemis tombés, reconstruction du fortin, sorts récupérés, phase suivante.
@@ -309,11 +319,8 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   const s = ctx.s;
   const run = s.survival;
   if (!run) return;
-  const hero = s.creatures.find((c) => c.id === run.heroId);
-  const partyLevel = hero ? templateOf(ctx.world, hero).level : 1;
   const fallen = s.creatures.filter((c) => c.side === 'enemy' && c.group === group);
-  run.kills += fallen.length;
-  run.xp += fallen.reduce((n, c) => n + creatureXp(templateOf(ctx.world, c).level, partyLevel), 0);
+  countKills(ctx, fallen);
   s.creatures = s.creatures.filter((c) => !(c.side === 'enemy' && c.group === group));
   // Ponts coupés : retendus.
   s.creatures = s.creatures.filter((c) => c.structure !== 'gap');
@@ -431,6 +438,11 @@ export function survivalLost(ctx: Ctx, reason: string): void {
   if (!run) return;
   run.phase = 'lost';
   run.lostReason = reason;
+  // Les ennemis tombés pendant la vague perdue comptent aussi.
+  countKills(
+    ctx,
+    ctx.s.creatures.filter((c) => c.side === 'enemy' && (c.dead || c.hp <= 0)),
+  );
   ctx.events.push({ type: 'waveEnded', wave: run.wave, result: 'lost' });
   log(
     ctx,

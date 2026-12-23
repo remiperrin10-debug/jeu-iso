@@ -4,7 +4,7 @@
  * Une créature repoussée dans le vide tente de se rattraper au bord (Agripper le bord, Player Core :
  * Réflexes). Ratée : elle tombe de 60 ft (30 dégâts contondants, moitié de la hauteur). Hypothèses
  * du jeu : DD 20 (paroi rocheuse) ; se rattraper ne coûte pas la réaction ; si elle survit, elle
- * remonte aussitôt, à terre, sur la case libre la plus proche du bord opposé aux défenseurs.
+ * remonte aussitôt, à terre, sur la case libre la plus proche de son côté du ravin.
  */
 import type { Ctx } from './core.ts';
 import {
@@ -34,6 +34,21 @@ export const GRAB_EDGE_DC = 20;
 export function isChasm(index: MapIndex, x: number, y: number): boolean {
   const cells = index.cellsAt(x, y);
   return cells.some((c) => c.decor === 'chasm') && !cells.some((c) => c.walkable);
+}
+
+/** Case libre la plus proche de `from`, du côté de `t` : dehors pour un ennemi, dedans sinon. */
+function ownSide(ctx: Ctx, t: Creature, from: Pos): Pos | undefined {
+  const index = ctx.world.maps[t.mapId];
+  if (!index) return undefined;
+  const map = survivalMapOf(ctx.s);
+  const home = (p: { x: number; y: number }): boolean =>
+    t.side === 'enemy' ? !map.walls(p) : map.walls(p);
+  return cellsByDistance(
+    index,
+    from,
+    (c) => c.walkable && c.layer === 0 && home(c) && !occupant(ctx.s, t.mapId, c, t.id),
+    () => false,
+  ).map(toPos)[0];
 }
 
 /** `t` bascule dans le vide depuis `edge` (sa dernière case sûre). */
@@ -71,17 +86,7 @@ export function fallIntoChasm(ctx: Ctx, t: Creature, edge: Pos): void {
   if (amount > 0) applyDamage(ctx, t, amount, false);
   if (t.dead) return;
   // Survivant : il remonte de son côté (dehors pour un ennemi, dedans pour un défenseur).
-  const index = ctx.world.maps[t.mapId];
-  if (!index) return;
-  const map = survivalMapOf(ctx.s);
-  const home = (p: { x: number; y: number }): boolean =>
-    t.side === 'enemy' ? !map.walls(p) : map.walls(p);
-  const spot = cellsByDistance(
-    index,
-    edge,
-    (c) => c.walkable && c.layer === 0 && home(c) && !occupant(ctx.s, t.mapId, c, t.id),
-    () => false,
-  ).map(toPos)[0];
+  const spot = ownSide(ctx, t, edge);
   if (spot) {
     const from = toPos(t.pos);
     t.pos = spot;
@@ -136,16 +141,9 @@ export function dropBridge(ctx: Ctx, c: Creature, id: string): void {
   );
   b.cells.forEach(([x, y], i) => ctx.s.creatures.push(gapAt(ctx, b.id, i, x, y, c.mapId)));
   for (const x of on) {
-    // Bord le plus proche : la berge du côté où l'on se trouve.
-    const index = ctx.world.maps[x.mapId];
-    const edge = index
-      ? cellsByDistance(
-          index,
-          x.pos,
-          (k) => k.walkable && k.layer === 0 && !occupant(ctx.s, x.mapId, k, x.id),
-          () => false,
-        ).map(toPos)[0]
-      : undefined;
+    // Le tablier coupé pend de l'autre berge : on se rattrape du côté d'où l'on vient. Un ennemi ne
+    // se retrouve pas dans la cour, derrière une porte fermée.
+    const edge = ownSide(ctx, x, x.pos);
     fallIntoChasm(ctx, x, edge ?? toPos(x.pos));
   }
 }

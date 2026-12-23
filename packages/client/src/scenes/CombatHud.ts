@@ -1479,6 +1479,18 @@ export class CombatHud extends Phaser.Scene {
         const q = this.add
           .text(x + cardW / 2, 28, '?', { ...FONT, fontSize: '19px', color: '#8a929c' })
           .setOrigin(0.5, 0);
+        box.setInteractive({ useHandCursor: this.mode.kind === 'delay' });
+        box.on('pointerdown', () => this.delayAfter(id));
+        box.on('pointerover', () =>
+          this.tooltip
+            .setVisible(true)
+            .setText(
+              this.mode.kind === 'delay'
+                ? 'Jouer après cette créature, que vous ne voyez pas.'
+                : 'Quelque chose que vous ne voyez pas joue à ce rang.',
+            ),
+        );
+        box.on('pointerout', () => this.tooltip.setVisible(false));
         this.initiative.add([box, q]);
         return;
       }
@@ -1535,14 +1547,7 @@ export class CombatHud extends Phaser.Scene {
         )
         .setOrigin(0, 0);
       box.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
-        // Lot 9 : Retarder : la carte choisie est la créature après laquelle jouer.
-        const me = this.activeMember();
-        if (this.mode.kind === 'delay' && me) {
-          this.act({ type: 'delay', creatureId: me.id, afterId: c.id });
-          this.setMode({ kind: 'auto' });
-          return;
-        }
-        this.openSheet(c.id);
+        if (!this.delayAfter(c.id)) this.openSheet(c.id);
       });
       box.on('pointerover', () =>
         this.tooltip
@@ -1555,6 +1560,15 @@ export class CombatHud extends Phaser.Scene {
       if (delayed) for (const o of [...face, name, hp, bar]) o.setAlpha(0.55);
       this.initiative.add([box, ...face, strip, name, hp, bar]);
     });
+  }
+
+  /** Lot 9 : Retarder : la carte choisie est la créature après laquelle jouer. */
+  private delayAfter(id: string): boolean {
+    const me = this.activeMember();
+    if (this.mode.kind !== 'delay' || !me) return false;
+    this.act({ type: 'delay', creatureId: me.id, afterId: id });
+    this.setMode({ kind: 'auto' });
+    return true;
   }
 
   /** Losanges d'actions, réaction, nom et états du personnage actif. */

@@ -78,6 +78,19 @@ function select(
   return el;
 }
 
+/** Redessine un écran sans perdre l'endroit où l'on était : défilement et champ actif. */
+function redraw(el: HTMLElement, ...children: HTMLElement[]): void {
+  const scrollers = (): Element[] => [...el.querySelectorAll('.hb-body, .gp-body')];
+  const fields = (): HTMLElement[] => [
+    ...el.querySelectorAll<HTMLElement>('button, input, select'),
+  ];
+  const tops = scrollers().map((x) => x.scrollTop);
+  const active = fields().indexOf(document.activeElement as HTMLElement);
+  el.replaceChildren(...children);
+  scrollers().forEach((x, i) => (x.scrollTop = tops[i] ?? 0));
+  if (active >= 0) fields()[active]?.focus({ preventScroll: true });
+}
+
 const featOption = (id: string): { value: string; label: string; title?: string } => {
   const f = FEATS[id];
   return { value: id, label: f ? f.name : id, ...(f ? { title: f.summary } : {}) };
@@ -229,6 +242,7 @@ export class HeroSetupForm {
   private spec: HeroSpec;
   private prepared: string[];
   private readonly handlers: SetupFormHandlers;
+  private readonly foot = h('div', { class: 'gp-foot hb-foot' });
   private error = '';
   private field: FieldChoice = {
     mapId: 'fortin',
@@ -341,6 +355,24 @@ export class HeroSetupForm {
     );
   }
 
+  /** Nom et couleur : sans redessiner la page (le clic suivant tomberait à côté). */
+  private retouch(patch: Partial<HeroSpec>): void {
+    this.spec = { ...this.spec, ...patch };
+    this.error = '';
+    this.fillFoot();
+  }
+
+  private fillFoot(): void {
+    const problem = heroSpecProblem(this.spec, 3);
+    this.foot.replaceChildren(
+      h('span', { class: 'hb-error' }, this.error || problem || ''),
+      button(`Défendre ${SURVIVAL_MAPS[this.field.mapId].the}`, () => this.submit(), {
+        primary: true,
+        disabled: problem ?? false,
+      }),
+    );
+  }
+
   private update(patch: Partial<HeroSpec>): void {
     this.spec = normalize({ ...this.spec, ...patch }, 3, { ancestry: 1, class: 1, general: 1 });
     this.prepared = fitPrepared(tryTemplate(this.spec, 3)?.spellcasting, this.prepared);
@@ -351,7 +383,6 @@ export class HeroSetupForm {
   private render(): void {
     const s = this.spec;
     const t = tryTemplate(s, 3);
-    const problem = heroSpecProblem(s, 3);
     const school = SCHOOLS[s.school];
     const ancestryCards = (Object.keys(ANCESTRIES) as AncestryId[]).map((id) => {
       const a = ANCESTRIES[id];
@@ -406,7 +437,9 @@ export class HeroSetupForm {
       .map(([id, w]) => ({ value: id, label: w.name }));
     const book = t?.spellcasting?.repertoire ?? [];
 
-    this.el.replaceChildren(
+    this.fillFoot();
+    redraw(
+      this.el,
       h(
         'div',
         { class: 'gp-head' },
@@ -430,13 +463,13 @@ export class HeroSetupForm {
                 type: 'text',
                 maxlength: '24',
                 value: s.name,
-                onchange: (e: Event) => this.update({ name: (e.target as HTMLInputElement).value }),
+                oninput: (e: Event) => this.retouch({ name: (e.target as HTMLInputElement).value }),
               }),
               h('input', {
                 type: 'color',
                 value: s.color,
-                onchange: (e: Event) =>
-                  this.update({ color: (e.target as HTMLInputElement).value }),
+                oninput: (e: Event) =>
+                  this.retouch({ color: (e.target as HTMLInputElement).value }),
               }),
             ),
           ),
@@ -554,15 +587,7 @@ export class HeroSetupForm {
             : null,
         ),
       ),
-      h(
-        'div',
-        { class: 'gp-foot hb-foot' },
-        h('span', { class: 'hb-error' }, this.error || problem || ''),
-        button(`Défendre ${SURVIVAL_MAPS[this.field.mapId].the}`, () => this.submit(), {
-          primary: true,
-          disabled: problem ?? false,
-        }),
-      ),
+      this.foot,
     );
   }
 
@@ -787,7 +812,8 @@ export class LevelUpForm {
       this.level === 4
         ? 'Niveau 4 : un emplacement de rang 2 de plus et un don de magicien.'
         : 'Niveau 5 : sorts de rang 3 (2 emplacements + programme), primes de caractéristiques (Dextérité, Constitution, Sagesse), Réflexes expert et un don d’ascendance.';
-    this.el.replaceChildren(
+    redraw(
+      this.el,
       h(
         'div',
         { class: 'gp-head' },

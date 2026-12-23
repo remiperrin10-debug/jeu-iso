@@ -1373,6 +1373,15 @@ export function diesAtZero(c: Creature): boolean {
   return c.side === 'enemy' || !!c.structure || !!c.npcAlly;
 }
 
+/**
+ * Mort-vivant, créature artificielle ou engin : détruit à 0 PV, jamais assommé (Player Core p. 462
+ * pour les morts-vivants).
+ */
+function destroyedAtZero(ctx: Ctx, c: Creature): boolean {
+  const traits = templateOf(ctx.world, c).traits ?? [];
+  return ['undead', 'construct', 'object'].some((t) => traits.includes(t));
+}
+
 /** Lot 7 : assommé par une attaque non létale (matraque d'un garde) : hors de combat, vivant. */
 function knockOutNpc(ctx: Ctx, c: Creature): void {
   c.hp = 0;
@@ -1600,7 +1609,8 @@ export function applyDamage(
     if (!diesAtZero(target) && !target.unconscious && tryFerocity(ctx, target)) return;
     if (!diesAtZero(target)) knockOut(ctx, target, critical);
     else if (tryFerocity(ctx, target)) return;
-    else if (nonlethal && !target.structure && !target.unconscious) knockOutNpc(ctx, target);
+    else if (nonlethal && !target.structure && !target.unconscious && !destroyedAtZero(ctx, target))
+      knockOutNpc(ctx, target);
     else die(ctx, target);
   } else if (target.asleep) {
     target.asleep = false;

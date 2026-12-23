@@ -40,6 +40,18 @@ async function loadWorld(): Promise<World> {
   return createWorld(defs);
 }
 
+/**
+ * Un champ de texte garde son clavier : Phaser écoute toute la fenêtre et retient les touches du jeu
+ * (A, C, G, J, Z, Q, S, D, chiffres, espace…), même pendant qu'on écrit un nom. On arrête la touche
+ * avant lui ; Échap passe, pour fermer les panneaux.
+ */
+function keepTypingInFields(): void {
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' || !(e.target instanceof HTMLElement)) return;
+    if (e.target.closest('input, select, textarea')) e.stopPropagation();
+  });
+}
+
 /** Lot 6 : partie gardée sur le serveur (solo avec son sauvegardeur, ou en ligne). */
 interface SavedPartie {
   code: string;
@@ -47,6 +59,7 @@ interface SavedPartie {
 }
 
 function startGame(session: Session, saved: SavedPartie | null = null): void {
+  keepTypingInFields();
   const game = new Phaser.Game({
     type: Phaser.AUTO,
     parent: 'jeu',
@@ -58,6 +71,8 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
     },
     render: { antialias: true, roundPixels: false, mipmapFilter: 'LINEAR_MIPMAP_LINEAR' },
     disableContextMenu: true,
+    // Un clic sur un panneau HTML ne traverse pas jusqu'à la carte ou à la barre d'initiative.
+    input: { windowEvents: false },
     scene: [BootScene, WorldScene, UIScene, CombatHud],
   });
   game.registry.set('session', session);

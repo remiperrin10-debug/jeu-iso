@@ -13,6 +13,9 @@ const ENEMY_COLOR = 0xb8403a;
 /** Lot 7 : gardes du fortin (alliés menés par l'ordinateur). */
 const GUARD_COLOR = 0x8fa3bf;
 const BAR_W = 32;
+/** Figurine à terre : angle (rad) autour des pieds, et léger décalage vers le bas (px). */
+const LYING_ANGLE = 1.35;
+const LYING_DROP = 5;
 
 type Pt = [number, number];
 
@@ -643,23 +646,31 @@ export class CharacterView {
       else if (this.hurt > 0) this.body.setTint(0xff8878);
       else this.body.clearTint();
     }
-    const rotation = tilt - side * this.lean * 1.35;
+    const rotation = tilt - side * this.lean * LYING_ANGLE;
     for (const o of [this.body, this.outline])
       o.setFlipX(this.mirrored)
         .setOrigin((this.mirrored ? 256 - fig.footX : fig.footX) / 256, fig.footY / 256)
         .setScale(fig.scale * (1 - breath * 0.4), fig.scale * (1 + breath))
         .setRotation(rotation)
-        .setPosition(x, y + this.lean * 5);
+        .setPosition(x, y + this.lean * LYING_DROP);
   }
 
   hitTest(wx: number, wy: number): boolean {
     if (this.gone) return false;
     if (this.structure)
       return Math.abs(wx - this.feet.x) <= 28 && wy <= this.feet.y + 14 && wy >= this.feet.y - 46;
+    let x = wx - this.feet.x;
+    let y = wy - this.feet.y;
+    // À terre, le corps pivote autour des pieds : la zone de clic pivote avec lui.
+    if (this.figure && this.lean > 0.05) {
+      const a = (this.mirrored ? -1 : 1) * this.lean * LYING_ANGLE;
+      y -= this.lean * LYING_DROP;
+      [x, y] = [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+    }
     return (
-      Math.abs(wx - this.feet.x) <= (this.figure ? 18 : PAWN.w / 2) &&
-      wy <= this.feet.y + (this.figure ? 8 : 4) &&
-      wy >= this.feet.y - this.tall
+      Math.abs(x) <= (this.figure ? 18 : PAWN.w / 2) &&
+      y <= (this.figure ? 8 : 4) &&
+      y >= -this.tall
     );
   }
 

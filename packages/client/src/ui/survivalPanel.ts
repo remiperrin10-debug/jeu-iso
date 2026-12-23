@@ -209,6 +209,12 @@ export class SurvivalPanel {
         button(`Lancer la vague ${n}`, () => this.launch(), { primary: true, disabled: wait }),
       );
     }
+    // Fin de run : la fenêtre se ferme pour voir la carte, les choix restent dans le bandeau.
+    if (run.phase === 'lost' || run.phase === 'won')
+      this.next.append(
+        button('Résultat', () => this.end.classList.remove('hidden')),
+        ...this.leaveButtons(run),
+      );
     if (!prep || (this.tool === 'trap' && (run.stock?.caltrops ?? 0) === 0)) this.setTool(null);
     this.refreshCamp(s, prep);
     this.refreshLevelUp(s, prep);
@@ -711,6 +717,16 @@ export class SurvivalPanel {
     if (r.rejected[0]) this.game.events.emit('toast', r.rejected[0], 'error');
   }
 
+  /** Nouvelle run (sur le compte seulement) et retour à l'accueil. */
+  private leaveButtons(run: NonNullable<GameState['survival']>): HTMLElement[] {
+    const again = button(
+      run.daily ? 'Nouvel essai du défi' : 'Nouvelle run',
+      () => this.links.newRun?.(),
+      { primary: run.phase !== 'won' },
+    );
+    return [...(this.links.newRun ? [again] : []), button('Accueil', () => this.links.home())];
+  }
+
   /** Fenêtre de fin de run, une seule fois par issue. */
   private showEnd(s: GameState): void {
     const run = s.survival;
@@ -784,16 +800,7 @@ export class SurvivalPanel {
                 { primary: true },
               )
             : null,
-          this.links.newRun
-            ? button(
-                run.daily ? 'Nouvel essai du défi' : 'Nouvelle run',
-                () => this.links.newRun?.(),
-                {
-                  primary: !won,
-                },
-              )
-            : null,
-          button('Accueil', () => this.links.home()),
+          ...this.leaveButtons(run),
           button('Voir la carte', () => this.end.classList.add('hidden')),
         ),
       ),
