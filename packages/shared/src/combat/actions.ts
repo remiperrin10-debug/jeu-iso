@@ -2,7 +2,17 @@
  * Une fonction par intention de combat. Chacune valide, dépense ses actions et résout ses effets
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
-import { checkBallista, dropLadder, fireBallista, raiseLadder, reloadBallista } from './siege.ts';
+import {
+  checkBallista,
+  checkOil,
+  dropLadder,
+  fireBallista,
+  pourOil,
+  raiseLadder,
+  reloadBallista,
+  repairProblem,
+  repairWork,
+} from './siege.ts';
 import { cutBridgeProblem, dropBridge } from './chasm.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
 import { endOwnSanctuary, sanctuaryBlocks } from './spells10.ts';
@@ -1205,6 +1215,23 @@ function dispatchCombatIntent(
       const { b, target } = checkBallista(ctx, c, intent);
       spend(ctx, 2);
       if (tryReactiveStrikes(ctx, c, 'tire à la baliste')) fireBallista(ctx, c, b, target);
+      return settle(ctx);
+    }
+    case 'pourOil': {
+      const c = requireActive(ctx, intent.creatureId, 2);
+      notProne(c);
+      const b = checkOil(ctx, c, intent);
+      spend(ctx, 2);
+      if (tryReactiveStrikes(ctx, c, 'renverse le chaudron')) pourOil(ctx, c, b, intent.point);
+      return settle(ctx);
+    }
+    case 'repairWork': {
+      const c = requireActive(ctx, intent.creatureId, 2);
+      notProne(c);
+      const problem = repairProblem(ctx.s, ctx.world, c, intent.workId);
+      if (problem) fail('not_allowed', problem);
+      spend(ctx, 2);
+      if (tryReactiveStrikes(ctx, c, 'répare')) repairWork(ctx, c, intent.workId);
       return settle(ctx);
     }
     case 'cutBridge': {

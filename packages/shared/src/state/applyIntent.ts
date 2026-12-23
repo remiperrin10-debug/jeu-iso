@@ -9,11 +9,14 @@ import { startNextWave, continueRun } from '../survival/run.ts';
 import {
   chooseEvent,
   choosePact,
+  careFor,
+  chooseRelic,
   chooseReward,
   chooseThreat,
   configureHero,
   levelUp,
   placeTrap,
+  sellPieces,
   survivalBuy,
 } from '../survival/shop.ts';
 import { worldFor } from './world.ts';
@@ -118,6 +121,12 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => configureHero(ctx, intent), intent, answers);
     case 'chooseReward':
       return applyWithCtx(state, world, (ctx) => chooseReward(ctx, intent), intent, answers);
+    case 'chooseRelic':
+      return applyWithCtx(state, world, (ctx) => chooseRelic(ctx, intent), intent, answers);
+    case 'careFor':
+      return applyWithCtx(state, world, (ctx) => careFor(ctx, intent), intent, answers);
+    case 'sellPieces':
+      return applyWithCtx(state, world, (ctx) => sellPieces(ctx, intent), intent, answers);
     case 'chooseThreat':
       return applyWithCtx(state, world, (ctx) => chooseThreat(ctx, intent), intent, answers);
     case 'continueRun':

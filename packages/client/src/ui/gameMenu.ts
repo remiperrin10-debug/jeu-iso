@@ -76,8 +76,13 @@ const SURVIVAL: readonly (readonly [string, string])[] = [
   ],
   [
     'Entre deux vagues',
-    'L’Intendance, à droite : une récompense, la prochaine menace, parfois un pacte ou un événement, puis la boutique et les constructions.',
+    'L’Intendance, à droite, étape par étape : une récompense, parfois un pacte, la prochaine menace, puis les soins, la boutique et les constructions.',
   ],
+  [
+    'Blessures',
+    'Une vague repoussée rend la moitié des PV perdus. Le reste se soigne : potions, sorts, ou infirmerie (1 po pour 5 PV). Le cœur et les ouvrages, eux, sont réparés.',
+  ],
+  ['Arrivées', 'Les flèches rouges montrent par où viendra la prochaine vague.'],
   [
     'Danger',
     'Faible : moins d’ennemis, moitié moins d’or, pas de prime. Élevé : plus d’ennemis, une grosse prime, parfois une relique.',
@@ -85,11 +90,15 @@ const SURVIVAL: readonly (readonly [string, string])[] = [
   ['Pacte', 'Un gain tout de suite contre un malus qui dure jusqu’à la fin de la run.'],
   [
     'Boss',
-    'Aux vagues 5 et 10. Il annonce sa grande attaque un round à l’avance, en rouge au sol.',
+    'Aux vagues 5 et 10. Il annonce sa grande attaque un round à l’avance, en rouge au sol. Vaincu, il laisse une relique à choisir parmi trois.',
+  ],
+  [
+    'Pièces de construction',
+    'Barricades, palissades, baliste, chaudron d’huile, herse… Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin. En trop, elles se vendent 1 po.',
   ],
   [
     'Gardes',
-    'Joués par l’ordinateur. Six au plus. Un garde à côté d’une baliste s’en sert tout seul.',
+    'Joués par l’ordinateur. Six au plus. À côté d’une baliste ou d’un chaudron, un garde s’en sert tout seul.',
   ],
 ];
 

@@ -1,5 +1,6 @@
 /* Survie, étape D : rendu des engins de siège (volumes simples, lancer de rayons, bois et fer).
- * gcc -O3 -ffast-math -o /tmp/engins engins.c -lm && /tmp/engins <belier|catapulte|baliste|echelle> > x.raw
+ * gcc -O3 -ffast-math -o /tmp/engins engins.c -lm
+ * /tmp/engins <belier|catapulte|baliste|echelle|chaudron|herse> > x.raw
  * Sortie : 768 × 768, RGBA 8 bits, vue isométrique 2:1 du jeu, 6 pixels par pixel de jeu. */
 #include <math.h>
 #include <stdio.h>
@@ -28,7 +29,7 @@ static float noise(V p) {
     r += hash(x + (i & 1), y + ((i >> 1) & 1), z + (i >> 2)) * ((i & 1) ? fx : 1 - fx) * ((i & 2) ? fy : 1 - fy) * ((i & 4) ? fz : 1 - fz);
   return r;
 }
-enum { WOOD, DARKWOOD, IRON, ROPE, HIDE, STONE };
+enum { WOOD, DARKWOOD, IRON, ROPE, HIDE, STONE, OIL, EMBER };
 static int kind, mat; static float best; static V grain;
 static void put(float d, int m, V g) { if (d < best) { best = d; mat = m; grain = g; } }
 static float box(V p, V c, V h, float r) {
@@ -112,6 +113,43 @@ static float map(V p) {
     put(beam(p, v(-9, 0, 26), v(27, 0, 26), .95f, .95f), WOOD, X);
     put(beam(p, v(26, 0, 26), v(35, 0, 26), 2.2f, .2f), IRON, X);
     put(beam(p, v(-25, -7, 21), v(-25, 7, 21), 1.2f, 1.2f), IRON, Y);
+  } else if (kind == 4) { /* chaudron d'huile sur son feu, entre deux chevalets */
+    for (int i = -1; i <= 1; i += 2) {
+      for (int j = -1; j <= 1; j += 2) put(plank(p, v(11 * j, 17.5f * i, 0), v(0, 16 * i, 31), Y, 1.5f, 1.5f), WOOD, Z);
+      put(beam(p, v(-6.5f, 17 * i, 12), v(6.5f, 17 * i, 12), 1.1f, 1.1f), DARKWOOD, X);
+      put(beam(p, v(0, 11 * i, 24), v(0, 16 * i, 30), 1, 1), IRON, Y);
+    }
+    put(beam(p, v(0, -20, 31.5f), v(0, 20, 31.5f), 1.7f, 1.7f), WOOD, Y);
+    { V q = sub(p, v(0, 0, 18)); float l = sqrtf(dot(q, q));
+      put(mx(fabsf(l - 12) - .9f, q.z - 7.4f), IRON, Z);
+      put(len2(len2(q.x, q.y) - 9.9f, q.z - 7.6f) - 1.35f, IRON, Z);
+      put(mx(len2(q.x, q.y) - 9.6f, fabsf(q.z - 5) - .5f), OIL, X); }
+    put(beam(p, v(10, 0, 24.5f), v(25, 0, 30), 1.2f, 1), DARKWOOD, X);
+    for (int k = 0; k < 4; k++) { float a = k * .785f + .2f, x = 11 * cosf(a), y = 11 * sinf(a);
+      put(beam(p, v(-x, -y, 1.4f), v(x, y, 1.8f), 1.7f, 1.5f), k % 2 ? DARKWOOD : WOOD, v(x, y, 0)); }
+    for (int k = 0; k < 5; k++) { float a = k * 1.2566f, x = 4.2f * cosf(a), y = 4.2f * sinf(a), h = 6.5f + 2 * (k % 3);
+      put(beam(p, v(x, y, 2), v(x * .7f, y * .7f, h), 2.3f, .25f), EMBER, Z); }
+  } else if (kind == 5) { /* herse : quatre grilles entre les poteaux de la porte tombée */
+    for (int i = -1; i <= 1; i += 2) {
+      for (int j = -1; j <= 1; j += 2) {
+        put(box(p, v(20 * i, 20 * j, 23), v(2.7f, 2.7f, 23), .6f), DARKWOOD, Z);
+        put(box(p, v(20 * i, 20 * j, 8), v(3.1f, 3.1f, 1.2f), .3f), IRON, X);
+      }
+      put(box(p, v(0, 20 * i, 45), v(23, 2.4f, 2.2f), .6f), WOOD, X);
+      put(box(p, v(20 * i, 0, 45), v(2.4f, 23, 2.2f), .6f), WOOD, Y);
+      for (int k = -2; k <= 2; k++) {
+        float o = 7 * k;
+        put(box(p, v(o, 20 * i, 24), v(1.35f, 1.2f, 20), .3f), WOOD, Z);
+        put(box(p, v(20 * i, o, 24), v(1.2f, 1.35f, 20), .3f), WOOD, Z);
+        put(beam(p, v(o, 20 * i, 4.5f), v(o, 20 * i, .4f), 1.5f, .2f), IRON, Z);
+        put(beam(p, v(20 * i, o, 4.5f), v(20 * i, o, .4f), 1.5f, .2f), IRON, Z);
+      }
+      for (int k = 0; k < 4; k++) {
+        float z = 9 + 9.5f * k;
+        put(box(p, v(0, 20.6f * i, z), v(18, .9f, 1.25f), .3f), k % 2 ? WOOD : IRON, X);
+        put(box(p, v(20.6f * i, 0, z), v(.9f, 18, 1.25f), .3f), k % 2 ? WOOD : IRON, Y);
+      }
+    }
   } else { /* échelle, adossée vers +x (en haut à droite de l'écran, derrière elle) */
     for (int i = -1; i <= 1; i += 2) put(beam(p, v(9, 7.5f * i, 0), v(-7, 6.5f * i, 52), 1.5f, 1.2f), WOOD, Z);
     for (int k = 0; k < 8; k++) { float t = .08f + k * .125f; put(beam(p, v(9 - 16 * t, -8.6f, 52 * t), v(9 - 16 * t, 8.6f, 52 * t), .95f, .95f), k % 3 ? WOOD : DARKWOOD, Y); }
@@ -124,8 +162,8 @@ static V normal(V p) {
 }
 static unsigned char out[W * W * 4];
 int main(int n, char **a) {
-  const char *names[] = {"belier", "catapulte", "baliste", "echelle"};
-  for (int i = 0; i < 4; i++) if (n > 1 && !strcmp(a[1], names[i])) kind = i;
+  const char *names[] = {"belier", "catapulte", "baliste", "echelle", "chaudron", "herse"};
+  for (int i = 0; i < 6; i++) if (n > 1 && !strcmp(a[1], names[i])) kind = i;
   /* Axes du jeu : +x en bas à droite, +y en bas à gauche. */
   const float s = sqrtf(.5f), C = sqrtf(.75f);
   V right = v(s, -s, 0), up = v(-s * .5f, -s * .5f, C), dir = norm(v(-s * C, -s * C, -.5f));
@@ -150,12 +188,16 @@ int main(int n, char **a) {
       case IRON: c = mul(v(.20f, .20f, .215f), .7f + .5f * noise(mul(p, .9f))); c = add(c, mul(v(.12f, .05f, .01f), mx(0, noise(mul(p, .35f)) - .55f) * 2)); spec = .55f; gl = 26; break;
       case ROPE: c = mul(v(.50f, .41f, .27f), .55f + .6f * (.5f + .5f * sinf(dot(p, v(2.2f, 1.7f, 2.9f))))); break;
       case HIDE: c = mul(v(.36f, .25f, .17f), .6f + .7f * noise(mul(p, .45f))); break;
+      case OIL: c = mul(v(.20f, .115f, .03f), .7f + .6f * noise(mul(p, .5f))); spec = .9f; gl = 40; break;
+      case EMBER: c = v(.9f, .3f, .05f); break;
       default: c = mul(v(.40f, .39f, .38f), .5f + .8f * noise(mul(p, .7f)));
     }
     c = mul(c, .8f + .4f * big);
     V hv = norm(sub(L, dir)); float sp = powf(mx(0, dot(nn, hv)), gl) * spec * sh;
     V lit = v(c.x * (dl * 1.5f + amb * .95f) + sp, c.y * (dl * 1.4f + amb) + sp * .95f, c.z * (dl * 1.22f + amb * 1.15f) + sp * .85f);
-    lit = mul(lit, ao); unsigned char *q = out + (j * W + i) * 4;
+    lit = mul(lit, ao);
+    if (m == EMBER) { float t = mn(1, mx(0, (p.z - 1) / 9)); lit = v(1.25f, .34f + .5f * t, .05f + .16f * t); }
+    unsigned char *q = out + (j * W + i) * 4;
     q[0] = 255 * powf(mn(1, lit.x), .72f); q[1] = 255 * powf(mn(1, lit.y), .72f); q[2] = 255 * powf(mn(1, lit.z), .72f); q[3] = 255;
   }
   fwrite(out, 1, sizeof out, stdout); return 0;

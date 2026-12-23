@@ -23,7 +23,16 @@ import {
   templateOf,
   waveRoster,
 } from '../src/index.ts';
-import { P, apply, arenaWorld, combatState, creature, ctxOf, scripted } from './helpers/combat.ts';
+import {
+  P,
+  apply,
+  arenaWorld,
+  combatState,
+  creature,
+  ctxOf,
+  launchWave,
+  scripted,
+} from './helpers/combat.ts';
 
 const world = arenaWorld(12, 12);
 
@@ -179,7 +188,7 @@ describe('mode survie : la run', () => {
     // Il faut choisir une récompense avant la vague suivante.
     expect(applyIntent(after, { type: 'nextWave' }, world).ok).toBe(false);
     const chosen = apply(after, { type: 'chooseReward', index: 1 }, world);
-    expect(chosen.creatures.filter((c) => c.npcAlly && !c.dead)).toHaveLength(3);
+    expect(chosen.creatures.filter((c) => c.npcAlly && !c.dead)).toHaveLength(4);
     expect(apply(chosen, { type: 'nextWave' }, world).survival?.wave).toBe(2);
   });
 
@@ -547,7 +556,7 @@ describe('une run jouée par l’ordinateur', () => {
         if (++steps > 6000) throw new Error(`run ${seed} trop longue`);
         if (!s.combat) {
           if (s.survival.offer?.length) s = apply(s, { type: 'chooseReward', index: 0 }, world);
-          s = apply(s, { type: 'nextWave' }, world);
+          s = launchWave(s, world);
           continue;
         }
         const plan = planNextAction(s, world);

@@ -1,4 +1,5 @@
-"""Range les rendus d'engins.c : figurines (bélier, catapulte) et décors (baliste, échelle).
+"""Range les rendus d'engins.c : figurines (bélier, catapulte) et décors (baliste, échelle, chaudron,
+herse).
 
 gcc -O3 -ffast-math -o /tmp/engins tools/assets/engins/engins.c -lm
 python3 tools/assets/engins/exporter.py /tmp/engins   (depuis la racine du dépôt)
@@ -12,7 +13,7 @@ from PIL import Image, ImageEnhance
 K, W, GX, GY = 6.0, 768, 384.0, 768 * 0.72  # 6 px par pixel de jeu ; point au sol
 PUB, SRC = 'packages/client/public/images/', 'packages/client/src/render/'
 out = {}
-for name in ('belier', 'catapulte', 'baliste', 'echelle'):
+for name in ('belier', 'catapulte', 'baliste', 'echelle', 'chaudron', 'herse'):
     raw = subprocess.run([sys.argv[1], name], capture_output=True, check=True).stdout
     im = Image.frombytes('RGBA', (W, W), raw)
     alpha = im.getchannel('A')
@@ -39,7 +40,7 @@ for name in ('belier', 'catapulte'):
 json.dump(figs, open(SRC + 'figurines.json', 'w'), indent=2, ensure_ascii=False)
 
 decor = json.load(open(SRC + 'decor.json'))
-for name in ('baliste', 'echelle'):
+for name in ('baliste', 'echelle', 'chaudron', 'herse'):
     im, (x0, y0, x1, y1) = out[name]
     f = 2.6 / K
     part = im.crop((x0, y0, x1, y1)).resize((round((x1 - x0) * f), round((y1 - y0) * f)), Image.LANCZOS)

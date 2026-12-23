@@ -136,5 +136,17 @@
     "originY": 0.8742,
     "scale": 0.3846,
     "top": 51.0
+  },
+  "chaudron": {
+    "originX": 0.5,
+    "originY": 0.7796,
+    "scale": 0.3846,
+    "top": 36.0
+  },
+  "herse": {
+    "originX": 0.5,
+    "originY": 0.7833,
+    "scale": 0.3846,
+    "top": 56.7
   }
 }

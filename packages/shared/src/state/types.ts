@@ -524,7 +524,8 @@ export interface SurvivalSettings {
 }
 
 /** Ce que le joueur construit avec ses points, entre les vagues. */
-export type WorkKind = 'barricade' | 'palisade' | 'brazier' | 'caltrops' | 'ballista';
+export type WorkKind =
+  'barricade' | 'palisade' | 'brazier' | 'caltrops' | 'ballista' | 'oil' | 'portcullis';
 
 /** Lot 7 : run du mode survie (défendre le fortin contre 10 vagues). */
 export interface SurvivalState {
@@ -533,7 +534,12 @@ export interface SurvivalState {
   /** Réglages choisis avant la run. */
   settings?: SurvivalSettings;
   /** Construction : points restants, et ouvrages posés par le joueur (ids de créatures). */
-  works?: { points: number; placed: string[] };
+  works?: {
+    points: number;
+    placed: string[];
+    /** Portes doublées d'une herse, avec leur profil et leur nom d'origine. */
+    herses?: { id: string; templateId: string; name: string }[];
+  };
   /** Étape E : date du défi du jour (« 2026-12-22 »), absente d'une run ordinaire. */
   daily?: string;
   /** Les 10 vagues ont été repoussées (reste vrai si l'on continue et que l'on tombe). */
@@ -556,6 +562,8 @@ export interface SurvivalState {
   pendingLevel?: number | null;
   /** Récompenses proposées après la vague (on en garde une), ou null. */
   offer?: Reward[] | null;
+  /** Boss vaincu : reliques proposées (on en garde une), ou null. */
+  relicOffer?: Reward[] | null;
   /** Menaces proposées pour la prochaine vague (null : la vague d'origine), et celle choisie. */
   threats?: Threat[] | null;
   nextThreat?: number | null;
@@ -733,8 +741,14 @@ export type Intent =
   /** Étape D : tirer à la baliste (2 actions), la recharger (1 action). */
   | { type: 'fireBallista'; creatureId: string; ballistaId: string; targetId: string }
   | { type: 'reloadBallista'; creatureId: string; ballistaId: string }
+  /** Verser l'huile bouillante du chaudron voisin sur quatre cases (2 actions). */
+  | { type: 'pourOil'; creatureId: string; cauldronId: string; point: Pos }
+  /** Réparer le cœur ou un ouvrage voisin pendant la vague (2 actions, des pièces). */
+  | { type: 'repairWork'; creatureId: string; workId: string }
   /** Lot 7, étape 3 (survie) : garder une des récompenses proposées après la vague. */
   | { type: 'chooseReward'; index: number }
+  /** Survie : garder une des reliques du boss vaincu. */
+  | { type: 'chooseRelic'; index: number }
   /** Survie : choisir la prochaine menace (on peut changer d'avis avant de lancer la vague). */
   | { type: 'chooseThreat'; index: number }
   /** Survie : continuer après la victoire (mode sans fin). */
@@ -744,7 +758,11 @@ export type Intent =
   /** Survie : accepter un des pactes proposés, ou tous les refuser (null). */
   | { type: 'choosePact'; index: number | null }
   /** Lot 7, étape 3 (survie) : acheter à l'intendant du fortin (objet, garde, piège). */
-  | { type: 'survivalBuy'; itemId: string }
+  | { type: 'survivalBuy'; itemId: string; qty?: number }
+  /** Survie : infirmerie : soigner un blessé, ou tous (null). */
+  | { type: 'careFor'; patientId: string | null }
+  /** Survie : changer des pièces de construction en or. */
+  | { type: 'sellPieces'; qty: number }
   /** Lot 7, étape 3 (survie) : poser un piège ou une barricade du stock sur une case. */
   | { type: 'placeTrap'; kind: 'caltrops' | 'barricade'; pos: Pos }
   /** Lot 7, étape 3 (survie) : monter de niveau (dons, sorts appris, sorts préparés). */
@@ -868,6 +886,8 @@ export type GameEvent =
   | { type: 'minionTurn'; creatureId: string; casterId: string; started: boolean }
   /** Une créature est poussée (souffle de sirocco). */
   | { type: 'pushed'; creatureId: string; path: Pos[] }
+  /** Survie : une porte a cédé, sa herse vient de tomber. */
+  | { type: 'portcullis'; creatureId: string }
   /** Chute dans le ravin, depuis `from` ; `to` : où il remonte, s'il survit. */
   | { type: 'fell'; creatureId: string; from: Pos; to: Pos | null }
   /** Lot 7 (survie) : une vague arrive (ses ennemis viennent d'apparaître). */

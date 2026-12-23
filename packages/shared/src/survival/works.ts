@@ -1,7 +1,8 @@
 /**
  * Construction (mode survie) : entre les vagues, le joueur pose des ouvrages avec un nombre limité
  * de pièces, et reprend ceux qu'il a posés (pièces rendues). Un ouvrage construit est réparé après
- * chaque vague, comme les autres.
+ * chaque vague, comme les autres. Une herse double une porte extérieure ; un chaudron se vide une
+ * fois par vague (combat/siege.ts). Les pièces servent aussi à réparer pendant la vague.
  *
  * Hypothèses du jeu (pas de règle de Pathfinder) : 12 pièces au départ, 4 de plus par vague ;
  * 24 ouvrages posés au plus ; on ne bâtit pas à moins de 30 ft d'une arrivée ennemie, ni de façon à
@@ -15,7 +16,7 @@ import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { newCreature } from '../state/initialState.ts';
-import type { GameState, Intent, WorkKind, World } from '../state/types.ts';
+import type { Creature, GameState, Intent, WorkKind, World } from '../state/types.ts';
 import { MAX_TRAPS } from './shop.ts';
 
 export const WORK_POINTS_START = 12;
@@ -68,7 +69,36 @@ export const WORKS: Readonly<Record<WorkKind, WorkDef>> = {
     cost: 1,
     text: 'Piège : Acrobaties DD 14, sinon 1d4 perforants, saignement 1 et −5 ft.',
   },
+  oil: {
+    kind: 'oil',
+    name: 'Chaudron d’huile',
+    cost: 3,
+    template: 'chaudron',
+    text: 'Une fois par vague, un défenseur à côté le verse (2 actions) : 4d6 de feu sur 4 cases à 15 ft, par-dessus les portes. Réflexes DD 18. Brûle aussi vos alliés.',
+  },
+  portcullis: {
+    kind: 'portcullis',
+    name: 'Herse',
+    cost: 4,
+    template: 'herse',
+    text: 'Sur une porte extérieure : quand elle cède, une grille tombe à sa place. Solidité 10, 40 PV. On voit et on tire à travers.',
+  },
 };
+
+export const MAX_BALLISTAS = 2;
+export const MAX_CAULDRONS = 3;
+
+/** Porte extérieure de cette case, à doubler d'une herse. */
+export function gateAt(s: GameState, p: Pos): Creature | undefined {
+  return s.creatures.find(
+    (c) =>
+      c.structure === 'gate' &&
+      !c.dead &&
+      c.mapId === survivalMapOf(s).id &&
+      c.pos.x === p.x &&
+      c.pos.y === p.y,
+  );
+}
 
 /**
  * Chaque arrivée ennemie rejoint-elle le cœur à pied ? Seuls arrêtent les ouvrages qu'un ennemi
@@ -86,6 +116,7 @@ export function heartReachable(s: GameState, index: MapIndex, extra: readonly Po
       (c.structure === 'palisade' ||
         c.structure === 'brazier' ||
         c.structure === 'ballista' ||
+        c.structure === 'cauldron' ||
         c.structure === 'gap')
     )
       solid.add(index.keyOf(c.pos));
@@ -119,12 +150,22 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
   if (run.works.points < def.cost) return 'Pas assez de pièces de construction.';
   const map = survivalMapOf(s);
   const index = world.maps[map.id];
-  // La baliste se pose aussi sur un toit ; le reste, au sol.
-  const cell = index?.cellAt(p.x, p.y, kind === 'ballista' ? p.layer : 0);
-  if (!index || !cell || !cell.walkable || (p.layer !== 0 && kind !== 'ballista'))
+  if (kind === 'portcullis') {
+    const gate = gateAt(s, p);
+    if (!gate) return 'La herse se pose sur une porte extérieure.';
+    return run.works.herses?.some((h) => h.id === gate.id) ? 'Cette porte a déjà sa herse.' : null;
+  }
+  // La baliste et le chaudron se posent aussi sur un toit ; le reste, au sol.
+  const onRoof = kind === 'ballista' || kind === 'oil';
+  const cell = index?.cellAt(p.x, p.y, onRoof ? p.layer : 0);
+  if (!index || !cell || !cell.walkable || (p.layer !== 0 && !onRoof))
     return 'On bâtit sur le sol praticable.';
-  if (kind === 'ballista' && s.creatures.filter((c) => c.structure === 'ballista').length >= 2)
-    return 'Deux balistes au plus.';
+  const count = (structure: string): number =>
+    s.creatures.filter((c) => c.structure === structure).length;
+  if (kind === 'ballista' && count('ballista') >= MAX_BALLISTAS)
+    return `${MAX_BALLISTAS} balistes au plus.`;
+  if (kind === 'oil' && count('cauldron') >= MAX_CAULDRONS)
+    return `${MAX_CAULDRONS} chaudrons au plus.`;
   if (s.creatures.some((c) => c.mapId === map.id && !c.dead && c.pos.x === p.x && c.pos.y === p.y))
     return 'La case est occupée.';
   if ((s.traps ?? []).some((t) => t.mapId === map.id && t.pos.x === p.x && t.pos.y === p.y))
@@ -153,7 +194,11 @@ export function buildWork(ctx: Ctx, intent: Extract<Intent, { type: 'buildWork' 
   const mapId = survivalMapOf(s).id;
   const pos: Pos = { x: intent.pos.x, y: intent.pos.y, layer: intent.pos.layer };
   let n = 1;
-  if (!def.template) {
+  const gate = intent.kind === 'portcullis' ? gateAt(s, pos) : undefined;
+  if (gate) {
+    const herse = { id: gate.id, templateId: gate.templateId, name: gate.name };
+    run.works = { ...run.works, herses: [...(run.works.herses ?? []), herse] };
+  } else if (!def.template) {
     while ((s.traps ?? []).some((t) => t.id === `bati-${n}`)) n++;
     s.traps = [...(s.traps ?? []), { id: `bati-${n}`, kind: 'caltrops', mapId, pos }];
   } else {
@@ -180,18 +225,25 @@ export function removeWork(ctx: Ctx, intent: Extract<Intent, { type: 'removeWork
   const trap = (s.traps ?? []).find(
     (t) => t.id.startsWith('bati-') && t.pos.x === p.x && t.pos.y === p.y,
   );
+  const gate = gateAt(s, p);
+  const herse = run.works.herses?.find((h) => h.id === gate?.id);
   const def = c
     ? Object.values(WORKS).find((w) => w.template === c.templateId)
     : trap
       ? WORKS.caltrops
-      : undefined;
+      : herse
+        ? WORKS.portcullis
+        : undefined;
   if (!def) fail('invalid_target', 'On ne reprend que ce qu’on a construit.');
   if (c) s.creatures = s.creatures.filter((x) => x.id !== c.id);
-  else s.traps = (s.traps ?? []).filter((t) => t.id !== trap?.id);
+  else if (trap) s.traps = (s.traps ?? []).filter((t) => t.id !== trap.id);
   run.works = {
+    ...run.works,
     points: run.works.points + def.cost,
     placed: placed.filter((id) => id !== c?.id),
   };
+  if (herse && !c && !trap)
+    run.works.herses = (run.works.herses ?? []).filter((h) => h.id !== herse.id);
   forgetVision(s);
   log(ctx, 'info', `${def.name} : repris (${run.works.points} pièces de construction).`);
 }

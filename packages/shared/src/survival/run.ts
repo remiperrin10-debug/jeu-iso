@@ -36,11 +36,10 @@ import {
   dropWaveLoot,
   goldOf,
   grantReward,
-  RELIC_GOLD,
-  relicReward,
   rollBoss,
   rollEvent,
   rollPacts,
+  rollRelicOffer,
   rollRewards,
   rollThreats,
 } from './shop.ts';
@@ -136,6 +135,7 @@ export function startNextWave(ctx: Ctx): void {
   if (run.phase === 'setup') fail('not_allowed', 'Créez d’abord votre magicien.');
   if (run.phase !== 'prep') fail('not_allowed', 'La run est terminée.');
   if (run.pendingLevel) fail('not_allowed', `Montez d’abord au niveau ${run.pendingLevel}.`);
+  if (run.relicOffer?.length) fail('not_allowed', 'Choisissez d’abord la relique du boss.');
   if (run.offer?.length) fail('not_allowed', 'Choisissez d’abord une récompense.');
   if (run.eventId) fail('not_allowed', 'Répondez d’abord à l’événement.');
   if (run.pactOffer?.length) fail('not_allowed', 'Acceptez ou refusez d’abord un pacte.');
@@ -236,7 +236,7 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
   ctx.events.push({ type: 'moneyChanged', delta: gold });
   withRunDice(ctx, `fin ${run.wave}`, () => {
     // Bonus de la menace repoussée, avant de tirer la suite.
-    if (run.boss) grantReward(ctx, relicReward(ctx) ?? RELIC_GOLD, 'Trésor du boss');
+    if (run.boss) run.relicOffer = rollRelicOffer(ctx);
     if (run.threat?.bonus) grantReward(ctx, run.threat.bonus, 'Prime de la menace');
   });
   withRunDice(ctx, `récompense ${run.wave}`, () => {
@@ -320,6 +320,11 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   s.creatures = s.creatures.filter((c) => !(c.side === 'enemy' && c.group === group));
   // Ponts coupés : retendus.
   s.creatures = s.creatures.filter((c) => c.structure !== 'gap');
+  // Portes doublées d'une herse : la porte revient, la grille remonte.
+  for (const h of run.works?.herses ?? []) {
+    const gate = s.creatures.find((c) => c.id === h.id);
+    if (gate) Object.assign(gate, { templateId: h.templateId, name: h.name });
+  }
   // Ouvrages reconstruits (provisoire, étape 2), chausse-trappes reposées.
   for (const c of s.creatures) {
     if (!c.structure) continue;
@@ -366,7 +371,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     'turn',
     won
       ? `${bossById(run.boss?.id)?.name ?? 'Le chef de guerre'} : vaincu ! Les ${WAVE_COUNT} vagues sont repoussées ! (${run.kills} ennemis, ${run.xp} XP)`
-      : `Vague ${run.wave} repoussée ! Tout le monde récupère ; les ouvrages sont réparés ; +${formatMoney(gold)}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
+      : `Vague ${run.wave} repoussée ! Chacun récupère la moitié de ses PV perdus ; les ouvrages sont réparés ; +${formatMoney(gold)}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
   );
 }
 

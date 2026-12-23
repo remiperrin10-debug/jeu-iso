@@ -27,7 +27,7 @@ import { survivalLoss, survivalLost, waveRepelled } from '../survival/run.ts';
 import { SHIELDS } from '../data/items.ts';
 import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import { canAct } from '../rules/geometry.ts';
-import type { Creature, CombatState, Intent } from '../state/types.ts';
+import type { Creature, CombatState, Intent, World } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import { DAMAGE_TYPE_LABELS } from '../data/spells.ts';
 import {
@@ -494,6 +494,11 @@ export function settle(ctx: Ctx): void {
 }
 
 /** Victoire : plus d'ennemi vivant dans le groupe. Défaite : plus aucun personnage capable d'agir. */
+/** PV après une vague : la moitié des PV perdus revient (arrondie en faveur du blessé). */
+export function restedHp(world: World, c: Creature): number {
+  return c.hp + Math.ceil(Math.max(0, maxHpOf(world, c) - c.hp) / 2);
+}
+
 export function checkOutcome(ctx: Ctx): boolean {
   const s = ctx.s;
   const combat = s.combat;
@@ -550,7 +555,8 @@ export function checkOutcome(ctx: Ctx): boolean {
         bless: null,
         healersBlessingEnds: 0,
         persistent: [],
-        hp: t.hpMax,
+        // Survie : la moitié des PV perdus seulement ; le reste se soigne (potions, infirmerie).
+        hp: s.survival ? restedHp(ctx.world, c) : t.hpMax,
         tempHp: 0,
         dying: 0,
         wounded: 0,
@@ -576,7 +582,13 @@ export function checkOutcome(ctx: Ctx): boolean {
     if (s.survival) waveRepelled(ctx, combat.group);
     else groupDefeated(ctx, combat.group);
     ctx.events.push({ type: 'combatEnded', result: 'victory' });
-    log(ctx, 'turn', 'Victoire ! Le groupe reprend son souffle et récupère ses PV.');
+    log(
+      ctx,
+      'turn',
+      s.survival
+        ? 'Victoire ! Chacun récupère la moitié de ses PV perdus.'
+        : 'Victoire ! Le groupe reprend son souffle et récupère ses PV.',
+    );
     return true;
   }
   // Lot 7 : mode survie : cœur détruit, magicien mort, ou plus aucun défenseur.

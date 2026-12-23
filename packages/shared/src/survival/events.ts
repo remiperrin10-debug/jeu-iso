@@ -70,8 +70,8 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Les nourrir et les armer',
-        hint: '15 po : un garde de plus',
-        cost: { gold: 15 },
+        hint: '10 po : un garde de plus',
+        cost: { gold: 10 },
         success: { text: 'L’homme à la fourche prend son poste sans un mot.', guards: 1 },
       },
       {
@@ -141,8 +141,8 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Acheter son bras',
-        hint: '20 po : un garde de plus',
-        cost: { gold: 20 },
+        hint: '10 po : un garde de plus',
+        cost: { gold: 10 },
         success: { text: 'Il mord la pièce, hoche la tête et demande où se tenir.', guards: 1 },
       },
       {

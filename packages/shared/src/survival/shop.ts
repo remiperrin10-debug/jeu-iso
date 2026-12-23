@@ -247,14 +247,19 @@ function owns(s: GameState, itemId: string): boolean {
   );
 }
 
-/** Lot 10, étape 3 : pourquoi cette rune ne servirait à rien au magicien (déjà gravée…), ou null. */
-function runeUseless(s: GameState, itemId: string): string | null {
+/** Ce qui empêche le magicien de graver cette rune maintenant, ou null. */
+export function runeProblem(s: GameState, itemId: string): string | null {
   const def = itemById(itemId);
   const rune = def.rune ? runeById(def.rune) : undefined;
   const hero = heroOf(s);
   if (!rune || !hero) return null;
   const weaponId = hero.held.find((id) => !!WEAPONS[id] && !WEAPONS[id]?.natural);
-  const problem = etchProblem(hero, rune, weaponId);
+  return etchProblem(hero, rune, weaponId);
+}
+
+/** Lot 10, étape 3 : pourquoi cette rune ne servirait à rien au magicien (déjà gravée…), ou null. */
+function runeUseless(s: GameState, itemId: string): string | null {
+  const problem = runeProblem(s, itemId);
   // Une rune de propriété en attente d'une rune de puissance reste en vente.
   return problem && !problem.startsWith('Il faut') && !problem.includes('il faut') ? problem : null;
 }
@@ -286,11 +291,12 @@ function companionLevel(ctx: Ctx): number {
 }
 
 /** Raison pour laquelle l'entrée n'est pas en vente maintenant, ou null. */
-export function shopProblem(s: GameState, e: ShopEntry): string | null {
+export function shopProblem(s: GameState, e: ShopEntry, qty = 1): string | null {
   const run = s.survival;
   if (!run) return 'Pas de run de survie.';
   if (run.wave < e.minWave) return `Disponible après la vague ${e.minWave}.`;
-  if (e.kind === 'guard' && aliveGuards(s) >= MAX_GUARDS) return `${MAX_GUARDS} gardes au plus.`;
+  if (e.kind === 'guard' && aliveGuards(s) + qty > MAX_GUARDS)
+    return `${MAX_GUARDS} gardes au plus.`;
   if (e.kind === 'companion') {
     const problem = companionProblem(s, companionOfEntry(e.id) ?? '');
     if (problem) return problem;
@@ -303,7 +309,7 @@ export function shopProblem(s: GameState, e: ShopEntry): string | null {
       return 'Déjà possédé.';
     if (def.permanent && !run.hero) return 'Pas pour le magicien de l’essai de l’étape 2.';
   }
-  if (s.money < priceOf(s, e)) return 'Pas assez d’or.';
+  if (s.money < priceOf(s, e) * qty) return 'Pas assez d’or.';
   return null;
 }
 
@@ -389,7 +395,9 @@ export function dropWaveLoot(ctx: Ctx, wave: number, fallen: readonly Creature[]
         : def.worn
           ? wornById(def.worn)?.level
           : null;
-      return lvl !== null && lvl !== undefined && lvl <= level && !owns(s, e.id);
+      return (
+        lvl !== null && lvl !== undefined && lvl <= level && !owns(s, e.id) && !runeProblem(s, e.id)
+      );
     });
     const chest = pick(ctx, pool);
     if (chest) {
@@ -400,55 +408,126 @@ export function dropWaveLoot(ctx: Ctx, wave: number, fallen: readonly Creature[]
   if (got.length > 0) log(ctx, 'info', `Butin de la vague ${wave} : ${got.join(', ')}.`);
 }
 
-/** Trois récompenses (une par catégorie) après la vague `wave`. */
-export function rollRewards(ctx: Ctx, wave: number): Reward[] {
-  const s = ctx.s;
-  const consumables: Reward[] = [
-    itemReward('consumable', wave >= 3 ? 'potion-soins-inferieure' : 'potion-soins-mineure', 2),
-    ...SHOP.filter((e) => e.id.startsWith('parchemin-') && wave >= e.minWave).map((e) =>
-      itemReward('consumable', e.id),
-    ),
+/** Valeur d'une pièce de construction dans une récompense (la forge en vend 9 pour 20 po). */
+const PIECE_WORTH = 250;
+
+/** Valeur en boutique (cuivre) que visent les trois récompenses d'une vague : elles se valent. */
+export function rewardWorth(wave: number, companion: boolean): number {
+  return companion ? COMPANION_PRICE : (25 + 5 * wave) * 100;
+}
+
+/** Complète un lot trop maigre avec de l'or, par tranches de 5 po. */
+function topUp(r: Reward, worth: number, target: number): Reward {
+  const gold = Math.max(0, Math.round((target - worth) / 500) * 500);
+  if (gold === 0) return { ...r, worth };
+  return { ...r, label: `${r.label} et ${gold / 100} po`, gold, worth: worth + gold };
+}
+
+/** Potions ou parchemins, en nombre selon la valeur visée. */
+function consumableReward(ctx: Ctx, wave: number, target: number): Reward {
+  if (ctx.dice.die(2) === 1) {
+    const id =
+      wave >= 6
+        ? 'potion-soins-moderee'
+        : wave >= 2
+          ? 'potion-soins-inferieure'
+          : 'potion-soins-mineure';
+    const { price } = itemById(id);
+    const qty = Math.max(2, Math.min(5, Math.floor(target / price)));
+    return topUp(itemReward('consumable', id, qty), qty * price, target);
+  }
+  // Parchemins tous différents, du plus haut rang utile à cette vague.
+  let left = SHOP.filter((e) => e.id.startsWith('parchemin-') && wave + 1 >= e.minWave);
+  const price = Math.max(...left.map((e) => e.price));
+  left = left.filter((e) => e.price === price);
+  const lot: ShopEntry[] = [];
+  const count = Math.max(2, Math.min(4, Math.round(target / price)));
+  while (lot.length < count) {
+    const e = pick(ctx, left);
+    if (!e) break;
+    left = left.filter((x) => x !== e);
+    lot.push(e);
+  }
+  const [first, ...rest] = lot;
+  if (!first) return goldReward('consumable', target / 100);
+  return topUp(
     {
       kind: 'consumable',
-      id: 'chausse-trappes',
-      qty: 4,
-      label: 'Chausse-trappes ×4',
-      description: 'Quatre pièges à poser d’un clic avant la prochaine vague.',
+      id: first.id,
+      qty: 1,
+      label: `${lot.length} parchemins`,
+      description: `${lot.map((e) => e.name.replace(/^Parchemin (de |d’|du )?/, '')).join(', ')}.`,
+      more: rest.map((e) => ({ id: e.id, qty: 1 })),
     },
-  ];
-  const room = MAX_GUARDS - aliveGuards(s);
-  const recruits = Math.min(room, wave >= 6 ? 2 : 1);
-  // Lot 11 : après les vagues 2, 5 et 8, la récompense « renfort » est un personnage.
-  const companions = COMPANION_REWARD_WAVES.includes(wave)
-    ? COMPANION_IDS.filter((id) => !companionProblem(s, id))
-    : [];
-  const companion = pick(ctx, companions);
-  const reinforcement: Reward = companion
+    lot.length * price,
+    target,
+  );
+}
+
+/** Un personnage après les vagues 2, 5 et 8 ; sinon des gardes et des pièces de construction. */
+function reinforcementReward(
+  s: GameState,
+  wave: number,
+  target: number,
+  companion: string | undefined,
+): Reward {
+  if (companion)
+    return {
+      kind: 'reinforcement',
+      id: `renfort-${companion}`,
+      qty: 1,
+      label: `${companionSpec(companion).name} rejoint la défense`,
+      description: `${companionSpec(companion).summary} : un renfort joué par vous, au niveau du magicien.`,
+      worth: COMPANION_PRICE,
+    };
+  const recruits = Math.min(MAX_GUARDS - aliveGuards(s), wave >= 5 ? 3 : 2);
+  const pieces = s.survival?.works
+    ? Math.max(0, Math.round((target - recruits * GUARD_PRICE) / PIECE_WORTH))
+    : 0;
+  const worth = recruits * GUARD_PRICE + pieces * PIECE_WORTH;
+  if (recruits < 1)
+    return pieces > 0
+      ? { ...piecesReward(pieces), worth }
+      : { ...goldReward('reinforcement', target / 100), worth: target };
+  const r = guardReward(recruits);
+  return pieces > 0
     ? {
-        kind: 'reinforcement',
-        id: `renfort-${companion}`,
-        qty: 1,
-        label: `${companionSpec(companion).name} rejoint la défense`,
-        description: `${companionSpec(companion).summary} : un renfort joué par vous, au niveau du magicien.`,
+        ...r,
+        label: `${r.label} et ${pieces} pièces`,
+        description: `${r.description} Et de quoi bâtir ou réparer.`,
+        more: [{ id: 'pieces', qty: pieces }],
+        worth,
       }
-    : recruits > 0
-      ? {
-          kind: 'reinforcement',
-          id: 'garde',
-          qty: recruits,
-          label: recruits > 1 ? 'Deux recrues' : 'Une recrue',
-          description: `${recruits > 1 ? 'Deux gardes' : 'Un garde'} (niveau 1, matraque et arbalète) rejoi${recruits > 1 ? 'gnent' : 'nt'} la défense.`,
-        }
-      : goldReward('reinforcement', 25);
-  const permanents = SHOP.filter(
-    (e) => e.category === 'permanent' && wave >= e.minWave && !owns(s, e.id),
-  )
-    .filter((e) => !itemById(e.id).permanent || !!s.survival?.hero)
-    .map((e) => itemReward('permanent', e.id));
+    : topUp(r, worth, target);
+}
+
+/** Un objet qui dure, utilisable tout de suite, dont le prix est proche de la valeur visée. */
+function permanentReward(ctx: Ctx, wave: number, target: number): Reward {
+  const all = permanentRewards(ctx.s, wave).map((r) => ({ r, price: itemById(r.id).price }));
+  const near = all.filter((x) => x.price >= target * 0.6 && x.price <= target * 1.35);
+  const gap = (x: { price: number }): number => Math.abs(x.price - target);
+  const got =
+    pick(ctx, near) ??
+    all.filter((x) => x.price <= target * 1.35).sort((x, y) => gap(x) - gap(y))[0];
+  return got
+    ? topUp(got.r, got.price, target)
+    : { ...goldReward('permanent', target / 100), worth: target };
+}
+
+/** Trois récompenses de valeur proche (une par catégorie) après la vague `wave`. */
+export function rollRewards(ctx: Ctx, wave: number): Reward[] {
+  const s = ctx.s;
+  const companion = COMPANION_REWARD_WAVES.includes(wave)
+    ? pick(
+        ctx,
+        COMPANION_IDS.filter((id) => !companionProblem(s, id)),
+      )
+    : undefined;
+  const target = rewardWorth(wave, !!companion);
   return [
-    pick(ctx, consumables) ?? goldReward('consumable', 10),
-    reinforcement,
-    pick(ctx, permanents) ?? goldReward('permanent', 30),
+    consumableReward(ctx, wave, target),
+    reinforcementReward(s, wave, target, companion),
+    permanentReward(ctx, wave, target),
   ];
 }
 
@@ -465,7 +544,7 @@ function addItem(ctx: Ctx, hero: Creature, itemId: string, qty: number): void {
   const run = ctx.s.survival;
   if (def.permanent && run?.hero) {
     run.hero = { ...run.hero, permanent: [...(run.hero.permanent ?? []), itemId] };
-    rebuildHero(ctx, false);
+    rebuildHero(ctx, 'keep');
   }
 }
 
@@ -600,21 +679,29 @@ function giveReward(ctx: Ctx, r: Reward): void {
     log(ctx, 'info', `Relique « ${relic.name} » : ${relic.effect}`);
     return;
   }
-  if (r.id === 'pieces') {
-    if (run?.works) run.works = { ...run.works, points: run.works.points + r.qty };
+  giveOne(ctx, r.id, r.qty);
+  for (const x of r.more ?? []) giveOne(ctx, x.id, x.qty);
+  if (r.gold) giveOne(ctx, 'or', r.gold);
+}
+
+/** Un élément d'une récompense : objet, garde, renfort, chausse-trappes, pièces ou or. */
+function giveOne(ctx: Ctx, id: string, qty: number): void {
+  const run = ctx.s.survival;
+  if (id === 'pieces') {
+    if (run?.works) run.works = { ...run.works, points: run.works.points + qty };
     return;
   }
   const kind =
-    r.id === 'or'
+    id === 'or'
       ? 'gold'
-      : r.id === 'garde'
+      : id === 'garde'
         ? 'guard'
-        : r.id === 'chausse-trappes'
+        : id === 'chausse-trappes'
           ? 'caltrops'
-          : companionOfEntry(r.id)
+          : companionOfEntry(id)
             ? 'companion'
             : 'item';
-  grant(ctx, kind, r.id, r.qty);
+  grant(ctx, kind, id, qty);
 }
 
 /**
@@ -655,7 +742,7 @@ const guardReward = (qty: number): Reward => ({
   kind: 'reinforcement',
   id: 'garde',
   qty,
-  label: qty > 1 ? 'Deux recrues' : 'Une recrue',
+  label: ['Une recrue', 'Deux recrues', 'Trois recrues'][qty - 1] ?? `${qty} recrues`,
   description: 'Gardes de niveau 1 : matraque et arbalète.',
 });
 
@@ -673,6 +760,31 @@ export function relicReward(ctx: Ctx): Reward | null {
   return r
     ? { kind: 'relic', id: r.id, qty: 1, label: `Relique : ${r.name}`, description: r.effect }
     : null;
+}
+
+/** Boss vaincu : trois reliques parmi lesquelles choisir (de l'or si l'on n'en porte pas plus). */
+export function rollRelicOffer(ctx: Ctx): Reward[] {
+  const out: Reward[] = [];
+  while (out.length < 3) {
+    const seen = out.map((r) => r.id);
+    const r = pick(
+      ctx,
+      (ctx.s.survival?.relics ?? []).length >= maxRelics(ctx.s)
+        ? []
+        : RELICS.filter((x) => !hasRelic(ctx.s, x.id) && !seen.includes(x.id)),
+    );
+    if (!r) break;
+    out.push({ kind: 'relic', id: r.id, qty: 1, label: r.name, description: r.effect });
+  }
+  return out.length > 0 ? out : [RELIC_GOLD];
+}
+
+export function chooseRelic(ctx: Ctx, intent: Extract<Intent, { type: 'chooseRelic' }>): void {
+  const run = requirePrep(ctx);
+  const r = run.relicOffer?.[intent.index];
+  if (!r) fail('not_allowed', 'Aucune relique à choisir.');
+  run.relicOffer = null;
+  grantReward(ctx, r, 'Trésor du boss');
 }
 
 /** Un gain de valeur 1 (petit) à 3 (gros). */
@@ -704,14 +816,14 @@ function rollGain(ctx: Ctx, size: Danger, wave: number): Reward {
   return pick(ctx, options) ?? goldReward('consumable', 25);
 }
 
-/** Objets permanents qui serviraient encore au magicien. */
+/** Objets permanents qui serviraient tout de suite au magicien (une rune doit pouvoir se graver). */
 function permanentRewards(s: GameState, wave: number): Reward[] {
   return SHOP.filter(
     (e) =>
       e.category === 'permanent' &&
       wave >= e.minWave &&
       !owns(s, e.id) &&
-      !runeUseless(s, e.id) &&
+      !runeProblem(s, e.id) &&
       (!itemById(e.id).permanent || !!s.survival?.hero),
   ).map((e) => itemReward('permanent', e.id));
 }
@@ -943,17 +1055,82 @@ export function choosePact(ctx: Ctx, intent: Extract<Intent, { type: 'choosePact
   grantReward(ctx, o.gain, 'Gain du pacte');
 }
 
+/** Nombre d'exemplaires qu'on peut acheter d'un coup (un seul pour ce qui ne sert qu'une fois). */
+export function maxQty(s: GameState, e: ShopEntry): number {
+  if (e.kind === 'guard') return Math.max(1, MAX_GUARDS - aliveGuards(s));
+  return e.category === 'consumable' || e.category === 'trap' ? 20 : 1;
+}
+
 export function survivalBuy(ctx: Ctx, intent: Extract<Intent, { type: 'survivalBuy' }>): void {
   requirePrep(ctx);
   const e = SHOP.find((x) => x.id === intent.itemId);
   if (!e) fail('not_allowed', 'Article inconnu.');
-  const problem = shopProblem(ctx.s, e);
+  const qty = intent.qty ?? 1;
+  if (!Number.isInteger(qty) || qty < 1 || qty > maxQty(ctx.s, e))
+    fail('not_allowed', 'Quantité impossible.');
+  const problem = shopProblem(ctx.s, e, qty);
   if (problem) fail('not_allowed', `${e.name} : ${problem}`);
-  const price = priceOf(ctx.s, e);
+  const price = priceOf(ctx.s, e) * qty;
   ctx.s.money -= price;
   ctx.events.push({ type: 'moneyChanged', delta: -price });
-  grant(ctx, e.kind, e.id, 1);
-  log(ctx, 'info', `Acheté : ${e.name} (${formatMoney(price)}).`);
+  grant(ctx, e.kind, e.id, qty);
+  log(ctx, 'info', `Acheté : ${e.name}${qty > 1 ? ` ×${qty}` : ''} (${formatMoney(price)}).`);
+}
+
+/** Infirmerie : PV rendus pour 1 po (hypothèse du jeu). */
+export const CARE_HP_PER_GOLD = 5;
+
+/** Défenseurs blessés : la vague leur rend la moitié des PV perdus, l'infirmerie rend le reste. */
+export function woundedDefenders(s: GameState, world: World): Creature[] {
+  return s.creatures.filter(
+    (c) => c.side === 'party' && !c.structure && !c.summon && !c.dead && c.hp < maxHpOf(world, c),
+  );
+}
+
+/** Prix des soins complets (cuivre) ; le Marché noir les augmente comme le reste. */
+export function carePrice(s: GameState, world: World, patients: readonly Creature[]): number {
+  const gold = patients.reduce(
+    (n, c) => n + Math.ceil((maxHpOf(world, c) - c.hp) / CARE_HP_PER_GOLD),
+    0,
+  );
+  return gold * (hasPact(s, 'marche-noir') ? 150 : 100);
+}
+
+export function careFor(ctx: Ctx, intent: Extract<Intent, { type: 'careFor' }>): void {
+  requirePrep(ctx);
+  const s = ctx.s;
+  const patients = woundedDefenders(s, ctx.world).filter(
+    (c) => intent.patientId === null || c.id === intent.patientId,
+  );
+  if (patients.length === 0) fail('not_allowed', 'Personne à soigner.');
+  const price = carePrice(s, ctx.world, patients);
+  if (s.money < price) fail('not_allowed', `Pas assez d’or : il faut ${formatMoney(price)}.`);
+  s.money -= price;
+  ctx.events.push({ type: 'moneyChanged', delta: -price });
+  for (const c of patients) {
+    const amount = maxHpOf(ctx.world, c) - c.hp;
+    c.hp += amount;
+    ctx.events.push({ type: 'healed', creatureId: c.id, amount });
+  }
+  log(
+    ctx,
+    'info',
+    `Infirmerie : ${patients.map((c) => c.name).join(', ')} : PV au maximum (${formatMoney(price)}).`,
+  );
+}
+
+/** Une pièce de construction vendue rapporte 1 po (hypothèse du jeu). */
+export const PIECE_PRICE = 100;
+
+export function sellPieces(ctx: Ctx, intent: Extract<Intent, { type: 'sellPieces' }>): void {
+  const run = requirePrep(ctx);
+  const { qty } = intent;
+  if (!run.works || !Number.isInteger(qty) || qty < 1 || qty > run.works.points)
+    fail('not_allowed', 'Pas assez de pièces de construction.');
+  run.works = { ...run.works, points: run.works.points - qty };
+  ctx.s.money += qty * PIECE_PRICE;
+  ctx.events.push({ type: 'moneyChanged', delta: qty * PIECE_PRICE });
+  log(ctx, 'info', `${qty} pièces de construction vendues (${formatMoney(qty * PIECE_PRICE)}).`);
 }
 
 export function placeTrap(ctx: Ctx, intent: Extract<Intent, { type: 'placeTrap' }>): void {
@@ -1034,14 +1211,16 @@ function checkPrepared(t: ReturnType<typeof buildHeroTemplate>, prepared: unknow
 }
 
 /**
- * Le profil du magicien est recalculé (niveau, dons, runes) ; `refill` : PV et sorts au maximum
- * (création, montée de niveau).
+ * Le profil du magicien est recalculé (niveau, dons, runes). `new` : PV et sorts au maximum
+ * (création) ; `level` : sorts préparés à neuf, les PV gagnés s'ajoutent (les blessures restent) ;
+ * `keep` : rien ne revient.
  */
-function rebuildHero(ctx: Ctx, refill: boolean, prepared?: string[]): void {
+function rebuildHero(ctx: Ctx, mode: 'new' | 'level' | 'keep', prepared?: string[]): void {
   const s = ctx.s;
   const run = s.survival;
   const hero = heroOf(s);
   if (!run?.hero || !hero) return;
+  const before = mode === 'new' ? 0 : maxHpOf(ctx.world, hero);
   const t = buildHeroTemplate(run.hero, run.level ?? 3);
   s.customTemplates = { ...(s.customTemplates ?? {}), [HERO_TEMPLATE_ID]: t };
   ctx.world = worldFor(ctx.world, s);
@@ -1049,16 +1228,14 @@ function rebuildHero(ctx: Ctx, refill: boolean, prepared?: string[]): void {
   hero.name = run.hero.name;
   hero.color = run.hero.color;
   hero.speedFeet = t.speedFeet;
-  if (refill) {
-    hero.hp = maxHpOf(ctx.world, hero);
+  const max = maxHpOf(ctx.world, hero);
+  hero.hp = mode === 'new' ? max : Math.min(max, hero.hp + Math.max(0, max - before));
+  if (mode !== 'keep')
     hero.spellcasting = {
       slots: prepareSlots(t, prepared ?? t.spellcasting?.defaultPrepared ?? []),
       focusPoints: t.spellcasting?.focus?.points ?? 0,
       bondUsed: false,
     };
-  } else {
-    hero.hp = Math.min(hero.hp, maxHpOf(ctx.world, hero));
-  }
 }
 
 export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configureHero' }>): void {
@@ -1092,7 +1269,7 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
   run.stock = { caltrops: 0 };
   run.phase = 'prep';
   planSides(ctx);
-  rebuildHero(ctx, true, prepared);
+  rebuildHero(ctx, 'new', prepared);
   const anc = ANCESTRIES[spec.ancestry];
   log(
     ctx,
@@ -1122,7 +1299,7 @@ export function levelUp(ctx: Ctx, intent: Extract<Intent, { type: 'levelUp' }>):
   run.hero = spec;
   run.level = level;
   run.pendingLevel = null;
-  rebuildHero(ctx, true, prepared);
+  rebuildHero(ctx, 'level', prepared);
   // Lot 11 : les renforts montent avec le magicien.
   levelCompanions(ctx, level);
   const hero = heroOf(ctx.s);

@@ -6,7 +6,10 @@
 import {
   ballistaInReach,
   ballistaLoaded,
+  cauldronFull,
+  cauldronInReach,
   evaluateBallista,
+  evaluateOil,
   hasLadder,
   isEngine,
   ladderInReach,
@@ -604,14 +607,14 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
     if (job) return job;
   }
   const usual = planUsual(s, world);
-  // Un servant reste à sa baliste tant que personne n'est entré.
+  // Un servant reste à sa baliste, ou à son chaudron plein, tant que personne n'est entré.
+  const engine =
+    me?.npcAlly && s.survival && usual.type === 'stride' && !leaveBallista(s, me)
+      ? enginePost(s, me)
+      : null;
   const plan: PlannedIntent =
-    me?.npcAlly &&
-    s.survival &&
-    usual.type === 'stride' &&
-    ballistaInReach(s, me) &&
-    !leaveBallista(s, me)
-      ? { type: 'endTurn', creatureId: me.id, note: `${me.name} reste à la baliste.` }
+    me && engine
+      ? { type: 'endTurn', creatureId: me.id, note: `${me.name} reste ${engine}.` }
       : usual;
   // Zone annoncée par un boss : un défenseur mené par l'ordinateur en sort avec sa dernière action.
   if (me?.side === 'party' && (plan.type === 'endTurn' || s.combat?.actionsLeft === 1)) {
@@ -687,7 +690,8 @@ function planEngine(s: GameState, world: World, me: Creature): PlannedIntent {
         c.structure === 'door' ||
         c.structure === 'palisade' ||
         c.structure === 'barricade' ||
-        c.structure === 'ballista'),
+        c.structure === 'ballista' ||
+        c.structure === 'cauldron'),
   );
   const near = works
     .filter((x) => inMeleeReach(world, me, x))
@@ -730,6 +734,13 @@ function leaveBallista(s: GameState, me: Creature): boolean {
   );
 }
 
+/** Engin que ce garde sert d'où il est, en clair, ou null. */
+function enginePost(s: GameState, me: Creature): string | null {
+  if (ballistaInReach(s, me)) return 'à la baliste';
+  const cauldron = cauldronInReach(s, me);
+  return cauldron && cauldronFull(cauldron) ? 'au chaudron' : null;
+}
+
 /** Garde : servir une baliste (tirer, recharger), ou aller à celle que personne ne sert. */
 function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | null {
   const combat = s.combat;
@@ -737,6 +748,8 @@ function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | nul
   const foes = s.creatures.filter(
     (c) => c.side === 'enemy' && !c.dead && c.hp > 0 && c.mapId === me.mapId && !c.structure,
   );
+  const oil = planOil(s, world, me, foes);
+  if (oil) return oil;
   if (foes.some((x) => inMeleeReach(world, me, x))) return null;
   const b = ballistaInReach(s, me);
   if (b) {
@@ -782,6 +795,43 @@ function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | nul
       return { type: 'stride', creatureId: me.id, path, note: `${me.name} court à la baliste.` };
   }
   return null;
+}
+
+/** Garde à côté d'un chaudron plein : le verser sur deux ennemis, ou un gros, sans toucher d'allié. */
+function planOil(
+  s: GameState,
+  world: World,
+  me: Creature,
+  foes: readonly Creature[],
+): PlannedIntent | null {
+  const b = cauldronInReach(s, me);
+  if (!b || !cauldronFull(b) || (s.combat?.actionsLeft ?? 0) < 2) return null;
+  // Les quatre coins de chaque ennemi repéré.
+  const points = foes
+    .filter((x) => knowsWhere(detectionOf(s, world, me, x)))
+    .flatMap((x) =>
+      [0, -1].flatMap((dx) =>
+        [0, -1].map((dy) => ({ ...x.pos, x: x.pos.x + dx, y: x.pos.y + dy })),
+      ),
+    );
+  const best = points
+    .map((point) => ({ point, ev: evaluateOil(s, world, b, point) }))
+    .filter(
+      ({ ev }) =>
+        ev.possible &&
+        ev.hit.every((x) => x.side === 'enemy') &&
+        (ev.hit.length >= 2 || ev.hit.some((x) => x.hp >= 25)),
+    )
+    .sort((x, y) => y.ev.hit.length - x.ev.hit.length)[0];
+  return best
+    ? {
+        type: 'pourOil',
+        creatureId: me.id,
+        cauldronId: b.id,
+        point: best.point,
+        note: `${me.name} verse l’huile bouillante.`,
+      }
+    : null;
 }
 
 /** Défenseur mené par l'ordinateur : renverser l'échelle voisine. */

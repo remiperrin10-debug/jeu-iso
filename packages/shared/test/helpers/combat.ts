@@ -117,6 +117,7 @@ export function apply(state: GameState, intent: Intent, world: World): GameState
 /** Survie : refuse les pactes et prend la menace moyenne, puis lance la vague. */
 export function launchWave(state: GameState, world: World): GameState {
   let s = state;
+  if (s.survival?.relicOffer?.length) s = apply(s, { type: 'chooseRelic', index: 0 }, world);
   const event = eventById(s.survival?.eventId ?? '');
   // Dernier choix : toujours gratuit et sans jet.
   if (event) s = apply(s, { type: 'chooseEvent', index: event.choices.length - 1 }, world);

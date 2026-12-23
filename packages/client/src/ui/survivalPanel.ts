@@ -2,64 +2,40 @@
  * Lot 7 : mode survie.
  *  - Étape 2 : bandeau (vague, cœur du fortin, ennemis vaincus), bouton « Lancer la vague », et
  *    fenêtre de fin de run (défaite ou victoire). La run s'enregistre toute seule (SoloSaver).
- *  - Étape 3 : écran de création du magicien (phase « setup ») ; entre deux vagues, le panneau
- *    « Intendance » : récompense à choisir (une sur trois), montée de niveau, intendant (achats),
- *    chausse-trappes à poser d'un clic sur la carte.
+ *  - Étape 3 : écran de création du magicien (phase « setup ») ; entre deux vagues, montée de niveau,
+ *    boss vaincu, événements, et l'Intendance (campPanel.ts).
  */
 import type Phaser from 'phaser';
-import type { GameState, Intent, ShopEntry, SurvivalState, WorkKind } from '@jeu-iso/shared';
+import type { GameState, Intent, Reward, SurvivalState, WorkKind } from '@jeu-iso/shared';
 import {
-  LEVEL_UPS,
-  MAX_WORKS,
-  WORKS,
   survivalMapOf,
   arrivalSides,
   sideName,
-  MAX_COMPANIONS,
-  MAX_TRAPS,
-  aliveCompanions,
-  SHOP,
   WAVE_COUNT,
   formatMoney,
-  shopProblem,
   templateOf,
-  BOONS,
   bossById,
   livingBoss,
   CHECK_NAMES,
   DANGER_NAMES,
-  ENGINES,
-  maxRelics,
   waveLabel,
   dailyChallenge,
   eventBonus,
   eventById,
   eventChoiceProblem,
   eventDc,
-  relicById,
   chosenThreat,
   cursedDef,
-  pactById,
-  priceOf,
   runWaveDef,
-  themeById,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
+import { BOSS_PORTRAITS, CampPanel, rewardCard } from './campPanel.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 
 /** Outil de pose sur la carte, entre les vagues (événement « trap-mode »). */
 export type MapTool = 'trap' | 'remove' | WorkKind;
-
-const BOSS_PORTRAITS: Readonly<Record<string, string>> = {
-  grotgar: 'goblin-commando',
-  matriarche: 'ogre-spider',
-  fossoyeur: 'plague-zombie',
-  warchief: 'orc-warchief',
-  karnoth: 'gargoyle',
-  vashara: 'skeletal-mage',
-};
 
 export interface SurvivalLinks {
   /** Nouvelle run (sur le compte) ; absent hors ligne. */
@@ -70,21 +46,6 @@ export interface SurvivalLinks {
   rank?: () => Promise<{ rank: number; total: number } | null>;
 }
 
-const CATEGORY: Readonly<Record<ShopEntry['category'], string>> = {
-  weapon: 'Armes',
-  consumable: 'Consommables',
-  permanent: 'Objets permanents',
-  reinforcement: 'Renforts',
-  trap: 'Pièges',
-};
-
-const REWARD_KIND: Readonly<Record<string, string>> = {
-  consumable: 'Consommable',
-  reinforcement: 'Renfort',
-  permanent: 'Objet permanent',
-  relic: 'Relique',
-};
-
 export class SurvivalPanel {
   private readonly session: Session;
   private readonly game: Phaser.Game;
@@ -92,7 +53,7 @@ export class SurvivalPanel {
   private readonly info: HTMLElement;
   private readonly next: HTMLElement;
   private readonly end: HTMLElement;
-  private readonly camp: HTMLElement;
+  private readonly camp: CampPanel;
   private readonly modal: HTMLElement;
   /** Événement entre deux vagues, puis son dénouement. */
   private readonly event: HTMLElement;
@@ -105,9 +66,6 @@ export class SurvivalPanel {
   private levelForm: { level: number; form: LevelUpForm } | null = null;
   private levelLater = 0;
   private tool: MapTool | null = null;
-  private campOpen = true;
-  private shopOpen = false;
-  private campKey = '';
 
   constructor(session: Session, game: Phaser.Game, links: SurvivalLinks) {
     this.session = session;
@@ -117,10 +75,18 @@ export class SurvivalPanel {
     this.next = h('div', { class: 'sv-run-next' });
     this.bar = h('div', { class: 'sv-run' }, this.info, this.next);
     this.end = h('div', { class: 'gp-panel sv-run-end hidden' });
-    this.camp = h('div', { class: 'gp-panel sv-camp hidden' });
+    this.camp = new CampPanel(session, {
+      act: (intent) => void this.act(intent),
+      tool: () => this.tool,
+      setTool: (tool) => this.setTool(tool),
+      levelUp: () => {
+        this.levelLater = 0;
+        this.refresh();
+      },
+    });
     this.modal = h('div', { class: 'hb-backdrop hidden' });
     this.event = h('div', { class: 'gp-panel sv-event hidden' });
-    document.body.append(this.bar, this.camp, this.end, this.event, this.modal);
+    document.body.append(this.bar, this.camp.el, this.end, this.event, this.modal);
     session.subscribe(() => this.refresh());
     // Pendant les animations, on ne lance pas la vague suivante.
     game.events.on('combat-busy', (b: boolean) => {
@@ -145,7 +111,7 @@ export class SurvivalPanel {
     if (this.tool === tool) return;
     this.tool = tool;
     this.game.events.emit('trap-mode', tool);
-    this.campKey = '';
+    this.camp.invalidate();
     this.refresh();
   }
 
@@ -195,22 +161,24 @@ export class SurvivalPanel {
         ? 'Attendez la fin des animations.'
         : run.pendingLevel
           ? `Montez d’abord au niveau ${run.pendingLevel} (panneau Intendance).`
-          : run.offer?.length
-            ? 'Choisissez d’abord une récompense (panneau Intendance).'
-            : run.eventId
-              ? 'Répondez d’abord à l’événement.'
-              : run.pactOffer?.length
-                ? 'Acceptez ou refusez d’abord un pacte (panneau Intendance).'
-                : undecided
-                  ? 'Choisissez d’abord la prochaine menace (panneau Intendance).'
-                  : false;
+          : run.relicOffer?.length
+            ? 'Choisissez d’abord la relique du boss.'
+            : run.offer?.length
+              ? 'Choisissez d’abord une récompense (panneau Intendance).'
+              : run.eventId
+                ? 'Répondez d’abord à l’événement.'
+                : run.pactOffer?.length
+                  ? 'Acceptez ou refusez d’abord un pacte (panneau Intendance).'
+                  : undecided
+                    ? 'Choisissez d’abord la prochaine menace (panneau Intendance).'
+                    : false;
       this.next.append(
         h(
           'span',
           { class: 'gp-sub' },
           undecided
             ? `Vague ${n} : choisissez la prochaine menace dans l’Intendance.`
-            : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''}, par ${(arrivalSides(s) ?? []).map((x) => sideName(s, this.session.world, x)).join(' et ') || `${def.sides} côté${def.sides > 1 ? 's' : ''}`}. Préparez vos sorts (C : fiche) et placez-vous.`,
+            : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''} · arrivée : ${(arrivalSides(s) ?? []).map((x) => sideName(s, this.session.world, x)).join(' et ') || `${def.sides} côté${def.sides > 1 ? 's' : ''}`}.${n === 1 ? ' Placez-vous et préparez vos sorts (C : fiche).' : ''}`,
         ),
         button('Voir la carte', () => this.game.events.emit('show-map')),
         button(`Lancer la vague ${n}`, () => this.launch(), { primary: true, disabled: wait }),
@@ -223,7 +191,7 @@ export class SurvivalPanel {
         ...this.leaveButtons(run),
       );
     if (!prep || (this.tool === 'trap' && (run.stock?.caltrops ?? 0) === 0)) this.setTool(null);
-    this.refreshCamp(s, prep);
+    this.camp.refresh(s, prep);
     this.refreshLevelUp(s, prep);
     this.refreshEvent(s, prep);
     this.showEnd(s);
@@ -286,195 +254,54 @@ export class SurvivalPanel {
     this.modal.classList.remove('hidden');
   }
 
-  // ------------------------------------------------------------------------------------------
-  // Intendance (entre deux vagues)
-  // ------------------------------------------------------------------------------------------
-
-  private refreshCamp(s: GameState, prep: boolean): void {
-    const run = s.survival;
-    if (!run || !prep) {
-      this.camp.classList.add('hidden');
-      this.campKey = '';
-      return;
-    }
-    const key = `${s.rev}|${this.campOpen}|${this.shopOpen}|${this.tool ?? ''}|${this.levelLater}`;
-    if (key === this.campKey) return;
-    this.campKey = key;
-    this.camp.classList.remove('hidden');
-    const head = h(
-      'div',
-      { class: 'gp-head' },
-      h('span', { class: 'gp-title' }, 'Intendance'),
-      h('span', { class: 'gp-money' }, formatMoney(s.money)),
-      button(this.campOpen ? '▾' : '▸', () => {
-        this.campOpen = !this.campOpen;
-        this.refresh();
-      }),
-    );
-    if (!this.campOpen) {
-      this.camp.replaceChildren(head);
-      return;
-    }
-    const body = h('div', { class: 'gp-body sv-camp-body' });
-    // Niveau
-    const nextLevel = Object.entries(LEVEL_UPS).find(([w]) => Number(w) > run.wave);
-    if (run.hero) {
-      body.append(
-        h(
-          'p',
-          { class: 'gp-hint' },
-          `${run.hero.name}, niveau ${run.level ?? 3}${nextLevel ? ` — niveau ${nextLevel[1]} après la vague ${nextLevel[0]}` : ''}.`,
-        ),
-      );
-    }
-    // Lot 11 : renforts (personnages joués) : deux au plus, en plus des gardes.
-    const companions = s.creatures.filter((c) => !!c.companion);
-    if (companions.length > 0)
-      body.append(
-        h(
-          'p',
-          { class: 'gp-hint' },
-          `Renforts (${aliveCompanions(s).length}/${MAX_COMPANIONS}) : ${companions
-            .map((c) => {
-              const t = this.session.world.templates[c.templateId];
-              return c.dead
-                ? `${c.name} (mort)`
-                : `${c.name} (${t?.summary ?? ''}, ${c.hp}/${t?.hpMax ?? c.hp} PV)`;
-            })
-            .join(' · ')}.`,
-        ),
-      );
-    if (run.pendingLevel && run.hero)
-      body.append(
+  /** Boss vaincu : son portrait, et une relique à garder parmi trois. */
+  private bossDown(run: SurvivalState, offer: readonly Reward[]): void {
+    const boss = bossById(run.boss?.id);
+    const relics = offer.some((r) => r.id !== 'or');
+    this.event.replaceChildren(
+      h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, 'Boss vaincu')),
+      h(
+        'div',
+        { class: 'gp-body' },
         h(
           'div',
-          { class: 'sv-camp-level' },
-          button(
-            `Monter au niveau ${run.pendingLevel}`,
-            () => {
-              this.levelLater = 0;
-              this.campKey = '';
-              this.refresh();
-            },
-            { primary: true },
-          ),
-        ),
-      );
-    // Récompense
-    if (run.offer?.length) {
-      body.append(
-        h('h3', {}, `Récompense de la vague ${run.wave} : choisissez-en une`),
-        h(
-          'div',
-          { class: 'sv-rewards' },
-          ...run.offer.map((r, i) =>
+          { class: 'sv-fallen' },
+          portraitImg(BOSS_PORTRAITS[boss?.id ?? ''] ?? ''),
+          h(
+            'div',
+            {},
+            h('b', {}, boss?.name ?? 'Le boss'),
             h(
-              'button',
-              {
-                type: 'button',
-                class: `sv-reward ${r.kind}`,
-                title: r.description,
-                onclick: () => this.act({ type: 'chooseReward', index: i }),
-              },
-              h('span', { class: 'kind' }, REWARD_KIND[r.kind] ?? r.kind),
-              h('b', {}, r.label),
-              h('span', { class: 'desc' }, r.description),
+              'p',
+              { class: 'story' },
+              relics
+                ? 'Dans ses affaires, trois objets chargés de magie. Vous ne pourrez en éveiller qu’un.'
+                : 'Vous portez déjà toutes les reliques que vous pouvez éveiller. Il reste son or.',
             ),
           ),
         ),
-      );
-    }
-    body.append(...this.relicSection(s, run), ...this.pactSection(run), ...this.threatSection(run));
-    if (run.works) body.append(...this.worksSection(run.works));
-    // Pièges
-    const stock = run.stock?.caltrops ?? 0;
-    const placed = (s.traps ?? []).length;
-    body.append(
-      h('h3', {}, 'Pièges'),
-      h(
-        'div',
-        { class: 'sv-traps' },
-        h('span', {}, `Chausse-trappes à poser : ${stock} · posées : ${placed}/${MAX_TRAPS}`),
-        stock > 0
-          ? this.tool === 'trap'
-            ? button('Terminer', () => this.setTool(null), { primary: true })
-            : button('Poser sur la carte', () => this.setTool('trap'), {
-                disabled: placed >= MAX_TRAPS ? `${MAX_TRAPS} pièges au plus.` : false,
-              })
-          : null,
+        h(
+          'div',
+          { class: 'sv-relics' },
+          ...offer.map((r, i) => rewardCard(r, () => this.act({ type: 'chooseRelic', index: i }))),
+        ),
       ),
     );
-    if (this.tool === 'trap')
-      body.append(
-        h(
-          'p',
-          { class: 'gp-hint' },
-          'Cliquez sur des cases libres du sol (Échap : terminer). Elles touchent aussi vos alliés !',
-        ),
-      );
-    // Intendant
-    body.append(
-      h(
-        'h3',
-        { class: 'sv-shop-title' },
-        button(this.shopOpen ? 'Intendant ▾' : 'Intendant ▸', () => {
-          this.shopOpen = !this.shopOpen;
-          this.refresh();
-        }),
-      ),
-    );
-    if (this.shopOpen) {
-      const groups: ShopEntry['category'][] = [
-        'reinforcement',
-        'trap',
-        'weapon',
-        'consumable',
-        'permanent',
-      ];
-      for (const g of groups) {
-        const entries = SHOP.filter((e) => e.category === g && run.wave >= e.minWave);
-        if (entries.length === 0) continue;
-        body.append(
-          h('div', { class: 'sv-shop-cat' }, CATEGORY[g]),
-          h(
-            'table',
-            { class: 'gp-items sv-shop' },
-            ...entries.map((e) => {
-              const why = shopProblem(s, e);
-              return h(
-                'tr',
-                { title: e.description },
-                h('td', {}, e.name),
-                h('td', { class: 'qty' }, formatMoney(priceOf(s, e))),
-                h(
-                  'td',
-                  { class: 'acts' },
-                  button('Acheter', () => this.act({ type: 'survivalBuy', itemId: e.id }), {
-                    disabled: why ?? false,
-                  }),
-                ),
-              );
-            }),
-          ),
-        );
-      }
-      body.append(
-        h(
-          'p',
-          { class: 'gp-hint' },
-          'Un renfort est joué par vous, au niveau du magicien ; à terre à la fin d’une vague, il se relève à 1 PV ; mort, il ne revient pas. Parchemins et baguettes se lancent en combat, onglet Objets.',
-        ),
-      );
-    }
-    // Garder la position de lecture : le panneau est redessiné à chaque choix.
-    const scroll = this.camp.querySelector('.sv-camp-body')?.scrollTop ?? 0;
-    this.camp.replaceChildren(head, body);
-    body.scrollTop = scroll;
   }
 
-  /** Événement : texte et choix, puis le dénouement jusqu'à « Continuer ». */
+  /** Boss vaincu ; sinon l'événement : texte et choix, puis le dénouement jusqu'à « Continuer ». */
   private refreshEvent(s: GameState, prep: boolean): void {
     const run = s.survival;
+    const relics = prep && !this.busy ? run?.relicOffer : null;
+    this.event.classList.toggle('boss', !!relics?.length);
+    if (run && relics?.length) {
+      const key = `boss|${run.wave}`;
+      if (key === this.eventKey) return;
+      this.eventKey = key;
+      this.event.classList.remove('hidden');
+      this.bossDown(run, relics);
+      return;
+    }
     const event = prep && run?.eventId ? eventById(run.eventId) : undefined;
     const note = prep ? run?.eventNote : null;
     const noteKey = note ? `${run?.wave}|${note.title}` : '';
@@ -549,179 +376,6 @@ export class SurvivalPanel {
         ),
       ),
     );
-  }
-
-  /** Reliques gagnées, et ce qui attend la prochaine vague. */
-  private relicSection(s: GameState, run: SurvivalState): HTMLElement[] {
-    const out: HTMLElement[] = [];
-    if (run.relics?.length)
-      out.push(
-        h('h3', {}, `Reliques : ${run.relics.length}/${maxRelics(s)}`),
-        h(
-          'ul',
-          { class: 'sv-pacts' },
-          ...run.relics.map((id) => {
-            const r = relicById(id);
-            return h('li', {}, h('b', {}, r?.name ?? id), ` : ${r?.effect ?? ''}`);
-          }),
-        ),
-      );
-    if (run.boons?.length)
-      out.push(
-        h('ul', { class: 'sv-pacts sv-boons' }, ...run.boons.map((b) => h('li', {}, BOONS[b]))),
-      );
-    return out;
-  }
-
-  /** Pactes proposés (un malus jusqu'à la fin contre un gain), et ceux déjà acceptés. */
-  private pactSection(run: SurvivalState): HTMLElement[] {
-    const out: HTMLElement[] = [];
-    if (run.pactOffer?.length)
-      out.push(
-        h('h3', {}, 'Un pacte ? Le malus dure toute la run'),
-        h(
-          'div',
-          { class: 'sv-rewards' },
-          ...run.pactOffer.map((o, i) => {
-            const p = pactById(o.pactId);
-            return h(
-              'button',
-              {
-                type: 'button',
-                class: 'sv-reward sv-pact',
-                title: o.gain.description,
-                onclick: () => this.act({ type: 'choosePact', index: i }),
-              },
-              h('b', {}, p?.name ?? o.pactId),
-              h('span', { class: 'desc' }, p?.curse ?? ''),
-              h('span', { class: 'gain' }, `Vous gagnez : ${o.gain.label}`),
-            );
-          }),
-          button('Refuser les trois', () => this.act({ type: 'choosePact', index: null })),
-        ),
-      );
-    if (run.pacts?.length)
-      out.push(
-        h('h3', {}, `Pactes en cours : ${run.pacts.length}`),
-        h(
-          'ul',
-          { class: 'sv-pacts' },
-          ...run.pacts.map((id) => {
-            const p = pactById(id);
-            return h('li', {}, h('b', {}, p?.name ?? id), ` : ${p?.curse ?? ''}`);
-          }),
-        ),
-      );
-    return out;
-  }
-
-  /** Prochaine menace : trois vagues au choix, du danger faible au danger élevé. */
-  private threatSection(run: SurvivalState): HTMLElement[] {
-    const boss = bossById(run.nextBoss);
-    if (boss)
-      return [
-        h('h3', {}, `Vague ${run.wave + 1} : un boss arrive`),
-        h(
-          'div',
-          { class: 'sv-reward sv-threat sv-boss d3' },
-          portraitImg(BOSS_PORTRAITS[boss.id] ?? ''),
-          h('b', {}, boss.name),
-          h('span', { class: 'desc' }, boss.summary),
-          boss.engines?.length
-            ? h(
-                'span',
-                { class: 'desc sv-siege' },
-                `Siège : ${boss.engines.map((e) => ENGINES[e].name).join(', ')}`,
-              )
-            : null,
-          boss.zone
-            ? h(
-                'span',
-                { class: 'desc' },
-                `${boss.zone.name} : une zone rouge apparaît au sol ; vous avez un round pour en sortir.`,
-              )
-            : null,
-          run.wave + 1 !== WAVE_COUNT ? h('span', { class: 'gain' }, 'Trésor : une relique') : null,
-        ),
-      ];
-    if (!run.threats?.length) return [];
-    return [
-      h('h3', {}, `Vague ${run.wave + 1} : choisissez la menace`),
-      h(
-        'div',
-        { class: 'sv-rewards' },
-        ...run.threats.map((t, i) => {
-          const theme = themeById(t.themeId);
-          return h(
-            'button',
-            {
-              type: 'button',
-              class: `sv-reward sv-threat d${t.danger}${run.nextThreat === i ? ' on' : ''}`,
-              title: t.bonus?.description ?? '',
-              onclick: () => this.act({ type: 'chooseThreat', index: i }),
-            },
-            h('span', { class: 'kind' }, DANGER_NAMES[t.danger]),
-            h('b', {}, theme?.name ?? t.themeId),
-            h('span', { class: 'desc' }, theme?.foes ?? ''),
-            t.engines?.length
-              ? h(
-                  'span',
-                  { class: 'desc sv-siege' },
-                  `Siège : ${t.engines.map((e) => ENGINES[e].name).join(', ')}`,
-                )
-              : null,
-            h(
-              'span',
-              { class: 'gain' },
-              t.bonus ? `Prime : ${t.bonus.label}` : 'Pas de prime, moitié moins d’or',
-            ),
-          );
-        }),
-      ),
-    ];
-  }
-
-  /** Construction : ouvrages à poser sur la carte avec des pièces limitées. */
-  private worksSection(works: { points: number; placed: string[] }): HTMLElement[] {
-    const cards = Object.values(WORKS).map((w) =>
-      h(
-        'button',
-        {
-          type: 'button',
-          class: `sv-work${this.tool === w.kind ? ' on' : ''}`,
-          title: w.text,
-          disabled: works.points < w.cost,
-          onclick: () => this.setTool(this.tool === w.kind ? null : w.kind),
-        },
-        h('b', {}, w.name),
-        h('span', {}, `${w.cost} pièce${w.cost > 1 ? 's' : ''}`),
-      ),
-    );
-    const out = [
-      h('h3', {}, `Construction : ${works.points} pièce${works.points > 1 ? 's' : ''}`),
-      h('div', { class: 'sv-works' }, ...cards),
-      h(
-        'div',
-        { class: 'sv-traps' },
-        h('span', {}, `Ouvrages construits : ${works.placed.length}/${MAX_WORKS}`),
-        this.tool === 'remove'
-          ? button('Terminer', () => this.setTool(null), { primary: true })
-          : button('Reprendre', () => this.setTool('remove'), {
-              title: 'Démonter ce que vous avez construit : les pièces reviennent',
-            }),
-      ),
-    ];
-    if (this.tool && this.tool !== 'trap')
-      out.push(
-        h(
-          'p',
-          { class: 'gp-hint' },
-          this.tool === 'remove'
-            ? 'Cliquez sur un ouvrage que vous avez construit (Échap : terminer).'
-            : 'Cliquez sur des cases libres du sol (Échap : terminer).',
-        ),
-      );
-    return out;
   }
 
   private launch(): void {

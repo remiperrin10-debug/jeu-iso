@@ -1373,7 +1373,24 @@ export function rollDice(
 // ---------------------------------------------------------------------------
 // Application des dégâts, mise hors de combat, mort, soins
 
+/** Porte doublée d'une herse (survie) : elle cède, la grille tombe à sa place. */
+function dropPortcullis(ctx: Ctx, gate: Creature): boolean {
+  const t = ctx.world.templates['herse'];
+  const doubled = ctx.s.survival?.works?.herses?.some((x) => x.id === gate.id);
+  if (!t || !doubled || gate.templateId === t.id) return false;
+  log(ctx, 'damage', `${gate.name} est détruite : la herse tombe derrière elle !`);
+  gate.templateId = t.id;
+  gate.name = t.name;
+  gate.hp = t.hpMax;
+  // Une échelle dressée contre la porte tombe avec elle.
+  const siege = ctx.s.survival?.siege;
+  if (siege?.placed) siege.placed = siege.placed.filter((id) => id !== gate.id);
+  ctx.events.push({ type: 'portcullis', creatureId: gate.id });
+  return true;
+}
+
 function die(ctx: Ctx, c: Creature): void {
+  if (c.structure === 'gate' && dropPortcullis(ctx, c)) return;
   c.dead = true;
   c.unconscious = true;
   c.asleep = false;

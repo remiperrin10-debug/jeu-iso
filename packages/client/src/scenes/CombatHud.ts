@@ -1,6 +1,15 @@
 import {
   ballistaInReach,
   ballistaLoaded,
+  cauldronFull,
+  cauldronInReach,
+  OIL_DC,
+  OIL_DICE,
+  OIL_RANGE,
+  REPAIR_COST,
+  REPAIR_HP,
+  repairProblem,
+  repairsInReach,
   CHASM_FEET,
   GRAB_EDGE_DC,
   cutBridgeProblem,
@@ -1107,6 +1116,46 @@ export class CombatHud extends Phaser.Scene {
           'Interagir (1 action, manipulation).',
         );
     }
+    // Chaudron voisin, et ouvrages à réparer.
+    const cauldron = summoned ? undefined : cauldronInReach(this.state, me);
+    const noHands = canOpenDoors(world, me) ? undefined : 'Il faut des mains';
+    const twoActions = left < 2 ? 'Il faut 2 actions' : undefined;
+    if (cauldron)
+      add(
+        'actions',
+        'Verser l’huile ◆◆',
+        noHands ??
+          (cauldronFull(cauldron)
+            ? undefined
+            : 'Le chaudron est vide jusqu’à la prochaine vague') ??
+          twoActions,
+        () => this.setMode({ kind: 'oil', cauldronId: cauldron.id }),
+        `Interagir (2 actions). ${OIL_DICE}d6 de feu sur 4 cases à ${OIL_RANGE} ft, par-dessus les portes. Réflexes de base DD ${OIL_DC}. Brûle aussi vos alliés. Une fois par vague.`,
+      );
+    const broken = summoned ? [] : repairsInReach(this.state, world, me);
+    if (broken.length > 0) {
+      const pieces = this.state.survival?.works?.points ?? 0;
+      const variants = broken.map((w): ActionButton => {
+        const why = repairProblem(this.state, world, me, w.id) ?? twoActions;
+        return {
+          label: `${w.name} · ${w.hp} PV`,
+          enabled: !why,
+          ...(why ? { why } : {}),
+          run: () => this.act({ type: 'repairWork', creatureId: me.id, workId: w.id }),
+          hover: (over) => this.game.events.emit('mark-cells', over ? [w.pos] : null),
+        };
+      });
+      list.push(
+        this.choiceButton(
+          'Réparer ◆◆',
+          'Réparer quoi ?',
+          `Interagir (2 actions) : ${REPAIR_COST} pièces de construction rendent ${REPAIR_HP} PV. Il vous en reste ${pieces}.`,
+          variants,
+          'actions',
+          'reparer',
+        ),
+      );
+    }
     const ladder = summoned || me.side !== 'party' ? undefined : ladderInReach(this.state, me);
     if (ladder)
       add(
@@ -1133,7 +1182,11 @@ export class CombatHud extends Phaser.Scene {
           ...(why ? { why } : {}),
           tip: `Couper le ${b.name}\n${who ? `Tombent avec lui : ${who}` : 'Personne dessus, à votre connaissance'}\nRéflexes DD ${GRAB_EDGE_DC} pour se rattraper, sinon chute de ${CHASM_FEET} ft : ${CHASM_FEET / 2} dégâts`,
           run: () => this.act({ type: 'cutBridge', creatureId: me.id, bridgeId: b.id }),
-          hover: (over) => this.game.events.emit('mark-cells', over ? b.cells : null),
+          hover: (over) =>
+            this.game.events.emit(
+              'mark-cells',
+              over ? b.cells.map(([x, y]) => ({ x, y, layer: 1 })) : null,
+            ),
         };
       });
       const ok = options.some((o) => o.enabled);
@@ -1331,6 +1384,8 @@ export class CombatHud extends Phaser.Scene {
         return 'Chercher : cliquez sur une case en vue (15 ft autour ; Échap pour annuler)';
       case 'ballista':
         return 'Baliste : cliquez sur un ennemi à 120 ft ou moins (Échap pour annuler)';
+      case 'oil':
+        return 'Huile bouillante : visez une case à 15 ft du chaudron ou moins (la zone couvre 4 cases ; Échap pour annuler)';
       case 'demoralize':
         return 'Démoraliser : cliquez sur un ennemi à 30 ft ou moins (Échap pour annuler)';
       case 'maneuver':

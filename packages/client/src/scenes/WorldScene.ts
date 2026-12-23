@@ -1,7 +1,10 @@
 import type { MapTool } from '../ui/survivalPanel.ts';
 import {
   WORKS,
+  OIL_DC,
+  OIL_DICE,
   evaluateBallista,
+  evaluateOil,
   isCut,
   omenCells,
   survivalMapOf,
@@ -126,6 +129,8 @@ export type CombatMode =
   | { kind: 'demoralize' }
   /** Survie, étape D : tir de la baliste voisine. */
   | { kind: 'ballista'; ballistaId: string }
+  /** Chaudron voisin : la case autour de laquelle verser l'huile. */
+  | { kind: 'oil'; cauldronId: string }
   /** Lot 9 : manœuvres d'Athlétisme et Feinter. */
   | { kind: 'maneuver'; maneuver: ManeuverKind }
   | { kind: 'feint' }
@@ -371,14 +376,8 @@ export class WorldScene extends Phaser.Scene {
       if (this.othersPlay()) this.skipFrom ??= this.session.state;
     };
     this.game.events.on('skip-turns', onSkip);
-    const onMark = (cells: readonly (readonly [number, number])[] | null): void => {
-      if (cells)
-        this.pointed.show(
-          this.index,
-          cells.map(([x, y]) => ({ x, y, layer: 1 as const })),
-          AREA_BAD_COLOR,
-          0.6,
-        );
+    const onMark = (cells: readonly Pos[] | null): void => {
+      if (cells) this.pointed.show(this.index, cells, AREA_BAD_COLOR, 0.6);
       else this.pointed.clear();
     };
     this.game.events.on('mark-cells', onMark);
@@ -809,9 +808,12 @@ export class WorldScene extends Phaser.Scene {
             ?.recordAt(x, y, 1)
             ?.image.setVisible(!cut && this.fog.known(this.index, { x, y, layer: 1 }));
       }
+    const doubled = state.survival?.works?.herses ?? [];
     for (const c of state.creatures) {
       const v = this.views.get(c.id);
       if (!v) continue;
+      if (c.structure === 'gate')
+        v.setNote(c.templateId !== 'herse' && doubled.some((h) => h.id === c.id) ? 'Herse' : '');
       v.sync(
         c,
         this.session.world.templates[c.templateId] ? maxHpOf(this.session.world, c) : 1,
@@ -1255,6 +1257,12 @@ export class WorldScene extends Phaser.Scene {
           cells,
         });
         return next(wait);
+      }
+      case 'portcullis': {
+        this.syncAll();
+        this.float(this.creature(e.creatureId), 'La herse tombe !', '#ffb347', 17);
+        this.cameras.main.shake(200, 0.004);
+        return next(600);
       }
       case 'bridgeCut': {
         this.float(this.creature(e.creatureId), 'Pont coupé !', '#ffb347', 16);
@@ -1715,11 +1723,29 @@ export class WorldScene extends Phaser.Scene {
   /** Un ouvrage ou un piège construit par le joueur se trouve-t-il ici ? */
   private ownWorkAt(p: { x: number; y: number }): boolean {
     const s = this.session.state;
-    const placed = s.survival?.works?.placed ?? [];
+    const works = s.survival?.works;
+    const mine = [...(works?.placed ?? []), ...(works?.herses ?? []).map((h) => h.id)];
     return (
-      s.creatures.some((c) => placed.includes(c.id) && c.pos.x === p.x && c.pos.y === p.y) ||
+      s.creatures.some((c) => mine.includes(c.id) && c.pos.x === p.x && c.pos.y === p.y) ||
       (s.traps ?? []).some((t) => t.id.startsWith('bati-') && t.pos.x === p.x && t.pos.y === p.y)
     );
+  }
+
+  /**
+   * Case visée par l'outil de construction. Pour une herse ou une reprise, on clique sur l'image de
+   * l'ouvrage, qui monte bien au-dessus de sa case.
+   */
+  private toolCell(wx: number, wy: number, cell: Cell | undefined): Cell | undefined {
+    if (this.tool !== 'portcullis' && this.tool !== 'remove') return cell;
+    const works = this.session.state.survival?.works;
+    const fits = (c: Creature): boolean =>
+      this.tool === 'portcullis'
+        ? c.structure === 'gate'
+        : !!works?.placed.includes(c.id) || !!works?.herses?.some((h) => h.id === c.id);
+    const under = this.session.state.creatures
+      .filter((c) => fits(c) && !c.dead && this.views.get(c.id)?.covers(wx, wy))
+      .sort((a, b) => b.pos.x + b.pos.y - a.pos.x - a.pos.y)[0];
+    return under ? this.index.cellAtPos(under.pos) : cell;
   }
 
   /** Héros dont c'est le tour, s'il peut agir et si ce joueur le commande. */
@@ -1740,8 +1766,9 @@ export class WorldScene extends Phaser.Scene {
     const state = this.session.state;
 
     if (!state.combat && this.tool) {
-      if (!cell) return;
-      const pos = { x: cell.x, y: cell.y, layer: cell.layer };
+      const spot = this.toolCell(world.x, world.y, cell);
+      if (!spot) return;
+      const pos = { x: spot.x, y: spot.y, layer: spot.layer };
       const err = this.session.act(
         this.tool === 'trap'
           ? { type: 'placeTrap', kind: 'caltrops', pos }
@@ -1850,6 +1877,15 @@ export class WorldScene extends Phaser.Scene {
       const r = this.castFromMode(me, mode, target, cell);
       if (r === 'keep') return null;
       err = r;
+    } else if (mode.kind === 'oil') {
+      err = cell
+        ? this.session.act({
+            type: 'pourOil',
+            creatureId: me.id,
+            cauldronId: mode.cauldronId,
+            point: { x: cell.x, y: cell.y, layer: cell.layer },
+          })
+        : 'Choisissez une case.';
     } else if (mode.kind === 'breath') {
       err = cell
         ? this.session.act({
@@ -2359,6 +2395,7 @@ export class WorldScene extends Phaser.Scene {
       wx = world.x;
       wy = world.y;
       cell = pickCell(this.index, wx, wy);
+      if (!state.combat && this.tool) cell = this.toolCell(wx, wy, cell);
     }
     let target = cell || wx ? this.creatureAt(wx, wy, cell) : undefined;
     if (card && card.mapId === state.mapId) {
@@ -2540,6 +2577,30 @@ export class WorldScene extends Phaser.Scene {
         this.area.show(this.index, tip.cells, tip.ok ? AREA_COLOR : AREA_BAD_COLOR, 0.5);
       else this.area.clear();
       this.game.events.emit('hud-tooltip', tip.lines);
+      return;
+    }
+    if (mode.kind === 'oil') {
+      this.preview.clear();
+      this.preview.showHover(cell, true);
+      const b = this.creature(mode.cauldronId);
+      const ev = b && cell ? evaluateOil(this.session.state, this.session.world, b, cell) : null;
+      if (!ev) {
+        this.area.clear();
+        this.game.events.emit('hud-tooltip', ['Huile bouillante : visez une case']);
+        return;
+      }
+      const color = ev.possible ? AREA_COLOR : AREA_BAD_COLOR;
+      this.area.show(this.index, columnsToCells(this.index, ev.cells), color, 0.5);
+      const seen = ev.hit.filter((c) => this.shownCreature(c));
+      this.game.events.emit('hud-tooltip', [
+        'Verser l’huile bouillante',
+        !ev.possible
+          ? `Impossible : ${ev.reason}`
+          : seen.length > 0
+            ? `Touchés : ${seen.map((c) => `${c.name}${c.side === 'party' ? ' (allié !)' : ''}`).join(', ')}`
+            : 'Personne de visible sur ces quatre cases',
+        `${OIL_DICE}d6 de feu, Réflexes de base DD ${OIL_DC}. Une fois par vague.`,
+      ]);
       return;
     }
     if (mode.kind === 'leap') {
@@ -2792,7 +2853,8 @@ export class WorldScene extends Phaser.Scene {
   private updateRange(): void {
     const state = this.session.state;
     const me = this.activePartyMember();
-    if (this.mode.kind !== 'spell') {
+    const aimsArea = ['spell', 'breath', 'oil'].includes(this.mode.kind);
+    if (!aimsArea) {
       const leapKey =
         me && !this.busy && (this.mode.kind === 'leap' || this.mode.kind === 'climb')
           ? `${this.mode.kind}|${state.rev}|${me.id}`

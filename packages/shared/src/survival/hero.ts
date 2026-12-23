@@ -436,6 +436,10 @@ export interface Reward {
   qty: number;
   label: string;
   description: string;
+  /** Le reste du lot, l'or qui le complète (cuivre), et sa valeur en boutique (cuivre). */
+  more?: { id: string; qty: number }[];
+  gold?: number;
+  worth?: number;
 }
 
 export function slotsAtLevel(level: number): number[] {

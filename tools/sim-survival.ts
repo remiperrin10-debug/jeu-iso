@@ -14,9 +14,13 @@
  *                              [--danger 1|2|3] [--pactes]  (menace choisie ; accepter les pactes)
  *                              [--sans-renforts]   (lot 11 : ni achat ni récompense de renfort)
  *
+ * Entre deux vagues, il garde la meilleure relique d'un boss, paie l'infirmerie, vend les pièces de
+ * construction qui dorment une fois ses deux balistes posées.
+ *
  * Limites (un joueur humain fait mieux) : l'IA ne convoque pas de créatures, n'utilise ni la
- * métamagie ni les parchemins et baguettes, ne boit pas de potion, et ne se place pas : elle reste
- * dans la cour et vise ce qui est à portée.
+ * métamagie ni les parchemins et baguettes, ne boit pas de potion, ne pose ni herse ni chaudron, ne
+ * répare pas pendant la vague, et ne se place pas : elle reste dans la cour et vise ce qui est à
+ * portée.
  */
 import { writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
@@ -57,6 +61,7 @@ import {
   planNextAction,
   preparableSpells,
   slotLayout,
+  woundedDefenders,
   worldFor,
 } from '../packages/shared/src/index.ts';
 
@@ -223,7 +228,25 @@ function apply(s: GameState, intent: Intent, world: World): GameState {
   return r.state;
 }
 
-/** Entre deux vagues : niveau, récompense, achats, pièges. */
+/** Reliques, de la plus à la moins utile au joueur simulé. */
+const RELIC_TASTE: readonly string[] = [
+  'phenix',
+  'pierre',
+  'macon',
+  'masque',
+  'banniere',
+  'braise',
+  'orage',
+  'grimoire',
+  'crane',
+  'gemme',
+  'ronces',
+  'miroir',
+  'passeur',
+  'vent',
+];
+
+/** Entre deux vagues : niveau, récompense, soins, achats, pièges. */
 /** Lot 11 : le joueur simulé engage-t-il des renforts (achats et récompenses) ? */
 let companionsAllowed = true;
 /** Deuxième version : menace choisie (1 à 3), et premier pacte proposé accepté ou tous refusés. */
@@ -247,6 +270,16 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   if (!run) return s;
   if (run.pendingLevel && run.hero)
     s = apply(s, { type: 'levelUp', choices: levelUpChoices(run.hero, run.pendingLevel) }, world);
+  // Boss vaincu : la relique la plus utile à un joueur qui reste dans la cour.
+  const relics = s.survival?.relicOffer;
+  if (relics?.length) {
+    const rank = (id: string): number => {
+      const i = RELIC_TASTE.indexOf(id);
+      return i < 0 ? RELIC_TASTE.length : i;
+    };
+    const best = relics.reduce((a, r, i) => (rank(r.id) < rank(relics[a]?.id ?? '') ? i : a), 0);
+    s = apply(s, { type: 'chooseRelic', index: best }, world);
+  }
   const guards = (): number => s.creatures.filter((c) => c.npcAlly && !c.dead).length;
   const offer = s.survival?.offer;
   if (offer?.length) {
@@ -297,6 +330,15 @@ export function betweenWaves(s0: GameState, world: World): GameState {
     const wanted = threats.findIndex((t) => t.danger === dangerChosen);
     s = apply(s, { type: 'chooseThreat', index: Math.max(0, wanted) }, world);
   }
+  // Infirmerie d'abord : les héros, puis les gardes, tant qu'il y a de l'or.
+  const wounded = woundedDefenders(s, worldFor(world, s)).sort(
+    (a, b) => Number(!!a.npcAlly) - Number(!!b.npcAlly) || a.hp - b.hp,
+  );
+  for (const c of wounded) s = tryApply(s, { type: 'careFor', patientId: c.id }, world) ?? s;
+  // Les deux balistes sont posées : le reste des pièces se vend.
+  const spare = s.survival?.works?.points ?? 0;
+  if (spare > 0 && s.creatures.filter((c) => c.structure === 'ballista').length >= 2)
+    s = tryApply(s, { type: 'sellPieces', qty: spare }, world) ?? s;
   // Lot 11 : un renfort (prêtre, puis guerrier, puis barbare…) dès qu'on a 80 po de côté, deux
   // au plus. Achats ensuite : rune d'armure +1 dès que possible (lot 10 : 40 po, à graver), puis
   // des gardes (jusqu'à 5), puis des chausse-trappes.

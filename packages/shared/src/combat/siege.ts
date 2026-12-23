@@ -9,6 +9,8 @@
  *    10 ft ; au round suivant, le rocher tombe : Réflexes de base pour tous, ennemis compris, et
  *    dégâts doublés contre les ouvrages. Le cœur et ce qui est sous un toit sont à l'abri.
  *  - Baliste (joueur) : voir fireBallista.
+ *  - Chaudron d'huile (joueur) : voir pourOil.
+ *  - Réparer (joueur) : voir repairWork.
  *
  * Un engin ennemi sans plus aucun ennemi pour le servir est abandonné : il ne prolonge pas la vague.
  * Chiffres inspirés des armes de siège du GM Core, simplifiés pour une seule case : hypothèses.
@@ -16,7 +18,11 @@
 import { DEGREE_LABELS, degreeChances, degreeOf } from '../rules/checks.ts';
 import type { DegreeChances } from '../rules/checks.ts';
 import { burstRadiusColumns } from '../rules/areas.ts';
-import { coverBetween, distanceFeet } from '../rules/geometry.ts';
+import type { Column } from '../rules/areas.ts';
+import { coverBetween, distanceFeet, zOf } from '../rules/geometry.ts';
+import { repairedHp } from '../survival/threats.ts';
+import { EYE_FEET, sightGrid, sightLine } from '../vision/sight.ts';
+import { CELL_FEET } from '../constants.ts';
 import type { Pos } from '../grid/types.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import { detectionOf, knowsWhere } from '../vision/detection.ts';
@@ -127,7 +133,8 @@ function aim(ctx: Ctx, engine: Creature): void {
       (c.structure === 'palisade' ||
         c.structure === 'gate' ||
         c.structure === 'barricade' ||
-        c.structure === 'ballista'),
+        c.structure === 'ballista' ||
+        c.structure === 'cauldron'),
   );
   const people = s.creatures.filter(
     (c) => c.mapId === engine.mapId && c.side === 'party' && !c.structure && !c.dead && c.hp > 0,
@@ -389,4 +396,175 @@ export function reloadBallista(ctx: Ctx, c: Creature, ballistaId: string): void 
   b.unloaded = [];
   log(ctx, 'info', `${c.name} recharge la baliste.`);
   ctx.events.push({ type: 'conditionChanged', creatureId: b.id, text: 'Rechargée' });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Chaudron d'huile bouillante
+// ---------------------------------------------------------------------------------------------
+
+export const OIL_DC = 18;
+export const OIL_RANGE = 15;
+export const OIL_DICE = 4;
+/** Marque « vidé » (champ `unloaded` du chaudron) : rempli de nouveau après la vague. */
+const POURED = 'huile';
+
+export function cauldronFull(b: Creature): boolean {
+  return !(b.unloaded ?? []).includes(POURED);
+}
+
+/** Chaudron debout à portée de main (un plein d'abord). */
+export function cauldronInReach(s: GameState, c: Creature): Creature | undefined {
+  const near = s.creatures.filter(
+    (b) =>
+      b.structure === 'cauldron' &&
+      !b.dead &&
+      b.mapId === c.mapId &&
+      distanceFeet(b.pos, c.pos) <= 5,
+  );
+  return near.find(cauldronFull) ?? near[0];
+}
+
+export interface OilEvaluation {
+  possible: boolean;
+  reason?: string;
+  cells: Column[];
+  /** Tous ceux que l'huile touchera, vus ou non. */
+  hit: Creature[];
+}
+
+/**
+ * Verser l'huile autour d'un coin de case : une explosion de 5 ft, soit quatre cases. Elle passe
+ * par-dessus portes et palissades, pas à travers un mur (hypothèse du jeu).
+ */
+export function evaluateOil(s: GameState, world: World, b: Creature, point: Pos): OilEvaluation {
+  const index = world.maps[b.mapId];
+  const cells = burstRadiusColumns(point, 5).filter((k) =>
+    index?.cellsAt(k.x, k.y).some((c) => c.walkable),
+  );
+  const roofed = (c: Creature): boolean =>
+    c.pos.layer === 0 && point.layer !== 0 && !!index?.cellAt(c.pos.x, c.pos.y, 1)?.walkable;
+  const hit = s.creatures.filter(
+    (c) =>
+      c.mapId === b.mapId &&
+      !c.dead &&
+      !c.structure &&
+      cells.some((k) => k.x === c.pos.x && k.y === c.pos.y) &&
+      !roofed(c),
+  );
+  const z = index?.cellAtPos(point)?.z;
+  let reason: string | undefined;
+  if (!cauldronFull(b)) reason = 'Le chaudron est vide jusqu’à la prochaine vague.';
+  else if (z === undefined || cells.length === 0) reason = 'Choisissez une case.';
+  else if (distanceFeet(b.pos, point) > OIL_RANGE)
+    reason = `Trop loin : ${OIL_RANGE} ft du chaudron au plus.`;
+  else if (
+    sightLine(
+      sightGrid(null, world, b.mapId),
+      b.pos,
+      zOf(world, b) * CELL_FEET + EYE_FEET,
+      point,
+      z * CELL_FEET + EYE_FEET,
+    ).blocked
+  )
+    reason = 'Un mur arrête l’huile.';
+  return { possible: !reason, ...(reason ? { reason } : {}), cells, hit };
+}
+
+/** Raison de refuser, avant de payer les actions. */
+export function checkOil(
+  ctx: Ctx,
+  c: Creature,
+  intent: Extract<Intent, { type: 'pourOil' }>,
+): Creature {
+  const b = ctx.s.creatures.find((x) => x.id === intent.cauldronId && x.structure === 'cauldron');
+  if (!b || b.dead) fail('invalid_target', 'Pas de chaudron.');
+  if (b.mapId !== c.mapId || distanceFeet(b.pos, c.pos) > 5)
+    fail('out_of_range', 'Il faut être à côté du chaudron.');
+  if (!canOpenDoors(ctx.world, c)) fail('not_allowed', `${c.name} n’a pas de mains.`);
+  const ev = evaluateOil(ctx.s, ctx.world, b, intent.point);
+  if (!ev.possible) fail('invalid_target', ev.reason ?? 'Impossible.');
+  return b;
+}
+
+/** L'huile tombe : 4d6 de feu, Réflexes de base, amis et ennemis. */
+export function pourOil(ctx: Ctx, c: Creature, b: Creature, point: Pos): void {
+  const { cells, hit } = evaluateOil(ctx.s, ctx.world, b, point);
+  b.unloaded = [POURED];
+  ctx.events.push({
+    type: 'bossZone',
+    creatureId: b.id,
+    name: 'Huile bouillante',
+    damage: 'fire',
+    cells: cells.map((k): Pos => ({ x: k.x, y: k.y, layer: point.layer })),
+  });
+  const total = ctx.dice.dice(OIL_DICE, 6).reduce((n, x) => n + x, 0);
+  log(
+    ctx,
+    'damage',
+    `${c.name} verse l’huile bouillante : ${OIL_DICE}d6 = ${total} de feu${hit.length ? '' : ', personne n’est touché'}.`,
+  );
+  ctx.quietDamage = true;
+  for (const x of hit) {
+    const degree = rollCheck(ctx, x, saveParts(ctx.world, x, 'reflex'), OIL_DC, {
+      label: 'Huile bouillante',
+      sourceId: b.id,
+    });
+    const amount = Math.floor(total * basicSaveFactor(degree));
+    if (amount > 0)
+      applyDamage(ctx, x, adjustDamage(ctx, x, amount, 'fire'), degree === 'critFailure');
+  }
+  ctx.quietDamage = false;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Réparer pendant la vague
+// ---------------------------------------------------------------------------------------------
+
+export const REPAIR_COST = 2;
+export const REPAIR_HP = 15;
+
+/** Ouvrages abîmés à portée de main, le cœur d'abord. */
+export function repairsInReach(s: GameState, world: World, c: Creature): Creature[] {
+  if (!s.survival?.works) return [];
+  return s.creatures
+    .filter(
+      (x) =>
+        !!x.structure &&
+        x.structure !== 'gap' &&
+        !x.dead &&
+        x.mapId === c.mapId &&
+        distanceFeet(x.pos, c.pos) <= 5 &&
+        x.hp < repairedHp(s, x.structure, templateOf(world, x).hpMax),
+    )
+    .sort((a, b) => Number(b.structure === 'heart') - Number(a.structure === 'heart'));
+}
+
+/**
+ * Réparer (hypothèse du jeu : dans les règles, réparer prend 10 minutes) : 2 actions et 2 pièces de
+ * construction rendent 15 PV au cœur ou à un ouvrage encore debout.
+ */
+export function repairProblem(s: GameState, world: World, c: Creature, id: string): string | null {
+  if ((s.survival?.works?.points ?? 0) < REPAIR_COST)
+    return `Il faut ${REPAIR_COST} pièces de construction.`;
+  if (!canOpenDoors(world, c)) return `${c.name} n’a pas de mains.`;
+  return repairsInReach(s, world, c).some((x) => x.id === id)
+    ? null
+    : 'Rien à réparer à portée de main.';
+}
+
+export function repairWork(ctx: Ctx, c: Creature, id: string): void {
+  const s = ctx.s;
+  const run = s.survival;
+  const w = s.creatures.find((x) => x.id === id);
+  if (!run?.works || !w) fail('invalid_target', 'Rien à réparer.');
+  run.works = { ...run.works, points: run.works.points - REPAIR_COST };
+  const max = repairedHp(s, w.structure, templateOf(ctx.world, w).hpMax);
+  const gained = Math.min(REPAIR_HP, max - w.hp);
+  w.hp += gained;
+  ctx.events.push({ type: 'healed', creatureId: w.id, amount: gained });
+  log(
+    ctx,
+    'info',
+    `${c.name} répare ${w.name} : +${gained} PV (${run.works.points} pièces restantes).`,
+  );
 }

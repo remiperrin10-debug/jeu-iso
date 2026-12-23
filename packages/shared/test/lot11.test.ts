@@ -306,7 +306,7 @@ describe('renforts du mode survie', () => {
     expect(buy(b, 'renfort-bram').ok).toBe(true);
   });
 
-  it('à terre à la fin de la vague : relevé à 1 PV ; les autres récupèrent tout', () => {
+  it('à terre à la fin de la vague : relevé à 1 PV ; les autres récupèrent la moitié', () => {
     let s = { ...configured(), money: 30000 };
     s = apply(s, { type: 'survivalBuy', itemId: 'renfort-elio' }, world);
     s = apply(s, { type: 'survivalBuy', itemId: 'renfort-kael' }, world);
@@ -314,10 +314,11 @@ describe('renforts du mode survie', () => {
       const elio = creature(ctx.s, 'elio');
       applyDamage(ctx, elio, elio.hp, false);
       const kael = creature(ctx.s, 'kael');
-      applyDamage(ctx, kael, 10, false);
+      applyDamage(ctx, kael, 11, false);
     });
     expect(creature(s, 'elio')).toMatchObject({ hp: 1, dead: false, dying: 0, unconscious: false });
-    expect(creature(s, 'kael').hp).toBe(47);
+    // 47 PV, 11 perdus : 6 reviennent (la moitié, arrondie en sa faveur).
+    expect(creature(s, 'kael').hp).toBe(42);
   });
 
   it('les renforts montent de niveau avec le magicien', () => {

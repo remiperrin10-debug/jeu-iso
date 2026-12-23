@@ -136,7 +136,7 @@ function drawStructure(
     }
     return;
   }
-  if (kind === 'barricade' || kind === 'ballista') {
+  if (kind === 'barricade' || kind === 'ballista' || kind === 'cauldron') {
     const c = worn ? 0x4a3a28 : 0x66503a;
     prism(g, -4, 3, 0.55, 14, c);
     prism(g, 8, -2, 0.35, 22, c);
@@ -155,10 +155,18 @@ function drawStructure(
 }
 
 /** Habillage : image d'un ouvrage selon son état. */
-function structureImage(kind: StructureKind, worn: boolean, dead: boolean, open: boolean): string {
+function structureImage(
+  kind: StructureKind,
+  templateId: string,
+  worn: boolean,
+  dead: boolean,
+  open: boolean,
+): string {
   if (kind === 'door') return dead ? 'porte-brisee' : open ? 'porte-ouverte' : 'porte-fermee';
   if (dead) return 'debris';
   if (kind === 'ballista') return 'baliste';
+  if (kind === 'cauldron') return 'chaudron';
+  if (templateId === 'herse') return 'herse';
   if (kind === 'gate') return 'porte';
   if (kind === 'barricade') return worn ? 'barricade-abimee' : 'barricade';
   return worn ? 'palissade-abimee' : 'palissade';
@@ -486,17 +494,23 @@ export class CharacterView {
     );
   }
 
+  /** Petit mot au-dessus d'un ouvrage (porte doublée d'une herse) ; avant `sync`. */
+  setNote(note: string): void {
+    this.note = note;
+  }
+  private note = '';
+
   /**
    * Lot 7 : ouvrage : dessin selon son état ; barre de PV s'il est abîmé (et toujours pour le cœur
    * pendant une vague).
    */
   private syncStructure(c: Creature, hpMax: number, inCombat: boolean): void {
     const ratio = Math.max(0, Math.min(1, c.hp / Math.max(1, hpMax)));
-    const look = `${c.dead ? 'x' : ratio <= 0.5 ? 'w' : 'ok'}${this.structure === 'heart' ? Math.ceil(ratio * 4) : ''}${c.doorOpen ? 'o' : ''}`;
+    const look = `${c.templateId}${c.dead ? 'x' : ratio <= 0.5 ? 'w' : 'ok'}${this.structure === 'heart' ? Math.ceil(ratio * 4) : ''}${c.doorOpen ? 'o' : ''}`;
     if (look !== this.structureLook && this.structureGfx && this.structure) {
       this.structureLook = look;
       drawStructure(this.structureGfx, this.structure, ratio, c.dead, !!c.doorOpen);
-      this.paintWork(ratio <= 0.5, c.dead, !!c.doorOpen);
+      this.paintWork(c.templateId, ratio <= 0.5, c.dead, !!c.doorOpen);
       if (this.heart) {
         // La pierre de garde rougit quand elle faiblit ; détruite, il reste les débris.
         this.heart
@@ -515,13 +529,23 @@ export class CharacterView {
         .fillStyle(ratio > 0.5 ? 0x4fcf5a : ratio > 0.25 ? 0xe8c23a : 0xe0453a, 1)
         .fillRect(-BAR_W / 2, y, BAR_W * ratio, 4);
     }
-    this.status.setText(c.dead && !this.work ? 'Détruit' : '');
+    this.status.setText(
+      c.dead
+        ? this.work
+          ? ''
+          : 'Détruit'
+        : inCombat && c.unloaded?.length
+          ? c.structure === 'cauldron'
+            ? 'Vide'
+            : 'À recharger'
+          : this.note,
+    );
     this.gone = false;
     this.container.setAlpha(1);
   }
 
   /** Image peinte de l'ouvrage (le dessin simple reste en secours si l'image manque). */
-  private paintWork(worn: boolean, dead: boolean, open: boolean): void {
+  private paintWork(templateId: string, worn: boolean, dead: boolean, open: boolean): void {
     if (!this.work || !this.structure) return;
     if (this.structure === 'gap' || (this.structure === 'brazier' && !dead)) {
       this.work.setVisible(false);
@@ -531,7 +555,7 @@ export class CharacterView {
     const d =
       this.structure === 'heart' && !dead
         ? null
-        : decorById(this.work.scene, structureImage(this.structure, worn, dead, open));
+        : decorById(this.work.scene, structureImage(this.structure, templateId, worn, dead, open));
     this.work.setVisible(!!d);
     this.workTop = d && !dead && !open ? d.top : 0;
     if (!d) return;

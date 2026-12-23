@@ -373,3 +373,243 @@
 .hb-daily p {
   margin: 6px 0 0;
 }
+
+/* Intendance : les étapes, puis les préparatifs (soins, boutique, construction). */
+.sv-steps {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px 0;
+}
+.sv-step {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 3px 6px;
+  background: rgba(11, 7, 4, 0.35);
+  border: 0;
+  border-bottom: 3px solid #4a3820;
+  color: #b3a283;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.sv-step i {
+  font-style: normal;
+  font-weight: bold;
+  color: #8f7a52;
+}
+.sv-step.todo {
+  color: #f3d68c;
+}
+.sv-step.todo i {
+  color: #f3d68c;
+}
+.sv-step.done i {
+  color: #8fd37f;
+}
+.sv-step.on {
+  border-bottom-color: #e2b857;
+  background: rgba(90, 68, 38, 0.45);
+  color: #ffffff;
+}
+.sv-step:hover,
+.sv-shelf:hover {
+  color: #ffffff;
+}
+.sv-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+.sv-tabs .gp-btn {
+  flex: 1;
+}
+.sv-shelves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid #4a3820;
+}
+.sv-shelf {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #b3a283;
+  font: inherit;
+  font-size: 15px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.sv-shelf.on {
+  color: #f3d68c;
+  border-bottom-color: #e2b857;
+}
+.sv-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(107, 83, 48, 0.45);
+}
+.sv-item .what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sv-item .desc {
+  font-size: 13px;
+  line-height: 1.3;
+  color: #b3a283;
+}
+.sv-item .note {
+  font-size: 13px;
+  color: #e39a72;
+}
+.sv-item.off b {
+  color: #a8987a;
+}
+.sv-item .buy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.sv-item .buy > .gp-btn {
+  min-width: 118px;
+  text-align: center;
+}
+.sv-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.sv-qty b {
+  min-width: 24px;
+  text-align: center;
+}
+.sv-qty .gp-btn {
+  padding: 1px 8px;
+}
+.sv-care {
+  display: grid;
+  grid-template-columns: 1fr 110px auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+.sv-care .hp {
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  font-size: 13px;
+  line-height: 20px;
+  background: #0b0704;
+  border: 1px solid #4a3820;
+  isolation: isolate;
+}
+.sv-care .hp i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: #7c2a1f;
+  z-index: -1;
+}
+.sv-care .gp-btn {
+  min-width: 118px;
+  text-align: center;
+}
+.sv-care.all {
+  margin-top: 4px;
+  padding-top: 9px;
+  border-top: 1px solid #6b5330;
+}
+.sv-care.all .hp {
+  background: none;
+  border-color: transparent;
+}
+.sv-ok {
+  margin: 4px 0;
+  color: #8fd37f;
+}
+.sv-lasting summary {
+  cursor: pointer;
+  color: #f3d68c;
+  font-size: 14px;
+}
+.sv-reward .kind {
+  display: flex;
+  justify-content: space-between;
+  text-transform: none;
+}
+.sv-reward .kind i {
+  font-style: normal;
+  color: #f3d68c;
+}
+.sv-traps + .sv-traps {
+  margin-top: 8px;
+}
+
+/* Boss vaincu : trois reliques. */
+.sv-event.boss {
+  width: min(760px, calc(100vw - 32px));
+  animation: sv-rise 0.55s ease-out;
+}
+.sv-event.boss .gp-title {
+  font-size: 30px;
+}
+.sv-fallen {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 18px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.sv-fallen .gp-portrait {
+  width: 170px;
+  height: 210px;
+  object-fit: cover;
+  object-position: 50% 20%;
+  border: 2px solid #b98d45;
+  filter: grayscale(0.6) brightness(0.85);
+}
+.sv-fallen b {
+  display: block;
+  font-size: 24px;
+  color: #f6e6c3;
+  margin-bottom: 8px;
+}
+.sv-relics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sv-relics .sv-reward {
+  gap: 6px;
+  padding: 12px;
+}
+.sv-relics .sv-reward b {
+  font-size: 18px;
+}
+.sv-relics .sv-reward:only-child {
+  grid-column: 1 / -1;
+}
+@keyframes sv-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -44%) scale(0.96);
+  }
+}
+@media (max-width: 700px) {
+  .sv-relics {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sv-event.boss {
+    animation: none;
+  }
+}

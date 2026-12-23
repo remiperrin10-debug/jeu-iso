@@ -93,6 +93,9 @@ export function buttonBack(
 /** Icône d'une action d'après son libellé (les sorts ont l'icône de leur identifiant). */
 const BY_LABEL: readonly [RegExp, string][] = [
   [/^Tirer à la baliste/, 'tirer'],
+  // En attendant leurs propres icônes (« huile », « reparer »).
+  [/^Verser l’huile/, 'breatheFire'],
+  [/^Réparer/, 'objet'],
   [/^Recharger la baliste/, 'degainer'],
   [/^Renverser l’échelle/, 'renverser'],
   [/^Frapper : .*(arc|arbalète|fronde|javeline)/i, 'tirer'],

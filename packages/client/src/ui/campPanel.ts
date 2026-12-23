@@ -1,0 +1,735 @@
+/**
+ * Intendance (mode survie) : ce qui se décide entre deux vagues, une étape à la fois, dans l'ordre :
+ * récompense, pacte, menace, puis préparatifs (soins, boutique, construction). On passe tout seul à
+ * l'étape suivante ; on peut aussi aller voir les autres avant de choisir.
+ */
+import type { GameState, Intent, Reward, ShopEntry, SurvivalState } from '@jeu-iso/shared';
+import {
+  BOONS,
+  DANGER_NAMES,
+  ENGINES,
+  LEVEL_UPS,
+  MAX_COMPANIONS,
+  MAX_TRAPS,
+  MAX_WORKS,
+  PIECE_PRICE,
+  SHOP,
+  WAVE_COUNT,
+  WORKS,
+  aliveCompanions,
+  bossById,
+  carePrice,
+  chosenThreat,
+  formatMoney,
+  isPactWave,
+  maxHpOf,
+  maxQty,
+  maxRelics,
+  pactById,
+  priceOf,
+  relicById,
+  runeProblem,
+  shopProblem,
+  themeById,
+  woundedDefenders,
+} from '@jeu-iso/shared';
+import type { Session } from '../session.ts';
+import { button, h, portraitImg } from './gamePanels.ts';
+import type { MapTool } from './survivalPanel.ts';
+
+export const BOSS_PORTRAITS: Readonly<Record<string, string>> = {
+  grotgar: 'goblin-commando',
+  matriarche: 'ogre-spider',
+  fossoyeur: 'plague-zombie',
+  warchief: 'orc-warchief',
+  karnoth: 'gargoyle',
+  vashara: 'skeletal-mage',
+};
+
+const REWARD_KIND: Readonly<Record<string, string>> = {
+  consumable: 'Consommables',
+  reinforcement: 'Renfort',
+  permanent: 'Objet permanent',
+  relic: 'Relique',
+};
+
+type Step = 'reward' | 'pact' | 'threat' | 'prep';
+type Tab = 'care' | 'shop' | 'works';
+
+const TABS: readonly [Tab, string][] = [
+  ['care', 'Soins'],
+  ['shop', 'Boutique'],
+  ['works', 'Construction'],
+];
+
+/** Rayons de la boutique. */
+const SHELVES: readonly [string, (e: ShopEntry) => boolean][] = [
+  ['Potions', (e) => e.category === 'consumable' && !e.id.startsWith('parchemin-')],
+  ['Parchemins', (e) => e.id.startsWith('parchemin-')],
+  ['Baguettes', (e) => e.id.startsWith('baguette-')],
+  ['Runes', (e) => e.id.startsWith('rune-')],
+  ['Objets', (e) => e.category === 'permanent' && !/^(baguette|rune)-/.test(e.id)],
+  ['Armes', (e) => e.category === 'weapon'],
+  ['Renforts', (e) => e.category === 'reinforcement'],
+  ['Pièges', (e) => e.category === 'trap'],
+];
+
+export interface CampHost {
+  act: (intent: Intent) => void;
+  tool: () => MapTool | null;
+  setTool: (tool: MapTool | null) => void;
+  /** Rouvrir la fenêtre de montée de niveau remise à plus tard. */
+  levelUp: () => void;
+}
+
+/** Carte d'une récompense, d'une relique… : genre, nom, texte, valeur. */
+export function rewardCard(r: Reward, onPick: () => void): HTMLElement {
+  return h(
+    'button',
+    { type: 'button', class: `sv-reward ${r.kind}`, onclick: onPick },
+    h(
+      'span',
+      { class: 'kind' },
+      REWARD_KIND[r.kind] ?? r.kind,
+      r.worth ? h('i', {}, `≈ ${formatMoney(Math.round(r.worth / 100) * 100)}`) : null,
+    ),
+    h('b', {}, r.label),
+    h('span', { class: 'desc' }, r.description),
+  );
+}
+
+export class CampPanel {
+  readonly el: HTMLElement;
+  private readonly session: Session;
+  private readonly host: CampHost;
+  private open = true;
+  private key = '';
+  private wave = -1;
+  /** Étape ouverte à la main (null : la première qui attend une décision). */
+  private view: Step | null = null;
+  private tab: Tab = 'works';
+  private shelf = 'Potions';
+  private readonly qty = new Map<string, number>();
+  private sell = 5;
+  /** Vague dont le boss annoncé a été lu. */
+  private bossRead = -1;
+  private boonsOpen = false;
+
+  constructor(session: Session, host: CampHost) {
+    this.session = session;
+    this.host = host;
+    this.el = h('div', { class: 'gp-panel sv-camp hidden' });
+  }
+
+  /** Redessiner au prochain passage, même si la partie n'a pas changé. */
+  invalidate(): void {
+    this.key = '';
+  }
+
+  private redraw(): void {
+    this.key = '';
+    this.refresh(this.session.state, true);
+  }
+
+  refresh(s: GameState, prep: boolean): void {
+    const run = s.survival;
+    if (!run || !prep) {
+      this.el.classList.add('hidden');
+      this.key = '';
+      return;
+    }
+    if (run.wave !== this.wave) {
+      this.wave = run.wave;
+      this.view = null;
+      const hurt = woundedDefenders(s, this.session.world).length > 0;
+      this.tab = hurt ? 'care' : run.wave === 0 ? 'works' : 'shop';
+    }
+    const key = `${s.rev}|${this.open}|${this.host.tool() ?? ''}|${this.view ?? ''}|${this.tab}`;
+    if (key === this.key) return;
+    this.key = key;
+    this.el.classList.remove('hidden');
+    const head = h(
+      'div',
+      { class: 'gp-head' },
+      h('span', { class: 'gp-title' }, 'Intendance'),
+      h('span', { class: 'gp-money' }, formatMoney(s.money)),
+      button(
+        this.open ? '▾' : '▸',
+        () => {
+          this.open = !this.open;
+          this.redraw();
+        },
+        { title: this.open ? 'Replier' : 'Déplier' },
+      ),
+    );
+    if (!this.open) {
+      this.el.replaceChildren(head);
+      return;
+    }
+    const steps = this.stepsOf(run);
+    const step = this.view ?? steps.find((x) => x.todo)?.id ?? 'prep';
+    const body = h('div', { class: 'gp-body sv-camp-body' });
+    if (run.pendingLevel && run.hero)
+      body.append(
+        h(
+          'div',
+          { class: 'sv-camp-level' },
+          button(`Monter au niveau ${run.pendingLevel}`, () => this.host.levelUp(), {
+            primary: true,
+          }),
+        ),
+      );
+    body.append(
+      ...(step === 'reward'
+        ? this.rewardStep(run)
+        : step === 'pact'
+          ? this.pactStep(run)
+          : step === 'threat'
+            ? this.threatStep(run)
+            : this.prepStep(s, run)),
+    );
+    // Garder la position de lecture : le panneau est redessiné à chaque choix.
+    const scroll = this.el.querySelector('.sv-camp-body')?.scrollTop ?? 0;
+    const same = this.el.dataset['step'] === `${step}${this.tab}${this.shelf}`;
+    this.el.dataset['step'] = `${step}${this.tab}${this.shelf}`;
+    this.el.replaceChildren(head, ...(steps.length > 1 ? [this.stepBar(steps, step)] : []), body);
+    body.scrollTop = same ? scroll : 0;
+  }
+
+  /** Étapes de cette préparation, dans l'ordre, et celles qui attendent une décision. */
+  private stepsOf(run: SurvivalState): { id: Step; name: string; todo: boolean }[] {
+    const prep = { id: 'prep' as const, name: 'Préparatifs', todo: false };
+    if (run.wave === 0) return [prep];
+    const boss = bossById(run.nextBoss);
+    return [
+      { id: 'reward', name: 'Récompense', todo: !!run.offer?.length },
+      ...(run.works && (isPactWave(run.wave) || run.pactOffer?.length)
+        ? [{ id: 'pact' as const, name: 'Pacte', todo: !!run.pactOffer?.length }]
+        : []),
+      ...(run.threats?.length || boss
+        ? [
+            {
+              id: 'threat' as const,
+              name: boss ? 'Boss' : 'Menace',
+              todo: boss ? this.bossRead !== run.wave : !!run.threats?.length && !chosenThreat(run),
+            },
+          ]
+        : []),
+      prep,
+    ];
+  }
+
+  private stepBar(steps: { id: Step; name: string; todo: boolean }[], step: Step): HTMLElement {
+    return h(
+      'div',
+      { class: 'sv-steps' },
+      ...steps.map((x, i) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: `sv-step${x.id === step ? ' on' : ''}${x.todo ? ' todo' : x.id === 'prep' ? '' : ' done'}`,
+            title: x.todo ? 'À décider' : x.id === 'prep' ? 'Soins, achats, construction' : 'Fait',
+            onclick: () => {
+              this.view = x.id;
+              this.redraw();
+            },
+          },
+          h('i', {}, x.todo || x.id === 'prep' ? String(i + 1) : '✓'),
+          x.name,
+        ),
+      ),
+    );
+  }
+
+  /** Décision prise : on revient à la première étape qui reste. */
+  private decide(intent: Intent): void {
+    this.view = null;
+    this.host.act(intent);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Récompense, pacte, menace
+  // ------------------------------------------------------------------------------------------
+
+  private rewardStep(run: SurvivalState): HTMLElement[] {
+    if (!run.offer?.length) return [h('p', { class: 'gp-hint' }, 'Récompense choisie.')];
+    return [
+      h('h3', {}, `Vague ${run.wave} repoussée : gardez une récompense`),
+      h(
+        'div',
+        { class: 'sv-rewards' },
+        ...run.offer.map((r, i) =>
+          rewardCard(r, () => this.decide({ type: 'chooseReward', index: i })),
+        ),
+      ),
+      h(
+        'p',
+        { class: 'gp-hint' },
+        'Trois récompenses de valeur proche, toutes utilisables tout de suite.',
+      ),
+    ];
+  }
+
+  /** Pactes proposés : un malus jusqu'à la fin de la run contre un gain immédiat. */
+  private pactStep(run: SurvivalState): HTMLElement[] {
+    if (!run.pactOffer?.length)
+      return [
+        h(
+          'p',
+          { class: 'gp-hint' },
+          run.pacts?.length ? 'Pactes en cours :' : 'Aucun pacte accepté.',
+        ),
+        ...this.pactList(run),
+      ];
+    return [
+      h('h3', {}, 'Un pacte ? Le malus dure toute la run'),
+      h(
+        'div',
+        { class: 'sv-rewards' },
+        ...run.pactOffer.map((o, i) => {
+          const p = pactById(o.pactId);
+          return h(
+            'button',
+            {
+              type: 'button',
+              class: 'sv-reward sv-pact',
+              title: o.gain.description,
+              onclick: () => this.decide({ type: 'choosePact', index: i }),
+            },
+            h('b', {}, p?.name ?? o.pactId),
+            h('span', { class: 'desc' }, p?.curse ?? ''),
+            h('span', { class: 'gain' }, `Vous gagnez : ${o.gain.label}`),
+          );
+        }),
+        button('Refuser les trois', () => this.decide({ type: 'choosePact', index: null })),
+      ),
+      ...this.pactList(run),
+    ];
+  }
+
+  private pactList(run: SurvivalState): HTMLElement[] {
+    if (!run.pacts?.length) return [];
+    return [
+      h(
+        'ul',
+        { class: 'sv-pacts' },
+        ...run.pacts.map((id) => {
+          const p = pactById(id);
+          return h('li', {}, h('b', {}, p?.name ?? id), ` : ${p?.curse ?? ''}`);
+        }),
+      ),
+    ];
+  }
+
+  /** Prochaine menace : trois vagues au choix, du danger faible au danger élevé, ou un boss. */
+  private threatStep(run: SurvivalState): HTMLElement[] {
+    const boss = bossById(run.nextBoss);
+    if (boss)
+      return [
+        h('h3', {}, `Vague ${run.wave + 1} : un boss arrive`),
+        h(
+          'div',
+          { class: 'sv-reward sv-threat sv-boss d3' },
+          portraitImg(BOSS_PORTRAITS[boss.id] ?? ''),
+          h('b', {}, boss.name),
+          h('span', { class: 'desc' }, boss.summary),
+          boss.engines?.length
+            ? h(
+                'span',
+                { class: 'desc sv-siege' },
+                `Siège : ${boss.engines.map((e) => ENGINES[e].name).join(', ')}`,
+              )
+            : null,
+          boss.zone
+            ? h(
+                'span',
+                { class: 'desc' },
+                `${boss.zone.name} : une zone rouge apparaît au sol ; vous avez un round pour en sortir.`,
+              )
+            : null,
+          run.wave + 1 !== WAVE_COUNT
+            ? h('span', { class: 'gain' }, 'Trésor : une relique à choisir parmi trois')
+            : null,
+        ),
+        button(
+          'Aux préparatifs',
+          () => {
+            this.bossRead = run.wave;
+            this.view = null;
+            this.redraw();
+          },
+          { primary: true },
+        ),
+      ];
+    if (!run.threats?.length) return [];
+    return [
+      h('h3', {}, `Vague ${run.wave + 1} : choisissez la menace`),
+      h(
+        'div',
+        { class: 'sv-rewards' },
+        ...run.threats.map((t, i) => {
+          const theme = themeById(t.themeId);
+          return h(
+            'button',
+            {
+              type: 'button',
+              class: `sv-reward sv-threat d${t.danger}${run.nextThreat === i ? ' on' : ''}`,
+              title: t.bonus?.description ?? '',
+              onclick: () => this.decide({ type: 'chooseThreat', index: i }),
+            },
+            h('span', { class: 'kind' }, DANGER_NAMES[t.danger]),
+            h('b', {}, theme?.name ?? t.themeId),
+            h('span', { class: 'desc' }, theme?.foes ?? ''),
+            t.engines?.length
+              ? h(
+                  'span',
+                  { class: 'desc sv-siege' },
+                  `Siège : ${t.engines.map((e) => ENGINES[e].name).join(', ')}`,
+                )
+              : null,
+            h(
+              'span',
+              { class: 'gain' },
+              t.bonus ? `Prime : ${t.bonus.label}` : 'Pas de prime, moitié moins d’or',
+            ),
+          );
+        }),
+      ),
+      h('p', { class: 'gp-hint' }, 'Vous pouvez changer d’avis jusqu’au lancement de la vague.'),
+    ];
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Préparatifs
+  // ------------------------------------------------------------------------------------------
+
+  private prepStep(s: GameState, run: SurvivalState): HTMLElement[] {
+    const wounded = woundedDefenders(s, this.session.world).length;
+    const tabs = h(
+      'div',
+      { class: 'sv-tabs' },
+      ...TABS.filter(([id]) => id !== 'works' || run.works).map(([id, name]) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: `gp-btn${this.tab === id ? ' on' : ''}`,
+            onclick: () => {
+              this.tab = id;
+              this.redraw();
+            },
+          },
+          id === 'care' && wounded
+            ? `${name} (${wounded})`
+            : id === 'works'
+              ? `${name} (${run.works?.points ?? 0})`
+              : name,
+        ),
+      ),
+    );
+    return [
+      ...this.summary(s, run),
+      tabs,
+      ...(this.tab === 'care'
+        ? this.careTab(s)
+        : this.tab === 'works' && run.works
+          ? this.worksTab(s, run, run.works)
+          : this.shopTab(s, run)),
+    ];
+  }
+
+  /** Le magicien, ses renforts, et les effets qui durent. */
+  private summary(s: GameState, run: SurvivalState): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    const nextLevel = Object.entries(LEVEL_UPS).find(([w]) => Number(w) > run.wave);
+    const allies = aliveCompanions(s);
+    if (run.hero)
+      out.push(
+        h(
+          'p',
+          { class: 'gp-hint' },
+          [
+            `${run.hero.name}, niveau ${run.level ?? 3}${nextLevel ? ` (niveau ${nextLevel[1]} après la vague ${nextLevel[0]})` : ''}`,
+            allies.length
+              ? `Renforts ${allies.length}/${MAX_COMPANIONS} : ${allies.map((c) => c.name).join(', ')}`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('. ') + '.',
+        ),
+      );
+    if (run.boons?.length)
+      out.push(
+        h('ul', { class: 'sv-pacts sv-boons' }, ...run.boons.map((b) => h('li', {}, BOONS[b]))),
+      );
+    const relics = run.relics ?? [];
+    const pacts = run.pacts ?? [];
+    if (relics.length + pacts.length > 0) {
+      const box = h(
+        'details',
+        { class: 'sv-lasting', open: this.boonsOpen },
+        h(
+          'summary',
+          {},
+          [
+            relics.length ? `Reliques ${relics.length}/${maxRelics(s)}` : '',
+            pacts.length ? `Pactes ${pacts.length}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+        h(
+          'ul',
+          { class: 'sv-pacts' },
+          ...relics.map((id) => {
+            const r = relicById(id);
+            return h('li', {}, h('b', {}, r?.name ?? id), ` : ${r?.effect ?? ''}`);
+          }),
+        ),
+        ...this.pactList(run),
+      ) as HTMLDetailsElement;
+      box.addEventListener('toggle', () => (this.boonsOpen = box.open));
+      out.push(box);
+    }
+    return out;
+  }
+
+  /** Infirmerie : la vague a rendu la moitié des PV perdus, le reste se paie. */
+  private careTab(s: GameState): HTMLElement[] {
+    const world = this.session.world;
+    const wounded = woundedDefenders(s, world);
+    const hint = h(
+      'p',
+      { class: 'gp-hint' },
+      'Une vague repoussée rend la moitié des PV perdus. L’infirmerie rend le reste : 1 po pour 5 PV. Potions et sorts marchent aussi.',
+    );
+    if (wounded.length === 0)
+      return [h('p', { class: 'sv-ok' }, 'Tout le monde a ses PV au maximum.'), hint];
+    const row = (
+      name: string,
+      hp: string,
+      ratio: number,
+      patients: typeof wounded,
+    ): HTMLElement => {
+      const price = carePrice(s, world, patients);
+      return h(
+        'div',
+        { class: 'sv-care' },
+        h('b', {}, name),
+        h('span', { class: 'hp' }, h('i', { style: `width:${Math.round(ratio * 100)}%` }), hp),
+        button(
+          `Soigner · ${formatMoney(price)}`,
+          () =>
+            this.host.act({
+              type: 'careFor',
+              patientId: patients.length === 1 ? (patients[0]?.id ?? null) : null,
+            }),
+          { disabled: s.money < price ? 'Pas assez d’or.' : false },
+        ),
+      );
+    };
+    const rows = wounded.map((c) => {
+      const max = maxHpOf(world, c);
+      return row(c.name, `${c.hp}/${max} PV`, c.hp / max, [c]);
+    });
+    if (wounded.length > 1) {
+      const missing = wounded.reduce((n, c) => n + maxHpOf(world, c) - c.hp, 0);
+      const all = row('Tout le monde', `${missing} PV à rendre`, 0, wounded);
+      all.classList.add('all');
+      rows.push(all);
+    }
+    return [...rows, hint];
+  }
+
+  /** Boutique : un rayon à la fois, du moins cher au plus cher, avec la quantité. */
+  private shopTab(s: GameState, run: SurvivalState): HTMLElement[] {
+    const open = SHELVES.map(([name, fits]) => ({
+      name,
+      list: SHOP.filter((e) => fits(e) && run.wave >= e.minWave).sort((a, b) => a.price - b.price),
+    })).filter((x) => x.list.length > 0);
+    const shelf = open.find((x) => x.name === this.shelf) ?? open[0];
+    const shelves = h(
+      'div',
+      { class: 'sv-shelves' },
+      ...open.map((x) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: `sv-shelf${x === shelf ? ' on' : ''}`,
+            onclick: () => {
+              this.shelf = x.name;
+              this.redraw();
+            },
+          },
+          x.name,
+        ),
+      ),
+    );
+    return [
+      shelves,
+      ...(shelf?.list ?? []).map((e) => this.shopRow(s, e)),
+      ...(shelf?.name === 'Renforts'
+        ? [
+            h(
+              'p',
+              { class: 'gp-hint' },
+              'Un renfort est joué par vous, au niveau du magicien ; à terre à la fin d’une vague, il se relève à 1 PV ; mort, il ne revient pas.',
+            ),
+          ]
+        : []),
+    ];
+  }
+
+  private shopRow(s: GameState, e: ShopEntry): HTMLElement {
+    const most = maxQty(s, e);
+    const qty = Math.min(this.qty.get(e.id) ?? 1, most);
+    const why = shopProblem(s, e, qty);
+    // Une rune de propriété se vend avant la rune de puissance qu'elle demande : le dire.
+    const note = e.id.startsWith('rune-') && !why ? runeProblem(s, e.id) : null;
+    const set = (n: number): void => {
+      this.qty.set(e.id, Math.max(1, Math.min(most, n)));
+      this.redraw();
+    };
+    return h(
+      'div',
+      { class: `sv-item${why ? ' off' : ''}` },
+      h(
+        'div',
+        { class: 'what' },
+        h('b', {}, e.name),
+        h('span', { class: 'desc' }, e.description),
+        note ? h('span', { class: 'note' }, `Pas encore utilisable. ${note}`) : null,
+      ),
+      h(
+        'div',
+        { class: 'buy' },
+        most > 1
+          ? h(
+              'span',
+              { class: 'sv-qty' },
+              button('−', () => set(qty - (qty > 5 ? 5 : 1)), {
+                disabled: qty <= 1 ? 'Un au moins' : false,
+              }),
+              h('b', {}, String(qty)),
+              button('+', () => set(qty < 5 ? qty + 1 : qty + 5), {
+                disabled: qty >= most ? `${most} au plus` : false,
+              }),
+            )
+          : null,
+        button(
+          `Acheter · ${formatMoney(priceOf(s, e) * qty)}`,
+          () => {
+            this.qty.delete(e.id);
+            this.host.act({ type: 'survivalBuy', itemId: e.id, ...(qty > 1 ? { qty } : {}) });
+          },
+          { disabled: why ?? false },
+        ),
+      ),
+    );
+  }
+
+  /** Construction : ouvrages à poser sur la carte, pièges, et vente des pièces en trop. */
+  private worksTab(
+    s: GameState,
+    run: SurvivalState,
+    works: NonNullable<SurvivalState['works']>,
+  ): HTMLElement[] {
+    const tool = this.host.tool();
+    const gates = s.creatures.some((c) => c.structure === 'gate');
+    const cards = Object.values(WORKS)
+      .filter((w) => w.kind !== 'portcullis' || gates)
+      .map((w) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: `sv-work${tool === w.kind ? ' on' : ''}`,
+            title: w.text,
+            disabled: works.points < w.cost,
+            onclick: () => this.host.setTool(tool === w.kind ? null : w.kind),
+          },
+          h('b', {}, w.name),
+          h('span', {}, `${w.cost} pièce${w.cost > 1 ? 's' : ''}`),
+        ),
+      );
+    const chosen = tool && tool !== 'trap' && tool !== 'remove' ? WORKS[tool] : null;
+    const stock = run.stock?.caltrops ?? 0;
+    const placed = (s.traps ?? []).length;
+    const sell = Math.min(this.sell, works.points);
+    const more = (n: number): void => {
+      this.sell = Math.max(1, Math.min(works.points, sell + n));
+      this.redraw();
+    };
+    return [
+      h('h3', {}, `${works.points} pièce${works.points > 1 ? 's' : ''} de construction`),
+      h('div', { class: 'sv-works' }, ...cards),
+      h(
+        'p',
+        { class: 'gp-hint' },
+        tool === 'remove'
+          ? 'Cliquez sur un ouvrage que vous avez construit (Échap : terminer).'
+          : tool === 'trap'
+            ? 'Cliquez sur des cases libres du sol (Échap : terminer). Les chausse-trappes blessent aussi vos alliés !'
+            : chosen
+              ? `${chosen.text} ${tool === 'portcullis' ? 'Cliquez sur une porte.' : 'Cliquez sur des cases libres.'} Échap : terminer.`
+              : 'Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin.',
+      ),
+      h(
+        'div',
+        { class: 'sv-traps' },
+        h(
+          'span',
+          {},
+          `Construits : ${works.placed.length + (works.herses?.length ?? 0)}/${MAX_WORKS}`,
+        ),
+        tool === 'remove'
+          ? button('Terminer', () => this.host.setTool(null), { primary: true })
+          : button('Reprendre', () => this.host.setTool('remove'), {
+              title: 'Démonter ce que vous avez construit : les pièces reviennent',
+              disabled:
+                works.placed.length + (works.herses?.length ?? 0) > 0 ||
+                (s.traps ?? []).some((t) => t.id.startsWith('bati-'))
+                  ? false
+                  : 'Rien à reprendre.',
+            }),
+      ),
+      h(
+        'div',
+        { class: 'sv-traps' },
+        h('span', {}, `Chausse-trappes à poser : ${stock} · posées : ${placed}/${MAX_TRAPS}`),
+        stock > 0
+          ? tool === 'trap'
+            ? button('Terminer', () => this.host.setTool(null), { primary: true })
+            : button('Poser sur la carte', () => this.host.setTool('trap'), {
+                disabled: placed >= MAX_TRAPS ? `${MAX_TRAPS} pièges au plus.` : false,
+              })
+          : null,
+      ),
+      ...(works.points > 0
+        ? [
+            h(
+              'div',
+              { class: 'sv-traps' },
+              h('span', {}, 'Changer des pièces en or'),
+              h(
+                'span',
+                { class: 'sv-qty' },
+                button('−', () => more(-1), { disabled: sell <= 1 ? 'Une au moins' : false }),
+                h('b', {}, String(sell)),
+                button('+', () => more(1), {
+                  disabled: sell >= works.points ? 'Pas plus de pièces' : false,
+                }),
+              ),
+              button(
+                `Vendre (${formatMoney(sell * PIECE_PRICE)})`,
+                () => this.host.act({ type: 'sellPieces', qty: sell }),
+                { title: 'Une pièce de construction rapporte 1 po' },
+              ),
+            ),
+          ]
+        : []),
+    ];
+  }
+}

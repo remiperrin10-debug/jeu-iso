@@ -194,9 +194,33 @@ describe('boss', () => {
     expect(ctx.s.survival!.doused).toBe(false);
   });
 
-  it('boss de la vague 5 vaincu : une relique', () => {
+  it('boss de la vague 5 vaincu : une relique à choisir parmi trois', () => {
     const ctx = facing('matriarche');
+    ctx.s.combat = null;
     waveRepelled(ctx, 'vague-5');
-    expect(ctx.s.survival!.relics).toHaveLength(1);
+    const offer = ctx.s.survival!.relicOffer!;
+    expect(offer).toHaveLength(3);
+    expect(new Set(offer.map((r) => r.id)).size).toBe(3);
+    expect(ctx.s.survival!.relics ?? []).toEqual([]);
+    const next = applyIntent(ctx.s, { type: 'nextWave' }, world);
+    expect(next.ok ? '' : next.message).toMatch(/relique/);
+    const r = applyIntent(ctx.s, { type: 'chooseRelic', index: 1 }, world);
+    if (!r.ok) throw new Error(r.message);
+    expect(r.state.survival!.relics).toEqual([offer[1]!.id]);
+    expect(r.state.survival!.relicOffer).toBeNull();
+  });
+
+  it('déjà quatre reliques : le trésor du boss est de l’or', () => {
+    const ctx = facing('matriarche');
+    ctx.s.combat = null;
+    ctx.s.survival!.relics = ['braise', 'orage', 'crane', 'miroir'];
+    const money = ctx.s.money;
+    waveRepelled(ctx, 'vague-5');
+    expect(ctx.s.survival!.relicOffer).toHaveLength(1);
+    const wave = ctx.s.money - money;
+    const r = applyIntent(ctx.s, { type: 'chooseRelic', index: 0 }, world);
+    if (!r.ok) throw new Error(r.message);
+    expect(r.state.money).toBe(money + wave + 8000);
+    expect(r.state.survival!.relics).toHaveLength(4);
   });
 });

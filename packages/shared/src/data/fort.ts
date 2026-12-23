@@ -8,6 +8,7 @@
  *  - palissade : structure en bois (« mur en bois ») : Solidité 10, 40 PV ;
  *  - porte : bois (« porte simple ») : Solidité 5, 20 PV ;
  *  - barricade : bois mince (planches, meubles) : Solidité 3, 12 PV ;
+ *  - herse : structure en bois : Solidité 10, 40 PV ; chaudron : fer : Solidité 9, 36 PV ;
  *  - cœur du fortin : sans équivalent dans les règles (choix de jeu) : Solidité 5, 80 PV (lot 8).
  * Les règles ne donnent pas de CA aux objets (le MJ décide) : CA 10 pour tous (hypothèse).
  * Immunités des objets (Player Core p. 269) : saignement, effets de mort, maladie, soins, effets
@@ -41,6 +42,7 @@ const STRUCTURE_HEIGHT: Readonly<Record<StructureKind, number>> = {
   // Pont coupé : un trou, il ne cache rien.
   gap: 0,
   ballista: 1,
+  cauldron: 1,
 };
 
 function structure(
@@ -139,6 +141,27 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     40,
     'Baliste : tir à 120 ft, 3d8 + 4 perforants (2 actions) ; recharger : 1 action. Solidité 5, 40 PV',
   ),
+  structure(
+    'chaudron',
+    'cauldron',
+    'Chaudron d’huile',
+    9,
+    36,
+    'Huile bouillante : 4d6 feu, une fois par vague (fer : Solidité 9, 36 PV)',
+  ),
+  // Herse : elle prend la place d'une porte extérieure détruite (« gate » : tout ce qui vaut pour une
+  // porte vaut pour elle), mais on voit et on tire à travers.
+  {
+    ...structure(
+      'herse',
+      'gate',
+      'Herse',
+      10,
+      40,
+      'Grille de bois tombée derrière la porte (structure en bois : Solidité 10, 40 PV)',
+    ),
+    structureHeight: 1,
+  },
   structure('pont-coupe', 'gap', 'Pont coupé', 0, 1, 'Pont coupé : infranchissable à pied'),
   // Lot 8, étape 3 : petite porte dérobée côté ouest.
   structure('poterne', 'gate', 'Poterne', 5, 20, 'Poterne (porte de bois : Solidité 5, 20 PV)'),

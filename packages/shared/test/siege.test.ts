@@ -336,7 +336,7 @@ describe('baliste', () => {
     s.survival!.works = { points: 40, placed: [] };
     let t = apply(s, { type: 'buildWork', kind: 'ballista', pos: P(12, 14) }, world);
     t = apply(t, { type: 'buildWork', kind: 'ballista', pos: P(23, 14) }, world);
-    expect(workProblem(t, world, 'ballista', P(16, 20))).toMatch(/Deux/);
+    expect(workProblem(t, world, 'ballista', P(16, 20))).toMatch(/2 balistes/);
   });
 
   it('un bélier repoussé dans le ravin est détruit', () => {

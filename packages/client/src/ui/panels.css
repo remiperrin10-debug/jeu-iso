@@ -648,7 +648,7 @@
 .sv-camp {
   right: 12px;
   top: 120px;
-  width: min(340px, calc(100vw - 24px));
+  width: min(420px, calc(100vw - 24px));
   max-height: calc(100vh - 200px);
   display: flex;
   flex-direction: column;
@@ -709,15 +709,6 @@
   align-items: center;
   flex-wrap: wrap;
   font-size: 15px;
-}
-.sv-shop-title .gp-btn {
-  width: 100%;
-  text-align: left;
-}
-.sv-shop-cat {
-  margin: 8px 0 2px;
-  font-size: 14px;
-  color: #f3d68c;
 }
 .sv-camp-level {
   margin: 6px 0;
