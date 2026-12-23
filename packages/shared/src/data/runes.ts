@@ -169,7 +169,7 @@ export const RUNES: Readonly<Record<string, RuneDef>> = Object.fromEntries([
     level: 8,
     priceGp: 500,
     damage: { sides: 6, type: 'acid' },
-    summary: '+1d6 acide à chaque Frappe réussie (les dégâts à l’armure ne sont pas codés).',
+    summary: '+1d6 acide à chaque Frappe réussie.',
     source: 'GM Core p. 237',
   }),
   R({

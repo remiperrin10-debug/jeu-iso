@@ -104,7 +104,7 @@ export function startCombat(ctx: Ctx, target: Creature): void {
   );
   const totals: Record<string, number> = {};
   const skills: Record<string, 'perception' | 'stealth'> = {};
-  log(ctx, 'turn', `Combat ! (graine ${s.seed})`);
+  log(ctx, 'turn', 'Combat !');
   // Lot 10, étape 4 : bottes de bond : +5 ft de bonus d'objet à la Vitesse pendant le combat.
   for (const c of participants) {
     delete c.compositionRound;

@@ -684,7 +684,7 @@ function strikeCell(ctx: Ctx, intent: Extract<Intent, { type: 'strikeCell' }>): 
   }
   combat.attacksThisTurn += 1;
   c.cover = 'none';
-  log(ctx, 'roll', `${c.name} frappe dans le vide (${weapon.name}, case ${cell.x}, ${cell.y}).`);
+  log(ctx, 'roll', `${c.name} frappe dans le vide (${weapon.name}).`);
   ctx.events.push({ type: 'strikeMissed', creatureId: c.id, cell: toPos(cell) });
   settle(ctx);
 }

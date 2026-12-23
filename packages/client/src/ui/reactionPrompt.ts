@@ -1,8 +1,8 @@
 /**
  * Réactions en direct : quand un héros peut réagir (Frappe réactive, Blocage au bouclier,
- * Esquive agile…), la partie s'arrête et son joueur répond Oui ou Non dans les 10 secondes.
- * Sans réponse, la case de la fiche du héros décide : en solo c'est ce navigateur qui répond,
- * en ligne c'est le serveur. Les autres joueurs voient seulement que le héros réfléchit.
+ * Esquive agile…), la partie s'arrête et son joueur répond Oui ou Non. En solo, il prend son
+ * temps ; en ligne, il a 10 secondes : ensuite le serveur applique la réponse par défaut, réglée
+ * sur la fiche du héros. Les autres joueurs voient seulement que le héros réfléchit.
  * Raccourcis : O (oui), N (non).
  */
 import type Phaser from 'phaser';
@@ -61,7 +61,7 @@ export class ReactionPrompt {
       this.startedAt = performance.now();
       this.answered = false;
       window.clearInterval(this.timer);
-      this.timer = window.setInterval(() => this.tick(), 100);
+      if (this.session.online) this.timer = window.setInterval(() => this.tick(), 100);
     }
     this.render(p);
     this.tick();
@@ -82,21 +82,23 @@ export class ReactionPrompt {
         this.left,
       ),
       h('div', { class: 'rp-text' }, q.text),
-      h('div', { class: 'rp-track' }, this.bar),
+      this.session.online ? h('div', { class: 'rp-track' }, this.bar) : null,
     ];
     if (mine) {
+      // En solo, on répond quand on veut : pas de réponse par défaut à signaler.
+      const online = this.session.online;
       const yes = button(
-        q.defaultYes ? 'Oui (O) · par défaut' : 'Oui (O)',
+        online && q.defaultYes ? 'Oui (O) · par défaut' : 'Oui (O)',
         () => this.answer(true),
         {
-          primary: q.defaultYes,
+          primary: online && q.defaultYes,
         },
       );
       const no = button(
-        q.defaultYes ? 'Non (N)' : 'Non (N) · par défaut',
+        online && !q.defaultYes ? 'Non (N) · par défaut' : 'Non (N)',
         () => this.answer(false),
         {
-          primary: !q.defaultYes,
+          primary: online && !q.defaultYes,
         },
       );
       if (this.answered) {
@@ -109,9 +111,9 @@ export class ReactionPrompt {
           'div',
           { class: 'rp-hint' },
           // Lot 9 : points d'héroïsme : la case de la fiche dit seulement s'il faut proposer.
-          q.reaction === 'heroPoint'
-            ? `Sans réponse : ${byDefault}. Ne plus proposer : case de la fiche de ${name} (C).`
-            : `Sans réponse : ${byDefault} (case ${q.defaultYes ? 'cochée' : 'décochée'} sur la fiche de ${name}).`,
+          `${this.session.online ? `Sans réponse : ${byDefault}. ` : ''}${
+            q.reaction === 'heroPoint' ? 'Ne plus le proposer' : 'Réponse par défaut'
+          } : fiche de ${name} (C), onglet Réglages.`,
         ),
       );
     } else {
@@ -130,13 +132,11 @@ export class ReactionPrompt {
 
   private tick(): void {
     const p = this.pending();
-    if (!p) return;
+    if (!p || !this.session.online) return;
     const elapsed = (performance.now() - this.startedAt) / 1000;
     const left = Math.max(0, REACTION_SECONDS - elapsed);
     this.bar.style.width = `${(left / REACTION_SECONDS) * 100}%`;
     this.left.textContent = left > 0 ? `${Math.ceil(left)} s` : '…';
-    // En solo, personne d'autre ne répondra : la case de la fiche s'applique ici.
-    if (left <= 0 && !this.session.online && !this.answered) this.answer(p.question.defaultYes);
   }
 
   private answer(use: boolean): void {

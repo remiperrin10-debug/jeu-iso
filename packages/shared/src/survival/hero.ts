@@ -594,7 +594,6 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
           name: `École : ${school.name}, sort d’école ${spellById(school.focusSpell).name}`,
           source: 'magicien',
           coded: true,
-          note: `programme non codé : ${school.notCoded}`,
         },
         { name: 'Lien arcanique (Drainer l’objet lié)', source: 'magicien', coded: true },
         ...featNames(feats),

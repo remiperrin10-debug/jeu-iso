@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Creature } from '@jeu-iso/shared';
 import { heroPointsEligible, heroPointsOf, isHero, maxHpOf } from '@jeu-iso/shared';
 import { addPortrait, portraitOf } from '../render/art.ts';
+import { changeSettings, onSettings, settings } from '../settings.ts';
 import { MAP_LABELS, UI_BAR_HEIGHT, characterColor, setCustomColor } from '../config.ts';
 import { FONT_TEXT, FONT_TITLE, SkinPanel } from '../render/skin.ts';
 import type { Session } from '../session.ts';
@@ -12,11 +13,11 @@ const CARD_GAP = 12;
 
 const HELP =
   'Clic : déplacer · Clic sur un pion ou 1–6 : sélectionner (Maj : ajouter) · A : tout le groupe · Clic sur un habitant : parler, un coffre : fouiller, un ennemi : combat\n' +
-  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · L : quêtes · C : fiche · J : journal · G : grille · P : images/s · H : aide';
+  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · L : quêtes · C : fiche · J : journal · H : cacher ces lignes · Échap : menu, aide';
 
 const HELP_COMBAT =
   'Combat : clic sur une case = Marcher · clic sur un ennemi = Frapper · 1–9 : actions · 0 : page suivante · Tab : onglet · Entrée : fin du tour · Échap ou clic droit : annuler · Réaction : O / N\n' +
-  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · C : fiche · J : journal · G : grille · P : images/s · H : masquer l’aide';
+  'ZQSD / flèches ou clic droit glissé : caméra · Molette : zoom · Espace : centrer · I : sac · C : fiche · J : journal · H : cacher ces lignes · Échap : menu, aide';
 
 interface Card {
   id: string;
@@ -44,11 +45,11 @@ function heroStars(c: Creature): string {
 export class UIScene extends Phaser.Scene {
   private session!: Session;
   private cards: Card[] = [];
-  /** Choix du joueur (touche H) ; null : aide en exploration, masquée en combat. */
-  private helpPref: boolean | null = null;
 
+  /** Réglage du joueur (touche H, menu) ; sinon : affichée hors combat, dans la campagne. */
   private helpShown(): boolean {
-    return this.helpPref ?? !this.session.state.combat;
+    const s = this.session.state;
+    return settings().help ?? (!s.combat && !s.survival);
   }
   private bar!: SkinPanel;
   private barEdge!: Phaser.GameObjects.Rectangle;
@@ -74,7 +75,7 @@ export class UIScene extends Phaser.Scene {
       .forEach((c, i) => this.cards.push(this.makeCard(c, i)));
 
     this.help = this.add
-      .text(10, 10, HELP, {
+      .text(92, 6, HELP, {
         ...font,
         fontSize: '13px',
         color: '#ecdfc4',
@@ -119,14 +120,12 @@ export class UIScene extends Phaser.Scene {
       const K = Phaser.Input.Keyboard.KeyCodes;
       kb.addKey(K.P).on('down', () => this.toggleFps());
       // Refonte du HUD : l'aide se masque en combat ; H l'affiche ou la masque.
-      kb.addKey(K.H).on('down', () => {
-        this.helpPref = !this.helpShown();
-        this.refreshCards();
-      });
+      kb.addKey(K.H).on('down', () => changeSettings({ help: !this.helpShown() }));
       kb.addKey(K.F2).on('down', () => this.toggleFps());
     }
 
     const unsubscribe = this.session.subscribe(() => this.refreshCards());
+    const offSettings = onSettings(() => this.refreshCards());
     const offMembers = this.session.onMembers(() => this.refreshCards());
     const onToast = (msg: string, kind?: 'error' | 'info'): void => this.showToast(msg, kind);
     const onMap = (mapId: string): void => {
@@ -137,6 +136,7 @@ export class UIScene extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribe();
+      offSettings();
       offMembers();
       this.game.events.off('toast', onToast);
       this.game.events.off('map-displayed', onMap);

@@ -25,6 +25,7 @@ import {
 } from '@jeu-iso/shared';
 import { portraitUrl } from '../render/art.ts';
 import type { Session } from '../session.ts';
+import { ESCAPE, onEscape } from './escape.ts';
 
 export type Child = Node | string | null | undefined | false;
 type Attrs = Record<string, string | boolean | ((e: Event) => void) | undefined>;
@@ -96,6 +97,8 @@ export class GamePanels {
     this.questButton = button('Quêtes (L)', () => this.toggleQuests(), {
       title: 'Journal des quêtes',
     });
+    // Pas de quêtes en survie.
+    if (session.state.survival) this.questButton.classList.add('hidden');
     const toolbar = h('div', { class: 'gp-toolbar' }, this.bagButton, this.questButton);
     this.toolbar = toolbar;
     this.dialogue = h('div', { class: 'gp-panel gp-dialogue hidden' });
@@ -106,7 +109,19 @@ export class GamePanels {
     session.subscribe(() => this.refresh());
     session.onMembers(() => this.refresh());
     window.addEventListener('keydown', (e) => this.onKey(e));
+    onEscape(ESCAPE.bag, () => this.closeAll());
     this.refresh();
+  }
+
+  /** Échap : sac, quêtes et fouille ; dit s'il y avait quelque chose à fermer. */
+  private closeAll(): boolean {
+    const open =
+      !!this.lootBox || [this.inventory, this.quests].some((x) => !x.classList.contains('hidden'));
+    this.inventory.classList.add('hidden');
+    this.quests.classList.add('hidden');
+    this.closeLoot();
+    this.refreshButtons();
+    return open;
   }
 
   private get state(): GameState {
@@ -135,13 +150,8 @@ export class GamePanels {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     if (e.code === 'KeyI') this.toggleInventory();
-    else if (e.code === 'KeyL') this.toggleQuests();
-    else if (e.code === 'Escape') {
-      this.inventory.classList.add('hidden');
-      this.quests.classList.add('hidden');
-      this.closeLoot();
-      this.refreshButtons();
-    } else if (DIGITS[e.code] !== undefined && this.choosesReplies()) {
+    else if (e.code === 'KeyL' && !this.state.survival) this.toggleQuests();
+    else if (DIGITS[e.code] !== undefined && this.choosesReplies()) {
       const d = this.state.dialogue;
       const choice = d?.choices[(DIGITS[e.code] ?? 0) - 1];
       if (d && choice) {

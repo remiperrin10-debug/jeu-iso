@@ -14,12 +14,14 @@ import { UIScene } from './scenes/UIScene.ts';
 import { WorldScene } from './scenes/WorldScene.ts';
 import type { RemoteLink } from './session.ts';
 import { Session } from './session.ts';
+import { GameMenu } from './ui/gameMenu.ts';
 import { GamePanels } from './ui/gamePanels.ts';
 import { ReactionPrompt } from './ui/reactionPrompt.ts';
 import { SavesPanel } from './ui/savesPanel.ts';
 import { SurvivalPanel } from './ui/survivalPanel.ts';
 // Après les autres feuilles de style : habillage des panneaux.
 import './ui/skin.css';
+import './ui/hud.css';
 
 declare global {
   interface Window {
@@ -81,6 +83,10 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
   // Lot 5 : panneaux HTML (conversation, sac, fouille, journal).
   const panels = new GamePanels(session, game);
   game.registry.set('panels', panels);
+  new GameMenu(session, {
+    home: () => window.location.assign(window.location.pathname),
+    saved: !!saved,
+  });
   // Lot 6 : réactions en direct et points de sauvegarde.
   new ReactionPrompt(session, game);
   // Lot 7 : mode survie : bandeau de la run, sans points de sauvegarde (pas de retour en arrière).

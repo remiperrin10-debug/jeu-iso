@@ -293,7 +293,7 @@ function wand(id: string, name: string, spellId: string, rank: number): ItemDef[
       name,
       kind: 'valuable',
       price,
-      description: `Lance le sort au rang ${rank} une fois par jour (ici : une fois par vague). Surcharge non codée.`,
+      description: `Lance le sort au rang ${rank}, une fois par vague, sans dépenser d’emplacement.`,
       wand: { spellId, rank },
       fixed: true,
     },

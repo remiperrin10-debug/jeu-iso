@@ -6,37 +6,24 @@ import {
   survivalMapOf,
 } from '@jeu-iso/shared';
 import Phaser from 'phaser';
-import type { Creature, GameState, ManeuverKind, ReactionSettings } from '@jeu-iso/shared';
+import type { Creature, GameState, ManeuverKind } from '@jeu-iso/shared';
 import { addPortrait, portraitOf } from '../render/art.ts';
 import {
-  SHIELDS,
-  LORE_LABELS,
+  isHero,
   canClimb,
-  defenseLines,
-  defensesKnown,
-  loreSkillsOf,
-  recallDc,
   climbOptions,
   detectionOf,
   WEAPONS,
   MANEUVER_LABELS,
-  attackFor,
   attacksOf,
   canAct,
   castableRanks,
   itemById,
   knownSpells,
-  preparableSpells,
-  slotLayout,
   summonChoices,
   resistEnergyChoices,
-  armorRunesLabel,
-  armorRunesOf,
   wornOf,
-  weaponRunesLabel,
-  weaponRunesOf,
   energyWithArticle,
-  TRADITION_LABELS,
   summonsOf,
   leapFeet,
   leapTargets,
@@ -52,11 +39,6 @@ import {
   maneuverWeapon,
   withinReach,
   usesHands,
-  weaponTraitsText,
-  WEAPON_GROUP_LABELS,
-  HERO_POINTS_MAX,
-  heroPointsEligible,
-  heroPointsOf,
   maxHpOf,
   canOpenDoors,
   samePos,
@@ -64,6 +46,11 @@ import {
 import { UI_BAR_HEIGHT, characterColor } from '../config.ts';
 import { statusText } from '../render/characterView.ts';
 import { FONT_TEXT, FONT_TITLE, SkinPanel, buttonBack, iconKey } from '../render/skin.ts';
+import { shortLabel } from '../render/labels.ts';
+import { ESCAPE, onEscape } from '../ui/escape.ts';
+import { HudTip } from '../ui/hudTip.ts';
+import { JournalPanel } from '../ui/journalPanel.ts';
+import { SheetPanel } from '../ui/sheetPanel.ts';
 import type { Session } from '../session.ts';
 import type { GamePanels } from '../ui/gamePanels.ts';
 import type { CombatMode } from './WorldScene.ts';
@@ -72,15 +59,11 @@ const FONT = { fontFamily: FONT_TEXT };
 const ACTION_BAR_H = 56;
 /** Barre d'actions façon BG3 : une rangée d'onglets, une rangée de tuiles (icône et nom), en pages. */
 const TILE_W = 74;
-/** Fiche : abscisse de la deuxième colonne. */
-const SHEET_COL = 372;
 const TILE_Y = 33;
 const ICON = 42;
 /** Titre de groupe entre les tuiles (« Rang 1 ●●○ »). */
 const GROUP_W = 66;
 const TABBED_BAR_H = TILE_Y + ICON + 32;
-const LOG_W = 380;
-const LOG_LINES = 22;
 /** Barre d'initiative : sous l'aide (deux lignes) si elle est affichée, sinon tout en haut. */
 const INITIATIVE_Y_HELP = 58;
 const INITIATIVE_Y = 4;
@@ -91,6 +74,26 @@ const BUTTONS_X = 124;
 const NET_PANEL_W = 230;
 
 /** Onglets de la barre d'actions (refonte du HUD façon BG3). */
+/**
+ * Place fixe des actions : chacune garde son numéro d'un tour à l'autre. Celles qui dépendent du
+ * moment (se relever, porte, baliste, pont…) viennent après, sous leur propre titre.
+ */
+const ACTION_ORDER: readonly RegExp[] = [
+  /^Frapper/,
+  /^Lancer :/,
+  /^Souffle/,
+  /^(Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre)/,
+  /^Démoraliser/,
+  /^Se souvenir/,
+  /^Chercher/,
+  /^Se mettre à l’abri/,
+  /^Retarder/,
+];
+const placeOf = (b: { label: string }): number => {
+  const i = ACTION_ORDER.findIndex((re) => re.test(b.label));
+  return i < 0 ? ACTION_ORDER.length : i;
+};
+
 type Tab = 'actions' | 'move' | 'spells' | 'maneuvers' | 'items';
 
 const TAB_LABELS: Readonly<Record<Tab, string>> = {
@@ -132,18 +135,12 @@ export class CombatHud extends Phaser.Scene {
   private session!: Session;
   private initiative!: Phaser.GameObjects.Container;
   private actionBar!: Phaser.GameObjects.Container;
-  private logPanel!: Phaser.GameObjects.Container;
-  private logBg!: SkinPanel;
-  private sheetBg!: SkinPanel;
-  private logText!: Phaser.GameObjects.Text;
-  private tooltip!: Phaser.GameObjects.Text;
+  private journal!: JournalPanel;
+  private journalDirty = true;
+  private tooltip!: HudTip;
   private banner!: Phaser.GameObjects.Text;
   private endPanel!: Phaser.GameObjects.Container;
-  private sheet!: Phaser.GameObjects.Container;
-  private sheetText!: Phaser.GameObjects.Text;
-  private sheetFace: Phaser.GameObjects.Image | null = null;
-  private sheetRows: Phaser.GameObjects.Text[] = [];
-  private sheetId: string | null = null;
+  private sheet!: SheetPanel;
   private busy = false;
   private logOpen = false;
   /** En exploration, le journal reste fermé tant qu'on ne l'ouvre pas avec J. */
@@ -178,28 +175,8 @@ export class CombatHud extends Phaser.Scene {
     this.initiative = this.add.container(0, 0);
     this.actionBar = this.add.container(0, 0);
 
-    this.logPanel = this.add.container(0, 0);
-    this.logBg = new SkinPanel(this, 'wood');
-    this.logText = this.add.text(16, 14, '', {
-      ...FONT,
-      fontSize: '13px',
-      color: '#ecdfc4',
-      wordWrap: { width: LOG_W - 32 },
-      lineSpacing: 3,
-    });
-    this.logPanel.add([...this.logBg.parts, this.logText]);
-
-    this.tooltip = this.add
-      .text(0, 0, '', {
-        ...FONT,
-        fontSize: '14px',
-        color: '#ffffff',
-        backgroundColor: 'rgba(24,17,11,0.95)',
-        padding: { x: 10, y: 8 },
-        lineSpacing: 4,
-      })
-      .setDepth(10)
-      .setVisible(false);
+    this.journal = new JournalPanel(this.session);
+    this.tooltip = new HudTip();
     this.banner = this.add
       .text(0, 0, '', {
         fontFamily: FONT_TITLE,
@@ -214,16 +191,7 @@ export class CombatHud extends Phaser.Scene {
       .setDepth(20);
 
     this.endPanel = this.add.container(0, 0).setVisible(false).setDepth(15);
-    this.sheet = this.add.container(0, 0).setVisible(false).setDepth(12);
-    this.sheetBg = new SkinPanel(this, 'paper').block();
-    this.sheetText = this.add.text(18, 16, '', {
-      ...FONT,
-      fontSize: '14px',
-      color: '#2b1d10',
-      lineSpacing: 4,
-      wordWrap: { width: 330 },
-    });
-    this.sheet.add([...this.sheetBg.parts, this.sheetText]);
+    this.sheet = new SheetPanel(this.session, this.game);
 
     const kb = this.input.keyboard;
     if (kb) {
@@ -234,14 +202,21 @@ export class CombatHud extends Phaser.Scene {
       kb.addKey(K.ZERO).on('down', () => this.nextPage());
       kb.addKey(K.TAB).on('down', () => this.nextTab());
       kb.addKey(K.ENTER).on('down', () => this.endTurn());
-      kb.addKey(K.ESC).on('down', () => this.cancel());
       kb.addKey(K.J).on('down', () => {
         if (this.state.combat) this.logOpen = !this.logOpen;
         else this.logOpenExplore = !this.logOpenExplore;
         this.refresh();
       });
-      kb.addKey(K.C).on('down', () => this.toggleSheet());
+      kb.addKey(K.C).on('down', () => {
+        const combat = this.state.combat;
+        this.sheet.toggle(
+          combat
+            ? combat.activeId
+            : (this.state.selectedIds[0] ?? this.state.creatures.find((c) => isHero(c))?.id),
+        );
+      });
     }
+    onEscape(ESCAPE.aim, () => this.cancel());
 
     const unsubscribe = this.session.subscribe((_state, events, meta) => {
       // Un autre joueur a recommencé la rencontre ou relancé un combat : le panneau de fin disparaît.
@@ -259,7 +234,7 @@ export class CombatHud extends Phaser.Scene {
     };
     const onBanner = (text: string): void => this.showBanner(text);
     const onEnded = (result: 'victory' | 'defeat'): void => this.showEnd(result);
-    const onSheet = (id: string): void => this.openSheet(id);
+    const onSheet = (id: string): void => this.sheet.show(id);
     // Lot 8 : créatures hors de vue de notre personnage (barre d'initiative anonymisée).
     const onFog = (hidden: Set<string>): void => {
       this.hidden = hidden;
@@ -274,7 +249,7 @@ export class CombatHud extends Phaser.Scene {
     this.game.events.on('combat-mode-sync', onModeSync);
     const onHelp = (): void => this.refresh();
     this.game.events.on('help-toggled', onHelp);
-    const onCancel = (): void => this.cancel();
+    const onCancel = (): void => void this.cancel();
     this.game.events.on('hud-cancel', onCancel);
     this.game.events.on('combat-busy', onBusy);
     this.game.events.on('hud-tooltip', onTooltip);
@@ -296,6 +271,13 @@ export class CombatHud extends Phaser.Scene {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.refresh, this);
     });
     this.refresh();
+  }
+
+  /** Le journal attend que la scène du monde ait recalculé ce que l'on voit. */
+  override update(): void {
+    if (!this.journalDirty) return;
+    this.journalDirty = false;
+    this.journal.update(this.state, this.hidden);
   }
 
   private get state(): GameState {
@@ -333,11 +315,15 @@ export class CombatHud extends Phaser.Scene {
   }
 
   /** Échap, clic droit, bouton « Annuler » : ferme le petit menu, puis annule la visée. */
-  private cancel(): void {
+  private cancel(): boolean {
     if (this.popover) {
       this.popover = null;
       this.refresh();
-    } else if (this.mode.kind !== 'auto') this.setMode({ kind: 'auto' });
+      return true;
+    }
+    if (this.mode.kind === 'auto') return false;
+    this.setMode({ kind: 'auto' });
+    return true;
   }
 
   private setTab(tab: Tab): void {
@@ -370,11 +356,35 @@ export class CombatHud extends Phaser.Scene {
   }
 
   private allButtons(me: Creature): ActionButton[] {
+    const own = this.buildButtons(me);
+    const actions = own
+      .filter((b) => b.tab === 'actions')
+      .map((b, i) => ({ b, i, place: placeOf(b) }))
+      .sort((a, b) => a.place - b.place || a.i - b.i);
+    const usual = actions.filter((x) => x.place < ACTION_ORDER.length).map((x) => x.b);
+    const now = actions.filter((x) => x.place >= ACTION_ORDER.length).map((x) => x.b);
+    const title: ActionButton = {
+      tab: 'actions',
+      label: 'En ce moment',
+      header: true,
+      enabled: false,
+      run: () => undefined,
+    };
+    // Ce qui va et vient passe après ce qui est toujours là : lâcher une main, prendre une arme.
+    const late = (b: ActionButton): number =>
+      Number(/^(Lâcher une main|Prendre|Deux mains|Ramasser)/.test(b.label));
+    const steady = (list: ActionButton[]): ActionButton[] =>
+      list
+        .map((b, i) => ({ b, i }))
+        .sort((a, b) => late(a.b) - late(b.b) || a.i - b.i)
+        .map((x) => x.b);
     return [
-      ...this.buildButtons(me),
+      ...usual,
+      ...(now.length > 0 ? [title, ...now] : []),
+      ...own.filter((b) => b.tab !== 'actions' && b.tab !== 'items'),
       ...this.spellsTab(me),
-      ...this.maneuverButtons(me),
-      ...this.scrollButtons(me),
+      ...steady(this.maneuverButtons(me)),
+      ...steady([...own.filter((b) => b.tab === 'items'), ...this.scrollButtons(me)]),
     ];
   }
 
@@ -1065,7 +1075,7 @@ export class CombatHud extends Phaser.Scene {
               ? 'Quelqu’un se tient dans l’embrasure'
               : undefined),
         () => this.act({ type: 'door', creatureId: me.id, doorId: door.id }),
-        'Interagir (1 action, manipulation : peut provoquer une Frappe réactive). Fermée, la porte arrête le passage, la vue et les tirs ; on ne peut pas la briser.',
+        'Interagir (1 action, manipulation : peut provoquer une Frappe réactive). Fermée, la porte arrête le passage, la vue et les tirs ; l’ennemi peut l’ouvrir ou la briser (Solidité 5, 20 PV).',
       );
     }
     // Étape D : baliste voisine (tirer, recharger) et échelle à renverser.
@@ -1422,39 +1432,23 @@ export class CombatHud extends Phaser.Scene {
     this.registry.set('hudRects', hudRects);
     this.registry.set('hudBarHeight', this.barHeight);
 
-    // Journal (C9, C15).
-    const showLog = combat ? this.logOpen : this.logOpenExplore;
-    this.logPanel.setVisible(showLog);
-    if (showLog) {
-      const panel = document.querySelector('.net-panel')?.getBoundingClientRect();
-      const top = Math.max(
-        combat ? initY + INITIATIVE_H + 10 : 52,
-        panel ? Math.ceil(panel.bottom) + 8 : 0,
-      );
-      const bottom = height - UI_BAR_HEIGHT - this.barHeight - 8;
-      const lines = this.state.log
-        .slice(-LOG_LINES)
-        .map((l) => this.maskHidden(l.kind === 'turn' ? `▸ ${l.text}` : l.text));
-      this.logPanel.setPosition(width - LOG_W - 8, top);
-      this.logBg.place(0, 0, LOG_W, Math.max(80, bottom - top));
-      this.logText.setText([`Journal (J) — graine ${this.state.seed}`, ...lines].join('\n'));
-      // On n'affiche que la fin si le texte déborde.
-      while (this.logText.height > bottom - top - 28 && this.logText.text.includes('\n')) {
-        const t = this.logText.text.split('\n');
-        t.splice(1, 1);
-        this.logText.setText(t.join('\n'));
-      }
-    }
+    // Le bandeau de la run et les panneaux se rangent entre les deux barres.
+    const under = combat ? initY + INITIATIVE_H : 0;
+    const bars = UI_BAR_HEIGHT + this.barHeight;
+    document.documentElement.style.setProperty('--sous-initiative', `${under + 4}px`);
 
-    // Infobulle : en bas à droite, au-dessus des barres (le petit menu est à gauche).
-    this.tooltip
-      .setPosition(width - 12, height - UI_BAR_HEIGHT - this.barHeight - 12)
-      .setOrigin(1, 1)
-      .setWordWrapWidth(Math.min(460, width * 0.4));
+    // Journal (C9, C15) : la partie en ligne garde son cadre en haut à droite.
+    const net = document.querySelector('.net-panel')?.getBoundingClientRect();
+    this.journalDirty = true;
+    this.journal.show(
+      combat ? this.logOpen : this.logOpenExplore,
+      Math.max(combat ? under + 10 : 52, net ? Math.ceil(net.bottom) + 8 : 0),
+      bars + 8,
+    );
+    this.tooltip.place(bars, hudRects);
     this.banner.setPosition(width / 2, height * 0.3);
     this.endPanel.setPosition(width / 2, height * 0.42);
-    this.sheet.setPosition(12, combat ? initY + INITIATIVE_H + 10 : 70);
-    if (this.sheet.visible && this.sheetId) this.fillSheet(this.sheetId);
+    this.sheet.layout(combat ? under + 10 : 48, bars + 8);
   }
 
   /** Barre d'initiative (C3), compacte : nom, PV (ou état), barre de vie. */
@@ -1523,10 +1517,8 @@ export class CombatHud extends Phaser.Scene {
       const strip = this.add
         .rectangle(x + 1, h - 37, cardW - 2, 36, 0x15100c, 0.72)
         .setOrigin(0, 0);
-      // Initiale et numéro (« G1 » pour Gobelin 1, « O2 » pour Orque bagarreur 2…).
-      const num = c.name.match(/(\d+)$/)?.[1] ?? '';
-      const short =
-        c.side === 'enemy' ? `${c.name.charAt(0)}${num}` : c.npcAlly ? `Ga${num}` : c.name;
+      // Même étiquette que sous la figurine : seule si la carte est étroite, sinon dans un coin.
+      const short = c.side === 'party' && !c.npcAlly && !c.summon ? c.name : shortLabel(c);
       const name = this.add
         .text(x + cardW / 2, h - 35, cardW < 70 ? short : fitName(c.name, cardW), {
           ...FONT,
@@ -1534,6 +1526,18 @@ export class CombatHud extends Phaser.Scene {
           color: c.side === 'enemy' ? '#ffb3ab' : c.npcAlly ? '#b9c8dc' : nameColor(c.id),
         })
         .setOrigin(0.5, 0);
+      const tag =
+        cardW < 70 || short === c.name
+          ? []
+          : [
+              this.add.text(x + 3, 3, short, {
+                ...FONT,
+                fontSize: '11px',
+                color: '#ffffff',
+                backgroundColor: 'rgba(16,11,7,0.75)',
+                padding: { x: 3, y: 1 },
+              }),
+            ];
       const delayed = (combat.delayed ?? []).some((d) => d.id === id);
       const flag = delayed
         ? 'Retarde'
@@ -1565,7 +1569,7 @@ export class CombatHud extends Phaser.Scene {
         .setOrigin(0, 0);
       // Le portrait vaut la créature : survolé, elle clignote sur la carte ; cliqué, on la vise.
       box.setInteractive({ useHandCursor: true }).on('pointerdown', (p: Phaser.Input.Pointer) => {
-        if (p.rightButtonDown()) this.openSheet(c.id);
+        if (p.rightButtonDown()) this.sheet.show(c.id);
         else this.game.events.emit('card-click', c.id);
       });
       box.on('pointerover', () =>
@@ -1575,8 +1579,8 @@ export class CombatHud extends Phaser.Scene {
         }),
       );
       box.on('pointerout', () => this.hoverCard(null));
-      if (delayed) for (const o of [...face, name, hp, bar]) o.setAlpha(0.55);
-      this.initiative.add([box, ...face, strip, name, hp, bar]);
+      if (delayed) for (const o of [...face, ...tag, name, hp, bar]) o.setAlpha(0.55);
+      this.initiative.add([box, ...face, ...tag, strip, name, hp, bar]);
     });
   }
 
@@ -1939,18 +1943,6 @@ export class CombatHud extends Phaser.Scene {
   }
 
   /** Lot 8 : dans le journal, une créature hors de vue n'est pas nommée (on l'entend seulement). */
-  private maskHidden(text: string): string {
-    if (this.hidden.size === 0) return text;
-    const names = [...this.hidden]
-      .map((id) => this.creature(id)?.name)
-      .filter((n): n is string => !!n)
-      .sort((a, b) => b.length - a.length);
-    for (const n of names) {
-      const re = new RegExp(`${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`, 'g');
-      text = text.replace(re, 'Quelqu’un');
-    }
-    return text;
-  }
 
   private showBanner(text: string): void {
     this.tweens.killTweensOf(this.banner);
@@ -2022,333 +2014,6 @@ export class CombatHud extends Phaser.Scene {
     }
     this.endPanel.setVisible(true);
     this.refresh();
-  }
-
-  // -------------------------------------------------------------------------
-  // Fiche du personnage (C13, C14)
-
-  private toggleSheet(): void {
-    if (this.sheet.visible) {
-      this.sheet.setVisible(false);
-      this.registry.set('sheetRect', null);
-      return;
-    }
-    const combat = this.state.combat;
-    const id = combat
-      ? combat.activeId
-      : (this.state.selectedIds[0] ?? this.state.creatures[0]?.id);
-    if (id) this.openSheet(id);
-  }
-
-  private openSheet(id: string): void {
-    this.sheetId = id;
-    this.sheet.setVisible(true);
-    this.fillSheet(id);
-  }
-
-  /** Résistances, faiblesses et immunités : ce que le groupe en sait (Se souvenir). */
-  private defenseText(c: Creature): string[] {
-    const lines = defenseLines(templateOf(this.session.world, c));
-    if (c.side === 'party') return lines;
-    if (defensesKnown(this.state, c))
-      return lines.length > 0 ? lines : ['Aucune résistance, faiblesse ni immunité.'];
-    const skills = loreSkillsOf(templateOf(this.session.world, c)).map((k) => LORE_LABELS[k]);
-    return [
-      `Résistances, faiblesses, immunités : inconnues. Action Se souvenir (${skills.join(' ou ')}, DD ${recallDc(this.session.world, c)}).`,
-    ];
-  }
-
-  private fillSheet(id: string): void {
-    const c = this.creature(id);
-    if (!c) return;
-    const world = this.session.world;
-    const t = templateOf(world, c);
-    const a = t.attributes;
-    const sign = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
-    const lines = [
-      `${c.name} — ${t.summary}`,
-      `PV ${c.hp}/${maxHpOf(world, c)}${c.tempHp ? ` (+${c.tempHp} temporaires)` : ''} · CA ${t.ac + Math.max(0, armorRunesOf(c).potency - (t.acItemBonus ?? 0))} · Vitesse ${c.speedFeet} ft${heroPointsEligible(c) ? ` · Héroïsme ${'★'.repeat(heroPointsOf(c))}${'☆'.repeat(HERO_POINTS_MAX - heroPointsOf(c))}` : ''}`,
-      `For ${sign(a.str)}  Dex ${sign(a.dex)}  Con ${sign(a.con)}  Int ${sign(a.int)}  Sag ${sign(a.wis)}  Cha ${sign(a.cha)}`,
-      `Perception ${sign(t.perception)} · Vig ${sign(t.fortitude)} · Réf ${sign(t.reflex)} · Vol ${sign(t.will)}`,
-      ...this.defenseText(c),
-      [
-        `Intimidation ${sign(t.intimidation)}`,
-        t.athletics !== undefined ? `Athlétisme ${sign(t.athletics)}` : '',
-        t.skills?.deception !== undefined ? `Duperie ${sign(t.skills.deception)}` : '',
-        t.skills?.acrobatics !== undefined ? `Acrobaties ${sign(t.skills.acrobatics)}` : '',
-        t.skills?.stealth !== undefined ? `Discrétion ${sign(t.skills.stealth)}` : '',
-        t.skills?.medicine !== undefined ? `Médecine ${sign(t.skills.medicine)}` : '',
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      '',
-      'Attaques (◆ en main) :',
-      ...[
-        ...new Set([
-          ...c.inventory.map((i) => i.itemId).filter((id) => !!WEAPONS[id]),
-          ...attacksOf(world, c).map((a) => a.weaponId),
-        ]),
-      ].flatMap((id) => {
-        const x = attackFor(world, c, id);
-        if (!x) return [];
-        const w = weaponById(x.weaponId);
-        const ready = attacksOf(world, c).some((a) => a.weaponId === id);
-        // Lot 9, étape 3 : tous les traits de l'arme, et son groupe.
-        const traits = [
-          ...weaponTraitsText(w),
-          w.rangeIncrement ? `portée ${w.rangeIncrement} ft` : '',
-          w.group ? `groupe ${WEAPON_GROUP_LABELS[w.group]}` : '',
-        ]
-          .filter(Boolean)
-          .join(', ');
-        // Lot 10, étape 3 : runes gravées sur l'arme.
-        const runes = weaponRunesLabel(weaponRunesOf(c, id));
-        return [
-          `  ${ready ? '◆' : '◇'} ${w.name}${runes ? ` ${runes}` : ''} ${sign(x.bonus + Math.max(0, weaponRunesOf(c, id).potency - (x.potency ?? 0)))}, ${1 + Math.max(x.striking ?? 0, weaponRunesOf(c, id).striking)}d${w.die}${x.damageBonus ? sign(x.damageBonus) : ''}${traits ? ` (${traits})` : ''}`,
-        ];
-      }),
-    ];
-    // Lot 9, étape 3 : accès aux effets critiques spécialisés (niveau 5).
-    const cs = t.abilities.critSpec;
-    if (cs)
-      lines.push(
-        `Effets critiques : ${[
-          cs.groups?.length
-            ? `groupe ${cs.groups.map((g) => WEAPON_GROUP_LABELS[g]).join(', ')}`
-            : '',
-          cs.raging ? 'en rage, au corps à corps' : '',
-          cs.prey ? 'contre sa proie' : '',
-          cs.offGuardAgile ? 'cible au dépourvu, arme agile ou de finesse' : '',
-        ]
-          .filter(Boolean)
-          .join(' ; ')}`,
-      );
-    if (t.shieldId)
-      lines.push(
-        `  Bouclier : ${c.shieldHp}/${SHIELDS[t.shieldId]?.hp ?? 0} PV${c.shieldBroken ? ', brisé' : ''}`,
-      );
-    // Lot 10, étape 3 : runes de l'armure.
-    const armorRunes = armorRunesLabel(armorRunesOf(c));
-    if (armorRunes) lines.push(`  Armure ${armorRunes}`);
-    // Lot 10, étape 4 : objets portés.
-    const worn = wornOf(c);
-    if (worn.length > 0) lines.push(`Objets portés : ${worn.map((w) => w.name).join(', ')}`);
-    if (t.feats && t.feats.length > 0) {
-      lines.push('', 'Dons et capacités :');
-      for (const f of t.feats)
-        lines.push(`  ${f.coded ? '•' : '○'} ${f.name}${f.note ? ` (${f.note})` : ''}`);
-    } else if (t.abilities.goblinScuttle) {
-      lines.push('', 'Capacités : Pas de côté gobelin');
-    }
-    const sc = t.spellcasting;
-    if (sc && c.spellcasting) {
-      lines.push(
-        '',
-        `Sorts (${TRADITION_LABELS[sc.tradition]}) : attaque ${sign(sc.attack)}, DD ${sc.dc}`,
-        `  Tours de magie : ${sc.cantrips.map((x) => spellById(x).name).join(', ')}`,
-      );
-      if (sc.focus) {
-        // Lot 11 : le barde dépense aussi ses points en Contre-représentation et en Composition
-        // persistante.
-        const uses = [
-          ...sc.focus.spells.map((x) => spellById(x).name),
-          ...(t.abilities.counterPerformance ? ['Contre-représentation (réaction)'] : []),
-          ...(t.abilities.lingeringComposition ? ['Composition persistante'] : []),
-        ];
-        lines.push(
-          `  Focalisation (${c.spellcasting.focusPoints}/${sc.focus.points}) : ${uses.join(', ')}`,
-        );
-      }
-      const font = c.spellcasting.slots.filter((x) => x.kind === 'font');
-      if (font.length > 0)
-        lines.push(
-          `  Source divine : Guérison ${font.filter((x) => !x.used).length}/${font.length}`,
-        );
-      if (sc.bondedItem)
-        lines.push(
-          `  Objet lié : ${c.spellcasting.bondUsed ? 'déjà drainé aujourd’hui' : 'disponible'}`,
-        );
-    }
-    lines.push('', `États : ${statusText(c) || 'aucun'}`);
-    // Habillage : portrait à droite de la fiche.
-    this.sheetFace?.destroy();
-    this.sheetFace = null;
-    const art = portraitOf(this, c, this.state.survival?.hero?.ancestry);
-    if (art) {
-      this.sheetFace = addPortrait(this, art, SHEET_COL, 16, 150, 150);
-      this.sheet.add(this.sheetFace);
-    }
-    this.sheetText.setText(lines.join('\n'));
-
-    // Lignes cliquables : emplacements à préparer, activité d'exploration, réactions.
-    for (const r of this.sheetRows) r.destroy();
-    this.sheetRows = [];
-    // Deuxième colonne, sous le portrait : préparation des sorts, réactions.
-    let y = art ? 176 : 16;
-    const row = (text: string, onClick?: () => void, color = '#7a2f12'): void => {
-      const txt = this.add.text(SHEET_COL, y, text, {
-        ...FONT,
-        fontSize: '14px',
-        color: onClick ? color : '#4a3826',
-        wordWrap: { width: 330 },
-      });
-      if (onClick) txt.setInteractive({ useHandCursor: true }).on('pointerdown', onClick);
-      this.sheet.add(txt);
-      this.sheetRows.push(txt);
-      y += txt.height + 4;
-    };
-    const party = c.side === 'party';
-    const exploring = !this.state.combat;
-    if (sc?.spontaneous && c.spellcasting) {
-      // Lot 11 : lanceur spontané : emplacements libres par rang et répertoire.
-      row('Lancement spontané (rien à préparer) :', undefined);
-      const slots = c.spellcasting.slots;
-      sc.slotsByRank.forEach((_, i) => {
-        const rank = i + 1;
-        const all = slots.filter((x) => x.kind === 'normal' && x.rank === rank);
-        const known = sc.repertoire.filter((id) => spellById(id).rank === rank);
-        row(
-          `  Rang ${rank} · ${all.filter((x) => !x.used).length}/${all.length} libres : ${known
-            .map(
-              (id) => `${spellById(id).name}${sc.spontaneous?.signature.includes(id) ? ' ★' : ''}`,
-            )
-            .join(', ')}`,
-          undefined,
-        );
-      });
-      if (sc.spontaneous.signature.length > 0)
-        row('  ★ emblématique : se lance aussi dans un emplacement de rang supérieur', undefined);
-    } else if (sc && c.spellcasting) {
-      row(
-        exploring && party ? 'Sorts préparés (cliquer pour changer) :' : 'Sorts préparés :',
-        undefined,
-      );
-      const prepared = c.spellcasting.slots.filter((x) => x.kind !== 'font');
-      const layout = slotLayout(sc);
-      prepared.forEach((slot, i) => {
-        // Lot 7 : sorts de rang ≤ à l'emplacement (intensifiés s'ils sont plus bas).
-        const spec = layout[i] ?? {
-          rank: slot.rank,
-          kind: slot.kind === 'curriculum' ? 'curriculum' : 'normal',
-        };
-        const options = preparableSpells(sc, spec as Parameters<typeof preparableSpells>[1]);
-        const sp = spellById(slot.spellId);
-        const label = `  Rang ${slot.rank} · ${slot.kind === 'curriculum' ? 'programme' : 'emplacement'} : ${sp.name}${sp.rank < slot.rank ? ' (intensifié)' : ''}${slot.used ? ' (dépensé)' : ''}`;
-        const canChange = exploring && party && options.length > 1;
-        row(
-          label,
-          canChange
-            ? () => {
-                const next =
-                  options[(options.indexOf(slot.spellId) + 1) % options.length] ?? slot.spellId;
-                const list = prepared.map((x, j) => (j === i ? next : x.spellId));
-                this.toast(
-                  this.session.act({ type: 'setPrepared', creatureId: c.id, prepared: list }),
-                );
-                this.fillSheet(c.id);
-              }
-            : undefined,
-        );
-      });
-      // Lot 8 : Lumière se lance aussi en exploration ; ici, l'orbe suit le personnage.
-      if (exploring && party && sc.cantrips.includes('light') && this.session.canControl(c.id))
-        row('  ✦ Lancer Lumière sur soi (l’orbe vous suit)', () => {
-          this.toast(
-            this.session.act({
-              type: 'castSpell',
-              creatureId: c.id,
-              spellId: 'light',
-              actions: 2,
-              point: { ...c.pos },
-            }),
-          );
-          this.fillSheet(c.id);
-        });
-    }
-    if (party && t.skills?.stealth !== undefined) {
-      const avoid = c.exploration === 'avoidNotice';
-      row(
-        `Activité d’exploration : ${avoid ? 'Éviter d’être remarqué (initiative en Discrétion)' : 'Chercher (initiative en Perception)'}`,
-        exploring
-          ? () => {
-              this.toast(
-                this.session.act({
-                  type: 'setExploration',
-                  creatureId: c.id,
-                  activity: avoid ? 'search' : 'avoidNotice',
-                }),
-              );
-              this.fillSheet(c.id);
-            }
-          : undefined,
-      );
-    }
-    if (party) {
-      const box = (on: boolean): string => (on ? '☑' : '☐');
-      const toggles: { key: keyof ReactionSettings; label: string; has: boolean }[] = [
-        {
-          key: 'reactiveStrike',
-          label: 'Frappe réactive automatique',
-          has: !!t.abilities.reactiveStrike,
-        },
-        {
-          key: 'shieldBlock',
-          label: 'Blocage automatique (bouclier ou sort Bouclier)',
-          has: !!t.abilities.shieldBlock || !!sc?.cantrips.includes('shield'),
-        },
-        {
-          key: 'reactiveShield',
-          label: 'Bouclier réactif automatique',
-          has: !!t.abilities.reactiveShield,
-        },
-        { key: 'nimbleDodge', label: 'Esquive agile automatique', has: !!t.abilities.nimbleDodge },
-        {
-          key: 'heroPoint',
-          label: 'Proposer un point d’héroïsme après un jet raté',
-          has: heroPointsEligible(c),
-        },
-        // Lot 10, étape 2 : Contresort (absent vaut « oui »).
-        { key: 'counterspell', label: 'Contresort automatique', has: !!t.abilities.counterspell },
-        {
-          key: 'counterPerformance',
-          label: 'Contre-représentation automatique',
-          has: !!t.abilities.counterPerformance,
-        },
-        // Lot 10, étape 4 : bracelets de déviation des projectiles (absent vaut « oui »).
-        {
-          key: 'missileDeflection',
-          label: 'Bracelets de déviation automatiques',
-          has: wornOf(c).some((w) => w.reaction === 'missileDeflection'),
-        },
-      ];
-      for (const tg of toggles.filter((x) => x.has)) {
-        // Lot 9 : « heroPoint » absent vaut « oui ».
-        const on = c.reactions[tg.key] ?? true;
-        row(`${box(on)} ${tg.label}`, () => {
-          this.toast(
-            this.session.act({
-              type: 'setReactions',
-              creatureId: c.id,
-              reactions: { [tg.key]: !on },
-            }),
-          );
-          this.fillSheet(c.id);
-        });
-      }
-    }
-    row('C : fermer la fiche', undefined);
-    const h = Math.max(y, this.sheetText.y + this.sheetText.height) + 14;
-    this.sheetBg.place(0, 0, SHEET_COL + 348, h);
-    // Écran bas : la fiche se réduit au lieu de déborder.
-    const room = this.scale.height - UI_BAR_HEIGHT - this.sheet.y - 6;
-    const k = Math.max(0.6, Math.min(1, room / h));
-    this.sheet.setScale(k);
-    this.registry.set('sheetRect', {
-      x: this.sheet.x,
-      y: this.sheet.y,
-      w: (SHEET_COL + 348) * k,
-      h: h * k,
-    });
   }
 }
 

@@ -506,7 +506,7 @@ export class HeroSetupForm {
           h(
             'div',
             { class: 'hb-help' },
-            `Programme codé : ${curriculum.join(', ')}. Sort d’école : ${spellById(school.focusSpell).name}. Non codé : ${school.notCoded}.`,
+            `Programme : ${curriculum.join(', ')}. Sort d’école : ${spellById(school.focusSpell).name}. Absents du jeu : ${school.notCoded}.`,
           ),
           field(
             'Don de magicien (niveau 2)',

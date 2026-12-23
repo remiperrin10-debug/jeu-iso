@@ -1,0 +1,26 @@
+/**
+ * Étiquettes courtes des pions (« ZP1 » pour Zombi pestiféré 1), les mêmes sous la figurine et dans
+ * la barre d'initiative. Deux espèces n'ont jamais la même : les initiales seules se répétaient.
+ */
+import type { Creature } from '@jeu-iso/shared';
+
+const CODES: Readonly<Record<string, string>> = {
+  'giant-bat': 'CS',
+  'goblin-war-chanter': 'CH',
+  'goblin-commando': 'GC',
+  gargoyle: 'GR',
+  belier: 'BE',
+  catapulte: 'CT',
+};
+
+export function shortLabel(c: Creature): string {
+  const num = c.name.match(/(\d+)$/)?.[1] ?? '';
+  if (c.npcAlly) return `Ga${num}`;
+  if (c.side === 'party' && !c.summon) return c.name.charAt(0).toUpperCase();
+  const kind = c.templateId.replace(/-(elite|weak)$/, '');
+  const elite = c.templateId.endsWith('-elite') ? '+' : '';
+  const words = c.name.split(/\s+/).filter((w) => /^\p{L}{3,}/u.test(w) && w !== 'élite');
+  const first = words[0]?.charAt(0) ?? '?';
+  const last = words.length > 1 ? (words[words.length - 1]?.charAt(0) ?? '') : '';
+  return `${CODES[kind] ?? (first + last).toUpperCase()}${num}${elite}`;
+}

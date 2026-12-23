@@ -40,6 +40,9 @@
 .gp-toolbar .gp-btn {
   width: 80px;
 }
+.gp-toolbar .hidden {
+  display: none;
+}
 .gp-panel {
   position: fixed;
   z-index: 6;
@@ -378,7 +381,6 @@
 /* Réactions en direct : au centre, en haut, au-dessus de tout. */
 .rp {
   left: 50%;
-  top: 128px;
   transform: translateX(-50%);
   width: min(430px, 94vw);
   z-index: 9;
@@ -437,8 +439,8 @@
   pointer-events: auto;
 }
 .sv-run.in-combat {
-  /* Refonte du HUD : sous la barre d'initiative compacte, sur une ligne. */
-  top: 92px;
+  /* Refonte du HUD : juste sous la barre d'initiative (CombatHud en donne le bas), sur une ligne. */
+  top: var(--sous-initiative, 92px);
   padding: 2px 10px;
   font-size: 14px;
   background: rgba(24, 17, 11, 0.7);

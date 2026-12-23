@@ -567,7 +567,7 @@ function lot12Enemies(): CreatureTemplate[] {
       name: 'Mage squelette',
       level: 5,
       side: 'enemy',
-      summary: 'Mage squelette, créature 5 (mort-vivant) : sorts innés des arcanes (hypothèse)',
+      summary: 'Mage squelette, créature 5 (mort-vivant) : sorts innés des arcanes',
       attributes: { str: 0, dex: 3, con: 0, int: 4, wis: 2, cha: 1 },
       hpMax: 60,
       ac: 21,

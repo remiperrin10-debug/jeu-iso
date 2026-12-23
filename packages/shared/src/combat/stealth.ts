@@ -200,7 +200,7 @@ export function seek(ctx: Ctx, c: Creature, intent: Extract<Intent, { type: 'see
   log(
     ctx,
     'roll',
-    `${c.name} cherche (${SEEK_RADIUS_FEET} ft autour de la case ${cell.x}, ${cell.y}) : Perception d20 ${r.natural} ${signed(mod)} = ${r.total}${results.length ? ` — ${results.join(' ; ')}` : ' — rien de nouveau'}.`,
+    `${c.name} cherche (${SEEK_RADIUS_FEET} ft autour d’une case) : Perception d20 ${r.natural} ${signed(mod)} = ${r.total}${results.length ? ` — ${results.join(' ; ')}` : ' — rien de nouveau'}.`,
   );
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Cherche' });
 }

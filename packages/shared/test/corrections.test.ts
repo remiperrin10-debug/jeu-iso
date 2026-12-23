@@ -100,9 +100,7 @@ describe('n° 13 : test nu', () => {
       { id: 'kael', templateId: 'kael', pos: P(2, 2) },
       { id: 'gob', templateId: 'goblin-warrior', pos: P(3, 2) },
     ]);
-    creature(s, 'gob').effects = [
-      { kind: 'blur', value: 1, label: 'Flou', sourceId: 'gob' },
-    ];
+    creature(s, 'gob').effects = [{ kind: 'blur', value: 1, label: 'Flou', sourceId: 'gob' }];
     const ctx = ctxOf(world, s, scripted([3]));
     applyCombatIntent(ctx, {
       type: 'strike',

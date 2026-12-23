@@ -44,6 +44,7 @@ import {
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
+import { ESCAPE, onEscape } from './escape.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 
 /** Outil de pose sur la carte, entre les vagues (événement « trap-mode »). */
@@ -123,8 +124,10 @@ export class SurvivalPanel {
       this.busy = b;
       this.refresh();
     });
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.tool) this.setTool(null);
+    onEscape(ESCAPE.tool, () => {
+      const placing = !!this.tool;
+      this.setTool(null);
+      return placing;
     });
     this.refresh();
   }
@@ -449,7 +452,7 @@ export class SurvivalPanel {
         h(
           'p',
           { class: 'gp-hint' },
-          'Prix du GM Core (parchemins, baguettes, runes) et du Player Core (chausse-trappes) ; les prix d’un garde et d’un renfort sont des hypothèses du jeu. Un renfort est joué par vous, au niveau du magicien ; à terre à la fin d’une vague, il se relève à 1 PV ; mort, il ne revient pas. Parchemins et baguettes se lancent depuis le menu Sorts.',
+          'Un renfort est joué par vous, au niveau du magicien ; à terre à la fin d’une vague, il se relève à 1 PV ; mort, il ne revient pas. Parchemins et baguettes se lancent en combat, onglet Objets.',
         ),
       );
     }

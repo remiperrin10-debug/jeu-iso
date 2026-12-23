@@ -107,6 +107,7 @@ import { TileOverlay } from '../render/tileOverlay.ts';
 import type { Session, SessionMeta } from '../session.ts';
 import type { GamePanels } from '../ui/gamePanels.ts';
 import { FONT_TEXT } from '../render/skin.ts';
+import { shortLabel } from '../render/labels.ts';
 
 /** Mode de clic en combat, choisi depuis la barre d'actions. */
 export type CombatMode =
@@ -233,6 +234,8 @@ export class WorldScene extends Phaser.Scene {
   private card: string | null = null;
   /** Clics sans effet au même endroit : on vise la créature suivante de la pile. */
   private pick = { x: 0, y: 0, shift: 0 };
+  /** Dernier clic d'attaque : si la cible tombe, recliquer là ne fait pas marcher. */
+  private struck: { x: number; y: number } | null = null;
   /** Refonte du HUD : instants des derniers textes flottants, par créature (empilement). */
   private floatStack = new Map<string, number[]>();
   /** Refonte du HUD : position du clic droit (annuler s'il n'a pas glissé). */
@@ -374,13 +377,9 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private labelOf(c: Creature): string {
-    // Lot 7 : ouvrages sans lettre ; gardes « Ga1 », « Ga2 ».
+    // Lot 7 : ouvrages sans lettre.
     if (c.structure) return '';
-    if (c.id === this.session.state.survival?.boss?.creatureId) return 'BOSS';
-    if (c.npcAlly) return `Ga${c.name.match(/(\d+)$/)?.[1] ?? ''}`;
-    if (c.side === 'party') return c.name.charAt(0).toUpperCase();
-    const n = c.name.match(/(\d+)$/)?.[1] ?? '';
-    return `${c.name.charAt(0).toUpperCase()}${n}`;
+    return c.id === this.session.state.survival?.boss?.creatureId ? 'BOSS' : shortLabel(c);
   }
 
   /** (Re)construit l'affichage de la carte courante et place les pions sans animation. */
@@ -1214,9 +1213,7 @@ export class WorldScene extends Phaser.Scene {
     // Refonte du HUD : le petit menu au-dessus de la barre d'actions.
     const rects =
       (this.registry.get('hudRects') as { x: number; y: number; w: number; h: number }[]) ?? [];
-    // La fiche du personnage, si elle est ouverte.
-    const sheet = this.registry.get('sheetRect') as (typeof rects)[number] | null | undefined;
-    return [...rects, ...(sheet ? [sheet] : [])].some(
+    return rects.some(
       (r) =>
         pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h,
     );
@@ -1554,8 +1551,19 @@ export class WorldScene extends Phaser.Scene {
 
     const me = this.activePartyMember();
     if (!me || this.busy) return;
+    const here = { x: pointer.x, y: pointer.y };
+    const again = this.struck && Math.hypot(here.x - this.struck.x, here.y - this.struck.y) < 14;
+    this.struck = null;
+    if (again && this.mode.kind === 'auto' && !this.aimsAt(me, target)) {
+      this.game.events.emit('toast', 'La cible est tombée. Recliquez pour marcher ici.', 'info');
+      return;
+    }
+    const strikes = this.aimsAt(me, target);
     const err = this.combatClick(me, target, cell);
-    if (!err) return;
+    if (!err) {
+      if (strikes) this.struck = here;
+      return;
+    }
     // Rien ne s'est passé et d'autres pions sont dessous : le prochain clic au même endroit y va.
     const stack = this.stackAt(world.x, world.y, cell).filter((c) => !c.dead);
     if (stack.length > 1) {
@@ -2061,6 +2069,8 @@ export class WorldScene extends Phaser.Scene {
     let wx = 0;
     let wy = 0;
     if (Math.hypot(pointer.x - this.pick.x, pointer.y - this.pick.y) > 8) this.pick.shift = 0;
+    if (this.struck && Math.hypot(pointer.x - this.struck.x, pointer.y - this.struck.y) >= 14)
+      this.struck = null;
     const card = this.card ? this.creature(this.card) : undefined;
     if (!this.card && !this.isOverUi(pointer) && !this.cameraCtl.isDragging) {
       const world = cam.getWorldPoint(pointer.x, pointer.y);

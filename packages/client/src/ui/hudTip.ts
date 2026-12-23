@@ -1,0 +1,72 @@
+/**
+ * Infobulle du jeu, en HTML pour passer au-dessus des panneaux. Elle se range en bas à droite, à
+ * gauche du panneau qui occupe ce coin (Intendance, journal) et au-dessus du petit menu d'un sort.
+ */
+import { h } from './gamePanels.ts';
+
+/** Zone à ne pas recouvrir, en pixels de la fenêtre. */
+export interface TipRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const MARGIN = 12;
+
+export class HudTip {
+  private readonly el = h('div', { class: 'hud-tip hidden', role: 'status' });
+  private bottom = MARGIN;
+  private avoid: readonly TipRect[] = [];
+  private on = false;
+  text = '';
+
+  constructor() {
+    document.body.append(this.el);
+  }
+
+  get visible(): boolean {
+    return !this.el.classList.contains('hidden');
+  }
+
+  setVisible(on: boolean): this {
+    this.on = on;
+    this.el.classList.toggle('hidden', !on || !this.text);
+    this.layout();
+    return this;
+  }
+
+  setText(text: string): this {
+    this.text = text;
+    const [head, ...lines] = text.split('\n');
+    this.el.replaceChildren(
+      h('b', {}, head ?? ''),
+      ...lines.map((l) => h('div', { class: l.startsWith('  ') ? 'in' : '' }, l.trim())),
+    );
+    this.el.classList.toggle('hidden', !this.on || !text);
+    this.layout();
+    return this;
+  }
+
+  /** `bottom` : hauteur des barres du bas ; `avoid` : petits menus à laisser visibles. */
+  place(bottom: number, avoid: readonly TipRect[]): void {
+    this.bottom = bottom + MARGIN;
+    this.avoid = avoid;
+    this.layout();
+  }
+
+  private layout(): void {
+    if (!this.visible) return;
+    // Panneau ouvert dans le coin : on se met à sa gauche.
+    const right = [...document.querySelectorAll('.sv-camp, .jp')]
+      .filter((p) => !p.classList.contains('hidden'))
+      .reduce((x, p) => Math.min(x, p.getBoundingClientRect().left), window.innerWidth);
+    this.el.style.right = `${window.innerWidth - right + MARGIN}px`;
+    this.el.style.bottom = `${this.bottom}px`;
+    const me = this.el.getBoundingClientRect();
+    const hit = this.avoid.find(
+      (r) => me.left < r.x + r.w && me.right > r.x && me.top < r.y + r.h && me.bottom > r.y,
+    );
+    if (hit) this.el.style.bottom = `${window.innerHeight - hit.y + 8}px`;
+  }
+}

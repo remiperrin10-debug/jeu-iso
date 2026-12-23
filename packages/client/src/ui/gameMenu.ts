@@ -1,0 +1,248 @@
+/**
+ * Menu du jeu (bouton en haut à gauche, ou Échap quand il n'y a rien d'autre à fermer) : reprendre,
+ * aide, réglages, retour à l'accueil. La partie n'est pas mise en pause : rien n'y avance tout seul
+ * quand c'est à vous de jouer.
+ */
+import type { SurvivalMapId } from '@jeu-iso/shared';
+import { WAVE_COUNT, survivalMapOf } from '@jeu-iso/shared';
+import type { Session } from '../session.ts';
+import { changeSettings, onSettings, settings } from '../settings.ts';
+import { ESCAPE, onEscape } from './escape.ts';
+import type { Child } from './gamePanels.ts';
+import { button, h } from './gamePanels.ts';
+
+export interface MenuLinks {
+  home: () => void;
+  /** La partie est gardée (compte ou serveur) : quitter ne perd rien. */
+  saved: boolean;
+}
+
+type Page = 'main' | 'help' | 'settings';
+type Topic = 'survival' | 'combat' | 'keys';
+
+const KEYS: readonly (readonly [string, string])[] = [
+  ['Clic', 'marcher, frapper, viser'],
+  ['Clic droit', 'annuler la visée ; glissé : bouger la vue ; sur un portrait : sa fiche'],
+  ['Z Q S D, flèches', 'bouger la vue'],
+  ['Molette', 'zoom'],
+  ['Espace', 'centrer sur le personnage'],
+  ['1 à 9', 'actions de la barre'],
+  ['0', 'page suivante de la barre'],
+  ['Tab', 'onglet suivant'],
+  ['Entrée', 'fin du tour'],
+  ['O / N', 'répondre à une réaction'],
+  ['C', 'fiche'],
+  ['I', 'sac'],
+  ['J', 'journal'],
+  ['L', 'quêtes (campagne)'],
+  ['G', 'grille'],
+  ['H', 'raccourcis en haut de l’écran'],
+  ['Échap', 'fermer, annuler, puis menu'],
+];
+
+const COMBAT: readonly (readonly [string, string])[] = [
+  ['Trois actions par tour', 'Marcher, frapper, lancer un sort… dans l’ordre que vous voulez.'],
+  [
+    'Attaques multiples',
+    'La 2e attaque du tour subit −5, la 3e −10 (−4 et −8 avec une arme agile).',
+  ],
+  ['Tenaille', 'Deux alliés de part et d’autre d’un ennemi : −2 à sa CA.'],
+  [
+    'Masqué, caché',
+    'Dans la pénombre, une cible est masquée : il faut d’abord réussir un test nu DD 5. Cachée, DD 11. Le rater perd l’action.',
+  ],
+  [
+    'Portraits',
+    'En haut de l’écran, un portrait vaut la créature : survolez-le pour la voir clignoter, cliquez-le pour la viser.',
+  ],
+  [
+    'Se souvenir',
+    'Une action pour apprendre les résistances, faiblesses et immunités d’un ennemi en vue. Sans elle, l’aperçu des dégâts n’en dit rien.',
+  ],
+  ['Retarder', 'Finir son tour maintenant et rejouer après la créature choisie.'],
+  [
+    'Point d’héroïsme',
+    'Relancer un jet raté. Le magicien et ses renforts en gagnent un par vague repoussée, trois au plus.',
+  ],
+];
+
+const SURVIVAL: readonly (readonly [string, string])[] = [
+  [
+    'But',
+    `Repousser ${WAVE_COUNT} vagues. La run est perdue si le cœur est détruit, si le magicien meurt, ou si plus personne ne peut défendre.`,
+  ],
+  [
+    'Entre deux vagues',
+    'L’Intendance, à droite : une récompense, la prochaine menace, parfois un pacte ou un événement, puis la boutique et les constructions.',
+  ],
+  [
+    'Danger',
+    'Faible : moins d’ennemis, moitié moins d’or, pas de prime. Élevé : plus d’ennemis, une grosse prime, parfois une relique.',
+  ],
+  ['Pacte', 'Un gain tout de suite contre un malus qui dure jusqu’à la fin de la run.'],
+  [
+    'Boss',
+    'Aux vagues 5 et 10. Il annonce sa grande attaque un round à l’avance, en rouge au sol.',
+  ],
+  [
+    'Gardes',
+    'Joués par l’ordinateur. Six au plus. Un garde à côté d’une baliste s’en sert tout seul.',
+  ],
+];
+
+const BY_MAP: Partial<Record<SurvivalMapId, readonly (readonly [string, string])[]>> = {
+  ponts: [
+    [
+      'Couper un pont',
+      'Un héros à deux cases ou moins du pont, du côté défendu, le coupe en 2 actions. Tout ce qui est dessus tombe. Il en faut toujours un debout ; ils sont retendus après la vague.',
+    ],
+    ['Pousser', 'Un ennemi poussé dans le ravin tombe : 30 dégâts, sauf s’il se rattrape au bord.'],
+  ],
+};
+
+const list = (rows: readonly (readonly [string, string])[], keys = false): HTMLElement =>
+  h(
+    'dl',
+    { class: keys ? 'gm-list keys' : 'gm-list' },
+    ...rows.flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)]),
+  );
+
+export class GameMenu {
+  private readonly session: Session;
+  private readonly links: MenuLinks;
+  private readonly el = h('div', { class: 'gm-back hidden' });
+  private page: Page = 'main';
+  private topic: Topic;
+
+  constructor(session: Session, links: MenuLinks) {
+    this.session = session;
+    this.links = links;
+    this.topic = session.state.survival ? 'survival' : 'combat';
+    const open = button('☰ Menu', () => this.show(), {
+      title: 'Aide, réglages, retour à l’accueil (Échap)',
+    });
+    open.classList.add('gm-open');
+    document.body.append(open, this.el);
+    this.el.addEventListener('mousedown', (e) => {
+      if (e.target === this.el) this.close();
+    });
+    onEscape(ESCAPE.menu, () => {
+      if (this.el.classList.contains('hidden')) return false;
+      if (this.page === 'main') this.close();
+      else this.go('main');
+      return true;
+    });
+    onEscape(ESCAPE.open, () => {
+      this.show();
+      return true;
+    });
+    onSettings(() => this.render());
+  }
+
+  private show(): void {
+    this.page = 'main';
+    this.el.classList.remove('hidden');
+    this.render();
+  }
+
+  private close(): void {
+    this.el.classList.add('hidden');
+  }
+
+  private go(page: Page): void {
+    this.page = page;
+    this.render();
+  }
+
+  private render(): void {
+    if (this.el.classList.contains('hidden')) return;
+    const titles: Record<Page, string> = { main: 'Menu', help: 'Aide', settings: 'Réglages' };
+    const back =
+      this.page === 'main'
+        ? null
+        : button('◂ Retour', () => this.go('main'), { title: 'Retour au menu (Échap)' });
+    this.el.replaceChildren(
+      h(
+        'div',
+        { class: `gp-panel gm ${this.page}`, role: 'dialog' },
+        h(
+          'div',
+          { class: 'gp-head' },
+          back,
+          h('span', { class: 'gp-title' }, titles[this.page]),
+          button('✕', () => this.close(), { title: 'Fermer' }),
+        ),
+        h('div', { class: 'gp-body' }, ...this.content()),
+      ),
+    );
+  }
+
+  private content(): Child[] {
+    if (this.page === 'help') return this.help();
+    if (this.page === 'settings') return this.options();
+    return [
+      button('Reprendre', () => this.close(), { primary: true }),
+      button('Aide', () => this.go('help')),
+      button('Réglages', () => this.go('settings')),
+      button('Quitter vers l’accueil', () => this.links.home()),
+      h(
+        'p',
+        { class: 'gp-hint' },
+        this.links.saved
+          ? 'La partie se sauvegarde toute seule.'
+          : 'Partie d’essai : elle sera perdue en quittant.',
+      ),
+    ];
+  }
+
+  private help(): Child[] {
+    const s = this.session.state;
+    const topics: [Topic, string][] = [
+      ...(s.survival ? [['survival', 'Survie'] as [Topic, string]] : []),
+      ['combat', 'Combat'],
+      ['keys', 'Touches'],
+    ];
+    const tabs = h(
+      'div',
+      { class: 'fs-tabs' },
+      ...topics.map(([id, label]) => {
+        const b = button(label, () => {
+          this.topic = id;
+          this.render();
+        });
+        b.classList.toggle('on', this.topic === id);
+        return b;
+      }),
+    );
+    const text =
+      this.topic === 'keys'
+        ? list(KEYS, true)
+        : this.topic === 'combat'
+          ? list(COMBAT)
+          : list([...SURVIVAL, ...(BY_MAP[survivalMapOf(s).id] ?? [])]);
+    return [tabs, text];
+  }
+
+  private options(): Child[] {
+    const help = settings().help;
+    const choice = (label: string, on: boolean, pick: () => void): HTMLElement => {
+      const b = button(label, pick);
+      b.classList.toggle('on', on);
+      return b;
+    };
+    return [
+      h(
+        'div',
+        { class: 'gm-set' },
+        h('span', {}, 'Raccourcis en haut de l’écran'),
+        h(
+          'span',
+          { class: 'gm-choices' },
+          choice('Montrer', help === true, () => changeSettings({ help: true })),
+          choice('Cacher', help !== true, () => changeSettings({ help: false })),
+        ),
+      ),
+      h('p', { class: 'gp-hint' }, `Graine des dés de cette partie : ${this.session.state.seed}.`),
+    ];
+  }
+}

@@ -579,7 +579,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     save: 'will',
     fearTrait: true,
     summary:
-      '30 ft : Volonté ; réussite = effrayé 1, échec = effrayé 2, échec critique = effrayé 3 (la fuite n’est pas codée). Player Core p. 331.',
+      '30 ft : Volonté ; réussite = effrayé 1, échec = effrayé 2, échec critique = effrayé 3. Player Core p. 331.',
   },
   fireball: {
     id: 'fireball',

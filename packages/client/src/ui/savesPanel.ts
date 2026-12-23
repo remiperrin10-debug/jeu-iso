@@ -10,6 +10,7 @@ import { api } from '../net/api.ts';
 import type { SoloSaver } from '../net/soloSaver.ts';
 import type { Session } from '../session.ts';
 import { button, h } from './gamePanels.ts';
+import { ESCAPE, onEscape } from './escape.ts';
 
 interface PointSummary {
   id: number;
@@ -57,7 +58,6 @@ export class SavesPanel {
     }) as HTMLInputElement;
     this.name.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') void this.createPoint();
-      if (e.key === 'Escape') this.toggle(false);
       e.stopPropagation();
     });
     this.create = button('Créer un point', () => void this.createPoint(), { primary: true });
@@ -86,8 +86,10 @@ export class SavesPanel {
       ),
     );
     document.body.append(this.el);
-    window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && !this.el.classList.contains('hidden')) this.toggle(false);
+    onEscape(ESCAPE.saves, () => {
+      const open = !this.el.classList.contains('hidden');
+      if (open) this.toggle(false);
+      return open;
     });
     saver?.onStatus(() => this.renderStatus());
     session.subscribe(() => this.renderStatus());

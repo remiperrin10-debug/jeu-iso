@@ -64,7 +64,7 @@ export const WORN: Readonly<Record<string, WornDef>> = Object.fromEntries([
     priceGp: 340,
     source: 'GM Core p. 286',
     speed: 5,
-    summary: '+5 ft de bonus d’objet à la Vitesse (le bonus aux sauts n’est pas codé).',
+    summary: '+5 ft de bonus d’objet à la Vitesse.',
   }),
   W({
     id: 'bracelet-vitesse',
@@ -98,8 +98,7 @@ export const WORN: Readonly<Record<string, WornDef>> = Object.fromEntries([
     priceGp: 80,
     source: 'GM Core p. 292',
     skill: { skill: 'athletics', bonus: 1 },
-    summary:
-      '+1 d’objet en Athlétisme (manœuvres, escalade, S’échapper). Le port de charge n’est pas codé.',
+    summary: '+1 d’objet en Athlétisme (manœuvres, escalade, S’échapper).',
   }),
   W({
     id: 'masque-demon',

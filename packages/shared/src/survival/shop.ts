@@ -116,7 +116,7 @@ const companionEntry = (id: string): ShopEntry => {
     id: `renfort-${id}`,
     kind: 'companion',
     name: `${spec.name}, ${spec.summary.split(', ').slice(1).join(', ')}`,
-    description: `${spec.summary} : renfort joué par vous, au niveau du magicien, pour la run. Mort, il ne revient pas ; à terre à la fin de la vague, il se relève à 1 PV. Prix : hypothèse du jeu.`,
+    description: `${spec.summary} : renfort joué par vous, au niveau du magicien, pour la run. Mort, il ne revient pas ; à terre à la fin de la vague, il se relève à 1 PV.`,
     price: COMPANION_PRICE,
     minWave: 0,
     category: 'reinforcement',
@@ -200,7 +200,7 @@ export const SHOP: readonly ShopEntry[] = [
     kind: 'guard',
     name: 'Engager un garde',
     description:
-      'Un garde du fortin (niveau 1, matraque et arbalète) rejoint la défense pour la run. Prix : hypothèse du jeu.',
+      'Un garde du fortin (niveau 1, matraque et arbalète) rejoint la défense pour la run.',
     price: GUARD_PRICE,
     minWave: 0,
     category: 'reinforcement',
@@ -983,7 +983,7 @@ export function placeTrap(ctx: Ctx, intent: Extract<Intent, { type: 'placeTrap' 
     },
   ];
   run.stock = { caltrops: (run.stock?.caltrops ?? 0) - 1 };
-  log(ctx, 'info', `Chausse-trappes posées en (${p.x}, ${p.y}).`);
+  log(ctx, 'info', 'Chausse-trappes posées.');
 }
 
 /** Copie propre d'une fiche envoyée par le client (seulement les champs connus). */
