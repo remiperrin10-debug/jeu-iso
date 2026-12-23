@@ -370,6 +370,7 @@ jeu-iso/
 │  │  ├─ src/scenes/        BootScene, WorldScene (monde), UIScene (portraits), CombatHud (combat)
 │  │  ├─ src/ui/            panneaux HTML : conversation et boutique, sac, fouille, journal des quêtes
 │  │  ├─ src/render/        textures, blocs, pions, silhouettes, chemin, portée, zones, textes flottants, debug
+│  │  ├─ src/audio/         musique, bruitages, choix du bruit de chaque événement
 │  │  ├─ src/input/         caméra, raccourcis clavier
 │  │  └─ public/maps/       exterieur, interieur, fortin, village, ponts, crypte (.tmj) et images de tuiles pour Tiled
 │  └─ server/        Node + Express + Colyseus : comptes, parties, salle de jeu autoritaire
@@ -945,7 +946,7 @@ Règles relevées : Monster Core (chauve-souris géante p. 40, diablotin d'air p
 
 Résultat : **38 % de victoires** (38 % pour chaque école ; de 17 % pour les elfes à 50 % pour les gobelins) ; défaites surtout aux vagues 3-4 (volants contre le cœur), 6 (araignée ogre) et 7 (gargouilles). Sans aucun renfort (`--sans-renforts`) : 0 % (58 % au lot 11). Les budgets des vagues 6 et 7 baissent en XP mais ces vagues sont bien plus dures qu'avant (l'araignée ogre seule tuait une run sur deux à 80 XP). Ajustement faible (Monster Core p. 6) codé pour l'araignée ogre de la vague 6 (niveau 4, venin et toile DD 20).
 
-## Habillage (étapes 1 à 5)
+## Habillage (étapes 1 à 6)
 
 Figurines, portraits et textures peints avec Gemini (images marquées par Google comme générées par IA), puis découpés par `tools/assets/decoupe.py` (opencv et numpy) vers `packages/client/public/images`.
 
@@ -969,6 +970,19 @@ Figurines, portraits et textures peints avec Gemini (images marquées par Google
 | Actions   | Tuiles façon BG3 : icône, touche, coût en losanges, nombre restant, nom ; détails au survol                                                                                                                                                   |
 | Icônes    | `images/icones/<nom>.webp` : sorts, actions, reliques, pactes, ouvrages ; toutes peintes. `packages/client/test/images.test.ts` signale un sort, un objet, une créature ou un événement sans image                                            |
 | Polices   | Cinzel (titres) et Alegreya Sans modifiée (« Texte Jeu »), licence SIL OFL, dans `public/polices`                                                                                                                                             |
+
+### Son (étape 6)
+
+Musique « discrète entre les vagues, épique en combat » (choix de Rémi). Tout est sous licence CC0 ; auteurs dans le jeu, Menu → Crédits.
+
+| Sujet        | Choix                                                                                                                                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Moteur       | `audio/engine.ts` : bruitages décodés en mémoire, musique lue au fil de l'eau, fondus entre ambiances ; la musique calme reprend où elle en était. Rien ne joue avant le premier clic (règle des navigateurs), ni quand l'onglet est caché |
+| Quel bruit   | `audio/cues.ts` : arme et matière touchée, mort selon la créature, pas selon le sol, cri de chaque boss, actions de l'Intendance ; `render/spellFx.ts` : incantation, trajet et impact selon le type de magie                              |
+| Musiques     | `audio/tracks.ts` : cinq calmes, six de combat, trois de boss, une victoire, une défaite, tirées au hasard. Pour en retirer une : l'enlever de `TRACKS` et de `PLAYLISTS`, et supprimer son fichier                                        |
+| Réglages     | Menu → Réglages : volumes, écoute, musiques à écarter ; M coupe le son                                                                                                                                                                     |
+| Fabrication  | `python3 tools/assets/sons.py SOURCES` : 135 bruitages montés couche par couche et 16 musiques coupées et mises au même niveau ; les collections à cloner sont listées en tête du fichier                                                  |
+| Nouveau sort | Il prend le son de son type de dégâts, comme son effet                                                                                                                                                                                     |
 
 ## Corrections après le test joueur (décembre 2026)
 

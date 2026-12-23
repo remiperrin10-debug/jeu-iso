@@ -3,6 +3,8 @@
  * moteur dit quel sort est lancé et sur qui, ce fichier choisit les images et les mouvements.
  */
 import Phaser from 'phaser';
+import type { SoundName } from '../audio/catalog.ts';
+import type { PlayOptions } from '../audio/engine.ts';
 import type { EffectName } from './art.ts';
 
 /** Point d'effet : pieds de la créature (ou centre de la case) à l'écran, et profondeur. */
@@ -22,6 +24,8 @@ export interface CastFx {
   targets: FxPoint[];
   /** Cases de la zone visibles par le joueur. */
   cells: FxPoint[];
+  /** Sans bruit : l'appelant a le sien (huile, rocher de catapulte). */
+  silent?: boolean;
 }
 
 interface Theme {
@@ -32,20 +36,36 @@ interface Theme {
   glow: boolean;
   /** Seconde image, sous la première. */
   under?: EffectName;
+  /** Bruit de l'impact, et celui des grandes zones s'il est différent. */
+  sound: SoundName;
+  big?: SoundName;
 }
 
 const THEMES = {
-  fire: { burst: 'feu', color: 0xff8a30, glow: true, under: 'fumee' },
-  cold: { burst: 'glace', color: 0xa8e4ff, glow: true },
-  electricity: { burst: 'foudre', color: 0x86b8ff, glow: true },
-  acid: { burst: 'acide', color: 0x9be83a, glow: true },
-  holy: { burst: 'lumiere', color: 0xffdf8a, glow: true },
-  arcane: { burst: 'arcane', color: 0xb98cff, glow: true },
-  shadow: { burst: 'ombres', color: 0x9a58e0, glow: false },
-  sonic: { burst: 'onde', color: 0xcfe6ff, glow: true },
-  nature: { burst: 'lianes', color: 0x9fd86a, glow: false },
-  claw: { burst: 'griffes', color: 0xff6a5a, glow: true },
-  rock: { burst: 'roches', color: 0xb8a88c, glow: false },
+  fire: {
+    burst: 'feu',
+    color: 0xff8a30,
+    glow: true,
+    under: 'fumee',
+    sound: 'sort-feu',
+    big: 'sort-feu-gros',
+  },
+  cold: { burst: 'glace', color: 0xa8e4ff, glow: true, sound: 'sort-glace' },
+  electricity: {
+    burst: 'foudre',
+    color: 0x86b8ff,
+    glow: true,
+    sound: 'sort-foudre',
+    big: 'sort-foudre-gros',
+  },
+  acid: { burst: 'acide', color: 0x9be83a, glow: true, sound: 'sort-acide' },
+  holy: { burst: 'lumiere', color: 0xffdf8a, glow: true, sound: 'sort-sacre' },
+  arcane: { burst: 'arcane', color: 0xb98cff, glow: true, sound: 'sort-arcane' },
+  shadow: { burst: 'ombres', color: 0x9a58e0, glow: false, sound: 'sort-ombre' },
+  sonic: { burst: 'onde', color: 0xcfe6ff, glow: true, sound: 'sort-onde' },
+  nature: { burst: 'lianes', color: 0x9fd86a, glow: false, sound: 'sort-nature' },
+  claw: { burst: 'griffes', color: 0xff6a5a, glow: true, sound: 'sort-griffes' },
+  rock: { burst: 'roches', color: 0xb8a88c, glow: false, sound: 'sort-roche' },
 } as const satisfies Record<string, Theme>;
 type ThemeName = keyof typeof THEMES;
 
@@ -108,6 +128,9 @@ const SPECIAL: Readonly<Record<string, { theme?: ThemeName; style?: Style }>> = 
   flurryOfClaws: { style: 'touch' },
 };
 
+/** Bienfaits qui rendent des PV : le son d'un soin, pas celui d'une bénédiction. */
+const HEALING = new Set(['heal', 'soothe', 'stabilize', 'healersBlessing']);
+
 /** Force du tremblement de l'écran (0 : aucun). */
 const SHAKE: Readonly<Record<string, number>> = {
   fireball: 0.012,
@@ -153,9 +176,17 @@ const mid = (p: FxPoint): FxPoint => ({ ...p, y: p.y - CHEST });
 export class SpellFx {
   private readonly scene: Phaser.Scene;
   private readonly calm: boolean;
+  /** Joue un bruit à cet endroit de l'écran (branché par la scène). */
+  private readonly play: (sound: SoundName, at: FxPoint, o?: PlayOptions) => void;
+  /** Sort en cours sans bruit (voir CastFx.silent). */
+  private hush = false;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(
+    scene: Phaser.Scene,
+    play: (sound: SoundName, at: FxPoint, o?: PlayOptions) => void = () => undefined,
+  ) {
     this.scene = scene;
+    this.play = play;
     this.calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     if (!scene.textures.exists(DOT)) {
       const t = scene.textures.createCanvas(DOT, 32, 32);
@@ -174,6 +205,10 @@ export class SpellFx {
 
   // -------------------------------------------------------------------------
   // Briques
+
+  private say(sound: SoundName, at: FxPoint, o: PlayOptions = {}): void {
+    if (!this.hush) this.play(sound, at, o);
+  }
 
   private after(ms: number, fn: () => void): void {
     if (ms <= 0) fn();
@@ -342,6 +377,7 @@ export class SpellFx {
     arc: number,
     hit: () => void,
   ): void {
+    this.say('trait', a);
     const core = this.scene.add
       .image(a.x, a.y, `fx-${t.burst}`)
       .setDepth(TOP)
@@ -390,6 +426,7 @@ export class SpellFx {
 
   /** Impact sur une créature. */
   private impact(p: FxPoint, t: Theme, size = 84): void {
+    this.say(t.sound, p);
     const at = { ...mid(p), depth: p.depth + 3 };
     if (t.under)
       this.pop(t.under, { ...at, y: at.y - 14 }, size * 1.2, 1100, { glow: false, alpha: 0.5 });
@@ -405,7 +442,8 @@ export class SpellFx {
   }
 
   /** Bienfait : cercle au sol, lumière qui monte. */
-  private aura(p: FxPoint, t: Theme): void {
+  private aura(p: FxPoint, t: Theme, heals = false): void {
+    this.say(heals ? 'soin' : 'bienfait', p);
     const holy = t.burst === 'lumiere';
     this.circle(holy ? 'cercle-sacre' : 'cercle-arcane', p, 96, 1300);
     this.flare(mid(p), t.color, 130, 900, 0.45);
@@ -428,6 +466,7 @@ export class SpellFx {
 
   /** Explosion de zone. */
   private blast(p: FxPoint, t: Theme, width: number, cells: FxPoint[]): void {
+    this.say(t.big ?? t.sound, p, t.big ? {} : { rate: 0.85 });
     const at = { ...p, y: p.y - width * 0.12, depth: TOP };
     this.flare(at, t.color, width * 1.6, 600, 0.4);
     this.pop('onde', { ...p, depth: TOP - 10 }, width * 1.2, 700, {
@@ -473,12 +512,16 @@ export class SpellFx {
     const theme: Theme = THEMES[special?.theme ?? BY_DAMAGE[fx.damage ?? ''] ?? 'arcane'];
     const style = styleOf(fx);
     const { from, targets, cells } = fx;
+    this.hush = !!fx.silent;
+    const heals = HEALING.has(fx.spellId);
     // Incantation : cercle sous le lanceur, lueur dans ses mains.
     let t0 = 0;
     if (from) {
       const holy = theme.burst === 'lumiere';
       const dark = theme.burst === 'ombres';
       this.circle(holy ? 'cercle-sacre' : dark ? 'cercle-mort' : 'cercle-arcane', from, 84, 900);
+      if (fx.spellId !== 'breath')
+        this.say(holy ? 'incante-sacre' : dark ? 'incante-ombre' : 'incante-arcane', from);
       this.flare(mid(from), theme.color, 90, 500, 0.5);
       this.sparks({ ...from, depth: from.depth + 2 }, theme.color, 10, {
         rise: true,
@@ -533,6 +576,7 @@ export class SpellFx {
           for (const p of targets) {
             this.bolt({ ...p, x: p.x + 40, y: p.y - 460 }, p, theme.color, 620, 5);
             this.impact(p, theme, 110);
+            if (theme.big) this.say(theme.big, p);
             this.pop('onde', { ...p, depth: p.depth + GROUND }, 170, 700, { tint: theme.color });
           }
           if (targets.length > 0) this.shake(force, 320);
@@ -547,6 +591,8 @@ export class SpellFx {
             this.bolt(mid(from), { ...far, y: far.y - 12 }, theme.color, 620, 3);
           }
           for (const p of targets) this.impact(p, theme);
+          const o = from ?? targets[0];
+          if (o) this.say(theme.big ?? theme.sound, o);
           this.shake(force, 380);
         });
         return t0 + 450;
@@ -581,7 +627,11 @@ export class SpellFx {
               this.sparks({ ...p, y: p.y - 14, depth: p.depth + 2 }, theme.color, 5, { speed: 80 });
             });
           }
-        if (o) this.after(t0, () => this.flare(mid(o), theme.color, 220, 600, 0.6));
+        if (o)
+          this.after(t0, () => {
+            this.flare(mid(o), theme.color, 220, 600, 0.6);
+            this.say(theme.burst === 'feu' ? 'sort-feu-souffle' : theme.sound, o);
+          });
         this.after(t0 + 120, () => this.shake(force, 380));
         return Math.max(last, t0) + 220;
       }
@@ -605,6 +655,7 @@ export class SpellFx {
         const o = from ?? center;
         if (!o) return 650;
         this.after(t0 * 0.5, () => {
+          if (theme.sound === 'sort-onde') this.say('sort-onde', o);
           for (let i = 0; i < 2; i++)
             this.after(i * 220, () =>
               this.pop('onde', { ...o, depth: TOP - 10 }, i ? 300 : 420, 1000, {
@@ -613,12 +664,12 @@ export class SpellFx {
               }),
             );
         });
-        this.after(t0, () => targets.forEach((p) => this.aura(p, theme)));
+        this.after(t0, () => targets.forEach((p) => this.aura(p, theme, heals)));
         return t0 + 500;
       }
       default: {
         const on = targets.length > 0 ? targets : from ? [from] : [];
-        this.after(from ? 200 : 0, () => on.forEach((p) => this.aura(p, theme)));
+        this.after(from ? 200 : 0, () => on.forEach((p) => this.aura(p, theme, heals)));
         return 700;
       }
     }
@@ -630,6 +681,14 @@ export class SpellFx {
     const ring: EffectName =
       kind === 'undead' ? 'cercle-mort' : kind === 'animal' ? 'cercle-sacre' : 'cercle-arcane';
     this.circle(ring, p, 150, 1900);
+    this.play(
+      kind === 'undead'
+        ? 'convocation-mort'
+        : kind === 'animal'
+          ? 'convocation-bete'
+          : 'convocation-element',
+      p,
+    );
     for (let i = 0; i < 6; i++)
       this.after(i * 110, () =>
         this.sparks({ ...p, depth: p.depth + 2 }, color, 9, {

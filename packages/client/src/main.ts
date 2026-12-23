@@ -12,7 +12,10 @@ import { BootScene } from './scenes/BootScene.ts';
 import { CombatHud } from './scenes/CombatHud.ts';
 import { UIScene } from './scenes/UIScene.ts';
 import { WorldScene } from './scenes/WorldScene.ts';
+import { intentCue } from './audio/cues.ts';
+import { sound } from './audio/engine.ts';
 import type { RemoteLink } from './session.ts';
+import { changeSettings, onSettings, settings } from './settings.ts';
 import { Session } from './session.ts';
 import { GameMenu } from './ui/gameMenu.ts';
 import { GamePanels } from './ui/gamePanels.ts';
@@ -54,6 +57,38 @@ function keepTypingInFields(): void {
     if (e.target.closest('input, select, textarea')) e.stopPropagation();
   });
 }
+
+/** Bruits de l'interface : actions sans événement (achat, chantier…) ; son coupé ou remis. */
+function wireSounds(session: Session, game: Phaser.Game): void {
+  session.onAct = (intent) => {
+    // Les tours de l'ordinateur ont leurs propres bruits (WorldScene).
+    if ('creatureId' in intent && !session.canControl(intent.creatureId)) return;
+    const cue = intentCue(intent);
+    if (cue) sound.play(cue.sound, cue);
+  };
+  let was = settings().mute;
+  onSettings(({ mute }) => {
+    if (mute !== was)
+      game.events.emit('toast', mute ? 'Son coupé (M : remettre)' : 'Son remis', 'info');
+    was = mute;
+  });
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.repeat || e.ctrlKey || e.metaKey || e.key.toLowerCase() !== 'm') return;
+  if (e.target instanceof HTMLElement && e.target.closest('input, select, textarea')) return;
+  changeSettings({ mute: !settings().mute });
+});
+
+/** Un petit bruit sec sous chaque bouton HTML. */
+document.addEventListener(
+  'click',
+  (e) => {
+    const b = e.target instanceof Element ? e.target.closest('button, summary, .bag-item') : null;
+    if (b && !(b instanceof HTMLButtonElement && b.disabled)) sound.play('ui-clic');
+  },
+  { capture: true },
+);
 
 /** Lot 6 : partie gardée sur le serveur (solo avec son sauvegardeur, ou en ligne). */
 interface SavedPartie {
@@ -114,6 +149,7 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
     });
   else if (saved) panels.addTool(new SavesPanel(session, game, saved.code, saved.saver).button);
   session.onNotice((message, kind) => game.events.emit('toast', message, kind));
+  wireSounds(session, game);
   if (import.meta.env.DEV) window.jeuIso = game;
 }
 
@@ -124,6 +160,7 @@ function showFatal(message: string): void {
   document.body.append(p);
 }
 
+sound.setMood('calme');
 const worldPromise = loadWorld();
 worldPromise.catch((e: unknown) => showFatal(e instanceof Error ? e.message : String(e)));
 

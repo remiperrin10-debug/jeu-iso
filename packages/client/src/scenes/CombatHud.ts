@@ -64,6 +64,7 @@ import { ESCAPE, onEscape } from '../ui/escape.ts';
 import { HudTip } from '../ui/hudTip.ts';
 import { JournalPanel } from '../ui/journalPanel.ts';
 import { SheetPanel } from '../ui/sheetPanel.ts';
+import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 import type { GamePanels } from '../ui/gamePanels.ts';
 import type { CombatMode } from './WorldScene.ts';
@@ -343,6 +344,7 @@ export class CombatHud extends Phaser.Scene {
   }
 
   private setTab(tab: Tab): void {
+    if (tab !== this.tab) sound.play('ui-clic');
     this.tab = tab;
     this.page = 0;
     const me = this.activeMember();
@@ -425,7 +427,9 @@ export class CombatHud extends Phaser.Scene {
   private endTurn(): void {
     const me = this.activeMember();
     // Lot 7 : pour un sbire, « fin du tour » rend la main à son lanceur.
-    if (me && !this.busy) this.act({ type: 'endTurn', creatureId: me.id });
+    if (!me || this.busy) return;
+    sound.play('ui-clic');
+    this.act({ type: 'endTurn', creatureId: me.id });
   }
 
   private press(i: number): void {
@@ -433,8 +437,10 @@ export class CombatHud extends Phaser.Scene {
     // Petit menu ouvert : les touches choisissent dans le menu.
     const b = this.popover ? this.popover.items[i] : this.buttons[i];
     if (!this.popover) this.pressedX = this.buttonX[i] ?? BUTTONS_X;
-    if (b?.enabled) b.run();
-    else if (b?.why) this.toast(b.why);
+    if (b?.enabled) {
+      sound.play('ui-clic');
+      b.run();
+    } else if (b?.why) this.toast(b.why);
   }
 
   /** Raison pour laquelle un sort ne peut pas être lancé maintenant, ou undefined. */

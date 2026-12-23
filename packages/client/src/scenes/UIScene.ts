@@ -5,6 +5,7 @@ import { addPortrait, portraitOf } from '../render/art.ts';
 import { changeSettings, onSettings, settings } from '../settings.ts';
 import { MAP_LABELS, UI_BAR_HEIGHT, characterColor, setCustomColor } from '../config.ts';
 import { FONT_TEXT, FONT_TITLE, SkinPanel } from '../render/skin.ts';
+import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 
 const CARD_W = 150;
@@ -141,7 +142,8 @@ export class UIScene extends Phaser.Scene {
     const unsubscribe = this.session.subscribe(() => this.refreshCards());
     const offSettings = onSettings(() => this.refreshCards());
     const offMembers = this.session.onMembers(() => this.refreshCards());
-    const onToast = (msg: string, kind?: 'error' | 'info'): void => this.showToast(msg, kind);
+    const onToast = (msg: string, kind?: 'error' | 'info' | 'warn'): void =>
+      this.showToast(msg, kind);
     const onMap = (mapId: string): void => {
       this.mapLabel.setText(`Carte : ${MAP_LABELS[mapId] ?? mapId}`);
     };
@@ -341,8 +343,10 @@ export class UIScene extends Phaser.Scene {
   }
 
   /** Message en bas de l'écran : rouge pour un refus, bleu pour une information. */
-  private showToast(message: string, kind: 'error' | 'info' = 'error'): void {
+  /** `error` : refus bref ; `warn` : alerte rouge, le temps de la lire ; `info` : nouvelle. */
+  private showToast(message: string, kind: 'error' | 'info' | 'warn' = 'error'): void {
     if (!message) return;
+    if (kind === 'error') sound.play('ui-refus');
     this.tweens.killTweensOf(this.toast);
     this.toast
       .setText(message)
@@ -351,7 +355,7 @@ export class UIScene extends Phaser.Scene {
     this.tweens.add({
       targets: this.toast,
       alpha: 0,
-      delay: kind === 'info' ? 2200 : 1000,
+      delay: kind === 'error' ? 1000 : kind === 'warn' ? 3200 : 2200,
       duration: 400,
     });
   }

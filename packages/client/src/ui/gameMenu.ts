@@ -10,6 +10,8 @@ import { changeSettings, onSettings, settings } from '../settings.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import type { Child } from './gamePanels.ts';
 import { button, h } from './gamePanels.ts';
+import { credits, soundSettings } from './soundPanel.ts';
+import { sound } from '../audio/engine.ts';
 import { SPEEDS } from './speedBar.ts';
 
 export interface MenuLinks {
@@ -18,7 +20,7 @@ export interface MenuLinks {
   saved: boolean;
 }
 
-type Page = 'main' | 'help' | 'settings';
+type Page = 'main' | 'help' | 'settings' | 'credits';
 type Topic = 'survival' | 'combat' | 'keys';
 
 const KEYS: readonly (readonly [string, string])[] = [
@@ -40,6 +42,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['L', 'quêtes (campagne)'],
   ['G', 'grille'],
   ['H', 'raccourcis en haut de l’écran'],
+  ['M', 'couper ou remettre le son'],
   ['Échap', 'fermer, annuler, puis menu'],
 ];
 
@@ -152,7 +155,13 @@ export class GameMenu {
       this.show();
       return true;
     });
-    onSettings(() => this.render());
+    // Les volumes se règlent sur place : seuls ces deux choix redessinent la fenêtre.
+    let seen = settings();
+    onSettings((s) => {
+      const same = s.speed === seen.speed && s.help === seen.help;
+      seen = s;
+      if (!same) this.render();
+    });
   }
 
   private show(): void {
@@ -163,16 +172,23 @@ export class GameMenu {
 
   private close(): void {
     this.el.classList.add('hidden');
+    if (sound.trying) sound.listen(null);
   }
 
   private go(page: Page): void {
     this.page = page;
+    if (sound.trying) sound.listen(null);
     this.render();
   }
 
   private render(): void {
     if (this.el.classList.contains('hidden')) return;
-    const titles: Record<Page, string> = { main: 'Menu', help: 'Aide', settings: 'Réglages' };
+    const titles: Record<Page, string> = {
+      main: 'Menu',
+      help: 'Aide',
+      settings: 'Réglages',
+      credits: 'Crédits',
+    };
     const back =
       this.page === 'main'
         ? null
@@ -196,10 +212,12 @@ export class GameMenu {
   private content(): Child[] {
     if (this.page === 'help') return this.help();
     if (this.page === 'settings') return this.options();
+    if (this.page === 'credits') return credits();
     return [
       button('Reprendre', () => this.close(), { primary: true }),
       button('Aide', () => this.go('help')),
       button('Réglages', () => this.go('settings')),
+      button('Crédits', () => this.go('credits')),
       button('Quitter vers l’accueil', () => this.links.home()),
       h(
         'p',
@@ -247,6 +265,7 @@ export class GameMenu {
       return b;
     };
     return [
+      soundSettings(),
       this.session.drivesAi
         ? h(
             'div',

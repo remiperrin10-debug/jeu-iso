@@ -29,6 +29,7 @@ import {
   cursedDef,
   runWaveDef,
 } from '@jeu-iso/shared';
+import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 import { CampPanel, rewardCard } from './campPanel.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
@@ -325,6 +326,7 @@ export class SurvivalPanel {
     }
     const key = `${s.rev}|${event?.id ?? noteKey}`;
     if (key === this.eventKey) return;
+    if (!this.eventKey && event) sound.play('evenement', { duck: true });
     this.eventKey = key;
     this.event.classList.remove('hidden');
     const title = (t: string): HTMLElement =>

@@ -8,6 +8,7 @@ import './panels.css';
 import type Phaser from 'phaser';
 import type { Creature, GameState, Intent } from '@jeu-iso/shared';
 import { QUESTS, formatMoney, itemById, nextTo, npcDef, sellPrice } from '@jeu-iso/shared';
+import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 import { BagPanel, itemIcon } from './bagPanel.ts';
 import { button, h, portraitImg } from './dom.ts';
@@ -306,6 +307,7 @@ export class GamePanels {
 
   toggleInventory(heroId?: string): void {
     if (this.bag.toggle(heroId)) this.quests.classList.add('hidden');
+    sound.play('ui-sac');
     this.refreshButtons();
   }
 
@@ -317,6 +319,7 @@ export class GamePanels {
   // ---------------------------------------------------------------- fouille
 
   openLoot(containerId: string, heroId: string): void {
+    sound.play('coffre');
     this.lootBox = { containerId, heroId };
     this.quests.classList.add('hidden');
     this.renderLoot();
@@ -416,6 +419,7 @@ export class GamePanels {
   toggleQuests(): void {
     const open = this.quests.classList.contains('hidden');
     this.quests.classList.toggle('hidden', !open);
+    sound.play('ui-page');
     if (open) {
       this.closeLoot();
       this.renderQuests();

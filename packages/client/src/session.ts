@@ -62,6 +62,8 @@ export class Session {
   private beforeCombat: GameState | null = null;
   private readonly listeners: SessionListener[] = [];
   private readonly noticeListeners: ((message: string, kind: NoticeKind) => void)[] = [];
+  /** Actions acceptées, avant même que leurs effets s'affichent (bruits de l'interface). */
+  onAct: ((intent: Intent) => void) | null = null;
   private readonly link: RemoteLink | null;
   private controllers: Record<string, number> = {};
   private names: Record<string, string> = {};
@@ -251,6 +253,7 @@ export class Session {
     for (const intent of intents) {
       const result: IntentResult = applyIntent(this.current, intent, this.baseWorld);
       if (result.ok) {
+        this.onAct?.(intent);
         this.current = result.state;
         events.push(...result.events);
         // Réaction en direct : la suite attend la réponse du joueur.
@@ -296,6 +299,7 @@ export class Session {
         break;
       }
       scratch = r.state;
+      this.onAct?.(intent);
       toSend.push(intent);
       // Réaction en direct : on envoie ce qui précède ; la suite attendra la réponse.
       if (scratch.pendingReaction) break;

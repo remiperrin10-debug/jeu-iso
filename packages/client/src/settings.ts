@@ -1,5 +1,5 @@
 /**
- * Réglages du joueur, gardés dans ce navigateur : vitesse des tours, aide affichée. Le stockage
+ * Réglages du joueur, gardés dans ce navigateur : vitesse des tours, aide affichée, son. Le stockage
  * peut manquer (navigation privée) : on garde alors les valeurs pour la session.
  */
 const KEY = 'jeuIso.reglages';
@@ -9,15 +9,41 @@ export interface Settings {
   speed: 1 | 2 | 4;
   /** Raccourcis affichés en haut de l'écran (touche H) ; null : selon le moment. */
   help: boolean | null;
+  /** Volumes, de 0 à 1. */
+  music: number;
+  effects: number;
+  /** Tout le son coupé (touche M). */
+  mute: boolean;
+  /** Musiques écartées par le joueur (noms de audio/tracks.ts). */
+  skipped: readonly string[];
 }
 
-const DEFAULTS: Settings = { speed: 1, help: null };
+const DEFAULTS: Settings = {
+  speed: 1,
+  help: null,
+  music: 0.7,
+  effects: 0.8,
+  mute: false,
+  skipped: [],
+};
+
+const volume = (v: unknown, fallback: number): number =>
+  typeof v === 'number' && v >= 0 && v <= 1 ? v : fallback;
 
 function read(): Settings {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     const speed = raw.speed === 2 || raw.speed === 4 ? raw.speed : 1;
-    return { speed, help: typeof raw.help === 'boolean' ? raw.help : null };
+    return {
+      speed,
+      help: typeof raw.help === 'boolean' ? raw.help : null,
+      music: volume(raw.music, DEFAULTS.music),
+      effects: volume(raw.effects, DEFAULTS.effects),
+      mute: raw.mute === true,
+      skipped: Array.isArray(raw.skipped)
+        ? raw.skipped.filter((x): x is string => typeof x === 'string')
+        : [],
+    };
   } catch {
     return { ...DEFAULTS };
   }

@@ -192,6 +192,7 @@
   max-height: calc(100vh - 40px);
 }
 .gm.help,
+.gm.credits,
 .gm.settings {
   width: min(620px, calc(100vw - 30px));
 }
@@ -270,4 +271,67 @@
 }
 .sb.hidden {
   display: none;
+}
+
+/* Son : curseurs, musiques à garder ; crédits. */
+.gm-volume {
+  flex-wrap: nowrap;
+}
+.gm-volume span {
+  flex: 0 0 90px;
+}
+.gm-volume input {
+  flex: 1;
+  accent-color: #d9a441;
+}
+.gm-volume output {
+  flex: 0 0 48px;
+  text-align: right;
+}
+.gm-sound details {
+  padding: 7px 0;
+  border-bottom: 1px solid #4a3a24;
+}
+.gm-sound summary {
+  cursor: pointer;
+}
+.gm-tracks h4,
+.gm-credits h4 {
+  margin: 10px 0 4px;
+  color: #f3d68c;
+}
+.gm-tracks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gm-tracks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+}
+.gm-tracks li.on b {
+  color: #ffe08a;
+}
+.gm-tracks .gp-btn {
+  flex: none;
+  width: 30px;
+  padding: 2px 0;
+  text-align: center;
+}
+.gm-tracks label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.gm-tracks label span {
+  color: #b9a888;
+}
+.gm-tracks input {
+  accent-color: #d9a441;
+}
+.gm-credits p {
+  margin: 0 0 4px;
 }

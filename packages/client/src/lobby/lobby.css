@@ -20,6 +20,23 @@
 .acc .hidden {
   display: none !important;
 }
+.acc-sound {
+  position: fixed;
+  right: 14px;
+  bottom: 12px;
+  padding: 5px 11px;
+  border: 1px solid #6b5330;
+  border-radius: 6px;
+  background: rgba(24, 17, 11, 0.9);
+  color: #d9c7a2;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.acc-sound:hover {
+  color: #ffe9b8;
+  border-color: #b98d45;
+}
 .acc-card {
   width: min(760px, 100%);
   background: rgba(24, 17, 11, 0.94);

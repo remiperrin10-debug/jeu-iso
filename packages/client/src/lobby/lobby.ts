@@ -8,6 +8,7 @@ import './lobby.css';
 import type { PublicUser } from '../net/api.ts';
 import { api, copyText, getToken, inviteLink, setToken } from '../net/api.ts';
 import { SoloPartieError } from '../net/online.ts';
+import { changeSettings, onSettings, settings } from '../settings.ts';
 
 export interface LobbyHooks {
   /** Lance le jeu seul, hors ligne. */
@@ -130,7 +131,18 @@ export class Lobby {
     this.hooks = hooks;
     this.urlCode = cleanCode(new URLSearchParams(window.location.search).get('partie') ?? '');
     this.card = h('div', { class: 'acc-card narrow' });
-    this.root = h('div', { class: 'acc', id: 'accueil' }, this.card);
+    const mute = h('button', {
+      type: 'button',
+      class: 'acc-sound',
+      title: 'Touche M ; volumes dans les réglages de la partie',
+      onclick: () => changeSettings({ mute: !settings().mute }),
+    });
+    const label = (): void => {
+      mute.textContent = settings().mute ? '♪ Remettre le son' : '♪ Couper le son';
+    };
+    label();
+    onSettings(label);
+    this.root = h('div', { class: 'acc', id: 'accueil' }, this.card, mute);
     document.body.append(this.root);
   }
 

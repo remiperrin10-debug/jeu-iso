@@ -626,6 +626,9 @@ export class CharacterView {
     this.beginStep();
   }
 
+  /** Appelé à chaque case atteinte (bruit de pas). */
+  onStep: ((at: Pos) => void) | null = null;
+
   /** Avance l'animation ; renvoie true tant que le pion se déplace. */
   update(deltaMs: number): boolean {
     this.animate(deltaMs);
@@ -635,7 +638,10 @@ export class CharacterView {
       this.t -= 1;
       this.step++;
       const reached = this.path[this.step];
-      if (reached) this.pos = reached;
+      if (reached) {
+        this.pos = reached;
+        this.onStep?.(reached);
+      }
       if (this.moving) this.beginStep();
     }
     const from = this.path[this.step];

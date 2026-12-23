@@ -120,6 +120,18 @@ import { shortLabel } from '../render/labels.ts';
 import { chasmMist } from '../render/mist.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
 import { settings } from '../settings.ts';
+import type { Cue } from '../audio/cues.ts';
+import {
+  bossCue,
+  downCue,
+  hitCues,
+  missCue,
+  moodOf,
+  stepCue,
+  swingCue,
+  weaponNamed,
+} from '../audio/cues.ts';
+import { sound } from '../audio/engine.ts';
 
 /** Mode de clic en combat, choisi depuis la barre d'actions. */
 export type CombatMode =
@@ -294,6 +306,13 @@ export class WorldScene extends Phaser.Scene {
   private areaKey = '';
   private readonly queue: GameEvent[] = [];
   private playing = false;
+  /** Dernier coup porté (jet réussi) : dit de quelle arme vient la blessure qui suit. */
+  private blow: {
+    targetId: string;
+    weapon: ReturnType<typeof weaponNamed>;
+    far: boolean;
+    by: string;
+  } | null = null;
   private waitingMove = false;
   private aiScheduled = false;
   private mode: CombatMode = { kind: 'auto' };
@@ -319,7 +338,7 @@ export class WorldScene extends Phaser.Scene {
     this.flash = new TileOverlay(this, 0.6);
     this.pointed = new TileOverlay(this, 0.7);
     this.arrivals = new Arrivals(this);
-    this.fx = new SpellFx(this);
+    this.fx = new SpellFx(this, (name, at, o) => this.say({ sound: name, ...o }, at));
     this.buildMap();
     this.centerOnSelection(false);
 
@@ -467,7 +486,7 @@ export class WorldScene extends Phaser.Scene {
     this.views.clear();
     for (const c of state.creatures) {
       if (c.mapId !== state.mapId || (c.dead && c.side === 'enemy') || c.fallen) continue;
-      this.views.set(c.id, new CharacterView(this, c, index, this.labelOf(c), this.heroAncestry));
+      this.views.set(c.id, this.newView(c, index));
     }
     this.addMissingViews();
     for (const v of this.npcViews.values()) v.destroy();
@@ -711,10 +730,7 @@ export class WorldScene extends Phaser.Scene {
     const fig = figureOf(this, c, this.heroAncestry);
     if (!fig || fig.key === v.art) return;
     v.destroy();
-    this.views.set(
-      c.id,
-      new CharacterView(this, c, this.index, this.labelOf(c), this.heroAncestry),
-    );
+    this.views.set(c.id, this.newView(c, this.index));
   }
 
   /** Lot 7 : pions des créatures convoquées apparues depuis (ou présentes au chargement). */
@@ -723,10 +739,7 @@ export class WorldScene extends Phaser.Scene {
     if (!this.mapView || this.displayedMapId !== state.mapId) return;
     for (const c of state.creatures) {
       if (c.mapId !== state.mapId || c.dead || this.views.has(c.id)) continue;
-      this.views.set(
-        c.id,
-        new CharacterView(this, c, this.index, this.labelOf(c), this.heroAncestry),
-      );
+      this.views.set(c.id, this.newView(c, this.index));
     }
   }
 
@@ -992,11 +1005,90 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Point d'effet d'une créature affichée, ou null si le joueur ne la voit pas. */
+  /** Pion d'une créature ; ses pas s'entendent. */
+  private newView(c: Creature, index: MapIndex): CharacterView {
+    const v = new CharacterView(this, c, index, this.labelOf(c), this.heroAncestry);
+    let odd = false;
+    v.onStep = (at) => {
+      // Un pas sur deux cases : à la vitesse des pions, un par case ferait un roulement.
+      odd = !odd;
+      const now = this.creature(c.id);
+      const s = this.session.state;
+      if (!odd || !now || !this.shownCreature(now)) return;
+      // En exploration, on n'entend que celui qui mène.
+      if (!s.combat && s.selectedIds[0] !== c.id) return;
+      this.say(stepCue(templateOf(this.session.world, now), this.index.cellAtPos(at)), v.feet);
+    };
+    return v;
+  }
+
+  /**
+   * Joue un son, placé à gauche ou à droite selon l'endroit de l'écran, et plus bas hors du cadre.
+   * Sans endroit : au centre.
+   */
+  private say(cue: Cue | null, at?: { x: number; y: number } | null): void {
+    if (!cue || this.skipFrom) return;
+    const { sound: name, ...o } = cue;
+    if (!at) return sound.play(name, o);
+    const view = this.cameras.main.worldView;
+    const x = (at.x - view.centerX) / Math.max(1, view.width / 2);
+    const y = (at.y - view.centerY) / Math.max(1, view.height / 2);
+    const away = Math.max(Math.abs(x), Math.abs(y));
+    const near = away <= 1 ? 1 : Math.max(0.25, 1 / away);
+    sound.play(name, {
+      ...o,
+      pan: Math.max(-1, Math.min(1, x)) * 0.6,
+      volume: (o.volume ?? 1) * near,
+    });
+  }
+
+  /** Bruit d'une créature : rien si on ne la voit pas, sauf un ouvrage, qu'on entend de partout. */
+  private sayOf(id: string | undefined, cue: Cue | null): void {
+    const c = this.creature(id ?? '');
+    const v = c ? this.views.get(c.id) : undefined;
+    if (c && v && (c.structure || this.shownCreature(c))) this.say(cue, v.feet);
+  }
+
   private fxPoint(id: string | undefined): FxPoint | null {
     const c = id ? this.creature(id) : undefined;
     const v = c ? this.views.get(c.id) : undefined;
     if (!c || !v || !this.shownCreature(c)) return null;
     return { x: v.feet.x, y: v.feet.y, depth: v.depth };
+  }
+
+  /** Bruit d'une blessure : l'arme du dernier jet, si c'est bien elle qui frappe. */
+  private sayHit(c: Creature, e: Extract<GameEvent, { type: 'damage' }>): void {
+    const t = templateOf(this.session.world, c);
+    const heart = c.structure === 'heart';
+    // Un sort a déjà son bruit ; le cœur, lui, sonne toujours.
+    if (this.castName !== null && !heart) return;
+    if (e.amount <= 0) return this.sayOf(c.id, { sound: 'pare', volume: 0.7 });
+    const blow = this.blow?.targetId === c.id ? this.blow : null;
+    this.blow = null;
+    const o = {
+      critical: e.critical,
+      far: blow?.far ?? false,
+      by: blow?.by,
+      blocked: e.blocked > 0,
+    };
+    for (const cue of hitCues(t, blow?.weapon, o)) this.sayOf(c.id, cue);
+  }
+
+  /** Une vague arrive : le cor, ou l'entrée du boss avec son cri. */
+  private sayWave(): void {
+    const s = this.session.state;
+    const mood = moodOf(s);
+    sound.setMood(mood);
+    if (mood !== 'boss') return sound.play('cor-vague', { duck: true });
+    sound.play('boss-arrive', { duck: true });
+    const boss = s.creatures.find((c) => c.id === s.survival?.boss?.creatureId);
+    if (boss)
+      sound.play(bossCue(boss.templateId).sound, { ...bossCue(boss.templateId), delay: 1.5 });
+  }
+
+  private sayBoss(id: string): void {
+    const c = this.creature(id);
+    if (c) sound.play(bossCue(c.templateId).sound, { ...bossCue(c.templateId), duck: true });
   }
 
   /** Effet d'un sort ou d'un souffle ; renvoie la durée avant ses conséquences. */
@@ -1053,6 +1145,7 @@ export class WorldScene extends Phaser.Scene {
     if (!e) {
       this.playing = false;
       this.syncAll();
+      sound.setMood(moodOf(this.session.state));
       this.game.events.emit('combat-busy', false);
       return;
     }
@@ -1079,7 +1172,8 @@ export class WorldScene extends Phaser.Scene {
         const d = e.detail;
         // Habillage : élan de l'attaquant (les jets de sauvegarde ont aussi une source).
         const foe = e.targetId ? this.views.get(e.targetId) : undefined;
-        const attack = !!foe && !/contre|^(Vigueur|Réflexes|Volonté)/.test(d.label);
+        const weapon = weaponNamed(d.label);
+        const attack = !!foe && (!!weapon || d.label === 'Baliste');
         const bySpell = this.castName !== null && d.label.startsWith(this.castName);
         if (attack && !bySpell) {
           this.castName = null;
@@ -1089,7 +1183,21 @@ export class WorldScene extends Phaser.Scene {
           const b = this.creature(e.targetId ?? '');
           const from = this.fxPoint(e.creatureId);
           const to = this.fxPoint(e.targetId);
-          if (a && b && from && to && distanceFeet(a.pos, b.pos) > 15) this.fx.shot(from, to);
+          const far = !!a && !!b && distanceFeet(a.pos, b.pos) > 15;
+          if (from && to && far) this.fx.shot(from, to);
+          this.blow = null;
+          if (a && b) {
+            const by = templateOf(this.session.world, a);
+            const on = templateOf(this.session.world, b);
+            this.sayOf(
+              a.id,
+              d.label === 'Baliste' ? { sound: 'baliste' } : swingCue(by, weapon, far),
+            );
+            if (/ailure/.test(d.degree)) {
+              const miss = missCue(b, on);
+              if (miss) this.sayOf(b.id, { ...miss, delay: far ? 0.3 : 0.16 });
+            } else this.blow = { targetId: b.id, weapon, far, by: by.id };
+          }
         }
         if (d.label === 'Initiative') {
           this.float(c, `Initiative ${d.total}`, '#9fd8ff', 13);
@@ -1117,6 +1225,7 @@ export class WorldScene extends Phaser.Scene {
           const dry = traits.some((t) => /undead|construct|elemental|ooze|plant/.test(t));
           this.fx.hit(at, c.structure ? 'wood' : dry ? 'bone' : 'blood', e.critical);
         }
+        if (c) this.sayHit(c, e);
         this.float(
           c,
           e.amount > 0
@@ -1138,7 +1247,10 @@ export class WorldScene extends Phaser.Scene {
         const v = c ? this.views.get(c.id) : undefined;
         if (c && v) v.sync(c, maxHpOf(this.session.world, c), true);
         const at = this.fxPoint(e.creatureId);
-        if (at && this.castName === null) this.fx.mend(at);
+        if (at && this.castName === null) {
+          this.fx.mend(at);
+          if (!c?.structure) this.say({ sound: 'soin', volume: 0.7 }, at);
+        }
         this.float(c, `+${e.amount}`, '#6fe36f', 17);
         return next(350);
       }
@@ -1161,6 +1273,7 @@ export class WorldScene extends Phaser.Scene {
         this.syncAll();
         const c = this.creature(e.creatureId);
         if (gone && (c?.structure || c?.summon)) this.fx.puff(gone, c.structure ? 1.4 : 1);
+        if (c) this.sayOf(c.id, downCue(c, templateOf(this.session.world, c)));
         this.float(
           c,
           c?.structure ? 'Détruit !' : e.dead ? 'Mort' : 'Hors de combat',
@@ -1174,17 +1287,21 @@ export class WorldScene extends Phaser.Scene {
         this.addMissingViews();
         this.syncAll();
         this.game.events.emit('banner', `Vague ${e.wave} !`);
+        this.sayWave();
         return next(1100);
       }
       case 'waveEnded': {
         this.removeGoneViews();
         this.syncProps();
         this.syncAll();
+        if (e.result === 'repelled') sound.play('vague-finie', { duck: true });
+        sound.setMood(e.result === 'won' ? 'victoire' : e.result === 'lost' ? 'defaite' : 'calme');
         return next(300);
       }
       case 'trapTriggered': {
         this.syncProps();
         this.float(this.creature(e.creatureId), 'Chausse-trappes !', '#c4c9d0', 13);
+        this.sayOf(e.creatureId, { sound: 'piege' });
         return next(350);
       }
       case 'flatCheck': {
@@ -1208,6 +1325,8 @@ export class WorldScene extends Phaser.Scene {
         this.setMode({ kind: 'auto' });
         this.syncAll();
         this.game.events.emit('banner', 'Combat !');
+        if (!this.session.state.survival) sound.play('combat', { duck: true });
+        sound.setMood(moodOf(this.session.state));
         return next(900);
       // Lot 12 : la porte du donjon s'ouvre ou se ferme (le passage et la vue changent).
       case 'ladder': {
@@ -1218,6 +1337,7 @@ export class WorldScene extends Phaser.Scene {
           e.raised ? '#ffb347' : '#9fe08a',
           14,
         );
+        this.sayOf(e.structureId, { sound: 'echelle' });
         return next(450);
       }
       case 'bossPhase': {
@@ -1225,7 +1345,8 @@ export class WorldScene extends Phaser.Scene {
         const v = this.views.get(e.creatureId);
         if (v) this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
         this.game.events.emit('banner', e.name);
-        this.game.events.emit('toast', e.text);
+        this.game.events.emit('toast', e.text, 'warn');
+        this.sayBoss(e.creatureId);
         this.cameras.main.shake(420, 0.008);
         return next(1400);
       }
@@ -1234,7 +1355,13 @@ export class WorldScene extends Phaser.Scene {
         const p = cell ? gridToScreen(cell.x, cell.y, cell.z) : null;
         if (p) this.cameraCtl.centerOn(p.x, p.y, true);
         this.game.events.emit('banner', e.name);
-        this.game.events.emit('toast', `${e.text} Quittez la zone rouge avant le prochain round.`);
+        this.game.events.emit(
+          'toast',
+          `${e.text} Quittez la zone rouge avant le prochain round.`,
+          'warn',
+        );
+        const engine = this.creature(e.creatureId)?.templateId === 'catapulte';
+        this.sayOf(e.creatureId, { sound: engine ? 'catapulte' : 'presage', duck: !engine });
         return next(1300);
       }
       case 'bossZone': {
@@ -1247,6 +1374,9 @@ export class WorldScene extends Phaser.Scene {
         }
         this.cameras.main.shake(300, 0.007);
         this.syncAll();
+        const own =
+          e.name === 'Huile bouillante' ? 'huile' : e.name === 'Tir de catapulte' ? 'rocher' : null;
+        if (own) this.say({ sound: own }, cells[0]);
         if (cells.length === 0) return next(200);
         const wait = this.fx.cast({
           spellId: 'boss',
@@ -1255,17 +1385,20 @@ export class WorldScene extends Phaser.Scene {
           from: null,
           targets: [],
           cells,
+          silent: !!own,
         });
         return next(wait);
       }
       case 'portcullis': {
         this.syncAll();
         this.float(this.creature(e.creatureId), 'La herse tombe !', '#ffb347', 17);
+        this.sayOf(e.creatureId, { sound: 'herse' });
         this.cameras.main.shake(200, 0.004);
         return next(600);
       }
       case 'bridgeCut': {
         this.float(this.creature(e.creatureId), 'Pont coupé !', '#ffb347', 16);
+        this.sayOf(e.creatureId, { sound: 'pont-coupe' });
         this.breakBridge(e.bridgeId);
         this.cameras.main.shake(320, 0.007);
         return next(260);
@@ -1275,12 +1408,14 @@ export class WorldScene extends Phaser.Scene {
         const v = c ? this.views.get(c.id) : undefined;
         if (!c || !v || !this.shownCreature(c)) return next(0);
         this.float(c, 'Chute !', '#ffb347', 17);
+        this.sayOf(c.id, { sound: 'chute' });
         v.fall(e.to);
         return next(860);
       }
       case 'doorToggled': {
         this.syncAll();
         this.float(this.creature(e.doorId), e.open ? 'Ouverte' : 'Fermée', '#e8d9a8', 13);
+        this.sayOf(e.doorId, { sound: e.open ? 'porte-ouvre' : 'porte-ferme' });
         return next(300);
       }
       case 'turnStarted': {
@@ -1292,10 +1427,15 @@ export class WorldScene extends Phaser.Scene {
         if (v && tc && this.shownCreature(tc))
           this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
         this.setMode({ kind: 'auto' });
+        if (this.session.canControl(e.creatureId)) sound.play('tour');
         return next(300);
       }
       case 'combatEnded':
         this.syncAll();
+        if (!this.session.state.survival) {
+          if (e.result === 'victory') sound.play('vague-finie', { duck: true });
+          sound.setMood(e.result === 'victory' ? 'calme' : 'defaite');
+        }
         this.game.events.emit('combat-ended', e.result);
         return next(700);
       case 'mapChanged':
@@ -1310,10 +1450,12 @@ export class WorldScene extends Phaser.Scene {
         const at = Math.max(this.time.now, this.itemFloatAt) + 260;
         const c = this.creature(e.creatureId);
         this.time.delayedCall(at - this.time.now - 260, () => this.float(c, e.text, '#ffd23f', 13));
+        sound.play('ui-objet');
         this.itemFloatAt = at;
         return next(0);
       }
       case 'moneyChanged':
+        sound.play(Math.abs(e.delta) >= 2000 ? 'ui-or-gros' : 'ui-or');
         this.game.events.emit(
           'toast',
           `${e.delta > 0 ? '+' : '−'}${formatMoney(Math.abs(e.delta))} (bourse : ${formatMoney(this.session.state.money)})`,
@@ -1329,6 +1471,7 @@ export class WorldScene extends Phaser.Scene {
               ? 'quête échouée'
               : 'journal mis à jour';
         if (q) this.game.events.emit('toast', `${q.title} : ${what} (L)`, 'info');
+        sound.play('quete');
         this.syncProps();
         return next(0);
       }
@@ -1359,6 +1502,7 @@ export class WorldScene extends Phaser.Scene {
         const v = this.views.get(e.creatureId);
         if (v) {
           this.fx.puff({ x: v.feet.x, y: v.feet.y, depth: v.depth });
+          this.say({ sound: 'evanoui' }, v.feet);
           floatText(this, v.feet.x, v.feet.y - FLOAT_Y, 'Disparaît', '#9fd8ff', { size: 13 });
         }
         this.time.delayedCall(250, () => this.removeGoneViews());
@@ -1385,6 +1529,7 @@ export class WorldScene extends Phaser.Scene {
       case 'reactionAsked': {
         // Lot 6 : la question s'affiche (ui/reactionPrompt.ts) ; un repère au-dessus du héros.
         this.float(this.creature(e.creatureId), 'Réaction ?', '#ffd23f', 14);
+        if (this.session.answersReaction()) sound.play('reaction');
         next(0);
         break;
       }

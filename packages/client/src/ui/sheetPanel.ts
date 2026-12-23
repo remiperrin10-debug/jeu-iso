@@ -38,6 +38,7 @@ import {
 } from '@jeu-iso/shared';
 import { artId } from '../render/art.ts';
 import { statusText } from '../render/characterView.ts';
+import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import type { Child } from './gamePanels.ts';
@@ -105,6 +106,7 @@ export class SheetPanel {
 
   /** Touche C : la fiche de ce personnage, ou on la ferme. */
   toggle(id: string | undefined): void {
+    if (this.open || id) sound.play('ui-page');
     if (!this.close() && id) this.show(id);
   }
 
