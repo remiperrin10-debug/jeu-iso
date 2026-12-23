@@ -462,7 +462,7 @@
   left: 50%;
   top: 30%;
   transform: translateX(-50%);
-  width: min(440px, calc(100vw - 40px));
+  width: min(620px, calc(100vw - 40px));
   z-index: 8;
 }
 .sv-run-end p {

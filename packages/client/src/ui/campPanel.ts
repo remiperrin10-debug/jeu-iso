@@ -38,15 +38,16 @@ import type { Session } from '../session.ts';
 import { itemIcon } from './bagPanel.ts';
 import { button, h, portraitImg } from './dom.ts';
 import type { MapTool } from './survivalPanel.ts';
+import { THREAT_FACES, WORK_ICONS } from './campIcons.ts';
 
-export const BOSS_PORTRAITS: Readonly<Record<string, string>> = {
-  grotgar: 'goblin-commando',
-  matriarche: 'ogre-spider',
-  fossoyeur: 'plague-zombie',
-  warchief: 'orc-warchief',
-  karnoth: 'gargoyle',
-  vashara: 'skeletal-mage',
-};
+/** Icône peinte de l'interface (public/images/icones). */
+function paint(name: string): HTMLElement {
+  return h(
+    'span',
+    { class: 'it-icon paint' },
+    h('img', { src: `images/icones/${name}.webp`, alt: '' }),
+  );
+}
 
 const REWARD_KIND: Readonly<Record<string, string>> = {
   consumable: 'Consommables',
@@ -84,13 +85,13 @@ export interface CampHost {
   levelUp: () => void;
 }
 
-/** Image d'un article ou d'une récompense : objet, garde, renfort ou or (rien pour une relique). */
+/** Image d'un article ou d'une récompense : objet, garde, renfort, relique ou or. */
 function goodsIcon(id: string): HTMLElement | null {
   const face = id === 'garde' ? 'garde-fortin' : companionOfEntry(id);
   if (face) return h('span', { class: 'it-icon face' }, portraitImg(face));
-  if (relicById(id)) return null;
-  if (id === 'or')
-    return h('span', { class: 'it-icon' }, h('img', { src: 'images/icones/sac.webp', alt: '' }));
+  if (relicById(id)) return paint(`relique-${id}`);
+  if (id === 'or' || id === 'pieces') return paint(id);
+  if (id === 'chausse-trappes') return paint('ouvrage-chausse-trappes');
   return itemIcon(id);
 }
 
@@ -163,7 +164,8 @@ export class CampPanel {
     this.el.classList.remove('hidden');
     const head = h(
       'div',
-      { class: 'gp-head' },
+      { class: 'gp-head sv-keeper' },
+      portraitImg('intendant'),
       h('span', { class: 'gp-title' }, 'Intendance'),
       h('span', { class: 'gp-money' }, formatMoney(s.money)),
       button(
@@ -310,6 +312,7 @@ export class CampPanel {
               title: o.gain.description,
               onclick: () => this.decide({ type: 'choosePact', index: i }),
             },
+            paint(`pacte-${o.pactId}`),
             h('b', {}, p?.name ?? o.pactId),
             h('span', { class: 'desc' }, p?.curse ?? ''),
             h('span', { class: 'gain' }, `Vous gagnez : ${o.gain.label}`),
@@ -329,7 +332,12 @@ export class CampPanel {
         { class: 'sv-pacts' },
         ...run.pacts.map((id) => {
           const p = pactById(id);
-          return h('li', {}, h('b', {}, p?.name ?? id), ` : ${p?.curse ?? ''}`);
+          return h(
+            'li',
+            {},
+            paint(`pacte-${id}`),
+            h('span', {}, h('b', {}, p?.name ?? id), ` : ${p?.curse ?? ''}`),
+          );
         }),
       ),
     ];
@@ -344,7 +352,7 @@ export class CampPanel {
         h(
           'div',
           { class: 'sv-reward sv-threat sv-boss d3' },
-          portraitImg(BOSS_PORTRAITS[boss.id] ?? ''),
+          portraitImg(boss.templateId),
           h('b', {}, boss.name),
           h('span', { class: 'desc' }, boss.summary),
           boss.engines?.length
@@ -391,7 +399,8 @@ export class CampPanel {
               title: t.bonus?.description ?? '',
               onclick: () => this.decide({ type: 'chooseThreat', index: i }),
             },
-            h('span', { class: 'kind' }, DANGER_NAMES[t.danger]),
+            h('span', { class: 'it-icon face' }, portraitImg(THREAT_FACES[t.themeId] ?? '')),
+            h('span', { class: 'kind' }, paint(`danger-${t.danger}`), DANGER_NAMES[t.danger]),
             h('b', {}, theme?.name ?? t.themeId),
             h('span', { class: 'desc' }, theme?.foes ?? ''),
             t.engines?.length
@@ -497,7 +506,12 @@ export class CampPanel {
           { class: 'sv-pacts' },
           ...relics.map((id) => {
             const r = relicById(id);
-            return h('li', {}, h('b', {}, r?.name ?? id), ` : ${r?.effect ?? ''}`);
+            return h(
+              'li',
+              {},
+              paint(`relique-${id}`),
+              h('span', {}, h('b', {}, r?.name ?? id), ` : ${r?.effect ?? ''}`),
+            );
           }),
         ),
         ...this.pactList(run),
@@ -669,8 +683,9 @@ export class CampPanel {
             disabled: works.points < w.cost,
             onclick: () => this.host.setTool(tool === w.kind ? null : w.kind),
           },
+          paint(WORK_ICONS[w.kind]),
           h('b', {}, w.name),
-          h('span', {}, `${w.cost} pièce${w.cost > 1 ? 's' : ''}`),
+          h('span', { class: 'cost' }, `${w.cost} pièce${w.cost > 1 ? 's' : ''}`),
         ),
       );
     const chosen = tool && tool !== 'trap' && tool !== 'remove' ? WORKS[tool] : null;

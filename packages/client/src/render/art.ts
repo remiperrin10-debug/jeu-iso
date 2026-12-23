@@ -10,6 +10,8 @@ import decor from './decor.json';
 
 /** Figurine : image carrée, pieds en (footX, footY), taille du sujet en pixels. */
 interface FigureDef {
+  /** Côté de l'image (256 par défaut ; 448 pour les boss, affichés plus grands). */
+  size?: number;
   /** Hauteur affichée au zoom 1, en pixels. */
   height: number;
   /** Hauteur du sujet dans l'image. */
@@ -21,6 +23,9 @@ interface FigureDef {
 export interface Figure extends FigureDef {
   key: string;
   scale: number;
+  /** Pieds, en parts de l'image. */
+  originX: number;
+  originY: number;
 }
 
 /** Objet de décor : ancré au centre de sa case, `top` = hauteur affichée au-dessus de ce point. */
@@ -70,16 +75,6 @@ export const EFFECT_NAMES = [
 ] as const;
 export type EffectName = (typeof EFFECT_NAMES)[number];
 
-/** Profils qui empruntent la figurine d'un autre. */
-const ALIASES: Readonly<Record<string, string>> = {
-  'boss-grotgar': 'goblin-commando',
-  'boss-matriarche': 'ogre-spider',
-  'boss-fossoyeur': 'plague-zombie',
-  'boss-karnoth': 'gargoyle',
-  'boss-vashara': 'skeletal-mage',
-};
-/** Les boss sont dessinés plus grands. */
-const BOSS_SCALE = 1.4;
 const PORTRAITS = new Set<string>(portraits as string[]);
 
 export function preloadArt(scene: Phaser.Scene): void {
@@ -95,7 +90,14 @@ export function figureById(scene: Phaser.Scene, id: string): Figure | null {
   const def = FIGURES[id];
   const key = `fig-${id}`;
   if (!def || !scene.textures.exists(key)) return null;
-  return { ...def, key, scale: def.height / def.contentH };
+  const size = def.size ?? 256;
+  return {
+    ...def,
+    key,
+    scale: def.height / def.contentH,
+    originX: def.footX / size,
+    originY: def.footY / size,
+  };
 }
 
 export function decorById(scene: Phaser.Scene, id: string): Decor | null {
@@ -124,14 +126,12 @@ export function artId(c: Creature, ancestry?: string): string {
   if (c.templateId === 'magicien-survie')
     return ancestry && ancestry !== 'elf' ? `magicien-${ancestry}` : 'fenn';
   const base = c.templateId.replace(/^renfort-/, '').replace(/-(\d+|elite|weak)$/, '');
-  return ALIASES[base] ?? base;
+  return base;
 }
 
 /** Figurine d'une créature, ou null (le pion dessiné la remplace). */
 export function figureOf(scene: Phaser.Scene, c: Creature, ancestry?: string): Figure | null {
-  const fig = c.structure ? null : figureById(scene, artId(c, ancestry));
-  if (!fig || !c.templateId.startsWith('boss-')) return fig;
-  return { ...fig, scale: fig.scale * BOSS_SCALE, height: fig.height * BOSS_SCALE };
+  return c.structure ? null : figureById(scene, artId(c, ancestry));
 }
 
 /** Clé de texture du portrait d'une créature, ou null. */

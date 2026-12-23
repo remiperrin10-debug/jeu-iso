@@ -363,7 +363,11 @@ export class GamePanels {
           h(
             'td',
             { class: 'pic' },
-            h('span', { class: 'it-icon' }, h('img', { src: 'images/icones/sac.webp', alt: '' })),
+            h(
+              'span',
+              { class: 'it-icon' },
+              h('img', { src: 'images/objets/bourse.webp', alt: '' }),
+            ),
           ),
           h('td', {}, h('span', { class: 'gp-money' }, formatMoney(box.money))),
           h('td', { class: 'qty' }, ''),

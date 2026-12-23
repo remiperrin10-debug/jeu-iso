@@ -1,14 +1,11 @@
 /**
- * Icônes des objets du sac et de la boutique (public/images/objets, faites par
- * tools/assets/objets). Parchemins et baguettes portent en plus l'icône de leur sort.
+ * Icônes des objets du sac et de la boutique (public/images/objets), peintes avec Gemini puis
+ * détourées par tools/assets/decoupe.py. Parchemins et baguettes portent en plus l'icône de leur sort.
  */
 import { itemById } from '@jeu-iso/shared';
 
-/** Objets qui empruntent une image de décor, ou l'icône d'un autre. */
+/** Objets qui empruntent l'icône d'un autre. */
 const SAME: Readonly<Record<string, string>> = {
-  'marchandises-brunehilde': 'images/decor/caisses.webp',
-  'chausse-trappes': 'images/decor/chausse-trappes.webp',
-  pieces: 'images/decor/caisses.webp',
   'habits-explorateur-1': 'images/objets/clothing.webp',
   'rune-arme-1': 'images/objets/rune-puissance-arme-1.webp',
 };

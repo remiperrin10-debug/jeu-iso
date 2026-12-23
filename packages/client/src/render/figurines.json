@@ -11,6 +11,47 @@
     "footY": 246,
     "height": 77
   },
+  "belier": {
+    "contentH": 227,
+    "footX": 101.2,
+    "footY": 203.2,
+    "height": 63
+  },
+  "boss-fossoyeur": {
+    "contentH": 436,
+    "footX": 260.7,
+    "footY": 438,
+    "height": 126,
+    "size": 448
+  },
+  "boss-grotgar": {
+    "contentH": 436,
+    "footX": 233.1,
+    "footY": 438,
+    "height": 112,
+    "size": 448
+  },
+  "boss-karnoth": {
+    "contentH": 436,
+    "footX": 205.5,
+    "footY": 438,
+    "height": 120,
+    "size": 448
+  },
+  "boss-matriarche": {
+    "contentH": 389,
+    "footX": 270.3,
+    "footY": 438,
+    "height": 112,
+    "size": 448
+  },
+  "boss-vashara": {
+    "contentH": 436,
+    "footX": 236.8,
+    "footY": 438,
+    "height": 126,
+    "size": 448
+  },
   "bram": {
     "contentH": 244,
     "footX": 93.9,
@@ -28,6 +69,12 @@
     "footX": 129.2,
     "footY": 246,
     "height": 79
+  },
+  "catapulte": {
+    "contentH": 215,
+    "footX": 130.4,
+    "footY": 204.2,
+    "height": 61
   },
   "coeur": {
     "contentH": 244,
@@ -250,17 +297,5 @@
     "footX": 92.4,
     "footY": 246,
     "height": 77
-  },
-  "belier": {
-    "contentH": 240,
-    "footX": 125.2,
-    "footY": 201.3,
-    "height": 63.7
-  },
-  "catapulte": {
-    "contentH": 244,
-    "footX": 127.5,
-    "footY": 204.6,
-    "height": 69.8
   }
 }

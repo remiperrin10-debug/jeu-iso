@@ -312,7 +312,7 @@ export class CharacterView {
     this.tint = color;
     const fig = this.figure;
     this.body = fig
-      ? scene.add.image(0, 0, fig.key).setOrigin(fig.footX / 256, fig.footY / 256)
+      ? scene.add.image(0, 0, fig.key).setOrigin(fig.originX, fig.originY)
       : scene.add.image(0, 0, TEX.pawn).setOrigin(0.5, originY).setTint(color);
     const letter = scene.add
       .text(0, fig ? 3 : -20, fig && creature.side === 'party' && !creature.npcAlly ? '' : label, {
@@ -363,7 +363,7 @@ export class CharacterView {
       if (heart) {
         this.heart = scene.add
           .image(0, 6, heart.key)
-          .setOrigin(heart.footX / 256, heart.footY / 256)
+          .setOrigin(heart.originX, heart.originY)
           .setScale(heart.scale);
         this.container.addAt(this.heart, 2);
       }
@@ -377,7 +377,7 @@ export class CharacterView {
     const outline = fig
       ? scene.add
           .image(0, 0, fig.key)
-          .setOrigin(fig.footX / 256, fig.footY / 256)
+          .setOrigin(fig.originX, fig.originY)
           .setTintFill(color)
           .setAlpha(0.32)
       : scene.add.image(0, 0, TEX.pawnOutline).setOrigin(0.5, originY).setTint(color);
@@ -713,7 +713,7 @@ export class CharacterView {
     const rotation = tilt - side * this.lean * LYING_ANGLE;
     for (const o of [this.body, this.outline])
       o.setFlipX(this.mirrored)
-        .setOrigin((this.mirrored ? 256 - fig.footX : fig.footX) / 256, fig.footY / 256)
+        .setOrigin(this.mirrored ? 1 - fig.originX : fig.originX, fig.originY)
         .setScale(fig.scale * (1 - breath * 0.4), fig.scale * (1 + breath))
         .setRotation(rotation)
         .setPosition(x, y + this.lean * LYING_DROP);

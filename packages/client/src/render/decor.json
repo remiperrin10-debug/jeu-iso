@@ -5,6 +5,12 @@
     "scale": 0.3855,
     "top": 90.9
   },
+  "baliste": {
+    "originX": 0.4764,
+    "originY": 0.8148,
+    "scale": 0.3851,
+    "top": 42.2
+  },
   "barricade": {
     "originX": 0.5,
     "originY": 0.7323,
@@ -22,6 +28,12 @@
     "originY": 0.7653,
     "scale": 0.386,
     "top": 40.9
+  },
+  "chaudron": {
+    "originX": 0.5,
+    "originY": 0.7465,
+    "scale": 0.3852,
+    "top": 39.8
   },
   "chausse-trappes": {
     "originX": 0.5,
@@ -47,11 +59,23 @@
     "scale": 0.3841,
     "top": 16.9
   },
+  "echelle": {
+    "originX": 0.5,
+    "originY": 0.8582,
+    "scale": 0.383,
+    "top": 46.2
+  },
   "fougeres": {
     "originX": 0.5,
     "originY": 0.7342,
     "scale": 0.386,
     "top": 29.0
+  },
+  "herse": {
+    "originX": 0.5,
+    "originY": 0.7489,
+    "scale": 0.3837,
+    "top": 49.2
   },
   "lanterne": {
     "originX": 0.5,
@@ -124,29 +148,5 @@
     "originY": 0.9866,
     "scale": 0.3824,
     "top": 55.4
-  },
-  "baliste": {
-    "originX": 0.5536,
-    "originY": 0.9181,
-    "scale": 0.3846,
-    "top": 31.8
-  },
-  "echelle": {
-    "originX": 0.4662,
-    "originY": 0.8742,
-    "scale": 0.3846,
-    "top": 51.0
-  },
-  "chaudron": {
-    "originX": 0.5,
-    "originY": 0.7796,
-    "scale": 0.3846,
-    "top": 36.0
-  },
-  "herse": {
-    "originX": 0.5,
-    "originY": 0.7833,
-    "scale": 0.3846,
-    "top": 56.7
   }
 }

@@ -42,10 +42,7 @@ export class NpcView {
     const fig = figureById(scene, npc.id);
     this.tall = fig?.height ?? 50;
     const body = fig
-      ? scene.add
-          .image(0, 0, fig.key)
-          .setOrigin(fig.footX / 256, fig.footY / 256)
-          .setScale(fig.scale)
+      ? scene.add.image(0, 0, fig.key).setOrigin(fig.originX, fig.originY).setScale(fig.scale)
       : scene.add
           .image(0, 0, TEX.pawn)
           .setOrigin(0.5, PAWN.feetY / PAWN.h)
@@ -53,7 +50,7 @@ export class NpcView {
     this.arrow.setVisible(!fig);
     if (fig) shadow.setScale(1.25);
     this.body = body;
-    this.mirror = fig ? [fig.footX / 256, 1 - fig.footX / 256] : null;
+    this.mirror = fig ? [fig.originX, 1 - fig.originX] : null;
     const letter = scene.add
       .text(0, -20, fig ? '' : def.name.charAt(0), {
         fontFamily: FONT_TEXT,
@@ -264,7 +261,7 @@ export class LightView {
       if (fig)
         this.image = scene.add
           .image(f.x, f.y + 5, fig.key)
-          .setOrigin(fig.footX / 256, fig.footY / 256)
+          .setOrigin(fig.originX, fig.originY)
           .setScale(fig.scale)
           .setDepth(depth);
     } else if (kind === 'brazier') {

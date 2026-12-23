@@ -1,0 +1,56 @@
+/** Habillage : tout ce que le jeu affiche a son image peinte dans public/images. */
+import { existsSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  createWorld,
+  EVENTS,
+  ITEMS,
+  PACTS,
+  RELICS,
+  SPELLS,
+  THREAT_THEMES,
+  WORKS,
+  type WorkKind,
+} from '@jeu-iso/shared';
+import { itemIconUrl, itemSpellUrl } from '../src/render/itemArt.ts';
+import { THREAT_FACES, WORK_ICONS } from '../src/ui/campIcons.ts';
+import figurines from '../src/render/figurines.json' with { type: 'json' };
+import icones from '../src/render/icones.json' with { type: 'json' };
+import portraits from '../src/render/portraits.json' with { type: 'json' };
+
+const missing = (paths: readonly (string | null)[]): string[] =>
+  paths
+    .filter((p) => p !== null)
+    .filter((p) => !existsSync(new URL(`../public/${p}`, import.meta.url)));
+
+describe('images peintes', () => {
+  it('objets, parchemins et baguettes', () => {
+    const ids = Object.keys(ITEMS);
+    expect(missing(ids.map(itemIconUrl))).toEqual([]);
+    expect(missing(ids.map(itemSpellUrl))).toEqual([]);
+  });
+  it('sorts, reliques, pactes et ouvrages', () => {
+    const names = [
+      ...Object.keys(SPELLS),
+      ...RELICS.map((r) => `relique-${r.id}`),
+      ...PACTS.map((p) => `pacte-${p.id}`),
+      ...(Object.keys(WORKS) as WorkKind[]).map((k) => WORK_ICONS[k]),
+      ...icones,
+    ];
+    expect(missing(names.map((n) => `images/icones/${n}.webp`))).toEqual([]);
+  });
+  it('événements', () => {
+    expect(missing(EVENTS.map((e) => `images/evenements/${e.id}.webp`))).toEqual([]);
+  });
+  it('créatures : figurine et portrait', () => {
+    const { templates } = createWorld([]);
+    const ids = Object.values(templates)
+      .filter((t) => !t.structure)
+      .map((t) => t.id.replace(/^renfort-/, '').replace(/-(\d+|elite|weak)$/, ''));
+    expect(ids.filter((id) => !(id in figurines))).toEqual([]);
+    expect(ids.filter((id) => !portraits.includes(id))).toEqual([]);
+    expect(THREAT_THEMES.filter((t) => !portraits.includes(THREAT_FACES[t.id] ?? ''))).toEqual([]);
+    expect(missing(Object.keys(figurines).map((n) => `images/figurines/${n}.webp`))).toEqual([]);
+    expect(missing(portraits.map((n) => `images/portraits/${n}.webp`))).toEqual([]);
+  });
+});

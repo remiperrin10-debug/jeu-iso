@@ -12,6 +12,7 @@ import {
   arrivalSides,
   sideName,
   WAVE_COUNT,
+  EVENTS,
   formatMoney,
   templateOf,
   bossById,
@@ -29,10 +30,17 @@ import {
   runWaveDef,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
-import { BOSS_PORTRAITS, CampPanel, rewardCard } from './campPanel.ts';
+import { CampPanel, rewardCard } from './campPanel.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
+
+/** Récit illustré : une scène peinte (public/images/evenements) à gauche du texte. */
+function tale(image: string | undefined, ...text: HTMLElement[]): HTMLElement {
+  if (!image) return h('div', {}, ...text);
+  const img = h('img', { src: `images/evenements/${image}.webp`, alt: '' });
+  return h('div', { class: 'sv-tale' }, img, h('div', {}, ...text));
+}
 
 /** « est, nord et ouest ». */
 const LIST = new Intl.ListFormat('fr', { type: 'conjunction' });
@@ -269,7 +277,7 @@ export class SurvivalPanel {
         h(
           'div',
           { class: 'sv-fallen' },
-          portraitImg(BOSS_PORTRAITS[boss?.id ?? ''] ?? ''),
+          portraitImg(boss?.templateId ?? ''),
           h(
             'div',
             {},
@@ -327,8 +335,11 @@ export class SurvivalPanel {
         h(
           'div',
           { class: 'gp-body' },
-          h('p', {}, note?.text ?? ''),
-          ...(note?.got ?? []).map((g) => h('p', { class: 'gain' }, g)),
+          tale(
+            EVENTS.find((e) => e.title === note?.title)?.id,
+            h('p', {}, note?.text ?? ''),
+            ...(note?.got ?? []).map((g) => h('p', { class: 'gain' }, g)),
+          ),
           button(
             'Continuer',
             () => {
@@ -347,7 +358,7 @@ export class SurvivalPanel {
       h(
         'div',
         { class: 'gp-body' },
-        h('p', { class: 'story' }, event.text),
+        tale(event.id, h('p', { class: 'story' }, event.text)),
         h(
           'div',
           { class: 'sv-rewards' },
@@ -441,15 +452,18 @@ export class SurvivalPanel {
       h(
         'div',
         { class: 'gp-body' },
-        h(
-          'p',
-          {},
-          won
-            ? `Les ${WAVE_COUNT} vagues sont repoussées et ${bossById(run.boss?.id)?.name ?? 'le chef de guerre'} est vaincu.`
-            : `${run.lostReason ?? 'Défaite.'} ${run.victory ? `Votre victoire reste acquise. Mode sans fin : vague ${run.wave}.` : `Vague atteinte : ${run.wave}/${WAVE_COUNT}.`}`,
+        tale(
+          won ? 'victoire' : 'siege',
+          h(
+            'p',
+            {},
+            won
+              ? `Les ${WAVE_COUNT} vagues sont repoussées et ${bossById(run.boss?.id)?.name ?? 'le chef de guerre'} est vaincu.`
+              : `${run.lostReason ?? 'Défaite.'} ${run.victory ? `Votre victoire reste acquise. Mode sans fin : vague ${run.wave}.` : `Vague atteinte : ${run.wave}/${WAVE_COUNT}.`}`,
+          ),
+          h('p', {}, `Ennemis vaincus : ${run.kills} · XP gagnés : ${run.xp}.`),
+          rankLine,
         ),
-        h('p', {}, `Ennemis vaincus : ${run.kills} · XP gagnés : ${run.xp}.`),
-        rankLine,
         h(
           'p',
           { class: 'gp-hint' },

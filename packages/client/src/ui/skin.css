@@ -321,7 +321,7 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: min(560px, calc(100vw - 32px));
+  width: min(640px, calc(100vw - 32px));
   max-height: calc(100vh - 80px);
   overflow-y: auto;
   z-index: 60;
@@ -624,8 +624,13 @@
   gap: 10px;
 }
 .sv-relics .sv-reward {
-  gap: 6px;
-  padding: 12px;
+  gap: 4px;
+  padding: 12px 12px 12px 80px;
+  min-height: 80px;
+}
+.sv-relics .sv-reward > .it-icon {
+  width: 58px;
+  height: 58px;
 }
 .sv-relics .sv-reward b {
   font-size: 18px;
@@ -648,4 +653,93 @@
   .sv-event.boss {
     animation: none;
   }
+}
+
+/* Icônes peintes : reliques, pactes, ouvrages, danger ; portrait de la menace. */
+.it-icon.paint > img {
+  border: 1px solid #6b5330;
+  box-sizing: border-box;
+}
+.sv-reward .kind .it-icon {
+  width: 20px;
+  height: 20px;
+  margin: -2px 6px -4px 0;
+}
+.sv-threat .kind {
+  justify-content: flex-start;
+}
+.sv-threat > .it-icon.face {
+  width: 50px;
+  height: 58px;
+}
+.sv-work .it-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+.sv-work {
+  align-items: center;
+  justify-content: flex-start;
+  padding: 4px 9px 4px 5px;
+}
+.sv-work b {
+  flex: 1;
+  line-height: 1.15;
+}
+.sv-work.on .it-icon > img {
+  border-color: #3a2510;
+}
+.sv-pacts:has(.it-icon) {
+  list-style: none;
+  padding-left: 0;
+}
+.sv-pacts li:has(.it-icon) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 6px;
+}
+.sv-pacts .it-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+/* Événement illustré : l'image à gauche du récit. */
+.sv-tale {
+  display: grid;
+  grid-template-columns: 229px 1fr;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.sv-tale > img {
+  width: 229px;
+  height: 126px;
+  box-sizing: border-box;
+  object-fit: cover;
+  border: 1px solid #b98d45;
+}
+.sv-tale p {
+  margin: 0 0 6px;
+}
+.sv-tale p:last-child {
+  margin-bottom: 0;
+}
+@media (max-width: 560px) {
+  .sv-tale {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+}
+
+/* L'intendant, dans l'en-tête de son panneau. */
+.sv-keeper .gp-portrait {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  margin: -6px 2px -6px 0;
+  object-fit: cover;
+  object-position: 50% 12%;
+  border: 1px solid #b98d45;
+  border-radius: 50%;
 }

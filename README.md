@@ -295,7 +295,7 @@ Données : `packages/shared/src/data/bosses.ts` ; règles : `packages/shared/src
 
 ### Engins de siège (survie, étape D)
 
-Règles : `packages/shared/src/combat/siege.ts`. Chiffres simplifiés pour une seule case : hypothèses du jeu. Images : `tools/assets/engins` (volumes calculés, sans Gemini).
+Règles : `packages/shared/src/combat/siege.ts`. Chiffres simplifiés pour une seule case : hypothèses du jeu.
 
 | Engin     | Détail                                                                                                                                                                                                                                                                                |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -955,17 +955,19 @@ Figurines, portraits et textures peints avec Gemini (images marquées par Google
 | Camp      | Anneau au sol : rouge pour les ennemis, couleur du personnage pour les héros                                                                                                                                                                  |
 | Portraits | Barre des héros, barre d'initiative, fiche, conversations, création du magicien                                                                                                                                                               |
 | Magicien  | Figurine et portrait selon l'ascendance (elfe, humain, gobelin, orc)                                                                                                                                                                          |
+| Boss      | Figurine et portrait propres à chacun, en 448 px pour rester nets                                                                                                                                                                             |
 | Élites    | Les versions d'élite ou faibles ont l'image du profil de base                                                                                                                                                                                 |
 | Terrain   | Huit textures raccordables, peintes case par case dans de grandes planches (`render/art.ts`) ; les règles, les hauteurs et le brouillard ne changent pas                                                                                      |
 | Ouvrages  | Palissade, porte, barricades et porte du donjon peintes, intactes, abîmées (à la moitié des PV) ou détruites ; un pion caché derrière garde sa silhouette                                                                                     |
 | Décor     | Arbres, rochers, caisses et puits remplacent les blocs isolés, fougères sur les fourrés (`render/scenery.ts`) : dessin seulement, hauteur, couverture et vue ne changent pas                                                                  |
-| Objets    | Coffres, caisses, sacs de butin, torches, lanternes, chausse-trappes ; fenêtres et meurtrières dessinées sur les murs                                                                                                                         |
+| Objets    | Coffres, caisses, sacs de butin, torches, lanternes, chausse-trappes, engins de siège ; fenêtres et meurtrières dessinées sur les murs. Objets du sac : `images/objets/<id>.webp`                                                             |
+| Scènes    | Une illustration par événement de la survie, une pour la victoire, une pour la défaite (`images/evenements`)                                                                                                                                  |
 | Sorts     | `render/spellFx.ts` : incantation, trajet, impact ; l'image et la couleur viennent du type de dégâts, la forme du ciblage, avec quelques exceptions par sort. Les dégâts s'affichent à l'impact. Rien n'est montré d'une créature hors de vue |
 | Écran     | Léger tremblement sur les gros sorts et les coups critiques, coupé si le système demande moins d'animations                                                                                                                                   |
 | Coups     | Sang, os ou bois selon la cible, flèche au-delà de 15 ft, fumée quand un ouvrage tombe                                                                                                                                                        |
 | Interface | Cadres de bois et de laiton, parchemin pour les conversations, les quêtes et la fiche : `render/skin.ts` (Phaser) et `ui/skin.css` (HTML) ; cadre et parchemin dessinés par `tools/assets/interface.py`                                       |
 | Actions   | Tuiles façon BG3 : icône, touche, coût en losanges, nombre restant, nom ; détails au survol                                                                                                                                                   |
-| Icônes    | `images/icones/<nom>.webp`, au nom du sort ou de l'action ; `decoupe.py icones` remplace une icône provisoire par la peinte                                                                                                                   |
+| Icônes    | `images/icones/<nom>.webp` : sorts, actions, reliques, pactes, ouvrages ; toutes peintes. `packages/client/test/images.test.ts` signale un sort, un objet, une créature ou un événement sans image                                            |
 | Polices   | Cinzel (titres) et Alegreya Sans modifiée (« Texte Jeu »), licence SIL OFL, dans `public/polices`                                                                                                                                             |
 
 ## Corrections après le test joueur (décembre 2026)
@@ -990,7 +992,7 @@ Rapport : 35 points relevés en jouant à la souris sur les trois ponts. Rémi e
 | Ennemis sans mort lente      | Morts-vivants et engins sont détruits à 0 PV, même par une arme non létale                                                                                                                                                                                                                        |
 | Point d’héroïsme, réactions  | Pas de compte à rebours en solo ; 10 secondes en ligne                                                                                                                                                                                                                                            |
 | Vitesse                      | V : ×1, ×2, ×4 pour les tours des autres ; F : passer jusqu’au tour de son héros                                                                                                                                                                                                                  |
-| Sac                          | `ui/bagPanel.ts`, à la façon de Baldur's Gate 2 : figurine, emplacements, grille, détail ; tout se glisse. Icônes des objets : `tools/assets/objets` (volumes calculés en C, sans Gemini), à repeindre un jour                                                                                    |
+| Sac                          | `ui/bagPanel.ts`, à la façon de Baldur's Gate 2 : figurine, emplacements, grille, détail ; tout se glisse.                                                                                                                                                                                        |
 
 ## Mise en ligne sur Render (service web)
 

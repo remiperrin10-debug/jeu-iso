@@ -1,7 +1,10 @@
 """Découpe les planches générées avec Gemini en images du jeu.
 
 python3 tools/assets/decoupe.py figurines planche.png kael:74 fenn:76 lyra:72
-    fond magenta retiré, une figurine par colonne ; nombre = hauteur affichée au zoom 1 (px).
+    fond magenta retiré, une figurine par colonne ; nombre = hauteur affichée au zoom 1 (px),
+    suivi au besoin de la taille du fichier (boss-karnoth:118:448 ; 256 par défaut), puis, pour un
+    engin posé sur sa case, de la distance entre le bas de l'image et le centre de la case et de
+    la place de ce centre dans la largeur, en % (belier:63:256:13:39).
 python3 tools/assets/decoupe.py decor planche.png palissade:66:16:c22 porte-ouverte:44:12:m
     objets de décor : largeur affichée au zoom 1, distance entre le bas de l'image et le centre de
     la case ; options : m (miroir), cN (retire N pixels de hauteur dans le bas d'un bloc carré, dont
@@ -12,8 +15,13 @@ python3 tools/assets/decoupe.py effets planche.png feu flamme glace ... fumee+
     (fumée, lianes…), transparence tirée de la luminosité.
 python3 tools/assets/decoupe.py icones planche.png heal bless sleep ... (24 noms)
     grille de 6 x 4 icônes ; une icône peinte remplace l'icône provisoire du même nom.
+python3 tools/assets/decoupe.py objets planche.png 6x4 longsword shortsword dagger ...
+    grille d'objets du sac sur fond magenta (colonnes x lignes) ; « - » saute une case ; un nom
+    suivi de « + » garde les teintes violettes du cœur de l'objet (runes).
 python3 tools/assets/decoupe.py portraits planche.png kael fenn lyra bram sora isaure elio ysolde
     grille de 4 x 2 bustes.
+python3 tools/assets/decoupe.py evenements planche.png refugies marchand deserteur ... (16 noms)
+    grille de 4 x 4 scènes, sans les traits noirs.
 python3 tools/assets/decoupe.py terrain planche.png
     grille de 4 x 2 textures, rendues raccordables.
 """
@@ -65,7 +73,8 @@ def figurines(path, specs):
     out_dir = ROOT / 'public/images/figurines'
     out_dir.mkdir(parents=True, exist_ok=True)
     for i, spec in zip(big, specs):
-        name, height = spec.split(':')
+        name, height, *more = spec.split(':')
+        size = int(more[0]) if more else SIZE
         # Le sujet et les petits morceaux qui le touchent presque (flamme, corde…).
         near = cv2.dilate((lab == i).astype(np.uint8), np.ones((25, 25)))
         ids = set(np.unique(lab[near > 0])) - {0} - (set(big) - {i})
@@ -76,7 +85,7 @@ def figurines(path, specs):
         crop = rgba[y0:y1, x0:x1].copy()
         crop[..., 3] *= mask[y0:y1, x0:x1]
         crop[..., :3] *= crop[..., 3:]  # prémultiplié pour réduire sans liseré
-        k = min((SIZE - 2 * MARGIN) / crop.shape[0], (SIZE - 2 * MARGIN) / crop.shape[1])
+        k = min((size - 2 * MARGIN) / crop.shape[0], (size - 2 * MARGIN) / crop.shape[1])
         w, h = round(crop.shape[1] * k), round(crop.shape[0] * k)
         small = cv2.resize(crop, (w, h), interpolation=cv2.INTER_AREA)
         # Pieds : milieu de ce qui touche le bas du sujet.
@@ -84,8 +93,8 @@ def figurines(path, specs):
         foot = float((low * np.arange(w)).sum() / max(low.sum(), 1e-6))
         a = small[..., 3:]
         small[..., :3] = np.where(a > 1e-3, small[..., :3] / np.maximum(a, 1e-3), 0)
-        canvas = np.zeros((SIZE, SIZE, 4), np.float32)
-        ox, oy = (SIZE - w) // 2, SIZE - MARGIN - h
+        canvas = np.zeros((size, size, 4), np.float32)
+        ox, oy = (size - w) // 2, size - MARGIN - h
         canvas[oy : oy + h, ox : ox + w] = small
         cv2.imwrite(
             str(out_dir / f'{name}.webp'),
@@ -96,8 +105,13 @@ def figurines(path, specs):
             'height': int(height),
             'contentH': h,
             'footX': round(ox + foot, 1),
-            'footY': SIZE - MARGIN - 4,
+            'footY': size - MARGIN - 4,
         }
+        if len(more) > 1:
+            manifest[name]['footX'] = round(ox + w * int(more[2]) / 100, 1)
+            manifest[name]['footY'] = round(size - MARGIN - int(more[1]) * h / int(height), 1)
+        if size != SIZE:
+            manifest[name]['size'] = size
         print(name, w, h)
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
 
@@ -251,6 +265,51 @@ def icones(path, names):
     print(len(known), 'icônes')
 
 
+def objets(path, grid, names):
+    """Grille d'objets détourés pour le sac : un carré transparent par objet."""
+    cols, rows = (int(n) for n in grid.split('x'))
+    img = cv2.imread(path)[3:-3, 3:-3]
+    rgba = key(img)
+    solid = (rgba[..., 3] > 0.16).astype(np.uint8)  # bas : une corde d'arc est très fine
+    core = cv2.erode((rgba[..., 3] > 0.35).astype(np.uint8), np.ones((9, 9)))
+    plain = np.dstack([img.astype(np.float32) / 255, np.ones(solid.shape, np.float32)])
+    n, lab, stats, cent = cv2.connectedComponentsWithStats(solid, connectivity=8)
+    ch, cw = solid.shape[0] / rows, solid.shape[1] / cols
+    out_dir = ROOT / 'public/images/objets'
+    size, margin = 128, 3
+    for i, name in enumerate(names):
+        if name == '-':
+            continue
+        ids = [
+            j
+            for j in range(1, n)
+            if stats[j, 4] > 14 and int(cent[j][0] // cw) == i % cols and int(cent[j][1] // ch) == i // cols
+        ]
+        mask = cv2.dilate(np.isin(lab, ids).astype(np.uint8), np.ones((5, 5)))
+        ys, xs = np.where(mask)
+        x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+        whole = np.where(core[..., None] > 0, plain, rgba) if name.endswith('+') else rgba
+        name = name.rstrip('+')
+        crop = whole[y0:y1, x0:x1].copy()
+        crop[..., 3] *= mask[y0:y1, x0:x1]
+        crop[..., :3] *= crop[..., 3:]
+        k = (size - 2 * margin) / max(crop.shape[:2])
+        w, h = round(crop.shape[1] * k), round(crop.shape[0] * k)
+        small = cv2.resize(crop, (w, h), interpolation=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC)
+        a = np.clip(small[..., 3:], 0, 1)
+        small[..., :3] = np.where(a > 1e-3, small[..., :3] / np.maximum(a, 1e-3), 0)
+        small[..., 3:] = a
+        canvas = np.zeros((size, size, 4), np.float32)
+        ox, oy = (size - w) // 2, (size - h) // 2
+        canvas[oy : oy + h, ox : ox + w] = small
+        cv2.imwrite(
+            str(out_dir / f'{name}.webp'),
+            (np.clip(canvas, 0, 1) * 255).round().astype(np.uint8),
+            [cv2.IMWRITE_WEBP_QUALITY, 92],
+        )
+        print(name, w, h)
+
+
 def portraits(path, names):
     """Planche de 4 x 2 bustes : une image par cellule, sans les traits noirs."""
     img = cv2.imread(path)
@@ -266,6 +325,19 @@ def portraits(path, names):
     print(len(known), 'portraits')
 
 
+def evenements(path, names):
+    """Planche de 4 x 4 scènes : une image par cellule, sans les traits noirs."""
+    img = cv2.imread(path)[1:-1, 1:-1]
+    h, w = img.shape[:2]
+    out_dir = ROOT / 'public/images/evenements'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for i, name in enumerate(names):
+        c, r = i % 4, i // 4
+        cell = img[round(r * h / 4) + 4 : round((r + 1) * h / 4) - 4, round(c * w / 4) + 4 : round((c + 1) * w / 4) - 4]
+        cv2.imwrite(str(out_dir / f'{name}.webp'), cell, [cv2.IMWRITE_WEBP_QUALITY, 92])
+        print(name, cell.shape[1], cell.shape[0])
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'figurines':
         figurines(sys.argv[2], sys.argv[3:])
@@ -275,6 +347,10 @@ if __name__ == '__main__':
         effets(sys.argv[2], sys.argv[3:])
     elif sys.argv[1] == 'icones':
         icones(sys.argv[2], sys.argv[3:])
+    elif sys.argv[1] == 'objets':
+        objets(sys.argv[2], sys.argv[3], sys.argv[4:])
+    elif sys.argv[1] == 'evenements':
+        evenements(sys.argv[2], sys.argv[3:])
     elif sys.argv[1] == 'portraits':
         portraits(sys.argv[2], sys.argv[3:])
     else:
