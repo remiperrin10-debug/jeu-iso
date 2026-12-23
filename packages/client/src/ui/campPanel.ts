@@ -530,7 +530,12 @@ export class CampPanel {
         'div',
         { class: 'sv-care' },
         h('b', {}, name),
-        h('span', { class: 'hp' }, h('i', { style: `width:${Math.round(ratio * 100)}%` }), hp),
+        h(
+          'span',
+          { class: `hp ${ratio > 0.5 ? 'fine' : ratio > 0.25 ? 'hurt' : ''}` },
+          h('i', { style: `width:${Math.round(ratio * 100)}%` }),
+          hp,
+        ),
         button(
           `Soigner · ${formatMoney(price)}`,
           () =>

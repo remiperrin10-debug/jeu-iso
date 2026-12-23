@@ -1488,6 +1488,27 @@ export class WorldScene extends Phaser.Scene {
       .map((x) => x.c);
   }
 
+  /**
+   * Hors combat : ce que vise la souris. Un ouvrage dessiné devant une case ne la cache pas : on
+   * marche derrière une palissade en cliquant l'herbe qu'on y voit. Un mort ne gêne pas.
+   */
+  private exploreTarget(wx: number, wy: number, cell: Cell | undefined): Creature | undefined {
+    return this.stackAt(wx, wy, cell).find(
+      (c) =>
+        (c.structure || !c.dead) &&
+        (!c.structure || c.structure === 'door' || !cell?.walkable || samePos(c.pos, cell)),
+    );
+  }
+
+  /** Un ouvrage ou un garde, en une ligne. */
+  private defenderLine(c: Creature): string {
+    const t = this.session.world.templates[c.templateId];
+    const hard = t?.hardness ? `, Solidité ${t.hardness}` : '';
+    if (c.dead) return `${c.name} : détruit (reconstruit après la vague).`;
+    const who = c.npcAlly ? ' — mené par l’ordinateur' : '';
+    return `${c.name} : ${c.hp}/${t?.hpMax ?? '?'} PV${hard}${who}.`;
+  }
+
   /** Préférence entre des pions qui se recouvrent : 0 pour ce que l'action vise d'habitude. */
   private aimRank(c: Creature): number {
     if (c.dead) return 3;
@@ -1761,9 +1782,11 @@ export class WorldScene extends Phaser.Scene {
     if (pointer.button !== 0 || this.isOverUi(pointer) || !this.mapView) return;
     const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     const cell = pickCell(this.index, world.x, world.y);
-    const target = this.creatureAt(world.x, world.y, cell);
-    const shift = pointer.event instanceof MouseEvent && pointer.event.shiftKey;
     const state = this.session.state;
+    const target = state.combat
+      ? this.creatureAt(world.x, world.y, cell)
+      : this.exploreTarget(world.x, world.y, cell);
+    const shift = pointer.event instanceof MouseEvent && pointer.event.shiftKey;
 
     if (!state.combat && this.tool) {
       const spot = this.toolCell(world.x, world.y, cell);
@@ -1821,14 +1844,7 @@ export class WorldScene extends Phaser.Scene {
       }
       // Lot 7 : un ouvrage ou un garde du fortin : sa fiche en une ligne.
       if (target && (target.structure || target.npcAlly)) {
-        const t = this.session.world.templates[target.templateId];
-        const hard = t?.hardness ? `, Solidité ${t.hardness}` : '';
-        this.game.events.emit(
-          'toast',
-          target.dead
-            ? `${target.name} : détruit (reconstruit après la vague).`
-            : `${target.name} : ${target.hp}/${t?.hpMax ?? '?'} PV${hard}${target.npcAlly ? ' — mené par l’ordinateur' : ''}.`,
-        );
+        this.game.events.emit('toast', this.defenderLine(target), 'info');
         return;
       }
       if (target?.side === 'party') {
@@ -2397,7 +2413,9 @@ export class WorldScene extends Phaser.Scene {
       cell = pickCell(this.index, wx, wy);
       if (!state.combat && this.tool) cell = this.toolCell(wx, wy, cell);
     }
-    let target = cell || wx ? this.creatureAt(wx, wy, cell) : undefined;
+    let target: Creature | undefined;
+    if (cell || wx)
+      target = state.combat ? this.creatureAt(wx, wy, cell) : this.exploreTarget(wx, wy, cell);
     if (card && card.mapId === state.mapId) {
       target = card;
       cell = this.index.cellAtPos(card.pos);
@@ -2507,6 +2525,19 @@ export class WorldScene extends Phaser.Scene {
         `${target.name} — créature de niveau ${t.level < 0 ? `−${-t.level}` : t.level}`,
         'Clic : engager le combat',
       ]);
+      return;
+    }
+    // Un pion, un ouvrage : la case allumée est la sienne, et le clic ne fait pas marcher.
+    if (target && !this.busy) {
+      this.preview.showHover(this.index.cellAtPos(target.pos), true);
+      this.preview.clear();
+      if (target.structure === 'door' && !target.dead)
+        this.game.events.emit('hud-tooltip', [
+          target.name,
+          `Clic : ${target.doorOpen ? 'fermer' : 'ouvrir'} (un héros sélectionné à côté)`,
+        ]);
+      else if (target.structure || target.npcAlly)
+        this.game.events.emit('hud-tooltip', [this.defenderLine(target)]);
       return;
     }
     const leader = state.creatures.find((c) => c.id === state.selectedIds[0]);

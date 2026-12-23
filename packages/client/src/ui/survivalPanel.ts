@@ -34,6 +34,9 @@ import { button, h, portraitImg } from './gamePanels.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 
+/** « est, nord et ouest ». */
+const LIST = new Intl.ListFormat('fr', { type: 'conjunction' });
+
 /** Outil de pose sur la carte, entre les vagues (événement « trap-mode »). */
 export type MapTool = 'trap' | 'remove' | WorkKind;
 
@@ -178,7 +181,7 @@ export class SurvivalPanel {
           { class: 'gp-sub' },
           undecided
             ? `Vague ${n} : choisissez la prochaine menace dans l’Intendance.`
-            : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''} · arrivée : ${(arrivalSides(s) ?? []).map((x) => sideName(s, this.session.world, x)).join(' et ') || `${def.sides} côté${def.sides > 1 ? 's' : ''}`}.${n === 1 ? ' Placez-vous et préparez vos sorts (C : fiche).' : ''}`,
+            : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''} · arrivée : ${LIST.format((arrivalSides(s) ?? []).map((x) => sideName(s, this.session.world, x))) || `${def.sides} côté${def.sides > 1 ? 's' : ''}`}.${n === 1 ? ' Placez-vous et préparez vos sorts (C : fiche).' : ''}`,
         ),
         button('Voir la carte', () => this.game.events.emit('show-map')),
         button(`Lancer la vague ${n}`, () => this.launch(), { primary: true, disabled: wait }),

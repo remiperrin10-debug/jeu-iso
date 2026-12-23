@@ -518,6 +518,12 @@
   background: #7c2a1f;
   z-index: -1;
 }
+.sv-care .hp.fine i {
+  background: #2f6b34;
+}
+.sv-care .hp.hurt i {
+  background: #7d5f1a;
+}
 .sv-care .gp-btn {
   min-width: 118px;
   text-align: center;

@@ -1,4 +1,4 @@
-# Jeu iso — RPG tactique isométrique (lot 7, étape 4)
+# Jeu iso — RPG tactique isométrique
 
 RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en ligne, sur les règles de Pathfinder 2e Remaster (licence ORC).
 
@@ -11,6 +11,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 **Lot 3** : le multijoueur. Un serveur Colyseus fait autorité : il reçoit les intentions des joueurs, les valide avec le même `applyIntent` et renvoie le nouvel état à tous ; il joue aussi les gobelins. Comptes (pseudo + mot de passe), écran d'accueil, parties à code de 4 lettres et lien d'invitation sont repris d'Epic Table. Chacun prend les héros libres qu'il veut ; un héros libre peut être joué par n'importe qui. Les parties sont sauvegardées (Postgres) et reprennent là où on les a laissées. Le jeu seul hors ligne reste disponible sans compte. On peut aussi frapper un allié ou frapper dans le vide.
 
 **Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
+
+**Corrections du test joueur** (décembre 2026) : une partie jouée à la souris sur les trois ponts a donné 35 points, dont 32 sont faits : Intendance par étapes, moitié des PV rendue entre deux vagues, infirmerie, relique de boss au choix, huile bouillante, herse, réparation, Se souvenir, sac à la façon de Baldur's Gate 2, vitesse des tours, visite de la carte. Voir « Corrections après le test joueur ».
 
 **Survie, deuxième version, étape E** : mode sans fin après la victoire, défi du jour avec son classement, difficulté réglée sur les quatre cartes.
 
@@ -74,34 +76,38 @@ Prérequis : **Node.js 22.18 ou plus récent** (il exécute directement le TypeS
 | Éviter d'être remarqué (Sora)              | Fiche (C) hors combat : clic sur l'activité d'exploration                |
 | Journal des jets                           | J (masqué par défaut ; en combat, les jets flottent au-dessus des pions) |
 | Aide en haut à gauche                      | H (affichée en exploration, masquée en combat)                           |
+| Menu, aide et réglages                     | Échap ou bouton « Menu » (en haut à gauche)                              |
 
 Au survol, le chemin du premier personnage sélectionné est tracé avec son coût, par exemple « 35 ft · 2 actions Marcher ». Une case inaccessible apparaît en rouge. Avec plusieurs personnages sélectionnés, le premier va sur la case visée et les autres sur les cases libres les plus proches.
 
 ### En combat
 
-| Action                         | Commande                                                                                                            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| Marcher                        | Clic sur une case (en bleu : 1 action, jaune : 2, orange : 3)                                                       |
-| Frapper                        | Clic sur un ennemi (corps à corps si possible, sinon arme à distance)                                               |
-| Choisir une action de la barre | Touches 1 à 9, ou clic sur le bouton                                                                                |
-| Onglets de la barre            | Tab, ou clic : Actions, Déplacement, Sorts, Manœuvres, Objets                                                       |
-| Page suivante de la barre      | 0, ou le bouton « ▸ 1/2 »                                                                                           |
-| Rang, nombre d'actions         | Petit menu au-dessus du sort quand il y a un choix (1 à 9, Échap)                                                   |
-| Détails d'une action           | Survol : infobulle en bas à droite (portée, zone, DD, raison si grisé)                                              |
-| Annuler l'action choisie       | Échap, clic droit sans glisser, ou « Annuler » du bandeau de visée                                                  |
-| Fin du tour                    | Entrée                                                                                                              |
-| Sorts                          | Onglet « Sorts » : groupés par rang, emplacements en pastilles (●●○)                                                |
-| Viser                          | La barre devient un bandeau : sort, zone, DD ; curseur en croix                                                     |
-| Viser une zone                 | Survol : la zone s'affiche (violet, rouge si elle touche un allié)                                                  |
-| Arc électrique sur 2 cibles    | Clic sur la 1re cible, puis la 2e (ou la même pour une seule)                                                       |
-| Sauter                         | Bouton « Sauter », puis une case en surbrillance                                                                    |
-| Charge soudaine (Kael, Bram)   | Bouton, puis clic sur l'ennemi : le trajet s'affiche au survol                                                      |
-| Réagir (Frappe réactive…)      | Fenêtre au centre : Oui (O) ou Non (N), 10 secondes                                                                 |
-| Réponse par défaut             | Cases à cocher de la fiche (C) : appliquées sans réponse à temps                                                    |
-| Recommencer la rencontre       | Bouton en fin de combat (victoire ou défaite)                                                                       |
-| Frapper un allié               | Bouton « Frapper » de la barre, puis clic sur l'allié                                                               |
-| Frapper dans le vide           | Bouton « Frapper », puis clic sur une case vide (1 action, aucun jet)                                               |
-| Porte du donjon (survie)       | Bouton « Ouvrir / Fermer la porte » à côté d'elle (1 action) ; hors combat : clic sur la porte avec un héros à côté |
+| Action                         | Commande                                                                                                                                |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Marcher                        | Clic sur une case (en bleu : 1 action, jaune : 2, orange : 3)                                                                           |
+| Frapper                        | Clic sur un ennemi (corps à corps si possible, sinon arme à distance)                                                                   |
+| Choisir une action de la barre | Touches 1 à 9, ou clic sur le bouton                                                                                                    |
+| Onglets de la barre            | Tab, ou clic : Actions, Déplacement, Sorts, Manœuvres, Objets                                                                           |
+| Page suivante de la barre      | 0, ou le bouton « ▸ 1/2 »                                                                                                               |
+| Rang, nombre d'actions         | Petit menu au-dessus du sort quand il y a un choix (1 à 9, Échap)                                                                       |
+| Détails d'une action           | Survol : infobulle en bas à droite (portée, zone, DD, raison si grisé)                                                                  |
+| Annuler l'action choisie       | Échap, clic droit sans glisser, ou « Annuler » du bandeau de visée                                                                      |
+| Fin du tour                    | Entrée                                                                                                                                  |
+| Sorts                          | Onglet « Sorts » : groupés par rang, emplacements en pastilles (●●○)                                                                    |
+| Viser                          | La barre devient un bandeau : sort, zone, DD ; curseur en croix                                                                         |
+| Viser une zone                 | Survol : la zone s'affiche (violet, rouge si elle touche un allié)                                                                      |
+| Arc électrique sur 2 cibles    | Clic sur la 1re cible, puis la 2e (ou la même pour une seule)                                                                           |
+| Sauter                         | Bouton « Sauter », puis une case en surbrillance                                                                                        |
+| Charge soudaine (Kael, Bram)   | Bouton, puis clic sur l'ennemi : le trajet s'affiche au survol                                                                          |
+| Réagir (Frappe réactive…)      | Fenêtre au centre : Oui (O) ou Non (N), 10 secondes                                                                                     |
+| Réponse par défaut             | Cases à cocher de la fiche (C) : appliquées sans réponse à temps                                                                        |
+| Recommencer la rencontre       | Bouton en fin de combat (victoire ou défaite)                                                                                           |
+| Frapper un allié               | Bouton « Frapper » de la barre, puis clic sur l'allié                                                                                   |
+| Frapper dans le vide           | Bouton « Frapper », puis clic sur une case vide (1 action, aucun jet)                                                                   |
+| Porte du donjon (survie)       | Bouton « Ouvrir / Fermer la porte » à côté d'elle (1 action) ; hors combat : clic sur la porte avec un héros à côté                     |
+| Viser par un portrait          | Barre d’initiative : survol, la créature clignote sur la carte ; clic, elle est visée ; clic droit, sa fiche                            |
+| Se souvenir (Recall Knowledge) | Onglet « Actions », « Se souvenir ◆ », puis clic sur un ennemi : résistances, faiblesses, immunités ; sans cela, l’aperçu n’en dit rien |
+| Vitesse des tours des autres   | V : ×1, ×2, ×4 ; F : passer jusqu’au tour de son héros                                                                                  |
 
 Au survol d'un ennemi, une infobulle donne les chances de toucher et de critique, les dégâts moyens et le détail du jet (bonus, malus d'attaques multiples, portée, tenaille, abri). Une action impossible est grisée ; son infobulle dit pourquoi.
 
@@ -125,17 +131,17 @@ Codes de la grille de debug : chiffre = hauteur z, P = pont (couche 1), X = bloq
 
 ### Dialogues, quêtes et inventaire
 
-| Action                         | Commande                                                                                         |
-| ------------------------------ | ------------------------------------------------------------------------------------------------ |
-| Parler à un habitant           | Clic sur lui : le premier héros sélectionné s'approche et lui parle (le groupe sélectionné suit) |
-| Choisir une réponse            | Clic sur la réponse, ou touches 1 à 9                                                            |
-| Quitter la conversation        | Bouton « Partir »                                                                                |
-| Fouiller un coffre ou un butin | Clic dessus : le héros s'approche, puis « Prendre » ou « Tout prendre »                          |
-| Sac des héros                  | Touche I ou bouton « Sac » (en bas à gauche) : prendre en main, ranger, boire, donner            |
-| Journal des quêtes             | Touche L ou bouton « Quêtes »                                                                    |
-| Acheter, vendre                | Dans la conversation avec Brunehilde : « Montrez-moi vos marchandises »                          |
-| Changer d'arme en combat       | Onglet « Objets » : « Prendre : Épée courte ◆ » (Interagir, 1 action)                            |
-| Potion en combat               | Onglet « Objets » : « Sac (I) ▸ » : boire ou faire boire à un allié au contact (2 actions)       |
+| Action                         | Commande                                                                                                                                                                    |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Parler à un habitant           | Clic sur lui : le premier héros sélectionné s'approche et lui parle (le groupe sélectionné suit)                                                                            |
+| Choisir une réponse            | Clic sur la réponse, ou touches 1 à 9                                                                                                                                       |
+| Quitter la conversation        | Bouton « Partir »                                                                                                                                                           |
+| Fouiller un coffre ou un butin | Clic dessus : le héros s'approche, puis « Prendre » ou « Tout prendre »                                                                                                     |
+| Sac des héros                  | Touche I ou bouton « Sac » : glisser un objet sur une main (prendre), la grille (ranger), un portrait (donner), une arme ou l’armure (graver une rune), la figurine (boire) |
+| Journal des quêtes             | Touche L ou bouton « Quêtes »                                                                                                                                               |
+| Acheter, vendre                | Dans la conversation avec Brunehilde : « Montrez-moi vos marchandises »                                                                                                     |
+| Changer d'arme en combat       | Onglet « Objets » : « Prendre : Épée courte ◆ » (Interagir, 1 action)                                                                                                       |
+| Potion en combat               | Onglet « Objets » : la potion, puis « Boire » ou « Faire boire à… » (allié au contact), 2 actions                                                                           |
 
 Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », une quête à rendre. Un message bleu annonce chaque mise à jour du journal.
 
@@ -155,20 +161,20 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 
 ### Mode survie (lot 7)
 
-| Action                           | Commande                                                                                                                                       |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Nouvelle run                     | Accueil : « Nouvelle run de survie » (compte nécessaire) ; `?survie=essai` sans sauvegarde                                                     |
-| Créer son magicien               | Écran « Mode survie — votre magicien » au début de la run ; « Défendre… »                                                                      |
-| Préparer la vague                | Entre deux vagues : se déplacer dans la cour, préparer ses sorts (C : fiche)                                                                   |
-| Récompense, achats, pièges       | Panneau « Intendance » à droite : une récompense sur trois, « Intendant ▸ », « Poser sur la carte » puis clic sur les cases (Échap : terminer) |
-| Monter de niveau                 | Après les vagues 3 et 7 : fenêtre de montée de niveau (« Plus tard » possible, avant la vague suivante)                                        |
-| Métamagie, parchemins, baguettes | Onglet « Sorts » : Allonge, Élargissement, puis le sort ; onglet « Objets » : « Parchemin : … », « Baguette : … »                              |
-| Nauséeux, immobilisé             | Boutons « Vomir » et « S’échapper » dans la barre d'actions                                                                                    |
-| Meilleurs scores                 | Accueil, sous « Mes parties » ; la fenêtre de fin de run donne la place de la run                                                              |
-| Lancer la vague suivante         | Bandeau du haut : « Lancer la vague N » (nom de la vague et nombre de côtés d'arrivée affichés)                                                |
-| Fiche d'un ouvrage ou d'un garde | Clic dessus hors combat : PV, Solidité                                                                                                         |
-| Reprendre une run                | « Mes parties » : ligne marquée « Survie » (vague atteinte, ennemis vaincus), « Reprendre »                                                    |
-| Fin de run                       | Fenêtre « … est tombé » ou « … a tenu ! » : nouvelle run ou accueil                                                                            |
+| Action                            | Commande                                                                                                                                                                          |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Nouvelle run                      | Accueil : « Nouvelle run de survie » (compte nécessaire) ; `?survie=essai` sans sauvegarde                                                                                        |
+| Créer son magicien                | Écran « Mode survie — votre magicien » au début de la run ; « Défendre… »                                                                                                         |
+| Préparer la vague                 | Entre deux vagues : se déplacer dans la cour, préparer ses sorts (C : fiche)                                                                                                      |
+| Récompense, achats, constructions | Panneau « Intendance » à droite, par étapes : récompense, pacte, menace, puis préparatifs (Soins, Boutique, Construction) ; « Poser », puis clic sur les cases (Échap : terminer) |
+| Monter de niveau                  | Après les vagues 3 et 7 : fenêtre de montée de niveau (« Plus tard » possible, avant la vague suivante)                                                                           |
+| Métamagie, parchemins, baguettes  | Onglet « Sorts » : Allonge, Élargissement, puis le sort ; onglet « Objets » : « Parchemin : … », « Baguette : … »                                                                 |
+| Nauséeux, immobilisé              | Boutons « Vomir » et « S’échapper » dans la barre d'actions                                                                                                                       |
+| Meilleurs scores                  | Accueil, sous « Mes parties » ; la fenêtre de fin de run donne la place de la run                                                                                                 |
+| Lancer la vague suivante          | Bandeau du haut : « Lancer la vague N » ; les flèches rouges montrent les côtés d’arrivée                                                                                         |
+| Fiche d'un ouvrage ou d'un garde  | Clic dessus hors combat : PV, Solidité                                                                                                                                            |
+| Reprendre une run                 | « Mes parties » : ligne marquée « Survie » (vague atteinte, ennemis vaincus), « Reprendre »                                                                                       |
+| Fin de run                        | Fenêtre « … est tombé » ou « … a tenu ! » : nouvelle run ou accueil                                                                                                               |
 
 ### Ligne de vue, brouillard et discrétion (lot 8)
 
@@ -230,8 +236,8 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Ténèbres                | Onglet « Sorts » (3 actions), puis clic sur une case à 120 ft : globe noir ; sans vision dans le noir, on n'y voit rien                                                      |
 | Dissipation de la magie | Onglet « Sorts », puis clic sur un allié (effet hostile), un ennemi (son effet bénéfique, ou sa convocation) ou une zone                                                     |
 | Contresort              | Don du magicien de survie : fenêtre quand un ennemi lance un sort préparé ; fiche (C) : « Contresort automatique »                                                           |
-| Graver une rune         | Hors combat, sac (I) : sur la rune, « Graver sur… » (l'arme) ou « Graver sur l'armure » ; la fiche (C) montre les runes                                                      |
-| Potions et élixirs      | Sac (I) : « Boire ◆◆ » ou « Faire boire à… » ; invisibilité, vision dans le noir et antidote se boivent en combat                                                            |
+| Graver une rune         | Hors combat, sac (I) : glisser la rune sur l’arme ou sur l’armure ; la fiche (C) montre les runes                                                                            |
+| Potions et élixirs      | Onglet « Objets » ou sac (I) ; invisibilité, vision dans le noir et antidote se boivent en combat                                                                            |
 | Objets portés           | Ils agissent depuis le sac ; fiche (C) : « Objets portés » ; en combat, boutons « Activer le bracelet », « Toucher guérisseur », « Masque terrifiant » (une fois par combat) |
 | Bracelets de déviation  | Fenêtre de réaction quand une flèche vous touche tout juste ; fiche (C) : « Bracelets de déviation automatiques »                                                            |
 | Butin                   | Campagne : coffre d'Aldric et butin des gobelins ; survie : un consommable par vague dans le sac, et le coffre du chef (rune ou objet porté) après une élite                 |
@@ -245,7 +251,7 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | En ruine (hypothèse)       | Un ouvrage sur trois manque au départ (jamais le cœur)                                                                                                                                                                                                                    |
 | Construction (hypothèse)   | 12 pièces au départ, +4 par vague repoussée, 24 ouvrages au plus. Barricade 1, palissade 2, brasero 1, chausse-trappes 1 ; reprendre un ouvrage rend ses pièces. Pas à moins de 6 cases d'une arrivée, ni en fermant tout chemin vers le cœur ; réparé après chaque vague |
 | Ravin (hypothèse)          | Repoussé dans le vide : Réflexes DD 20 pour se rattraper ; raté : chute de 60 ft, 30 dégâts, puis à terre sur la berge. Les créatures volantes ne tombent pas                                                                                                             |
-| Couper un pont (hypothèse) | Interagir, 2 actions, à la tête du pont ; ceux qui sont dessus tombent ; jamais le dernier ; retendu après la vague                                                                                                                                                       |
+| Couper un pont (hypothèse) | Interagir, 2 actions, à deux cases du pont ou moins, du côté défendu ; la case « Couper un pont » de la barre dit qui tombera ; jamais le dernier ; retendu après la vague                                                                                                |
 | Sortie des défenseurs      | Après 20 rounds, les gardes ouvrent la porte et vont à l'ennemi : une vague ne peut plus s'éterniser (toutes les cartes, fortin compris)                                                                                                                                  |
 | Simuler                    | `npm run sim -- --carte ponts --brume --ruine --seeds 1`                                                                                                                                                                                                                  |
 
@@ -285,7 +291,7 @@ Données : `packages/shared/src/data/bosses.ts` ; règles : `packages/shared/src
 | Phase     | Une seule fois, sous la moitié des PV, avant le tour suivant                                                                                                                                                                  |
 | Fossoyeur | Pas de zone ; un round sur deux, il relève un ennemi tombé à la moitié de ses PV, une fois chacun                                                                                                                             |
 | Gardes    | Menés par l'ordinateur, ils sortent de la zone avec leur dernière action                                                                                                                                                      |
-| Relique   | Boss de la vague 5 ; aussi une prime de danger moyen sur cinq                                                                                                                                                                 |
+| Relique   | Boss de la vague 5 : une relique à choisir parmi trois ; aussi une prime de danger moyen sur cinq                                                                                                                             |
 
 ### Engins de siège (survie, étape D)
 
@@ -307,7 +313,7 @@ Règles : `packages/shared/src/combat/siege.ts`. Chiffres simplifiés pour une s
 | Mode sans fin      | Après la 10e vague, « Continuer » : la victoire reste acquise et le score s'améliore avec les vagues tenues. Au-delà de la 10e : 12 % de budget et 3 PV temporaires de plus par vague, un boss parmi six toutes les cinq vagues                                                                                                                                                 |
 | Défi du jour       | `packages/shared/src/survival/daily.ts` : carte, réglages et pacte tirés de la date (heure de Paris) ; mêmes menaces, boss, événements et ennemis pour tous ; les jets de combat diffèrent. Essais illimités, le meilleur de chaque joueur au classement du jour (`/api/scores?defi=1`) ; les runs comptent aussi au tableau général. Essai hors ligne : `?survie=essai&defi=1` |
 | 20 parties au plus | Au-delà, la plus ancienne run de survie perdue est supprimée ; son score reste                                                                                                                                                                                                                                                                                                  |
-| Difficulté         | `pressure` de chaque carte (`survivalMaps.ts`) multiplie le budget d'XP : rien à la 1re vague, tout à partir de la 7e. Réglé pour 4 à 8 % de victoires de l'ordinateur en danger moyen                                                                                                                                                                                          |
+| Difficulté         | `pressure` de chaque carte (`survivalMaps.ts`) multiplie le budget d'XP : rien à la 1re vague, tout à partir de la 7e. Réglé pour 4 à 8 % de victoires de l'ordinateur en danger moyen ; remesuré le 23/12/2026 avec la moitié des PV rendue : fortin 7 % (240 runs), village 5 % (144), ponts 5 % (120), crypte 6 % (144)                                                      |
 | Combats sans fin   | Une créature assommée s'enjambe ; après 20 rounds, chacun marche vers l'adversaire le plus proche ; après 30 rounds (survie), portes, palissades et barricades perdent 10 PV par round                                                                                                                                                                                          |
 | Simuler            | `npm run sim -- --carte ponts --seeds 14` ; `--pression 1.8` essaie un autre réglage                                                                                                                                                                                                                                                                                            |
 
@@ -315,7 +321,7 @@ Règles : `packages/shared/src/combat/siege.ts`. Chiffres simplifiés pour une s
 
 | Action                       | Commande                                                                                                                                                 |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Engager un renfort           | Intendance, « Intendant ▸ », rubrique Renforts : Kael, Lyra, Bram, Sora, Isaure, Elio (barde), Ysolde (ensorceleuse), 80 po ; deux au plus               |
+| Engager un renfort           | Intendance, « Boutique », rubrique Renforts : Kael, Lyra, Bram, Sora, Isaure, Elio (barde), Ysolde (ensorceleuse), 80 po ; deux au plus                  |
 | Renfort en récompense        | Après les vagues 2, 5 et 8, la récompense « Renfort » propose un de ces personnages (sinon des gardes)                                                   |
 | Jouer un renfort             | Comme un héros : clic sur son pion ou son portrait ; il agit à son tour d'initiative                                                                     |
 | Sorts spontanés              | Onglet « Sorts » : le rang se choisit dans le petit menu ; la fiche (C) montre les emplacements libres par rang et le répertoire (★ = sort emblématique) |
@@ -653,7 +659,7 @@ Pour ajouter un habitant : son profil dans `packages/shared/src/content/npcs.ts`
 | Tours de magie        | 5 préparés (7 avec Extension de tours de magie), plus celui du programme ; plafonnés au nombre de tours codés                                                                                                                                                                                                                                                                                 |
 | Programmes d'école    | Seuls les sorts codés du programme sont proposés ; les autres sont listés comme non codés sur l'écran de création                                                                                                                                                                                                                                                                             |
 | Dons proposés         | Seulement des dons codés : elfe (Elfe agile, Magie d'un autre monde), humain (Ambition naturelle, Formation générale), gobelin (Brûle-le !, armes gobelines), orc (Férocité orque, armes orques, Férocité éternelle au niveau 5) ; magicien (Allonge, Élargissement, Extension de tours de magie, Focalisation liée) ; généraux (Robustesse, Pied léger, Initiative incroyable, Perspicacité) |
-| « Une fois par jour » | Une vague tient lieu de journée (repos complet après chaque vague) : baguettes, Férocité orque, objet lié et emplacements reviennent ; Armure mystique dure jusqu'à la fin de la vague                                                                                                                                                                                                        |
+| « Une fois par jour » | Une vague tient lieu de journée (pour les sorts et les pouvoirs ; depuis décembre 2026, les PV ne reviennent qu’à moitié) : baguettes, Férocité orque, objet lié et emplacements reviennent ; Armure mystique dure jusqu'à la fin de la vague                                                                                                                                                 |
 | Montée de niveau      | Fixée : niveau 4 après la vague 3, niveau 5 après la vague 7 ; les vagues gardent leur budget d'XP, calculé sur le nouveau niveau                                                                                                                                                                                                                                                             |
 | Or et prix            | 15 po au départ, 10 po + 5 po × vague après chaque vague ; prix du GM Core ; un garde coûte 10 po (pas de prix dans les règles) ; 6 gardes et 16 pièges au plus                                                                                                                                                                                                                               |
 | Récompenses           | Une par catégorie, tirée au hasard selon la vague (rangs 2 à partir de la vague 3, rangs 3 à partir de la vague 6) ; une bourse remplace un renfort ou un objet permanent quand il n'y en a plus                                                                                                                                                                                              |
@@ -876,7 +882,7 @@ Règles relevées : Player Core (barde p. 94-101, Hymne de courage p. 370, Contr
 | Muse et lignage             | Fixés : barde maître de musique (Composition persistante, Apaisement), ensorceleur draconique arcanique (dons du sang : Bouclier, Terreur, Invisibilité, Rapidité)                                                                                                                                                  |
 | Renforts                    | Les cinq prétirés (sauf le magicien, déjà le héros) et les deux nouveaux ; 80 po pour la run (prix du jeu) ; deux au plus en plus des gardes ; joués par le joueur ; au niveau du magicien (3 à 5), montent avec lui                                                                                                |
 | Récompense                  | Après les vagues 2, 5 et 8, la récompense « Renfort » est un personnage tiré au sort parmi ceux qui peuvent venir (sinon des gardes, comme avant)                                                                                                                                                                   |
-| Chute et mort               | À terre à la fin de la vague (mourant ou inconscient) : il se relève à 1 PV (les autres récupèrent tout) ; mort : perdu pour la run, il ne peut pas être réengagé                                                                                                                                                   |
+| Chute et mort               | À terre à la fin de la vague (mourant ou inconscient) : il se relève à 1 PV (les autres récupèrent la moitié des PV perdus) ; mort : perdu pour la run, il ne peut pas être réengagé                                                                                                                                |
 | Progression                 | Capacités de classe aux niveaux 3 et 5 (maîtrises, Pas furieux, attaque sournoise 2d6, source divine au rang le plus haut, emplacements), primes d'attributs du niveau 5 ; un don général au niveau 3 (Robustesse le plus souvent)                                                                                  |
 | Dons fixés                  | Seuls des dons déjà codés : Allonge de sort (barde 2, ensorceleur par Ambition naturelle), Élargissement de sort (ensorceleur 2) ; les autres dons de classe et de compétence des niveaux 2 et 4 ne sont pas modélisés                                                                                              |
 | Maîtrise du guerrier        | Maître dans toutes ses armes au niveau 5 (les règles : un groupe, ici les épées : Kael n'a qu'une épée longue)                                                                                                                                                                                                      |
@@ -961,6 +967,30 @@ Figurines, portraits et textures peints avec Gemini (images marquées par Google
 | Actions   | Tuiles façon BG3 : icône, touche, coût en losanges, nombre restant, nom ; détails au survol                                                                                                                                                   |
 | Icônes    | `images/icones/<nom>.webp`, au nom du sort ou de l'action ; `decoupe.py icones` remplace une icône provisoire par la peinte                                                                                                                   |
 | Polices   | Cinzel (titres) et Alegreya Sans modifiée (« Texte Jeu »), licence SIL OFL, dans `public/polices`                                                                                                                                             |
+
+## Corrections après le test joueur (décembre 2026)
+
+Rapport : 35 points relevés en jouant à la souris sur les trois ponts. Rémi en a gardé 32 ; écartés : Tenir la position (25), Préparer une action (29), écran de défaite détaillé (34).
+
+| Sujet                        | Choix                                                                                                                                                                                                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Récupération                 | Une vague repoussée rend la moitié des PV perdus (arrondie au supérieur) aux héros et aux gardes. Emplacements de sorts, baguettes et pouvoirs « une fois par jour » reviennent comme avant ; cœur et ouvrages sont réparés                                                                       |
+| Montée de niveau             | Ajoute les PV gagnés, sans soigner le reste                                                                                                                                                                                                                                                       |
+| Infirmerie (hypothèse)       | 1 po pour 5 PV, un blessé ou tous à la fois                                                                                                                                                                                                                                                       |
+| Récompenses (hypothèse)      | Trois lots de même valeur en boutique : 25 po + 5 po par vague ; 80 po après les vagues 2, 5 et 8, si un renfort est proposé. Un lot trop maigre est complété en or. Une rune n’est proposée que si elle peut se graver tout de suite                                                             |
+| Relique de boss              | À choisir parmi trois ; 80 po si le magicien en porte déjà quatre                                                                                                                                                                                                                                 |
+| Gardes                       | 10 po partout (boutique et événements)                                                                                                                                                                                                                                                            |
+| Se souvenir                  | Recall Knowledge, Player Core p. 231 ; DD selon le niveau, GM Core p. 52 ; après un échec, ce héros ne retente pas, GM Core p. 54. Hypothèses : une seule question (résistances, faiblesses, immunités), jet montré, savoir partagé par le groupe jusqu’à la fin de la partie, DD +2 pour un boss |
+| Huile bouillante (hypothèse) | Chaudron : 3 pièces, trois au plus ; une fois par vague, 2 actions : 4 cases à 15 ft, 4d6 feu, Réflexes DD 18 ; un garde voisin s’en sert seul                                                                                                                                                    |
+| Herse                        | 4 pièces, sur une porte extérieure ; elle tombe quand la porte cède. Solidité 10, 40 PV (GM Core p. 252, structure en bois) ; porte et herse reviennent après la vague                                                                                                                            |
+| Réparer (hypothèse)          | 2 actions et 2 pièces : 15 PV rendus au cœur ou à un ouvrage voisin. Dans la règle, réparer prend 10 minutes                                                                                                                                                                                      |
+| Pièces de construction       | Le surplus se vend 1 po la pièce                                                                                                                                                                                                                                                                  |
+| Côtés d’arrivée              | Tirés dès la fin de la vague précédente et montrés par des flèches (`survival/sides.ts`)                                                                                                                                                                                                          |
+| Vue de la garnison           | En survie, héros et gardes partagent ce qu’ils voient ; les règles de détection restent propres à chacun                                                                                                                                                                                          |
+| Ennemis sans mort lente      | Morts-vivants et engins sont détruits à 0 PV, même par une arme non létale                                                                                                                                                                                                                        |
+| Point d’héroïsme, réactions  | Pas de compte à rebours en solo ; 10 secondes en ligne                                                                                                                                                                                                                                            |
+| Vitesse                      | V : ×1, ×2, ×4 pour les tours des autres ; F : passer jusqu’au tour de son héros                                                                                                                                                                                                                  |
+| Sac                          | `ui/bagPanel.ts`, à la façon de Baldur's Gate 2 : figurine, emplacements, grille, détail ; tout se glisse. Icônes des objets : `tools/assets/objets` (volumes calculés en C, sans Gemini), à repeindre un jour                                                                                    |
 
 ## Mise en ligne sur Render (service web)
 

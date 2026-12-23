@@ -40,7 +40,7 @@ const SKILLS_BY_TRAIT: Readonly<Record<string, readonly LoreSkill[]>> = {
   object: ['crafting'],
 };
 
-/** DD selon le niveau 0 à 10 (GM Core p. 52) ; 13 au niveau −1, comme les fiches de monstres. */
+/** DD selon le niveau 0 à 10 (GM Core p. 52) ; 13 au niveau −1 (fiches des Archives of Nethys). */
 const LEVEL_DC = [14, 15, 16, 18, 19, 20, 22, 23, 24, 26, 27];
 
 /** Sorte de créature : l'élite et l'affaiblie sont de la même sorte que l'ordinaire. */
@@ -131,7 +131,7 @@ export function evaluateRecall(
     return no(`${c.name} n’en sait pas plus. Un autre héros peut essayer.`);
   if (c.raging) return no('Pas d’action de concentration pendant la rage.');
   const aware = detectionOf(s, world, c, target);
-  if (aware !== 'observed' && aware !== 'concealed') return no('Il faut voir la créature.');
+  if (aware !== 'observed' && aware !== 'concealed') return no(`${c.name} ne la voit pas.`);
   return { possible: true, skill, parts, dc };
 }
 
