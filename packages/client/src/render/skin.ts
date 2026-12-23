@@ -3,7 +3,9 @@
  * parchemin, boutons) et polices. Les panneaux HTML ont les mêmes dans ui/skin.css.
  */
 import type Phaser from 'phaser';
+import { ITEMS } from '@jeu-iso/shared';
 import icones from './icones.json';
+import { itemIconUrl } from './itemArt.ts';
 
 export const FONT_TEXT = '"Texte Jeu", Arial, sans-serif';
 export const FONT_TITLE = 'Cinzel, Georgia, serif';
@@ -19,6 +21,9 @@ export function preloadSkin(scene: Phaser.Scene): void {
   scene.load.image(FRAME, 'images/ui/cadre.webp');
   scene.load.image(PAPER, 'images/ui/parchemin.webp');
   for (const id of ICONS) scene.load.image(`ico-${id}`, `images/icones/${id}.webp`);
+  // Potions et élixirs, dans la barre d'actions.
+  for (const i of Object.values(ITEMS))
+    if (i.heal || i.drink) scene.load.image(`ico-${i.id}`, itemIconUrl(i.id));
 }
 
 /** Les textes de Phaser sont dessinés une fois : les polices doivent être prêtes avant. */
@@ -141,8 +146,8 @@ const BY_LABEL: readonly [RegExp, string][] = [
 ];
 
 export function iconKey(scene: Phaser.Scene, label: string, id?: string): string {
-  const own = id && ICONS.has(id) ? id : undefined;
-  const name = own ?? BY_LABEL.find(([re]) => re.test(label))?.[1] ?? 'objet';
+  if (id && scene.textures.exists(`ico-${id}`)) return `ico-${id}`;
+  const name = BY_LABEL.find(([re]) => re.test(label))?.[1] ?? 'objet';
   const key = `ico-${name}`;
   return scene.textures.exists(key) ? key : 'ico-objet';
 }

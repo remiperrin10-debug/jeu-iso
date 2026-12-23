@@ -145,6 +145,11 @@ export function portraitUrl(id: string): string | null {
   return PORTRAITS.has(id) ? `images/portraits/${id}.webp` : null;
 }
 
+/** Adresse de la figurine peinte pour les panneaux HTML, ou null. */
+export function figureUrl(id: string): string | null {
+  return FIGURES[id] ? `images/figurines/${id}.webp` : null;
+}
+
 /** Portrait cadré sur le visage, qui remplit le rectangle (x, y, w, h). */
 export function addPortrait(
   scene: Phaser.Scene,

@@ -262,12 +262,6 @@
 }
 
 /* Sac : à gauche, sous l'aide. */
-.gp-inventory {
-  left: 12px;
-  top: 70px;
-  width: min(560px, 94vw);
-  max-height: calc(100vh - 180px);
-}
 .gp-heroes {
   display: flex;
   gap: 4px;

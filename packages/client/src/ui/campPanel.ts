@@ -19,6 +19,7 @@ import {
   aliveCompanions,
   bossById,
   carePrice,
+  companionOfEntry,
   chosenThreat,
   formatMoney,
   isPactWave,
@@ -34,7 +35,8 @@ import {
   woundedDefenders,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
-import { button, h, portraitImg } from './gamePanels.ts';
+import { itemIcon } from './bagPanel.ts';
+import { button, h, portraitImg } from './dom.ts';
 import type { MapTool } from './survivalPanel.ts';
 
 export const BOSS_PORTRAITS: Readonly<Record<string, string>> = {
@@ -82,11 +84,22 @@ export interface CampHost {
   levelUp: () => void;
 }
 
+/** Image d'un article ou d'une récompense : objet, garde, renfort ou or (rien pour une relique). */
+function goodsIcon(id: string): HTMLElement | null {
+  const face = id === 'garde' ? 'garde-fortin' : companionOfEntry(id);
+  if (face) return h('span', { class: 'it-icon face' }, portraitImg(face));
+  if (relicById(id)) return null;
+  if (id === 'or')
+    return h('span', { class: 'it-icon' }, h('img', { src: 'images/icones/sac.webp', alt: '' }));
+  return itemIcon(id);
+}
+
 /** Carte d'une récompense, d'une relique… : genre, nom, texte, valeur. */
 export function rewardCard(r: Reward, onPick: () => void): HTMLElement {
   return h(
     'button',
     { type: 'button', class: `sv-reward ${r.kind}`, onclick: onPick },
+    goodsIcon(r.id),
     h(
       'span',
       { class: 'kind' },
@@ -595,6 +608,7 @@ export class CampPanel {
     return h(
       'div',
       { class: `sv-item${why ? ' off' : ''}` },
+      goodsIcon(e.id),
       h(
         'div',
         { class: 'what' },

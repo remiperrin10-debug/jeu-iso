@@ -553,6 +553,36 @@
   margin-top: 8px;
 }
 
+/* Image d'un article ou d'une récompense. */
+.sv-item > .it-icon {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  align-self: flex-start;
+}
+.sv-item.off > .it-icon {
+  opacity: 0.55;
+}
+.it-icon.face .gp-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 18%;
+  border: 1px solid #6b5330;
+}
+.sv-reward:has(> .it-icon) {
+  position: relative;
+  padding-left: 66px;
+  min-height: 62px;
+}
+.sv-reward > .it-icon {
+  position: absolute;
+  left: 9px;
+  top: 9px;
+  width: 48px;
+  height: 48px;
+}
+
 /* Boss vaincu : trois reliques. */
 .sv-event.boss {
   width: min(760px, calc(100vw - 32px));

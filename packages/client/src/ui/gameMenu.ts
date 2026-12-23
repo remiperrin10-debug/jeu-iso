@@ -35,7 +35,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['F', 'passer jusqu’au tour de votre héros'],
   ['O / N', 'répondre à une réaction'],
   ['C', 'fiche'],
-  ['I', 'sac'],
+  ['I', 'sac (les objets se glissent)'],
   ['J', 'journal'],
   ['L', 'quêtes (campagne)'],
   ['G', 'grille'],
@@ -63,6 +63,10 @@ const COMBAT: readonly (readonly [string, string])[] = [
     'Une action pour apprendre les résistances, faiblesses et immunités d’un ennemi en vue. Sans elle, l’aperçu des dégâts n’en dit rien.',
   ],
   ['Retarder', 'Finir son tour maintenant et rejouer après la créature choisie.'],
+  [
+    'Sac',
+    'Glissez un objet : sur une main pour le prendre, sur un portrait pour le donner, une rune sur l’arme ou l’armure pour la graver. En combat, prendre ou donner coûte 1 action, boire 2.',
+  ],
   [
     'Point d’héroïsme',
     'Relancer un jet raté. Le magicien et ses renforts en gagnent un par vague repoussée, trois au plus.',

@@ -6,66 +6,15 @@
  */
 import './panels.css';
 import type Phaser from 'phaser';
-import type { Creature, GameState, Intent, ItemStack } from '@jeu-iso/shared';
-import {
-  QUESTS,
-  canAct,
-  formatMoney,
-  isHero,
-  inMeleeReach,
-  itemById,
-  nextTo,
-  npcDef,
-  sellPrice,
-  WEAPONS,
-  armorEnergyResistances,
-  etchProblem,
-  resistEnergyChoices,
-  runeById,
-} from '@jeu-iso/shared';
-import { portraitUrl } from '../render/art.ts';
+import type { Creature, GameState, Intent } from '@jeu-iso/shared';
+import { QUESTS, formatMoney, itemById, nextTo, npcDef, sellPrice } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
+import { BagPanel, itemIcon } from './bagPanel.ts';
+import { button, h, portraitImg } from './dom.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 
-export type Child = Node | string | null | undefined | false;
-type Attrs = Record<string, string | boolean | ((e: Event) => void) | undefined>;
-
-export function h(tag: string, attrs: Attrs = {}, ...children: Child[]): HTMLElement {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === false) continue;
-    if (typeof v === 'function') el.addEventListener(k.replace(/^on/, ''), v);
-    else if (v === true) el.setAttribute(k, '');
-    else if (k === 'class') el.className = v;
-    else el.setAttribute(k, v);
-  }
-  for (const c of children) if (c !== null && c !== undefined && c !== false) el.append(c);
-  return el;
-}
-
-/** Habillage : portrait peint d'un personnage (rien si l'image n'existe pas). */
-export function portraitImg(id: string): HTMLElement | null {
-  const src = portraitUrl(id);
-  return src ? h('img', { class: 'gp-portrait', src, alt: '' }) : null;
-}
-
-export function button(
-  label: string,
-  onClick: () => void,
-  opts: { primary?: boolean; disabled?: string | false; title?: string } = {},
-): HTMLElement {
-  return h(
-    'button',
-    {
-      type: 'button',
-      class: opts.primary ? 'gp-btn primary' : 'gp-btn',
-      disabled: !!opts.disabled,
-      title: opts.disabled || opts.title,
-      onclick: onClick,
-    },
-    label,
-  );
-}
+export type { Child } from './dom.ts';
+export { button, h, portraitImg } from './dom.ts';
 
 const DIGITS: Record<string, number> = {};
 for (let i = 1; i <= 9; i++) {
@@ -77,13 +26,12 @@ export class GamePanels {
   private readonly session: Session;
   private readonly game: Phaser.Game;
   private readonly dialogue: HTMLElement;
-  private readonly inventory: HTMLElement;
+  private readonly bag: BagPanel;
   private readonly loot: HTMLElement;
   private readonly quests: HTMLElement;
   private readonly bagButton: HTMLElement;
   private readonly questButton: HTMLElement;
   private readonly toolbar: HTMLElement;
-  private invHero: string | null = null;
   private lootBox: { containerId: string; heroId: string } | null = null;
   private shownLines = 0;
   private dialogueNpc = '';
@@ -102,10 +50,11 @@ export class GamePanels {
     const toolbar = h('div', { class: 'gp-toolbar' }, this.bagButton, this.questButton);
     this.toolbar = toolbar;
     this.dialogue = h('div', { class: 'gp-panel gp-dialogue hidden' });
-    this.inventory = h('div', { class: 'gp-panel gp-inventory hidden' });
+    this.bag = new BagPanel(session, (message) => this.toast(message));
+    this.bag.onToggle = () => this.refreshButtons();
     this.loot = h('div', { class: 'gp-panel gp-loot hidden' });
     this.quests = h('div', { class: 'gp-panel gp-quests hidden' });
-    document.body.append(toolbar, this.dialogue, this.inventory, this.loot, this.quests);
+    document.body.append(toolbar, this.dialogue, this.bag.el, this.loot, this.quests);
     session.subscribe(() => this.refresh());
     session.onMembers(() => this.refresh());
     window.addEventListener('keydown', (e) => this.onKey(e));
@@ -115,9 +64,8 @@ export class GamePanels {
 
   /** Échap : sac, quêtes et fouille ; dit s'il y avait quelque chose à fermer. */
   private closeAll(): boolean {
-    const open =
-      !!this.lootBox || [this.inventory, this.quests].some((x) => !x.classList.contains('hidden'));
-    this.inventory.classList.add('hidden');
+    const open = !!this.lootBox || this.bag.open || !this.quests.classList.contains('hidden');
+    this.bag.close();
     this.quests.classList.add('hidden');
     this.closeLoot();
     this.refreshButtons();
@@ -168,7 +116,7 @@ export class GamePanels {
 
   refresh(): void {
     this.renderDialogue();
-    if (!this.inventory.classList.contains('hidden')) this.renderInventory();
+    this.bag.refresh();
     if (this.lootBox) this.renderLoot();
     if (!this.quests.classList.contains('hidden')) this.renderQuests();
     // Les chiffres servent aux répliques tant qu'on mène une conversation.
@@ -180,7 +128,7 @@ export class GamePanels {
   }
 
   private refreshButtons(): void {
-    this.bagButton.classList.toggle('on', !this.inventory.classList.contains('hidden'));
+    this.bagButton.classList.toggle('on', this.bag.open);
     this.questButton.classList.toggle('on', !this.quests.classList.contains('hidden'));
   }
 
@@ -277,6 +225,7 @@ export class GamePanels {
       return h(
         'tr',
         {},
+        h('td', { class: 'pic' }, itemIcon(s.itemId)),
         h('td', {}, item.name, h('div', { class: 'desc' }, item.description)),
         h('td', { class: 'qty' }, `×${s.qty}`),
         h(
@@ -304,6 +253,7 @@ export class GamePanels {
         return h(
           'tr',
           {},
+          h('td', { class: 'pic' }, itemIcon(s.itemId)),
           h('td', {}, item.name),
           h('td', { class: 'qty' }, `×${s.qty}`),
           h(
@@ -355,254 +305,13 @@ export class GamePanels {
   // ---------------------------------------------------------------- sac
 
   toggleInventory(heroId?: string): void {
-    const open = this.inventory.classList.contains('hidden') || (heroId && heroId !== this.invHero);
-    if (heroId) this.invHero = heroId;
-    this.inventory.classList.toggle('hidden', !open);
-    if (open) {
-      this.quests.classList.add('hidden');
-      this.renderInventory();
-    }
+    if (this.bag.toggle(heroId)) this.quests.classList.add('hidden');
     this.refreshButtons();
-  }
-
-  private heroes(): Creature[] {
-    return this.state.creatures.filter((c) => isHero(c));
   }
 
   /** Pourquoi ce héros ne peut pas utiliser ses objets maintenant (null : il peut). */
   private bagBlocker(c: Creature): string | null {
-    if (c.dead) return `${c.name} est mort.`;
-    if (!this.session.canControl(c.id)) return this.session.refusal(c.id);
-    const combat = this.state.combat;
-    if (combat && combat.order.includes(c.id)) {
-      if (combat.activeId !== c.id) return `Ce n’est pas le tour de ${c.name}.`;
-      if (!canAct(c)) return `${c.name} ne peut pas agir.`;
-    }
-    return null;
-  }
-
-  private renderInventory(): void {
-    const heroes = this.heroes();
-    const selected = this.state.selectedIds[0];
-    if (!this.invHero || !heroes.some((c) => c.id === this.invHero))
-      this.invHero =
-        this.state.combat?.activeId && heroes.some((c) => c.id === this.state.combat?.activeId)
-          ? this.state.combat.activeId
-          : (selected ?? heroes[0]?.id ?? null);
-    const hero = heroes.find((c) => c.id === this.invHero);
-    if (!hero) return;
-    const combat = !!this.state.combat && this.state.combat.order.includes(hero.id);
-    const blocker = this.bagBlocker(hero);
-    const tabs = h(
-      'div',
-      { class: 'gp-heroes' },
-      ...heroes.map((c) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            class: c.id === hero.id ? 'gp-btn on' : 'gp-btn',
-            onclick: () => {
-              this.invHero = c.id;
-              this.renderInventory();
-            },
-          },
-          c.name,
-        ),
-      ),
-    );
-    const mates = heroes.filter((c) => c.id !== hero.id && !c.dead && c.mapId === hero.mapId);
-    const rows = hero.inventory.map((s) => this.itemRow(hero, s, mates, combat, blocker));
-    this.inventory.replaceChildren(
-      h(
-        'div',
-        { class: 'gp-head' },
-        h('span', { class: 'gp-title' }, `Sac de ${hero.name}`),
-        h(
-          'span',
-          { class: 'gp-sub' },
-          combat
-            ? 'En combat : prendre une arme 1 action, donner 1 action (au contact), potion 2 actions'
-            : 'Hors combat, tout est gratuit',
-        ),
-        button('Fermer', () => this.toggleInventory()),
-      ),
-      tabs,
-      h(
-        'div',
-        { class: 'gp-body' },
-        blocker ? h('div', { class: 'gp-hint' }, blocker) : null,
-        rows.length
-          ? h('table', { class: 'gp-items' }, ...rows)
-          : h('div', { class: 'gp-hint' }, 'Sac vide.'),
-      ),
-      h(
-        'div',
-        { class: 'gp-foot' },
-        h(
-          'span',
-          {},
-          'Bourse du groupe : ',
-          h('span', { class: 'gp-money' }, formatMoney(this.state.money)),
-        ),
-      ),
-    );
-  }
-
-  private itemRow(
-    hero: Creature,
-    s: ItemStack,
-    mates: Creature[],
-    combat: boolean,
-    blocker: string | null,
-  ): HTMLElement {
-    const item = itemById(s.itemId);
-    const held = hero.held.includes(s.itemId);
-    const acts: HTMLElement[] = [];
-    const cost = (n: number): string => (combat ? ` ${'◆'.repeat(n)}` : '');
-    if (item.kind === 'weapon' || item.light) {
-      acts.push(
-        held
-          ? button(
-              `Ranger${cost(1)}`,
-              () => this.act([{ type: 'stow', creatureId: hero.id, itemId: s.itemId }]),
-              {
-                disabled: blocker ?? false,
-              },
-            )
-          : button(
-              `Prendre en main${cost(1)}`,
-              () => this.act([{ type: 'wield', creatureId: hero.id, itemId: s.itemId }]),
-              { disabled: blocker ?? false },
-            ),
-      );
-    }
-    // Lot 10, étape 3 : graver une rune (hors combat).
-    const rune = item.rune ? runeById(item.rune) : undefined;
-    if (rune) {
-      const why = combat ? 'Hors combat seulement' : blocker;
-      if (rune.slot === 'weapon') {
-        const weapons = [
-          ...new Set([...hero.held, ...hero.inventory.map((st) => st.itemId)]),
-        ].filter((id) => !!WEAPONS[id] && !WEAPONS[id]?.natural);
-        const ok = weapons.filter((id) => !etchProblem(hero, rune, id));
-        acts.push(
-          this.choice(
-            'Graver sur…',
-            ok.map((id) => ({ id, name: WEAPONS[id]?.name ?? id })),
-            !!why || ok.length === 0,
-            (id) =>
-              this.act([{ type: 'etchRune', creatureId: hero.id, itemId: s.itemId, weaponId: id }]),
-          ),
-        );
-      } else if (rune.energyChoice) {
-        acts.push(
-          this.choice(
-            'Graver : résister à…',
-            resistEnergyChoices().filter((e) => !armorEnergyResistances(hero).includes(e.id)),
-            !!why || !!etchProblem(hero, rune),
-            (energy) =>
-              this.act([{ type: 'etchRune', creatureId: hero.id, itemId: s.itemId, energy }]),
-          ),
-        );
-      } else {
-        const problem = etchProblem(hero, rune);
-        acts.push(
-          button(
-            'Graver sur l’armure',
-            () => this.act([{ type: 'etchRune', creatureId: hero.id, itemId: s.itemId }]),
-            { disabled: why ?? problem ?? false },
-          ),
-        );
-      }
-    }
-    if (item.heal || item.drink) {
-      // Lot 10, étape 3 : un effet sans soins (invisibilité…) ne se boit qu'en combat.
-      const drinkBlocker = blocker ?? (!combat && !item.heal ? 'En combat seulement' : null);
-      acts.push(
-        button(
-          `Boire${cost(2)}`,
-          () =>
-            this.act([
-              { type: 'useItem', creatureId: hero.id, itemId: s.itemId, targetId: hero.id },
-            ]),
-          { disabled: drinkBlocker ?? false },
-        ),
-      );
-      const targets = mates.filter((m) => !combat || inMeleeReach(this.session.world, hero, m));
-      if (targets.length > 0)
-        acts.push(
-          this.picker(`Faire boire à…`, targets, !!drinkBlocker, (id) =>
-            this.act([{ type: 'useItem', creatureId: hero.id, itemId: s.itemId, targetId: id }]),
-          ),
-        );
-    }
-    if (!item.fixed) {
-      const targets = mates.filter(
-        (m) => !combat || (inMeleeReach(this.session.world, hero, m) && canAct(m)),
-      );
-      if (targets.length > 0)
-        acts.push(
-          this.picker(`Donner${combat ? ' ◆' : ''} à…`, targets, !!blocker, (id) =>
-            this.act([
-              { type: 'giveItem', creatureId: hero.id, itemId: s.itemId, qty: 1, targetId: id },
-            ]),
-          ),
-        );
-    }
-    const tags: HTMLElement[] = [];
-    if (held) tags.push(h('span', { class: 'tag' }, 'en main'));
-    if (item.fixed) tags.push(h('span', { class: 'tag worn' }, 'porté'));
-    if (item.kind === 'quest') tags.push(h('span', { class: 'tag' }, 'quête'));
-    return h(
-      'tr',
-      {},
-      h('td', {}, item.name, ...tags, h('div', { class: 'desc' }, item.description)),
-      h('td', { class: 'qty' }, s.qty > 1 ? `×${s.qty}` : ''),
-      h('td', { class: 'acts' }, ...acts),
-    );
-  }
-
-  /** Menu déroulant « Donner à… » : choisir un héros déclenche l'action. */
-  /** Lot 10, étape 3 : liste déroulante de choix (arme à graver, énergie). */
-  private choice(
-    label: string,
-    options: { id: string; name: string }[],
-    disabled: boolean,
-    pick: (id: string) => void,
-  ): HTMLElement {
-    const sel = h(
-      'select',
-      { disabled },
-      h('option', { value: '' }, label),
-      ...options.map((o) => h('option', { value: o.id }, o.name)),
-    ) as HTMLSelectElement;
-    sel.addEventListener('change', () => {
-      const id = sel.value;
-      sel.value = '';
-      if (id) pick(id);
-    });
-    return sel;
-  }
-
-  private picker(
-    label: string,
-    targets: Creature[],
-    disabled: boolean,
-    pick: (id: string) => void,
-  ): HTMLElement {
-    const sel = h(
-      'select',
-      { disabled },
-      h('option', { value: '' }, label),
-      ...targets.map((t) => h('option', { value: t.id }, t.name)),
-    ) as HTMLSelectElement;
-    sel.addEventListener('change', () => {
-      const id = sel.value;
-      sel.value = '';
-      if (id) pick(id);
-    });
-    return sel;
+    return this.bag.blocker(c);
   }
 
   // ---------------------------------------------------------------- fouille
@@ -636,6 +345,7 @@ export class GamePanels {
       return h(
         'tr',
         {},
+        h('td', { class: 'pic' }, itemIcon(s.itemId)),
         h('td', {}, item.name, item.kind === 'quest' ? h('span', { class: 'tag' }, 'quête') : null),
         h('td', { class: 'qty' }, s.qty > 1 ? `×${s.qty}` : ''),
         h(
@@ -650,6 +360,11 @@ export class GamePanels {
         h(
           'tr',
           {},
+          h(
+            'td',
+            { class: 'pic' },
+            h('span', { class: 'it-icon' }, h('img', { src: 'images/icones/sac.webp', alt: '' })),
+          ),
           h('td', {}, h('span', { class: 'gp-money' }, formatMoney(box.money))),
           h('td', { class: 'qty' }, ''),
           h(

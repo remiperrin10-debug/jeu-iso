@@ -47,6 +47,7 @@ import {
   weaponById,
   wieldBlocker,
   handsUsed,
+  inMeleeReach,
   hasFreeHand,
   maneuverWeapon,
   withinReach,
@@ -399,7 +400,11 @@ export class CombatHud extends Phaser.Scene {
       ...own.filter((b) => b.tab !== 'actions' && b.tab !== 'items'),
       ...this.spellsTab(me),
       ...steady(this.maneuverButtons(me)),
-      ...steady([...own.filter((b) => b.tab === 'items'), ...this.scrollButtons(me)]),
+      ...steady([
+        ...own.filter((b) => b.tab === 'items'),
+        ...this.drinkButtons(me),
+        ...this.scrollButtons(me),
+      ]),
     ];
   }
 
@@ -762,6 +767,39 @@ export class CombatHud extends Phaser.Scene {
     return list;
   }
 
+  /** Potions et élixirs du sac : les boire, ou les faire boire à un allié au contact (2 actions). */
+  private drinkButtons(me: Creature): ActionButton[] {
+    const world = this.session.world;
+    const why = (this.state.combat?.actionsLeft ?? 0) < 2 ? 'Il faut 2 actions' : undefined;
+    const allies = this.state.creatures.filter(
+      (c) => c.id !== me.id && isHero(c) && !c.dead && inMeleeReach(world, me, c),
+    );
+    return me.inventory.flatMap((stack) => {
+      const def = itemById(stack.itemId);
+      if (!def.heal && !def.drink) return [];
+      const variants = [me, ...allies].map((c): ActionButton => {
+        const hp = `${c.hp}/${maxHpOf(world, c)} PV`;
+        return {
+          label: c === me ? `Boire · ${hp}` : `Faire boire à ${c.name} · ${hp}`,
+          enabled: !why,
+          ...(why ? { why } : {}),
+          run: () =>
+            this.act({ type: 'useItem', creatureId: me.id, itemId: def.id, targetId: c.id }),
+        };
+      });
+      return [
+        this.choiceButton(
+          `${def.name}${stack.qty > 1 ? ` ×${stack.qty}` : ''} ◆◆`,
+          def.name,
+          def.description,
+          variants,
+          'items',
+          def.id,
+        ),
+      ];
+    });
+  }
+
   /** Lot 7 : choix de la créature convoquée (2 ou 3 par sort et par rang, Monster Core). */
   private summonItems(
     me: Creature,
@@ -968,7 +1006,7 @@ export class CombatHud extends Phaser.Scene {
         'Sac (I) ▸',
         undefined,
         () => (this.registry.get('panels') as GamePanels | undefined)?.toggleInventory(me.id),
-        'Potions (2 actions), donner un objet à un allié au contact (1 action), ranger une arme.',
+        'Donner un objet à un allié au contact (1 action), prendre ou ranger une arme.',
       );
     add('move', 'Marcher', noAction ?? prone, () => this.setMode({ kind: 'auto' }));
     add('move', 'Faire un pas', noAction ?? prone, () => this.setMode({ kind: 'step' }));

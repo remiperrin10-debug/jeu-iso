@@ -19,7 +19,6 @@ import {
   WEAPON_GROUP_LABELS,
   armorRunesLabel,
   armorRunesOf,
-  attackFor,
   attacksOf,
   defenseLines,
   defensesKnown,
@@ -35,7 +34,6 @@ import {
   weaponById,
   weaponRunesLabel,
   weaponRunesOf,
-  weaponTraitsText,
   wornOf,
 } from '@jeu-iso/shared';
 import { artId } from '../render/art.ts';
@@ -44,11 +42,10 @@ import type { Session } from '../session.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import type { Child } from './gamePanels.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
+import { sign, weaponFigures } from './weaponText.ts';
 
 const TABS = { attacks: 'Attaques', feats: 'Dons', spells: 'Sorts', options: 'Réglages' } as const;
 type TabId = keyof typeof TABS;
-
-const sign = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 
 const SKILL_LABELS: Readonly<Record<string, string>> = {
   acrobatics: 'Acrobaties',
@@ -250,24 +247,20 @@ export class SheetPanel {
       ...new Set([...c.inventory.map((i) => i.itemId).filter((id) => !!WEAPONS[id]), ...ready]),
     ];
     const rows = ids.flatMap((id) => {
-      const x = attackFor(world, c, id);
-      if (!x) return [];
-      const w = weaponById(x.weaponId);
-      const runes = weaponRunesOf(c, id);
-      const bonus = x.bonus + Math.max(0, runes.potency - (x.potency ?? 0));
-      const dice = `${1 + Math.max(x.striking ?? 0, runes.striking)}d${w.die}${x.damageBonus ? sign(x.damageBonus) : ''}`;
-      const traits = [
-        ...weaponTraitsText(w),
-        w.rangeIncrement ? `portée ${w.rangeIncrement} ft` : '',
-        w.group ? `groupe ${WEAPON_GROUP_LABELS[w.group]}` : '',
-      ].filter(Boolean);
+      const f = weaponFigures(world, c, id);
+      if (!f) return [];
+      const runes = weaponRunesLabel(weaponRunesOf(c, id));
       return h(
         'div',
         { class: `fs-row${ready.has(id) ? '' : ' off'}` },
-        h('b', {}, w.name),
-        weaponRunesLabel(runes) ? h('span', { class: 'fs-rune' }, weaponRunesLabel(runes)) : null,
-        h('span', { class: 'fs-num' }, `${sign(bonus)} · ${dice}`),
-        h('small', {}, [ready.has(id) ? '' : 'pas en main', ...traits].filter(Boolean).join(', ')),
+        h('b', {}, weaponById(id).name),
+        runes ? h('span', { class: 'fs-rune' }, runes) : null,
+        h('span', { class: 'fs-num' }, `${f.bonus} · ${[f.dice, ...f.extra].join(' ')}`),
+        h(
+          'small',
+          {},
+          [ready.has(id) ? '' : 'pas en main', ...f.traits].filter(Boolean).join(', '),
+        ),
       );
     });
     const cs = t.abilities.critSpec;
