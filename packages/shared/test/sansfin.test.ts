@@ -75,7 +75,7 @@ describe('mode sans fin', () => {
       expect(c.tempHp).toBeGreaterThanOrEqual(3);
     const next = repel(s);
     expect(next.survival!.phase).toBe('prep');
-    const ctx = ctxOf(world, next, createRoller(1));
+    const ctx = ctxOf(worldFor(world, next), next, createRoller(1));
     survivalLost(ctx, 'Le cœur est détruit.');
     expect(ctx.s.survival).toMatchObject({ phase: 'lost', victory: true, wave: 11 });
   });
