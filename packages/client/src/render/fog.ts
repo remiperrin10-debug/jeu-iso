@@ -5,6 +5,8 @@
  *  - le terrain déjà vu reste dessiné en sombre, sans les créatures ; le reste est noir ;
  *  - la lumière faible assombrit (ce qui s'y trouve est masqué) ; vu dans le noir (vision dans le
  *    noir), tout est en gris.
+ *  - en mode survie, toute la garnison partage ce qu'elle voit : héros et gardes se parlent. Cela
+ *    ne change que l'affichage : chacun vise selon ce qu'il voit lui-même.
  * Nos alliés restent toujours affichés (on sait où sont ses compagnons).
  * La mémoire du terrain est gardée par carte dans le navigateur (localStorage, par partie).
  */
@@ -118,6 +120,8 @@ export class Fog {
     world: World,
     mapView: MapView,
     canControl: (id: string) => boolean,
+    /** Ceux qui partagent leur vue avec le personnage (la garnison, en survie). */
+    allies: readonly Creature[] = [],
   ): void {
     const index = mapView.index;
     if (this.mapId !== index.def.id) {
@@ -125,7 +129,14 @@ export class Fog {
       this.applied = null;
     }
     const viewer = this.pickViewer(state, canControl);
-    const view = viewer ? viewOf(state, world, viewer) : new Uint8Array(index.size);
+    const view = viewer
+      ? Uint8Array.from(viewOf(state, world, viewer))
+      : new Uint8Array(index.size);
+    for (const a of allies) {
+      if (a.id === viewer?.id) continue;
+      const v = viewOf(state, world, a);
+      for (let k = 0; k < view.length; k++) view[k] = Math.max(view[k] ?? 0, v[k] ?? 0);
+    }
     this.view = view;
     const mem = this.memoryOf(index);
     let learned = false;
@@ -177,6 +188,15 @@ export class Fog {
   /** La case a-t-elle déjà été vue ? */
   known(index: MapIndex, pos: { x: number; y: number; layer: 0 | 1 }): boolean {
     return this.memoryOf(index)[index.keyOf(pos)] === KNOWN;
+  }
+
+  /** Terrain connu d'avance (la garnison connaît les alentours) : sombre, mais dessiné. */
+  learnAll(index: MapIndex): void {
+    const m = this.memoryOf(index);
+    if (m.every((x) => x === KNOWN)) return;
+    m.fill(KNOWN);
+    this.applied = null;
+    this.write(index.def.id, m);
   }
 
   /** Oublie la mémoire (nouvelle partie). */

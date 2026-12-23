@@ -38,6 +38,8 @@ export interface Creature {
   unconscious: boolean;
   dead: boolean;
   shieldRaised: boolean;
+  /** Tombé au fond du ravin : plus de corps à montrer ni à relever. */
+  fallen?: boolean;
   /** PV du bouclier (0 si la créature n'en a pas). */
   shieldHp: number;
   shieldBroken: boolean;
@@ -571,6 +573,9 @@ export interface SurvivalState {
   boons?: BoonId[];
   /** Étape C : boss annoncé pour la prochaine vague (null : pas de boss). */
   nextBoss?: string | null;
+  /** Côtés d'arrivée, tirés d'avance : tous dans l'ordre pour la prochaine vague, puis les siens. */
+  nextSides?: string[];
+  sides?: string[];
   /** Boss de la vague en cours : phase déjà passée, zone annoncée (cases à éviter). */
   boss?: {
     id: string;
@@ -863,6 +868,8 @@ export type GameEvent =
   | { type: 'minionTurn'; creatureId: string; casterId: string; started: boolean }
   /** Une créature est poussée (souffle de sirocco). */
   | { type: 'pushed'; creatureId: string; path: Pos[] }
+  /** Chute dans le ravin, depuis `from` ; `to` : où il remonte, s'il survit. */
+  | { type: 'fell'; creatureId: string; from: Pos; to: Pos | null }
   /** Lot 7 (survie) : une vague arrive (ses ennemis viennent d'apparaître). */
   | { type: 'waveStarted'; wave: number; creatureIds: string[] }
   /** Lot 7 (survie) : la vague est repoussée, la run gagnée ou perdue. */

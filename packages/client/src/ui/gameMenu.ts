@@ -10,6 +10,7 @@ import { changeSettings, onSettings, settings } from '../settings.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import type { Child } from './gamePanels.ts';
 import { button, h } from './gamePanels.ts';
+import { SPEEDS } from './speedBar.ts';
 
 export interface MenuLinks {
   home: () => void;
@@ -30,6 +31,8 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['0', 'page suivante de la barre'],
   ['Tab', 'onglet suivant'],
   ['Entrée', 'fin du tour'],
+  ['V', 'vitesse des tours des autres'],
+  ['F', 'passer jusqu’au tour de votre héros'],
   ['O / N', 'répondre à une réaction'],
   ['C', 'fiche'],
   ['I', 'sac'],
@@ -231,6 +234,20 @@ export class GameMenu {
       return b;
     };
     return [
+      this.session.drivesAi
+        ? h(
+            'div',
+            { class: 'gm-set' },
+            h('span', {}, 'Vitesse des tours des autres'),
+            h(
+              'span',
+              { class: 'gm-choices' },
+              ...SPEEDS.map((n) =>
+                choice(`×${n}`, settings().speed === n, () => changeSettings({ speed: n })),
+              ),
+            ),
+          )
+        : null,
       h(
         'div',
         { class: 'gm-set' },

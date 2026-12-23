@@ -122,6 +122,8 @@ const BY_LABEL: readonly [RegExp, string][] = [
   [/porte$/, 'porte'],
   [/^Démoraliser/, 'demoraliser'],
   [/^Retarder/, 'retarder'],
+  // En attendant sa propre icône (« pont »).
+  [/^Couper un pont/, 'desarmer'],
   [/^Rage/, 'rage'],
   [/^Chasser une proie/, 'proie'],
   [/^Tir du chasseur/, 'tirer'],

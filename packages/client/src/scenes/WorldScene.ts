@@ -24,6 +24,11 @@ import type {
 } from '@jeu-iso/shared';
 import {
   SEEN_NONE,
+  CHASM_FEET,
+  GRAB_EDGE_DC,
+  arrivalSides,
+  pushPath,
+  sideName,
   CLIMB_LABELS,
   LORE_LABELS,
   defensesKnown,
@@ -94,7 +99,7 @@ import { bindShortcuts } from '../input/shortcuts.ts';
 import { addDecor, figureOf } from '../render/art.ts';
 import { CharacterView } from '../render/characterView.ts';
 import { DebugOverlay } from '../render/debugOverlay.ts';
-import { DEGREE_COLORS, floatText } from '../render/floatingText.ts';
+import { DEGREE_COLORS, floatText, setFloatPace } from '../render/floatingText.ts';
 import type { FxPoint } from '../render/spellFx.ts';
 import { SpellFx } from '../render/spellFx.ts';
 import { MapView } from '../render/mapView.ts';
@@ -107,7 +112,11 @@ import { TileOverlay } from '../render/tileOverlay.ts';
 import type { Session, SessionMeta } from '../session.ts';
 import type { GamePanels } from '../ui/gamePanels.ts';
 import { FONT_TEXT } from '../render/skin.ts';
+import { Arrivals } from '../render/arrivals.ts';
 import { shortLabel } from '../render/labels.ts';
+import { chasmMist } from '../render/mist.ts';
+import { ESCAPE, onEscape } from '../ui/escape.ts';
+import { settings } from '../settings.ts';
 
 /** Mode de clic en combat, choisi depuis la barre d'actions. */
 export type CombatMode =
@@ -161,8 +170,28 @@ const GREASE_COLOR = 0xb08a3e;
 const DARKNESS_COLOR = 0x07070d;
 const OMEN_COLOR = 0xe0301e;
 
-/** Délai entre deux actions de l'IA, en millisecondes. */
+/** Délai entre deux actions de l'IA, en millisecondes ; presque rien pour ce qu'on ne voit pas. */
 const AI_DELAY_MS = 500;
+const UNSEEN_DELAY_MS = 30;
+/** Temps de calcul par image quand on passe les tours des autres. */
+const SKIP_BUDGET_MS = 25;
+/** Événements qui ne font que montrer ce qui se passe : on peut les sauter. */
+const COSMETIC = new Set<GameEvent['type']>([
+  'moved',
+  'roll',
+  'damage',
+  'reaction',
+  'strikeMissed',
+  'healed',
+  'spellCast',
+  'creatureDown',
+  'trapTriggered',
+  'flatCheck',
+  'conditionChanged',
+  'turnStarted',
+  'pushed',
+  'doorToggled',
+]);
 /** Hauteur au-dessus des pieds où s'affichent les textes flottants. */
 const FLOAT_Y = 64;
 
@@ -204,6 +233,8 @@ export class WorldScene extends Phaser.Scene {
   /** Lot 8, étape 2 : détection par le personnage qui regarde (recalculée à chaque état). */
   private readonly awareness = new Map<string, Awareness>();
   private awarenessRev = '';
+  /** Qui, dans la garnison, voit ce que le personnage qui joue ne voit pas (par créature). */
+  private readonly spotters = new Map<string, Creature | null>();
   private readonly heardMarkers = new Map<string, { pos: Pos; text: Phaser.GameObjects.Text }>();
   /** Lot 9 : armes lâchées après un Désarmer critique (clé : porteur et objet). */
   private readonly droppedMarkers = new Map<string, Phaser.GameObjects.Text>();
@@ -236,6 +267,17 @@ export class WorldScene extends Phaser.Scene {
   private pick = { x: 0, y: 0, shift: 0 };
   /** Dernier clic d'attaque : si la cible tombe, recliquer là ne fait pas marcher. */
   private struck: { x: number; y: number } | null = null;
+  /** Vitesse en cours (réglage du joueur, pendant les tours des autres seulement). */
+  private pace = 1;
+  /** On passe les tours des autres : état au départ, pour dire ensuite ce qui s'est passé. */
+  private skipFrom: GameState | null = null;
+  /** Survie : flèches des côtés attaqués, brume du ravin, cases montrées par un petit menu. */
+  private arrivals!: Arrivals;
+  private mist: Phaser.GameObjects.Image[] = [];
+  private pointed!: TileOverlay;
+  /** Survol de la carte au début d'une run : étapes restantes. */
+  private tour: { x: number; y: number; text: string }[] | null = null;
+  private tourTimer: Phaser.Time.TimerEvent | null = null;
   /** Refonte du HUD : instants des derniers textes flottants, par créature (empilement). */
   private floatStack = new Map<string, number[]>();
   /** Refonte du HUD : position du clic droit (annuler s'il n'a pas glissé). */
@@ -270,6 +312,8 @@ export class WorldScene extends Phaser.Scene {
     this.omenZone = new TileOverlay(this, 0.42);
     this.area = new TileOverlay(this, 0.55);
     this.flash = new TileOverlay(this, 0.6);
+    this.pointed = new TileOverlay(this, 0.7);
+    this.arrivals = new Arrivals(this);
     this.fx = new SpellFx(this);
     this.buildMap();
     this.centerOnSelection(false);
@@ -323,12 +367,37 @@ export class WorldScene extends Phaser.Scene {
     this.game.events.on('card-hover', onCard);
     const onCardClick = (id: string): void => this.clickCard(id);
     this.game.events.on('card-click', onCardClick);
+    const onSkip = (): void => {
+      if (this.othersPlay()) this.skipFrom ??= this.session.state;
+    };
+    this.game.events.on('skip-turns', onSkip);
+    const onMark = (cells: readonly (readonly [number, number])[] | null): void => {
+      if (cells)
+        this.pointed.show(
+          this.index,
+          cells.map(([x, y]) => ({ x, y, layer: 1 as const })),
+          AREA_BAD_COLOR,
+          0.6,
+        );
+      else this.pointed.clear();
+    };
+    this.game.events.on('mark-cells', onMark);
+    const onTour = (): void => this.startTour();
+    this.game.events.on('show-map', onTour);
+    // Une touche passe le survol ; Échap aussi, sans ouvrir le menu.
+    this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') this.endTour();
+    });
+    onEscape(ESCAPE.tool, () => this.endTour());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribe();
       this.game.events.off('combat-mode', onMode);
       this.game.events.off('trap-mode', onTrapMode);
       this.game.events.off('card-hover', onCard);
       this.game.events.off('card-click', onCardClick);
+      this.game.events.off('skip-turns', onSkip);
+      this.game.events.off('mark-cells', onMark);
+      this.game.events.off('show-map', onTour);
     });
   }
 
@@ -390,10 +459,15 @@ export class WorldScene extends Phaser.Scene {
     this.mapView?.destroy();
     this.mapView = new MapView(this, index);
     this.displayedMapId = state.mapId;
+    for (const m of this.mist) {
+      this.tweens.killTweensOf(m);
+      m.destroy();
+    }
+    this.mist = chasmMist(this, this.mapView);
     for (const v of this.views.values()) v.destroy();
     this.views.clear();
     for (const c of state.creatures) {
-      if (c.mapId !== state.mapId || (c.dead && c.side === 'enemy')) continue;
+      if (c.mapId !== state.mapId || (c.dead && c.side === 'enemy') || c.fallen) continue;
       this.views.set(c.id, new CharacterView(this, c, index, this.labelOf(c), this.heroAncestry));
     }
     this.addMissingViews();
@@ -710,9 +784,21 @@ export class WorldScene extends Phaser.Scene {
     const combat = state.combat;
     this.removeGoneViews();
     this.syncLadders();
+    // Survie : la garnison connaît le terrain qu'elle défend.
+    const onSurvivalMap =
+      !!state.survival &&
+      state.survival.phase !== 'setup' &&
+      this.displayedMapId === survivalMapOf(state).id;
+    if (onSurvivalMap && this.mapView) this.fog.learnAll(this.mapView.index);
+    for (const m of this.mist) m.setVisible(onSurvivalMap);
+    this.syncArrivals();
     if (this.mapView && this.displayedMapId === state.mapId)
-      this.fog.refresh(state, this.session.world, this.mapView, (id) =>
-        this.session.canControl(id),
+      this.fog.refresh(
+        state,
+        this.session.world,
+        this.mapView,
+        (id) => this.session.canControl(id),
+        this.garrison(),
       );
     // Pont coupé : ses planches disparaissent ; retendu, elles reviennent.
     if (state.survival && this.displayedMapId === state.mapId)
@@ -745,6 +831,113 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** Les planches du pont se brisent et tombent dans la brume. */
+  private breakBridge(id: string): void {
+    const b = survivalMapOf(this.session.state).bridges.find((x) => x.id === id);
+    if (!b) return;
+    b.cells.forEach(([x, y], i) => {
+      const image = this.mapView?.recordAt(x, y, 1)?.image;
+      if (!image?.visible) return;
+      const plank = this.add
+        .image(image.x, image.y, image.texture.key, image.frame.name)
+        .setOrigin(image.originX, image.originY)
+        .setScale(image.scaleX, image.scaleY)
+        .setTint(image.tintTopLeft)
+        .setDepth(image.depth);
+      image.setVisible(false);
+      const side = i % 2 ? 1 : -1;
+      this.tweens.add({
+        targets: plank,
+        y: plank.y + 210,
+        x: plank.x + side * (14 + (i % 3) * 9),
+        angle: side * (24 + (i % 3) * 14),
+        alpha: 0,
+        delay: 40 * (i % 5),
+        duration: 900,
+        ease: 'Quad.easeIn',
+        onComplete: () => plank.destroy(),
+      });
+    });
+  }
+
+  /** Survie : flèches des côtés attaqués, avant la vague puis pendant ses deux premiers rounds. */
+  private syncArrivals(): void {
+    const s = this.session.state;
+    const map = this.mapView?.index;
+    const late = !!s.combat && s.combat.round > 2;
+    const sides = late || !map || !!this.tour ? null : arrivalSides(s);
+    if (!sides || !map || map.def.id !== survivalMapOf(s).id) {
+      this.arrivals.clear();
+      return;
+    }
+    const at = sides.flatMap((side) => {
+      const p = map.def.spawns[side];
+      return p ? [{ x: p.x, y: p.y, name: sideName(s, this.session.world, side) }] : [];
+    });
+    this.arrivals.show(map, at, survivalMapOf(s).heart);
+  }
+
+  // -------------------------------------------------------------------------
+  // Survol de la carte
+
+  /** Première run sur cette carte : la caméra en montre les points clés. */
+  private offerTour(): void {
+    const s = this.session.state;
+    if (!s.survival || s.survival.phase !== 'prep' || s.survival.wave > 0) return;
+    const key = `jeuIso.survol.${survivalMapOf(s).id}`;
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+    } catch {
+      return;
+    }
+    this.time.delayedCall(700, () => this.startTour());
+  }
+
+  private startTour(): void {
+    const s = this.session.state;
+    if (!s.survival || s.combat || !this.mapView || this.tour) return;
+    const map = survivalMapOf(s);
+    const at = (x: number, y: number, layer: 0 | 1, text: string) => {
+      const p = gridToScreen(x, y, this.index.cellAt(x, y, layer)?.z ?? 0);
+      return { x: p.x, y: p.y, text };
+    };
+    const sides = Object.entries(this.index.def.spawns).filter(([k]) => k.startsWith('vague-'));
+    this.tour = [
+      ...(map.bridges.length > 0
+        ? map.bridges.map((b) => {
+            const [x, y] = b.cells[Math.floor(b.cells.length / 2)] ?? [0, 0];
+            return at(x, y, 1, `Le ${b.name} : un héros proche peut le couper`);
+          })
+        : sides.map(([k, p]) => at(p.x, p.y, 0, `Arrivée ${sideName(s, this.session.world, k)}`))),
+      at(map.heart[0], map.heart[1], 0, `${map.heartName} : s’il tombe, la run est perdue`),
+    ];
+    this.tourStep();
+  }
+
+  private tourStep(): void {
+    const stop = this.tour?.shift();
+    if (!stop) {
+      this.endTour();
+      return;
+    }
+    this.cameras.main.pan(stop.x, stop.y, 650, 'Sine.easeInOut', true);
+    this.game.events.emit('caption', stop.text);
+    this.tourTimer = this.time.delayedCall(2300, () => this.tourStep());
+  }
+
+  /** Fin du survol (ou un clic, une touche) : retour au héros. Dit s'il y en avait un. */
+  private endTour(): boolean {
+    if (!this.tour) return false;
+    this.tour = null;
+    this.tourTimer?.remove();
+    this.tourTimer = null;
+    this.game.events.emit('caption', null);
+    this.centerOnSelection(true);
+    this.syncArrivals();
+    return true;
+  }
+
   // -------------------------------------------------------------------------
   // Lecture des événements
 
@@ -775,6 +968,7 @@ export class WorldScene extends Phaser.Scene {
       this.addMissingViews();
       this.syncAll();
     }
+    if (run?.phase === 'prep' && run.wave === 0) this.offerTour();
     this.queue.push(...events);
     if (!this.playing) this.playNext();
   }
@@ -826,6 +1020,32 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
+  /** Tours de l'ordinateur (ennemis, gardes), dans une partie que ce navigateur mène. */
+  private othersPlay(): boolean {
+    const combat = this.session.state.combat;
+    if (!combat || combat.outcome || !this.session.drivesAi) return false;
+    const c = this.creature(combat.activeId);
+    return !!c && (c.side === 'enemy' || !!c.npcAlly);
+  }
+
+  /** Rien de cet événement ne se voit : inutile d'attendre. */
+  private unseen(e: GameEvent): boolean {
+    if (!this.session.state.combat) return false;
+    const ids = [
+      'creatureId' in e ? e.creatureId : undefined,
+      'characterId' in e ? e.characterId : undefined,
+      'targetId' in e ? e.targetId : undefined,
+      ...('targetIds' in e ? (e.targetIds ?? []) : []),
+    ].filter((id): id is string => !!id);
+    if (ids.length === 0) return false;
+    const path = 'path' in e ? e.path : 'cells' in e ? e.cells : [];
+    if (path.some((p) => this.fog.seen(this.index, p) > SEEN_NONE)) return false;
+    return ids.every((id) => {
+      const c = this.creature(id);
+      return !!c && !this.shownCreature(c);
+    });
+  }
+
   private playNext(): void {
     const e = this.queue.shift();
     if (!e) {
@@ -840,6 +1060,7 @@ export class WorldScene extends Phaser.Scene {
       if (ms <= 0) this.playNext();
       else this.time.delayedCall(ms, () => this.playNext());
     };
+    if (COSMETIC.has(e.type) && (this.skipFrom || this.unseen(e))) return next(0);
     const inCombat = !!this.session.state.combat || e.type !== 'moved';
     switch (e.type) {
       case 'moved': {
@@ -896,9 +1117,11 @@ export class WorldScene extends Phaser.Scene {
         }
         this.float(
           c,
-          `−${e.amount}${e.critical ? ' !' : ''}${e.blocked ? ` (bloqué ${e.blocked})` : ''}`,
-          '#ff5a4f',
-          e.critical ? 20 : 17,
+          e.amount > 0
+            ? `−${e.amount}${e.critical ? ' !' : ''}${e.blocked ? ` (bloqué ${e.blocked})` : ''}`
+            : 'Sans effet',
+          e.amount > 0 ? '#ff5a4f' : '#c9d1d9',
+          e.amount > 0 ? (e.critical ? 20 : 17) : 14,
         );
         return next(350);
       }
@@ -1034,10 +1257,18 @@ export class WorldScene extends Phaser.Scene {
         return next(wait);
       }
       case 'bridgeCut': {
-        this.syncAll();
         this.float(this.creature(e.creatureId), 'Pont coupé !', '#ffb347', 16);
-        this.cameras.main.shake(260, 0.006);
-        return next(500);
+        this.breakBridge(e.bridgeId);
+        this.cameras.main.shake(320, 0.007);
+        return next(260);
+      }
+      case 'fell': {
+        const c = this.creature(e.creatureId);
+        const v = c ? this.views.get(c.id) : undefined;
+        if (!c || !v || !this.shownCreature(c)) return next(0);
+        this.float(c, 'Chute !', '#ffb347', 17);
+        v.fall(e.to);
+        return next(860);
       }
       case 'doorToggled': {
         this.syncAll();
@@ -1325,11 +1556,38 @@ export class WorldScene extends Phaser.Scene {
     return a;
   }
 
-  /** Lot 8 : la créature est-elle affichée (vue par notre personnage, ou alliée) ? */
+  /** Lot 8 : la créature est-elle affichée (vue par notre personnage ou la garnison, ou alliée) ? */
   private shownCreature(c: Creature): boolean {
     if (!this.mapView) return true;
     const a = this.awarenessOf(c);
-    return a === 'observed' || a === 'concealed';
+    return a === 'observed' || a === 'concealed' || !!this.spotterOf(c);
+  }
+
+  /** En survie, ceux qui défendent la place et se disent ce qu'ils voient. */
+  private garrison(): Creature[] {
+    const s = this.session.state;
+    if (!s.survival) return [];
+    return s.creatures.filter(
+      (c) => c.side === 'party' && !c.structure && !c.dead && !c.unconscious && c.mapId === s.mapId,
+    );
+  }
+
+  /** Défenseur qui voit cette créature quand le personnage qui joue ne la voit pas. */
+  private spotterOf(c: Creature): Creature | null {
+    if (c.side === 'party' || c.dead) return null;
+    const a = this.awarenessOf(c);
+    if (a === 'observed' || a === 'concealed') return null;
+    let by = this.spotters.get(c.id);
+    if (by === undefined) {
+      by =
+        this.garrison().find((x) => {
+          if (x.id === this.fog.viewerId) return false;
+          const d = detectionOf(this.session.state, this.session.world, x, c);
+          return d === 'observed' || d === 'concealed';
+        }) ?? null;
+      this.spotters.set(c.id, by);
+    }
+    return by;
   }
 
   /** Lot 8 : applique le brouillard aux pions, aux objets et aux lumières (à chaque image). */
@@ -1339,6 +1597,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.awarenessRev !== `${s.rev}|${this.fog.viewerId}`) {
       this.awarenessRev = `${s.rev}|${this.fog.viewerId}`;
       this.awareness.clear();
+      this.spotters.clear();
     }
     const hidden: string[] = [];
     const heard = new Map<string, Pos>();
@@ -1346,9 +1605,10 @@ export class WorldScene extends Phaser.Scene {
       const c = this.creature(v.id);
       if (!c) continue;
       const a = this.awarenessOf(c);
-      const show = a === 'observed' || a === 'concealed';
+      const spotted = !!this.spotterOf(c);
+      const show = a === 'observed' || a === 'concealed' || spotted;
       if (!show) hidden.push(c.id);
-      if (a === 'hidden' && !c.dead) heard.set(c.id, c.pos);
+      if (a === 'hidden' && !c.dead && !spotted) heard.set(c.id, c.pos);
       // Pendant un déplacement animé, un pion visible à l'arrivée ou au passage reste affiché.
       const passing =
         !show &&
@@ -1356,7 +1616,10 @@ export class WorldScene extends Phaser.Scene {
         !c.stealth?.[this.fog.viewerId ?? ''] &&
         this.fog.seen(this.index, v.gridPos) > SEEN_NONE;
       v.setFogVisible(show || passing);
-      if (c.side !== 'party') v.setConcealed(a === 'concealed');
+      if (c.side !== 'party') {
+        v.setConcealed(a === 'concealed');
+        v.setSpotted(spotted);
+      }
       // Lot 10, étape 2 : un allié invisible reste affiché, à demi effacé.
       else v.setConcealed((c.effects ?? []).some((e) => e.kind === 'invisible'));
     }
@@ -1468,6 +1731,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
+    if (this.endTour()) return;
     if (pointer.button !== 0 || this.isOverUi(pointer) || !this.mapView) return;
     const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
     const cell = pickCell(this.index, world.x, world.y);
@@ -1805,6 +2069,22 @@ export class WorldScene extends Phaser.Scene {
     return this.session.act({ ...base, targetIds: picks });
   }
 
+  /** Pousser : la cible bascule-t-elle dans le vide, ou bute-t-elle contre un obstacle ? */
+  private shoveLines(me: Creature, target: Creature): string[] {
+    const s = this.session.state;
+    const world = this.session.world;
+    const near = pushPath(s, world, me, target, 5);
+    const far = pushPath(s, world, me, target, 10);
+    if (near.over || far.over) {
+      const when = near.over ? 'Réussite' : 'Réussite critique';
+      if (flies(world, target)) return [`${when} : il bat des ailes et ne tombe pas`];
+      return [
+        `${when} : TOMBE DANS LE RAVIN, ${CHASM_FEET / 2} dégâts (Réflexes DD ${GRAB_EDGE_DC} pour se rattraper)`,
+      ];
+    }
+    return near.path.length < 2 ? ['Il est bloqué derrière : il ne reculera pas'] : [];
+  }
+
   /** Test nu à réussir d'abord, contre une cible masquée ou cachée. */
   private flatLines(me: Creature, targets: readonly Creature[]): string[] {
     return targets.flatMap((t) => {
@@ -2026,10 +2306,12 @@ export class WorldScene extends Phaser.Scene {
       defenses: known,
     });
     const pct = (x: number): string => `${Math.round(x * 100)} %`;
-    const hidden = this.awarenessOf(target) === 'hidden';
+    const spotter = this.spotterOf(target);
+    const hidden = this.awarenessOf(target) === 'hidden' && !spotter;
     const lines = [
       `${thrown ? 'Lancer sur' : 'Frapper'} ${hidden ? 'la créature cachée' : target.name} — ${ev.weapon.name}`,
     ];
+    if (spotter) lines.push(`Vu par ${spotter.name}, pas par ${me.name}`);
     if (!ev.possible) return [...lines, `Impossible : ${ev.reason ?? ''}`];
     // Lot 8, étape 2 : test nu avant le jet d'attaque.
     if (ev.flatDc > 0)
@@ -2346,6 +2628,7 @@ export class WorldScene extends Phaser.Scene {
                 `${MANEUVER_LABELS[this.mode.maneuver]} ${target.name}${ev.weaponId ? ` (avec ${weaponById(ev.weaponId).name})` : ''}`,
                 `Athlétisme ${mod >= 0 ? '+' : ''}${mod} contre DD ${ev.dc} · réussite ${pct(ev.success)} (critique ${pct(ev.crit)})`,
                 ...this.flatLines(me, [target]),
+                ...(this.mode.maneuver === 'shove' ? this.shoveLines(me, target) : []),
                 MANEUVER_HINTS[this.mode.maneuver],
               ]
             : [`${MANEUVER_LABELS[this.mode.maneuver]} : ${ev.reason ?? 'impossible'}`],
@@ -2597,23 +2880,57 @@ export class WorldScene extends Phaser.Scene {
     const active = this.creature(combat.activeId);
     // Lot 7 : l'ordinateur mène aussi les gardes du fortin.
     if (!active || (active.side !== 'enemy' && !active.npcAlly)) return;
+    if (this.skipFrom) {
+      // Tours passés : plusieurs actions par image, sans rien montrer.
+      const start = performance.now();
+      while (
+        this.skipFrom &&
+        this.othersPlay() &&
+        !this.busy &&
+        !this.session.state.pendingReaction &&
+        performance.now() - start < SKIP_BUDGET_MS
+      )
+        this.playAi();
+      return;
+    }
     this.aiScheduled = true;
-    this.time.delayedCall(AI_DELAY_MS, () => {
+    const seen = this.shownCreature(active);
+    this.time.delayedCall(seen ? AI_DELAY_MS : UNSEEN_DELAY_MS, () => {
       this.aiScheduled = false;
       const s = this.session.state;
-      if (
-        !s.combat ||
-        s.combat.outcome ||
-        s.combat.activeId !== active.id ||
-        this.busy ||
-        s.pendingReaction
-      )
-        return;
-      const r = this.session.dispatch([planNextAction(s, this.session.world)]);
-      // Une action refusée ne doit pas bloquer la partie : le combattant finit son tour.
-      if (r.rejected.length > 0 && this.session.state.combat?.activeId === active.id)
-        this.session.dispatch([{ type: 'endTurn', creatureId: active.id }]);
+      if (s.combat?.activeId !== active.id || !this.othersPlay()) return;
+      if (this.busy || s.pendingReaction) return;
+      this.playAi();
     });
+  }
+
+  /** Une action de la créature que l'ordinateur mène. */
+  private playAi(): void {
+    const s = this.session.state;
+    const id = s.combat?.activeId;
+    if (!id) return;
+    const r = this.session.dispatch([planNextAction(s, this.session.world)]);
+    // Une action refusée ne doit pas bloquer la partie : le combattant finit son tour.
+    if (r.rejected.length > 0 && this.session.state.combat?.activeId === id)
+      this.session.dispatch([{ type: 'endTurn', creatureId: id }]);
+  }
+
+  /** Vitesse des tours des autres, et fin de « Passer » : on revoit tout, avec un résumé. */
+  private updatePace(): void {
+    const others = this.othersPlay();
+    const from = this.skipFrom;
+    if (from && !others && !this.busy) {
+      this.skipFrom = null;
+      this.syncAll(true);
+      const text = summary(from, this.session.state);
+      if (text) this.game.events.emit('toast', text, 'info');
+    }
+    const pace = others ? settings().speed : 1;
+    if (pace === this.pace) return;
+    this.pace = pace;
+    this.time.timeScale = pace;
+    this.tweens.timeScale = pace;
+    setFloatPace(pace);
   }
 
   // -------------------------------------------------------------------------
@@ -2621,10 +2938,12 @@ export class WorldScene extends Phaser.Scene {
   override update(_time: number, delta: number): void {
     if (!this.mapView) return;
     this.cameraCtl.update(delta);
+    this.updatePace();
+    if (this.tour && this.session.state.combat) this.endTour();
 
     let moving = false;
     for (const v of this.views.values()) {
-      if (v.update(delta)) moving = true;
+      if (v.update(delta * this.pace)) moving = true;
     }
     this.anyMoving = moving;
     if (!moving && this.waitingMove) {
@@ -2647,4 +2966,19 @@ export class WorldScene extends Phaser.Scene {
       this.driveAi();
     }
   }
+}
+
+/** Ce qui a changé pour nous pendant les tours passés, en une phrase. */
+function summary(before: GameState, now: GameState): string {
+  const parts: string[] = [];
+  for (const c of now.creatures) {
+    if (c.side !== 'party') continue;
+    const was = before.creatures.find((x) => x.id === c.id);
+    if (!was) continue;
+    const heart = c.id === now.survival?.heartId;
+    if (c.dead && !was.dead) parts.push(c.structure ? `${c.name} : détruit` : `${c.name} est mort`);
+    else if (c.hp < was.hp && (heart || isHero(c)))
+      parts.push(`${c.name} −${was.hp - c.hp} PV (reste ${c.hp})`);
+  }
+  return parts.length > 0 ? `Pendant ce temps : ${parts.join(' · ')}.` : '';
 }

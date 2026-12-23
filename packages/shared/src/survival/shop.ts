@@ -13,6 +13,7 @@
  * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
+import { planSides } from './sides.ts';
 import { BOSSES } from '../data/bosses.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
 import { degreeOf } from '../rules/checks.ts';
@@ -88,7 +89,7 @@ export interface ShopEntry {
   price: number;
   /** Proposé à partir de cette vague repoussée. */
   minWave: number;
-  category: 'consumable' | 'reinforcement' | 'permanent' | 'trap';
+  category: 'consumable' | 'reinforcement' | 'permanent' | 'trap' | 'weapon';
 }
 
 const itemEntry = (id: string, minWave: number): ShopEntry => {
@@ -195,6 +196,13 @@ export const SHOP: readonly ShopEntry[] = [
   itemEntry('ceinture-levage', 2),
   itemEntry('masque-demon', 2),
   itemEntry('bottes-bond', 4),
+  // Pousser demande une main libre ou une arme au trait poussée : celle-ci va avec un bouclier.
+  {
+    ...itemEntry('warhammer', 0),
+    description:
+      'Une main, 1d8 contondants, trait poussée : on peut Pousser avec, même un bouclier au bras. À donner à un combattant depuis le sac.',
+    category: 'weapon',
+  },
   {
     id: 'garde',
     kind: 'guard',
@@ -1083,6 +1091,7 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
   run.offer = null;
   run.stock = { caltrops: 0 };
   run.phase = 'prep';
+  planSides(ctx);
   rebuildHero(ctx, true, prepared);
   const anc = ANCESTRIES[spec.ancestry];
   log(

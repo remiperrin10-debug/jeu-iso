@@ -13,6 +13,8 @@ import {
   MAX_WORKS,
   WORKS,
   survivalMapOf,
+  arrivalSides,
+  sideName,
   MAX_COMPANIONS,
   MAX_TRAPS,
   aliveCompanions,
@@ -69,6 +71,7 @@ export interface SurvivalLinks {
 }
 
 const CATEGORY: Readonly<Record<ShopEntry['category'], string>> = {
+  weapon: 'Armes',
   consumable: 'Consommables',
   permanent: 'Objets permanents',
   reinforcement: 'Renforts',
@@ -207,8 +210,9 @@ export class SurvivalPanel {
           { class: 'gp-sub' },
           undecided
             ? `Vague ${n} : choisissez la prochaine menace dans l’Intendance.`
-            : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''}, par ${def.sides} côté${def.sides > 1 ? 's' : ''}. Préparez vos sorts (C : fiche) et placez-vous.`,
+            : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''}, par ${(arrivalSides(s) ?? []).map((x) => sideName(s, this.session.world, x)).join(' et ') || `${def.sides} côté${def.sides > 1 ? 's' : ''}`}. Préparez vos sorts (C : fiche) et placez-vous.`,
         ),
+        button('Voir la carte', () => this.game.events.emit('show-map')),
         button(`Lancer la vague ${n}`, () => this.launch(), { primary: true, disabled: wait }),
       );
     }
@@ -420,7 +424,13 @@ export class SurvivalPanel {
       ),
     );
     if (this.shopOpen) {
-      const groups: ShopEntry['category'][] = ['reinforcement', 'trap', 'consumable', 'permanent'];
+      const groups: ShopEntry['category'][] = [
+        'reinforcement',
+        'trap',
+        'weapon',
+        'consumable',
+        'permanent',
+      ];
       for (const g of groups) {
         const entries = SHOP.filter((e) => e.category === g && run.wave >= e.minWave);
         if (entries.length === 0) continue;

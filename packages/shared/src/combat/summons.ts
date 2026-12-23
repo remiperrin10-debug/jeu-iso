@@ -497,28 +497,36 @@ export function breathAttack(ctx: Ctx, intent: Extract<Intent, { type: 'breath' 
   }
 }
 
-/** Repousse `t` de `feet` pieds dans l'axe de `from` (s'arrête au premier obstacle). */
-export function pushCreature(ctx: Ctx, from: Creature, t: Creature, feet: number): void {
-  const index = mapOf(ctx.world, t);
+/** Où finit `t`, repoussé de `feet` pieds dans l'axe de `from` ; `over` : il bascule dans le vide. */
+export function pushPath(
+  s: GameState,
+  world: World,
+  from: Creature,
+  t: Creature,
+  feet: number,
+): { path: Pos[]; over: boolean } {
+  const index = mapOf(world, t);
   const dx = Math.sign(t.pos.x - from.pos.x);
   const dy = Math.sign(t.pos.y - from.pos.y);
-  if (dx === 0 && dy === 0) return;
   const path: Pos[] = [{ ...t.pos }];
-  let over = false;
   let cur = index.cellAtPos(t.pos);
+  if (dx === 0 && dy === 0) return { path, over: false };
   for (let i = 0; i < Math.floor(feet / 5) && cur; i++) {
     const next = index
       .cellsAt(cur.x + dx, cur.y + dy)
       .find((n) => cur !== undefined && isValidStep(index, cur, n));
     // Rien où poser le pied : le vide d'un ravin.
-    if (!next && isChasm(index, cur.x + dx, cur.y + dy)) {
-      over = true;
-      break;
-    }
-    if (!next || occupant(ctx.s, t.mapId, next, t.id)) break;
+    if (!next && isChasm(index, cur.x + dx, cur.y + dy)) return { path, over: true };
+    if (!next || occupant(s, t.mapId, next, t.id)) break;
     cur = next;
     path.push({ x: next.x, y: next.y, layer: next.layer });
   }
+  return { path, over: false };
+}
+
+/** Repousse `t` de `feet` pieds dans l'axe de `from` (s'arrête au premier obstacle). */
+export function pushCreature(ctx: Ctx, from: Creature, t: Creature, feet: number): void {
+  const { path, over } = pushPath(ctx.s, ctx.world, from, t, feet);
   const end = path[path.length - 1];
   if (end && !samePos(end, t.pos)) {
     t.pos = { ...end };

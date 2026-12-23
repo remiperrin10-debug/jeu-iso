@@ -258,3 +258,16 @@
 .rp-hint {
   min-height: 38px;
 }
+
+/* Vitesse des tours des autres, à droite de la barre d'actions. */
+.sb {
+  position: fixed;
+  right: 16px;
+  bottom: 88px;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+}
+.sb.hidden {
+  display: none;
+}

@@ -1,7 +1,10 @@
 import {
   ballistaInReach,
   ballistaLoaded,
+  CHASM_FEET,
+  GRAB_EDGE_DC,
   cutBridgeProblem,
+  onBridge,
   ladderInReach,
   survivalMapOf,
 } from '@jeu-iso/shared';
@@ -87,6 +90,7 @@ const ACTION_ORDER: readonly RegExp[] = [
   /^Se souvenir/,
   /^Chercher/,
   /^Se mettre à l’abri/,
+  /^Couper un pont/,
   /^Retarder/,
 ];
 const placeOf = (b: { label: string }): number => {
@@ -117,6 +121,8 @@ interface ActionButton {
   icon?: string;
   /** Titre de groupe (« Rang 1 ●●○ ») : affiché, ni numéroté ni cliquable. */
   header?: boolean;
+  /** Survol dans un petit menu : montrer de quoi il s'agit sur la carte. */
+  hover?: (over: boolean) => void;
 }
 
 /** Petit menu au-dessus d'un bouton : rang, nombre d'actions, créature, énergie (comme BG3). */
@@ -1110,26 +1116,36 @@ export class CombatHud extends Phaser.Scene {
         () => this.act({ type: 'dropLadder', creatureId: me.id, structureId: ladder.id }),
         'Interagir (1 action, manipulation). Qui grimpe à cette échelle tombe.',
       );
-    // Carte des ponts : couper le pont dont on tient la tête.
-    if (!summoned && this.state.survival)
-      for (const b of survivalMapOf(this.state).bridges) {
-        const near = b.cells.some(
-          ([x, y]) => Math.max(Math.abs(me.pos.x - x), Math.abs(me.pos.y - y)) <= 2,
-        );
-        if (!near || !survivalMapOf(this.state).walls(me.pos)) continue;
-        add(
-          'actions',
-          `Couper le ${b.name}`,
-          noAction ??
-            (!canOpenDoors(world, me)
-              ? 'Il faut des mains'
-              : ((combat?.actionsLeft ?? 0) < 2
-                  ? '2 actions nécessaires'
-                  : cutBridgeProblem({ s: this.state, world }, me, b.id)) || undefined),
-          () => this.act({ type: 'cutBridge', creatureId: me.id, bridgeId: b.id }),
-          'Interagir (2 actions). Le pont tombe jusqu’à la fin de la vague. Ceux qui sont dessus, alliés compris, font un jet de Réflexes DD 20 ou tombent de 60 ft (30 dégâts). On ne coupe pas le dernier pont.',
-        );
-      }
+    // Carte des ponts : toujours là, avec ce qui manque et qui tomberait.
+    const bridges = !summoned && this.state.survival ? survivalMapOf(this.state).bridges : [];
+    if (bridges.length > 0) {
+      const options = bridges.map((b): ActionButton => {
+        const why =
+          (left < 2 ? 'Il faut 2 actions' : undefined) ??
+          (canOpenDoors(world, me) ? undefined : 'Il faut des mains') ??
+          cutBridgeProblem({ s: this.state, world }, me, b.id) ??
+          undefined;
+        const on = onBridge(this.state, b).filter((c) => !this.hidden.has(c.id));
+        const who = on.map((c) => `${c.name}${c.side === 'party' ? ' (allié !)' : ''}`).join(', ');
+        return {
+          label: `${b.name.charAt(0).toUpperCase()}${b.name.slice(1)} · ${why ? why.replace(/\.$/, '') : who || 'personne dessus, en vue'}`,
+          enabled: !why,
+          ...(why ? { why } : {}),
+          tip: `Couper le ${b.name}\n${who ? `Tombent avec lui : ${who}` : 'Personne dessus, à votre connaissance'}\nRéflexes DD ${GRAB_EDGE_DC} pour se rattraper, sinon chute de ${CHASM_FEET} ft : ${CHASM_FEET / 2} dégâts`,
+          run: () => this.act({ type: 'cutBridge', creatureId: me.id, bridgeId: b.id }),
+          hover: (over) => this.game.events.emit('mark-cells', over ? b.cells : null),
+        };
+      });
+      const ok = options.some((o) => o.enabled);
+      list.push({
+        tab: 'actions',
+        label: 'Couper un pont ◆◆ ▸',
+        enabled: ok,
+        ...(ok ? {} : { why: options.map((o) => o.label).join('\n') }),
+        tip: 'Interagir (2 actions). Le pont tombe avec tout ce qui est dessus, jusqu’à la fin de la vague. Il en faut toujours un debout.',
+        run: () => this.openPopover('Couper quel pont ?', options),
+      });
+    }
     if (!summoned)
       add(
         'actions',
@@ -1372,6 +1388,7 @@ export class CombatHud extends Phaser.Scene {
     const combat = this.state.combat;
     this.initiative.removeAll(true);
     this.actionBar.removeAll(true);
+    this.game.events.emit('mark-cells', null);
     this.buttons = [];
     this.buttonX = [];
 
@@ -1457,8 +1474,8 @@ export class CombatHud extends Phaser.Scene {
     const ids = combat.order
       .filter((id) => !(this.creature(id)?.dead && this.creature(id)?.side === 'enemy'))
       .flatMap((id) => [id, ...summonsOf(this.state, id).map((c) => c.id)]);
-    // En ligne, le cadre de la partie occupe le coin en haut à droite ; sinon, le nom de la carte.
-    const reserved = this.session.online ? NET_PANEL_W : 210;
+    // En ligne, le cadre de la partie occupe le coin en haut à droite.
+    const reserved = this.session.online ? NET_PANEL_W : 0;
     const cardW = Math.max(
       44,
       Math.min(74, Math.floor((width - 160 - reserved) / Math.max(1, ids.length)) - 4),
@@ -1923,11 +1940,13 @@ export class CombatHud extends Phaser.Scene {
       t.setPosition(x + 2, y + 26 + i * rowH);
       t.on('pointerdown', () => this.press(i));
       t.on('pointerover', () => {
+        b?.hover?.(true);
         t.setBackgroundColor('#5a4426');
         const lines = [b?.tip, b?.why ? `Impossible : ${b.why}` : undefined].filter(Boolean);
         this.tooltip.setVisible(lines.length > 0).setText(lines.join('\n'));
       });
       t.on('pointerout', () => {
+        b?.hover?.(false);
         t.setBackgroundColor('rgba(0,0,0,0)');
         this.tooltip.setVisible(false);
       });
@@ -1941,8 +1960,6 @@ export class CombatHud extends Phaser.Scene {
     this.actionBar.add(objs);
     return { x, y, w, h };
   }
-
-  /** Lot 8 : dans le journal, une créature hors de vue n'est pas nommée (on l'entend seulement). */
 
   private showBanner(text: string): void {
     this.tweens.killTweensOf(this.banner);

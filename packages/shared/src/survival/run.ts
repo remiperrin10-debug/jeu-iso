@@ -25,7 +25,6 @@ import { fail } from '../combat/core.ts';
 import { startCombat } from '../combat/turns.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
-import { WAVE_SPAWNS } from '../maps/fortMap.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { canAct } from '../rules/geometry.ts';
 import { cellsByDistance } from '../state/formation.ts';
@@ -47,6 +46,7 @@ import {
 } from './shop.ts';
 import { isPactWave, chosenThreat, cursedDef, hasPact, repairedHp, threatDef } from './threats.ts';
 import { withRunDice } from './daily.ts';
+import { drawSides, planSides, sideName } from './sides.ts';
 import { fieldOf } from './field.ts';
 import { WORK_POINTS_PER_WAVE, WORK_POINTS_START } from './works.ts';
 import { formatMoney } from '../data/equipment.ts';
@@ -158,15 +158,10 @@ export function startNextWave(ctx: Ctx): void {
     ...(engines.includes('catapult') ? ['catapulte'] : []),
   ];
   run.siege = { ladders: engines.includes('ladders') ? 2 : 0 };
-  // Côtés d'arrivée : tirés au hasard, sans doublon.
-  const sides: string[] = [];
-  const left = [...WAVE_SPAWNS] as string[];
-  withRunDice(ctx, `côtés ${wave}`, () => {
-    while (sides.length < Math.min(def.sides, WAVE_SPAWNS.length)) {
-      const i = ctx.dice.die(left.length) - 1;
-      sides.push(...left.splice(i, 1));
-    }
-  });
+  // Côtés d'arrivée : annoncés avant la vague (tirés maintenant pour une run plus ancienne).
+  const sides = (run.nextSides ?? drawSides(ctx, wave)).slice(0, def.sides);
+  run.sides = sides;
+  delete run.nextSides;
   const index = ctx.world.maps[survivalMapOf(s).id];
   if (!index) fail('unknown_map', 'Carte de la run absente.');
   const group = `vague-${wave}`;
@@ -226,7 +221,7 @@ export function startNextWave(ctx: Ctx): void {
   log(
     ctx,
     'turn',
-    `${waveLabel(wave)} — ${def.name} : ${spawned.length} ennemis (${xp} XP), par ${sides.length} côté${sides.length > 1 ? 's' : ''}.`,
+    `${waveLabel(wave)} — ${def.name} : ${spawned.length} ennemis (${xp} XP), par ${sides.map((x) => sideName(s, ctx.world, x)).join(', ')}.`,
   );
   startCombat(ctx, first);
 }
@@ -249,6 +244,7 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
     // Lot 10, étape 4 : butin des ennemis (et coffre du chef après une élite).
     dropWaveLoot(ctx, run.wave, fallen);
   });
+  planSides(ctx);
   if (run.works) {
     run.works = { ...run.works, points: run.works.points + WORK_POINTS_PER_WAVE };
     // Deuxième version : la prochaine menace ; un pacte après une vague paire, un événement sinon.

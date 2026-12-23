@@ -57,6 +57,7 @@ export class UIScene extends Phaser.Scene {
   private mapLabel!: Phaser.GameObjects.Text;
   private fps!: Phaser.GameObjects.Text;
   private toast!: Phaser.GameObjects.Text;
+  private caption!: Phaser.GameObjects.Text;
   private fpsVisible = false;
   private fpsElapsed = 0;
 
@@ -115,6 +116,19 @@ export class UIScene extends Phaser.Scene {
       .setOrigin(0.5, 1)
       .setAlpha(0);
 
+    this.caption = this.add
+      .text(0, 0, '', {
+        fontFamily: FONT_TITLE,
+        fontSize: '20px',
+        color: '#f6e6c3',
+        align: 'center',
+        backgroundColor: 'rgba(21,16,12,0.86)',
+        padding: { x: 18, y: 10 },
+        lineSpacing: 4,
+      })
+      .setOrigin(0.5, 1)
+      .setVisible(false);
+
     const kb = this.input.keyboard;
     if (kb) {
       const K = Phaser.Input.Keyboard.KeyCodes;
@@ -131,6 +145,11 @@ export class UIScene extends Phaser.Scene {
     const onMap = (mapId: string): void => {
       this.mapLabel.setText(`Carte : ${MAP_LABELS[mapId] ?? mapId}`);
     };
+    // Survol de la carte (WorldScene) : ce que la caméra montre.
+    const onCaption = (text: string | null): void => {
+      this.caption.setVisible(!!text).setText(text ? `${text}\n(clic ou touche : passer)` : '');
+    };
+    this.game.events.on('caption', onCaption);
     this.game.events.on('toast', onToast);
     this.game.events.on('map-displayed', onMap);
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
@@ -138,6 +157,7 @@ export class UIScene extends Phaser.Scene {
       unsubscribe();
       offSettings();
       offMembers();
+      this.game.events.off('caption', onCaption);
       this.game.events.off('toast', onToast);
       this.game.events.off('map-displayed', onMap);
       this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
@@ -249,6 +269,8 @@ export class UIScene extends Phaser.Scene {
       this.layout();
     }
     const selected = state.selectedIds;
+    // En combat, la barre d'initiative prend toute la largeur.
+    this.mapLabel.setVisible(!state.combat);
     this.help.setText(state.combat ? HELP_COMBAT : HELP);
     const shown = this.helpShown();
     this.help.setVisible(shown);
@@ -308,6 +330,7 @@ export class UIScene extends Phaser.Scene {
     // En ligne, le cadre de la partie occupe le coin en haut à droite.
     this.fps.setPosition(width - 10, this.session.online ? 150 : 44);
     this.toast.setPosition(width / 2, height - UI_BAR_HEIGHT - 12);
+    this.caption.setPosition(width / 2, height - UI_BAR_HEIGHT - 64);
     this.help.setWordWrapWidth(Math.max(300, width - 260));
   }
 

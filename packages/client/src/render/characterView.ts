@@ -16,6 +16,8 @@ const BAR_W = 32;
 /** Figurine à terre : angle (rad) autour des pieds, et léger décalage vers le bas (px). */
 const LYING_ANGLE = 1.35;
 const LYING_DROP = 5;
+/** Teinte d'une créature signalée par un autre défenseur. */
+const SPOTTED_TINT = 0x9cc4ff;
 
 type Pt = [number, number];
 
@@ -415,6 +417,18 @@ export class CharacterView {
   }
   private concealed = false;
 
+  /** Vu par un autre défenseur, pas par le personnage qui joue : silhouette bleutée. */
+  setSpotted(spotted: boolean): void {
+    if (this.spotted === spotted) return;
+    this.spotted = spotted;
+    this.body.setAlpha(spotted ? 0.6 : this.concealed ? 0.45 : 1);
+    if (this.figure) {
+      if (spotted) this.body.setTint(SPOTTED_TINT);
+      else this.body.clearTint();
+    }
+  }
+  private spotted = false;
+
   setOccluded(occluded: boolean): void {
     this.silhouette.setVisible(occluded && !this.gone && !this.structure && !this.fogHidden);
   }
@@ -465,7 +479,11 @@ export class CharacterView {
       }
     }
     this.status.setText(showBar || c.dead || c.unconscious ? statusText(c) : '');
-    this.setDown(c.unconscious || c.dead, c.dead && c.side === 'enemy', c.prone || c.asleep);
+    this.setDown(
+      c.unconscious || c.dead,
+      c.dead && (c.side === 'enemy' || !!c.fallen),
+      c.prone || c.asleep,
+    );
   }
 
   /**
@@ -552,6 +570,27 @@ export class CharacterView {
     this.facing = facing;
     this.applyFacing();
     this.place(pos, pos, 0);
+  }
+
+  /** Chute dans le vide : le pion plonge, tourne et disparaît ; il revient en `back`, ou jamais. */
+  fall(back: Pos | null): void {
+    const c = this.container;
+    c.scene.tweens.add({
+      targets: c,
+      y: c.y + 190,
+      scale: 0.45,
+      alpha: 0,
+      angle: this.mirrored ? 70 : -70,
+      duration: 820,
+      ease: 'Quad.easeIn',
+      onComplete: () => {
+        if (!back) this.gone = true;
+        c.setScale(1)
+          .setAngle(0)
+          .setAlpha(this.gone ? 0 : 1);
+        this.snapTo(back ?? this.pos, this.facing);
+      },
+    });
   }
 
   /** Anime le pion case par case le long du chemin (la première case est sa position actuelle). */
@@ -644,6 +683,7 @@ export class CharacterView {
       x -= side * 6 * Math.sin(this.hurt * Math.PI);
       if (this.hurt > 0.45) this.body.setTintFill(0xffd0c0);
       else if (this.hurt > 0) this.body.setTint(0xff8878);
+      else if (this.spotted) this.body.setTint(SPOTTED_TINT);
       else this.body.clearTint();
     }
     const rotation = tilt - side * this.lean * LYING_ANGLE;

@@ -172,6 +172,16 @@ describe('boss', () => {
     expect(mob.dead).toBe(true);
   });
 
+  it('le Fossoyeur ne relève pas un corps perdu au fond du ravin', () => {
+    const ctx = facing('fossoyeur');
+    for (const c of ctx.s.creatures)
+      if (c.side === 'enemy' && c.templateId !== 'boss-fossoyeur')
+        Object.assign(c, { dead: true, hp: 0, fallen: true });
+    ctx.s.combat!.round = 4;
+    bossRound(ctx);
+    expect(ctx.s.creatures.filter((c) => c.fallen && !c.dead)).toEqual([]);
+  });
+
   it('Vashara éteint les feux jusqu’à la fin de la vague', () => {
     const ctx = facing('vashara', 'village');
     const at = P(5, 20);

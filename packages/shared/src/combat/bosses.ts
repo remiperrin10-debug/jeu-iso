@@ -159,7 +159,8 @@ function raiseDead(ctx: Ctx, boss: Creature): void {
       c.group === boss.group &&
       !c.structure &&
       !templateOf(ctx.world, c).engine &&
-      !raised.includes(c.id),
+      !raised.includes(c.id) &&
+      !c.fallen,
   );
   const c = fallen[fallen.length - 1];
   if (!c) return;
