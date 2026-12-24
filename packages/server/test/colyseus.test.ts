@@ -347,6 +347,8 @@ describe('serveur multijoueur', () => {
     await api(`/api/parties/${code2}/solo`, gil.token, 'PUT', { state: fake });
     expect((await api(`/api/parties/${code2}/score`, gil.token)).body.score).toBeNull();
     // Mode Challenger : son propre classement.
+    const code3 = (await api('/api/parties', gil.token, 'POST', { mode: 'survie' })).body
+      .code as string;
     const hard = {
       ...st2,
       rev: st2.rev + 2,
@@ -358,7 +360,7 @@ describe('serveur multijoueur', () => {
       },
     };
     expect(
-      (await api(`/api/parties/${code2}/solo`, gil.token, 'PUT', { state: hard })).body.ok,
+      (await api(`/api/parties/${code3}/solo`, gil.token, 'PUT', { state: hard })).body.ok,
     ).toBe(true);
     const table = await api('/api/scores?challenger=1', gil.token);
     expect(table.body.scores).toMatchObject([{ rank: 1, pseudo: 'Gil', wave: 3 }]);
