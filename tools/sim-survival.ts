@@ -138,8 +138,15 @@ const PRIORITY: Record<number, string[]> = {
   1: ['forceBarrage', 'fear', 'breatheFire', 'sleep', 'grimTendrils', 'spiderSting', 'grease'],
   2: ['breatheFire', 'fear', 'forceBarrage', 'grimTendrils', 'spiderSting', 'sleep'],
   3: ['fireball', 'slow', 'vampiricFeast', 'breatheFire', 'grimTendrils', 'fear'],
-  4: ['fireball', 'vampiricFeast', 'breatheFire', 'grimTendrils'],
-  5: ['fireball', 'vampiricFeast', 'breatheFire', 'grimTendrils'],
+  4: ['confusion', 'weaponStorm', 'fireball', 'vampiricFeast', 'breatheFire', 'grimTendrils'],
+  5: [
+    'howlingBlizzard',
+    'impalingSpike',
+    'fireball',
+    'vampiricFeast',
+    'breatheFire',
+    'grimTendrils',
+  ],
 };
 
 export function preparePolicy(sc: SpellcastingProfile): string[] {

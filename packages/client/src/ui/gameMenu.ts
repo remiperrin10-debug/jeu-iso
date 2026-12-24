@@ -25,6 +25,7 @@ type Page = 'main' | 'help' | 'settings' | 'credits';
 type Topic = 'survival' | 'combat' | 'keys';
 
 const KEYS: readonly (readonly [string, string])[] = [
+  ['R', 'tourner le mur d’un sort (feu, épines, pierre) pendant la visée'],
   ['Clic', 'marcher, frapper, viser'],
   ['Clic droit', 'annuler la visée ; glissé : bouger la vue ; sur un portrait : sa fiche'],
   ['Z Q S D, flèches', 'bouger la vue'],

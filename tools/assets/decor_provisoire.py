@@ -64,9 +64,35 @@ def standard():
     )
 
 
+def wall(worn=False):
+    # Bloc de pierre d'une case, à la hauteur d'un mur de 15 ft.
+    top, left, right = '#8b8880', '#6a675f', '#474540'
+    w, h, r = 132, 150, 33
+    y = 34 if not worn else 62
+    cx = 66
+    t = f'{cx},{y-r} {w-1},{y} {cx},{y+r} 1,{y}'
+    lpoly = f'1,{y} {cx},{y+r} {cx},{h-1} 1,{h-1-r}'
+    rpoly = f'{w-1},{y} {cx},{y+r} {cx},{h-1} {w-1},{h-1-r}'
+    lines = ''
+    for k in range(1, 4):
+        yy = y + k * (h - 1 - r - y) / 4
+        lines += f'<path d="M1 {yy} L{cx} {yy+r} L{w-1} {yy}" fill="none" stroke="#22201d" stroke-width="2"/>'
+        off = 16 if k % 2 else 34
+        for x in (off, off + 32):
+            if x < cx:
+                a = yy + r * x / cx
+                b = a - (h - 1 - r - y) / 4
+                lines += f'<path d="M{x} {a} L{x} {b}" stroke="#22201d" stroke-width="1.8"/><path d="M{w-x} {a} L{w-x} {b}" stroke="#22201d" stroke-width="1.8"/>'
+    chips = '<path d="M30 60 l12 16 l-6 14 M96 70 l-12 12 l8 18" stroke="#191815" stroke-width="2.4" fill="none"/>' if worn else ''
+    return w, h, (
+        f'<polygon points="{lpoly}" fill="{left}" stroke="#1a1916" stroke-width="2"/><polygon points="{rpoly}" fill="{right}" stroke="#1a1916" stroke-width="2"/>'
+        f'<polygon points="{t}" fill="{top}" stroke="#2a2925" stroke-width="2"/>{lines}{chips}'
+    )
+
+
 def main():
     rng = np.random.default_rng(3)
-    for name, make in (('fosse', pit), ('baril', barrel), ('etendard', standard)):
+    for name, make in (('fosse', pit), ('baril', barrel), ('etendard', standard), ('mur', wall), ('mur-abime', lambda: wall(True))):
         w, h, body = make()
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w*Z}" height="{h*Z}">{body}</svg>'
         png = subprocess.run(['rsvg-convert'], input=svg.encode(), capture_output=True, check=True).stdout

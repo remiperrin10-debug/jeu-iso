@@ -32,7 +32,14 @@ export function canAct(c: Creature): boolean {
   // Lot 7 : un ouvrage du fortin (palissade, porte…) n'agit jamais.
   // Lot 9, étape 3 : étourdi : ne peut pas agir (Player Core p. 445).
   return (
-    !c.dead && !c.unconscious && !c.asleep && c.hp > 0 && !c.structure && !((c.stunned ?? 0) > 0)
+    !c.dead &&
+    !c.unconscious &&
+    !c.asleep &&
+    c.hp > 0 &&
+    !c.structure &&
+    !((c.stunned ?? 0) > 0) &&
+    // Paralysie.
+    !(c.effects ?? []).some((e) => e.kind === 'paralyzed')
   );
 }
 

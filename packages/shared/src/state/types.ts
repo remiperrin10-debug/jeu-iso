@@ -216,6 +216,10 @@ export interface TimedEffect {
     | 'darkvision'
     // Lot 10, étape 3 : élixir de vie, antidote : bonus d'objet contre les poisons.
     | 'poisonBonus'
+    // 24/12/2026 : Lien terrestre, Paralysie, Vol.
+    | 'grounded'
+    | 'paralyzed'
+    | 'flying'
     // Lot 11 : Hymne de courage (barde), Peau écailleuse (magie du sang draconique).
     | 'anthem'
     | 'scalyHide'
@@ -252,6 +256,8 @@ export interface TimedEffect {
   /** Lot 10, étape 2 : effet d'un sort (contre-action) : sort et rang de contre-action. */
   spellId?: string;
   spellRank?: number;
+  /** Nouveau jet de Volonté à la fin de chacun de ses tours : y met fin, ou l'écourte. */
+  saveEnds?: 'end' | 'shorten';
 }
 
 /** Lot 7 : affliction en cours (poison) : stade atteint et rounds restants. */
@@ -404,7 +410,26 @@ export type SpellshapeKind = 'reach' | 'widen' | 'quicken' | 'overwhelm' | 'abla
 export interface Zone {
   id: string;
   /** Lot 10, étape 2 : ténèbres (sort Ténèbres). */
-  kind: 'grease' | 'darkness';
+  kind:
+    | 'grease'
+    | 'darkness'
+    // 24/12/2026 (combat/zones.ts)
+    | 'mist'
+    | 'web'
+    | 'thorns'
+    | 'fire'
+    | 'flame'
+    | 'snow'
+    | 'cloud'
+    | 'spirits';
+  spellId?: string;
+  /** Dégâts de la zone (et seconds dégâts, d'un autre type). */
+  damage?: { count: number; sides: number; type: string };
+  extraDamage?: { count: number; sides: number; type: string };
+  /** Case qui la désigne, pour une zone qui se déplace. */
+  center?: Pos;
+  /** Sort maintenu : dernier round où il l'a été. */
+  sustainedRound?: number;
   mapId: string;
   cells: Pos[];
   dc: number;
@@ -692,6 +717,8 @@ export type Intent =
   | {
       type: 'castSpell';
       creatureId: string;
+      /** Mur : tourné d'un quart de tour. */
+      turned?: boolean;
       spellId: string;
       actions: number;
       /** Cibles (sorts à cible), dans l'ordre choisi. */
@@ -923,6 +950,8 @@ export type GameEvent =
   | { type: 'bossOmen'; creatureId: string; name: string; text: string; at: Pos }
   | { type: 'bossZone'; creatureId: string; name: string; damage: string; cells: Pos[] }
   | { type: 'summoned'; creatureId: string; casterId: string }
+  /** Translocation : la créature change de place sans parcourir le chemin. */
+  | { type: 'teleported'; creatureId: string; from: Pos; to: Pos }
   /** Une créature convoquée disparaît (0 PV ou fin du sort). */
   | { type: 'banished'; creatureId: string }
   /** Le sbire prend la main (début) ou la rend à son lanceur (fin). */

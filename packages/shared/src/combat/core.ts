@@ -276,6 +276,7 @@ export function offGuardReasons(
     out.push('cloche d’alarme');
   // Lot 9, étape 4 : confus.
   if (isConfused(target)) out.push('confus');
+  if (hasEffect(target, 'paralyzed')) out.push('paralysé');
   // Lot 8, étape 3 : en pleine escalade (sans Vitesse d'escalade).
   if (climbingOffGuard(world, target)) out.push('escalade');
   // Lot 8, étape 2 : face à un attaquant caché ou non détecté, on est pris au dépourvu.
@@ -2641,7 +2642,9 @@ export function canOpenDoors(world: World, c: Creature): boolean {
 
 /** Lot 12 : la créature se déplace en volant (vol simplifié). */
 export function flies(world: World, c: Creature): boolean {
-  return !!templateOf(world, c).fly;
+  // Sort Vol ; Lien terrestre cloue au sol.
+  if (hasEffect(c, 'grounded')) return false;
+  return !!templateOf(world, c).fly || hasEffect(c, 'flying');
 }
 
 export function occupant(

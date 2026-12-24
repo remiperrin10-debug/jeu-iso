@@ -28,6 +28,14 @@ CREATURES = {
     'frost-giant': ('bram', 134, [('voile', (134, 178, 214), 0.72)]),
     'boss-hrimgar': ('bram', 146, [('voile', (150, 204, 240), 0.85)]),
     'fire-giant': ('bram', 138, [('peau', 0, 20, 90, 7, 1.35, 1.25), ('voile', (120, 44, 30), 0.35)]),
+    'zombie-brute': ('plague-zombie', 104, [('voile', (140, 128, 110), 0.45)]),
+    'skeletal-giant': ('skeleton-guard', 118, [('voile', (178, 168, 140), 0.3)]),
+    'grizzly': ('wolf', 84, [('voile', (126, 84, 52), 0.75)]),
+    'tiger': ('wolf', 74, [('voile', (206, 122, 44), 0.75)]),
+    'living-boulder': ('earth-scamp', 74, [('voile', (134, 124, 112), 0.6)]),
+    'cinder-rat': ('giant-rat', 54, [('voile', (206, 78, 28), 0.75)]),
+    'living-wildfire': ('fire-scamp', 96, []),
+    'living-whirlwind': ('air-scamp', 98, []),
     'boss-surtha': ('ysolde', 148, [('peau', 85, 125, 30, 2, 2.2, 1.35), ('voile', (196, 66, 30), 0.42)]),
 }
 

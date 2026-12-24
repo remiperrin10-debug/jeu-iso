@@ -71,6 +71,25 @@ export type SpellId =
   | 'darkness'
   | 'dispelMagic'
   // Lot 11 : barde (composition) et ensorceleur draconique (sort de lignage).
+  // 24/12/2026 : rangs 2 à 5.
+  | 'mist'
+  | 'floatingFlame'
+  | 'acidGrip'
+  | 'web'
+  | 'wallOfThorns'
+  | 'earthbind'
+  | 'paralyze'
+  | 'wallOfFire'
+  | 'weaponStorm'
+  | 'confusion'
+  | 'fly'
+  | 'translocate'
+  | 'mountainResilience'
+  | 'wallOfStone'
+  | 'howlingBlizzard'
+  | 'toxicCloud'
+  | 'impalingSpike'
+  | 'invokeSpirits'
   | 'courageousAnthem'
   | 'flurryOfClaws';
 
@@ -110,7 +129,9 @@ export type SpellTargeting =
   /** Lot 7, étape 3 : une créature convoquée par le lanceur (Fortification de convocation). */
   | 'mySummon'
   /** Lot 8 : une case à portée et en vue (l'orbe de Lumière ; un allié qui s'y tient la porte). */
-  | 'point';
+  | 'point'
+  /** Un mur de `areaFeet` de long, en travers de la visée, passant par la case choisie. */
+  | 'wall';
 
 export type SaveType = 'fortitude' | 'reflex' | 'will';
 
@@ -127,7 +148,7 @@ export interface SpellDef {
   /** Lot 10 : listes de sorts où il figure (vide pour un sort de focalisation). */
   traditions: readonly Tradition[];
   /** 0 = tour de magie (rang 1 de base, intensifié automatiquement). */
-  rank: 0 | 1 | 2 | 3;
+  rank: 0 | 1 | 2 | 3 | 4 | 5;
   /** Nombres d'actions possibles (Guérison : 1 à 3). */
   actions: readonly number[];
   targeting: SpellTargeting;
@@ -195,6 +216,10 @@ export interface SpellDef {
   fearTrait?: boolean;
   /** Lot 11 : composition du barde (une par tour). */
   composition?: boolean;
+  /** Ne vise qu'une créature qui vole (Lien terrestre). */
+  flyingOnly?: boolean;
+  /** Autre forme du sort avec ce nombre d'actions (Blizzard hurlant : 3 actions, explosion). */
+  alt?: { actions: number; targeting: SpellTargeting; range: number; areaFeet: number };
 }
 
 export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
@@ -210,7 +235,7 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     manipulate: true,
     damage: { count: 1, sides: 8, type: 'vitality' },
     summary:
-      '1 action : contact, 1d8 PV. 2 actions : 30 ft, 1d8 + 8 PV. 3 actions : émanation de 30 ft, 1d8 PV à toutes les créatures vivantes (ennemis compris).',
+      '1 action : contact, 1d8 PV. 2 actions : 30 ft, 1d8 + 8 PV. 3 actions : émanation de 30 ft, 1d8 PV à toutes les créatures vivantes (ennemis compris). Par rang de plus : +1d8 (et +8 à 2 actions).',
   },
   bless: {
     id: 'bless',
@@ -946,6 +971,299 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     summary:
       '30 ft, Vigueur (incapacité) ; réussite : aveuglé jusqu’au début de son prochain tour ; échec : 1 minute ; échec critique : jusqu’à la fin du combat. Player Core p. 318.',
   },
+  // --- Ajoutés le 24/12/2026 (effets : combat/spells24.ts, combat/zones.ts) ---
+  mist: {
+    id: 'mist',
+    traditions: ['arcane', 'primal'],
+    name: 'Brume',
+    rank: 2,
+    actions: [3],
+    targeting: 'burst',
+    range: 120,
+    concentrate: true,
+    manipulate: true,
+    areaFeet: 20,
+    durationRounds: 10,
+    summary:
+      'Explosion de 20 ft à 120 ft, 1 minute : qui est dedans est masqué, et tout l’est pour lui (test nu DD 5). Player Core p. 345.',
+  },
+  floatingFlame: {
+    id: 'floatingFlame',
+    traditions: ['arcane', 'primal'],
+    name: 'Flamme flottante',
+    rank: 2,
+    actions: [2],
+    targeting: 'point',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    basicSave: true,
+    save: 'reflex',
+    damage: { count: 3, sides: 6, type: 'fire' },
+    sustained: true,
+    durationRounds: 10,
+    heighten: { every: 1, dice: 1 },
+    summary:
+      'Une case à 30 ft : 3d6 feu, Réflexes basique. Maintenir (1 action) : elle avance de 10 ft vers l’ennemi le plus proche et le brûle ; 1 minute. Player Core p. 330.',
+  },
+  acidGrip: {
+    id: 'acidGrip',
+    traditions: ['arcane', 'primal'],
+    name: 'Poigne acide',
+    rank: 2,
+    actions: [2],
+    targeting: 'enemy',
+    range: 120,
+    concentrate: true,
+    manipulate: true,
+    save: 'reflex',
+    damage: { count: 2, sides: 8, type: 'acid' },
+    heighten: { every: 2, dice: 2 },
+    summary:
+      '120 ft, Réflexes : 2d8 acide, 1d6 acide persistant (−10 ft de Vitesse tant qu’il ronge) et la cible est repoussée de 10 ft ; réussite : moitié et 5 ft ; échec critique : double et 20 ft. Player Core p. 314.',
+  },
+  web: {
+    id: 'web',
+    traditions: ['arcane', 'primal'],
+    name: 'Toile',
+    rank: 2,
+    actions: [3],
+    targeting: 'burst',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    areaFeet: 10,
+    durationRounds: 10,
+    save: 'reflex',
+    summary:
+      'Explosion de 10 ft à 30 ft, 1 minute, terrain difficile : en y entrant ou en y marchant, Réflexes ou Athlétisme ; échec : −10 ft ; échec critique : collé sur place. Player Core 2 p. 255.',
+  },
+  wallOfThorns: {
+    id: 'wallOfThorns',
+    traditions: ['arcane', 'primal'],
+    name: 'Mur d’épines',
+    rank: 3,
+    actions: [3],
+    targeting: 'wall',
+    range: 60,
+    concentrate: true,
+    manipulate: true,
+    areaFeet: 60,
+    durationRounds: 10,
+    damage: { count: 3, sides: 4, type: 'piercing' },
+    heighten: { every: 1, dice: 1 },
+    summary:
+      'Mur de 60 ft à 60 ft, 1 minute, en travers de la visée (R pour le tourner) : terrain difficile, 3d4 perforants à qui le traverse. Player Core p. 367.',
+  },
+  earthbind: {
+    id: 'earthbind',
+    traditions: ['arcane', 'primal'],
+    name: 'Lien terrestre',
+    rank: 3,
+    actions: [2],
+    targeting: 'enemy',
+    range: 120,
+    concentrate: true,
+    manipulate: true,
+    save: 'fortitude',
+    flyingOnly: true,
+    summary:
+      'Une créature volante à 120 ft, Vigueur : ramenée au sol (sauf réussite critique) ; échec : sans voler pendant 1 round ; échec critique : 1 minute. Player Core p. 325.',
+  },
+  paralyze: {
+    id: 'paralyze',
+    traditions: ['arcane', 'occult'],
+    name: 'Paralysie',
+    rank: 3,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    save: 'will',
+    incapacitation: true,
+    mental: true,
+    summary:
+      '30 ft, Volonté (incapacité) ; réussite : étourdi 1 ; échec : paralysé 1 round ; échec critique : 4 rounds, avec un nouveau jet à chaque tour. Player Core p. 348.',
+  },
+  wallOfFire: {
+    id: 'wallOfFire',
+    traditions: ['arcane', 'primal'],
+    name: 'Mur de feu',
+    rank: 4,
+    actions: [3],
+    targeting: 'wall',
+    range: 120,
+    concentrate: true,
+    manipulate: true,
+    areaFeet: 60,
+    durationRounds: 10,
+    damage: { count: 4, sides: 6, type: 'fire' },
+    heighten: { every: 1, dice: 1 },
+    summary:
+      'Mur de 60 ft à 120 ft, 1 minute, en travers de la visée (R pour le tourner) : 4d6 feu à qui le traverse ou y commence son tour. Les volants passent au-dessus. Player Core p. 366.',
+  },
+  weaponStorm: {
+    id: 'weaponStorm',
+    traditions: ['arcane', 'primal'],
+    name: 'Tempête d’armes',
+    rank: 4,
+    actions: [2],
+    targeting: 'cone',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    save: 'reflex',
+    basicSave: true,
+    damage: { count: 4, sides: 8, type: 'bludgeoning' },
+    heighten: { every: 1, dice: 1 },
+    summary:
+      'Cône de 30 ft : quatre dés de l’arme que vous tenez (dé et type de l’arme), Réflexes basique. Touche aussi les alliés. Player Core p. 369.',
+  },
+  confusion: {
+    id: 'confusion',
+    traditions: ['arcane', 'occult'],
+    name: 'Confusion',
+    rank: 4,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    save: 'will',
+    mental: true,
+    summary:
+      '30 ft, Volonté ; réussite : étourdi 1 ; échec : confus 1 minute (nouveau jet à chaque fin de tour) ; échec critique : 1 minute sans nouveau jet. Player Core p. 320.',
+  },
+  fly: {
+    id: 'fly',
+    traditions: ['arcane', 'occult', 'primal'],
+    name: 'Vol',
+    rank: 4,
+    actions: [2],
+    targeting: 'ally',
+    range: 0,
+    concentrate: true,
+    manipulate: true,
+    touch: true,
+    durationRounds: 50,
+    summary:
+      'Contact, 5 minutes : la cible vole à sa Vitesse (20 ft au moins), au-dessus des murs, des ennemis et du relief. Player Core p. 330.',
+  },
+  translocate: {
+    id: 'translocate',
+    traditions: ['arcane', 'occult'],
+    name: 'Translocation',
+    rank: 4,
+    actions: [2],
+    targeting: 'point',
+    range: 120,
+    concentrate: true,
+    manipulate: true,
+    summary:
+      'Vous vous téléportez sur une case libre en vue, à 120 ft. Libère d’une prise ou d’une toile. Player Core p. 364.',
+  },
+  mountainResilience: {
+    id: 'mountainResilience',
+    traditions: ['arcane', 'primal'],
+    name: 'Résilience de la montagne',
+    rank: 4,
+    actions: [2],
+    targeting: 'ally',
+    range: 0,
+    concentrate: true,
+    manipulate: true,
+    touch: true,
+    durationRounds: 200,
+    summary:
+      'Contact : résistance 5 aux dégâts physiques (contondants, perforants, tranchants) pour la vague. Player Core p. 346.',
+  },
+  wallOfStone: {
+    id: 'wallOfStone',
+    traditions: ['arcane', 'primal'],
+    name: 'Mur de pierre',
+    rank: 5,
+    actions: [3],
+    targeting: 'wall',
+    range: 120,
+    concentrate: true,
+    manipulate: true,
+    areaFeet: 60,
+    summary:
+      'Mur de 60 ft à 120 ft, en travers de la visée (R pour le tourner), sur des cases libres : chaque case a 50 PV et une Solidité de 14. Il s’effondre à la fin de la vague. Player Core p. 367.',
+  },
+  howlingBlizzard: {
+    id: 'howlingBlizzard',
+    traditions: ['arcane', 'primal'],
+    name: 'Blizzard hurlant',
+    rank: 5,
+    actions: [2, 3],
+    targeting: 'cone',
+    range: 60,
+    concentrate: true,
+    manipulate: true,
+    save: 'reflex',
+    basicSave: true,
+    damage: { count: 10, sides: 6, type: 'cold' },
+    heighten: { every: 1, dice: 2 },
+    alt: { actions: 3, targeting: 'burst', range: 500, areaFeet: 30 },
+    summary:
+      '10d6 froid, Réflexes basique : cône de 60 ft (2 actions) ou explosion de 30 ft à 500 ft (3 actions) ; terrain difficile jusqu’à votre prochain tour. Player Core p. 337.',
+  },
+  toxicCloud: {
+    id: 'toxicCloud',
+    traditions: ['arcane', 'primal'],
+    name: 'Nuage toxique',
+    rank: 5,
+    actions: [3],
+    targeting: 'burst',
+    range: 120,
+    concentrate: true,
+    manipulate: true,
+    areaFeet: 20,
+    durationRounds: 10,
+    save: 'fortitude',
+    damage: { count: 6, sides: 8, type: 'poison' },
+    heighten: { every: 1, dice: 1 },
+    summary:
+      'Explosion de 20 ft à 120 ft, 1 minute : tout y est masqué ; qui y commence son tour subit 6d8 poison, Vigueur basique. Le nuage s’éloigne de vous de 10 ft à chaque round. Player Core p. 363.',
+  },
+  impalingSpike: {
+    id: 'impalingSpike',
+    traditions: ['arcane', 'primal'],
+    name: 'Pointe d’empalement',
+    rank: 5,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    save: 'reflex',
+    damage: { count: 8, sides: 6, type: 'piercing' },
+    heighten: { every: 1, dice: 2 },
+    summary:
+      '30 ft, Réflexes : 8d6 perforants ; échec : empalé, immobilisé (S’échapper) ; échec critique : double, et pris au dépourvu ; réussite : moitié. Player Core p. 338.',
+  },
+  invokeSpirits: {
+    id: 'invokeSpirits',
+    traditions: ['arcane', 'divine', 'occult'],
+    name: 'Invocation d’esprits',
+    rank: 5,
+    actions: [2],
+    targeting: 'burst',
+    range: 120,
+    concentrate: true,
+    manipulate: true,
+    areaFeet: 10,
+    save: 'will',
+    damage: { count: 2, sides: 4, type: 'mental' },
+    sustained: true,
+    durationRounds: 10,
+    heighten: { every: 2, dice: 1 },
+    mental: true,
+    summary:
+      'Explosion de 10 ft à 120 ft : 2d4 mental et 2d4 vide aux vivants, Volonté basique ; échec critique : effrayé 2. Maintenir (1 action) : les esprits avancent de 30 ft vers l’ennemi le plus proche ; 1 minute. Player Core p. 340.',
+  },
   lightningBolt: {
     id: 'lightningBolt',
     traditions: ['arcane', 'primal'],
@@ -1104,6 +1422,13 @@ export function summonMaxLevel(rank: number): number {
   if (rank <= 1) return -1;
   if (rank <= 4) return rank - 1;
   return 5 + (rank - 5) * 2;
+}
+
+/** Le sort tel qu'on le lance avec ce nombre d'actions. */
+export function spellForm(spell: SpellDef, actions: number): SpellDef {
+  return spell.alt?.actions === actions
+    ? { ...spell, ...spell.alt, actions: spell.actions }
+    : spell;
 }
 
 /** Rang des tours de magie et des sorts de focalisation : moitié du niveau, arrondie au-dessus. */

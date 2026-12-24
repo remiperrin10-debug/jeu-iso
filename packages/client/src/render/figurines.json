@@ -107,6 +107,12 @@
     "footY": 204.2,
     "height": 61
   },
+  "cinder-rat": {
+    "contentH": 174,
+    "footX": 125.5,
+    "footY": 246,
+    "height": 54
+  },
   "coeur": {
     "contentH": 244,
     "footX": 127.3,
@@ -197,6 +203,12 @@
     "footY": 246,
     "height": 60
   },
+  "grizzly": {
+    "contentH": 207,
+    "footX": 158.9,
+    "footY": 246,
+    "height": 84
+  },
   "harpy": {
     "contentH": 244,
     "footX": 100.5,
@@ -238,6 +250,24 @@
     "footX": 110.8,
     "footY": 246,
     "height": 62
+  },
+  "living-boulder": {
+    "contentH": 244,
+    "footX": 99.3,
+    "footY": 246,
+    "height": 74
+  },
+  "living-whirlwind": {
+    "contentH": 244,
+    "footX": 112.3,
+    "footY": 246,
+    "height": 98
+  },
+  "living-wildfire": {
+    "contentH": 244,
+    "footX": 113.2,
+    "footY": 246,
+    "height": 96
   },
   "lyra": {
     "contentH": 244,
@@ -311,6 +341,12 @@
     "footY": 246,
     "height": 80
   },
+  "skeletal-giant": {
+    "contentH": 244,
+    "footX": 116.7,
+    "footY": 246,
+    "height": 118
+  },
   "skeletal-mage": {
     "contentH": 244,
     "footX": 110.5,
@@ -334,6 +370,12 @@
     "footX": 106.1,
     "footY": 246,
     "height": 134
+  },
+  "tiger": {
+    "contentH": 207,
+    "footX": 158.9,
+    "footY": 246,
+    "height": 74
   },
   "troll": {
     "contentH": 244,
@@ -370,6 +412,12 @@
     "footX": 133.8,
     "footY": 246,
     "height": 79
+  },
+  "zombie-brute": {
+    "contentH": 244,
+    "footX": 140.4,
+    "footY": 246,
+    "height": 104
   },
   "zombie-shambler": {
     "contentH": 244,

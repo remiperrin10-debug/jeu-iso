@@ -25,6 +25,7 @@ import {
   heightenSteps,
   spellById,
   spellDamageAt,
+  spellForm,
 } from '../data/spells.ts';
 import type { Pos } from '../grid/types.ts';
 import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
@@ -60,6 +61,8 @@ import type {
   SpellshapeKind,
 } from '../state/types.ts';
 import type { Ctx, ModifierPart } from './core.ts';
+import { applySpell24 } from './spells24.ts';
+import { raisedColumns, sustainZone, wallColumns } from './zones.ts';
 import { summonCellProblem, summonChoices, summonCreature, sustainSummon } from './summons.ts';
 import {
   applyDamage,
@@ -69,6 +72,8 @@ import {
   evaluateSpellAttack,
   face,
   fail,
+  flies,
+  occupant,
   getCreature,
   heal,
   log,
@@ -230,6 +235,8 @@ export interface SpellResolution {
   dc: number;
   /** Lot 7, étape 3 : portée effective (contact : distance de la cible ; Allonge de sort : +30). */
   range: number;
+  /** Case visée (sorts de zone). */
+  point?: Pos;
   /** Lot 7, étape 3 : métamagie appliquée à ce lancement. */
   shaped: 'reach' | 'widen' | null;
 }
@@ -307,8 +314,10 @@ export function resolveSpell(
   rank?: number,
   /** Lot 7, étape 3 : lancé depuis un parchemin ou une baguette (pas d'emplacement). */
   fromItem = false,
+  /** Mur tourné d'un quart de tour. */
+  turned = false,
 ): SpellResolution {
-  const spell = spellById(spellId);
+  const spell = spellForm(spellById(spellId), actions);
   const shape = caster.spellshape ?? null;
   const reach = shape === 'reach' && spellHasRange(spell);
   const widen = shape === 'widen' && spellWidenable(spell);
@@ -407,6 +416,37 @@ export function resolveSpell(
       return no('no_line_of_sight', 'Pas de ligne d’effet vers ce point.');
     columns = burstRadiusColumns(point, widenedFeet(spell, spell.areaFeet ?? 20, widen));
     originForCover = { pos: pointPos, z: cell.z };
+  } else if (spell.targeting === 'wall') {
+    if (!point) return no('invalid_target', 'Choisissez par où passe le mur.');
+    if (distanceFeet(caster.pos, point) > range)
+      return no('out_of_range', `Case à plus de ${range} ft.`);
+    if (point.x === caster.pos.x && point.y === caster.pos.y)
+      return no('invalid_target', 'Le mur ne peut pas passer par votre case.');
+    const cell = index.cellsAt(point.x, point.y)[0];
+    if (!cell) return no('invalid_target', 'Case hors de la carte.');
+    const pointPos = { x: point.x, y: point.y, layer: cell.layer };
+    if (
+      coverOnLine(s, world, caster.mapId, caster.pos, zOf(world, caster), pointPos, cell.z, [
+        caster.id,
+      ]) === 'blocked'
+    )
+      return no('no_line_of_sight', 'Pas de ligne d’effet vers cette case.');
+    const raised = raisedColumns(
+      s,
+      world,
+      caster.mapId,
+      wallColumns(caster.pos, point, (spell.areaFeet ?? 60) / 5, turned),
+      spellId !== 'wallOfFire',
+    );
+    if (raised.length === 0) return no('invalid_target', 'Pas la place de dresser un mur ici.');
+    return {
+      ...base,
+      ok: true,
+      point: pointPos,
+      targets: [],
+      columns: raised,
+      cells: columnsToCells(index, raised),
+    };
   } else if (spell.targeting === 'point') {
     // Lot 8 : Lumière : une case à portée, en ligne d'effet.
     if (!point) return no('invalid_target', 'Choisissez une case.');
@@ -422,6 +462,11 @@ export function resolveSpell(
       ]) === 'blocked'
     )
       return no('no_line_of_sight', 'Pas de ligne d’effet vers cette case.');
+    if (
+      spellId === 'translocate' &&
+      (!cell.walkable || occupant(s, caster.mapId, pointPos, caster.id))
+    )
+      return no('invalid_target', 'Il faut une case libre et praticable.');
     columns = [{ x: point.x, y: point.y }];
     originForCover = { pos: pointPos, z: cell.z };
   } else if (spell.targeting === 'burst2x2') {
@@ -484,6 +529,7 @@ export function resolveSpell(
     return {
       ...base,
       ok: true,
+      ...(point ? { point } : {}),
       targets,
       columns,
       cells: columnsToCells(index, columns),
@@ -499,6 +545,10 @@ export function resolveSpell(
   }
   const maxTargets = spell.maxTargets ?? 1;
   if (targetIds.length === 0) return no('invalid_target', 'Choisissez une cible.');
+  if (spell.flyingOnly) {
+    const t = s.creatures.find((c) => c.id === targetIds[0]);
+    if (!t || !flies(world, t)) return no('invalid_target', 'Seulement une créature qui vole.');
+  }
   if (targetIds.length > maxTargets) return no('invalid_target', 'Trop de cibles.');
   if (new Set(targetIds).size !== targetIds.length)
     return no('invalid_target', 'Cibles en double.');
@@ -677,6 +727,7 @@ const AREA_TARGETING = new Set<string>([
   'line',
   'burst',
   'point',
+  'wall',
   'summon',
 ]);
 
@@ -712,6 +763,7 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     true,
     rank,
     !!item,
+    !!intent.turned,
   );
   if (!r.ok) fail(r.reasonCode ?? 'not_allowed', r.reason ?? 'Sort impossible.');
   const spell = r.spell;
@@ -858,6 +910,7 @@ function applySpellEffect(
 ): void {
   // Lot 11 : barde et ensorceleur.
   if (applyLot11Spell(ctx, caster, spell, targets, r, rank, extra)) return;
+  if (applySpell24(ctx, caster, spell, targets, r, rank, extra)) return;
   const steps = heightenSteps(spell, rank);
   const dmgAt = spellDamageAt(spell, rank);
   const combat = ctx.s.combat;
@@ -1071,9 +1124,11 @@ function applySpellEffect(
     case 'heal': {
       const t = templateOf(ctx.world, caster);
       const sides = t.abilities.healingHands ? 10 : 8;
-      const roll = rollDice(ctx, 1, sides);
-      const amount = roll.total + (actions === 2 ? 8 : 0);
-      log(ctx, 'damage', `Guérison : ${roll.text}${actions === 2 ? ' + 8' : ''} = ${amount} PV.`);
+      // Intensifié : un dé et, à 2 actions, 8 PV de plus par rang (Player Core).
+      const roll = rollDice(ctx, rank, sides);
+      const flat = actions === 2 ? 8 * rank : 0;
+      const amount = roll.total + flat;
+      log(ctx, 'damage', `Guérison : ${roll.text}${flat ? ` + ${flat}` : ''} = ${amount} PV.`);
       for (const target of targets) {
         if (target.dead) continue;
         heal(ctx, target, amount, 'Guérison', 'spell');
@@ -1609,6 +1664,10 @@ export function sustainSpell(ctx: Ctx, intent: Extract<Intent, { type: 'sustain'
   // Lot 7 : maintenir une convocation fait agir la créature.
   if (spellById(intent.spellId).summon) {
     sustainSummon(ctx, c, intent.summonId);
+    return;
+  }
+  if (c.id && ctx.s.zones.some((z) => z.casterId === c.id && z.spellId === intent.spellId)) {
+    sustainZone(ctx, c, intent.spellId);
     return;
   }
   if (intent.spellId !== 'bless' || !c.bless) fail('not_allowed', 'Aucun sort à maintenir.');

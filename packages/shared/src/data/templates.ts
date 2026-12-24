@@ -188,7 +188,8 @@ export type StructureKind =
   | 'ballista'
   | 'cauldron'
   | 'barrel'
-  | 'standard';
+  | 'standard'
+  | 'stoneWall';
 
 /** Lot 7 : souffle d'un diablotin élémentaire (Monster Core p. 146-147). */
 export interface BreathAbility {

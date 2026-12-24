@@ -168,6 +168,7 @@ function structureImage(
   if (kind === 'cauldron') return 'chaudron';
   if (kind === 'barrel') return 'baril';
   if (kind === 'standard') return 'etendard';
+  if (kind === 'stoneWall') return worn ? 'mur-abime' : 'mur';
   if (templateId === 'herse') return 'herse';
   if (kind === 'gate') return 'porte';
   if (kind === 'barricade') return worn ? 'barricade-abimee' : 'barricade';

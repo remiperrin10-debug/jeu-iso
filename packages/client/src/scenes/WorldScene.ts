@@ -102,9 +102,11 @@ import {
   zOf,
   maxHpOf,
   SPELLSHAPES,
+  spellForm,
   wornById,
 } from '@jeu-iso/shared';
 import { FADE_MS, UI_BAR_HEIGHT } from '../config.ts';
+import { ZoneArt } from '../render/zoneArt.ts';
 import { CameraController } from '../input/cameraController.ts';
 import { bindShortcuts } from '../input/shortcuts.ts';
 import { addDecor, figureOf } from '../render/art.ts';
@@ -177,6 +179,8 @@ export type CombatMode =
       itemId?: string;
       /** Lot 10 : énergie choisie (Résistance aux énergies). */
       energy?: string;
+      /** Mur : tourné d'un quart de tour (touche R). */
+      turned?: boolean;
     }
   /** Lot 7 : souffle d'un diablotin (cône de 15 ft). */
   | { kind: 'breath' }
@@ -273,6 +277,7 @@ export class WorldScene extends Phaser.Scene {
   private zones!: TileOverlay;
   /** Lot 10, étape 2 : zones de Ténèbres. */
   private darkZones!: TileOverlay;
+  private zoneArt!: ZoneArt;
   /** Survie, étape C : zone qu'un boss frappera au prochain round. */
   private omenZone!: TileOverlay;
   /** Survie, étape D : échelles dressées, par ouvrage. */
@@ -341,6 +346,7 @@ export class WorldScene extends Phaser.Scene {
     this.range = new RangeOverlay(this);
     this.zones = new TileOverlay(this, 0.4);
     this.darkZones = new TileOverlay(this, 0.45);
+    this.zoneArt = new ZoneArt(this);
     this.omenZone = new TileOverlay(this, 0.42);
     this.area = new TileOverlay(this, 0.55);
     this.flash = new TileOverlay(this, 0.6);
@@ -413,6 +419,7 @@ export class WorldScene extends Phaser.Scene {
     // Une touche passe le survol ; Échap aussi, sans ouvrir le menu.
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       if (e.key !== 'Escape') this.endTour();
+      this.turnWall(e);
     });
     onEscape(ESCAPE.tool, () => this.endTour());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -434,6 +441,14 @@ export class WorldScene extends Phaser.Scene {
     this.rangeKey = '#';
     this.aimCursor();
     this.game.events.emit('combat-mode-sync', mode);
+  }
+
+  /** R : le mur visé pivote d'un quart de tour. */
+  private turnWall(e: KeyboardEvent): void {
+    const m = this.mode;
+    if (e.key.toLowerCase() !== 'r' || e.ctrlKey || e.metaKey || m.kind !== 'spell') return;
+    if (spellForm(spellById(m.spellId), m.actions).targeting !== 'wall') return;
+    this.setMode({ ...m, turned: !m.turned });
   }
 
   /** Refonte du HUD : curseur de visée tant qu'une action attend sa cible. */
@@ -715,6 +730,10 @@ export class WorldScene extends Phaser.Scene {
     const cells = here.filter((z) => z.kind === 'grease').flatMap((z) => z.cells);
     if (cells.length === 0) this.zones.clear();
     else this.zones.show(this.index, cells, GREASE_COLOR, 0.55);
+    this.zoneArt.sync(
+      this.index,
+      here.filter((z) => ZoneArt.draws(z.kind)),
+    );
     const dark = here.filter((z) => z.kind === 'darkness').flatMap((z) => z.cells);
     if (dark.length === 0) this.darkZones.clear();
     else this.darkZones.show(this.index, dark, DARKNESS_COLOR, 0.7);
@@ -1526,6 +1545,16 @@ export class WorldScene extends Phaser.Scene {
         }
         return next(e.started ? 250 : 0);
       }
+      case 'teleported': {
+        const v = this.views.get(e.creatureId);
+        if (v) this.fx.puff({ x: v.feet.x, y: v.feet.y, depth: v.depth });
+        this.syncAll();
+        if (v) {
+          this.fx.puff({ x: v.feet.x, y: v.feet.y, depth: v.depth });
+          this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
+        }
+        return next(350);
+      }
       case 'pushed': {
         const v = this.views.get(e.creatureId);
         v?.startPath(e.path);
@@ -1672,7 +1701,7 @@ export class WorldScene extends Phaser.Scene {
     const ally = c.side === me.side;
     let helps = m.kind === 'battleMedicine' || (m.kind === 'item' && m.itemId !== 'masque-demon');
     if (m.kind === 'spell') {
-      const spell = spellById(m.spellId);
+      const spell = spellForm(spellById(m.spellId), m.actions);
       helps = spell.id === 'heal' || (!spell.damage && !spell.attack && !spell.save);
     }
     if (ally === helps) return 0;
@@ -1685,7 +1714,9 @@ export class WorldScene extends Phaser.Scene {
     const m = this.mode;
     switch (m.kind) {
       case 'spell':
-        return !this.isAreaSpell(m) && spellById(m.spellId).targeting !== 'summon';
+        return (
+          !this.isAreaSpell(m) && spellForm(spellById(m.spellId), m.actions).targeting !== 'summon'
+        );
       case 'item':
       case 'battleMedicine':
       case 'delay':
@@ -2180,13 +2211,14 @@ export class WorldScene extends Phaser.Scene {
 
   /** Le sort vise-t-il une zone choisie à la souris (et non des créatures) ? */
   private isAreaSpell(mode: Extract<CombatMode, { kind: 'spell' }>): boolean {
-    const t = spellById(mode.spellId).targeting;
+    const t = spellForm(spellById(mode.spellId), mode.actions).targeting;
     return (
       t === 'cone' ||
       t === 'burst2x2' ||
       t === 'line' ||
       t === 'burst' ||
       t === 'point' ||
+      t === 'wall' ||
       t === 'emanation' ||
       (mode.spellId === 'heal' && mode.actions === 3)
     );
@@ -2196,9 +2228,14 @@ export class WorldScene extends Phaser.Scene {
     mode: Extract<CombatMode, { kind: 'spell' }>,
     cell: Cell | undefined,
   ): Pos | undefined {
-    const t = spellById(mode.spellId).targeting;
+    const t = spellForm(spellById(mode.spellId), mode.actions).targeting;
     if (
-      (t === 'cone' || t === 'burst2x2' || t === 'line' || t === 'burst' || t === 'point') &&
+      (t === 'cone' ||
+        t === 'burst2x2' ||
+        t === 'line' ||
+        t === 'burst' ||
+        t === 'point' ||
+        t === 'wall') &&
       cell
     )
       return { x: cell.x, y: cell.y, layer: cell.layer };
@@ -2223,9 +2260,10 @@ export class WorldScene extends Phaser.Scene {
       ...(mode.rank !== undefined ? { rank: mode.rank } : {}),
       ...(mode.itemId ? { itemId: mode.itemId } : {}),
       ...(mode.energy ? { energy: mode.energy } : {}),
+      ...(mode.turned ? { turned: true } : {}),
     };
     // Lot 7 : convocation : la case où la créature apparaît.
-    if (spellById(mode.spellId).targeting === 'summon') {
+    if (spellForm(spellById(mode.spellId), mode.actions).targeting === 'summon') {
       if (!cell) return 'Choisissez une case libre à 30 ft.';
       return this.session.act({
         ...base,
@@ -2235,16 +2273,21 @@ export class WorldScene extends Phaser.Scene {
     }
     if (this.isAreaSpell(mode)) {
       const point = this.spellPoint(mode, cell);
-      const t = spellById(mode.spellId).targeting;
+      const t = spellForm(spellById(mode.spellId), mode.actions).targeting;
       if (
-        (t === 'cone' || t === 'burst2x2' || t === 'line' || t === 'burst' || t === 'point') &&
+        (t === 'cone' ||
+          t === 'burst2x2' ||
+          t === 'line' ||
+          t === 'burst' ||
+          t === 'point' ||
+          t === 'wall') &&
         !point
       )
         return 'Choisissez une case.';
       return this.session.act({ ...base, ...(point ? { point } : {}) });
     }
     if (!target) return 'Choisissez une cible.';
-    const spell = spellById(mode.spellId);
+    const spell = spellForm(spellById(mode.spellId), mode.actions);
     const max = spell.maxTargets ?? 1;
     if (mode.picks.includes(target.id)) return this.session.act({ ...base, targetIds: mode.picks });
     const picks = [...mode.picks, target.id];
@@ -2328,7 +2371,7 @@ export class WorldScene extends Phaser.Scene {
   ): { lines: string[]; cells: Pos[]; ok: boolean } {
     const world = this.session.world;
     const s = this.session.state;
-    const spell = spellById(mode.spellId);
+    const spell = spellForm(spellById(mode.spellId), mode.actions);
     const av = spellAvailability(world, me, spell.id);
     const rank = mode.rank ?? castRank(world, me, spell.id) ?? Math.max(1, spell.rank);
     const source = mode.itemId
@@ -2373,6 +2416,7 @@ export class WorldScene extends Phaser.Scene {
       true,
       mode.rank,
       !!mode.itemId,
+      !!mode.turned,
     );
     if (!area && !target) return { lines: [head, spell.summary], cells: [], ok: false };
     if (!r.ok)
@@ -2435,13 +2479,15 @@ export class WorldScene extends Phaser.Scene {
         );
       }
       if (r.targets.length > 6) lines.push(`  … et ${r.targets.length - 6} autres`);
-    } else if (area) {
+    } else if (area && spell.targeting !== 'wall' && spell.id !== 'translocate') {
       const names = r.targets.map(
         (t) => `${t.name}${t.side !== me.side && spell.id === 'heal' ? ' (ennemi !)' : ''}`,
       );
       lines.push(names.length > 0 ? `Touche : ${names.join(', ')}` : 'Personne dans la zone');
     }
-    if (area && r.targets.length === 0 && spell.id !== 'grease')
+    if (spell.targeting === 'wall') {
+      lines.push(`Mur de ${r.cells.length} cases`, 'R : tourner le mur');
+    } else if (area && r.targets.length === 0 && !['grease', 'translocate'].includes(spell.id))
       lines.push('Aucune créature dans la zone.');
     lines.push('Clic : lancer · Échap : annuler');
     const friendly =

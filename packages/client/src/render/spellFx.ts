@@ -126,6 +126,22 @@ const SPECIAL: Readonly<Record<string, { theme?: ThemeName; style?: Style }>> = 
   dispelMagic: { theme: 'arcane', style: 'blast' },
   courageousAnthem: { theme: 'holy' },
   flurryOfClaws: { style: 'touch' },
+  mist: { theme: 'sonic', style: 'blast' },
+  web: { theme: 'nature', style: 'blast' },
+  wallOfThorns: { theme: 'nature', style: 'blast' },
+  wallOfFire: { style: 'blast' },
+  wallOfStone: { theme: 'rock', style: 'blast' },
+  floatingFlame: { style: 'blast' },
+  earthbind: { theme: 'rock', style: 'touch' },
+  paralyze: { theme: 'arcane', style: 'touch' },
+  confusion: { theme: 'arcane', style: 'touch' },
+  fly: { theme: 'sonic' },
+  translocate: { theme: 'arcane', style: 'aura' },
+  mountainResilience: { theme: 'rock' },
+  weaponStorm: { theme: 'claw' },
+  toxicCloud: { style: 'blast' },
+  impalingSpike: { theme: 'rock', style: 'touch' },
+  invokeSpirits: { theme: 'shadow', style: 'blast' },
 };
 
 /** Bienfaits qui rendent des PV : le son d'un soin, pas celui d'une bénédiction. */
@@ -139,6 +155,11 @@ const SHAKE: Readonly<Record<string, number>> = {
   noiseBlast: 0.009,
   breatheFire: 0.005,
   causticBlast: 0.003,
+  wallOfStone: 0.01,
+  howlingBlizzard: 0.01,
+  wallOfFire: 0.007,
+  impalingSpike: 0.008,
+  weaponStorm: 0.006,
 };
 
 const RAINBOW = [0xff5a5a, 0xffb03a, 0xfff25a, 0x5aff7a, 0x5ac8ff, 0xc07aff] as const;

@@ -6,6 +6,8 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { savesAtTurnEnd } from './spells24.ts';
+import { ZONE_NAMES, zonesAtTurnEnd, zonesAtTurnStart } from './zones.ts';
 import { abandonEngines, catapultRound, wearWorks } from './siege.ts';
 import { bossPhase, bossRound } from './bosses.ts';
 import { maxHpOf } from './conditions.ts';
@@ -289,6 +291,8 @@ export function startTurn(ctx: Ctx, id: string): void {
   expireEffects(ctx, c, combat.round);
   // Lot 7, étape 3 : états posés par cette créature (Liane entravante, Distorsion du vide…).
   expireTimedEffects(ctx, c.id, combat.round);
+  zonesAtTurnStart(ctx, c);
+  if (c.dead || !ctx.s.creatures.includes(c)) return;
   fastHealingAtTurnStart(ctx, c);
   // Lot 12 : aura de puanteur des harpies.
   stenchAtTurnStart(ctx, c);
@@ -325,15 +329,9 @@ function expireEffects(ctx: Ctx, c: Creature, round: number): void {
   if (ending.length > 0) {
     ctx.s.zones = ctx.s.zones.filter((z) => !ending.includes(z));
     for (const kind of new Set(ending.map((z) => z.kind)))
-      log(
-        ctx,
-        'info',
-        kind === 'darkness'
-          ? `Les ténèbres de ${c.name} se dissipent.`
-          : `La graisse de ${c.name} disparaît.`,
-      );
+      log(ctx, 'info', `Fin du sort de ${c.name} : ${ZONE_NAMES[kind]}.`);
     // Lot 10, étape 2 : l'éclairage change.
-    if (ending.some((z) => z.kind === 'darkness')) forgetVision(ctx.s);
+    if (ending.some((z) => ['darkness', 'mist', 'cloud'].includes(z.kind))) forgetVision(ctx.s);
   }
   if (c.healersBlessingEnds > 0 && round >= c.healersBlessingEnds) c.healersBlessingEnds = 0;
 }
@@ -368,6 +366,8 @@ function endTurnEffects(ctx: Ctx, c: Creature): void {
   }
   // Lot 7 : poisons, empoignades, convocations non maintenues.
   conditionsAtTurnEnd(ctx, c);
+  savesAtTurnEnd(ctx, c);
+  zonesAtTurnEnd(ctx, c);
   summonsAtTurnEnd(ctx, c);
   if (c.frightened > 0) {
     // Ténacité naine : effrayé diminue de 2 au lieu de 1.
@@ -592,6 +592,8 @@ export function checkOutcome(ctx: Ctx): boolean {
       }
     }
     s.zones = [];
+    // Le Mur de pierre s'effondre avec la vague.
+    s.creatures = s.creatures.filter((x) => x.structure !== 'stoneWall');
     // Lot 7 : mode survie : vague repoussée ; sinon (lot 5) drapeau « vaincu:<groupe> » (quêtes)
     // et tas de butin à fouiller.
     if (s.survival) waveRepelled(ctx, combat.group);

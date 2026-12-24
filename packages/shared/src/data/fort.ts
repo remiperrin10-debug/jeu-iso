@@ -45,6 +45,7 @@ const STRUCTURE_HEIGHT: Readonly<Record<StructureKind, number>> = {
   cauldron: 1,
   barrel: 1,
   standard: 1,
+  stoneWall: 3,
 };
 
 function structure(
@@ -121,6 +122,14 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     10,
     40,
     'Pieux de bois (structure en bois : Solidité 10, 40 PV)',
+  ),
+  structure(
+    'mur-de-pierre',
+    'stoneWall',
+    'Mur de pierre',
+    14,
+    50,
+    'Mur de pierre d’un sort (Solidité 14, 50 PV)',
   ),
   structure('porte-fortin', 'gate', 'Porte', 5, 20, 'Porte du fortin (bois : Solidité 5, 20 PV)'),
   // Lot 12 : porte du donjon : les deux camps l'ouvrent et la ferment (Interagir, 1 action).

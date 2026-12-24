@@ -20,7 +20,7 @@ import {
 } from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type { Creature, GameState, ManeuverKind, SpellshapeKind } from '@jeu-iso/shared';
-import { castCost } from '@jeu-iso/shared';
+import { ZONE_NAMES, castCost, spellForm } from '@jeu-iso/shared';
 import { addPortrait, portraitOf } from '../render/art.ts';
 import {
   isHero,
@@ -506,6 +506,9 @@ export class CombatHud extends Phaser.Scene {
       case 'burst':
         parts.push(`explosion de ${spell.areaFeet ?? 20} ft à ${spell.range} ft`);
         break;
+      case 'wall':
+        parts.push(`mur de ${spell.areaFeet ?? 60} ft à ${spell.range} ft`);
+        break;
       case 'burst2x2':
         parts.push(`zone de 10 ft à ${spell.range} ft`);
         break;
@@ -537,6 +540,8 @@ export class CombatHud extends Phaser.Scene {
 
   /** Précision d'un nombre d'actions (Guérison, Projectile magique). */
   private actionsHint(spellId: string, actions: number): string {
+    if (spellId === 'howlingBlizzard')
+      return actions === 3 ? ' · explosion de 30 ft à 500 ft' : ' · cône de 60 ft';
     if (spellId === 'heal' || spellId === 'harm')
       return [' · contact', ' · 30 ft', ' · émanation de 30 ft'][actions - 1] ?? '';
     if (spellId === 'forceBarrage') return ` · ${actions} projectile${actions > 1 ? 's' : ''}`;
@@ -861,7 +866,9 @@ export class CombatHud extends Phaser.Scene {
         });
       return list;
     }
-    for (const t of summonChoices(spell, m.rank)) {
+    // Les plus fortes d'abord ; neuf au plus (touches 1 à 9).
+    const choices = [...summonChoices(spell, m.rank)].sort((a, b) => b.level - a.level);
+    for (const t of choices.slice(0, 9)) {
       const attacks = t.attacks
         .map((a) => {
           const w = weaponById(a.weaponId);
@@ -1363,6 +1370,22 @@ export class CombatHud extends Phaser.Scene {
         '+10 ft de rayon.',
       );
     }
+    // Flamme flottante, Invocation d'esprits : la zone va vers l'ennemi le plus proche.
+    for (const z of this.state.zones) {
+      if (z.casterId !== me.id || z.sustainedRound === undefined || !z.spellId) continue;
+      const spellId = z.spellId;
+      const name = ZONE_NAMES[z.kind];
+      add(
+        'actions',
+        `Maintenir : ${name.replace(/^(la|le|les) /, '')} ◆`,
+        noAction ??
+          (z.sustainedRound >= (combat?.round ?? 0)
+            ? 'Déjà lancé ou maintenu ce round-ci'
+            : undefined),
+        () => this.act({ type: 'sustain', creatureId: me.id, spellId }),
+        `Avance de ${z.kind === 'flame' ? 10 : 30} ft vers l’ennemi le plus proche et blesse qui s’y trouve. Sans Maintenir ce round-ci, le sort prend fin.`,
+      );
+    }
     // Lot 7 : maintenir une convocation : la créature agit (2 actions).
     for (const m of summonsOf(this.state, me.id)) {
       const s = m.summon;
@@ -1489,30 +1512,36 @@ export class CombatHud extends Phaser.Scene {
           ? 'Toucher guérisseur : cliquez sur un allié au contact (Échap pour annuler)'
           : 'Masque de démon : cliquez sur une créature à 30 ft (Échap pour annuler)';
       case 'spell': {
-        const spell = spellById(this.mode.spellId);
+        const spell = spellForm(spellById(this.mode.spellId), this.mode.actions);
         if (spell.targeting === 'summon')
           return `${spell.name} : cliquez sur une case libre à 30 ft (Échap pour annuler)`;
         const what =
           spell.targeting === 'cone'
             ? 'visez une direction'
             : spell.targeting === 'point'
-              ? 'cliquez sur une case (un allié qui s’y tient porte la lumière)'
-              : spell.targeting === 'line'
-                ? 'visez une direction (ligne)'
-                : spell.targeting === 'burst'
-                  ? `visez une case (explosion de ${spell.areaFeet ?? 20} ft autour de son coin)`
-                  : spell.targeting === 'mySummon'
-                    ? 'cliquez sur une de vos créatures convoquées'
-                    : spell.targeting === 'burst2x2'
-                      ? 'visez une case (la zone couvre 4 cases)'
-                      : spell.targeting === 'emanation' ||
-                          (spell.id === 'heal' && this.mode.actions === 3)
-                        ? 'cliquez pour confirmer la zone'
-                        : spell.targeting === 'ally' || spell.targeting === 'dying'
-                          ? 'cliquez sur un allié'
-                          : this.mode.picks.length > 0
-                            ? 'cliquez une 2e cible, ou la même pour une seule'
-                            : 'cliquez sur une créature (alliés compris)';
+              ? spell.id === 'light'
+                ? 'cliquez sur une case (un allié qui s’y tient porte la lumière)'
+                : spell.id === 'translocate'
+                  ? 'cliquez sur la case où vous téléporter'
+                  : 'cliquez sur une case'
+              : spell.targeting === 'wall'
+                ? 'cliquez là où passe le mur, en travers de votre visée (R : le tourner)'
+                : spell.targeting === 'line'
+                  ? 'visez une direction (ligne)'
+                  : spell.targeting === 'burst'
+                    ? `visez une case (explosion de ${spell.areaFeet ?? 20} ft autour de son coin)`
+                    : spell.targeting === 'mySummon'
+                      ? 'cliquez sur une de vos créatures convoquées'
+                      : spell.targeting === 'burst2x2'
+                        ? 'visez une case (la zone couvre 4 cases)'
+                        : spell.targeting === 'emanation' ||
+                            (spell.id === 'heal' && this.mode.actions === 3)
+                          ? 'cliquez pour confirmer la zone'
+                          : spell.targeting === 'ally' || spell.targeting === 'dying'
+                            ? 'cliquez sur un allié'
+                            : this.mode.picks.length > 0
+                              ? 'cliquez une 2e cible, ou la même pour une seule'
+                              : 'cliquez sur une créature (alliés compris)';
         return `${spell.name} : ${what} (Échap pour annuler)`;
       }
     }

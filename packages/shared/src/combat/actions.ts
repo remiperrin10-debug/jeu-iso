@@ -76,6 +76,7 @@ import {
 import { castSpell, greaseAt, greaseCheck, isLiving, spellshape, sustainSpell } from './spells.ts';
 import { addEffect, retch } from './effects.ts';
 import { trapAt, triggerTrap } from './traps.ts';
+import { enterZones, slowedByZones } from './zones.ts';
 import {
   afterCombatAction,
   breathAttack,
@@ -294,6 +295,10 @@ function bump(ctx: Ctx, c: Creature, o: Creature): void {
  */
 function moveAlong(ctx: Ctx, c: Creature, cells: Cell[], label: string): boolean {
   c.cover = 'none';
+  if (!flies(ctx.world, c)) cells = slowedByZones(ctx, c, cells, 0);
+  // Zones de sort déjà subies pendant ce déplacement ; marcher dans la toile où l'on est.
+  const seenZones = new Set<string>();
+  if (!flies(ctx.world, c) && enterZones(ctx, c, c.pos, c.pos, seenZones)) return canAct(c);
   let segmentStart = 0;
   let alive = true;
   let stopAt = cells.length - 1;
@@ -309,6 +314,20 @@ function moveAlong(ctx: Ctx, c: Creature, cells: Cell[], label: string): boolean
         segmentStart = i;
         greaseCheck(ctx, c, dc);
         if (c.prone) {
+          stopAt = i;
+          break;
+        }
+      }
+      // Murs de feu et d'épines, toile.
+      if (zonesOnPath(ctx, c, cells, i, seenZones)) {
+        emitMoved(ctx, c, cells.slice(segmentStart, i + 1).map(toPos));
+        segmentStart = i;
+        const stuck = enterZones(ctx, c, cells[i] as Cell, cells[i - 1] as Cell, seenZones);
+        if (!canAct(c)) {
+          alive = false;
+          break;
+        }
+        if (stuck && !occupant(ctx.s, c.mapId, cells[i] as Cell, c.id)) {
           stopAt = i;
           break;
         }
@@ -342,6 +361,11 @@ function moveAlong(ctx: Ctx, c: Creature, cells: Cell[], label: string): boolean
       segmentStart = stopAt;
       greaseCheck(ctx, c, dc);
     }
+    if (!flying && c.dead === false && zonesOnPath(ctx, c, cells, stopAt, seenZones)) {
+      emitMoved(ctx, c, cells.slice(segmentStart).map(toPos));
+      segmentStart = stopAt;
+      enterZones(ctx, c, last, cells[stopAt - 1] as Cell, seenZones);
+    }
     const trap = trapAt(ctx.s, c.mapId, last);
     if (trap) {
       emitMoved(ctx, c, cells.slice(segmentStart).map(toPos));
@@ -357,6 +381,24 @@ function moveAlong(ctx: Ctx, c: Creature, cells: Cell[], label: string): boolean
   log(ctx, 'info', `${c.name} ${label}.`);
   goblinScuttle(ctx, c);
   return canAct(c);
+}
+
+/** Une zone de sort non encore subie couvre-t-elle cette case du chemin ? */
+function zonesOnPath(
+  ctx: Ctx,
+  c: Creature,
+  cells: readonly Cell[],
+  i: number,
+  seen: ReadonlySet<string>,
+): boolean {
+  const p = cells[i] as Cell;
+  return ctx.s.zones.some(
+    (z) =>
+      (z.kind === 'fire' || z.kind === 'thorns' || z.kind === 'web') &&
+      z.mapId === c.mapId &&
+      !seen.has(z.id) &&
+      z.cells.some((k) => k.x === p.x && k.y === p.y),
+  );
 }
 
 function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {

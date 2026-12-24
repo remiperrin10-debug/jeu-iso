@@ -187,6 +187,16 @@ export const SHOP: readonly ShopEntry[] = [
   itemEntry('parchemin-vision-noir', 3),
   itemEntry('parchemin-tenebres', 3),
   itemEntry('parchemin-dissipation', 3),
+  // 24/12/2026 : rangs 2 à 5.
+  itemEntry('parchemin-brume', 3),
+  itemEntry('parchemin-poigne-acide', 3),
+  itemEntry('parchemin-toile', 3),
+  itemEntry('parchemin-paralysie', 6),
+  itemEntry('parchemin-mur-epines', 6),
+  itemEntry('parchemin-mur-feu', 11),
+  itemEntry('parchemin-vol', 11),
+  itemEntry('parchemin-mur-pierre', 15),
+  itemEntry('parchemin-blizzard', 15),
   // Lot 10, étape 3 : runes (à graver depuis le sac), potions et élixirs. Les anciennes « rune
   // d'arme +1 » et « habits d'explorateur +1 » restent valables dans les parties en cours.
   itemEntry('rune-puissance-arme-1', 0),

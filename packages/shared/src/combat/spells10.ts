@@ -10,6 +10,7 @@ import { inMeleeReach } from '../rules/geometry.ts';
 import type { Creature, GameState, Intent, TimedEffect, World } from '../state/types.ts';
 import type { ModifierPart } from './core.ts';
 import { canAct } from '../rules/geometry.ts';
+import { ZONE_NAMES } from './zones.ts';
 import { canPerceive, detectionOf, knowsWhere, setStealth } from '../vision/detection.ts';
 import { forgetVision } from '../vision/view.ts';
 import { intentTargets } from './conditions.ts';
@@ -635,7 +636,7 @@ export function dispelTargetAt(
     zoneId: zone.id,
     dc: zone.dc,
     rank: zone.rank ?? 1,
-    label: zone.kind === 'darkness' ? 'les Ténèbres' : 'la Graisse',
+    label: ZONE_NAMES[zone.kind],
   };
 }
 

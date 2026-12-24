@@ -104,29 +104,45 @@ export const SCHOOLS: Readonly<Record<SchoolId, SchoolDef>> = {
     id: 'battle',
     name: 'Magie de bataille',
     cantrips: ['shield', 'telekineticProjectile'],
-    spells: { 1: ['breatheFire', 'forceBarrage', 'mysticArmor'], 3: ['fireball'] },
+    spells: {
+      1: ['breatheFire', 'forceBarrage', 'mysticArmor'],
+      2: ['mist', 'resistEnergy'],
+      3: ['earthbind', 'fireball'],
+      4: ['wallOfFire', 'weaponStorm'],
+      5: ['howlingBlizzard', 'impalingSpike'],
+    },
     focusSpell: 'forceBolt',
-    notCoded: 'Brume, Résistance à l’énergie (rang 2), Lien terrestre (rang 3)',
+    notCoded: 'aucun jusqu’au rang 5',
     summary: 'Dégâts directs et protection : Trait de force, Boule de feu au rang 3.',
   },
   boundary: {
     id: 'boundary',
     name: 'Frontière',
     cantrips: ['voidWarp'],
-    spells: { 1: ['grimTendrils', 'summonUndead'] },
+    spells: {
+      1: ['grimTendrils', 'summonUndead'],
+      2: ['darkness', 'seeTheUnseen'],
+      4: ['translocate'],
+      5: ['invokeSpirits'],
+    },
     focusSpell: 'fortifySummoning',
     notCoded:
-      'Main télékinétique, Sbire fantasmagorique, Ténèbres, Voir l’invisible (rang 2), Lier un mort-vivant, Arme spectrale (rang 3)',
+      'Main télékinétique, Sbire fantasmagorique, Lier un mort-vivant, Arme spectrale (rang 3), Clignotement (rang 4), Bannissement (rang 5 : aucun ennemi du jeu ne vient d’un autre plan)',
     summary: 'Vide et morts-vivants : Fortification de convocation renforce vos créatures.',
   },
   protean: {
     id: 'protean',
     name: 'Forme protéenne',
     cantrips: ['gougingClaw', 'tangleVine'],
-    spells: { 1: ['spiderSting'], 3: ['vampiricFeast'] },
+    spells: {
+      1: ['spiderSting'],
+      3: ['vampiricFeast'],
+      4: ['mountainResilience'],
+      5: ['toxicCloud'],
+    },
     focusSpell: 'scrambleBody',
     notCoded:
-      'Saut, Forme de nuisible (rang 1), Agrandissement, Forme humanoïde (rang 2), Pieds palmés (rang 3)',
+      'Saut, Forme de nuisible (rang 1), Agrandissement, Forme humanoïde (rang 2), Pieds palmés (rang 3), Forme vaporeuse (rang 4), Forme élémentaire (rang 5)',
     summary: 'Corps changeants : griffes, lianes, venin ; Corps chamboulé rend nauséeux.',
   },
 };
@@ -427,6 +443,25 @@ export const ARCANE_SPELLS = [
   'darkvision',
   'darkness',
   'dispelMagic',
+  // 24/12/2026 : rangs 2 à 5.
+  'mist',
+  'floatingFlame',
+  'acidGrip',
+  'web',
+  'wallOfThorns',
+  'earthbind',
+  'paralyze',
+  'wallOfFire',
+  'weaponStorm',
+  'confusion',
+  'fly',
+  'translocate',
+  'mountainResilience',
+  'wallOfStone',
+  'howlingBlizzard',
+  'toxicCloud',
+  'impalingSpike',
+  'invokeSpirits',
 ] as const;
 
 /** Armes proposées : armes simples, plus celles des familiarités d'ascendance. */
@@ -699,7 +734,9 @@ export function defaultPrepared(
     const pool = fit(repertoire);
     for (let k = 0; k < n; k++) out.push(pool[k % Math.max(1, pool.length)] ?? '');
     const cur = fit(curriculum);
-    if (n > 0) out.push(cur[0] ?? pool[0] ?? '');
+    // Programme : un sort de dégâts de ce rang, sinon un sort de dégâts intensifié.
+    const hits = (id: string): boolean => !!spellById(id).damage;
+    if (n > 0) out.push(cur.find(hits) ?? cur[0] ?? pool[0] ?? '');
   });
   return out;
 }

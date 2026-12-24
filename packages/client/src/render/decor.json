@@ -101,6 +101,18 @@
     "scale": 0.3824,
     "top": 23.2
   },
+  "mur": {
+    "originX": 0.5,
+    "originY": 0.776,
+    "scale": 0.485,
+    "top": 56
+  },
+  "mur-abime": {
+    "originX": 0.5,
+    "originY": 0.776,
+    "scale": 0.485,
+    "top": 42
+  },
   "palissade": {
     "originX": 0.5,
     "originY": 0.7208,

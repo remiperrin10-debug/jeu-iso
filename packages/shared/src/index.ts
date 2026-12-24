@@ -81,3 +81,6 @@ export * from './vision/sight.ts';
 export * from './vision/light.ts';
 export * from './vision/view.ts';
 export * from './vision/detection.ts';
+// 24/12/2026 : sorts de rangs 2 à 5 et zones qui durent
+export * from './combat/spells24.ts';
+export * from './combat/zones.ts';

@@ -54,6 +54,7 @@ import type { StrikeEvaluation } from '../combat/core.ts';
 import { resolveSpell, spellAvailability } from '../combat/spells.ts';
 import { hasEffect } from '../combat/flags.ts';
 import { spellById } from '../data/spells.ts';
+import { isConfused } from '../combat/flags.ts';
 import { coneColumns } from '../rules/areas.ts';
 import { distanceFeet as dist } from '../rules/geometry.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
@@ -1314,7 +1315,10 @@ function planSpell(
   if (left >= 2) {
     const areas: { id: string; min: number; sleeping: boolean }[] = [
       // Lot 7, étape 4 : Boule de feu et Vrilles sinistres (magicien du mode survie).
+      { id: 'howlingBlizzard', min: 3, sleeping: true },
       { id: 'fireball', min: 3, sleeping: true },
+      { id: 'howlingBlizzard', min: 2, sleeping: true },
+      { id: 'weaponStorm', min: 2, sleeping: true },
       { id: 'sleep', min: 3, sleeping: false },
       { id: 'fireball', min: 2, sleeping: true },
       { id: 'grimTendrils', min: 2, sleeping: true },
@@ -1385,6 +1389,12 @@ function planSpell(
       return null;
     };
     const plan =
+      tryOn('impalingSpike', big) ??
+      tryOn(
+        'confusion',
+        (x) =>
+          big(x) && !isConfused(x) && !(templateOf(world, x).traits ?? []).includes('mindless'),
+      ) ??
       tryOn('slow', (x) => big(x) && !(x.effects ?? []).some((e) => e.kind === 'slowed')) ??
       tryOn('vampiricFeast', () => true) ??
       tryOn(
