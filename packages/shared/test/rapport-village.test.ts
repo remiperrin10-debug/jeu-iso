@@ -101,6 +101,20 @@ describe('sorts affichés (n° 6)', () => {
   });
 });
 
+describe('métamagie (n° 17)', () => {
+  it('se défait et rend l’action tant que rien n’a suivi', () => {
+    let s = apply(start(), { type: 'nextWave' }, world);
+    const me = mage(s);
+    s.combat!.activeId = me.id;
+    s.combat!.actionsLeft = 3;
+    s = apply(s, { type: 'spellshape', creatureId: me.id, kind: 'reach' }, world);
+    expect(s.combat!.actionsLeft).toBe(2);
+    s = apply(s, { type: 'undoSpellshape', creatureId: me.id }, world);
+    expect(s.combat!.actionsLeft).toBe(3);
+    expect(mage(s).spellshape).toBeNull();
+  });
+});
+
 describe('arrivées (n° 20 et 24)', () => {
   it('le trajet part de l’arrivée, finit au contact du cœur, et suit les ouvrages', () => {
     let s = start();
