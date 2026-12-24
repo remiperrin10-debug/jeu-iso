@@ -116,7 +116,9 @@ describe('événements', () => {
     s.money = 0;
     expect(applyIntent(s, { type: 'chooseEvent', index: 0 }, world).ok).toBe(false);
     s.survival!.eventsSeen = EVENTS.slice(1).map((e) => e.id);
-    expect(rollEvent(ctxOf(world, s, createRoller(4)))).toBe(EVENTS[0]!.id);
+    const ctx = ctxOf(world, s, createRoller(4));
+    rollEvent(ctx);
+    expect(ctx.s.survival!.eventId).toBe(EVENTS[0]!.id);
   });
 
   it('effets sur la prochaine vague seulement', () => {

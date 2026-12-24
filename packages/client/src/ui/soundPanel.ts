@@ -138,6 +138,7 @@ export function credits(): HTMLElement[] {
     part(
       'Images',
       'Peintes avec Gemini (images générées par IA), puis découpées et animées en code.',
+      'Icônes provisoires des pactes et reliques les plus récents : game-icons.net (Lorc, Delapouite et autres auteurs), licence CC BY 3.0, recolorées.',
     ),
     part('Polices', 'Cinzel et Alegreya Sans, licence SIL OFL.'),
   ];

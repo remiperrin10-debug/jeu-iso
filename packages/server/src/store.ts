@@ -96,6 +96,11 @@ export function bestPerPlayer(rows: readonly ScoreRow[]): ScoreRow[] {
   });
 }
 
+/** Run en mode Challenger : elle a son propre classement. */
+export function isChallengerScore(x: Pick<NewScore, 'hero'>): boolean {
+  return (x.hero as { challenger?: boolean } | null)?.challenger === true;
+}
+
 export interface Store {
   readonly kind: 'postgres' | 'memoire';
   init(): Promise<void>;
@@ -129,13 +134,16 @@ export interface Store {
    * en mode sans fin remplace son score quand il s'améliore.
    */
   addScore(score: NewScore): Promise<boolean>;
-  /** Les meilleurs scores, dans l'ordre du tableau. */
-  listScores(limit: number): Promise<ScoreRow[]>;
+  /** Les meilleurs scores, dans l'ordre du tableau (celui du mode Challenger est à part). */
+  listScores(limit: number, challenger?: boolean): Promise<ScoreRow[]>;
   /** Classement d'un défi du jour : le meilleur essai de chaque joueur. */
   listDaily(date: string, limit: number): Promise<ScoreRow[]>;
-  /** Score d'une run, avec son rang et le nombre de runs classées. */
+  /** Score d'une run, avec son rang et le nombre de runs classées (dans son tableau). */
   scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null>;
 }
+
+/** Run en mode Challenger, en SQL (faux pour les scores plus anciens). */
+const CHALLENGER_SQL = `(coalesce(hero->>'challenger', 'false') = 'true')`;
 
 const nowIso = (): string => new Date().toISOString();
 
@@ -315,14 +323,18 @@ export class MemoryStore implements Store {
       this.scores.filter((x) => (x.hero as { daily?: string } | null)?.daily === date),
     ).slice(0, limit);
   }
-  async listScores(limit: number): Promise<ScoreRow[]> {
-    return [...this.scores].sort(compareScores).slice(0, limit);
+  async listScores(limit: number, challenger = false): Promise<ScoreRow[]> {
+    return this.scores
+      .filter((x) => isChallengerScore(x) === challenger)
+      .sort(compareScores)
+      .slice(0, limit);
   }
   async scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null> {
     const score = this.scores.find((x) => x.code === code);
     if (!score) return null;
-    const rank = 1 + this.scores.filter((x) => better(x, score)).length;
-    return { score, rank, total: this.scores.length };
+    const table = this.scores.filter((x) => isChallengerScore(x) === isChallengerScore(score));
+    const rank = 1 + table.filter((x) => better(x, score)).length;
+    return { score, rank, total: table.length };
   }
 }
 
@@ -610,10 +622,11 @@ export class SqlStore implements Store {
     );
     return bestPerPlayer(r.rows.map(toScore)).slice(0, limit);
   }
-  async listScores(limit: number): Promise<ScoreRow[]> {
+  async listScores(limit: number, challenger = false): Promise<ScoreRow[]> {
     const r = await this.db.query(
-      'SELECT * FROM jeu_iso.scores ORDER BY won DESC, wave DESC, xp DESC, created_at ASC, id ASC LIMIT $1',
-      [limit],
+      `SELECT * FROM jeu_iso.scores WHERE ${CHALLENGER_SQL} = $2
+       ORDER BY won DESC, wave DESC, xp DESC, created_at ASC, id ASC LIMIT $1`,
+      [limit, challenger],
     );
     return r.rows.map(toScore);
   }
@@ -624,10 +637,11 @@ export class SqlStore implements Store {
     const score = toScore(row);
     const n = await this.db.query(
       `SELECT
-         (SELECT count(*) FROM jeu_iso.scores) AS total,
+         (SELECT count(*) FROM jeu_iso.scores WHERE ${CHALLENGER_SQL} = $4) AS total,
          (SELECT count(*) FROM jeu_iso.scores
-           WHERE (won::int, wave, xp) > ($1::int, $2::int, $3::int)) AS better`,
-      [score.won ? 1 : 0, score.wave, score.xp],
+           WHERE ${CHALLENGER_SQL} = $4
+             AND (won::int, wave, xp) > ($1::int, $2::int, $3::int)) AS better`,
+      [score.won ? 1 : 0, score.wave, score.xp, isChallengerScore(score)],
     );
     return {
       score,

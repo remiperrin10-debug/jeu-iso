@@ -10,7 +10,7 @@ import { abandonEngines, catapultRound, wearWorks } from './siege.ts';
 import { bossPhase, bossRound } from './bosses.ts';
 import { maxHpOf } from './conditions.ts';
 import { heal } from './core.ts';
-import { hasRelic } from '../survival/relics.ts';
+import { hasPact, hasRelic, isChallenger } from '../survival/relics.ts';
 import { stenchAtTurnStart } from './monsters12.ts';
 import {
   confusedTurn,
@@ -27,7 +27,7 @@ import { survivalLoss, survivalLost, waveRepelled } from '../survival/run.ts';
 import { SHIELDS } from '../data/items.ts';
 import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import { canAct } from '../rules/geometry.ts';
-import type { Creature, CombatState, Intent, World } from '../state/types.ts';
+import type { Creature, CombatState, GameState, Intent, World } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import { DAMAGE_TYPE_LABELS } from '../data/spells.ts';
 import {
@@ -123,7 +123,8 @@ export function startCombat(ctx: Ctx, target: Creature): void {
     const modifier =
       (stealth ? (t.skills?.stealth ?? 0) : t.perception) -
       (stealth ? c.frightened : perceptionStatusPenalty(c, true) - perceptionBonus(c)) +
-      (t.abilities.incredibleInitiative ? 2 : 0);
+      (t.abilities.incredibleInitiative ? 2 : 0) +
+      (c.side === 'enemy' && hasPact(s, 'avant-garde') ? 4 : 0);
     totals[c.id] = natural + modifier;
     ctx.events.push({
       type: 'roll',
@@ -250,6 +251,11 @@ export function startTurn(ctx: Ctx, id: string): void {
   if (hasEffect(c, 'quickened') && canAct(c)) {
     combat.actionsLeft += 1;
     combat.quickenedLeft = 1;
+  }
+  // Relique « Sablier fendu » : une action de plus au premier round.
+  if (combat.round === 1 && id === ctx.s.survival?.heroId && hasRelic(ctx.s, 'sablier')) {
+    combat.actionsLeft += 1;
+    log(ctx, 'info', `Sablier fendu : ${c.name} a une action de plus.`);
   }
   // Lot 9, étape 4 : confus : pas de réaction.
   if (isConfused(c)) combat.reactionAvailable[id] = false;
@@ -407,6 +413,7 @@ function advance(ctx: Ctx, turnEnded = true): void {
       combat.round += 1;
       combat.precisionUsedThisRound = {};
       mendHeart(ctx);
+      trollBlood(ctx);
       bossRound(ctx);
       catapultRound(ctx);
       wearWorks(ctx);
@@ -499,6 +506,11 @@ export function restedHp(world: World, c: Creature): number {
   return c.hp + Math.ceil(Math.max(0, maxHpOf(world, c) - c.hp) / 2);
 }
 
+/** Survie : PV à la fin de la vague ; en Challenger, elle ne rend rien (1 PV pour qui est à terre). */
+function afterWaveHp(s: GameState, world: World, c: Creature): number {
+  return isChallenger(s) ? Math.max(1, c.hp) : restedHp(world, c);
+}
+
 export function checkOutcome(ctx: Ctx): boolean {
   const s = ctx.s;
   const combat = s.combat;
@@ -556,7 +568,7 @@ export function checkOutcome(ctx: Ctx): boolean {
         healersBlessingEnds: 0,
         persistent: [],
         // Survie : la moitié des PV perdus seulement ; le reste se soigne (potions, infirmerie).
-        hp: s.survival ? restedHp(ctx.world, c) : t.hpMax,
+        hp: s.survival ? afterWaveHp(s, ctx.world, c) : t.hpMax,
         tempHp: 0,
         dying: 0,
         wounded: 0,
@@ -586,7 +598,9 @@ export function checkOutcome(ctx: Ctx): boolean {
       ctx,
       'turn',
       s.survival
-        ? 'Victoire ! Chacun récupère la moitié de ses PV perdus.'
+        ? isChallenger(s)
+          ? 'Victoire ! En mode Challenger, personne ne récupère de PV.'
+          : 'Victoire ! Chacun récupère la moitié de ses PV perdus.'
         : 'Victoire ! Le groupe reprend son souffle et récupère ses PV.',
     );
     return true;
@@ -609,6 +623,27 @@ export function checkOutcome(ctx: Ctx): boolean {
     return true;
   }
   return false;
+}
+
+/** Pacte « Sang de troll » : chaque ennemi blessé regagne 2 PV à chaque nouveau round. */
+function trollBlood(ctx: Ctx): void {
+  const s = ctx.s;
+  if (!hasPact(s, 'troll')) return;
+  let n = 0;
+  for (const c of s.creatures) {
+    if (c.side !== 'enemy' || c.dead || c.hp <= 0 || c.group !== s.combat?.group) continue;
+    const amount = Math.min(2, maxHpOf(ctx.world, c) - c.hp);
+    if (amount <= 0 || templateOf(ctx.world, c).engine) continue;
+    c.hp += amount;
+    n += 1;
+    ctx.events.push({ type: 'healed', creatureId: c.id, amount });
+  }
+  if (n)
+    log(
+      ctx,
+      'info',
+      `Sang de troll : ${n} ennemi${n > 1 ? 's' : ''} regagne${n > 1 ? 'nt' : ''} 2 PV.`,
+    );
 }
 
 /** Relique « Pierre de garde » : le cœur regagne 5 PV à chaque nouveau round. */

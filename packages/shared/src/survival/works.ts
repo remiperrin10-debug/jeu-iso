@@ -9,7 +9,7 @@
  * fermer tout chemin vers le cœur (une porte ou une barricade compte comme un passage : elle cède).
  */
 import type { Ctx } from '../combat/core.ts';
-import { fail, log } from '../combat/core.ts';
+import { fail, log, templateOf } from '../combat/core.ts';
 import { forgetVision } from '../vision/view.ts';
 import { neighborsOf } from '../grid/neighbors.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
@@ -17,11 +17,19 @@ import type { Cell, Pos } from '../grid/types.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, Intent, WorkKind, World } from '../state/types.ts';
+import { hasRelic } from './relics.ts';
 import { MAX_TRAPS } from './shop.ts';
+import { hasPact, repairedHp } from './threats.ts';
 
 export const WORK_POINTS_START = 12;
 export const WORK_POINTS_PER_WAVE = 4;
 export const MAX_WORKS = 24;
+
+/** Pièces gagnées par vague (pacte « Outils rouillés », relique « Enclume naine »). */
+export function workPointsPerWave(s: GameState): number {
+  return WORK_POINTS_PER_WAVE + (hasRelic(s, 'enclume') ? 2 : 0) - (hasPact(s, 'outils') ? 2 : 0);
+}
+
 /** Distance des arrivées ennemies où l'on ne bâtit pas (cases). */
 export const WORK_SPAWN_GAP = 6;
 
@@ -235,11 +243,17 @@ export function removeWork(ctx: Ctx, intent: Extract<Intent, { type: 'removeWork
         ? WORKS.portcullis
         : undefined;
   if (!def) fail('invalid_target', 'On ne reprend que ce qu’on a construit.');
+  if (herse && gate && !c && !trap && gate.templateId !== herse.templateId)
+    fail('not_allowed', 'Réparez d’abord cette porte.');
+  // Challenger : un ouvrage abîmé ne rend qu'une partie de ses pièces.
+  const max = c ? repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax) : 1;
+  const back =
+    c && (c.dead || c.hp < max) ? Math.floor((def.cost * (c.dead ? 0 : c.hp)) / max) : def.cost;
   if (c) s.creatures = s.creatures.filter((x) => x.id !== c.id);
   else if (trap) s.traps = (s.traps ?? []).filter((t) => t.id !== trap.id);
   run.works = {
     ...run.works,
-    points: run.works.points + def.cost,
+    points: run.works.points + back,
     placed: placed.filter((id) => id !== c?.id),
   };
   if (herse && !c && !trap)

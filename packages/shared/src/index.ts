@@ -74,6 +74,7 @@ export * from './data/bosses.ts';
 export * from './combat/bosses.ts';
 export * from './combat/siege.ts';
 export * from './survival/works.ts';
+export * from './survival/challenger.ts';
 export * from './combat/chasm.ts';
 // Lot 8 : vision
 export * from './vision/sight.ts';

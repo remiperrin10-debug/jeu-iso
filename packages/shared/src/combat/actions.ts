@@ -22,6 +22,7 @@ import {
   intentTargets,
   quickenedQualifies,
 } from './conditions.ts';
+import { fearless, ignoresTerrain } from '../survival/relics.ts';
 import { offerReroll } from './heroPoints.ts';
 import { WEAPONS, weaponById } from '../data/items.ts';
 import { attacksOf, strikeBlocker } from '../inventory/hands.ts';
@@ -206,7 +207,9 @@ function moveCost(
   cells: readonly Cell[],
   parity: 0 | 1,
 ): ReturnType<typeof pathCost> {
-  return flies(ctx.world, c) ? flyPathCost(cells, parity) : pathCost(cells, parity);
+  return flies(ctx.world, c) || ignoresTerrain(ctx.s, c)
+    ? flyPathCost(cells, parity)
+    : pathCost(cells, parity);
 }
 
 /** Valide un chemin de déplacement (cases existantes, pas valides, pas de case ennemie). */
@@ -788,7 +791,7 @@ function activateItem(ctx: Ctx, intent: Extract<Intent, { type: 'activateItem' }
       },
     );
     const value = { critSuccess: 0, success: 1, failure: 2, critFailure: 3 }[degree];
-    if (value > target.frightened) {
+    if (value > target.frightened && !fearless(ctx.s, target)) {
       target.frightened = value;
       ctx.events.push({
         type: 'conditionChanged',
@@ -940,7 +943,7 @@ function demoralize(ctx: Ctx, intent: Extract<Intent, { type: 'demoralize' }>): 
     `${c.name} démoralise ${target.name} : d20 ${natural} + ${modifier} = ${total} contre DD ${dc} → ${DEGREE_LABELS[degree]}.`,
   );
   const value = degree === 'critSuccess' ? 2 : degree === 'success' ? 1 : 0;
-  if (value > target.frightened) {
+  if (value > target.frightened && !fearless(ctx.s, target)) {
     target.frightened = value;
     ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: `Effrayé ${value}` });
   }

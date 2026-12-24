@@ -89,7 +89,12 @@ import {
   spellAvailability,
   spellById,
   splitStrides,
+  damagedAt,
+  damagedWorks,
   flies,
+  ignoresTerrain,
+  mendCost,
+  mendProblem,
   templateOf,
   weaponById,
   zOf,
@@ -1902,14 +1907,19 @@ export class WorldScene extends Phaser.Scene {
    * l'ouvrage, qui monte bien au-dessus de sa case.
    */
   private toolCell(wx: number, wy: number, cell: Cell | undefined): Cell | undefined {
-    if (this.tool !== 'portcullis' && this.tool !== 'remove') return cell;
+    if (this.tool !== 'portcullis' && this.tool !== 'remove' && this.tool !== 'mend') return cell;
     const works = this.session.state.survival?.works;
+    const damaged = damagedWorks(this.session.state, this.session.world);
     const fits = (c: Creature): boolean =>
       this.tool === 'portcullis'
         ? c.structure === 'gate'
-        : !!works?.placed.includes(c.id) || !!works?.herses?.some((h) => h.id === c.id);
+        : this.tool === 'mend'
+          ? damaged.includes(c)
+          : !!works?.placed.includes(c.id) || !!works?.herses?.some((h) => h.id === c.id);
     const under = this.session.state.creatures
-      .filter((c) => fits(c) && !c.dead && this.views.get(c.id)?.covers(wx, wy))
+      .filter(
+        (c) => fits(c) && (!c.dead || this.tool === 'mend') && this.views.get(c.id)?.covers(wx, wy),
+      )
       .sort((a, b) => b.pos.x + b.pos.y - a.pos.x - a.pos.y)[0];
     return under ? this.index.cellAtPos(under.pos) : cell;
   }
@@ -1942,7 +1952,9 @@ export class WorldScene extends Phaser.Scene {
           ? { type: 'placeTrap', kind: 'caltrops', pos }
           : this.tool === 'remove'
             ? { type: 'removeWork', pos }
-            : { type: 'buildWork', kind: this.tool, pos },
+            : this.tool === 'mend'
+              ? { type: 'mendWork', pos }
+              : { type: 'buildWork', kind: this.tool, pos },
       );
       if (err) this.game.events.emit('toast', err);
       return;
@@ -2588,6 +2600,17 @@ export class WorldScene extends Phaser.Scene {
             ? 'Clic : reprendre cet ouvrage (ses pièces reviennent)'
             : 'On ne reprend que ce qu’on a construit.',
         );
+      } else if (this.tool === 'mend') {
+        const c = cell && damagedAt(state, this.session.world, cell);
+        const why = c ? mendProblem(state, this.session.world, c) : 'Rien à réparer ici.';
+        ok = !why;
+        if (c) {
+          const n = mendCost(state, this.session.world, c);
+          lines.push(
+            `${c.name} : ${c.dead ? 'à refaire' : `${c.hp} PV`} · ${n} pièce${n > 1 ? 's' : ''} pour tout réparer`,
+          );
+        }
+        lines.push(why ?? 'Clic : réparer');
       } else {
         const def = WORKS[this.tool];
         const why = cell
@@ -3066,6 +3089,7 @@ export class WorldScene extends Phaser.Scene {
     const occupied = (c: Cell): boolean => !!knownOccupant(state, this.session.world, me, c);
     const tree = shortestPathTree(index, me.pos, {
       fly: flies(this.session.world, me),
+      anyTerrain: ignoresTerrain(state, me),
       isBlocked: blocked,
       startParity: combat.diagonalParity,
     });
@@ -3081,7 +3105,7 @@ export class WorldScene extends Phaser.Scene {
         me.speedFeet,
         combat.diagonalParity,
         occupied,
-        flies(this.session.world, me),
+        flies(this.session.world, me) || ignoresTerrain(state, me),
       );
       if (strides && strides.length <= combat.actionsLeft)
         cells.push({ cell, strides: strides.length });

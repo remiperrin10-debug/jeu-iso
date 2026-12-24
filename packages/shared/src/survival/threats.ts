@@ -12,11 +12,14 @@
  */
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { bossById } from '../data/bosses.ts';
-import { hasBoon } from './relics.ts';
+import { ELITE_IDS } from '../data/bestiary.ts';
+import { hasBoon, hasPact } from './relics.ts';
 import type { GameState, SurvivalState } from '../state/types.ts';
 import type { Reward } from './hero.ts';
 import { ENGINES, waveDef } from './waves.ts';
 import type { EngineKind, WaveDef } from './waves.ts';
+
+export { hasPact } from './relics.ts';
 
 export type Danger = 1 | 2 | 3;
 
@@ -336,6 +339,132 @@ export const PACTS: readonly PactDef[] = [
     curse: 'L’intendant vend tout moitié plus cher.',
     weight: 1,
   },
+  {
+    id: 'oeil',
+    name: 'Mauvais œil',
+    curse: 'Les ennemis ont +1 à leurs jets d’attaque.',
+    weight: 3,
+  },
+  {
+    id: 'ecailles',
+    name: 'Écailles noires',
+    curse: 'La CA des ennemis augmente de 1.',
+    weight: 3,
+  },
+  {
+    id: 'voiles',
+    name: 'Esprits voilés',
+    curse: 'Les ennemis ont +1 à leurs jets de sauvegarde.',
+    weight: 2,
+  },
+  {
+    id: 'lames',
+    name: 'Lames dentelées',
+    curse: 'Un coup critique d’un ennemi fait saigner sa victime (1d4 par round).',
+    weight: 2,
+  },
+  {
+    id: 'fanatisme',
+    name: 'Fanatisme',
+    curse: 'Plus rien n’effraie les ennemis (sorts, Démoraliser, reliques).',
+    weight: 1,
+  },
+  {
+    id: 'souffle',
+    name: 'Dernier souffle',
+    curse: 'Un ennemi sur quatre reste debout à 1 PV la première fois qu’il devrait mourir.',
+    weight: 2,
+  },
+  {
+    id: 'meneur',
+    name: 'Le meneur',
+    curse: 'Un ennemi d’élite accompagne chaque vague (il ne laisse pas de coffre).',
+    weight: 3,
+  },
+  {
+    id: 'corrosif',
+    name: 'Sang corrosif',
+    curse: 'Tuer un ennemi au contact inflige 2 dégâts d’acide à qui l’a tué.',
+    weight: 1,
+  },
+  {
+    id: 'troll',
+    name: 'Sang de troll',
+    curse: 'Chaque ennemi regagne 2 PV au début de chaque round (sauf les engins).',
+    weight: 2,
+  },
+  {
+    id: 'avant-garde',
+    name: 'Avant-garde',
+    curse: 'Les ennemis ont +4 à l’initiative.',
+    weight: 1,
+  },
+  {
+    id: 'sapeurs',
+    name: 'Sapeurs',
+    curse: 'Chaque coup d’un ennemi contre le cœur ou un ouvrage inflige 3 dégâts de plus.',
+    weight: 3,
+  },
+  {
+    id: 'train',
+    name: 'Train de siège',
+    curse: 'Dès la vague 3, chaque vague amène un engin de siège de plus.',
+    weight: 3,
+  },
+  {
+    id: 'chair',
+    name: 'Chair offerte',
+    curse: 'Le magicien perd 10 PV maximum.',
+    weight: 2,
+  },
+  {
+    id: 'jambes',
+    name: 'Jambes de plomb',
+    curse: 'Pendant les vagues, vos défenseurs perdent 5 ft de Vitesse.',
+    weight: 1,
+  },
+  {
+    id: 'source',
+    name: 'Source tarie',
+    curse: 'Le magicien commence chaque vague avec 1 point de focalisation de moins.',
+    weight: 1,
+  },
+  {
+    id: 'page',
+    name: 'Page arrachée',
+    curse: 'À chaque vague, votre premier sort préparé de rang 1 est déjà dépensé.',
+    weight: 2,
+  },
+  {
+    id: 'desertion',
+    name: 'Désertion',
+    curse: 'Trois gardes au plus, au lieu de six ; les autres s’en vont tout de suite.',
+    weight: 2,
+  },
+  {
+    id: 'solde',
+    name: 'Solde doublée',
+    curse: 'Gardes et renforts coûtent le double.',
+    weight: 1,
+  },
+  {
+    id: 'etoile',
+    name: 'Mauvaise étoile',
+    curse: 'Repousser une vague ne donne plus de point d’héroïsme.',
+    weight: 1,
+  },
+  {
+    id: 'outils',
+    name: 'Outils rouillés',
+    curse: 'Une vague repoussée rapporte 2 pièces de construction de moins.',
+    weight: 2,
+  },
+  {
+    id: 'route',
+    name: 'Route coupée',
+    curse: 'Plus aucun événement entre les vagues.',
+    weight: 1,
+  },
 ];
 
 export interface PactOffer {
@@ -347,19 +476,44 @@ export function pactById(id: string): PactDef | undefined {
   return PACTS.find((p) => p.id === id);
 }
 
-export function hasPact(s: GameState, id: string): boolean {
-  return !!s.survival?.pacts?.includes(id);
-}
-
 /** Pression de la carte : nulle à la 1re vague, entière à partir de la 7e. */
 export function pressureAt(s: GameState, wave: number): number {
   const p = survivalMapOf(s).pressure;
   return 1 + (p - 1) * Math.min(1, (wave - 1) / 6);
 }
 
+/** Vague à partir de laquelle l'ennemi peut amener des engins de siège. */
+export const SIEGE_FROM = 3;
+
+/** Engins qui servent à quelque chose sur cette carte. */
+export function usefulEngines(s: GameState): EngineKind[] {
+  return [
+    'ram',
+    ...(survivalMapOf(s).outdoor ? (['catapult'] as const) : []),
+    // Les échelles ne servent que contre une palissade ou une grande porte.
+    ...(s.creatures.some((c) => c.structure === 'palisade') ? (['ladders'] as const) : []),
+  ];
+}
+
+/** Pacte « Train de siège » : le premier engin utile que la vague n'a pas encore. */
+function moreEngine(s: GameState, def: WaveDef): EngineKind | null {
+  return usefulEngines(s).find((e) => !def.engines?.includes(e)) ?? null;
+}
+
+/** Pacte « Le meneur » : un ennemi d'élite du même genre que la vague (hors budget). */
+export function leaderOf(def: WaveDef): string {
+  const kin = def.pool.map((id) => id.replace(/-elite$/, '')).find((id) => ELITE_IDS.includes(id));
+  return `${kin ?? 'wolf'}-elite`;
+}
+
 /** Vague modifiée par la carte et par les pactes acceptés. */
 export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
-  const bats = hasPact(s, 'ailes') ? (wave >= 7 ? 2 : 1) : 0;
+  const leader = hasPact(s, 'meneur') ? leaderOf(def) : null;
+  const extra = [
+    ...Array.from({ length: hasPact(s, 'ailes') ? (wave >= 7 ? 2 : 1) : 0 }, () => 'giant-bat'),
+    ...(leader ? [leader] : []),
+  ];
+  const engine = hasPact(s, 'train') && wave >= SIEGE_FROM ? moreEngine(s, def) : null;
   return {
     ...def,
     budget: Math.round(
@@ -370,7 +524,8 @@ export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
         (hasBoon(s, 'affaiblis') ? 0.8 : 1),
     ),
     sides: hasPact(s, 'encerclement') ? 4 : def.sides,
-    ...(bats ? { extra: Array.from({ length: bats }, () => 'giant-bat') } : {}),
+    ...(extra.length ? { extra } : {}),
+    ...(engine ? { engines: [...(def.engines ?? []), engine] } : {}),
   };
 }
 

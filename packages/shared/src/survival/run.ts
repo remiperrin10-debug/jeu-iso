@@ -14,10 +14,11 @@
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
 import { bossById } from '../data/bosses.ts';
+import { spellById } from '../data/spells.ts';
 import { isEventWave } from './events.ts';
-import { hasBoon, hasRelic } from './relics.ts';
+import { fearless, hasBoon, hasRelic, isChallenger } from './relics.ts';
 import { restRecovery } from '../combat/conditions.ts';
-import { gainHeroPoints } from '../combat/heroPoints.ts';
+import { HERO_POINTS_MAX, gainHeroPoints, heroPointsOf } from '../combat/heroPoints.ts';
 import { FENN_LEVEL3 } from '../data/pregens.ts';
 import type { Ctx } from '../combat/core.ts';
 import { log, templateOf } from '../combat/core.ts';
@@ -43,11 +44,19 @@ import {
   rollRewards,
   rollThreats,
 } from './shop.ts';
-import { isPactWave, chosenThreat, cursedDef, hasPact, repairedHp, threatDef } from './threats.ts';
+import {
+  chosenThreat,
+  cursedDef,
+  hasPact,
+  isPactWave,
+  leaderOf,
+  repairedHp,
+  threatDef,
+} from './threats.ts';
 import { withRunDice } from './daily.ts';
 import { drawSides, planSides, sideName } from './sides.ts';
 import { fieldOf } from './field.ts';
-import { WORK_POINTS_PER_WAVE, WORK_POINTS_START } from './works.ts';
+import { WORK_POINTS_START, workPointsPerWave } from './works.ts';
 import { formatMoney } from '../data/equipment.ts';
 
 export const SURVIVAL_HERO = FENN_LEVEL3.id;
@@ -168,6 +177,9 @@ export function startNextWave(ctx: Ctx): void {
   const counts: Record<string, number> = {};
   const spawned: Creature[] = [];
   const boss = bossById(run.nextBoss);
+  // Pacte « Le meneur » : l'élite ajoutée en dernier.
+  const leader = hasPact(s, 'meneur') ? roster.lastIndexOf(leaderOf(def)) : -1;
+  const edge = enemyEdge(s);
   roster.forEach((templateId, i) => {
     const t = ctx.world.templates[templateId];
     const anchorName = sides[i % sides.length] ?? 'vague-a';
@@ -187,6 +199,7 @@ export function startNextWave(ctx: Ctx): void {
     c.side = 'enemy';
     c.facing = 3;
     if (t.engine) {
+      if (hasRelic(s, 'aimant')) c.hp = Math.ceil(c.hp / 2);
       s.creatures.push(c);
       spawned.push(c);
       return;
@@ -196,7 +209,10 @@ export function startNextWave(ctx: Ctx): void {
     if (hasPact(s, 'fievre')) c.speedFeet += 10;
     if (hasPact(s, 'endurcis')) c.tempHp += wave >= 7 ? 8 : 4;
     if (hasBoon(s, 'lents')) c.speedFeet = Math.max(5, c.speedFeet - 10);
-    if (hasBoon(s, 'effrayes') || hasRelic(s, 'masque')) c.frightened = 1;
+    if ((hasBoon(s, 'effrayes') || hasRelic(s, 'masque')) && !fearless(s, c)) c.frightened = 1;
+    if (edge) c.edge = edge;
+    if (i === leader) c.leader = true;
+    if (hasPact(s, 'souffle') && i % 4 === 3) c.lastBreath = true;
     s.creatures.push(c);
     spawned.push(c);
   });
@@ -246,7 +262,7 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
   });
   planSides(ctx);
   if (run.works) {
-    run.works = { ...run.works, points: run.works.points + WORK_POINTS_PER_WAVE };
+    run.works = { ...run.works, points: run.works.points + workPointsPerWave(s) };
     // Deuxième version : la prochaine menace ; un pacte après une vague paire, un événement sinon.
     withRunDice(ctx, `menaces ${run.wave}`, () => {
       run.nextBoss = rollBoss(ctx, run.wave + 1);
@@ -255,7 +271,7 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
     });
     withRunDice(ctx, `pactes ${run.wave}`, () => {
       if (isPactWave(run.wave)) run.pactOffer = rollPacts(ctx);
-      if (isEventWave(run.wave)) run.eventId = rollEvent(ctx);
+      if (isEventWave(run.wave) && !hasPact(s, 'route')) rollEvent(ctx);
     });
   }
   const next = LEVEL_UPS[run.wave];
@@ -274,6 +290,16 @@ export function continueRun(ctx: Ctx): void {
   log(ctx, 'turn', 'Mode sans fin : les vagues reprennent, toujours plus fortes.');
 }
 
+/** Pactes qui renforcent chaque ennemi de la vague. */
+function enemyEdge(s: GameState): Creature['edge'] {
+  const edge = {
+    ...(hasPact(s, 'oeil') ? { attack: 1 } : {}),
+    ...(hasPact(s, 'ecailles') ? { ac: 1 } : {}),
+    ...(hasPact(s, 'voiles') ? { save: 1 } : {}),
+  };
+  return Object.keys(edge).length ? { label: 'pacte', ...edge } : undefined;
+}
+
 /** Reliques et effets d'événement qui touchent la défense au début d'une vague. */
 function armDefenders(ctx: Ctx): void {
   const s = ctx.s;
@@ -290,9 +316,27 @@ function armDefenders(ctx: Ctx): void {
     const hero = c.id === run.heroId;
     // Les PV temporaires ne se cumulent pas : on garde les plus nombreux.
     if (hasBoon(s, 'benis') || (!hero && hasRelic(s, 'banniere'))) c.tempHp = Math.max(c.tempHp, 8);
+    if (hasPact(s, 'jambes')) c.speedFeet = Math.max(5, c.speedFeet - 5);
+    if (c.npcAlly && hasRelic(s, 'lanterne'))
+      c.edge = { label: 'lanterne des veilleurs', attack: 1, damage: 2 };
     if (!hero) continue;
+    if (hasRelic(s, 'cape')) c.edge = { label: 'cape d’ombre', ac: 1 };
+    if (hasRelic(s, 'de')) c.heroPoints = Math.min(HERO_POINTS_MAX, heroPointsOf(c) + 1);
     if (hasRelic(s, 'vent')) c.speedFeet += 10;
     if (hasRelic(s, 'gemme') && c.spellcasting) c.spellcasting.focusPoints += 1;
+    if (hasPact(s, 'source') && c.spellcasting)
+      c.spellcasting.focusPoints = Math.max(0, c.spellcasting.focusPoints - 1);
+    const torn = hasPact(s, 'page')
+      ? c.spellcasting?.slots.find((x) => x.rank === 1 && !x.used)
+      : undefined;
+    if (torn) {
+      torn.used = true;
+      log(
+        ctx,
+        'info',
+        `Page arrachée : ${spellById(torn.spellId).name} est perdu pour cette vague.`,
+      );
+    }
     if (hasBoon(s, 'fatigue')) c.fatigued = true;
   }
 }
@@ -320,14 +364,16 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   s.creatures = s.creatures.filter((c) => !(c.side === 'enemy' && c.group === group));
   // Ponts coupés : retendus.
   s.creatures = s.creatures.filter((c) => c.structure !== 'gap');
-  // Portes doublées d'une herse : la porte revient, la grille remonte.
-  for (const h of run.works?.herses ?? []) {
+  // Portes doublées d'une herse : la porte revient, la grille remonte. En Challenger, rien n'est
+  // réparé tout seul (survival/challenger.ts).
+  const challenger = isChallenger(s);
+  for (const h of challenger ? [] : (run.works?.herses ?? [])) {
     const gate = s.creatures.find((c) => c.id === h.id);
     if (gate) Object.assign(gate, { templateId: h.templateId, name: h.name });
   }
   // Ouvrages reconstruits (provisoire, étape 2), chausse-trappes reposées.
   for (const c of s.creatures) {
-    if (!c.structure) continue;
+    if (!c.structure || challenger) continue;
     if (c.dead) log(ctx, 'info', `${c.name} est reconstruit.`);
     c.dead = false;
     c.unconscious = false;
@@ -345,6 +391,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     const t = templateOf(ctx.world, c);
     c.speedFeet = t.speedFeet;
     c.tempHp = 0;
+    delete c.edge;
     c.unloaded = [];
     delete c.battleCryBy;
     // Étape 3 : « une fois par jour » : baguettes et Férocité orque reviennent.
@@ -364,14 +411,14 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   if (won) run.victory = true;
   else spoils(ctx, fallen, gold);
   // Lot 9 : un point d'héroïsme par vague repoussée.
-  if (!won) gainHeroPoints(ctx, `vague ${run.wave} repoussée`);
+  if (!won && !hasPact(s, 'etoile')) gainHeroPoints(ctx, `vague ${run.wave} repoussée`);
   ctx.events.push({ type: 'waveEnded', wave: run.wave, result: won ? 'won' : 'repelled' });
   log(
     ctx,
     'turn',
     won
       ? `${bossById(run.boss?.id)?.name ?? 'Le chef de guerre'} : vaincu ! Les ${WAVE_COUNT} vagues sont repoussées ! (${run.kills} ennemis, ${run.xp} XP)`
-      : `Vague ${run.wave} repoussée ! Chacun récupère la moitié de ses PV perdus ; les ouvrages sont réparés ; +${formatMoney(gold)}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
+      : `Vague ${run.wave} repoussée ! ${challenger ? 'Challenger : ni soins ni réparations' : 'Chacun récupère la moitié de ses PV perdus ; les ouvrages sont réparés'} ; +${formatMoney(gold)}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
   );
 }
 

@@ -32,6 +32,14 @@ export interface Creature {
   facing: Facing;
   hp: number;
   tempHp: number;
+  /** Survie : bonus d'un pacte ou d'une relique (attaque, CA, sauvegardes, dégâts). */
+  edge?: { label: string; attack?: number; ac?: number; save?: number; damage?: number };
+  /** Survie, Challenger : ce renfort meurt à 0 PV, sans passer par mourant. */
+  frail?: boolean;
+  /** Pacte « Dernier souffle » : reste une fois à 1 PV. */
+  lastBreath?: boolean;
+  /** Pacte « Le meneur » : élite en plus, sans coffre. */
+  leader?: boolean;
   dying: number;
   wounded: number;
   frightened: number;
@@ -521,6 +529,8 @@ export interface SurvivalSettings {
   fog: boolean;
   /** Fortifications en ruine : un ouvrage sur trois manque au départ. */
   ruined: boolean;
+  /** Mode Challenger (survival/challenger.ts) ; jamais dans le défi du jour. */
+  challenger?: boolean;
 }
 
 /** Ce que le joueur construit avec ses points, entre les vagues. */
@@ -575,6 +585,8 @@ export interface SurvivalState {
   grimoireUsed?: boolean;
   /** Événement en attente d'un choix, texte du dernier dénouement, événements déjà vus. */
   eventId?: string | null;
+  /** Ce que l'événement peut donner, tiré d'avance pour être montré avant le choix. */
+  eventGifts?: { relic?: Reward; permanent?: Reward } | null;
   eventNote?: { title: string; text: string; got: string[] } | null;
   eventsSeen?: string[];
   /** Effets de la prochaine vague (puis de la vague en cours). */
@@ -761,6 +773,8 @@ export type Intent =
   | { type: 'survivalBuy'; itemId: string; qty?: number }
   /** Survie : infirmerie : soigner un blessé, ou tous (null). */
   | { type: 'careFor'; patientId: string | null }
+  /** Survie, Challenger : réparer contre des pièces : l'ouvrage d'une case, un genre, ou tout. */
+  | { type: 'mendWork'; pos?: Pos; kind?: StructureKind }
   /** Survie : changer des pièces de construction en or. */
   | { type: 'sellPieces'; qty: number }
   /** Lot 7, étape 3 (survie) : poser un piège ou une barricade du stock sur une case. */

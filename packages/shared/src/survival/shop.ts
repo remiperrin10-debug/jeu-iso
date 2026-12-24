@@ -20,7 +20,8 @@ import { degreeOf } from '../rules/checks.ts';
 import type { World } from '../state/types.ts';
 import { CHECK_NAMES, EVENTS, eventById, eventChoiceProblem, eventDc } from './events.ts';
 import type { EventCheck, EventEffects } from './events.ts';
-import { BOONS, RELICS, maxRelics, hasRelic, relicById } from './relics.ts';
+import { CHALLENGER_BANNED, challengerTemplates } from './challenger.ts';
+import { BOONS, hasRelic, isChallenger, maxRelics, relicById, relicsLeft } from './relics.ts';
 import { WEAPONS } from '../data/items.ts';
 import { COMPANION_IDS, companionSpec, companionTemplateId } from '../data/pregens.ts';
 import { etchProblem, runeById } from '../data/runes.ts';
@@ -42,12 +43,14 @@ import type { HeroSpec, LevelUpChoices, Reward } from './hero.ts';
 import {
   DANGER_NAMES,
   PACTS,
+  SIEGE_FROM,
   THREAT_THEMES,
   hasPact,
   pactById,
   repairedHp,
   themeById,
   themeFits,
+  usefulEngines,
 } from './threats.ts';
 import type { Danger, PactOffer, Threat } from './threats.ts';
 import { WAVE_COUNT } from './waves.ts';
@@ -66,6 +69,16 @@ export const GUARD_TEMPLATE = 'garde-fortin';
 export const GUARD_PRICE = 1000;
 export const CALTROPS_PRICE = 30;
 export const MAX_GUARDS = 6;
+
+/** Gardes au plus (pacte « Désertion » : trois). */
+export function maxGuards(s: GameState): number {
+  return hasPact(s, 'desertion') ? 3 : MAX_GUARDS;
+}
+
+/** En vente ou en récompense dans cette run ? Le mode Challenger écarte le prêtre et les soins. */
+export function offered(s: GameState, id: string): boolean {
+  return !(isChallenger(s) && CHALLENGER_BANNED.includes(id));
+}
 export const MAX_TRAPS = 16;
 /** Lot 11 : un renfort (personnage joué, au niveau du magicien) : 80 po pour la run (hypothèse). */
 export const COMPANION_PRICE = 8000;
@@ -117,7 +130,7 @@ const companionEntry = (id: string): ShopEntry => {
     id: `renfort-${id}`,
     kind: 'companion',
     name: `${spec.name}, ${spec.summary.split(', ').slice(1).join(', ')}`,
-    description: `${spec.summary} : renfort joué par vous, au niveau du magicien, pour la run. Mort, il ne revient pas ; à terre à la fin de la vague, il se relève à 1 PV.`,
+    description: `${spec.summary} : renfort joué par vous, au niveau du magicien, pour la run. Mort, il ne revient pas.`,
     price: COMPANION_PRICE,
     minWave: 0,
     category: 'reinforcement',
@@ -275,6 +288,7 @@ export function aliveCompanions(s: GameState): Creature[] {
 
 /** Lot 11 : pourquoi ce renfort ne peut pas rejoindre la défense, ou null. */
 function companionProblem(s: GameState, id: string): string | null {
+  if (!offered(s, `renfort-${id}`)) return 'Pas de prêtre en mode Challenger.';
   const c = s.creatures.find((x) => x.companion === id);
   const name = companionSpec(id).name;
   if (c?.dead) return `${name} est mort : il ne reviendra pas.`;
@@ -294,9 +308,10 @@ function companionLevel(ctx: Ctx): number {
 export function shopProblem(s: GameState, e: ShopEntry, qty = 1): string | null {
   const run = s.survival;
   if (!run) return 'Pas de run de survie.';
+  if (!offered(s, e.id)) return 'Pas en mode Challenger.';
   if (run.wave < e.minWave) return `Disponible après la vague ${e.minWave}.`;
-  if (e.kind === 'guard' && aliveGuards(s) + qty > MAX_GUARDS)
-    return `${MAX_GUARDS} gardes au plus.`;
+  if (e.kind === 'guard' && aliveGuards(s) + qty > maxGuards(s))
+    return `${maxGuards(s)} gardes au plus.`;
   if (e.kind === 'companion') {
     const problem = companionProblem(s, companionOfEntry(e.id) ?? '');
     if (problem) return problem;
@@ -313,9 +328,13 @@ export function shopProblem(s: GameState, e: ShopEntry, qty = 1): string | null 
   return null;
 }
 
-/** Prix du moment (pacte « Marché noir » : moitié plus cher). */
+/** Prix du moment : pactes « Marché noir » et « Solde doublée », relique « Livre de comptes ». */
 export function priceOf(s: GameState, e: ShopEntry): number {
-  return hasPact(s, 'marche-noir') ? Math.ceil((e.price * 1.5) / 10) * 10 : e.price;
+  let k = 1;
+  if (hasPact(s, 'marche-noir')) k *= 1.5;
+  if (hasPact(s, 'solde') && (e.kind === 'guard' || e.kind === 'companion')) k *= 2;
+  if (hasRelic(s, 'comptes')) k *= 0.8;
+  return k === 1 ? e.price : Math.ceil(Math.round(e.price * k) / 10) * 10;
 }
 
 /** Or de la vague repoussée : moitié pour une menace prudente, moitié avec la « Dette de sang ». */
@@ -385,10 +404,10 @@ export function dropWaveLoot(ctx: Ctx, wave: number, fallen: readonly Creature[]
     addItem(ctx, hero, first, 1);
     got.push(itemById(first).name);
   }
-  if (fallen.some((c) => c.templateId.endsWith('-elite'))) {
+  if (fallen.some((c) => c.templateId.endsWith('-elite') && !c.leader)) {
     const level = templateOf(ctx.world, hero).level + 1;
     const pool = SHOP.filter((e) => {
-      if (e.kind !== 'item') return false;
+      if (e.kind !== 'item' || !offered(s, e.id)) return false;
       const def = itemById(e.id);
       const lvl = def.rune
         ? runeById(def.rune)?.level
@@ -480,7 +499,7 @@ function reinforcementReward(
       description: `${companionSpec(companion).summary} : un renfort joué par vous, au niveau du magicien.`,
       worth: COMPANION_PRICE,
     };
-  const recruits = Math.min(MAX_GUARDS - aliveGuards(s), wave >= 5 ? 3 : 2);
+  const recruits = Math.min(Math.max(0, maxGuards(s) - aliveGuards(s)), wave >= 5 ? 3 : 2);
   const pieces = s.survival?.works
     ? Math.max(0, Math.round((target - recruits * GUARD_PRICE) / PIECE_WORTH))
     : 0;
@@ -596,6 +615,7 @@ function recruitCompanion(ctx: Ctx, entryId: string): void {
   if (!spot) fail('not_allowed', 'Plus de place dans la cour.');
   const c = newCreature(t, id, companionSpec(id).name, survivalMapOf(s).id, spot);
   c.companion = id;
+  if (isChallenger(s)) c.frail = true;
   s.creatures.push(c);
   log(ctx, 'info', `${c.name} (${t.summary}) rejoint la défense ${survivalMapOf(s).of}.`);
 }
@@ -711,7 +731,7 @@ function giveOne(ctx: Ctx, id: string, qty: number): void {
 export function grantReward(ctx: Ctx, r: Reward, why: string): void {
   const s = ctx.s;
   const stale =
-    (r.id === 'garde' && aliveGuards(s) + r.qty > MAX_GUARDS) ||
+    (r.id === 'garde' && aliveGuards(s) + r.qty > maxGuards(s)) ||
     (r.kind === 'permanent' && r.id !== 'or' && owns(s, r.id));
   // Relique déjà gagnée entre-temps, ou maximum atteint : une autre, ou de l'or.
   if (r.kind === 'relic' && r.id !== 'or') {
@@ -753,10 +773,7 @@ export const RELIC_GOLD: Reward = goldReward('relic', 80);
 export function relicReward(ctx: Ctx): Reward | null {
   const s = ctx.s;
   if ((s.survival?.relics ?? []).length >= maxRelics(s)) return null;
-  const r = pick(
-    ctx,
-    RELICS.filter((x) => !hasRelic(s, x.id)),
-  );
+  const r = pick(ctx, relicsLeft(s));
   return r
     ? { kind: 'relic', id: r.id, qty: 1, label: `Relique : ${r.name}`, description: r.effect }
     : null;
@@ -771,7 +788,7 @@ export function rollRelicOffer(ctx: Ctx): Reward[] {
       ctx,
       (ctx.s.survival?.relics ?? []).length >= maxRelics(ctx.s)
         ? []
-        : RELICS.filter((x) => !hasRelic(ctx.s, x.id) && !seen.includes(x.id)),
+        : relicsLeft(ctx.s).filter((x) => !seen.includes(x.id)),
     );
     if (!r) break;
     out.push({ kind: 'relic', id: r.id, qty: 1, label: r.name, description: r.effect });
@@ -795,7 +812,7 @@ function rollGain(ctx: Ctx, size: Danger, wave: number): Reward {
     const relic = relicReward(ctx);
     if (relic) return relic;
   }
-  const room = MAX_GUARDS - aliveGuards(s);
+  const room = maxGuards(s) - aliveGuards(s);
   const permanents = permanentRewards(s, wave);
   const potion = wave >= 6 ? 'potion-soins-moderee' : 'potion-soins-inferieure';
   const options: Reward[] =
@@ -821,6 +838,7 @@ function permanentRewards(s: GameState, wave: number): Reward[] {
   return SHOP.filter(
     (e) =>
       e.category === 'permanent' &&
+      offered(s, e.id) &&
       wave >= e.minWave &&
       !owns(s, e.id) &&
       !runeProblem(s, e.id) &&
@@ -832,8 +850,25 @@ function permanentRewards(s: GameState, wave: number): Reward[] {
 // Événements (étape B)
 // ---------------------------------------------------------------------------------------------
 
-/** Un événement que cette run n'a pas encore vu. */
-export function rollEvent(ctx: Ctx): string | null {
+/** Un événement que cette run n'a pas encore vu, et ce qu'il peut donner (montré avant le choix). */
+export function rollEvent(ctx: Ctx): void {
+  const run = ctx.s.survival;
+  if (!run) return;
+  run.eventId = drawEvent(ctx);
+  const ends = (eventById(run.eventId ?? '')?.choices ?? []).flatMap((c) => [c.success, c.failure]);
+  run.eventGifts = {
+    ...(ends.some((o) => o?.relic) ? { relic: relicReward(ctx) ?? goldReward('relic', 80) } : {}),
+    ...(ends.some((o) => o?.permanent) ? { permanent: permanentGift(ctx) } : {}),
+  };
+}
+
+function permanentGift(ctx: Ctx): Reward {
+  return (
+    pick(ctx, permanentRewards(ctx.s, ctx.s.survival?.wave ?? 0)) ?? goldReward('permanent', 60)
+  );
+}
+
+function drawEvent(ctx: Ctx): string | null {
   const s = ctx.s;
   const seen = s.survival?.eventsSeen ?? [];
   const fits = EVENTS.filter((e) => !e.needsGuard || aliveGuards(s) > 0);
@@ -880,6 +915,7 @@ export function chooseEvent(ctx: Ctx, intent: Extract<Intent, { type: 'chooseEve
   run.eventsSeen = [...(run.eventsSeen ?? []), event.id];
   log(ctx, 'info', `${event.title} — ${choice.label}. ${roll}${out.text}`);
   const got = applyOutcome(ctx, out);
+  run.eventGifts = null;
   run.eventNote = { title: event.title, text: `${roll}${out.text}`, got };
 }
 
@@ -915,8 +951,8 @@ function applyOutcome(ctx: Ctx, o: EventEffects): string[] {
       label: `Chausse-trappes à poser : +${o.caltrops}`,
       description: '',
     });
-  if (o.relic) give(relicReward(ctx) ?? goldReward('relic', 80));
-  if (o.permanent) give(pick(ctx, permanentRewards(s, run.wave)) ?? goldReward('permanent', 60));
+  if (o.relic) give(run.eventGifts?.relic ?? relicReward(ctx) ?? goldReward('relic', 80));
+  if (o.permanent) give(run.eventGifts?.permanent ?? permanentGift(ctx));
   if (o.guards && o.guards > 0) give(guardReward(o.guards));
   if (o.guards && o.guards < 0) {
     const lost = s.creatures.filter((c) => c.npcAlly && !c.dead).at(-1);
@@ -947,17 +983,10 @@ export function rollBoss(ctx: Ctx, wave: number): string | null {
   );
 }
 
-/** Vague à partir de laquelle l'ennemi peut amener des engins de siège. */
-export const SIEGE_FROM = 3;
-
 /** Engins d'une menace : un le plus souvent, deux parfois quand le danger est élevé. */
 export function rollEngines(ctx: Ctx, wave: number, danger: Danger): EngineKind[] {
   if (wave < SIEGE_FROM) return [];
-  const map = survivalMapOf(ctx.s);
-  let left: EngineKind[] = ['ram'];
-  if (map.outdoor) left.push('catapult');
-  // Les échelles ne servent que contre une palissade ou une grande porte.
-  if (ctx.s.creatures.some((c) => c.structure === 'palisade')) left.push('ladders');
+  let left = usefulEngines(ctx.s);
   const out: EngineKind[] = [];
   for (const chance of danger === 3 ? [70, 30] : danger === 2 ? [50] : [25]) {
     if (left.length === 0 || ctx.dice.die(100) > chance) break;
@@ -1051,13 +1080,19 @@ export function choosePact(ctx: Ctx, intent: Extract<Intent, { type: 'choosePact
     for (const c of s.creatures)
       if (c.structure && !c.dead)
         c.hp = Math.min(c.hp, repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax));
+  if (pact.id === 'chair') rebuildHero(ctx, 'keep');
+  if (pact.id === 'desertion')
+    for (const c of s.creatures.filter((x) => x.npcAlly && !x.dead).slice(maxGuards(s))) {
+      s.creatures = s.creatures.filter((x) => x.id !== c.id);
+      log(ctx, 'info', `${c.name} quitte la défense.`);
+    }
   forgetVision(s);
   grantReward(ctx, o.gain, 'Gain du pacte');
 }
 
 /** Nombre d'exemplaires qu'on peut acheter d'un coup (un seul pour ce qui ne sert qu'une fois). */
 export function maxQty(s: GameState, e: ShopEntry): number {
-  if (e.kind === 'guard') return Math.max(1, MAX_GUARDS - aliveGuards(s));
+  if (e.kind === 'guard') return Math.max(1, maxGuards(s) - aliveGuards(s));
   return e.category === 'consumable' || e.category === 'trap' ? 20 : 1;
 }
 
@@ -1080,6 +1115,11 @@ export function survivalBuy(ctx: Ctx, intent: Extract<Intent, { type: 'survivalB
 /** Infirmerie : PV rendus pour 1 po (hypothèse du jeu). */
 export const CARE_HP_PER_GOLD = 5;
 
+/** En Challenger, les soins coûtent cinq fois plus : 1 po par PV. */
+export function careHpPerGold(s: GameState): number {
+  return isChallenger(s) ? 1 : CARE_HP_PER_GOLD;
+}
+
 /** Défenseurs blessés : la vague leur rend la moitié des PV perdus, l'infirmerie rend le reste. */
 export function woundedDefenders(s: GameState, world: World): Creature[] {
   return s.creatures.filter(
@@ -1090,7 +1130,7 @@ export function woundedDefenders(s: GameState, world: World): Creature[] {
 /** Prix des soins complets (cuivre) ; le Marché noir les augmente comme le reste. */
 export function carePrice(s: GameState, world: World, patients: readonly Creature[]): number {
   const gold = patients.reduce(
-    (n, c) => n + Math.ceil((maxHpOf(world, c) - c.hp) / CARE_HP_PER_GOLD),
+    (n, c) => n + Math.ceil((maxHpOf(world, c) - c.hp) / careHpPerGold(s)),
     0,
   );
   return gold * (hasPact(s, 'marche-noir') ? 150 : 100);
@@ -1221,7 +1261,9 @@ function rebuildHero(ctx: Ctx, mode: 'new' | 'level' | 'keep', prepared?: string
   const hero = heroOf(s);
   if (!run?.hero || !hero) return;
   const before = mode === 'new' ? 0 : maxHpOf(ctx.world, hero);
-  const t = buildHeroTemplate(run.hero, run.level ?? 3);
+  const built = buildHeroTemplate(run.hero, run.level ?? 3);
+  // Pacte « Chair offerte ».
+  const t = hasPact(s, 'chair') ? { ...built, hpMax: Math.max(1, built.hpMax - 10) } : built;
   s.customTemplates = { ...(s.customTemplates ?? {}), [HERO_TEMPLATE_ID]: t };
   ctx.world = worldFor(ctx.world, s);
   hero.templateId = t.id;
@@ -1260,6 +1302,12 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
         c.hp = Math.min(c.hp, repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax));
   } else if (intent.mapId || intent.settings)
     moveToMap(ctx, intent.mapId ?? 'fortin', intent.settings);
+  if (isChallenger(s))
+    s.customTemplates = { ...(s.customTemplates ?? {}), ...challengerTemplates(ctx.world) };
+  if (daily && hasPact(s, 'desertion')) {
+    const extra = s.creatures.filter((c) => c.npcAlly).slice(maxGuards(s));
+    s.creatures = s.creatures.filter((c) => !extra.includes(c));
+  }
   const fresh = newCreature(t, hero.id, spec.name, hero.mapId, hero.pos);
   Object.assign(hero, fresh, { facing: hero.facing });
   run.hero = spec;

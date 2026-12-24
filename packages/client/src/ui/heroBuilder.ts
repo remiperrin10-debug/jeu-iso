@@ -224,6 +224,14 @@ function normalize(spec: HeroSpec, level: number, firstFeats: Record<FeatKind, n
   return s;
 }
 
+/** Règles du mode Challenger, telles que le joueur les lit (lancement, aide). */
+export const CHALLENGER_RULES: readonly string[] = [
+  'Soins : seulement les potions, les élixirs de vie, l’infirmerie (1 po par PV) et les PV gagnés avec un niveau.',
+  'Une vague repoussée ne rend aucun PV. Le magicien tombé qui survit repart à 1 PV.',
+  'Gardes et renforts meurent à 0 PV. Pas de prêtre ; Lyra et Elio ne soignent plus.',
+  'Le cœur et les ouvrages ne se réparent qu’avec des pièces de construction : 20 PV par pièce.',
+];
+
 /** Carte et réglages de la run. */
 export interface FieldChoice {
   mapId: SurvivalMapId;
@@ -352,6 +360,20 @@ export class HeroSetupForm {
           choice('Défenses en ruine', settings.ruined, () => set({ ruined: true })),
         ),
       ),
+      h(
+        'label',
+        { class: `hb-challenger${settings.challenger ? ' on' : ''}` },
+        h('input', {
+          type: 'checkbox',
+          checked: !!settings.challenger,
+          onchange: () => set({ challenger: !settings.challenger }),
+        }),
+        h('b', {}, 'Mode Challenger'),
+        h('span', {}, 'Presque rien ne soigne, et la mort est définitive. Classement à part.'),
+      ),
+      settings.challenger
+        ? h('ul', { class: 'hb-rules' }, ...CHALLENGER_RULES.map((r) => h('li', {}, r)))
+        : null,
     );
   }
 

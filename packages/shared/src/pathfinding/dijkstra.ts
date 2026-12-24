@@ -16,6 +16,8 @@ export interface DijkstraOptions {
   startParity?: DiagonalParity;
   /** Lot 12 : le déplaceur vole (voir grid/neighbors.ts). */
   fly?: boolean;
+  /** Le terrain difficile ne le ralentit pas (relique « Bottes de brume »). */
+  anyTerrain?: boolean;
 }
 
 export function dijkstraCosts(
@@ -48,7 +50,11 @@ export function dijkstraCosts(
     const near = options.fly ? flyNeighborsOf(index, cell) : neighborsOf(index, cell);
     for (const n of near) {
       if (options.isBlocked?.(n.cell)) continue;
-      const step = stepCost(n.diagonal, parity, options.fly ? 'normal' : n.cell.terrain);
+      const step = stepCost(
+        n.diagonal,
+        parity,
+        options.fly || options.anyTerrain ? 'normal' : n.cell.terrain,
+      );
       const ng = cost + step.feet;
       if (ng > maxCostFeet) continue;
       const nState = index.keyOf(n.cell) * 2 + step.parity;
@@ -106,7 +112,7 @@ export function shortestPathTree(
         const step = stepCost(
           n.diagonal,
           (state & 1) as DiagonalParity,
-          options.fly ? 'normal' : n.cell.terrain,
+          options.fly || options.anyTerrain ? 'normal' : n.cell.terrain,
         );
         const nState = index.keyOf(n.cell) * 2 + step.parity;
         if (cost + step.feet < (g[nState] ?? Infinity)) {

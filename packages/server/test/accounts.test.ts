@@ -178,6 +178,15 @@ describe.each(STORES)('comptes et parties — %s', (_name, make) => {
     expect(await store.scoreOf('AAAA')).toMatchObject({ rank: 5, total: 5 });
     expect(await store.scoreOf('ZZZZ')).toBeNull();
     expect(await store.listScores(2)).toHaveLength(2);
+    // Mode Challenger : un classement à part.
+    const hard = { ...base, kills: 3, won: false, hero: { name: 'Fenn', challenger: true } };
+    const who = { userId: a.user.id, pseudo: 'Rémi' };
+    await store.addScore({ ...hard, ...who, code: 'FFFF', wave: 3, xp: 90 });
+    await store.addScore({ ...hard, ...who, code: 'GGGG', wave: 4, xp: 120 });
+    expect((await store.listScores(10)).map((x) => x.code)).not.toContain('FFFF');
+    expect((await store.listScores(10, true)).map((x) => x.code)).toEqual(['GGGG', 'FFFF']);
+    expect(await store.scoreOf('FFFF')).toMatchObject({ rank: 2, total: 2 });
+    expect(await store.scoreOf('AAAA')).toMatchObject({ rank: 5, total: 5 });
   });
 
   it('étape E : victoire poursuivie sans fin, et classement du défi du jour', async () => {

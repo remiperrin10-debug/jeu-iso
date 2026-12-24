@@ -36,6 +36,7 @@ import {
   isFlankedBy,
   mapOf,
 } from '../rules/geometry.ts';
+import { ignoresTerrain } from '../survival/relics.ts';
 import { flyPathCost, pathCost } from '../rules/movement.ts';
 import type { DiagonalParity } from '../rules/movement.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
@@ -107,6 +108,7 @@ function treeOf(
     isBlocked: (c) => taken.get(index.keyOf(c)) === true,
     startParity: parity,
     fly: flying,
+    anyTerrain: ignoresTerrain(s, me),
   });
   trees.set(key, tree);
   return tree;

@@ -35,6 +35,7 @@ import {
   mapOf,
   zOf,
 } from '../rules/geometry.ts';
+import { hasRelic } from '../survival/relics.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import { immobilizedByEffect, slowedOf } from './effects.ts';
@@ -157,6 +158,8 @@ export function summonCreature(
     endsRound: combat.round + (spell.durationRounds ?? 10),
     sustainedRound: combat.round,
   };
+  // Relique « Sceau d'appel ».
+  if (caster.id === ctx.s.survival?.heroId && hasRelic(ctx.s, 'sceau')) c.tempHp = 10;
   face(c, caster.pos);
   c.facing = caster.facing;
   combat.reactionAvailable[id] = false;

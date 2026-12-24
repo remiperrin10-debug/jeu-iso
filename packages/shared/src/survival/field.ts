@@ -67,6 +67,8 @@ export function moveToMap(ctx: Ctx, mapId: string, wanted?: SurvivalSettings): v
     light: outdoor && wanted?.light === 'day' ? 'day' : 'night',
     fog: outdoor && wanted?.fog === true,
     ruined: wanted?.ruined === true,
+    // Le défi du jour garde les mêmes règles pour tous.
+    ...(wanted?.challenger === true && !run.daily ? { challenger: true } : {}),
   };
   const { creatures, traps } = fieldOf(ctx.world, mapId, settings);
   const hero = s.creatures.find((c) => c.id === run.heroId);

@@ -307,6 +307,7 @@ describe('serveur multijoueur', () => {
     expect((await api(`/api/parties/${code}/score`, gil.token)).body.score).toEqual({
       rank: 1,
       total: 1,
+      challenger: false,
     });
     const again = { ...lost, rev: lost.rev + 1, survival: { ...lost.survival, phase: 'prep' } };
     expect(
@@ -345,6 +346,23 @@ describe('serveur multijoueur', () => {
     const fake = { ...st2, rev: st2.rev + 1, survival: { ...st2.survival, wave: 4, phase: 'won' } };
     await api(`/api/parties/${code2}/solo`, gil.token, 'PUT', { state: fake });
     expect((await api(`/api/parties/${code2}/score`, gil.token)).body.score).toBeNull();
+    // Mode Challenger : son propre classement.
+    const hard = {
+      ...st2,
+      rev: st2.rev + 2,
+      survival: {
+        ...st2.survival,
+        wave: 3,
+        phase: 'lost',
+        settings: { light: 'night', fog: false, ruined: false, challenger: true },
+      },
+    };
+    expect(
+      (await api(`/api/parties/${code2}/solo`, gil.token, 'PUT', { state: hard })).body.ok,
+    ).toBe(true);
+    const table = await api('/api/scores?challenger=1', gil.token);
+    expect(table.body.scores).toMatchObject([{ rank: 1, pseudo: 'Gil', wave: 3 }]);
+    expect((await api('/api/scores', gil.token)).body.scores).toHaveLength(2);
   }, 30000);
 
   it('lot 6 en ligne : réaction en direct, point de sauvegarde rechargé pour tous', async () => {

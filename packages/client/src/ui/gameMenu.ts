@@ -4,12 +4,13 @@
  * quand c'est à vous de jouer.
  */
 import type { SurvivalMapId } from '@jeu-iso/shared';
-import { WAVE_COUNT, survivalMapOf } from '@jeu-iso/shared';
+import { isChallenger, WAVE_COUNT, survivalMapOf } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 import { changeSettings, onSettings, settings } from '../settings.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import type { Child } from './gamePanels.ts';
 import { button, h } from './gamePanels.ts';
+import { CHALLENGER_RULES } from './heroBuilder.ts';
 import { credits, soundSettings } from './soundPanel.ts';
 import { sound } from '../audio/engine.ts';
 import { SPEEDS } from './speedBar.ts';
@@ -253,7 +254,15 @@ export class GameMenu {
         ? list(KEYS, true)
         : this.topic === 'combat'
           ? list(COMBAT)
-          : list([...SURVIVAL, ...(BY_MAP[survivalMapOf(s).id] ?? [])]);
+          : list([
+              ...(isChallenger(s)
+                ? [
+                    ...SURVIVAL.filter(([name]) => name !== 'Blessures'),
+                    ['Mode Challenger', CHALLENGER_RULES.join(' ')] as const,
+                  ]
+                : SURVIVAL),
+              ...(BY_MAP[survivalMapOf(s).id] ?? []),
+            ]);
     return [tabs, text];
   }
 

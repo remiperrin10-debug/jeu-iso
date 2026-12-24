@@ -20,7 +20,7 @@ import type { DegreeChances } from '../rules/checks.ts';
 import { burstRadiusColumns } from '../rules/areas.ts';
 import type { Column } from '../rules/areas.ts';
 import { coverBetween, distanceFeet, zOf } from '../rules/geometry.ts';
-import { repairedHp } from '../survival/threats.ts';
+import { hasPact, repairedHp } from '../survival/threats.ts';
 import { EYE_FEET, sightGrid, sightLine } from '../vision/sight.ts';
 import { CELL_FEET } from '../constants.ts';
 import type { Pos } from '../grid/types.ts';
@@ -30,6 +30,7 @@ import { fallDamageAndProne } from './climb.ts';
 import type { Ctx } from './core.ts';
 import {
   adjustDamage,
+  SAPPER_DAMAGE,
   applyDamage,
   canOpenDoors,
   defenseParts,
@@ -196,7 +197,8 @@ function boulder(ctx: Ctx, engine: Creature, cells: readonly { x: number; y: num
   ctx.quietDamage = true;
   for (const c of hit) {
     if (c.structure) {
-      applyDamage(ctx, c, total * 2, false, 0, 'bludgeoning');
+      const more = hasPact(s, 'sapeurs') ? SAPPER_DAMAGE : 0;
+      applyDamage(ctx, c, total * 2 + more, false, 0, 'bludgeoning');
       continue;
     }
     const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex'), CATAPULT_DC, {

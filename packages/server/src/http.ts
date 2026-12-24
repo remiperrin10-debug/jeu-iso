@@ -17,7 +17,7 @@ import { WAVE_COUNT, upgradeState } from '@jeu-iso/shared';
 import type { PartieData } from './game.ts';
 import { newPartieData, newSurvivalData } from './game.ts';
 import type { NewScore, PartieMode, PartieRow } from './store.ts';
-import { better, playedInBrowser } from './store.ts';
+import { better, isChallengerScore, playedInBrowser } from './store.ts';
 import { MAX_PLAYERS, PartieRoom } from './partieRoom.ts';
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -146,7 +146,14 @@ function scoreOf(code: string, user: PublicUser, state: GameState): NewScore | n
   if (won && wave < WAVE_COUNT) return null;
   // Un seul tableau pour toutes les cartes : le nom de la carte suit le score (colonne « hero »).
   const map = isSurvivalMap(String(run.mapId)) ? String(run.mapId) : 'fortin';
-  const extra = { map, ...(isDailyDate(run.daily) ? { daily: run.daily } : {}) };
+  const extra = {
+    map,
+    ...(isDailyDate(run.daily)
+      ? { daily: run.daily }
+      : run.settings?.challenger === true
+        ? { challenger: true }
+        : {}),
+  };
   const hero = run.hero
     ? {
         ...extra,
@@ -233,6 +240,7 @@ function summary(
           phase: d.state.survival.phase,
           kills: d.state.survival.kills,
           xp: d.state.survival.xp,
+          challenger: d.state.survival.settings?.challenger === true,
           // Lot 7, étape 3 : le magicien créé par le joueur.
           hero: d.state.survival.hero
             ? { name: d.state.survival.hero.name, level: d.state.survival.level ?? 3 }
@@ -479,7 +487,8 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
       const daily = req.query.defi ? dailyDate() : null;
       const rows = daily
         ? await context().store.listDaily(daily, limit)
-        : await context().store.listScores(limit);
+        : // ?challenger=1 : le classement du mode Challenger, à part.
+          await context().store.listScores(limit, !!req.query.challenger);
       let rank = 0;
       const scores = rows.map((r, i) => {
         const prev = rows[i - 1];
@@ -507,7 +516,10 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
       const row = await myPartie(req, res);
       if (!row) return;
       const s = await context().store.scoreOf(row.code);
-      res.json({ ok: true, score: s ? { rank: s.rank, total: s.total } : null });
+      res.json({
+        ok: true,
+        score: s ? { rank: s.rank, total: s.total, challenger: isChallengerScore(s.score) } : null,
+      });
     }),
   );
 

@@ -20,18 +20,25 @@ import {
   bossById,
   carePrice,
   companionOfEntry,
+  careHpPerGold,
   chosenThreat,
+  cursedDef,
+  damagedWorks,
   formatMoney,
   isPactWave,
+  isChallenger,
   maxHpOf,
+  mendCost,
   maxQty,
   maxRelics,
+  offered,
   pactById,
   priceOf,
   relicById,
   runeProblem,
   shopProblem,
   themeById,
+  threatDef,
   woundedDefenders,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
@@ -112,6 +119,23 @@ export function rewardCard(r: Reward, onPick: () => void): HTMLElement {
   );
 }
 
+/** Effet d'un gain, écrit en clair (rien pour l'or, dont le nom suffit). */
+function gainText(r: Reward): HTMLElement | null {
+  return r.id === 'or' ? null : h('span', { class: 'desc' }, r.description);
+}
+
+/** Genres d'ouvrages à réparer, comme on les nomme dans la liste (singulier, pluriel). */
+const WORK_NAMES: Readonly<Record<string, readonly [string, string]>> = {
+  heart: ['Le cœur', 'Le cœur'],
+  gate: ['Porte extérieure', 'Portes extérieures'],
+  door: ['Porte', 'Portes'],
+  palisade: ['Palissade', 'Palissades'],
+  barricade: ['Barricade', 'Barricades'],
+  ballista: ['Baliste', 'Balistes'],
+  cauldron: ['Chaudron', 'Chaudrons'],
+  brazier: ['Brasero', 'Braseros'],
+};
+
 export class CampPanel {
   readonly el: HTMLElement;
   private readonly session: Session;
@@ -156,7 +180,8 @@ export class CampPanel {
       this.wave = run.wave;
       this.view = null;
       const hurt = woundedDefenders(s, this.session.world).length > 0;
-      this.tab = hurt ? 'care' : run.wave === 0 ? 'works' : 'shop';
+      const broken = damagedWorks(s, this.session.world).length > 0;
+      this.tab = hurt ? 'care' : run.wave === 0 || broken ? 'works' : 'shop';
     }
     const key = `${s.rev}|${this.open}|${this.host.tool() ?? ''}|${this.view ?? ''}|${this.tab}`;
     if (key === this.key) return;
@@ -200,7 +225,7 @@ export class CampPanel {
         : step === 'pact'
           ? this.pactStep(run)
           : step === 'threat'
-            ? this.threatStep(run)
+            ? this.threatStep(s, run)
             : this.prepStep(s, run)),
     );
     // Garder la position de lecture : le panneau est redessiné à chaque choix.
@@ -309,13 +334,13 @@ export class CampPanel {
             {
               type: 'button',
               class: 'sv-reward sv-pact',
-              title: o.gain.description,
               onclick: () => this.decide({ type: 'choosePact', index: i }),
             },
             paint(`pacte-${o.pactId}`),
             h('b', {}, p?.name ?? o.pactId),
             h('span', { class: 'desc' }, p?.curse ?? ''),
             h('span', { class: 'gain' }, `Vous gagnez : ${o.gain.label}`),
+            gainText(o.gain),
           );
         }),
         button('Refuser les trois', () => this.decide({ type: 'choosePact', index: null })),
@@ -344,7 +369,7 @@ export class CampPanel {
   }
 
   /** Prochaine menace : trois vagues au choix, du danger faible au danger élevé, ou un boss. */
-  private threatStep(run: SurvivalState): HTMLElement[] {
+  private threatStep(s: GameState, run: SurvivalState): HTMLElement[] {
     const boss = bossById(run.nextBoss);
     if (boss)
       return [
@@ -391,23 +416,24 @@ export class CampPanel {
         { class: 'sv-rewards' },
         ...run.threats.map((t, i) => {
           const theme = themeById(t.themeId);
+          // Engins compris ceux d'un pacte (« Train de siège »).
+          const engines = cursedDef(s, run.wave + 1, threatDef(run.wave + 1, t)).engines ?? [];
           return h(
             'button',
             {
               type: 'button',
               class: `sv-reward sv-threat d${t.danger}${run.nextThreat === i ? ' on' : ''}`,
-              title: t.bonus?.description ?? '',
               onclick: () => this.decide({ type: 'chooseThreat', index: i }),
             },
             h('span', { class: 'it-icon face' }, portraitImg(THREAT_FACES[t.themeId] ?? '')),
             h('span', { class: 'kind' }, paint(`danger-${t.danger}`), DANGER_NAMES[t.danger]),
             h('b', {}, theme?.name ?? t.themeId),
             h('span', { class: 'desc' }, theme?.foes ?? ''),
-            t.engines?.length
+            engines.length
               ? h(
                   'span',
                   { class: 'desc sv-siege' },
-                  `Siège : ${t.engines.map((e) => ENGINES[e].name).join(', ')}`,
+                  `Siège : ${engines.map((e) => ENGINES[e].name).join(', ')}`,
                 )
               : null,
             h(
@@ -415,6 +441,7 @@ export class CampPanel {
               { class: 'gain' },
               t.bonus ? `Prime : ${t.bonus.label}` : 'Pas de prime, moitié moins d’or',
             ),
+            t.bonus ? gainText(t.bonus) : null,
           );
         }),
       ),
@@ -529,7 +556,9 @@ export class CampPanel {
     const hint = h(
       'p',
       { class: 'gp-hint' },
-      'Une vague repoussée rend la moitié des PV perdus. L’infirmerie rend le reste : 1 po pour 5 PV. Potions et sorts marchent aussi.',
+      isChallenger(s)
+        ? 'Mode Challenger : une vague repoussée ne rend aucun PV. Il reste l’infirmerie (1 po par PV), les potions et les élixirs de vie.'
+        : `Une vague repoussée rend la moitié des PV perdus. L’infirmerie rend le reste : 1 po pour ${careHpPerGold(s)} PV. Potions et sorts marchent aussi.`,
     );
     if (wounded.length === 0)
       return [h('p', { class: 'sv-ok' }, 'Tout le monde a ses PV au maximum.'), hint];
@@ -578,7 +607,9 @@ export class CampPanel {
   private shopTab(s: GameState, run: SurvivalState): HTMLElement[] {
     const open = SHELVES.map(([name, fits]) => ({
       name,
-      list: SHOP.filter((e) => fits(e) && run.wave >= e.minWave).sort((a, b) => a.price - b.price),
+      list: SHOP.filter((e) => fits(e) && offered(s, e.id) && run.wave >= e.minWave).sort(
+        (a, b) => a.price - b.price,
+      ),
     })).filter((x) => x.list.length > 0);
     const shelf = open.find((x) => x.name === this.shelf) ?? open[0];
     const shelves = h(
@@ -607,7 +638,9 @@ export class CampPanel {
             h(
               'p',
               { class: 'gp-hint' },
-              'Un renfort est joué par vous, au niveau du magicien ; à terre à la fin d’une vague, il se relève à 1 PV ; mort, il ne revient pas.',
+              isChallenger(s)
+                ? 'Mode Challenger : un renfort est joué par vous, au niveau du magicien ; il meurt à 0 PV et ne revient pas.'
+                : 'Un renfort est joué par vous, au niveau du magicien ; à terre à la fin d’une vague, il se relève à 1 PV ; mort, il ne revient pas.',
             ),
           ]
         : []),
@@ -663,6 +696,70 @@ export class CampPanel {
     );
   }
 
+  /** Challenger : ce que la vague a abîmé, par genre, et son prix en pièces. */
+  private mendRows(s: GameState, points: number): HTMLElement[] {
+    if (!isChallenger(s)) return [];
+    const world = this.session.world;
+    const all = damagedWorks(s, world);
+    if (all.length === 0)
+      return [h('p', { class: 'sv-ok' }, 'Le cœur et les ouvrages sont en bon état.')];
+    const kinds = [...new Set(all.map((c) => c.structure))];
+    const row = (name: string, list: typeof all, intent: Intent): HTMLElement => {
+      const cost = list.reduce((n, c) => n + mendCost(s, world, c), 0);
+      const down = list.filter((c) => c.dead).length;
+      const only = list.length === 1 && !down ? list[0] : undefined;
+      const state = only
+        ? `${only.hp} PV`
+        : [
+            list.length > down ? `${list.length - down} à réparer` : '',
+            down ? `${down} à refaire` : '',
+          ]
+            .filter(Boolean)
+            .join(', ');
+      return h(
+        'div',
+        { class: 'sv-care' },
+        h('b', {}, name),
+        h('span', { class: 'state' }, state),
+        button(`Réparer · ${cost} pièce${cost > 1 ? 's' : ''}`, () => this.host.act(intent), {
+          disabled: points < 1 ? 'Pas assez de pièces de construction.' : false,
+          ...(points < cost
+            ? { title: 'Pas assez de pièces pour tout : on répare ce qu’on peut.' }
+            : {}),
+        }),
+      );
+    };
+    const rows = kinds.map((kind) => {
+      const list = all.filter((c) => c.structure === kind);
+      const names = WORK_NAMES[kind ?? ''] ?? ['Ouvrage', 'Ouvrages'];
+      return row(names[list.length > 1 ? 1 : 0], list, {
+        type: 'mendWork',
+        ...(kind ? { kind } : {}),
+      });
+    });
+    if (kinds.length > 1) {
+      const total = row('Tout', all, { type: 'mendWork' });
+      total.classList.add('all');
+      rows.push(total);
+    }
+    const tool = this.host.tool();
+    return [
+      h('h3', {}, 'À réparer (20 PV par pièce)'),
+      ...rows,
+      h(
+        'div',
+        { class: 'sv-traps' },
+        h('span', {}, 'Choisir un par un'),
+        tool === 'mend'
+          ? button('Terminer', () => this.host.setTool(null), { primary: true })
+          : button('Réparer sur la carte', () => this.host.setTool('mend'), {
+              disabled: points < 1 ? 'Pas assez de pièces de construction.' : false,
+            }),
+      ),
+      h('h3', {}, 'Construire'),
+    ];
+  }
+
   /** Construction : ouvrages à poser sur la carte, pièges, et vente des pièces en trop. */
   private worksTab(
     s: GameState,
@@ -688,7 +785,8 @@ export class CampPanel {
           h('span', { class: 'cost' }, `${w.cost} pièce${w.cost > 1 ? 's' : ''}`),
         ),
       );
-    const chosen = tool && tool !== 'trap' && tool !== 'remove' ? WORKS[tool] : null;
+    const chosen =
+      tool && tool !== 'trap' && tool !== 'remove' && tool !== 'mend' ? WORKS[tool] : null;
     const stock = run.stock?.caltrops ?? 0;
     const placed = (s.traps ?? []).length;
     const sell = Math.min(this.sell, works.points);
@@ -698,17 +796,20 @@ export class CampPanel {
     };
     return [
       h('h3', {}, `${works.points} pièce${works.points > 1 ? 's' : ''} de construction`),
+      ...this.mendRows(s, works.points),
       h('div', { class: 'sv-works' }, ...cards),
       h(
         'p',
         { class: 'gp-hint' },
         tool === 'remove'
           ? 'Cliquez sur un ouvrage que vous avez construit (Échap : terminer).'
-          : tool === 'trap'
-            ? 'Cliquez sur des cases libres du sol (Échap : terminer). Les chausse-trappes blessent aussi vos alliés !'
-            : chosen
-              ? `${chosen.text} ${tool === 'portcullis' ? 'Cliquez sur une porte.' : 'Cliquez sur des cases libres.'} Échap : terminer.`
-              : 'Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin.',
+          : tool === 'mend'
+            ? 'Cliquez sur un ouvrage abîmé ou détruit (Échap : terminer).'
+            : tool === 'trap'
+              ? 'Cliquez sur des cases libres du sol (Échap : terminer). Les chausse-trappes blessent aussi vos alliés !'
+              : chosen
+                ? `${chosen.text} ${tool === 'portcullis' ? 'Cliquez sur une porte.' : 'Cliquez sur des cases libres.'} Échap : terminer.`
+                : 'Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin.',
       ),
       h(
         'div',

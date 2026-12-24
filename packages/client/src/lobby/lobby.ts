@@ -45,6 +45,7 @@ interface PartieSummary {
     kills: number;
     xp: number;
     hero?: { name: string; level: number } | null;
+    challenger?: boolean;
   } | null;
   at: string;
   mine: boolean;
@@ -375,6 +376,8 @@ export class Lobby {
 
   private homeMsg: HTMLElement | null = null;
   private gamesBox: HTMLElement | null = null;
+  /** Tableau des scores affiché. */
+  private scoresOf: 'normal' | 'challenger' = 'normal';
   private scoresBox: HTMLElement | null = null;
   private dailyScores: HTMLElement | null = null;
 
@@ -607,16 +610,39 @@ export class Lobby {
   private async refreshScores(): Promise<void> {
     const box = this.scoresBox;
     if (!box) return;
-    const r = await api<{ scores: ScoreLine[] }>('/api/scores?limit=20');
-    if (!r.ok) return;
-    const title = h('h2', {}, 'Meilleurs scores — mode survie');
+    const challenger = this.scoresOf === 'challenger';
+    const r = await api<{ scores: ScoreLine[] }>(
+      `/api/scores?limit=20${challenger ? '&challenger=1' : ''}`,
+    );
+    if (!r.ok || challenger !== (this.scoresOf === 'challenger')) return;
+    const tab = (id: 'normal' | 'challenger', label: string): HTMLElement =>
+      h(
+        'button',
+        {
+          class: `btn sm${this.scoresOf === id ? ' primary' : ''}`,
+          type: 'button',
+          onclick: () => {
+            this.scoresOf = id;
+            void this.refreshScores();
+          },
+        },
+        label,
+      );
+    const title = h(
+      'div',
+      { class: 'acc-score-head' },
+      h('h2', {}, 'Meilleurs scores — mode survie'),
+      h('span', {}, tab('normal', 'Normal'), ' ', tab('challenger', 'Challenger')),
+    );
     if (r.scores.length === 0) {
       box.replaceChildren(
         title,
         h(
           'p',
           { class: 'hint' },
-          'Aucune run terminée pour l’instant : à toi d’ouvrir le tableau !',
+          challenger
+            ? 'Aucune run terminée en mode Challenger : à toi d’ouvrir le tableau !'
+            : 'Aucune run terminée pour l’instant : à toi d’ouvrir le tableau !',
         ),
       );
       return;
@@ -782,7 +808,7 @@ export class Lobby {
       h(
         'div',
         { class: 'info' },
-        h('span', { class: 'tag' }, run ? 'Survie' : 'Solo'),
+        h('span', { class: 'tag' }, run ? (run.challenger ? 'Challenger' : 'Survie') : 'Solo'),
         ' ',
         h('b', {}, where),
         ` · ${when(p.at)}`,

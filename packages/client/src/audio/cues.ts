@@ -154,6 +154,7 @@ export function intentCue(i: Intent): Cue | null {
     case 'placeTrap':
       return { sound: 'piege', volume: 0.7 };
     case 'removeWork':
+    case 'mendWork':
       return { sound: 'demonter' };
     case 'repairWork':
     case 'reloadBallista':

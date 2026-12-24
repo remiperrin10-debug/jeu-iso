@@ -1,0 +1,217 @@
+/**
+ * Mode Challenger (survie), choisi au lancement. Demande de Rémi, 24/12/2026 ; aucune règle de
+ * Pathfinder. L'état ne porte qu'un réglage (`settings.challenger`), lu par `isChallenger` :
+ *
+ *  - rien ne soigne un défenseur, sauf les potions, les élixirs de vie, l'infirmerie (1 po par PV) et
+ *    les PV gagnés avec un niveau (combat/core.ts, survival/shop.ts) ;
+ *  - une vague repoussée ne rend aucun PV ; le magicien tombé qui a survécu repart à 1 PV
+ *    (combat/turns.ts) ;
+ *  - les renforts meurent à 0 PV, comme les gardes ; pas de prêtre ; Lyra et Elio perdent leur soin ;
+ *  - le cœur et les ouvrages ne se réparent que contre des pièces de construction (ci-dessous).
+ */
+import type { Ctx } from '../combat/core.ts';
+import { fail, log, templateOf } from '../combat/core.ts';
+import { COMPANION_IDS, COMPANION_LEVELS, companionTemplateId } from '../data/pregens.ts';
+import type { CreatureTemplate, StructureKind } from '../data/templates.ts';
+import { survivalMapOf } from '../maps/survivalMaps.ts';
+import type { Creature, GameState, Intent, World } from '../state/types.ts';
+import { forgetVision } from '../vision/view.ts';
+import { isChallenger } from './relics.ts';
+import { repairedHp } from './threats.ts';
+import { WORKS, heartReachable } from './works.ts';
+
+/** Le renfort que le mode retire : il ne sait que soigner. */
+export const CHALLENGER_BANNED: readonly string[] = ['renfort-isaure', 'gants-guerisseur'];
+
+/** Le profil sans ses soins : Médecine de guerre, Apaisement. */
+export function withoutHealing(t: CreatureTemplate): CreatureTemplate {
+  const { battleMedicine: _medicine, ...abilities } = t.abilities;
+  void _medicine;
+  const sc = t.spellcasting;
+  const keep = (id: string): boolean => id !== 'soothe';
+  return {
+    ...t,
+    abilities,
+    ...(t.feats
+      ? {
+          feats: t.feats
+            .filter((f) => !f.name.startsWith('Médecine de guerre'))
+            .map((f) => ({ ...f, name: f.name.replace(', Apaisement', '') })),
+        }
+      : {}),
+    ...(sc
+      ? {
+          spellcasting: {
+            ...sc,
+            ...(sc.repertoire ? { repertoire: sc.repertoire.filter(keep) } : {}),
+            ...(sc.spontaneous
+              ? {
+                  spontaneous: {
+                    ...sc.spontaneous,
+                    signature: sc.spontaneous.signature.filter(keep),
+                  },
+                }
+              : {}),
+          },
+        }
+      : {}),
+  };
+}
+
+/** Profils de renforts propres au mode Challenger (seulement ceux qui changent). */
+export function challengerTemplates(world: World): Record<string, CreatureTemplate> {
+  const out: Record<string, CreatureTemplate> = {};
+  for (const id of COMPANION_IDS)
+    for (const level of COMPANION_LEVELS) {
+      const t = world.templates[companionTemplateId(id, level)];
+      if (t && (t.abilities.battleMedicine || t.spellcasting?.repertoire?.includes('soothe')))
+        out[t.id] = withoutHealing(t);
+    }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Réparer entre les vagues
+// ---------------------------------------------------------------------------------------------
+
+/** PV rendus par une pièce de construction, entre deux vagues. */
+export const MEND_HP = 20;
+
+const MEND_ORDER: readonly StructureKind[] = [
+  'heart',
+  'gate',
+  'door',
+  'palisade',
+  'barricade',
+  'ballista',
+  'cauldron',
+  'brazier',
+];
+
+/** Grille tombée derrière une porte détruite : la réparer relève la grille et refait la porte. */
+function fallenGate(s: GameState, c: Creature): { templateId: string; name: string } | null {
+  const h = s.survival?.works?.herses?.find((x) => x.id === c.id);
+  return h && c.templateId !== h.templateId ? h : null;
+}
+
+function fullHp(s: GameState, world: World, c: Creature): number {
+  return repairedHp(s, c.structure, templateOf(world, c).hpMax);
+}
+
+/** Le cœur et les ouvrages abîmés ou détruits, dans l'ordre où on les répare. */
+export function damagedWorks(s: GameState, world: World): Creature[] {
+  if (!isChallenger(s) || !s.survival?.works) return [];
+  return s.creatures
+    .filter(
+      (c) =>
+        !!c.structure &&
+        c.structure !== 'gap' &&
+        (c.dead || !!fallenGate(s, c) || c.hp < fullHp(s, world, c)),
+    )
+    .sort(
+      (a, b) =>
+        MEND_ORDER.indexOf(a.structure ?? 'brazier') - MEND_ORDER.indexOf(b.structure ?? 'brazier'),
+    );
+}
+
+/** L'ouvrage à réparer sur cette case. */
+export function damagedAt(
+  s: GameState,
+  world: World,
+  p: { x: number; y: number },
+): Creature | undefined {
+  return damagedWorks(s, world).find((c) => c.pos.x === p.x && c.pos.y === p.y);
+}
+
+/** Pièces pour tout remettre en état ; un ouvrage construit puis détruit se repaie en entier. */
+export function mendCost(s: GameState, world: World, c: Creature): number {
+  const missing = Math.max(0, fullHp(s, world, c) - (c.dead ? 0 : c.hp));
+  const pieces = Math.ceil(missing / MEND_HP);
+  if (fallenGate(s, c)) return pieces + 1;
+  const built = s.survival?.works?.placed.includes(c.id)
+    ? Object.values(WORKS).find((w) => w.template === c.templateId)
+    : undefined;
+  return c.dead && built ? Math.max(pieces, built.cost) : pieces;
+}
+
+/** Ce que l'on paie maintenant : tout, ou une partie si l'ouvrage tient encore debout. */
+function affordable(s: GameState, world: World, c: Creature): number {
+  const cost = mendCost(s, world, c);
+  const points = s.survival?.works?.points ?? 0;
+  return c.dead || fallenGate(s, c) ? (points >= cost ? cost : 0) : Math.min(points, cost);
+}
+
+/** Pourquoi on ne peut pas réparer cet ouvrage maintenant, ou null. */
+export function mendProblem(s: GameState, world: World, c: Creature): string | null {
+  if (affordable(s, world, c) < 1) return 'Pas assez de pièces de construction.';
+  if (!c.dead) return null;
+  if (
+    s.creatures.some(
+      (x) =>
+        x.id !== c.id &&
+        !x.dead &&
+        x.mapId === c.mapId &&
+        x.pos.x === c.pos.x &&
+        x.pos.y === c.pos.y,
+    ) ||
+    (s.traps ?? []).some((t) => t.mapId === c.mapId && t.pos.x === c.pos.x && t.pos.y === c.pos.y)
+  )
+    return 'La case est occupée.';
+  const index = world.maps[survivalMapOf(s).id];
+  const solid = c.structure && !['gate', 'door', 'barricade'].includes(c.structure);
+  if (solid && index && !heartReachable(s, index, [c.pos]))
+    return 'Il doit rester un chemin jusqu’au cœur.';
+  return null;
+}
+
+function mendOne(ctx: Ctx, c: Creature): void {
+  const s = ctx.s;
+  const run = s.survival;
+  if (!run?.works) return;
+  const pieces = affordable(s, ctx.world, c);
+  const gate = fallenGate(s, c);
+  const rebuilt = c.dead;
+  if (gate) Object.assign(c, { templateId: gate.templateId, name: gate.name });
+  const max = fullHp(s, ctx.world, c);
+  const before = c.dead ? 0 : c.hp;
+  c.hp = c.dead || gate ? max : Math.min(max, c.hp + pieces * MEND_HP);
+  c.dead = false;
+  c.unconscious = false;
+  run.works = { ...run.works, points: run.works.points - pieces };
+  ctx.events.push({ type: 'healed', creatureId: c.id, amount: Math.max(0, c.hp - before) });
+  log(
+    ctx,
+    'info',
+    `${c.name} : ${rebuilt ? 'reconstruit' : 'réparé'}, ${c.hp}/${max} PV (${pieces} pièce${pieces > 1 ? 's' : ''}).`,
+  );
+}
+
+export function mendWork(ctx: Ctx, intent: Extract<Intent, { type: 'mendWork' }>): void {
+  const s = ctx.s;
+  if (!isChallenger(s) || s.combat || s.survival?.phase !== 'prep')
+    fail('not_allowed', 'On répare entre les vagues, en mode Challenger.');
+  const works = damagedWorks(s, ctx.world);
+  const { pos, kind } = intent;
+  if (pos) {
+    const c = damagedAt(s, ctx.world, pos);
+    if (!c) fail('invalid_target', 'Rien à réparer ici.');
+    const problem = mendProblem(s, ctx.world, c);
+    if (problem) fail('not_allowed', problem);
+    mendOne(ctx, c);
+  } else {
+    const wanted = kind ? works.filter((c) => c.structure === kind) : works;
+    if (wanted.length === 0) fail('not_allowed', 'Rien à réparer.');
+    let why: string | null = null;
+    let done = 0;
+    for (const c of wanted) {
+      const problem = mendProblem(s, ctx.world, c);
+      if (problem) why ??= problem;
+      else {
+        mendOne(ctx, c);
+        done += 1;
+      }
+    }
+    if (done === 0) fail('not_allowed', why ?? 'Rien à réparer.');
+  }
+  forgetVision(s);
+}

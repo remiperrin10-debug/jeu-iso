@@ -6,10 +6,19 @@
  *    boss vaincu, événements, et l'Intendance (campPanel.ts).
  */
 import type Phaser from 'phaser';
-import type { GameState, Intent, Reward, SurvivalState, WorkKind } from '@jeu-iso/shared';
+import type {
+  EventChoice,
+  GameState,
+  Intent,
+  Reward,
+  SurvivalState,
+  WorkKind,
+} from '@jeu-iso/shared';
 import {
   survivalMapOf,
   arrivalSides,
+  damagedWorks,
+  isChallenger,
   sideName,
   WAVE_COUNT,
   EVENTS,
@@ -47,7 +56,7 @@ function tale(image: string | undefined, ...text: HTMLElement[]): HTMLElement {
 const LIST = new Intl.ListFormat('fr', { type: 'conjunction' });
 
 /** Outil de pose sur la carte, entre les vagues (événement « trap-mode »). */
-export type MapTool = 'trap' | 'remove' | WorkKind;
+export type MapTool = 'trap' | 'remove' | 'mend' | WorkKind;
 
 export interface SurvivalLinks {
   /** Nouvelle run (sur le compte) ; absent hors ligne. */
@@ -56,6 +65,17 @@ export interface SurvivalLinks {
   home: () => void;
   /** Étape 4 : place de la run terminée au tableau des scores (absent hors ligne). */
   rank?: () => Promise<{ rank: number; total: number } | null>;
+}
+
+/** Ce que ce choix peut donner, tiré d'avance : on voit l'effet avant de décider. */
+function giftLines(run: SurvivalState, c: EventChoice): HTMLElement[] {
+  const ends = [c.success, c.failure];
+  return [
+    ends.some((o) => o?.relic) ? run.eventGifts?.relic : undefined,
+    ends.some((o) => o?.permanent) ? run.eventGifts?.permanent : undefined,
+  ]
+    .filter((r) => r !== undefined)
+    .map((r) => h('span', { class: 'gain' }, `${r.label} : ${r.description}`));
 }
 
 export class SurvivalPanel {
@@ -149,6 +169,7 @@ export class SurvivalPanel {
             : run.wave === 0
               ? `Survie — ${WAVE_COUNT} vagues à repousser`
               : `${waveLabel(run.wave)} repoussée`;
+    const mode = isChallenger(s) ? h('span', { class: 'sv-mode' }, 'Challenger') : '';
     const heartHp = `${heart && !heart.dead ? heart.hp : 0}/${heartMax} PV`;
     // Étape C : les PV du boss.
     const alive = livingBoss(s);
@@ -158,6 +179,7 @@ export class SurvivalPanel {
     // Refonte du HUD : en combat, une ligne courte.
     this.info.replaceChildren(
       h('b', {}, wave),
+      mode,
       s.combat
         ? `${boss} · Cœur ${heartHp}`
         : ` · ${survivalMapOf(s).heartName} : ${heartHp} · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
@@ -202,6 +224,8 @@ export class SurvivalPanel {
         button('Résultat', () => this.end.classList.remove('hidden')),
         ...this.leaveButtons(run),
       );
+    if (this.tool === 'mend' && damagedWorks(s, this.session.world).length === 0)
+      this.setTool(null);
     if (!prep || (this.tool === 'trap' && (run.stock?.caltrops ?? 0) === 0)) this.setTool(null);
     this.camp.refresh(s, prep);
     this.refreshLevelUp(s, prep);
@@ -387,6 +411,7 @@ export class SurvivalPanel {
                   )
                 : null,
               h('span', { class: 'desc' }, why ? `${c.hint} — ${why}` : c.hint),
+              ...giftLines(run, c),
             );
           }),
         ),
@@ -436,7 +461,7 @@ export class SurvivalPanel {
       window.setTimeout(() => {
         void rank().then((r) => {
           rankLine.textContent = r
-            ? `Tableau des scores : ${r.rank === 1 ? '1re' : `${r.rank}e`} place sur ${r.total} run${r.total > 1 ? 's' : ''} terminée${r.total > 1 ? 's' : ''}.`
+            ? `${isChallenger(s) ? 'Classement Challenger' : 'Tableau des scores'} : ${r.rank === 1 ? '1re' : `${r.rank}e`} place sur ${r.total} run${r.total > 1 ? 's' : ''} terminée${r.total > 1 ? 's' : ''}.`
             : 'Tableau des scores : pas encore enregistrée (réessayez depuis l’accueil).';
         });
       }, 1200);

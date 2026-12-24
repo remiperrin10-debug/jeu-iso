@@ -4,7 +4,7 @@
  * Les fonctions de ce fichier travaillent sur une COPIE de l'état (ctx.s), créée par applyIntent :
  * l'état reçu n'est jamais modifié.
  */
-import { hasRelic } from '../survival/relics.ts';
+import { fearless, hasPact, hasRelic, isChallenger } from '../survival/relics.ts';
 import {
   confusionRecovery,
   deathThreshold,
@@ -262,6 +262,8 @@ export function offGuardReasons(
     if (!out.includes(e.label.toLowerCase())) out.push(e.label.toLowerCase());
   }
   if (poisonedOffGuard(target)) out.push('venin');
+  if (target.side === 'enemy' && s.combat?.round === 1 && hasRelic(s, 'cloche'))
+    out.push('cloche d’alarme');
   // Lot 9, étape 4 : confus.
   if (isConfused(target)) out.push('confus');
   // Lot 8, étape 3 : en pleine escalade (sans Vitesse d'escalade).
@@ -424,6 +426,7 @@ export function defenseParts(
   const st = statusPenalty(target, true, true, false, true);
   if (st) parts.push(st);
   // Lot 11 : Peau écailleuse (magie du sang draconique) : +1 de statut, sans cumul avec fortifié.
+  if (target.edge?.ac) parts.push({ label: target.edge.label, value: target.edge.ac });
   const bonus = statusBonusAll(target);
   const scaly = hasEffect(target, 'scalyHide') ? { label: 'Peau écailleuse', value: 1 } : null;
   if (bonus && (!scaly || bonus.value >= scaly.value)) parts.push(bonus);
@@ -459,6 +462,8 @@ function attackParts(
   const st = statusPenalty(attacker, false, false, strBased);
   if (st) parts.push(st);
   if (attacker.prone) parts.push({ label: 'à terre', value: -2 });
+  if (attacker.edge?.attack)
+    parts.push({ label: attacker.edge.label, value: attacker.edge.attack });
   // Bonus de statut : ils ne se cumulent pas (Bénédiction, Cri de guerre, Hymne de courage,
   // Héroïsme, fortifié, Assistance divine) : le plus fort, le premier à égalité.
   const candidates: (ModifierPart | null)[] = [
@@ -800,6 +805,7 @@ export function saveParts(
   const bonus = checkBonus(c);
   if (bonus) parts.push(bonus);
   else if (vsFear && hasEffect(c, 'anthem')) parts.push({ label: ANTHEM_LABEL, value: 1 });
+  if (c.edge?.save) parts.push({ label: c.edge.label, value: c.edge.save });
   // Lot 10, étape 3 : rune de résilience : +1 d'objet aux sauvegardes.
   const resilient = armorRunesOf(c).resilient;
   if (resilient > 0) parts.push({ label: 'rune de résilience', value: resilient });
@@ -1070,6 +1076,7 @@ function damageParts(
   ];
   const flat: DamageParts['flat'] = [];
   if (attack.damageBonus !== 0) flat.push({ value: attack.damageBonus, label: 'modificateur' });
+  if (attacker.edge?.damage) flat.push({ value: attacker.edge.damage, label: attacker.edge.label });
   // Lot 9, étape 3 : puissante : +1 par dé à la 2e attaque du tour avec l'arme, +2 ensuite.
   const used = s.combat?.activeId === attacker.id ? (s.combat.weaponAttacks?.[weapon.id] ?? 0) : 0;
   if (weapon.forceful && used >= 1) flat.push({ value: Math.min(2, used), label: 'puissante' });
@@ -1326,7 +1333,7 @@ function weaponRuneEffects(
         break;
       }
       case 'rune-effroyable':
-        if (!critical) break;
+        if (!critical || fearless(ctx.s, target)) break;
         target.frightened = Math.max(target.frightened, 1);
         ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Effrayé 1' });
         log(ctx, 'info', `${target.name} est effrayé 1 (rune effroyable).`);
@@ -1404,6 +1411,7 @@ function die(ctx: Ctx, c: Creature): void {
   ctx.events.push({ type: 'creatureDown', creatureId: c.id, dead: true });
   log(ctx, 'damage', c.structure ? `${c.name} est détruit.` : `${c.name} meurt.`);
   relicsOnKill(ctx, c);
+  corrosiveBlood(ctx, c);
 }
 
 /**
@@ -1411,7 +1419,7 @@ function die(ctx: Ctx, c: Creature): void {
  * joueurs ordinaires) ; les héros tombent mourants.
  */
 export function diesAtZero(c: Creature): boolean {
-  return c.side === 'enemy' || !!c.structure || !!c.npcAlly;
+  return c.side === 'enemy' || !!c.structure || !!c.npcAlly || !!c.frail;
 }
 
 /**
@@ -1635,6 +1643,17 @@ export function applyDamage(
     log(ctx, 'damage', `${target.name} est immunisé aux attaques non létales.`);
     amount = 0;
   }
+  // Pacte « Sapeurs » (l'usure du siège et les rochers comptent à part).
+  if (
+    target.structure &&
+    amount > 0 &&
+    !ctx.quietDamage &&
+    hasPact(ctx.s, 'sapeurs') &&
+    ctx.s.creatures.find((c) => c.id === ctx.s.combat?.activeId)?.side === 'enemy'
+  ) {
+    log(ctx, 'damage', 'Sapeurs : +3 dégâts.');
+    amount += SAPPER_DAMAGE;
+  }
   const hardness =
     (templateOf(ctx.world, target).hardness ?? 0) +
     (target.structure && hasRelic(ctx.s, 'macon') ? 2 : 0);
@@ -1681,6 +1700,11 @@ export function applyDamage(
     ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Larme de phénix' });
     log(ctx, 'reaction', `Larme de phénix : ${target.name} reste debout à 1 PV.`);
   }
+  if (target.hp === 0 && target.lastBreath) {
+    delete target.lastBreath;
+    target.hp = 1;
+    log(ctx, 'reaction', `Dernier souffle : ${target.name} tient debout à 1 PV.`);
+  }
   if (run?.relics?.length && !ctx.quietDamage) relicBacklash(ctx, target, rest);
   if (target.hp === 0) {
     // Lot 7, étape 3 : Férocité orque d'un héros (« pas tué sur le coup »).
@@ -1717,6 +1741,19 @@ function relicBacklash(ctx: Ctx, target: Creature, hurt: number): void {
   }
 }
 
+/** Pacte « Sapeurs » : dégâts ajoutés à chaque coup contre un ouvrage. */
+export const SAPPER_DAMAGE = 3;
+
+/** Pacte « Sang corrosif » : tuer au contact, pendant son tour, blesse le tueur. */
+function corrosiveBlood(ctx: Ctx, c: Creature): void {
+  if (c.side !== 'enemy' || !hasPact(ctx.s, 'corrosif') || templateOf(ctx.world, c).engine) return;
+  const by = ctx.s.creatures.find((x) => x.id === ctx.s.combat?.activeId);
+  if (!by || by.dead || by.side !== 'party' || by.mapId !== c.mapId) return;
+  if (distanceFeet(by.pos, c.pos) > 5) return;
+  log(ctx, 'damage', `Sang corrosif : ${by.name} subit 2 dégâts d’acide.`);
+  applyDamage(ctx, by, 2, false, 0, 'acid');
+}
+
 /** Reliques « Crâne affamé » et « Éclat d'orage » : un ennemi vient de mourir. */
 function relicsOnKill(ctx: Ctx, c: Creature): void {
   const s = ctx.s;
@@ -1749,20 +1786,31 @@ function relicsOnKill(ctx: Ctx, c: Creature): void {
 /**
  * Soins : rend des PV (sans dépasser le maximum). Une créature à 0 PV qui en regagne perd
  * mourant (blessé +1) et l'inconscience, mais reste à terre ; un dormeur se réveille.
- * `healingSpell` : Bénédiction du guérisseur ajoute 2 PV.
+ * `kind` : « spell » : Bénédiction du guérisseur ajoute 2 PV ; « potion » : seul soin permis à un
+ * défenseur en mode Challenger (avec l'infirmerie, survival/shop.ts).
  */
 export function heal(
   ctx: Ctx,
   target: Creature,
   amount: number,
   source: string,
-  healingSpell = false,
+  kind?: 'spell' | 'potion',
 ): number {
   if (target.dead) return 0;
+  if (
+    isChallenger(ctx.s) &&
+    kind !== 'potion' &&
+    target.side === 'party' &&
+    !target.structure &&
+    !target.summon
+  ) {
+    log(ctx, 'info', `Mode Challenger : ${source} ne soigne pas ${target.name}.`);
+    return 0;
+  }
   const combat = ctx.s.combat;
   let total = amount;
   if (
-    healingSpell &&
+    kind === 'spell' &&
     target.healersBlessingEnds > 0 &&
     (combat?.round ?? 0) < target.healersBlessingEnds
   ) {
@@ -2148,6 +2196,20 @@ export function performStrike(
     // Lot 12 : Battement d'ailes de la chauve-souris géante (réaction).
     if (t && !t.dead && taken > 0 && ev.weapon.kind === 'melee') wingThrash(ctx, t, attacker);
     // Lot 9, étape 3 : effet critique spécialisé (si l'attaquant y a droit).
+    // Pacte « Lames dentelées ».
+    if (
+      critical &&
+      t &&
+      !t.dead &&
+      !t.structure &&
+      taken > 0 &&
+      attacker.side === 'enemy' &&
+      hasPact(ctx.s, 'lames') &&
+      !t.persistent.some((p) => p.type === 'bleed')
+    ) {
+      t.persistent.push({ amount: 0, type: 'bleed', dice: { count: 1, sides: 4 } });
+      log(ctx, 'info', `${t.name} saigne (1d4 persistant, Lames dentelées).`);
+    }
     if (critical && t && critSpecApplies(ctx.world, attacker, t, ev.weapon, ev.offGuard)) {
       ctx.events.push({ type: 'reaction', creatureId: attacker.id, name: 'Effet critique' });
       applyCritSpec(ctx, attacker, t, ev.weapon, total, dmg.weaponDie);

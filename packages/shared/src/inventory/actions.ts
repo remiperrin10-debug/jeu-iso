@@ -189,7 +189,7 @@ function useItem(ctx: Ctx, intent: Extract<Intent, { type: 'useItem' }>): void {
       ? `${c.name} boit ${item.name}${roll ? ` (${roll.text})` : ''}.`
       : `${c.name} fait boire ${item.name} à ${target.name}${roll ? ` (${roll.text})` : ''}.`,
   );
-  if (roll) heal(ctx, target, roll.total, item.name);
+  if (roll) heal(ctx, target, roll.total, item.name, 'potion');
   if (item.drink && combat) drinkEffect(ctx, target, item.name, item.drink);
   settle(ctx);
 }

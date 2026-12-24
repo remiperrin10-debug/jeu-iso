@@ -5,7 +5,7 @@
  *
  * Ce fichier ne dépend que des types : les règles de combat (combat/core.ts) le lisent.
  */
-import type { GameState } from '../state/types.ts';
+import type { Creature, GameState } from '../state/types.ts';
 
 export const MAX_RELICS = 4;
 
@@ -95,6 +95,67 @@ export const RELICS: readonly RelicDef[] = [
     name: 'Pièce du passeur',
     effect: 'Chaque ennemi vaincu rapporte 1 po de plus à la fin de la vague.',
   },
+  {
+    id: 'givre',
+    name: 'Dent de givre',
+    effect:
+      'Chaque sort du magicien qui blesse un ennemi lui retire 10 ft de Vitesse jusqu’à la fin du prochain tour du magicien.',
+  },
+  {
+    id: 'faucon',
+    name: 'Œil de faucon',
+    effect: 'La portée des sorts à distance du magicien augmente de 30 ft.',
+  },
+  {
+    id: 'sablier',
+    name: 'Sablier fendu',
+    effect: 'Le magicien a une action de plus au premier round de chaque vague.',
+  },
+  {
+    id: 'de',
+    name: 'Dé pipé',
+    effect: 'Le magicien gagne 1 point d’héroïsme au début de chaque vague (3 au plus).',
+  },
+  {
+    id: 'cloche',
+    name: 'Cloche d’alarme',
+    effect: 'Au premier round, tous les ennemis sont pris au dépourvu (−2 à la CA).',
+  },
+  {
+    id: 'cape',
+    name: 'Cape d’ombre',
+    effect: 'La CA du magicien augmente de 1 pendant les vagues.',
+  },
+  {
+    id: 'comptes',
+    name: 'Livre de comptes',
+    effect: 'L’intendant vend tout 20 % moins cher.',
+  },
+  {
+    id: 'enclume',
+    name: 'Enclume naine',
+    effect: 'Chaque vague repoussée rapporte 2 pièces de construction de plus.',
+  },
+  {
+    id: 'lanterne',
+    name: 'Lanterne des veilleurs',
+    effect: 'Pendant les vagues, les gardes ont +1 à l’attaque et +2 aux dégâts.',
+  },
+  {
+    id: 'aimant',
+    name: 'Aimant de guerre',
+    effect: 'Béliers et catapultes arrivent avec la moitié de leurs PV.',
+  },
+  {
+    id: 'sceau',
+    name: 'Sceau d’appel',
+    effect: 'Les créatures que le magicien convoque apparaissent avec 10 PV temporaires.',
+  },
+  {
+    id: 'bottes',
+    name: 'Bottes de brume',
+    effect: 'Le terrain difficile ne ralentit plus le magicien.',
+  },
 ];
 
 export function relicById(id: string): RelicDef | undefined {
@@ -103,6 +164,35 @@ export function relicById(id: string): RelicDef | undefined {
 
 export function hasRelic(s: GameState, id: string): boolean {
   return !!s.survival?.relics?.includes(id);
+}
+
+export function hasPact(s: GameState, id: string): boolean {
+  return !!s.survival?.pacts?.includes(id);
+}
+
+/** Mode Challenger, choisi au lancement (survival/challenger.ts). */
+export function isChallenger(s: GameState): boolean {
+  return !!s.survival?.settings?.challenger;
+}
+
+/** Reliques qui soignent ou réparent toutes seules : jamais proposées en Challenger. */
+const HEALING_RELICS: readonly string[] = ['crane', 'pierre'];
+
+/** Reliques que cette run peut encore donner. */
+export function relicsLeft(s: GameState): RelicDef[] {
+  return RELICS.filter(
+    (r) => !hasRelic(s, r.id) && !(isChallenger(s) && HEALING_RELICS.includes(r.id)),
+  );
+}
+
+/** Pacte « Fanatisme » : aucun ennemi ne peut être effrayé. */
+export function fearless(s: GameState, c: Creature): boolean {
+  return c.side === 'enemy' && hasPact(s, 'fanatisme');
+}
+
+/** Relique « Bottes de brume » : le terrain difficile ne ralentit pas le magicien. */
+export function ignoresTerrain(s: GameState, c: Creature): boolean {
+  return c.id === s.survival?.heroId && hasRelic(s, 'bottes');
 }
 
 /** Effets qui ne durent que la prochaine vague (conséquence d'un événement). */

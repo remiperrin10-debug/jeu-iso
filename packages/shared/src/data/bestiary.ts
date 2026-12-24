@@ -756,13 +756,22 @@ export const SURVIVAL_WEAKS: readonly CreatureTemplate[] = ['ogre-spider'].map((
 });
 
 /** Lot 7, étape 4 : ennemis d'élite des dernières vagues du mode survie. */
-export const SURVIVAL_ELITES: readonly CreatureTemplate[] = [
+export const ELITE_IDS: readonly string[] = [
   'orc-scrapper',
   'orc-veteran',
   'wolf',
   'kobold-scout',
   'plague-zombie',
-].map((id) => {
+  // Pacte « Le meneur » : au moins un par genre de vague.
+  'goblin-commando',
+  'goblin-warrior',
+  'kobold-warrior',
+  'skeleton-guard',
+  'wolf-skeleton',
+  'gargoyle',
+  'giant-bat',
+];
+export const SURVIVAL_ELITES: readonly CreatureTemplate[] = ELITE_IDS.map((id) => {
   const t = BESTIARY.find((x) => x.id === id);
   if (!t) throw new Error(`Profil inconnu : ${id}`);
   return eliteOf(t);

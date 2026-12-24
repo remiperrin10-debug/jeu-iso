@@ -3,7 +3,7 @@
  * choix des cibles et des zones, jets d'attaque de sort, jets de sauvegarde, soins.
  * resolveSpell() sert à la fois à la résolution, à l'aperçu de l'interface et à l'IA.
  */
-import { hasRelic } from '../survival/relics.ts';
+import { fearless, hasRelic } from '../survival/relics.ts';
 import { applyLot10Spell, dispelTargetAt, heldWeaponOf, tryCounterspell } from './spells10.ts';
 import type { SpellExtra } from './spells11.ts';
 import {
@@ -282,7 +282,13 @@ export function resolveSpell(
   const shape = caster.spellshape ?? null;
   const reach = shape === 'reach' && spellHasRange(spell);
   const widen = shape === 'widen' && spellWidenable(spell);
-  const range = spell.touch ? (reach ? 30 : 0) : spell.range + (reach ? 30 : 0);
+  // Relique « Œil de faucon ».
+  const eagle =
+    !spell.touch &&
+    caster.id === s.survival?.heroId &&
+    spellHasRange(spell) &&
+    hasRelic(s, 'faucon');
+  const range = spell.touch ? (reach ? 30 : 0) : spell.range + (reach ? 30 : 0) + (eagle ? 30 : 0);
   const base: SpellResolution = {
     ok: false,
     spell,
@@ -643,6 +649,8 @@ const AREA_TARGETING = new Set<string>([
   'summon',
 ]);
 
+const FROST_LABEL = 'Dent de givre (−10 ft)';
+
 export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' }>): void {
   const combat = ctx.s.combat;
   if ((!combat || combat.outcome) && intent.spellId === 'light')
@@ -747,11 +755,33 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     spell.id === 'courageousAnthem' && intent.lingering
       ? lingeringRounds(ctx, caster, targets)
       : undefined;
+  // Relique « Dent de givre » : PV des ennemis avant le sort.
+  const frost =
+    caster.id === ctx.s.survival?.heroId && hasRelic(ctx.s, 'givre')
+      ? ctx.s.creatures
+          .filter((c) => c.side === 'enemy' && !c.dead)
+          .map((c) => ({ id: c.id, pool: c.hp + c.tempHp }))
+      : [];
   applySpellEffect(ctx, caster, spell, intent.actions, targets, r, rank, {
     ...(intent.energy ? { energy: intent.energy } : {}),
     ...(potency > 0 ? { potency } : {}),
     ...(anthemRounds ? { anthemRounds } : {}),
   });
+  for (const f of frost) {
+    const c = alive(ctx, f.id);
+    if (!c || c.hp + c.tempHp >= f.pool) continue;
+    const known = (c.effects ?? []).find((e) => e.kind === 'speed' && e.label === FROST_LABEL);
+    const value = Math.min(10, c.speedFeet - (known?.value ?? 0) - 5);
+    if (value > 0)
+      addEffect(ctx, c, {
+        kind: 'speed',
+        value: -value,
+        label: FROST_LABEL,
+        sourceId: caster.id,
+        endsRound: combat.round + 1,
+        atTurnEnd: true,
+      });
+  }
   // Lot 11 : magie du sang (ensorceleur) après un sort de lignage.
   if (fromSlot || resource === 'point de focalisation') bloodMagic(ctx, caster, spell, targets);
   for (const c of ctx.s.creatures)
@@ -993,7 +1023,7 @@ function applySpellEffect(
       log(ctx, 'damage', `Guérison : ${roll.text}${actions === 2 ? ' + 8' : ''} = ${amount} PV.`);
       for (const target of targets) {
         if (target.dead) continue;
-        heal(ctx, target, amount, 'Guérison', true);
+        heal(ctx, target, amount, 'Guérison', 'spell');
       }
       return;
     }
@@ -1303,7 +1333,7 @@ function applyStage3Spell(
       }
       const degree = spellSave(ctx, caster, first, spell, r.dc);
       const value = { critSuccess: 0, success: 1, failure: 2, critFailure: 3 }[degree];
-      if (value > first.frightened) {
+      if (value > first.frightened && !fearless(ctx.s, first)) {
         first.frightened = value;
         ctx.events.push({
           type: 'conditionChanged',

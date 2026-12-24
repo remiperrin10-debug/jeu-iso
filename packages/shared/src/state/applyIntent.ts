@@ -1,3 +1,4 @@
+import { mendWork } from '../survival/challenger.ts';
 import { buildWork, removeWork } from '../survival/works.ts';
 import { applyCombatIntent, doorAction } from '../combat/actions.ts';
 import { applyDialogueIntent, closeDialogueIfStale } from '../dialogue/engine.ts';
@@ -125,6 +126,8 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => chooseRelic(ctx, intent), intent, answers);
     case 'careFor':
       return applyWithCtx(state, world, (ctx) => careFor(ctx, intent), intent, answers);
+    case 'mendWork':
+      return applyWithCtx(state, world, (ctx) => mendWork(ctx, intent), intent, answers);
     case 'sellPieces':
       return applyWithCtx(state, world, (ctx) => sellPieces(ctx, intent), intent, answers);
     case 'chooseThreat':

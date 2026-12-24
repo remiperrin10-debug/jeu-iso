@@ -18,6 +18,8 @@ export interface PathOptions {
   startParity?: DiagonalParity;
   /** Lot 12 : le déplaceur vole. */
   fly?: boolean;
+  /** Le terrain difficile ne le ralentit pas (relique « Bottes de brume »). */
+  anyTerrain?: boolean;
 }
 
 export interface PathResult {
@@ -81,7 +83,11 @@ export function findPath(
     const near = options.fly ? flyNeighborsOf(index, cell) : neighborsOf(index, cell);
     for (const n of near) {
       if (options.isBlocked?.(n.cell)) continue;
-      const step = stepCost(n.diagonal, parity, options.fly ? 'normal' : n.cell.terrain);
+      const step = stepCost(
+        n.diagonal,
+        parity,
+        options.fly || options.anyTerrain ? 'normal' : n.cell.terrain,
+      );
       const nState = index.keyOf(n.cell) * 2 + step.parity;
       if (closed[nState] === 1) continue;
       const ng = gHere + step.feet;

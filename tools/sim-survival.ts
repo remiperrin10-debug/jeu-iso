@@ -13,6 +13,7 @@
  *                              [--pression 1.4]  (budget de la carte, pour le réglage)
  *                              [--danger 1|2|3] [--pactes]  (menace choisie ; accepter les pactes)
  *                              [--sans-renforts]   (lot 11 : ni achat ni récompense de renfort)
+ *                              [--challenger]      (mode Challenger : il répare avec ses pièces)
  *
  * Entre deux vagues, il garde la meilleure relique d'un boss, paie l'infirmerie, vend les pièces de
  * construction qui dorment une fois ses deux balistes posées.
@@ -244,6 +245,19 @@ const RELIC_TASTE: readonly string[] = [
   'miroir',
   'passeur',
   'vent',
+  // Ajoutées le 24/12/2026.
+  'cloche',
+  'cape',
+  'sablier',
+  'lanterne',
+  'enclume',
+  'givre',
+  'comptes',
+  'aimant',
+  'de',
+  'faucon',
+  'bottes',
+  'sceau',
 ];
 
 /** Entre deux vagues : niveau, récompense, soins, achats, pièges. */
@@ -305,6 +319,8 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   }
   if (s.survival?.pactOffer?.length)
     s = apply(s, { type: 'choosePact', index: pactsAccepted ? 0 : null }, world);
+  // Mode Challenger : réparer passe avant tout le reste (le cœur d'abord).
+  s = tryApply(s, { type: 'mendWork' }, world) ?? s;
   // Étape D : une baliste dès qu'on a les pièces, à côté d'un garde.
   if ((s.survival?.works?.points ?? 0) >= 5) {
     const map = survivalMapOf(s);
@@ -514,6 +530,7 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
       light: process.argv.includes('--jour') ? 'day' : 'night',
       fog: process.argv.includes('--brume'),
       ruined: process.argv.includes('--ruine'),
+      ...(process.argv.includes('--challenger') ? { challenger: true } : {}),
     },
   };
   const t0 = Date.now();
