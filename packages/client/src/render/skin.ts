@@ -145,6 +145,11 @@ const BY_LABEL: readonly [RegExp, string][] = [
   [/^Feinter/, 'feinter'],
   [/^Allonge/, 'allonge'],
   [/^Élargissement/, 'elargir'],
+  [/^Accélérée/, 'accelerer'],
+  [/^Énergie écrasante/, 'ecraser'],
+  [/^Ablation/, 'ablation'],
+  [/^Arrivée explosive/, 'arrivee'],
+  [/^Conservation/, 'conservation'],
   [/^(Parchemin|Baguette)/, 'parchemin'],
 ];
 

@@ -38,6 +38,8 @@ describe('images peintes', () => {
       ...icones,
     ];
     expect(missing(names.map((n) => `images/icones/${n}.webp`))).toEqual([]);
+    // Sans quoi la barre d'actions montre un coffre à la place du sort.
+    expect(Object.keys(SPELLS).filter((id) => !icones.includes(id))).toEqual([]);
   });
   it('événements', () => {
     expect(missing(EVENTS.map((e) => `images/evenements/${e.id}.webp`))).toEqual([]);

@@ -15,6 +15,7 @@ import cv2
 import numpy as np
 
 OUT = Path(__file__).resolve().parents[2] / 'packages/client/public/images/icones'
+LIST = OUT.parents[2] / 'src/render/icones.json'
 SIZE = 126
 GOLD, BLUE, RED, GREEN, STEEL = (
     ('#ffe9a8', '#a8691d', (30, 110, 190)),
@@ -80,6 +81,11 @@ ICONS = {
     'spiralOfHorrors': ('spiral-thrust', RED),
     'shiftingForm': ('werewolf', GREEN),
     'shiftedClaws': ('triple-claws', STEEL),
+    'accelerer': ('sprint', GOLD),
+    'ecraser': ('energy-breath', RED),
+    'ablation': ('shield-reflect', BLUE),
+    'arrivee': ('fire-ring', RED),
+    'conservation': ('linked-rings', BLUE),
     'ouvrage-fosse': ('spiky-pit', STEEL),
     'ouvrage-baril': ('barrel', RED),
     'ouvrage-etendard': ('vertical-banner', GOLD),
@@ -124,6 +130,9 @@ def main(path):
         img = img * (1 - a) + np.clip(fill, 0, 255) * a
         small = cv2.resize(np.clip(img, 0, 255).astype(np.uint8), (SIZE, SIZE), interpolation=cv2.INTER_AREA)
         cv2.imwrite(str(OUT / f'{name}.webp'), small, [cv2.IMWRITE_WEBP_QUALITY, 86])
+    # Le jeu ne charge que les icônes de cette liste.
+    known = sorted(p.stem for p in OUT.glob('*.webp'))
+    LIST.write_text(json.dumps(known, indent=2) + '\n')
     print(len(ICONS), 'icônes provisoires')
 
 
