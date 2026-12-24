@@ -402,9 +402,12 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     restRecovery(c);
     c.ferocityUsed = false;
     delete c.quickenedUsed;
+    delete c.dread;
+    delete c.quickBlockSpent;
     if (c.spellcasting) {
       c.spellcasting.slots = c.spellcasting.slots.map((x) => ({ ...x, used: false }));
       c.spellcasting.bondUsed = false;
+      delete c.spellcasting.bondExtra;
       c.spellcasting.focusPoints = t.spellcasting?.focus?.points ?? 0;
     }
   }

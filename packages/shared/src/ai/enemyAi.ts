@@ -1289,6 +1289,13 @@ function planSpell(
         targetIds: [hurt.id],
       });
   }
+  // Chant funeste (1 action) : au moins deux ennemis à 30 ft, pas encore effrayés.
+  if (canCast(world, me, 'dirgeOfDoom') && me.compositionRound !== combat.round && !me.dread) {
+    const r = resolveSpell(s, world, me, 'dirgeOfDoom', 1);
+    const calm = r.targets.filter((t) => t.side !== me.side && !t.structure && !t.frightened);
+    if (r.ok && calm.length >= 2)
+      return castIntent(me, 'dirgeOfDoom', 1, `${me.name} entonne le Chant funeste.`);
+  }
   // Lot 11 : Hymne de courage (1 action) si au moins deux alliés n'en profitent pas encore.
   if (canCast(world, me, 'courageousAnthem') && me.compositionRound !== combat.round) {
     const r = resolveSpell(s, world, me, 'courageousAnthem', 1);

@@ -1,4 +1,6 @@
 import {
+  SHIFTING_FORMS,
+  SPELLSHAPES,
   ballistaInReach,
   ballistaLoaded,
   cauldronFull,
@@ -557,11 +559,13 @@ export class CombatHud extends Phaser.Scene {
   ): void {
     const spell = spellById(spellId);
     const rank = extra.rank ?? spell.rank;
-    if (spell.summon || spell.energyChoice) {
+    if (spell.summon || spell.energyChoice || spell.formChoice) {
       this.openPopover(
         spell.energyChoice
           ? `${spell.name} : quelle énergie ?`
-          : `${spell.name} : quelle créature ?`,
+          : spell.formChoice
+            ? `${spell.name} : quelle forme ?`
+            : `${spell.name} : quelle créature ?`,
         this.summonItems(me, { spellId, rank, ...(extra.itemId ? { itemId: extra.itemId } : {}) }),
       );
       return;
@@ -691,6 +695,18 @@ export class CombatHud extends Phaser.Scene {
         label: 'Ablation ◆',
         tip: 'Ablation d’énergie : après un sort d’énergie, résistance à cette énergie égale au rang du sort, jusqu’à la fin de votre prochain tour.',
       },
+      {
+        kind: 'arrival',
+        has: !!ab.explosiveArrival,
+        label: 'Arrivée explosive ◇',
+        tip: 'Arrivée explosive (action libre) : la créature que vous convoquez arrive dans une explosion : 1d4 de feu par rang à 10 ft, Réflexes basique. Vos alliés et vous compris.',
+      },
+      {
+        kind: 'bond',
+        has: !!ab.bondConservation,
+        label: 'Conservation ◆',
+        tip: 'Conservation du lien : si le prochain sort vient de l’objet lié, vous pourrez le drainer une seconde fois avant la fin du prochain tour, pour un sort deux rangs plus bas.',
+      },
     ];
     if (shapes.some((x) => x.has))
       list.push({
@@ -706,7 +722,7 @@ export class CombatHud extends Phaser.Scene {
         ? 'Une métamagie est déjà prête'
         : sh.kind === 'quicken' && me.quickenedUsed
           ? 'Déjà utilisée pendant cette vague'
-          : left < (sh.kind === 'quicken' ? 1 : 2)
+          : left < SPELLSHAPES[sh.kind].cost + 1
             ? 'Il faut une action de plus pour le sort'
             : undefined;
       list.push({
@@ -728,7 +744,7 @@ export class CombatHud extends Phaser.Scene {
       },
       {
         label: `Focalisation ${this.pips(me.spellcasting?.focusPoints ?? 0, sc.focus?.points ?? 0)}`,
-        ids: known.filter((id) => focus.has(id)),
+        ids: known.filter((id) => focus.has(id) && !spellById(id).reaction),
       },
       ...[1, 2, 3, 4, 5].map((r) => {
         const normal = slots.filter((x) => x.kind === 'normal' && x.rank === r);
@@ -866,6 +882,22 @@ export class CombatHud extends Phaser.Scene {
         });
       return list;
     }
+    // Forme changeante : la forme, puis le sort part (sur soi).
+    if (spell.formChoice)
+      return SHIFTING_FORMS.map((f) => ({
+        label: f.name,
+        enabled: true,
+        tip: f.tip,
+        run: () =>
+          this.act({
+            type: 'castSpell',
+            creatureId: me.id,
+            spellId: m.spellId,
+            actions: spell.actions[0] ?? 1,
+            rank: m.rank,
+            energy: f.id,
+          }),
+      }));
     // Les plus fortes d'abord ; neuf au plus (touches 1 à 9).
     const choices = [...summonChoices(spell, m.rank)].sort((a, b) => b.level - a.level);
     for (const t of choices.slice(0, 9)) {
@@ -1356,6 +1388,17 @@ export class CombatHud extends Phaser.Scene {
         noAction,
         () => this.setMode({ kind: 'battleMedicine' }),
         'Médecine contre DD 15 : 2d8 PV (4d8 sur un critique), une fois par jour et par blessé.',
+      );
+    }
+    if (me.dread?.sustainedRound !== undefined) {
+      const { spellId, label, sustainedRound } = me.dread;
+      add(
+        'spells',
+        `Maintenir : ${label} ◆`,
+        noAction ??
+          (sustainedRound >= (combat?.round ?? 0) ? 'Déjà maintenue ce round-ci' : undefined),
+        () => this.act({ type: 'sustain', creatureId: me.id, spellId }),
+        'Sans cette action avant la fin du tour, le sort prend fin.',
       );
     }
     if (me.bless) {

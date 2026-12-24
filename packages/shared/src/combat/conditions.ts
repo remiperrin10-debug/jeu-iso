@@ -29,9 +29,10 @@ export function maxHpOf(world: World, c: Creature): number {
   return Math.max(1, t.hpMax + (c.bonusHp ?? 0) - (c.drained ?? 0) * Math.max(1, t.level));
 }
 
-/** Valeur de mourant qui tue (4, moins condamné). */
-export function deathThreshold(c: Creature): number {
-  return Math.max(1, 4 - (c.doomed ?? 0));
+/** Valeur de mourant qui tue (4, ou 5 avec Increvable, moins condamné). */
+export function deathThreshold(world: World, c: Creature): number {
+  const base = templateOf(world, c).abilities.diehard ? 5 : 4;
+  return Math.max(1, base - (c.doomed ?? 0));
 }
 
 /** Malus de statut à la Perception (le plus fort ; effrayé compris). */

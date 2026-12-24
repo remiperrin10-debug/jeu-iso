@@ -6,6 +6,7 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { dreadTouch, endDread, inDread } from './feats24.ts';
 import { savesAtTurnEnd } from './spells24.ts';
 import { ZONE_NAMES, zonesAtTurnEnd, zonesAtTurnStart } from './zones.ts';
 import { abandonEngines, catapultRound, wearWorks } from './siege.ts';
@@ -286,6 +287,7 @@ export function startTurn(ctx: Ctx, id: string): void {
   // Lever un bouclier (ou le sort Bouclier) dure jusqu'au début du tour suivant.
   c.shieldRaised = false;
   c.shieldSpell = false;
+  delete c.quickBlockSpent;
   ctx.events.push({ type: 'turnStarted', creatureId: id, round: combat.round });
   log(ctx, 'turn', `— Round ${combat.round}, tour de ${c.name}.`);
   expireEffects(ctx, c, combat.round);
@@ -296,6 +298,7 @@ export function startTurn(ctx: Ctx, id: string): void {
   fastHealingAtTurnStart(ctx, c);
   // Lot 12 : aura de puanteur des harpies.
   stenchAtTurnStart(ctx, c);
+  dreadTouch(ctx, c);
   if (!c.dead && c.dying > 0) recoveryCheck(ctx, c);
   if (!c.dead && c.asleep) {
     const t = templateOf(ctx.world, c);
@@ -325,6 +328,7 @@ function expireEffects(ctx: Ctx, c: Creature, round: number): void {
     c.bless = null;
     log(ctx, 'info', `La Bénédiction de ${c.name} prend fin.`);
   }
+  if (c.dread && round >= c.dread.endsRound) endDread(ctx, c);
   const ending = ctx.s.zones.filter((z) => z.casterId === c.id && round >= z.endsRound);
   if (ending.length > 0) {
     ctx.s.zones = ctx.s.zones.filter((z) => !ending.includes(z));
@@ -342,6 +346,11 @@ function endTurnEffects(ctx: Ctx, c: Creature): void {
   if (ctx.s.combat) ctx.s.combat.freeStep = null;
   // Lot 9 : effets « jusqu'à la fin de votre (prochain) tour » (Feinter).
   if (ctx.s.combat) expireTimedEffectsAtTurnEnd(ctx, c.id, ctx.s.combat.round);
+  const round = ctx.s.combat?.round ?? 0;
+  // Spirale d'horreurs non maintenue ; second drain de l'objet lié non utilisé.
+  if (c.dread?.sustainedRound !== undefined && c.dread.sustainedRound < round) endDread(ctx, c);
+  if (c.spellcasting?.bondExtra && c.spellcasting.bondExtra.endsRound <= round)
+    delete c.spellcasting.bondExtra;
   // Régénération coupée « jusqu'à la fin de son prochain tour ».
   delete c.regenOff;
   // Dégâts persistants : on les subit, puis un jet plat DD 15 y met fin.
@@ -372,12 +381,15 @@ function endTurnEffects(ctx: Ctx, c: Creature): void {
   if (c.frightened > 0) {
     // Ténacité naine : effrayé diminue de 2 au lieu de 1.
     const by = templateOf(ctx.world, c).abilities.dwarvenDoughtiness ? 2 : 1;
-    c.frightened = Math.max(0, c.frightened - by);
-    ctx.events.push({
-      type: 'conditionChanged',
-      creatureId: c.id,
-      text: c.frightened > 0 ? `Effrayé ${c.frightened}` : 'N’est plus effrayé',
-    });
+    // Chant funeste, Spirale d'horreurs : pas en dessous de 1 dans l'aura.
+    const before = c.frightened;
+    c.frightened = Math.max(inDread(ctx, c) ? 1 : 0, c.frightened - by);
+    if (c.frightened !== before)
+      ctx.events.push({
+        type: 'conditionChanged',
+        creatureId: c.id,
+        text: c.frightened > 0 ? `Effrayé ${c.frightened}` : 'N’est plus effrayé',
+      });
   }
   if (c.raging) {
     c.rageRoundsLeft -= 1;

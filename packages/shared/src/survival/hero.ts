@@ -94,6 +94,8 @@ export interface SchoolDef {
   spells: Readonly<Record<number, string[]>>;
   /** Sort d'école (focalisation). */
   focusSpell: string;
+  /** Sort d'école avancé (don de magicien 8). */
+  advancedSpell: string;
   /** Sorts du programme que le jeu ne code pas (affichés pour mémoire). */
   notCoded: string;
   summary: string;
@@ -112,6 +114,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, SchoolDef>> = {
       5: ['howlingBlizzard', 'impalingSpike'],
     },
     focusSpell: 'forceBolt',
+    advancedSpell: 'energyAbsorption',
     notCoded: 'aucun jusqu’au rang 5',
     summary: 'Dégâts directs et protection : Trait de force, Boule de feu au rang 3.',
   },
@@ -126,6 +129,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, SchoolDef>> = {
       5: ['invokeSpirits'],
     },
     focusSpell: 'fortifySummoning',
+    advancedSpell: 'spiralOfHorrors',
     notCoded:
       'Main télékinétique, Sbire fantasmagorique, Lier un mort-vivant, Arme spectrale (rang 3), Clignotement (rang 4), Bannissement (rang 5 : aucun ennemi du jeu ne vient d’un autre plan)',
     summary: 'Vide et morts-vivants : Fortification de convocation renforce vos créatures.',
@@ -141,6 +145,7 @@ export const SCHOOLS: Readonly<Record<SchoolId, SchoolDef>> = {
       5: ['toxicCloud'],
     },
     focusSpell: 'scrambleBody',
+    advancedSpell: 'shiftingForm',
     notCoded:
       'Saut, Forme de nuisible (rang 1), Agrandissement, Forme humanoïde (rang 2), Pieds palmés (rang 3), Forme vaporeuse (rang 4), Forme élémentaire (rang 5)',
     summary: 'Corps changeants : griffes, lianes, venin ; Corps chamboulé rend nauséeux.',
@@ -324,6 +329,42 @@ export const FEATS: Readonly<Record<string, FeatDef>> = Object.fromEntries([
     source: 'Player Core p. 201',
   }),
   feat({
+    id: 'bespell-strikes',
+    name: 'Frappes ensorcelées (Bespell Strikes)',
+    kind: 'class',
+    level: 4,
+    summary:
+      'Après un sort (pas un tour de magie), vos Frappes font +1d6 jusqu’à la fin du tour : force, ou le type du sort.',
+    source: 'Player Core',
+  }),
+  feat({
+    id: 'explosive-arrival',
+    name: 'Arrivée explosive (Explosive Arrival)',
+    kind: 'class',
+    level: 6,
+    summary:
+      'Métamagie, action libre : la créature convoquée arrive dans une explosion : 1d4 de feu par rang à 10 ft, Réflexes basique (alliés compris).',
+    source: 'Player Core',
+  }),
+  feat({
+    id: 'advanced-school-spell',
+    name: 'Sort d’école avancé (Advanced School Spell)',
+    kind: 'class',
+    level: 8,
+    summary:
+      'Un second sort de focalisation et un second point. Magie de bataille : Absorption d’énergie ; frontières : Spirale d’horreurs ; formes changeantes : Forme changeante.',
+    source: 'Player Core',
+  }),
+  feat({
+    id: 'bond-conservation',
+    name: 'Conservation du lien (Bond Conservation)',
+    kind: 'class',
+    level: 8,
+    summary:
+      'Métamagie, 1 action : si le sort vient de l’objet lié, vous pouvez le drainer une fois de plus avant la fin du prochain tour, pour un sort deux rangs plus bas.',
+    source: 'Player Core',
+  }),
+  feat({
     id: 'quickened-casting',
     name: 'Incantation accélérée (Quickened Casting)',
     kind: 'class',
@@ -349,6 +390,14 @@ export const FEATS: Readonly<Record<string, FeatDef>> = Object.fromEntries([
     level: 1,
     summary: '+1 PV par niveau.',
     source: 'Player Core p. 264',
+  }),
+  feat({
+    id: 'diehard',
+    name: 'Increvable (Diehard)',
+    kind: 'general',
+    level: 1,
+    summary: 'Vous mourez à mourant 5 au lieu de 4.',
+    source: 'Player Core',
   }),
   feat({
     id: 'fleet',
@@ -664,6 +713,10 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
         ...(has('goblin-scuttle') ? { goblinScuttle: true } : {}),
         ...(has('energy-ablation') ? { energyAblation: true } : {}),
         ...(has('quickened-casting') ? { quickenedCasting: true } : {}),
+        ...(has('bespell-strikes') ? { bespellStrikes: true } : {}),
+        ...(has('explosive-arrival') ? { explosiveArrival: true } : {}),
+        ...(has('bond-conservation') ? { bondConservation: true } : {}),
+        ...(has('diehard') ? { diehard: true } : {}),
         ...(has('overwhelming-energy') ? { overwhelmingEnergy: true } : {}),
       },
       // Savoirs : Arcanes (sa classe), expert dès le niveau 3 (hausse de compétence) ; les cinq
@@ -684,7 +737,9 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
         repertoire,
         slotsByRank: slotsAtLevel(level),
         curriculum: { spells: curriculum },
-        focus: { points: 1, spells: [school.focusSpell] },
+        focus: has('advanced-school-spell')
+          ? { points: 2, spells: [school.focusSpell, school.advancedSpell] }
+          : { points: 1, spells: [school.focusSpell] },
         bondedItem: true,
         defaultPrepared: prepared,
       },

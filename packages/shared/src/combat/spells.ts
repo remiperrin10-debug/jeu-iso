@@ -3,6 +3,7 @@
  * choix des cibles et des zones, jets d'attaque de sort, jets de sauvegarde, soins.
  * resolveSpell() sert à la fois à la résolution, à l'aperçu de l'interface et à l'IA.
  */
+import { bespell, communalHealing, explosiveArrival, sustainDread } from './feats24.ts';
 import { fearless, hasRelic } from '../survival/relics.ts';
 import { applyLot10Spell, dispelTargetAt, heldWeaponOf, tryCounterspell } from './spells10.ts';
 import type { SpellExtra } from './spells11.ts';
@@ -58,6 +59,7 @@ import type {
   Intent,
   RejectReason,
   World,
+  SpellcastingState,
   SpellshapeKind,
 } from '../state/types.ts';
 import type { Ctx, ModifierPart } from './core.ts';
@@ -91,6 +93,11 @@ import {
   passFlatCheck,
   signed,
 } from './core.ts';
+
+/** Peut-il drainer son objet lié pour un sort de ce rang (second drain : Conservation du lien) ? */
+function bondReady(st: SpellcastingState, rank: number): boolean {
+  return !st.bondUsed || rank <= (st.bondExtra?.maxRank ?? 0);
+}
 
 export type SpellSource = 'cantrip' | 'focus' | 'slot' | 'bond';
 
@@ -142,7 +149,7 @@ export function spellAvailability(
     (x) => x.spellId === spellId && (rank === undefined || x.rank === rank),
   );
   if (prepared.some((x) => !x.used)) return { source: 'slot' };
-  if (prepared.length > 0 && sc.bondedItem && !st.bondUsed) return { source: 'bond' };
+  if (sc.bondedItem && prepared.some((x) => bondReady(st, x.rank))) return { source: 'bond' };
   if (prepared.length > 0)
     return { source: null, reason: 'Tous les emplacements de ce sort sont dépensés.' };
   return { source: null, reason: 'Sort non préparé.' };
@@ -203,8 +210,10 @@ export function castableRanks(world: World, c: Creature, spellId: string): numbe
     .sort((a, b) => a - b);
   if (ranks.length > 0) return ranks;
   // Lien arcanique : relance au rang d'un emplacement déjà dépensé.
-  const used = st.slots.filter((x) => x.spellId === spellId).map((x) => x.rank);
-  if (used.length > 0 && sc.bondedItem && !st.bondUsed) return [Math.max(...used)];
+  const used = st.slots
+    .filter((x) => x.spellId === spellId && bondReady(st, x.rank))
+    .map((x) => x.rank);
+  if (used.length > 0 && sc.bondedItem) return [Math.max(...used)];
   return [];
 }
 
@@ -658,6 +667,7 @@ function spendResource(ctx: Ctx, c: Creature, spellId: string, rank: number): st
     return `emplacement de rang ${rank}`;
   }
   if (any.source === 'bond') {
+    if (st.bondUsed) delete st.bondExtra;
     st.bondUsed = true;
     ctx.events.push({ type: 'reaction', creatureId: c.id, name: 'Drainer l’objet lié' });
     log(
@@ -767,6 +777,7 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
   );
   if (!r.ok) fail(r.reasonCode ?? 'not_allowed', r.reason ?? 'Sort impossible.');
   const spell = r.spell;
+  if (spell.reaction) fail('not_allowed', `${spell.name} est une réaction.`);
   // Lot 7 : la créature convoquée doit être permise à ce rang (vérifié avant de rien dépenser).
   if (spell.summon && !summonChoices(spell, rank).some((t) => t.id === intent.summonId))
     fail('invalid_target', `Choisissez une créature convocable au rang ${rank}.`);
@@ -783,10 +794,22 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     const used =
       shape === 'quicken'
         ? quickenable(ctx.world, caster, spell, rank)
-        : shape === 'overwhelm' || shape === 'ablate'
-          ? !!energyOf(spell)
-          : !!r.shaped;
+        : shape === 'arrival'
+          ? !!spell.summon
+          : shape === 'bond'
+            ? resource === 'objet lié' && rank > 2
+            : shape === 'overwhelm' || shape === 'ablate'
+              ? !!energyOf(spell)
+              : !!r.shaped;
     if (used && shape === 'quicken') caster.quickenedUsed = true;
+    if (used && shape === 'bond' && caster.spellcasting) {
+      caster.spellcasting.bondExtra = { maxRank: rank - 2, endsRound: combat.round + 1 };
+      log(
+        ctx,
+        'info',
+        `Conservation du lien : un second drain, pour un sort de rang ${rank - 2} au plus, avant la fin du prochain tour.`,
+      );
+    }
     if (!used) log(ctx, 'info', `${name} n’a pas d’effet sur ${spell.name}.`);
     caster.spellshape = null;
   }
@@ -820,7 +843,12 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
   if (tryCounterspell(ctx, caster, spell, rank)) return;
   // Lot 7 : convocation.
   if (spell.summon) {
+    const known = new Set(ctx.s.creatures);
     summonCreature(ctx, caster, spell, rank, intent.summonId, intent.point);
+    const came = ctx.s.creatures.find((c) => !known.has(c));
+    if (shape === 'arrival' && came)
+      explosiveArrival(ctx, caster, came, rank, r.dc, basicSaveFactor);
+    bespell(ctx, caster, spell);
     return;
   }
   // Les cibles relues dans l'état courant (une réaction a pu les modifier).
@@ -844,8 +872,8 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
   const fromSlot = !item && resource.startsWith('emplacement');
   const potency = fromSlot && templateOf(ctx.world, caster).abilities.sorcerousPotency ? rank : 0;
   const anthemRounds =
-    spell.id === 'courageousAnthem' && intent.lingering
-      ? lingeringRounds(ctx, caster, targets)
+    spell.composition && intent.lingering
+      ? lingeringRounds(ctx, caster, targets, spell.id === 'dirgeOfDoom')
       : undefined;
   // Relique « Dent de givre » : PV des ennemis avant le sort.
   const frost =
@@ -872,6 +900,7 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     ...(anthemRounds ? { anthemRounds } : {}),
   });
   delete ctx.pierceEnergy;
+  bespell(ctx, caster, spell);
   for (const f of frost) {
     const c = alive(ctx, f.id);
     if (!c || c.hp + c.tempHp >= f.pool) continue;
@@ -1133,6 +1162,8 @@ function applySpellEffect(
         if (target.dead) continue;
         heal(ctx, target, amount, 'Guérison', 'spell');
       }
+      if (actions < 3 && targets[0])
+        communalHealing(ctx, caster, targets[0], rank, actions === 1 ? 5 : 30);
       return;
     }
     case 'stabilize': {
@@ -1581,7 +1612,13 @@ function spendItem(ctx: Ctx, caster: Creature, src: ItemSpellSource): string {
  * sort (manipulation). Le bénéfice est perdu si l'action suivante n'est pas de lancer un sort.
  */
 type ShapeAbility =
-  'reachSpell' | 'widenSpell' | 'quickenedCasting' | 'overwhelmingEnergy' | 'energyAblation';
+  | 'reachSpell'
+  | 'widenSpell'
+  | 'quickenedCasting'
+  | 'overwhelmingEnergy'
+  | 'energyAblation'
+  | 'explosiveArrival'
+  | 'bondConservation';
 
 /** Métamagies : nom, prix en actions, don requis. */
 export const SPELLSHAPES: Readonly<
@@ -1592,6 +1629,8 @@ export const SPELLSHAPES: Readonly<
   quicken: { name: 'Incantation accélérée', cost: 0, ability: 'quickenedCasting' },
   overwhelm: { name: 'Énergie écrasante', cost: 1, ability: 'overwhelmingEnergy' },
   ablate: { name: 'Ablation d’énergie', cost: 1, ability: 'energyAblation' },
+  arrival: { name: 'Arrivée explosive', cost: 0, ability: 'explosiveArrival' },
+  bond: { name: 'Conservation du lien', cost: 1, ability: 'bondConservation' },
 };
 
 const ENERGY_DAMAGE: readonly string[] = [
@@ -1670,6 +1709,7 @@ export function sustainSpell(ctx: Ctx, intent: Extract<Intent, { type: 'sustain'
     sustainZone(ctx, c, intent.spellId);
     return;
   }
+  if (c.dread && sustainDread(ctx, c, intent.spellId)) return;
   if (intent.spellId !== 'bless' || !c.bless) fail('not_allowed', 'Aucun sort à maintenir.');
   if (c.bless.sustainedRound >= combat.round)
     fail('not_allowed', 'Bénédiction a déjà été lancée ou maintenue ce round-ci.');

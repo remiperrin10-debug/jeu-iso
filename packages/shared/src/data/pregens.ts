@@ -318,6 +318,16 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
           { name: 'Pied léger (Fleet) : +5 ft de Vitesse', source: 'don général 7', coded: true },
         ],
       },
+      8: {
+        abilities: { quickShieldBlock: true },
+        feats: [
+          {
+            name: 'Blocage rapide (Quick Shield Block) : une réaction de plus par tour pour bloquer au bouclier',
+            source: 'don de guerrier 8',
+            coded: true,
+          },
+        ],
+      },
       9: {
         ranks: { fortitude: 'master', classDc: 'expert' },
         abilities: { saveUpgrades: ['fortitude'] },
@@ -423,6 +433,16 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
           { name: 'Robustesse (Toughness)', source: 'don général 7', coded: true },
         ],
       },
+      8: {
+        abilities: { blindFight: true },
+        feats: [
+          {
+            name: 'Combat à l’aveugle (Blind-Fight) : pas de test nu contre une cible masquée, DD 5 contre une cible cachée',
+            source: 'don de rôdeur 8',
+            coded: true,
+          },
+        ],
+      },
       9: {
         ranks: { classDc: 'expert' },
         abilities: { naturesEdge: true },
@@ -489,6 +509,16 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
         ranks: { weapons: 'expert' },
         attributes: { dex: 3, con: 3, wis: 2 },
         feats: [{ name: 'Brutalité (Brutality) : armes expert', source: 'barbare 5', coded: true }],
+      },
+      6: {
+        abilities: { cleave: true },
+        feats: [
+          {
+            name: 'Tranchant (Cleave), réaction : en rage, un ennemi abattu ouvre une Frappe contre son voisin',
+            source: 'don de barbare 6',
+            coded: true,
+          },
+        ],
       },
       7: {
         ranks: { fortitude: 'master', athletics: 'master' },
@@ -620,6 +650,16 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
           },
         ],
       },
+      6: {
+        abilities: { gangUp: true },
+        feats: [
+          {
+            name: 'En bande (Gang Up) : tenaille dès qu’un allié a aussi la cible à portée',
+            source: 'don de roublard 6',
+            coded: true,
+          },
+        ],
+      },
       7: {
         ranks: { perception: 'master', reflex: 'master' },
         skillRanks: { stealth: { attr: 'dex', rank: 'master' } },
@@ -637,6 +677,16 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
             coded: true,
           },
           { name: 'Robustesse (Toughness)', source: 'don général 7', coded: true },
+        ],
+      },
+      8: {
+        abilities: { opportuneBackstab: true },
+        feats: [
+          {
+            name: 'Coup de poignard opportun (Opportune Backstab), réaction : un allié touche au contact, elle frappe aussi',
+            source: 'don de roublard 8',
+            coded: true,
+          },
         ],
       },
       9: {
@@ -759,6 +809,15 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
         feats: [{ name: 'Perception experte', source: 'prêtre 5', coded: true }],
       },
       6: {
+        feats: [
+          {
+            name: 'Guérison partagée (Communal Healing) : un autre blessé regagne le rang du sort',
+            source: 'don de prêtre 2',
+            coded: true,
+            note: 'le plus atteint à portée est choisi',
+          },
+        ],
+        abilities: { communalHealing: true },
         spellcasting: {
           slotsByRank: [3, 3, 3],
           defaultPrepared: [
@@ -1099,7 +1158,17 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
         },
       },
       6: {
+        feats: [{ name: 'Chant funeste (Dirge of Doom)', source: 'don de barde 6', coded: true }],
         spellcasting: {
+          cantrips: [
+            'courageousAnthem',
+            'dirgeOfDoom',
+            'telekineticProjectile',
+            'voidWarp',
+            'daze',
+            'guidance',
+            'shield',
+          ],
           slotsByRank: [3, 3, 3],
           repertoire: [
             'soothe',
@@ -1200,6 +1269,14 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
         ],
       },
       10: {
+        feats: [
+          {
+            name: 'Incantation accélérée (Quickened Casting)',
+            source: 'don de barde 10',
+            coded: true,
+          },
+        ],
+        abilities: { quickenedCasting: true },
         attributes: { cha: 5, dex: 4, con: 4, wis: 3 },
         spellcasting: {
           slotsByRank: [3, 3, 3, 3, 3],
@@ -1470,6 +1547,14 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
         feats: [{ name: 'Réflexes experts', source: 'ensorceleur 9', coded: true }],
       },
       10: {
+        feats: [
+          {
+            name: 'Incantation accélérée (Quickened Casting)',
+            source: 'don d’ensorceleur 10',
+            coded: true,
+          },
+        ],
+        abilities: { quickenedCasting: true },
         attributes: { cha: 5, dex: 4, con: 4, wis: 3 },
         spellcasting: {
           slotsByRank: [4, 4, 4, 4, 4],

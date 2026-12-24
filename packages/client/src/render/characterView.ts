@@ -204,6 +204,7 @@ export function statusText(c: Creature): string {
           : 'Empoigné',
     );
   if (c.bless) parts.push(`Bénédiction ${c.bless.radius} ft`);
+  if (c.dread) parts.push(`${c.dread.label} ${c.dread.radius} ft`);
   if (c.healersBlessingEnds > 0) parts.push('Soins +2');
   for (const p of c.persistent)
     parts.push(p.type === 'bleed' ? 'Saigne' : p.type === 'fire' ? 'Brûle' : 'Acide');

@@ -170,6 +170,16 @@ export interface Creature {
   /** Régénération coupée jusqu'à la fin de son prochain tour ; dernier sursaut déjà pris. */
   regenOff?: boolean;
   regenUsed?: boolean;
+  /** Aura de peur : Chant funeste (barde) ou Spirale d'horreurs (magicien, à maintenir). */
+  dread?: {
+    spellId: string;
+    label: string;
+    radius: number;
+    endsRound: number;
+    sustainedRound?: number;
+  };
+  /** Blocage rapide : réaction de plus déjà dépensée depuis le début de son tour. */
+  quickBlockSpent?: boolean;
   /** Couleur choisie par le joueur (#rrggbb), pour le pion et la fiche. */
   color?: string;
 }
@@ -220,6 +230,9 @@ export interface TimedEffect {
     | 'grounded'
     | 'paralyzed'
     | 'flying'
+    // Frappes ensorcelées, griffes de la Forme changeante.
+    | 'bespell'
+    | 'claws'
     // Lot 11 : Hymne de courage (barde), Peau écailleuse (magie du sang draconique).
     | 'anthem'
     | 'scalyHide'
@@ -363,6 +376,10 @@ export interface ReactionSettings {
   missileDeflection?: boolean;
   /** Lot 11 : Contre-représentation du barde (absent : oui). */
   counterPerformance?: boolean;
+  /** Dons du 24/12/2026 (absents : oui). */
+  energyAbsorption?: boolean;
+  cleave?: boolean;
+  opportuneBackstab?: boolean;
 }
 
 /** Réactions en direct : question posée au joueur du héros qui peut réagir. */
@@ -401,11 +418,14 @@ export interface SpellcastingState {
   focusPoints: number;
   /** Drainer l'objet lié déjà utilisé aujourd'hui. */
   bondUsed: boolean;
+  /** Conservation du lien : un second drain, pour un sort de ce rang au plus. */
+  bondExtra?: { maxRank: number; endsRound: number };
 }
 
 /** Zone persistante posée par un sort (Graisse). */
 /** Métamagies prêtes pour le prochain sort. */
-export type SpellshapeKind = 'reach' | 'widen' | 'quicken' | 'overwhelm' | 'ablate';
+export type SpellshapeKind =
+  'reach' | 'widen' | 'quicken' | 'overwhelm' | 'ablate' | 'arrival' | 'bond';
 
 export interface Zone {
   id: string;

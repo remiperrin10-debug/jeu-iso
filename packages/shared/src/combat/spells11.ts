@@ -12,6 +12,7 @@
  *  - Puissance ensorcelée (Player Core 2 p. 146) : bonus de statut = rang aux dégâts d'un sort
  *    lancé depuis un emplacement.
  */
+import { endDread, shiftForm, startDread } from './feats24.ts';
 import type { SpellDef } from '../data/spells.ts';
 import { heightenSteps, spellDamageAt } from '../data/spells.ts';
 import { isSuccess } from '../rules/checks.ts';
@@ -109,10 +110,16 @@ export function checkComposition(ctx: Ctx, caster: Creature, spell: SpellDef, li
  * Composition persistante : test de Représentation contre le DD standard du niveau de l'allié le
  * plus haut dans la zone ; renvoie la durée de la composition.
  */
-export function lingeringRounds(ctx: Ctx, caster: Creature, targets: readonly Creature[]): number {
+export function lingeringRounds(
+  ctx: Ctx,
+  caster: Creature,
+  targets: readonly Creature[],
+  foes = false,
+): number {
   const t = templateOf(ctx.world, caster);
-  const allies = targets.filter((x) => x.side === caster.side && !x.structure);
-  const level = Math.max(t.level, ...allies.map((x) => templateOf(ctx.world, x).level));
+  // Chant funeste vise les ennemis, l'Hymne de courage les alliés.
+  const heard = targets.filter((x) => !x.structure && (x.side === caster.side) !== foes);
+  const level = Math.max(t.level, ...heard.map((x) => templateOf(ctx.world, x).level));
   const dc = levelDc(level);
   const base = t.skills?.performance ?? t.attributes.cha;
   const degree = rollCheck(
@@ -128,7 +135,7 @@ export function lingeringRounds(ctx: Ctx, caster: Creature, targets: readonly Cr
     log(
       ctx,
       'info',
-      `Composition persistante : l’hymne durera ${rounds} rounds (1 point de focalisation).`,
+      `Composition persistante : elle durera ${rounds} rounds (1 point de focalisation).`,
     );
     return rounds;
   }
@@ -151,8 +158,22 @@ export function applyLot11Spell(
 ): boolean {
   const round = ctx.s.combat?.round ?? 0;
   switch (spell.id) {
+    // Chant funeste (barde 6) : la composition précédente prend fin.
+    case 'dirgeOfDoom':
+      for (const c of ctx.s.creatures)
+        for (const e of [...(c.effects ?? [])])
+          if (e.kind === 'anthem' && e.sourceId === caster.id) dropEffect(ctx, c, e);
+      startDread(ctx, caster, spell, extra.anthemRounds ?? 1);
+      return true;
+    case 'spiralOfHorrors':
+      startDread(ctx, caster, spell, 10);
+      return true;
+    case 'shiftingForm':
+      shiftForm(ctx, caster, extra.energy);
+      return true;
     case 'courageousAnthem': {
       const rounds = extra.anthemRounds ?? 1;
+      if (caster.dread) endDread(ctx, caster);
       // Une seule composition active : l'hymne précédent de ce barde prend fin.
       for (const c of ctx.s.creatures)
         for (const e of [...(c.effects ?? [])])

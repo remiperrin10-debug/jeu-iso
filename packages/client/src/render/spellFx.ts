@@ -142,6 +142,9 @@ const SPECIAL: Readonly<Record<string, { theme?: ThemeName; style?: Style }>> = 
   toxicCloud: { style: 'blast' },
   impalingSpike: { theme: 'rock', style: 'touch' },
   invokeSpirits: { theme: 'shadow', style: 'blast' },
+  dirgeOfDoom: { theme: 'shadow' },
+  spiralOfHorrors: { theme: 'shadow' },
+  shiftingForm: { theme: 'nature' },
 };
 
 /** Bienfaits qui rendent des PV : le son d'un soin, pas celui d'une bénédiction. */

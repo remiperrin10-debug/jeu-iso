@@ -4,6 +4,7 @@
  * Les fonctions de ce fichier travaillent sur une COPIE de l'état (ctx.s), créée par applyIntent :
  * l'état reçu n'est jamais modifié.
  */
+import { absorbEnergy, cleave, opportuneBackstab } from './feats24.ts';
 import { fearless, hasPact, hasRelic, isChallenger } from '../survival/relics.ts';
 import {
   confusionRecovery,
@@ -282,7 +283,8 @@ export function offGuardReasons(
   // Lot 8, étape 2 : face à un attaquant caché ou non détecté, on est pris au dépourvu.
   if (canPerceive(target)) {
     const a = detectionOf(s, world, target, attacker);
-    if (a === 'hidden') out.push('attaquant caché');
+    if (a === 'hidden' && !templateOf(world, target).abilities.blindFight)
+      out.push('attaquant caché');
     else if (a === 'undetected' || a === 'unnoticed') out.push('attaquant non détecté');
   }
   return out;
@@ -599,7 +601,14 @@ export function evaluateStrike(
   const awareness = detectionOf(s, world, attacker, target);
   if (!knowsWhere(awareness) && !opts.guess)
     deny('invalid_target', `${attacker.name} ne sait pas où se trouve cette créature.`);
-  const flatDc = flatCheckDc(awareness);
+  // Combat à l'aveugle : rien contre une cible masquée, DD 5 contre une cible cachée.
+  const flatDc = !tAtt.abilities.blindFight
+    ? flatCheckDc(awareness)
+    : awareness === 'concealed'
+      ? 0
+      : awareness === 'hidden'
+        ? 5
+        : flatCheckDc(awareness);
 
   const modifierParts = attackParts(
     s,
@@ -1144,6 +1153,15 @@ function damageParts(
   const pack = t.abilities.packAttackDie;
   if (pack && packAttackApplies(s, world, attacker, target))
     dice.push({ count: 1, sides: pack, label: 'meute' });
+  // Frappes ensorcelées (magicien 4) : +1d6 du type du sort.
+  const bespelled = (attacker.effects ?? []).find((e) => e.kind === 'bespell');
+  if (bespelled)
+    dice.push({
+      count: 1,
+      sides: 6,
+      label: 'ensorcelée',
+      type: bespelled.damageType ?? 'force',
+    });
   // Lot 10, étape 3 : runes de propriété d'énergie (+1d6 de leur type).
   for (const p of weaponRunesOf(attacker, weapon.id).property) {
     const r = RUNES[p];
@@ -1521,7 +1539,7 @@ function tryFerocity(ctx: Ctx, c: Creature): boolean {
 /** Mourant : augmentation, avec mort à mourant 4. */
 export function increaseDying(ctx: Ctx, c: Creature, by: number): void {
   // Lot 9 : Rétablissement héroïque, si le héros est déjà mourant ; condamné : mort plus tôt.
-  const limit = deathThreshold(c);
+  const limit = deathThreshold(ctx.world, c);
   if (c.dying > 0 && offerHeroicRecovery(ctx, c, c.dying + by, c.dying + by >= limit)) return;
   c.dying += by;
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `Mourant ${c.dying}` });
@@ -1635,7 +1653,7 @@ export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: s
     log(ctx, 'damage', `Faiblesse ${weak} de ${target.name} : ${out} → ${out + weak}.`);
     out += weak;
   }
-  return out;
+  return absorbEnergy(ctx, target, out, type);
 }
 
 /**
@@ -2002,7 +2020,9 @@ export function tryShieldBlock(
 ): number {
   const t = templateOf(ctx.world, target);
   const combat = ctx.s.combat;
-  if (!combat || !combat.reactionAvailable[target.id] || !canAct(target)) return 0;
+  // Blocage rapide (guerrier 8) : une réaction de plus, pour le bouclier seulement.
+  const quick = !!t.abilities.quickShieldBlock && !target.quickBlockSpent;
+  if (!combat || !canAct(target) || !(combat.reactionAvailable[target.id] || quick)) return 0;
   const shield = SHIELDS[t.shieldId ?? ''];
   const real =
     !!shield &&
@@ -2013,7 +2033,8 @@ export function tryShieldBlock(
     damage >= shield.hardness;
   // Lot 7 : Solidité du sort Bouclier intensifiée (+5 tous les 2 rangs).
   const spellHardness = shieldSpellHardness(t);
-  const spell = !real && target.shieldSpell && damage >= spellHardness;
+  const spell =
+    !real && target.shieldSpell && damage >= spellHardness && !!combat.reactionAvailable[target.id];
   if (!real && !spell) return 0;
   const hardness = real && shield ? shield.hardness : spellHardness;
   const use = decide(ctx, {
@@ -2027,7 +2048,8 @@ export function tryShieldBlock(
     defaultYes: target.reactions.shieldBlock,
   });
   if (!use) return 0;
-  combat.reactionAvailable[target.id] = false;
+  if (real && quick) target.quickBlockSpent = true;
+  else combat.reactionAvailable[target.id] = false;
   if (real && shield) {
     const blocked = Math.min(shield.hardness, damage);
     const rest = damage - blocked;
@@ -2128,8 +2150,8 @@ export function passFlatCheck(
   target: Creature,
   awareness: Awareness,
   secret = false,
+  dc = flatCheckDc(awareness),
 ): boolean {
-  const dc = flatCheckDc(awareness);
   if (dc <= 0) return true;
   const natural = ctx.dice.die(20);
   const ok = natural >= dc;
@@ -2190,7 +2212,11 @@ export function performStrike(
   // Lot 10 : Frappe assurée : pas de test nu, deux jets d'attaque.
   const sure = !opts.reaction && hasEffect(attacker, 'sureStrike');
   // Lot 8, étape 2 : test nu contre une cible masquée (DD 5), cachée ou non détectée (DD 11).
-  if (ev.flatDc > 0 && !sure && !passFlatCheck(ctx, attacker, target, ev.awareness, opts.guess)) {
+  if (
+    ev.flatDc > 0 &&
+    !sure &&
+    !passFlatCheck(ctx, attacker, target, ev.awareness, opts.guess, ev.flatDc)
+  ) {
     if (!opts.reaction) noteWeaponUse(ctx, attacker, weaponId, false);
     if (!opts.reaction) countAttack(ctx, attacker, target);
     else attacker.cover = 'none';
@@ -2331,6 +2357,12 @@ export function performStrike(
   if (!opts.reaction) noteWeaponUse(ctx, attacker, weaponId, isSuccess(degree));
   if (!opts.reaction) countAttack(ctx, attacker, target);
   else attacker.cover = 'none';
+  // Tranchant (barbare 6) et Coup de poignard opportun (roublard 8).
+  if (isSuccess(degree) && ev.weapon.kind === 'melee' && !target.structure) {
+    if (target.dead || target.unconscious || !ctx.s.creatures.includes(target))
+      cleave(ctx, attacker, target, weaponId);
+    else opportuneBackstab(ctx, attacker, target);
+  }
   // Lot 7 : arbalète, fronde : il faudra recharger (Interagir) avant le prochain tir.
   if (ev.weapon.reload && !(attacker.unloaded ?? []).includes(weaponId))
     attacker.unloaded = [...(attacker.unloaded ?? []), weaponId];

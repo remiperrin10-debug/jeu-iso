@@ -463,6 +463,17 @@ export class SheetPanel {
         has: !!t.abilities.counterPerformance,
       },
       {
+        key: 'energyAbsorption',
+        label: 'Absorption d’énergie (1 point de focalisation)',
+        has: !!t.spellcasting?.focus?.spells.includes('energyAbsorption'),
+      },
+      { key: 'cleave', label: 'Tranchant', has: !!t.abilities.cleave },
+      {
+        key: 'opportuneBackstab',
+        label: 'Coup de poignard opportun',
+        has: !!t.abilities.opportuneBackstab,
+      },
+      {
         key: 'missileDeflection',
         label: 'Bracelets de déviation',
         has: wornOf(c).some((w) => w.reaction === 'missileDeflection'),

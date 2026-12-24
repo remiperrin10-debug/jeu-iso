@@ -91,6 +91,11 @@ export type SpellId =
   | 'impalingSpike'
   | 'invokeSpirits'
   | 'courageousAnthem'
+  // Dons du 24/12/2026
+  | 'dirgeOfDoom'
+  | 'energyAbsorption'
+  | 'spiralOfHorrors'
+  | 'shiftingForm'
   | 'flurryOfClaws';
 
 /** Lot 10 : les quatre traditions de la magie (Player Core p. 298). */
@@ -208,6 +213,10 @@ export interface SpellDef {
   oncePerCombat?: boolean;
   /** Lot 10 : il faut choisir un type d'énergie (Résistance aux énergies). */
   energyChoice?: boolean;
+  /** Il faut choisir une forme (Forme changeante) : `energy` de l'intention la porte. */
+  formChoice?: boolean;
+  /** Ne se lance pas à son tour : proposé quand il se déclenche. */
+  reaction?: boolean;
   /** Lot 10, étape 2 : sur soi seulement en dessous de ce rang (Vision dans le noir : 3). */
   othersFromRank?: number;
   /** Lot 11 : effet auditif (Contre-représentation du barde). */
@@ -1386,6 +1395,71 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     durationRounds: 1,
     summary:
       'Composition (tour de magie du barde), émanation de 60 ft, 1 round : le barde et ses alliés dans la zone gagnent +1 de statut aux jets d’attaque, aux dégâts et aux sauvegardes contre la terreur. Une composition par tour. Player Core p. 370.',
+  },
+  dirgeOfDoom: {
+    id: 'dirgeOfDoom',
+    traditions: [],
+    name: 'Chant funeste',
+    rank: 0,
+    actions: [1],
+    targeting: 'emanation',
+    range: 30,
+    concentrate: true,
+    manipulate: false,
+    composition: true,
+    mental: true,
+    fearTrait: true,
+    durationRounds: 1,
+    summary:
+      'Composition (tour de magie du barde, don 6), émanation de 30 ft, 1 round : les ennemis dans la zone sont effrayés 1 et ne peuvent pas descendre en dessous. Une composition par tour : elle remplace l’Hymne de courage. Player Core p. 370.',
+  },
+  energyAbsorption: {
+    id: 'energyAbsorption',
+    traditions: [],
+    name: 'Absorption d’énergie',
+    rank: 4,
+    actions: [1],
+    targeting: 'self',
+    range: 0,
+    concentrate: false,
+    manipulate: false,
+    focus: true,
+    reaction: true,
+    summary:
+      'Réaction, 1 point de focalisation : quand un effet vous inflige de l’acide, du froid, de l’électricité ou du feu, résistance 15 contre lui (+5 par rang après le 4e). Proposée au moment du coup.',
+  },
+  spiralOfHorrors: {
+    id: 'spiralOfHorrors',
+    traditions: [],
+    name: 'Spirale d’horreurs',
+    rank: 4,
+    actions: [2],
+    targeting: 'emanation',
+    range: 30,
+    concentrate: true,
+    manipulate: true,
+    focus: true,
+    mental: true,
+    fearTrait: true,
+    durationRounds: 10,
+    summary:
+      'Sort de focalisation, émanation de 30 ft, à maintenir (1 action par tour) : les ennemis dans la zone sont effrayés 1 et ne peuvent pas descendre en dessous.',
+  },
+  shiftingForm: {
+    id: 'shiftingForm',
+    traditions: [],
+    name: 'Forme changeante',
+    rank: 4,
+    actions: [1],
+    targeting: 'self',
+    range: 0,
+    concentrate: true,
+    manipulate: false,
+    focus: true,
+    formChoice: true,
+    durationRounds: 10,
+    summary:
+      'Sort de focalisation, 1 minute, au choix : +20 ft de Vitesse, deux griffes (1d8 tranchant, agiles, finesse) ou vision dans le noir. Player Core p. 388.',
   },
   flurryOfClaws: {
     id: 'flurryOfClaws',

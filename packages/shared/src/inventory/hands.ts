@@ -81,6 +81,11 @@ export function attacksOf(world: World, c: Creature): AttackProfile[] {
     const a = attackFor(world, c, id);
     if (a && !list.some((x) => x.weaponId === id)) list.push(a);
   }
+  // Forme changeante (magicien) : deux griffes, mains prises ou non.
+  if ((c.effects ?? []).some((e) => e.kind === 'claws')) {
+    const claws = attackFor(world, c, 'shiftedClaws');
+    if (claws) list.push(claws);
+  }
   if (list.length === 0 && !strikeBlocker(world, c, 'fist')) {
     const fist = attackFor(world, c, 'fist');
     if (fist) list.push(fist);

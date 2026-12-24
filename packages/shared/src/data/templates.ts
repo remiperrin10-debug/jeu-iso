@@ -68,6 +68,22 @@ export interface Abilities {
   energyAblation?: boolean;
   quickenedCasting?: boolean;
   overwhelmingEnergy?: boolean;
+  /** Frappes ensorcelées (magicien 4), Arrivée explosive (6), Conservation du lien (8). */
+  bespellStrikes?: boolean;
+  explosiveArrival?: boolean;
+  bondConservation?: boolean;
+  /** Increvable (don général 1) : meurt à mourant 5. */
+  diehard?: boolean;
+  /** Blocage rapide (guerrier 8) : une réaction de plus par tour, pour bloquer au bouclier. */
+  quickShieldBlock?: boolean;
+  /** Combat à l'aveugle (guerrier, rôdeur, roublard 8). */
+  blindFight?: boolean;
+  /** Tranchant (barbare 6), En bande (roublard 6), Coup de poignard opportun (roublard 8). */
+  cleave?: boolean;
+  gangUp?: boolean;
+  opportuneBackstab?: boolean;
+  /** Guérison partagée (prêtre 2). */
+  communalHealing?: boolean;
   /**
    * Lot 12 : Battement d'ailes (chauve-souris géante, réaction) : un ennemi adjacent lui inflige
    * des dégâts : une Frappe d'aile contre lui, et une contre un autre ennemi adjacent.

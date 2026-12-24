@@ -85,13 +85,14 @@ export function isFlankedBy(
     return false;
   const ox = 2 * target.pos.x - attacker.pos.x;
   const oy = 2 * target.pos.y - attacker.pos.y;
+  // En bande (roublard 6) : il suffit que l'allié ait aussi la cible à portée.
+  const anywhere = !!world.templates[attacker.templateId]?.abilities.gangUp;
   return creaturesOnMap(state, target.mapId).some(
     (ally) =>
       ally.id !== attacker.id &&
       ally.side === attacker.side &&
       canAct(ally) &&
-      ally.pos.x === ox &&
-      ally.pos.y === oy &&
+      (anywhere || (ally.pos.x === ox && ally.pos.y === oy)) &&
       inMeleeReach(world, ally, target) &&
       hasMeleeAttack(world, ally),
   );

@@ -366,6 +366,18 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     finesse: true,
     category: 'unarmed',
   }),
+  /** Griffes de la Forme changeante (magicien, Player Core p. 388). */
+  shiftedClaws: weapon({
+    id: 'shiftedClaws',
+    group: 'brawling',
+    name: 'Griffes',
+    kind: 'melee',
+    die: 8,
+    damageType: 'slashing',
+    agile: true,
+    finesse: true,
+    category: 'unarmed',
+  }),
 };
 
 /**
