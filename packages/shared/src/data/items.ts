@@ -4,7 +4,8 @@
  * Lot 5 : catégorie (simple, de guerre, à mains nues) et mains nécessaires de chaque arme.
  */
 
-export type DamageType = 'slashing' | 'piercing' | 'bludgeoning';
+/** Dégâts d'une arme : physiques, ou de feu (boule de flammes du géant de feu). */
+export type DamageType = 'slashing' | 'piercing' | 'bludgeoning' | 'fire';
 
 /** Types de dégâts des sorts du lot 2b. */
 export type EnergyType =
@@ -622,6 +623,72 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
     die: 4,
     damageType: 'bludgeoning',
     rangeIncrement: 30,
+  }),
+  // Vagues hautes du mode sans fin (data/giants.ts).
+  'ogre-hook': natural({
+    id: 'ogre-hook',
+    group: 'pick',
+    traits: ['trip'],
+    name: 'Crochet d’ogre',
+    die: 10,
+    damageType: 'piercing',
+    deadly: 10,
+  }),
+  'troll-jaws': natural({ id: 'troll-jaws', name: 'Mâchoire', die: 10, damageType: 'piercing' }),
+  'troll-claw': natural({
+    id: 'troll-claw',
+    name: 'Griffe',
+    die: 8,
+    damageType: 'slashing',
+    agile: true,
+  }),
+  'wyvern-fangs': natural({ id: 'wyvern-fangs', name: 'Crocs', die: 12, damageType: 'piercing' }),
+  'wyvern-claw': natural({ id: 'wyvern-claw', name: 'Serres', die: 8, damageType: 'slashing' }),
+  'wyvern-stinger': natural({
+    id: 'wyvern-stinger',
+    name: 'Dard',
+    die: 6,
+    damageType: 'piercing',
+    agile: true,
+  }),
+  'giant-rock': natural({
+    id: 'giant-rock',
+    kind: 'ranged',
+    name: 'Rocher',
+    die: 8,
+    damageType: 'bludgeoning',
+    rangeIncrement: 120,
+  }),
+  'stone-rock': natural({
+    id: 'stone-rock',
+    kind: 'ranged',
+    name: 'Rocher',
+    die: 6,
+    damageType: 'bludgeoning',
+    rangeIncrement: 120,
+  }),
+  'giant-icicle': natural({
+    id: 'giant-icicle',
+    kind: 'ranged',
+    name: 'Éclat de glace',
+    die: 8,
+    damageType: 'piercing',
+    rangeIncrement: 120,
+  }),
+  'giant-greatsword': natural({
+    id: 'giant-greatsword',
+    group: 'sword',
+    name: 'Épée de géant',
+    die: 12,
+    damageType: 'slashing',
+  }),
+  'giant-flame': natural({
+    id: 'giant-flame',
+    kind: 'ranged',
+    name: 'Boule de flammes',
+    die: 6,
+    damageType: 'fire',
+    rangeIncrement: 120,
   }),
   'skeletal-claw': natural({
     id: 'skeletal-claw',

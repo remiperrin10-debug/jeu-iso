@@ -88,6 +88,8 @@ export interface Ctx {
   decisions?: Decisions;
   /** Lot 9, étape 4 : dégâts qui ne viennent ni d'une attaque ni d'un sort (persistants). */
   quietDamage?: boolean;
+  /** Énergie écrasante : résistances aux énergies ignorées par le sort en cours. */
+  pierceEnergy?: number;
   /** Lot 11 : Contre-représentation déjà jouée pour l'effet en cours de résolution. */
   counterPerformance?: { bardId: string; natural: number; total: number };
 }
@@ -265,6 +267,11 @@ export function offGuardReasons(
     if (!out.includes(e.label.toLowerCase())) out.push(e.label.toLowerCase());
   }
   if (poisonedOffGuard(target)) out.push('venin');
+  if (
+    templateOf(world, attacker).abilities.naturesEdge &&
+    (mapOf(world, target).cellAtPos(target.pos)?.terrain ?? 'normal') !== 'normal'
+  )
+    out.push('terrain difficile');
   if (target.side === 'enemy' && s.combat?.round === 1 && hasRelic(s, 'cloche'))
     out.push('cloche d’alarme');
   // Lot 9, étape 4 : confus.
@@ -891,6 +898,11 @@ function counterPerformanceFor(
   return null;
 }
 
+function upgradedSave(world: World, c: Creature, parts: readonly ModifierPart[]): boolean {
+  const ups = templateOf(world, c).abilities.saveUpgrades ?? [];
+  return ups.some((k) => SAVE_LABELS[k] === parts[0]?.label);
+}
+
 /** Jet de la créature `c` (sauvegarde ou compétence) contre un DD, avec Chance halfeline. */
 export function rollCheck(
   ctx: Ctx,
@@ -912,6 +924,8 @@ export function rollCheck(
     ) {
       degree = shiftDegree(degree, 1);
     }
+    // Maîtrise de classe (niveau 7 et plus) : une sauvegarde réussie devient critique.
+    if (degree === 'success' && upgradedSave(ctx.world, c, parts)) degree = 'critSuccess';
     return { natural, total, degree };
   };
   // Lot 11 : Contre-représentation, décidée avant le jet (déclencheur : la tentative).
@@ -1081,6 +1095,8 @@ function damageParts(
   const flat: DamageParts['flat'] = [];
   if (attack.damageBonus !== 0) flat.push({ value: attack.damageBonus, label: 'modificateur' });
   if (attacker.edge?.damage) flat.push({ value: attacker.edge.damage, label: attacker.edge.label });
+  if (t.abilities.weaponSpecialization)
+    flat.push({ value: t.abilities.weaponSpecialization, label: 'spécialisation' });
   // Lot 9, étape 3 : puissante : +1 par dé à la 2e attaque du tour avec l'arme, +2 ensuite.
   const used = s.combat?.activeId === attacker.id ? (s.combat.weaponAttacks?.[weapon.id] ?? 0) : 0;
   if (weapon.forceful && used >= 1) flat.push({ value: Math.min(2, used), label: 'puissante' });
@@ -1135,6 +1151,9 @@ function damageParts(
   }
   return { dice, flat, mainType };
 }
+
+/** Types touchés par Énergie écrasante (Player Core p. 133). */
+const ENERGY_TYPES: readonly string[] = ['acid', 'cold', 'electricity', 'fire', 'sonic'];
 
 const PHYSICAL_LABEL: Readonly<Record<string, string>> = {
   slashing: 'tranchant',
@@ -1447,6 +1466,24 @@ function knockOutNpc(ctx: Ctx, c: Creature): void {
 }
 
 /**
+ * Régénération active : elle empêche de mourir (Monster Core). Ici, une seule fois par créature
+ * (hypothèse) : elle tombe à terre à 1 PV, et reprend ses PV à son tour si on ne l'achève pas.
+ */
+function tryRegeneration(ctx: Ctx, c: Creature): boolean {
+  if (!templateOf(ctx.world, c).abilities.regeneration || c.regenOff || c.regenUsed) return false;
+  c.regenUsed = true;
+  c.hp = 1;
+  c.prone = true;
+  ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'À terre, se régénère' });
+  log(
+    ctx,
+    'reaction',
+    `${c.name} s’effondre, mais ses chairs se referment : à terre, 1 PV. Achevez-le, ou brûlez-le.`,
+  );
+  return true;
+}
+
+/**
  * Lot 7 : Férocité (Monster Core p. 359), réaction : réduite à 0 PV, la créature reste à 1 PV et
  * blessé augmente de 1 ; plus possible à blessé 3.
  */
@@ -1580,7 +1617,15 @@ export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: s
     out += 3;
     log(ctx, 'damage', `Cœur de braise : +3 dégâts de feu.`);
   }
-  const { resistance: res, weakness: weak } = defenseAgainst(ctx.world, target, type);
+  const { resistance, weakness: weak } = defenseAgainst(ctx.world, target, type);
+  const res = ENERGY_TYPES.includes(type)
+    ? Math.max(0, resistance - (ctx.pierceEnergy ?? 0))
+    : resistance;
+  // Régénération : le feu ou l'électricité la coupent jusqu'à la fin du prochain tour.
+  if (templateOf(ctx.world, target).abilities.regeneration?.off.includes(type)) {
+    if (!target.regenOff) log(ctx, 'info', `${target.name} ne se régénère plus.`);
+    target.regenOff = true;
+  }
   if (res > 0) {
     out = Math.max(0, out - res);
     log(ctx, 'damage', `Résistance ${res} de ${target.name} : ${amount} → ${out}.`);
@@ -1717,6 +1762,7 @@ export function applyDamage(
     if (!diesAtZero(target) && !target.unconscious && tryFerocity(ctx, target)) return;
     if (!diesAtZero(target)) knockOut(ctx, target, critical);
     else if (tryFerocity(ctx, target)) return;
+    else if (tryRegeneration(ctx, target)) return;
     else if (nonlethal && !target.structure && !target.unconscious && !destroyedAtZero(ctx, target))
       knockOutNpc(ctx, target);
     else die(ctx, target);
@@ -2238,9 +2284,11 @@ export function performStrike(
     const critical = degree === 'critSuccess';
     const dmg = rollDamage(ctx, attacker, target, ev.weapon, ev.attack, ev.offGuard, critical);
     // Lot 7 : immunités, résistances et faiblesses, type par type, avant le blocage.
-    const typed = Object.entries(dmg.byType).reduce(
-      (t, [k, v]) => t + adjustDamage(ctx, target, v, k),
-      0,
+    const typed = ragingResist(
+      ctx,
+      target,
+      ev.weapon,
+      Object.entries(dmg.byType).reduce((t, [k, v]) => t + adjustDamage(ctx, target, v, k), 0),
     );
     const blocked = tryShieldBlock(ctx, target, typed, true);
     const taken = typed - blocked;
@@ -2254,6 +2302,7 @@ export function performStrike(
     const t = ctx.s.creatures.find((x) => x.id === target.id);
     if (t && !t.dead && taken > 0 && ev.attack.afflictionId)
       exposeToAffliction(ctx, t, ev.attack.afflictionId, attacker);
+    if (t && !t.dead && taken > 0) strikeRiders(ctx, attacker, t, ev);
     // Lot 10, étape 3 : runes de propriété (saignement, vitalité, effets critiques).
     if (t && !t.dead) weaponRuneEffects(ctx, attacker, t, ev.weapon, critical, dmg.runeRolls);
     // Lot 12 : Battement d'ailes de la chauve-souris géante (réaction).
@@ -2289,6 +2338,38 @@ export function performStrike(
   const effects = (ev.attack.effects ?? []).filter((e) => e === 'knockdown' || e === 'grab');
   if (combat && !opts.reaction && isSuccess(degree) && effects.length > 0)
     combat.lastStrike = { attackerId: attacker.id, targetId: target.id, effects };
+}
+
+/** Résistance furieuse : les armes (pas les attaques naturelles), en rage. */
+function ragingResist(ctx: Ctx, target: Creature, weapon: WeaponDef, amount: number): number {
+  const t = templateOf(ctx.world, target);
+  if (!target.raging || !t.abilities.ragingResistance || weapon.natural || amount <= 0)
+    return amount;
+  const res = 3 + (t.attributes?.con ?? 0);
+  log(ctx, 'damage', `Résistance furieuse ${res} : ${amount} → ${Math.max(0, amount - res)}.`);
+  return Math.max(0, amount - res);
+}
+
+/** Ce qu'un coup réussi ajoute : dégâts persistants, Frappe débilitante. */
+function strikeRiders(ctx: Ctx, attacker: Creature, t: Creature, ev: StrikeEvaluation): void {
+  const p = ev.attack.persistent;
+  if (p && !t.structure && !t.persistent.some((x) => x.type === p.type)) {
+    t.persistent.push({ amount: 0, type: p.type, dice: { count: p.count, sides: p.sides } });
+    log(
+      ctx,
+      'info',
+      `${t.name} : ${p.count}d${p.sides} ${DAMAGE_LABEL[p.type] ?? p.type} persistant.`,
+    );
+  }
+  if (ev.offGuard && !t.structure && templateOf(ctx.world, attacker).abilities.debilitatingStrike)
+    addEffect(ctx, t, {
+      kind: 'enfeebled',
+      value: 1,
+      label: 'Affaibli 1',
+      sourceId: attacker.id,
+      endsRound: (ctx.s.combat?.round ?? 0) + 1,
+      atTurnEnd: true,
+    });
 }
 
 /**

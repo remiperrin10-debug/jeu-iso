@@ -401,6 +401,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     // Lot 9, étape 4 : le repos : fatigué disparaît, drainé et condamné baissent de 1.
     restRecovery(c);
     c.ferocityUsed = false;
+    delete c.quickenedUsed;
     if (c.spellcasting) {
       c.spellcasting.slots = c.spellcasting.slots.map((x) => ({ ...x, used: false }));
       c.spellcasting.bondUsed = false;

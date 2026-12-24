@@ -47,6 +47,29 @@ export const AFFLICTIONS: Readonly<Record<string, AfflictionDef>> = {
       { damage: { count: 1, sides: 6, type: 'poison' }, offGuard: true, clumsy: 2 },
     ],
   },
+  // Venin de wyverne (Monster Core) et sa variante faible (DD −2).
+  'wyvern-venom': {
+    id: 'wyvern-venom',
+    name: 'Venin de wyverne',
+    dc: 22,
+    maxRounds: 6,
+    stages: [
+      { damage: { count: 2, sides: 6, type: 'poison' } },
+      { damage: { count: 3, sides: 6, type: 'poison' } },
+      { damage: { count: 4, sides: 6, type: 'poison' } },
+    ],
+  },
+  'wyvern-venom-weak': {
+    id: 'wyvern-venom-weak',
+    name: 'Venin de wyverne',
+    dc: 20,
+    maxRounds: 6,
+    stages: [
+      { damage: { count: 2, sides: 6, type: 'poison' } },
+      { damage: { count: 3, sides: 6, type: 'poison' } },
+      { damage: { count: 4, sides: 6, type: 'poison' } },
+    ],
+  },
   // Lot 12 : venin d'araignée ogre (Monster Core 2 p. 302).
   'ogre-spider-venom': {
     id: 'ogre-spider-venom',

@@ -10,6 +10,7 @@ import {
   ENGINES,
   GUARD_TRAINING,
   HEART_UPGRADE,
+  heartUpgrades,
   LEVEL_UPS,
   MAX_COMPANIONS,
   MAX_TRAPS,
@@ -505,7 +506,7 @@ export class CampPanel {
           'p',
           { class: 'gp-hint' },
           [
-            `${run.hero.name}, niveau ${run.level ?? 3}${nextLevel ? ` (niveau ${nextLevel[1]} après la vague ${nextLevel[0]})` : ''}`,
+            `${run.hero.name}, niveau ${run.level ?? 3}${nextLevel ? ` (niveau ${nextLevel[1]} après la vague ${nextLevel[0]}${Number(nextLevel[0]) > WAVE_COUNT && !run.endless ? ', en mode sans fin' : ''})` : ''}`,
             allies.length
               ? `Renforts ${allies.length}/${MAX_COMPANIONS} : ${allies.map((c) => c.name).join(', ')}`
               : '',
@@ -704,8 +705,7 @@ export class CampPanel {
 
   /** Améliorer : le cœur, les ouvrages, les gardes. */
   private upgradeRows(s: GameState, points: number): HTMLElement[] {
-    const heart = s.creatures.find((c) => c.id === s.survival?.heartId);
-    const done = (heart?.bonusHp ?? 0) / HEART_UPGRADE.hp;
+    const done = heartUpgrades(s);
     const tool = this.host.tool();
     const row = (name: string, state: string, action: HTMLElement): HTMLElement =>
       h(

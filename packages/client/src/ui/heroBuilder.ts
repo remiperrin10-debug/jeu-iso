@@ -653,7 +653,18 @@ export function carryPrepared(
   });
 }
 
-/** Écran de montée de niveau (4 : don de magicien ; 5 : don d'ascendance, rang 3). */
+/** Ce que chaque niveau apporte (Player Core, magicien). */
+const LEVEL_GAINS: Readonly<Record<number, string>> = {
+  4: 'Niveau 4 : un emplacement de rang 2 de plus et un don de magicien.',
+  5: 'Niveau 5 : sorts de rang 3 (2 emplacements + programme), primes de caractéristiques (Dextérité, Constitution, Sagesse), Réflexes expert et un don d’ascendance.',
+  6: 'Niveau 6 : un emplacement de rang 3 de plus et un don de magicien.',
+  7: 'Niveau 7 : sorts de rang 4 (2 emplacements + programme), incantation experte (+2 à l’attaque et au DD des sorts) et un don général.',
+  8: 'Niveau 8 : un emplacement de rang 4 de plus et un don de magicien.',
+  9: 'Niveau 9 : sorts de rang 5 (2 emplacements + programme), Vigueur experte et un don d’ascendance.',
+  10: 'Niveau 10 : un emplacement de rang 5 de plus, primes de caractéristiques (Intelligence +5) et un don de magicien.',
+};
+
+/** Écran de montée de niveau (4 à 10). */
 export class LevelUpForm {
   readonly el: HTMLElement;
   private readonly base: HeroSpec;
@@ -691,15 +702,24 @@ export class LevelUpForm {
     );
   }
 
+  /** Ce que ce niveau donne : ascendance (5, 9), magicien (niveaux pairs), général (7). */
+  private get gives(): { ancestry: boolean; class: boolean; general: boolean } {
+    return {
+      ancestry: this.level % 4 === 1,
+      class: this.level % 2 === 0,
+      general: this.level % 4 === 3,
+    };
+  }
+
   private classOptions(): string[] {
-    const lvl = this.level === 4 ? 4 : 1;
+    const lvl = this.gives.class ? this.level : 1;
     return featChoices('class', lvl, this.base.ancestry)
       .filter((f) => !this.taken(f.id))
       .map((f) => f.id);
   }
 
   private ancestryOptions(): string[] {
-    return featChoices('ancestry', 5, this.base.ancestry)
+    return featChoices('ancestry', this.level, this.base.ancestry)
       .filter(
         (f) => !this.taken(f.id) && (!f.requires || this.base.ancestryFeats.includes(f.requires)),
       )
@@ -714,17 +734,17 @@ export class LevelUpForm {
 
   /** Choix par défaut, et ceux qu'un don d'ascendance fait apparaître ou disparaître. */
   private fixChoices(): void {
-    if (this.level === 5) {
+    if (this.gives.ancestry) {
       const anc = this.ancestryOptions();
       if (!this.ancestryFeat || !anc.includes(this.ancestryFeat)) this.ancestryFeat = anc[0];
     }
     const wantsClass =
-      this.level === 4 || (this.level === 5 && this.ancestryFeat === 'natural-ambition');
+      this.gives.class || (this.gives.ancestry && this.ancestryFeat === 'natural-ambition');
     if (wantsClass) {
       const opts = this.classOptions();
       if (!this.classFeat || !opts.includes(this.classFeat)) this.classFeat = opts[0];
     } else this.classFeat = undefined;
-    if (this.level === 5 && this.ancestryFeat === 'general-training') {
+    if (this.gives.general || (this.gives.ancestry && this.ancestryFeat === 'general-training')) {
       const opts = this.generalOptions();
       if (!this.generalFeat || !opts.includes(this.generalFeat)) this.generalFeat = opts[0];
     } else this.generalFeat = undefined;
@@ -736,11 +756,12 @@ export class LevelUpForm {
         this.innate = opts.find((id) => !this.cantrips.includes(id)) ?? opts[0];
     } else this.innate = undefined;
     // Tours de magie : sans le tour inné, au bon nombre (Extension de tours de magie).
+    const innate = this.innate ?? this.base.innateCantrip;
     const need = cantripCount(this.spec());
-    let list = this.cantrips.filter((id) => id !== this.innate && id !== spec.curriculumCantrip);
+    let list = this.cantrips.filter((id) => id !== innate && id !== spec.curriculumCantrip);
     for (const id of ARCANE_CANTRIPS) {
       if (list.length >= need) break;
-      if (id !== this.innate && id !== spec.curriculumCantrip && !list.includes(id)) list.push(id);
+      if (id !== innate && id !== spec.curriculumCantrip && !list.includes(id)) list.push(id);
     }
     list = list.slice(0, need);
     this.cantrips = list;
@@ -769,10 +790,10 @@ export class LevelUpForm {
     const problem = heroSpecProblem(spec, this.level);
     const before = tryTemplate(this.base, this.level - 1);
     const rows: (HTMLElement | null)[] = [];
-    if (this.level === 5)
+    if (this.gives.ancestry)
       rows.push(
         field(
-          'Don d’ascendance (niveau 5)',
+          `Don d’ascendance (niveau ${this.level})`,
           select(this.ancestryOptions().map(featOption), this.ancestryFeat ?? '', (v) => {
             this.ancestryFeat = v;
             this.refit();
@@ -783,8 +804,8 @@ export class LevelUpForm {
     if (this.classFeat !== undefined)
       rows.push(
         field(
-          this.level === 4
-            ? 'Don de magicien (niveau 4)'
+          this.gives.class
+            ? `Don de magicien (niveau ${this.level})`
             : 'Ambition naturelle : don de magicien de niveau 1',
           select(this.classOptions().map(featOption), this.classFeat, (v) => {
             this.classFeat = v;
@@ -796,7 +817,9 @@ export class LevelUpForm {
     if (this.generalFeat !== undefined)
       rows.push(
         field(
-          'Formation générale : don général',
+          this.gives.general
+            ? `Don général (niveau ${this.level})`
+            : 'Formation générale : don général',
           select(this.generalOptions().map(featOption), this.generalFeat, (v) => {
             this.generalFeat = v;
             this.refit();
@@ -830,10 +853,7 @@ export class LevelUpForm {
           this.render();
         }),
       );
-    const gains =
-      this.level === 4
-        ? 'Niveau 4 : un emplacement de rang 2 de plus et un don de magicien.'
-        : 'Niveau 5 : sorts de rang 3 (2 emplacements + programme), primes de caractéristiques (Dextérité, Constitution, Sagesse), Réflexes expert et un don d’ascendance.';
+    const gains = LEVEL_GAINS[this.level] ?? `Niveau ${this.level}.`;
     redraw(
       this.el,
       h(

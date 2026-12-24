@@ -44,9 +44,30 @@ export interface AttackProfile {
   potency?: number;
   /** Lot 10 : dés de dégâts en plus (rune de frappe). */
   striking?: number;
+  /** Dégâts persistants sur un coup réussi (flamme du géant de feu). */
+  persistent?: { count: number; sides: number; type: string };
 }
 
 export interface Abilities {
+  // --- Niveaux 6 à 10 (24/12/2026) ---
+  /** Spécialisation martiale (niveau 7) : dégâts en plus avec les armes maîtrisées. */
+  weaponSpecialization?: number;
+  /** Sauvegardes où une réussite devient une réussite critique (maîtrise de classe). */
+  saveUpgrades?: ('fortitude' | 'reflex' | 'will')[];
+  /** Régénération (trolls) : PV par tour, arrêtée un tour par ces types de dégâts. */
+  regeneration?: { amount: number; off: string[] };
+  /** Résistance furieuse (barbare 9) : en rage, 3 + Constitution contre les armes. */
+  ragingResistance?: boolean;
+  /** Avantage du terrain (rôdeur 9) : un ennemi en terrain difficile est pris au dépourvu. */
+  naturesEdge?: boolean;
+  /** Frappe débilitante (roublard 9) : une cible au dépourvu touchée est affaiblie. */
+  debilitatingStrike?: boolean;
+  /** Pas elfique (elfe 9) : deux pas pour une action. */
+  elfStep?: boolean;
+  /** Ablation d'énergie (magicien 2), Incantation accélérée et Énergie écrasante (magicien 10). */
+  energyAblation?: boolean;
+  quickenedCasting?: boolean;
+  overwhelmingEnergy?: boolean;
   /**
    * Lot 12 : Battement d'ailes (chauve-souris géante, réaction) : un ennemi adjacent lui inflige
    * des dégâts : une Frappe d'aile contre lui, et une contre un autre ennemi adjacent.

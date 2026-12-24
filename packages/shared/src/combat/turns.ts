@@ -341,8 +341,11 @@ function expireEffects(ctx: Ctx, c: Creature, round: number): void {
 function endTurnEffects(ctx: Ctx, c: Creature): void {
   // Lot 7, étape 3 : une métamagie inutilisée est perdue à la fin du tour.
   c.spellshape = null;
+  if (ctx.s.combat) ctx.s.combat.freeStep = null;
   // Lot 9 : effets « jusqu'à la fin de votre (prochain) tour » (Feinter).
   if (ctx.s.combat) expireTimedEffectsAtTurnEnd(ctx, c.id, ctx.s.combat.round);
+  // Régénération coupée « jusqu'à la fin de son prochain tour ».
+  delete c.regenOff;
   // Dégâts persistants : on les subit, puis un jet plat DD 15 y met fin.
   for (const p of [...c.persistent]) {
     if (c.dead) break;

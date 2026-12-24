@@ -4,13 +4,14 @@
  * Règles : Player Core (Remaster), chapitre 3 (magicien, p. 190-205) et chapitre 2 (ascendances).
  *  - Valeurs de caractéristiques : répartition type d'un magicien (Intelligence +4 au niveau 1),
  *    une par ascendance ; au niveau 5, quatre primes : Dextérité, Constitution, Sagesse et
- *    Intelligence (prime partielle à +4 : sans effet).
+ *    Intelligence (prime partielle à +4 : sans effet) ; au niveau 10, les mêmes (Intelligence +5).
  *  - PV : ascendance + (6 + Constitution) par niveau ; Robustesse : +1 par niveau.
  *  - Emplacements : niveau 3 : 3 au rang 1, 2 au rang 2 ; niveau 4 : 3 et 3 ; niveau 5 : 3, 3 et
- *    2 au rang 3 ; plus un emplacement du programme d'école par rang.
+ *    2 au rang 3 ; ensuite un rang de plus à chaque niveau impair ; plus un emplacement du programme
+ *    d'école par rang. Niveau 7 : incantation experte ; niveau 9 : Vigueur experte.
  *  - Tours de magie préparés : 5 (7 avec Extension de tours de magie), plus celui du programme.
  *  - Réflexes expert au niveau 5 (Expertise en Réflexes).
- *  - Dons : ascendance au niveau 1 et 5 ; magicien aux niveaux 2 et 4 ; général au niveau 3.
+ *  - Dons : ascendance aux niveaux 1, 5 et 9 ; magicien aux niveaux pairs ; général aux 3 et 7.
  *
  * Hypothèse : le livre de sorts contient tous les sorts arcaniques codés que le magicien peut
  * lancer (les règles lui en donnent davantage — 5 au niveau 1, puis 2 par niveau — que le jeu n'en
@@ -26,7 +27,7 @@ export type SchoolId = 'battle' | 'boundary' | 'protean';
 /** Identifiant du profil du magicien créé (dans `GameState.customTemplates`). */
 export const HERO_TEMPLATE_ID = 'magicien-survie';
 export const HERO_MIN_LEVEL = 3;
-export const HERO_MAX_LEVEL = 5;
+export const HERO_MAX_LEVEL = 10;
 
 export interface AncestryDef {
   id: AncestryId;
@@ -50,7 +51,7 @@ export const ANCESTRIES: Readonly<Record<AncestryId, AncestryDef>> = {
     speed: 30,
     senses: { lowLightVision: true },
     attributes: { str: 0, dex: 2, con: 1, int: 4, wis: 2, cha: 0 },
-    feats: ['nimble-elf', 'otherworldly-magic'],
+    feats: ['nimble-elf', 'otherworldly-magic', 'elf-step'],
     summary: '6 PV d’ascendance, 30 ft. Dextérité et Sagesse, Constitution faible.',
   },
   human: {
@@ -69,7 +70,7 @@ export const ANCESTRIES: Readonly<Record<AncestryId, AncestryDef>> = {
     speed: 25,
     senses: { darkvision: true },
     attributes: { str: 0, dex: 2, con: 2, int: 4, wis: 0, cha: 1 },
-    feats: ['burn-it', 'goblin-weapon-familiarity'],
+    feats: ['burn-it', 'goblin-weapon-familiarity', 'goblin-scuttle'],
     summary: '6 PV d’ascendance, 25 ft. Dextérité et Charisme, Sagesse faible.',
   },
   orc: {
@@ -234,6 +235,25 @@ export const FEATS: Readonly<Record<string, FeatDef>> = Object.fromEntries([
     summary: 'Avec la Férocité orque, vous gagnez des PV temporaires égaux à votre niveau.',
     source: 'Player Core p. 62',
   }),
+  feat({
+    id: 'elf-step',
+    name: 'Pas elfique (Elf Step)',
+    kind: 'ancestry',
+    level: 9,
+    ancestry: 'elf',
+    summary: 'Faire un pas : deux pas de 5 ft pour une seule action.',
+    source: 'Player Core p. 48',
+  }),
+  feat({
+    id: 'goblin-scuttle',
+    name: 'Pas de côté gobelin (Goblin Scuttle)',
+    kind: 'ancestry',
+    level: 1,
+    ancestry: 'goblin',
+    summary:
+      'Réaction : un allié termine un déplacement à côté de vous, vous faites un pas (ici : seulement pour prendre un ennemi en tenaille).',
+    source: 'Player Core p. 56',
+  }),
   // Magicien (Player Core p. 198-200)
   feat({
     id: 'reach-spell',
@@ -277,6 +297,33 @@ export const FEATS: Readonly<Record<string, FeatDef>> = Object.fromEntries([
     summary:
       'Quand vous drainez votre objet lié pour un sort du programme, vous regagnez 1 point de focalisation.',
     source: 'Player Core p. 200',
+  }),
+  feat({
+    id: 'energy-ablation',
+    name: 'Ablation d’énergie (Energy Ablation)',
+    kind: 'class',
+    level: 2,
+    summary:
+      'Métamagie, 1 action : après un sort d’énergie, résistance à cette énergie égale au rang du sort, jusqu’à la fin de votre prochain tour.',
+    source: 'Player Core p. 201',
+  }),
+  feat({
+    id: 'quickened-casting',
+    name: 'Incantation accélérée (Quickened Casting)',
+    kind: 'class',
+    level: 10,
+    summary:
+      'Métamagie, action libre, une fois par vague : un tour de magie, ou un sort lancé deux rangs sous votre plus haut emplacement, coûte 1 action de moins.',
+    source: 'Player Core p. 105',
+  }),
+  feat({
+    id: 'overwhelming-energy',
+    name: 'Énergie écrasante (Overwhelming Energy)',
+    kind: 'class',
+    level: 10,
+    summary:
+      'Métamagie, 1 action : le prochain sort ignore les résistances à l’acide, au froid, à l’électricité, au feu et au son, à hauteur de votre niveau.',
+    source: 'Player Core p. 133',
   }),
   // Dons généraux (Player Core, chapitre 5)
   feat({
@@ -443,9 +490,9 @@ export interface Reward {
 }
 
 export function slotsAtLevel(level: number): number[] {
-  if (level >= 5) return [3, 3, 2];
-  if (level >= 4) return [3, 3];
-  return [3, 2];
+  // Deux emplacements au rang nouveau (niveau impair), trois ensuite.
+  const top = maxSpellRank(level);
+  return Array.from({ length: top }, (_, i) => (i + 1 === top && level % 2 === 1 ? 2 : 3));
 }
 
 export function maxSpellRank(level: number): number {
@@ -460,9 +507,10 @@ export function featCounts(
   const na = ancestryFeats.filter((f) => f === 'natural-ambition').length;
   const gt = ancestryFeats.filter((f) => f === 'general-training').length;
   return {
-    ancestry: level >= 5 ? 2 : 1,
-    class: (level >= 2 ? 1 : 0) + (level >= 4 ? 1 : 0) + na,
-    general: (level >= 3 ? 1 : 0) + gt,
+    // Ascendance : 1, 5, 9 ; magicien : chaque niveau pair ; général : 3, 7.
+    ancestry: 1 + Math.floor((level - 1) / 4),
+    class: Math.floor(level / 2) + na,
+    general: Math.floor((level + 1) / 4) + gt,
   };
 }
 
@@ -498,6 +546,11 @@ function attributesAt(a: AncestryDef, level: number): Attributes {
     // Quatre primes : Dextérité, Constitution, Sagesse, Intelligence (partielle à +4).
     for (const k of ['dex', 'con', 'wis', 'int'] as const) if (at[k] < 4) at[k] += 1;
   }
+  if (level >= 10) {
+    // Quatre primes encore : l'Intelligence passe à +5 (seconde prime partielle).
+    for (const k of ['dex', 'con', 'wis'] as const) if (at[k] < 4) at[k] += 1;
+    at.int = 5;
+  }
   return at;
 }
 
@@ -513,7 +566,7 @@ const featNames = (ids: readonly string[]): FeatInfo[] =>
     };
   });
 
-/** Profil du magicien (niveau 3 à 5) d'après les choix du joueur. */
+/** Profil du magicien (niveau 3 à 10) d'après les choix du joueur. */
 export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTemplate {
   const anc = ANCESTRIES[spec.ancestry];
   const school = SCHOOLS[spec.school];
@@ -539,7 +592,9 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
       attributes,
       ranks: {
         perception: has('canny-acumen-perception') ? 'expert' : 'trained',
-        fortitude: has('canny-acumen-fortitude') ? 'expert' : 'trained',
+        // Niveau 9 : Robustesse magique (Magical Fortitude) ; niveau 7 : incantation experte.
+        fortitude: level >= 9 || has('canny-acumen-fortitude') ? 'expert' : 'trained',
+        spells: level >= 7 ? 'expert' : 'trained',
         reflex: level >= 5 || has('canny-acumen-reflex') ? 'expert' : 'trained',
         will: 'expert',
         weapons: 'trained',
@@ -570,12 +625,17 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
         ...(has('orc-ferocity') ? { orcFerocity: true } : {}),
         ...(has('undying-ferocity') ? { undyingFerocity: true } : {}),
         ...(has('incredible-initiative') ? { incredibleInitiative: true } : {}),
+        ...(has('elf-step') ? { elfStep: true } : {}),
+        ...(has('goblin-scuttle') ? { goblinScuttle: true } : {}),
+        ...(has('energy-ablation') ? { energyAblation: true } : {}),
+        ...(has('quickened-casting') ? { quickenedCasting: true } : {}),
+        ...(has('overwhelming-energy') ? { overwhelmingEnergy: true } : {}),
       },
       // Savoirs : Arcanes (sa classe), expert dès le niveau 3 (hausse de compétence) ; les cinq
       // autres pris parmi ses 2 + Intelligence compétences au choix (hypothèse).
       skills: {
         acrobatics: attributes.dex + 2 + level,
-        arcana: attributes.int + 4 + level,
+        arcana: attributes.int + (level >= 7 ? 6 : 4) + level,
         crafting: attributes.int + 2 + level,
         nature: attributes.wis + 2 + level,
         occultism: attributes.int + 2 + level,
@@ -663,7 +723,11 @@ export function defaultHeroSpec(): HeroSpec {
 /** Dons proposés à ce niveau (choix d'ascendance ou de classe), pour l'interface. */
 export function featChoices(kind: FeatKind, level: number, ancestry: AncestryId): FeatDef[] {
   return Object.values(FEATS).filter(
-    (f) => f.kind === kind && f.level <= level && (kind !== 'ancestry' || f.ancestry === ancestry),
+    (f) =>
+      f.kind === kind &&
+      f.level <= level &&
+      (kind !== 'ancestry' || f.ancestry === ancestry) &&
+      !(f.id === 'canny-acumen-reflex' && level >= 5),
   );
 }
 

@@ -579,7 +579,10 @@ function leap(ctx: Ctx, intent: Extract<Intent, { type: 'leap' }>): void {
 }
 
 function step(ctx: Ctx, intent: Extract<Intent, { type: 'step' }>): void {
-  const c = requireActive(ctx, intent.creatureId, 1);
+  const combat = ctx.s.combat;
+  // Pas elfique : le second pas de l'action est gratuit.
+  const free = combat?.freeStep === intent.creatureId;
+  const c = requireActive(ctx, intent.creatureId, free ? 0 : 1);
   notProne(c);
   const index = mapOf(ctx.world, c);
   const from = index.cellAtPos(c.pos);
@@ -589,7 +592,8 @@ function step(ctx: Ctx, intent: Extract<Intent, { type: 'step' }>): void {
   if (to.terrain !== 'normal')
     fail('invalid_step', 'On ne peut pas faire un pas en terrain difficile.');
   if (occupant(ctx.s, c.mapId, to, c.id)) fail('destination_occupied', 'La case est occupée.');
-  spend(ctx, 1);
+  if (!free) spend(ctx, 1);
+  if (combat) combat.freeStep = !free && templateOf(ctx.world, c).abilities.elfStep ? c.id : null;
   const start = toPos(c.pos);
   face(c, to);
   c.pos = toPos(to);
@@ -1023,6 +1027,7 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
   const lastStrike = combat?.lastStrike ?? null;
   if (combat) combat.lastStrike = null;
   // Lot 7, étape 3 : une métamagie ne vaut que pour l'action suivante, si c'est un sort.
+  if (intent.type !== 'step' && ctx.s.combat?.freeStep) ctx.s.combat.freeStep = null;
   if (intent.type !== 'spellshape' && intent.type !== 'castSpell' && 'creatureId' in intent) {
     const c = ctx.s.creatures.find((x) => x.id === intent.creatureId);
     if (c?.spellshape) {

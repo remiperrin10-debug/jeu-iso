@@ -67,6 +67,9 @@ export interface PregenSpec {
     intimidation: Rank;
     /** Lot 9 : Athlétisme (manœuvres) ; absent : non entraîné. */
     athletics?: Rank;
+    /** Incantation et DD de classe (entraîné sans indication). */
+    spells?: Rank;
+    classDc?: Rank;
   };
   armorId: string;
   shieldId?: string;
@@ -183,8 +186,10 @@ export function buildPregen(base: PregenSpec, level = 1): CreatureTemplate {
     reflex: a.dex + r(spec.ranks.reflex),
     will: a.wis + r(spec.ranks.will),
     intimidation: a.cha + r(spec.ranks.intimidation),
-    // Lot 9, étape 3 : DD de classe : 10 + attribut clé + maîtrise (qualifié jusqu'au niveau 10).
-    ...(spec.classKey ? { classDc: 10 + a[spec.classKey] + rankBonus('trained', level) } : {}),
+    // Lot 9, étape 3 : DD de classe : 10 + attribut clé + maîtrise (expert au niveau 9 pour certains).
+    ...(spec.classKey
+      ? { classDc: 10 + a[spec.classKey] + r(spec.ranks.classDc ?? 'trained') }
+      : {}),
     ...(spec.ranks.athletics ? { athletics: a.str + r(spec.ranks.athletics) } : {}),
     attacks,
     armorId: spec.armorId,
@@ -198,7 +203,9 @@ export function buildPregen(base: PregenSpec, level = 1): CreatureTemplate {
     ...(skills ? { skills } : {}),
     ...(spec.feats ? { feats: spec.feats } : {}),
     ...(spec.defaultExploration ? { defaultExploration: spec.defaultExploration } : {}),
-    ...(spec.spellcasting ? { spellcasting: spellProfile(spec.spellcasting, a, level) } : {}),
+    ...(spec.spellcasting
+      ? { spellcasting: spellProfile(spec.spellcasting, a, r(spec.ranks.spells ?? 'trained')) }
+      : {}),
     weaponProficiency,
     ...(spec.thiefRacket ? { thiefRacket: true } : {}),
     kit: spec.kit,
@@ -207,14 +214,14 @@ export function buildPregen(base: PregenSpec, level = 1): CreatureTemplate {
 
 const potion = { itemId: 'potion-soins-mineure', qty: 1 };
 
-/** Attaque des sorts = clé + maîtrise (entraîné) ; DD des sorts = 10 + ce même total. */
+/** Attaque des sorts = clé + maîtrise ; DD des sorts = 10 + ce même total. */
 function spellProfile(
   sc: NonNullable<PregenSpec['spellcasting']>,
   a: Attributes,
-  level: number,
+  proficiency: number,
 ): SpellcastingProfile {
   const { key, ...rest } = sc;
-  const attack = a[key] + rankBonus('trained', level);
+  const attack = a[key] + proficiency;
   return { ...rest, attack, dc: 10 + attack };
 }
 
@@ -293,6 +300,36 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
           },
         ],
       },
+      7: {
+        ranks: { perception: 'master', athletics: 'master' },
+        abilities: { incredibleInitiative: true, weaponSpecialization: 3 },
+        speedBonus: 5,
+        feats: [
+          {
+            name: 'Vétéran du champ de bataille (Battlefield Surveyor) : Perception maître, +2 à l’initiative',
+            source: 'guerrier 7',
+            coded: true,
+          },
+          {
+            name: 'Spécialisation martiale (Weapon Specialization) : +3 dégâts',
+            source: 'guerrier 7',
+            coded: true,
+          },
+          { name: 'Pied léger (Fleet) : +5 ft de Vitesse', source: 'don général 7', coded: true },
+        ],
+      },
+      9: {
+        ranks: { fortitude: 'master', classDc: 'expert' },
+        abilities: { saveUpgrades: ['fortitude'] },
+        feats: [
+          {
+            name: 'Endurci au combat (Battle Hardened) : Vigueur maître, réussite critique',
+            source: 'guerrier 9',
+            coded: true,
+          },
+        ],
+      },
+      10: { attributes: { str: 5, dex: 4, con: 4, wis: 3 } },
     },
     feats: [
       { name: 'Frappe réactive (Reactive Strike)', source: 'guerrier', coded: true },
@@ -368,6 +405,36 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
         attributes: { str: 2, con: 2, wis: 3 },
         feats: [{ name: 'Expertise martiale du rôdeur', source: 'rôdeur 5', coded: true }],
       },
+      7: {
+        ranks: { perception: 'master', reflex: 'master' },
+        abilities: { saveUpgrades: ['reflex'], weaponSpecialization: 2, toughness: true },
+        toughness: true,
+        feats: [
+          {
+            name: 'Réflexes naturels (Natural Reflexes) : Réflexes maître, réussite critique',
+            source: 'rôdeur 7',
+            coded: true,
+          },
+          {
+            name: 'Spécialisation martiale (Weapon Specialization) : +2 dégâts',
+            source: 'rôdeur 7',
+            coded: true,
+          },
+          { name: 'Robustesse (Toughness)', source: 'don général 7', coded: true },
+        ],
+      },
+      9: {
+        ranks: { classDc: 'expert' },
+        abilities: { naturesEdge: true },
+        feats: [
+          {
+            name: 'Avantage du terrain (Nature’s Edge) : un ennemi en terrain difficile est au dépourvu',
+            source: 'rôdeur 9',
+            coded: true,
+          },
+        ],
+      },
+      10: { attributes: { dex: 5, str: 3, con: 3, wis: 4 } },
     },
     feats: [
       { name: 'Chasser une proie, Précision (Hunter’s Edge)', source: 'rôdeur', coded: true },
@@ -423,6 +490,36 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
         attributes: { dex: 3, con: 3, wis: 2 },
         feats: [{ name: 'Brutalité (Brutality) : armes expert', source: 'barbare 5', coded: true }],
       },
+      7: {
+        ranks: { fortitude: 'master', athletics: 'master' },
+        abilities: { saveUpgrades: ['fortitude'], weaponSpecialization: 2, rageDamage: 7 },
+        speedBonus: 5,
+        feats: [
+          {
+            name: 'Colosse (Juggernaut) : Vigueur maître, réussite critique',
+            source: 'barbare 7',
+            coded: true,
+          },
+          {
+            name: 'Spécialisation martiale : +2 dégâts, Rage +7',
+            source: 'barbare 7',
+            coded: true,
+          },
+          { name: 'Pied léger (Fleet) : +5 ft de Vitesse', source: 'don général 7', coded: true },
+        ],
+      },
+      9: {
+        ranks: { reflex: 'expert' },
+        abilities: { ragingResistance: true },
+        feats: [
+          {
+            name: 'Résistance furieuse (Raging Resistance) : en rage, 3 + Constitution contre les armes',
+            source: 'barbare 9',
+            coded: true,
+          },
+        ],
+      },
+      10: { attributes: { str: 5, dex: 4, con: 4, wis: 3 } },
     },
     abilities: {
       rage: true,
@@ -523,6 +620,38 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
           },
         ],
       },
+      7: {
+        ranks: { perception: 'master', reflex: 'master' },
+        skillRanks: { stealth: { attr: 'dex', rank: 'master' } },
+        abilities: { saveUpgrades: ['reflex'], weaponSpecialization: 2, toughness: true },
+        toughness: true,
+        feats: [
+          {
+            name: 'Évasion (Evasive Reflexes) : Réflexes maître, réussite critique',
+            source: 'roublard 7',
+            coded: true,
+          },
+          {
+            name: 'Spécialisation martiale (Weapon Specialization) : +2 dégâts',
+            source: 'roublard 7',
+            coded: true,
+          },
+          { name: 'Robustesse (Toughness)', source: 'don général 7', coded: true },
+        ],
+      },
+      9: {
+        ranks: { fortitude: 'expert' },
+        abilities: { saveUpgrades: ['reflex', 'fortitude'], debilitatingStrike: true },
+        feats: [
+          {
+            name: 'Frappe débilitante (Debilitating Strike) : cible au dépourvu touchée, affaiblie 1',
+            source: 'roublard 9',
+            coded: true,
+            note: 'toujours affaiblie ; ralentir de 10 ft n’est pas proposé',
+          },
+        ],
+      },
+      10: { attributes: { dex: 5, con: 3, wis: 3, cha: 4 } },
     },
     defaultExploration: 'avoidNotice',
     feats: [
@@ -628,6 +757,123 @@ export const PREGEN_SPECS: readonly PregenSpec[] = [
           ],
         },
         feats: [{ name: 'Perception experte', source: 'prêtre 5', coded: true }],
+      },
+      6: {
+        spellcasting: {
+          slotsByRank: [3, 3, 3],
+          defaultPrepared: [
+            'bless',
+            'command',
+            'sanctuary',
+            'noiseBlast',
+            'resistEnergy',
+            'dispelMagic',
+            'heroism',
+            'blindness',
+            'heroism',
+          ],
+        },
+      },
+      7: {
+        ranks: { spells: 'expert' },
+        skillRanks: { medicine: { attr: 'wis', rank: 'master' } },
+        speedBonus: 5,
+        spellcasting: {
+          slotsByRank: [3, 3, 3, 2],
+          defaultPrepared: [
+            'bless',
+            'command',
+            'sanctuary',
+            'noiseBlast',
+            'resistEnergy',
+            'dispelMagic',
+            'heroism',
+            'blindness',
+            'heroism',
+            'heal',
+            'noiseBlast',
+          ],
+        },
+        feats: [
+          {
+            name: 'Troisième doctrine : incantation experte',
+            source: 'prêtre cloîtré 7',
+            coded: true,
+          },
+          { name: 'Pied léger (Fleet) : +5 ft de Vitesse', source: 'don général 7', coded: true },
+        ],
+      },
+      8: {
+        spellcasting: {
+          slotsByRank: [3, 3, 3, 3],
+          defaultPrepared: [
+            'bless',
+            'command',
+            'sanctuary',
+            'noiseBlast',
+            'resistEnergy',
+            'dispelMagic',
+            'heroism',
+            'blindness',
+            'heroism',
+            'heal',
+            'noiseBlast',
+            'blindness',
+          ],
+        },
+      },
+      9: {
+        ranks: { will: 'master' },
+        abilities: { saveUpgrades: ['will'] },
+        spellcasting: {
+          slotsByRank: [3, 3, 3, 3, 2],
+          defaultPrepared: [
+            'bless',
+            'command',
+            'sanctuary',
+            'noiseBlast',
+            'resistEnergy',
+            'dispelMagic',
+            'heroism',
+            'blindness',
+            'heroism',
+            'heal',
+            'noiseBlast',
+            'blindness',
+            'heal',
+            'noiseBlast',
+          ],
+        },
+        feats: [
+          {
+            name: 'Foi résolue (Resolute Faith) : Volonté maître, réussite critique',
+            source: 'prêtre 9',
+            coded: true,
+          },
+        ],
+      },
+      10: {
+        attributes: { wis: 5, dex: 4, con: 4, cha: 3 },
+        spellcasting: {
+          slotsByRank: [3, 3, 3, 3, 3],
+          defaultPrepared: [
+            'bless',
+            'command',
+            'sanctuary',
+            'noiseBlast',
+            'resistEnergy',
+            'dispelMagic',
+            'heroism',
+            'blindness',
+            'heroism',
+            'heal',
+            'noiseBlast',
+            'blindness',
+            'heal',
+            'noiseBlast',
+            'heroism',
+          ],
+        },
       },
     },
     spellcasting: {
@@ -852,6 +1098,113 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
           ],
         },
       },
+      6: {
+        spellcasting: {
+          slotsByRank: [3, 3, 3],
+          repertoire: [
+            'soothe',
+            'fear',
+            'command',
+            'dizzyingColors',
+            'noiseBlast',
+            'invisibility',
+            'blur',
+            'haste',
+            'slow',
+            'heroism',
+          ],
+          spontaneous: { signature: ['soothe', 'noiseBlast', 'slow'] },
+        },
+      },
+      7: {
+        ranks: { spells: 'expert' },
+        skillRanks: { performance: { attr: 'cha', rank: 'master' } },
+        speedBonus: 5,
+        spellcasting: {
+          slotsByRank: [3, 3, 3, 2],
+          repertoire: [
+            'soothe',
+            'fear',
+            'command',
+            'dizzyingColors',
+            'noiseBlast',
+            'invisibility',
+            'blur',
+            'haste',
+            'slow',
+            'heroism',
+          ],
+          spontaneous: { signature: ['soothe', 'noiseBlast', 'slow'] },
+        },
+        feats: [
+          { name: 'Incantation experte (Expert Spellcaster)', source: 'barde 7', coded: true },
+          { name: 'Pied léger (Fleet) : +5 ft de Vitesse', source: 'don général 7', coded: true },
+        ],
+      },
+      8: {
+        spellcasting: {
+          slotsByRank: [3, 3, 3, 3],
+          repertoire: [
+            'soothe',
+            'fear',
+            'command',
+            'dizzyingColors',
+            'noiseBlast',
+            'invisibility',
+            'blur',
+            'haste',
+            'slow',
+            'heroism',
+          ],
+          spontaneous: { signature: ['soothe', 'noiseBlast', 'slow'] },
+        },
+      },
+      9: {
+        ranks: { fortitude: 'expert', will: 'master' },
+        abilities: { saveUpgrades: ['will'] },
+        spellcasting: {
+          slotsByRank: [3, 3, 3, 3, 2],
+          repertoire: [
+            'soothe',
+            'fear',
+            'command',
+            'dizzyingColors',
+            'noiseBlast',
+            'invisibility',
+            'blur',
+            'haste',
+            'slow',
+            'heroism',
+          ],
+          spontaneous: { signature: ['soothe', 'noiseBlast', 'slow'] },
+        },
+        feats: [
+          {
+            name: 'Vigueur experte ; Cœur d’artiste (Performer’s Heart) : Volonté maître, réussite critique',
+            source: 'barde 9',
+            coded: true,
+          },
+        ],
+      },
+      10: {
+        attributes: { cha: 5, dex: 4, con: 4, wis: 3 },
+        spellcasting: {
+          slotsByRank: [3, 3, 3, 3, 3],
+          repertoire: [
+            'soothe',
+            'fear',
+            'command',
+            'dizzyingColors',
+            'noiseBlast',
+            'invisibility',
+            'blur',
+            'haste',
+            'slow',
+            'heroism',
+          ],
+          spontaneous: { signature: ['soothe', 'noiseBlast', 'slow'] },
+        },
+      },
     },
   },
   {
@@ -988,13 +1341,126 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
           { name: 'Robustesse magique (Magical Fortitude)', source: 'ensorceleur 5', coded: true },
         ],
       },
+      6: {
+        spellcasting: {
+          slotsByRank: [4, 4, 4],
+          repertoire: [
+            'fear',
+            'forceBarrage',
+            'sureStrike',
+            'command',
+            'invisibility',
+            'blur',
+            'noiseBlast',
+            'resistEnergy',
+            'haste',
+            'fireball',
+            'lightningBolt',
+            'slow',
+          ],
+          spontaneous: { signature: ['forceBarrage', 'noiseBlast', 'fireball', 'lightningBolt'] },
+        },
+      },
+      7: {
+        ranks: { spells: 'expert' },
+        speedBonus: 5,
+        spellcasting: {
+          slotsByRank: [4, 4, 4, 3],
+          repertoire: [
+            'fear',
+            'forceBarrage',
+            'sureStrike',
+            'command',
+            'invisibility',
+            'blur',
+            'noiseBlast',
+            'resistEnergy',
+            'haste',
+            'fireball',
+            'lightningBolt',
+            'slow',
+          ],
+          spontaneous: { signature: ['forceBarrage', 'noiseBlast', 'fireball', 'lightningBolt'] },
+        },
+        feats: [
+          {
+            name: 'Incantation experte (Expert Spellcaster)',
+            source: 'ensorceleur 7',
+            coded: true,
+          },
+          { name: 'Pied léger (Fleet) : +5 ft de Vitesse', source: 'don général 7', coded: true },
+        ],
+      },
+      8: {
+        spellcasting: {
+          slotsByRank: [4, 4, 4, 4],
+          repertoire: [
+            'fear',
+            'forceBarrage',
+            'sureStrike',
+            'command',
+            'invisibility',
+            'blur',
+            'noiseBlast',
+            'resistEnergy',
+            'haste',
+            'fireball',
+            'lightningBolt',
+            'slow',
+          ],
+          spontaneous: { signature: ['forceBarrage', 'noiseBlast', 'fireball', 'lightningBolt'] },
+        },
+      },
+      9: {
+        ranks: { reflex: 'expert' },
+        spellcasting: {
+          slotsByRank: [4, 4, 4, 4, 3],
+          repertoire: [
+            'fear',
+            'forceBarrage',
+            'sureStrike',
+            'command',
+            'invisibility',
+            'blur',
+            'noiseBlast',
+            'resistEnergy',
+            'haste',
+            'fireball',
+            'lightningBolt',
+            'slow',
+          ],
+          spontaneous: { signature: ['forceBarrage', 'noiseBlast', 'fireball', 'lightningBolt'] },
+        },
+        feats: [{ name: 'Réflexes experts', source: 'ensorceleur 9', coded: true }],
+      },
+      10: {
+        attributes: { cha: 5, dex: 4, con: 4, wis: 3 },
+        spellcasting: {
+          slotsByRank: [4, 4, 4, 4, 4],
+          repertoire: [
+            'fear',
+            'forceBarrage',
+            'sureStrike',
+            'command',
+            'invisibility',
+            'blur',
+            'noiseBlast',
+            'resistEnergy',
+            'haste',
+            'fireball',
+            'lightningBolt',
+            'slow',
+          ],
+          spontaneous: { signature: ['forceBarrage', 'noiseBlast', 'fireball', 'lightningBolt'] },
+        },
+      },
     },
   },
 ];
 
 /** Lot 11 : renforts du mode survie (achetables ou en récompense), dans cet ordre. */
 export const COMPANION_IDS = ['kael', 'lyra', 'bram', 'sora', 'isaure', 'elio', 'ysolde'] as const;
-export const COMPANION_LEVELS = [3, 4, 5] as const;
+export const COMPANION_LEVELS = [3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 export function companionSpec(id: string): PregenSpec {
   const spec = [...PREGEN_SPECS, ...COMPANION_ONLY_SPECS].find((x) => x.id === id);
@@ -1007,7 +1473,7 @@ export function companionTemplateId(id: string, level: number): string {
   return `renfort-${id}-${level}`;
 }
 
-/** Lot 11 : profils des renforts, niveaux 3 à 5 (réservés au mode survie). */
+/** Lot 11 : profils des renforts, niveaux 3 à 10 (réservés au mode survie). */
 export const COMPANION_TEMPLATES: readonly CreatureTemplate[] = COMPANION_IDS.flatMap((id) =>
   COMPANION_LEVELS.map((level) => {
     const t = buildPregen(companionSpec(id), level);

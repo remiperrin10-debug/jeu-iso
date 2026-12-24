@@ -31,6 +31,12 @@
     "height": 112,
     "size": 448
   },
+  "boss-hrimgar": {
+    "contentH": 244,
+    "footX": 93.9,
+    "footY": 246,
+    "height": 146
+  },
   "boss-karnoth": {
     "contentH": 436,
     "footX": 205.5,
@@ -45,12 +51,37 @@
     "height": 112,
     "size": 448
   },
+  "boss-morgash": {
+    "contentH": 244,
+    "footX": 116.9,
+    "footY": 246,
+    "height": 134
+  },
+  "boss-skarn": {
+    "contentH": 436,
+    "footX": 205.5,
+    "footY": 438,
+    "height": 132,
+    "size": 448
+  },
+  "boss-surtha": {
+    "contentH": 244,
+    "footX": 133.8,
+    "footY": 246,
+    "height": 148
+  },
   "boss-vashara": {
     "contentH": 436,
     "footX": 236.8,
     "footY": 438,
     "height": 126,
     "size": 448
+  },
+  "boss-vorgul": {
+    "contentH": 244,
+    "footX": 140.4,
+    "footY": 246,
+    "height": 140
   },
   "bram": {
     "contentH": 244,
@@ -100,11 +131,23 @@
     "footY": 246,
     "height": 83
   },
+  "fire-giant": {
+    "contentH": 244,
+    "footX": 93.9,
+    "footY": 246,
+    "height": 138
+  },
   "fire-scamp": {
     "contentH": 244,
     "footX": 113.2,
     "footY": 246,
     "height": 62
+  },
+  "frost-giant": {
+    "contentH": 244,
+    "footX": 93.9,
+    "footY": 246,
+    "height": 134
   },
   "garde-fortin": {
     "contentH": 244,
@@ -159,6 +202,12 @@
     "footX": 100.5,
     "footY": 246,
     "height": 80
+  },
+  "hill-giant": {
+    "contentH": 244,
+    "footX": 139.0,
+    "footY": 246,
+    "height": 130
   },
   "hunting-spider": {
     "contentH": 198,
@@ -220,6 +269,18 @@
     "footY": 246,
     "height": 76
   },
+  "ogre": {
+    "contentH": 244,
+    "footX": 106.1,
+    "footY": 246,
+    "height": 112
+  },
+  "ogre-boss": {
+    "contentH": 244,
+    "footX": 116.9,
+    "footY": 246,
+    "height": 122
+  },
   "ogre-spider": {
     "contentH": 206,
     "footX": 117.9,
@@ -268,6 +329,18 @@
     "footY": 246,
     "height": 56
   },
+  "stone-giant": {
+    "contentH": 244,
+    "footX": 106.1,
+    "footY": 246,
+    "height": 134
+  },
+  "troll": {
+    "contentH": 244,
+    "footX": 92.4,
+    "footY": 246,
+    "height": 116
+  },
   "viper": {
     "contentH": 232,
     "footX": 124.5,
@@ -285,6 +358,12 @@
     "footX": 143.3,
     "footY": 246,
     "height": 49
+  },
+  "wyvern": {
+    "contentH": 244,
+    "footX": 122.8,
+    "footY": 246,
+    "height": 96
   },
   "ysolde": {
     "contentH": 244,

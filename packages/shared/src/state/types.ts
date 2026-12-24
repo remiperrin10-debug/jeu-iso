@@ -145,7 +145,7 @@ export interface Creature {
   /** États à durée (affaibli, nauséeux, lent, immobilisé, Vitesse, armure mystique…). */
   effects?: TimedEffect[];
   /** Action de métamagie en attente (Allonge de sort, Élargissement de sort). */
-  spellshape?: 'reach' | 'widen' | null;
+  spellshape?: SpellshapeKind | null;
   /** Lot 12 : porte (ouvrage « door ») ouverte : elle ne bloque ni le passage ni la vue. */
   doorOpen?: boolean;
   /** Lot 12 : round du dernier Chant gobelin (un par tour pour l'IA). */
@@ -165,6 +165,11 @@ export interface Creature {
   runes?: { weapons?: Record<string, WeaponRunes>; armor?: ArmorRunes };
   /** Férocité orque déjà utilisée depuis les derniers préparatifs. */
   ferocityUsed?: boolean;
+  /** Incantation accélérée : une fois par jour (ici : par vague). */
+  quickenedUsed?: boolean;
+  /** Régénération coupée jusqu'à la fin de son prochain tour ; dernier sursaut déjà pris. */
+  regenOff?: boolean;
+  regenUsed?: boolean;
   /** Couleur choisie par le joueur (#rrggbb), pour le pion et la fiche. */
   color?: string;
 }
@@ -393,6 +398,9 @@ export interface SpellcastingState {
 }
 
 /** Zone persistante posée par un sort (Graisse). */
+/** Métamagies prêtes pour le prochain sort. */
+export type SpellshapeKind = 'reach' | 'widen' | 'quicken' | 'overwhelm' | 'ablate';
+
 export interface Zone {
   id: string;
   /** Lot 10, étape 2 : ténèbres (sort Ténèbres). */
@@ -414,6 +422,8 @@ export interface CombatState {
   initiative: Record<string, number>;
   activeId: string;
   actionsLeft: number;
+  /** Pas elfique : le prochain pas est gratuit pour cette créature. */
+  freeStep?: string | null;
   attacksThisTurn: number;
   /** Cibles déjà attaquées ce tour (trait balayage). */
   targetsAttackedThisTurn: string[];
@@ -716,7 +726,7 @@ export type Intent =
   /** Lot 7, étape 3 : vomir pour se remettre de l'état nauséeux (1 action). */
   | { type: 'retch'; creatureId: string }
   /** Lot 7, étape 3 : métamagie (1 action) : Allonge de sort ou Élargissement de sort. */
-  | { type: 'spellshape'; creatureId: string; kind: 'reach' | 'widen' }
+  | { type: 'spellshape'; creatureId: string; kind: SpellshapeKind }
   /** Lot 9 : Croc-en-jambe, Saisir, Pousser, Désarmer (Athlétisme ; attaque). */
   | {
       type: 'maneuver';

@@ -11,6 +11,7 @@
  * guérison accélérée liée au feu ou au sous-sol, réaction Glissement de la vipère (sbire : aucune
  * réaction), Ruée du squelette de loup, Ample (forceful) du cimeterre.
  */
+import { GIANTS } from './giants.ts';
 import type { CreatureTemplate } from './templates.ts';
 
 const UNDEAD_IMMUNITIES = [
@@ -656,6 +657,7 @@ const BASE_BESTIARY: readonly CreatureTemplate[] = [
   },
   ...survivalEnemies(),
   ...lot12Enemies(),
+  ...GIANTS,
   ...summonables(),
 ];
 
@@ -745,11 +747,24 @@ export function weakOf(t: CreatureTemplate): CreatureTemplate {
       ...(a.webDc !== undefined ? { webDc: a.webDc - 2 } : {}),
       ...(a.afflictionId ? { afflictionId: `${a.afflictionId}-weak` } : {}),
     })),
+    abilities: {
+      ...t.abilities,
+      ...(t.abilities.breath
+        ? { breath: { ...t.abilities.breath, dc: t.abilities.breath.dc - 2 } }
+        : {}),
+    },
   };
 }
 
-/** Lot 12 : ennemis faibles des vagues du milieu (l'araignée ogre avant que le magicien monte). */
-export const SURVIVAL_WEAKS: readonly CreatureTemplate[] = ['ogre-spider'].map((id) => {
+/** Ennemis faibles : vagues du milieu et du mode sans fin (l'araignée ogre avant que le magicien monte). */
+export const SURVIVAL_WEAKS: readonly CreatureTemplate[] = [
+  'ogre-spider',
+  'troll',
+  'wyvern',
+  'hill-giant',
+  'frost-giant',
+  'fire-giant',
+].map((id) => {
   const t = BESTIARY.find((x) => x.id === id);
   if (!t) throw new Error(`Profil inconnu : ${id}`);
   return weakOf(t);
@@ -770,6 +785,14 @@ export const ELITE_IDS: readonly string[] = [
   'wolf-skeleton',
   'gargoyle',
   'giant-bat',
+  'ogre',
+  'ogre-boss',
+  'troll',
+  'wyvern',
+  'hill-giant',
+  'stone-giant',
+  'frost-giant',
+  'fire-giant',
 ];
 export const SURVIVAL_ELITES: readonly CreatureTemplate[] = ELITE_IDS.map((id) => {
   const t = BESTIARY.find((x) => x.id === id);

@@ -258,6 +258,9 @@ export function fastHealingAtTurnStart(ctx: Ctx, c: Creature): void {
   for (const x of [c, ...summonsOf(ctx.s, c.id)]) {
     const n = templateOf(ctx.world, x).abilities.fastHealing ?? 0;
     if (n > 0 && canAct(x) && x.hp < maxHpOf(ctx.world, x)) heal(ctx, x, n, 'guérison accélérée');
+    const regen = templateOf(ctx.world, x).abilities.regeneration;
+    if (regen && !x.regenOff && !x.dead && x.hp < maxHpOf(ctx.world, x))
+      heal(ctx, x, regen.amount, 'régénération');
   }
 }
 

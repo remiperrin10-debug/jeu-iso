@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { Creature, Facing, MapIndex, Pos, StructureKind } from '@jeu-iso/shared';
-import { DIRECTIONS, depthOf, gridToScreen } from '@jeu-iso/shared';
+import { DIRECTIONS, SPELLSHAPES, depthOf, gridToScreen } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
 import { decorById, figureById, figureOf } from './art.ts';
 import type { Figure } from './art.ts';
@@ -211,7 +211,7 @@ export function statusText(c: Creature): string {
   if ((c.unloaded ?? []).length > 0) parts.push('À recharger');
   // Lot 7, étape 3 : états à durée et métamagie.
   for (const e of c.effects ?? []) parts.push(e.label);
-  if (c.spellshape) parts.push(c.spellshape === 'reach' ? 'Allonge' : 'Élargissement');
+  if (c.spellshape) parts.push(SPELLSHAPES[c.spellshape].name);
   // Lot 8, étape 3 : escalade en cours.
   if (c.climb) parts.push(`Escalade ${c.climb.progressFeet}/${c.climb.neededFeet} ft`);
   // Lot 8, étape 2 : discrétion d'un personnage (pour ses adversaires, il n'y a rien à voir).

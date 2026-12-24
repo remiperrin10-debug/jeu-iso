@@ -327,12 +327,22 @@ function pay(ctx: Ctx, cost: number): void {
   if (run?.works) run.works = { ...run.works, points: run.works.points - cost };
 }
 
+/** Mode sans fin : le cœur grandit avec le magicien, à chaque niveau après le 5e. */
+export const HEART_PER_LEVEL = 60;
+
+/** Renforts du cœur déjà payés (sans ce que les niveaux lui ont donné). */
+export function heartUpgrades(s: GameState): number {
+  const heart = s.creatures.find((c) => c.id === s.survival?.heartId);
+  const byLevel = HEART_PER_LEVEL * Math.max(0, (s.survival?.level ?? 3) - 5);
+  return Math.max(0, ((heart?.bonusHp ?? 0) - byLevel) / HEART_UPGRADE.hp);
+}
+
 /** Le cœur, chaque fois +20 PV (cinq fois au plus). */
 export function reinforceHeart(ctx: Ctx): void {
   prepWorks(ctx, HEART_UPGRADE.cost);
   const heart = ctx.s.creatures.find((c) => c.id === ctx.s.survival?.heartId);
   if (!heart) fail('not_allowed', 'Pas de cœur à renforcer.');
-  if ((heart.bonusHp ?? 0) >= HEART_UPGRADE.hp * HEART_UPGRADE.most)
+  if (heartUpgrades(ctx.s) >= HEART_UPGRADE.most)
     fail('not_allowed', 'Le cœur est déjà renforcé au maximum.');
   pay(ctx, HEART_UPGRADE.cost);
   heart.bonusHp = (heart.bonusHp ?? 0) + HEART_UPGRADE.hp;

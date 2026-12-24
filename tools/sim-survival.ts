@@ -14,6 +14,8 @@
  *                              [--danger 1|2|3] [--pactes]  (menace choisie ; accepter les pactes)
  *                              [--sans-renforts]   (lot 11 : ni achat ni récompense de renfort)
  *                              [--challenger]      (mode Challenger : il répare avec ses pièces)
+ *                              [--sansfin]         (le mode sans fin seul, depuis la vague 11)
+ *                              [--depuis 19]       (… ou depuis la vague suivant celle-ci)
  *
  * Entre deux vagues, il garde la meilleure relique d'un boss, paie l'infirmerie, vend les pièces de
  * construction qui dorment une fois ses deux balistes posées.
@@ -42,6 +44,7 @@ import {
   ARCANE_CANTRIPS,
   COMPANION_PRICE,
   GUARD_PRICE,
+  LEVEL_UPS,
   MAX_COMPANIONS,
   aliveCompanions,
   MAX_TRAPS,
@@ -58,6 +61,7 @@ import {
   SURVIVAL_MAPS,
   survivalMapOf,
   defaultHeroSpec,
+  featChoices,
   heroSpecProblem,
   planNextAction,
   preparableSpells,
@@ -134,6 +138,8 @@ const PRIORITY: Record<number, string[]> = {
   1: ['forceBarrage', 'fear', 'breatheFire', 'sleep', 'grimTendrils', 'spiderSting', 'grease'],
   2: ['breatheFire', 'fear', 'forceBarrage', 'grimTendrils', 'spiderSting', 'sleep'],
   3: ['fireball', 'slow', 'vampiricFeast', 'breatheFire', 'grimTendrils', 'fear'],
+  4: ['fireball', 'vampiricFeast', 'breatheFire', 'grimTendrils'],
+  5: ['fireball', 'vampiricFeast', 'breatheFire', 'grimTendrils'],
 };
 
 export function preparePolicy(sc: SpellcastingProfile): string[] {
@@ -152,7 +158,50 @@ export function preparePolicy(sc: SpellcastingProfile): string[] {
   });
 }
 
+/** Niveaux 6 à 10 : le premier don libre de la bonne catégorie. */
+function highLevelChoices(spec: HeroSpec, level: number): LevelUpChoices {
+  const have = [...spec.classFeats, ...spec.ancestryFeats, ...spec.generalFeats];
+  const kind = level === 7 ? 'general' : level === 9 ? 'ancestry' : 'class';
+  const options = featChoices(kind, level, spec.ancestry).filter(
+    (f) => (!have.includes(f.id) || f.repeatable) && (!f.requires || have.includes(f.requires)),
+  );
+  // Du plus haut niveau au plus bas ; jamais Ambition naturelle (elle demande un choix de plus).
+  const feat = options
+    .filter((f) => f.id !== 'natural-ambition' && f.id !== 'cantrip-expansion')
+    .sort((a, b) => b.level - a.level)[0];
+  if (!feat) throw new Error(`Aucun don pour ${spec.name} au niveau ${level}`);
+  const picks: Omit<LevelUpChoices, 'prepared'> =
+    kind === 'general'
+      ? { generalFeat: feat.id }
+      : kind === 'class'
+        ? { classFeat: feat.id }
+        : { ancestryFeat: feat.id };
+  if (feat.id === 'general-training') {
+    const more = featChoices('general', level, spec.ancestry).find((f) => !have.includes(f.id));
+    if (more) picks.generalFeat = more.id;
+  }
+  const next: HeroSpec = {
+    ...spec,
+    classFeats: picks.classFeat ? [...spec.classFeats, picks.classFeat] : spec.classFeats,
+    ancestryFeats: picks.ancestryFeat
+      ? [...spec.ancestryFeats, picks.ancestryFeat]
+      : spec.ancestryFeats,
+    generalFeats: picks.generalFeat ? [...spec.generalFeats, picks.generalFeat] : spec.generalFeats,
+  };
+  if (picks.ancestryFeat === 'otherworldly-magic') {
+    const innate = ARCANE_CANTRIPS.find(
+      (id) => id !== spec.curriculumCantrip && !spec.cantrips.includes(id),
+    );
+    if (innate) next.innateCantrip = picks.innateCantrip = innate;
+  }
+  const problem = heroSpecProblem(next, level);
+  if (problem) throw new Error(`Montée de niveau impossible (${spec.name}) : ${problem}`);
+  const sc = buildHeroTemplate(next, level).spellcasting;
+  return { ...picks, prepared: sc ? preparePolicy(sc) : [] };
+}
+
 function levelUpChoices(spec: HeroSpec, level: number): LevelUpChoices {
+  if (level > 5) return highLevelChoices(spec, level);
   const base: Omit<LevelUpChoices, 'prepared'> =
     level === 4
       ? { classFeat: spec.classFeats.includes('widen-spell') ? 'cantrip-expansion' : 'widen-spell' }
@@ -362,6 +411,16 @@ export function betweenWaves(s0: GameState, world: World): GameState {
     (a, b) => Number(!!a.npcAlly) - Number(!!b.npcAlly) || a.hp - b.hp,
   );
   for (const c of wounded) s = tryApply(s, { type: 'careFor', patientId: c.id }, world) ?? s;
+  // Mode sans fin : gardes entraînés, cœur renforcé.
+  if (s.survival?.endless) {
+    for (const c of s.creatures.filter((x) => x.npcAlly && !x.dead))
+      s = tryApply(s, { type: 'trainGuard', guardId: c.id }, world) ?? s;
+    for (;;) {
+      const next = tryApply(s, { type: 'reinforceHeart' }, world);
+      if (!next) break;
+      s = next;
+    }
+  }
   // Les deux balistes sont posées : le reste des pièces se vend.
   const spare = s.survival?.works?.points ?? 0;
   if (spare > 0 && s.creatures.filter((c) => c.structure === 'ballista').length >= 2)
@@ -395,6 +454,36 @@ export function betweenWaves(s0: GameState, world: World): GameState {
         world,
       ) ?? s;
   }
+  // Mode sans fin : runes des renforts qui frappent (et armure de tous) avec l'or qui reste.
+  if (s.survival?.endless)
+    for (const c of aliveCompanions(s))
+      for (const itemId of [
+        'rune-frappe',
+        'rune-puissance-arme-1',
+        'rune-puissance-armure-1',
+        'rune-resilience',
+      ]) {
+        const bought = tryApply(s, { type: 'survivalBuy', itemId }, world);
+        if (!bought) continue;
+        const given = tryApply(
+          bought,
+          { type: 'giveItem', creatureId: heroId, itemId, qty: 1, targetId: c.id },
+          world,
+        );
+        const etched = given
+          ? tryApply(
+              given,
+              {
+                type: 'etchRune',
+                creatureId: c.id,
+                itemId,
+                ...(c.held[0] ? { weaponId: c.held[0] } : {}),
+              },
+              world,
+            )
+          : null;
+        if (etched) s = etched;
+      }
   while (guards() < 5 && s.money >= GUARD_PRICE + 500) {
     const next = tryApply(s, { type: 'survivalBuy', itemId: 'garde' }, world);
     if (!next) break;
@@ -419,6 +508,47 @@ export interface Field {
   settings: SurvivalSettings;
 }
 
+/** Le mode sans fin seul : victoire acquise, niveau 5, 300 po et une défense de fin de run. */
+function endlessStart(s0: GameState, world: World): GameState {
+  let s = structuredClone(s0);
+  const levels = [
+    4,
+    5,
+    ...Object.entries(LEVEL_UPS)
+      .filter(([w]) => Number(w) > 10 && Number(w) <= endlessFrom)
+      .map(([, l]) => l),
+  ];
+  for (const level of levels) {
+    const run = s.survival;
+    if (!run?.hero) return s;
+    run.pendingLevel = level;
+    s = structuredClone(
+      apply(s, { type: 'levelUp', choices: levelUpChoices(run.hero, level) }, world),
+    );
+  }
+  const run = s.survival;
+  if (!run) return s;
+  s.money = 30000 + (endlessFrom - 10) * 8000;
+  run.wave = endlessFrom;
+  run.phase = 'won';
+  if (run.works) run.works.points = 20 + (endlessFrom - 10) * 4;
+  return apply(s, { type: 'continueRun' }, world);
+}
+let fromEndless = false;
+let endlessFrom = 10;
+
+/** VOIR=1 : une ligne par round (PV du cœur, défenseurs, ennemis). */
+function voir(s: GameState, world: World): void {
+  const w = worldFor(world, s);
+  const show = (c: GameState['creatures'][number]): string =>
+    `${c.name}:${c.dead ? '†' : c.hp}/${w.templates[c.templateId]?.hpMax ?? 0}`;
+  const list = (ok: (c: GameState['creatures'][number]) => boolean): string =>
+    s.creatures.filter(ok).map(show).join(' ');
+  console.log(
+    `v${s.survival?.wave} r${s.combat?.round} niv ${s.survival?.level} | ${list((c) => c.structure === 'heart')} | ${list((c) => c.side === 'party' && !c.structure)} | ${list((c) => c.side === 'enemy' && !c.dead)}`,
+  );
+}
+
 export function playRun(world: World, b: Build, seed: number, field?: Field): RunResult {
   const t0 = Date.now();
   let s = createSurvivalState(world, { seed, setup: true });
@@ -429,6 +559,7 @@ export function playRun(world: World, b: Build, seed: number, field?: Field): Ru
     { type: 'configureHero', spec, prepared: sc ? preparePolicy(sc) : [], ...(field ?? {}) },
     world,
   );
+  if (fromEndless) s = endlessStart(s, world);
   const rounds: number[] = [];
   let lastRound = 0;
   let steps = 0;
@@ -436,7 +567,7 @@ export function playRun(world: World, b: Build, seed: number, field?: Field): Ru
   while (s.survival && (s.survival.phase === 'prep' || s.survival.phase === 'fight')) {
     // Lot 12 : une vague bloquée (l'IA ne trouve plus rien à faire) compte comme une défaite
     // « blocage » au lieu d'arrêter toute la simulation.
-    if (++steps > 40000) {
+    if (++steps > 40000 || s.survival.wave >= 40) {
       stalled = true;
       break;
     }
@@ -447,6 +578,7 @@ export function playRun(world: World, b: Build, seed: number, field?: Field): Ru
       s = apply(s, { type: 'nextWave' }, world);
       continue;
     }
+    if (process.env.VOIR && s.combat.round !== lastRound) voir(s, world);
     lastRound = s.combat.round;
     const plan = planNextAction(s, worldFor(world, s));
     const r = applyIntent(s, plan, world);
@@ -510,8 +642,13 @@ export function summarize(results: RunResult[]): string {
   for (const [k, rs] of group((r) => r.build)) lines.push(row(k, rs));
   // Vague de la défaite.
   const lost = results.filter((r) => !r.won);
-  const byWave = Array.from({ length: 10 }, (_, i) => lost.filter((r) => r.wave === i + 1).length);
-  lines.push(`défaites par vague : ${byWave.map((n, i) => `${i + 1}:${n}`).join(' ')}`);
+  const byWave = Array.from({ length: 40 }, (_, i) => lost.filter((r) => r.wave === i + 1).length);
+  lines.push(
+    `défaites par vague : ${byWave
+      .map((n, i) => (n > 0 || i < 10 ? `${i + 1}:${n}` : ''))
+      .filter(Boolean)
+      .join(' ')}`,
+  );
   const reasons = group((r) =>
     r.won ? 'victoire' : (r.reason ?? '?').replace(/^.* est mort\.$/, 'magicien mort'),
   );
@@ -562,6 +699,8 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
               danger: Number(arg('danger') ?? 2),
               pacts: process.argv.includes('--pactes'),
               companions: !process.argv.includes('--sans-renforts'),
+              endless: process.argv.includes('--sansfin'),
+              from: Number(arg('depuis') ?? 10),
             },
           });
           worker.on('message', (r: RunResult) => {
@@ -592,9 +731,13 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
     danger: number;
     pacts: boolean;
     companions: boolean;
+    endless: boolean;
+    from: number;
   };
   applyBudgets(data.budgets);
   companionsAllowed = data.companions;
+  fromEndless = data.endless;
+  endlessFrom = data.from;
   dangerChosen = data.danger;
   if (data.pression)
     (SURVIVAL_MAPS[data.field.mapId] as { pressure: number }).pressure = data.pression;

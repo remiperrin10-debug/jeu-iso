@@ -179,24 +179,134 @@ export const THREAT_THEMES: readonly ThreatTheme[] = [
     pool: ['gargoyle', 'giant-bat'],
     sides: 3,
   },
+  // Mode sans fin : trolls, ogres, wyvernes et géants (créatures 3 à 10).
+  {
+    id: 'ogres',
+    name: 'Famille d’ogres',
+    foes: 'Ogres : lents d’esprit, lourds de poing',
+    from: 11,
+    to: 16,
+    weight: 1,
+    pool: ['ogre', 'ogre-elite'],
+    siege: true,
+    sides: 2,
+  },
+  {
+    id: 'trolls',
+    name: 'Trolls affamés',
+    foes: 'Trolls : seuls le feu et l’électricité les empêchent de se régénérer',
+    from: 11,
+    to: 17,
+    weight: 1,
+    pool: ['troll-weak', 'troll'],
+    sides: 2,
+  },
+  {
+    id: 'ailes',
+    name: 'Jeunes wyvernes',
+    foes: 'Wyvernes et grandes chauves-souris : elles passent les murs',
+    from: 12,
+    to: 18,
+    weight: 0.65,
+    pool: ['wyvern-weak', 'giant-bat-elite'],
+    sides: 3,
+  },
+  {
+    id: 'chef-ogre',
+    name: 'Le clan du crochet',
+    foes: 'Un chef ogre et sa famille',
+    from: 14,
+    to: 20,
+    weight: 1,
+    fixed: ['ogre-boss'],
+    pool: ['ogre', 'ogre-elite'],
+    siege: true,
+    sides: 2,
+  },
+  {
+    id: 'collines',
+    name: 'Géants des collines',
+    foes: 'Géants : leurs rochers portent à 120 ft',
+    from: 15,
+    to: 21,
+    weight: 1,
+    pool: ['hill-giant-weak', 'hill-giant'],
+    sides: 2,
+  },
+  {
+    id: 'guerre-trolls',
+    name: 'Trolls de guerre',
+    foes: 'Trolls d’élite : du feu, vite',
+    from: 18,
+    to: 999,
+    weight: 1,
+    pool: ['troll', 'troll-elite'],
+    siege: true,
+    sides: 3,
+  },
+  {
+    id: 'wyvernes',
+    name: 'Vol de wyvernes',
+    foes: 'Wyvernes adultes : dards venimeux, elles passent les murs',
+    from: 18,
+    to: 999,
+    weight: 0.65,
+    pool: ['wyvern', 'wyvern-elite'],
+    sides: 3,
+  },
+  {
+    id: 'geants-pierre',
+    name: 'Géants de pierre',
+    foes: 'Géants de pierre et des collines, rochers à 120 ft',
+    from: 18,
+    to: 999,
+    weight: 1,
+    pool: ['hill-giant', 'stone-giant'],
+    sides: 2,
+  },
+  {
+    id: 'givre',
+    name: 'Marche du givre',
+    foes: 'Géants du givre : le feu les blesse, le froid ne leur fait rien',
+    from: 20,
+    to: 999,
+    weight: 1,
+    pool: ['frost-giant-weak', 'frost-giant', 'wolf-elite'],
+    sides: 2,
+  },
+  {
+    id: 'forge',
+    name: 'Forge ardente',
+    foes: 'Géants de feu : le froid les blesse, le feu ne leur fait rien',
+    from: 22,
+    to: 999,
+    weight: 1,
+    pool: ['fire-giant-weak', 'fire-giant', 'troll-elite'],
+    siege: true,
+    sides: 2,
+  },
 ];
 
 /** Budget d'XP d'une vague de poids 1 (vagues 1 à 10 ; hors thème, celui de waves.ts). */
 const BASE_BUDGET: readonly number[] = [50, 70, 80, 100, 120, 125, 130, 140, 150, 140];
 
-/** Budget de base ; au-delà de la 10e vague (mode sans fin), 12 % de plus par vague. */
+/** Croissance du budget par vague, au-delà de la 10e. */
+const ENDLESS_GROWTH = 1.1;
+/** Budget de base ; au-delà de la 10e vague (mode sans fin), 10 % de plus à chaque vague, cumulés. */
 function baseBudget(wave: number): number {
   const last = BASE_BUDGET[BASE_BUDGET.length - 1] ?? 140;
   return wave <= BASE_BUDGET.length ? (BASE_BUDGET[wave - 1] ?? last) : last * endlessGrowth(wave);
 }
 
 function endlessGrowth(wave: number): number {
-  return 1 + 0.12 * Math.max(0, wave - BASE_BUDGET.length);
+  return ENDLESS_GROWTH ** Math.max(0, wave - BASE_BUDGET.length);
 }
 
-/** Ce thème peut-il venir à cette vague ? Mode sans fin : ceux des dernières vagues. */
+/** Ce thème peut-il venir à cette vague ? Ceux des dernières vagues restent jusqu'à la 14e. */
 export function themeFits(t: ThreatTheme, wave: number): boolean {
-  return wave > BASE_BUDGET.length ? t.to >= 7 : t.from <= wave && wave <= t.to;
+  const last = BASE_BUDGET.length;
+  if (wave > last && wave <= 14 && t.from <= last && t.to >= 7) return true;
+  return t.from <= wave && wave <= t.to;
 }
 
 export function themeById(id: string): ThreatTheme | undefined {
@@ -214,7 +324,7 @@ export function threatDef(
     return {
       ...(boss.engines ? { engines: boss.engines } : {}),
       name: boss.name,
-      budget: Math.round(boss.budget * endlessGrowth(wave)),
+      budget: Math.round(boss.budget * ENDLESS_GROWTH ** Math.max(0, wave - boss.wave)),
       fixed: [boss.templateId, ...boss.guards],
       pool: boss.pool,
       sides: boss.sides,

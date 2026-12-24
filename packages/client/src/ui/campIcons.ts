@@ -14,6 +14,16 @@ export const THREAT_FACES: Readonly<Record<string, string>> = {
   mage: 'skeletal-mage',
   harpie: 'harpy',
   pierre: 'gargoyle',
+  ogres: 'ogre',
+  trolls: 'troll',
+  ailes: 'wyvern',
+  'chef-ogre': 'ogre-boss',
+  collines: 'hill-giant',
+  'guerre-trolls': 'troll',
+  wyvernes: 'wyvern',
+  'geants-pierre': 'stone-giant',
+  givre: 'frost-giant',
+  forge: 'fire-giant',
 };
 
 /** Icône de chaque ouvrage à bâtir. */

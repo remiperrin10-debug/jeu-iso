@@ -54,6 +54,7 @@ import type { StrikeEvaluation } from '../combat/core.ts';
 import { resolveSpell, spellAvailability } from '../combat/spells.ts';
 import { hasEffect } from '../combat/flags.ts';
 import { spellById } from '../data/spells.ts';
+import { coneColumns } from '../rules/areas.ts';
 import { distanceFeet as dist } from '../rules/geometry.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { detectionOf, flatCheckChance, knowsWhere } from '../vision/detection.ts';
@@ -209,6 +210,35 @@ function planMonsterAbility(
         creatureId: me.id,
         targetIds: picks.map((x) => x.id),
         note: `${me.name} entonne un chant gobelin.`,
+      };
+  }
+  // Souffle (géant du givre) : dès qu'il touche quelqu'un sans toucher les siens ; mieux vaut
+  // deux cibles, mais une seule suffit en début de tour.
+  const breath = t.abilities.breath;
+  if (breath && combat.actionsLeft >= 2 && (me.breathReadyRound ?? 0) <= combat.round) {
+    let best: { point: Pos; hits: Creature[] } | null = null;
+    for (const d of DIRECTIONS) {
+      const point = { x: me.pos.x + d.dx, y: me.pos.y + d.dy, layer: me.pos.layer };
+      const cols = coneColumns(me.pos, point, breath.range);
+      const inCone = s.creatures.filter(
+        (x) =>
+          x.id !== me.id &&
+          !x.dead &&
+          !x.structure &&
+          x.mapId === me.mapId &&
+          cols.some((k) => k.x === x.pos.x && k.y === x.pos.y) &&
+          coverBetween(s, world, me, x) !== 'blocked',
+      );
+      if (inCone.some((x) => x.side === me.side)) continue;
+      if (inCone.length > 0 && (!best || inCone.length > best.hits.length))
+        best = { point, hits: inCone };
+    }
+    if (best)
+      return {
+        type: 'breath',
+        creatureId: me.id,
+        point: best.point,
+        note: `${me.name} souffle sur ${best.hits.map((x) => x.name).join(', ')}.`,
       };
   }
   const winds = t.abilities.hungryWinds;

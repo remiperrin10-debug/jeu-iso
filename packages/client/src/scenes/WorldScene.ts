@@ -101,6 +101,7 @@ import {
   weaponById,
   zOf,
   maxHpOf,
+  SPELLSHAPES,
   wornById,
 } from '@jeu-iso/shared';
 import { FADE_MS, UI_BAR_HEIGHT } from '../config.ts';
@@ -2335,12 +2336,7 @@ export class WorldScene extends Phaser.Scene {
       : av.source === 'bond'
         ? ' — objet lié'
         : '';
-    const shaped =
-      me.spellshape === 'reach'
-        ? ' · Allonge de sort'
-        : me.spellshape === 'widen'
-          ? ' · Élargissement'
-          : '';
+    const shaped = me.spellshape ? ` · ${SPELLSHAPES[me.spellshape].name}` : '';
     const head = `${spell.name}${spell.rank === 0 || rank > spell.rank ? ` (rang ${rank})` : ''} (${mode.actions} action${mode.actions > 1 ? 's' : ''})${source}${shaped}`;
     // Lot 7 : convocation : la créature choisie et la case d'arrivée.
     if (spell.targeting === 'summon') {

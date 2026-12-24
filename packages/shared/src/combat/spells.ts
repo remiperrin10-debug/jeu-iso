@@ -51,7 +51,14 @@ import {
   mapOf,
   zOf,
 } from '../rules/geometry.ts';
-import type { Creature, GameState, Intent, RejectReason, World } from '../state/types.ts';
+import type {
+  Creature,
+  GameState,
+  Intent,
+  RejectReason,
+  World,
+  SpellshapeKind,
+} from '../state/types.ts';
 import type { Ctx, ModifierPart } from './core.ts';
 import { summonCellProblem, summonChoices, summonCreature, sustainSummon } from './summons.ts';
 import {
@@ -227,6 +234,29 @@ export interface SpellResolution {
   shaped: 'reach' | 'widen' | null;
 }
 
+/** Rang d'emplacement le plus haut du lanceur. */
+function topRank(world: World, c: Creature): number {
+  return templateOf(world, c).spellcasting?.slotsByRank.length ?? 0;
+}
+
+/** Incantation accélérée : un tour de magie, ou un sort deux rangs sous le plus haut. */
+export function quickenable(world: World, c: Creature, spell: SpellDef, rank: number): boolean {
+  return !spell.focus && (spell.rank === 0 || rank <= topRank(world, c) - 2);
+}
+
+/** Actions dépensées : une de moins (minimum 1) avec Incantation accélérée. */
+export function castCost(
+  world: World,
+  c: Creature,
+  spell: SpellDef,
+  actions: number,
+  rank?: number,
+): number {
+  return c.spellshape === 'quicken' && quickenable(world, c, spell, rank ?? spell.rank)
+    ? Math.max(1, actions - 1)
+    : actions;
+}
+
 /** Lot 7, étape 3 : créature vivante (le vide ne touche ni morts-vivants ni objets). */
 export function isLiving(world: World, c: Creature): boolean {
   if (c.structure) return false;
@@ -315,8 +345,9 @@ export function resolveSpell(
     );
   if (checkResources) {
     const combat = s.combat;
-    if (combat && combat.actionsLeft < actions)
-      return no('no_actions_left', `Il faut ${actions} action(s).`);
+    const cost = castCost(world, caster, spell, actions, rank);
+    if (combat && combat.actionsLeft < cost)
+      return no('no_actions_left', `Il faut ${cost} action(s).`);
     if (!fromItem) {
       const av = spellAvailability(world, caster, spellId);
       if (!av.source) return no('not_allowed', av.reason ?? 'Sort indisponible.');
@@ -690,12 +721,21 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
   // Lot 11 : une composition par tour ; Composition persistante possible.
   checkComposition(ctx, caster, spell, !!intent.lingering);
   const resource = item ? spendItem(ctx, caster, item) : spendResource(ctx, caster, spell.id, rank);
-  combat.actionsLeft -= intent.actions;
+  const cost = castCost(ctx.world, caster, spell, intent.actions, rank);
+  combat.actionsLeft -= cost;
   if (spell.composition) caster.compositionRound = combat.round;
   // Lot 7, étape 3 : la métamagie en attente est consommée par ce sort.
-  if (caster.spellshape) {
-    const name = caster.spellshape === 'reach' ? 'Allonge de sort' : 'Élargissement de sort';
-    if (!r.shaped) log(ctx, 'info', `${name} n’a pas d’effet sur ${spell.name}.`);
+  const shape = caster.spellshape ?? null;
+  if (shape) {
+    const name = SPELLSHAPES[shape].name;
+    const used =
+      shape === 'quicken'
+        ? quickenable(ctx.world, caster, spell, rank)
+        : shape === 'overwhelm' || shape === 'ablate'
+          ? !!energyOf(spell)
+          : !!r.shaped;
+    if (used && shape === 'quicken') caster.quickenedUsed = true;
+    if (!used) log(ctx, 'info', `${name} n’a pas d’effet sur ${spell.name}.`);
     caster.spellshape = null;
   }
   const first = r.targets[0];
@@ -762,11 +802,24 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
           .filter((c) => c.side === 'enemy' && !c.dead)
           .map((c) => ({ id: c.id, pool: c.hp + c.tempHp }))
       : [];
+  if (shape === 'overwhelm') ctx.pierceEnergy = templateOf(ctx.world, caster).level;
+  const energy = shape === 'ablate' ? energyOf(spell) : null;
+  if (energy)
+    addEffect(ctx, caster, {
+      kind: 'resistance',
+      value: rank,
+      damageType: energy,
+      label: `Résistance ${rank} (${DAMAGE_TYPE_LABELS[energy] ?? energy})`,
+      sourceId: caster.id,
+      endsRound: combat.round + 1,
+      atTurnEnd: true,
+    });
   applySpellEffect(ctx, caster, spell, intent.actions, targets, r, rank, {
     ...(intent.energy ? { energy: intent.energy } : {}),
     ...(potency > 0 ? { potency } : {}),
     ...(anthemRounds ? { anthemRounds } : {}),
   });
+  delete ctx.pierceEnergy;
   for (const f of frost) {
     const c = alive(ctx, f.id);
     if (!c || c.hp + c.tempHp >= f.pool) continue;
@@ -1472,20 +1525,54 @@ function spendItem(ctx: Ctx, caster: Creature, src: ItemSpellSource): string {
  * Lot 7, étape 3 : métamagie (1 action) : Allonge de sort (concentration) ou Élargissement de
  * sort (manipulation). Le bénéfice est perdu si l'action suivante n'est pas de lancer un sort.
  */
+type ShapeAbility =
+  'reachSpell' | 'widenSpell' | 'quickenedCasting' | 'overwhelmingEnergy' | 'energyAblation';
+
+/** Métamagies : nom, prix en actions, don requis. */
+export const SPELLSHAPES: Readonly<
+  Record<SpellshapeKind, { name: string; cost: 0 | 1; ability: ShapeAbility }>
+> = {
+  reach: { name: 'Allonge de sort', cost: 1, ability: 'reachSpell' },
+  widen: { name: 'Élargissement de sort', cost: 1, ability: 'widenSpell' },
+  quicken: { name: 'Incantation accélérée', cost: 0, ability: 'quickenedCasting' },
+  overwhelm: { name: 'Énergie écrasante', cost: 1, ability: 'overwhelmingEnergy' },
+  ablate: { name: 'Ablation d’énergie', cost: 1, ability: 'energyAblation' },
+};
+
+const ENERGY_DAMAGE: readonly string[] = [
+  'acid',
+  'cold',
+  'electricity',
+  'fire',
+  'force',
+  'sonic',
+  'vitality',
+  'void',
+];
+
+/** Énergie des dégâts du sort, ou null. */
+function energyOf(spell: SpellDef): string | null {
+  const type = spell.damage?.type;
+  return type && ENERGY_DAMAGE.includes(type) ? type : null;
+}
+
 export function spellshape(ctx: Ctx, intent: Extract<Intent, { type: 'spellshape' }>): void {
   const combat = ctx.s.combat;
   if (!combat || combat.outcome) fail('not_in_combat', 'Aucun combat en cours.');
   const c = getCreature(ctx.s, intent.creatureId);
   if (combat.activeId !== c.id) fail('not_your_turn', `Ce n’est pas le tour de ${c.name}.`);
   if (!canAct(c)) fail('not_allowed', `${c.name} ne peut pas agir.`);
-  if (combat.actionsLeft < 2)
+  const shape = SPELLSHAPES[intent.kind];
+  if (!shape) fail('not_allowed', 'Métamagie inconnue.');
+  const { name, cost } = shape;
+  if (combat.actionsLeft < cost + 1)
     fail('no_actions_left', 'Il faut une action pour la métamagie et au moins une pour le sort.');
-  const ab = templateOf(ctx.world, c).abilities;
-  const has = intent.kind === 'reach' ? ab.reachSpell : ab.widenSpell;
-  const name = intent.kind === 'reach' ? 'Allonge de sort' : 'Élargissement de sort';
-  if (!has) fail('not_allowed', `${c.name} n’a pas le don ${name}.`);
+  if (intent.kind === 'quicken' && c.quickenedUsed)
+    fail('not_allowed', 'Incantation accélérée : déjà utilisée pendant cette vague.');
+  if (!templateOf(ctx.world, c).abilities[shape.ability])
+    fail('not_allowed', `${c.name} n’a pas le don ${name}.`);
   if (c.spellshape) fail('not_allowed', 'Une métamagie est déjà prête.');
-  combat.actionsLeft -= 1;
+  combat.actionsLeft -= cost;
   c.spellshape = intent.kind;
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: name });
   log(ctx, 'info', `${c.name} prépare ${name} pour son prochain sort.`);

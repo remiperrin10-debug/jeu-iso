@@ -152,7 +152,8 @@ export function creatureXp(creatureLevel: number, partyLevel: number): number {
     3: 120,
     4: 160,
   };
-  return table[d] ?? 160;
+  // Au-delà (mode sans fin, au niveau de référence) : le double tous les deux niveaux.
+  return table[d] ?? (d % 2 === 1 ? 120 : 160) * 2 ** Math.floor((d - 3) / 2);
 }
 
 export function waveDef(wave: number): WaveDef {

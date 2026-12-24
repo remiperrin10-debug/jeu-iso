@@ -15,6 +15,7 @@
  */
 import { planSides } from './sides.ts';
 import { BOSSES } from '../data/bosses.ts';
+import type { BossDef } from '../data/bosses.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
 import { degreeOf } from '../rules/checks.ts';
 import type { World } from '../state/types.ts';
@@ -54,6 +55,7 @@ import {
 } from './threats.ts';
 import type { Danger, PactOffer, Threat } from './threats.ts';
 import { WAVE_COUNT } from './waves.ts';
+import { HEART_PER_LEVEL } from './works.ts';
 import type { EngineKind } from './waves.ts';
 import { forgetVision } from '../vision/view.ts';
 import {
@@ -86,8 +88,16 @@ export const COMPANION_PRICE = 8000;
 export const MAX_COMPANIONS = 2;
 /** Lot 11 : vagues après lesquelles la récompense « renfort » propose un personnage. */
 export const COMPANION_REWARD_WAVES: readonly number[] = [2, 5, 8];
-/** Vague repoussée → niveau atteint. */
-export const LEVEL_UPS: Readonly<Record<number, number>> = { 3: 4, 7: 5 };
+/** Vague repoussée → niveau atteint. Au-delà de la 10e : mode sans fin, un niveau toutes les trois. */
+export const LEVEL_UPS: Readonly<Record<number, number>> = {
+  3: 4,
+  7: 5,
+  12: 6,
+  15: 7,
+  18: 8,
+  21: 9,
+  24: 10,
+};
 
 /** Or gagné en repoussant la vague (pièces de cuivre). */
 export function waveGold(wave: number): number {
@@ -972,15 +982,16 @@ function applyOutcome(ctx: Ctx, o: EventEffects): string[] {
   return got;
 }
 
-/** Boss tiré au hasard aux vagues 5 et 10 ; null aux autres. */
+/** Boss possibles : un toutes les cinq vagues ; après la 25e, ceux des vagues 20 et plus. */
+function bossesAt(wave: number): readonly BossDef[] {
+  if (wave % 5 !== 0) return [];
+  const own = BOSSES.filter((b) => b.wave === wave);
+  return own.length > 0 ? own : BOSSES.filter((b) => b.wave >= 20);
+}
+
+/** Boss tiré au hasard toutes les cinq vagues ; null aux autres. */
 export function rollBoss(ctx: Ctx, wave: number): string | null {
-  return (
-    pick(
-      ctx,
-      // Mode sans fin : un des six, toutes les cinq vagues.
-      wave > WAVE_COUNT ? (wave % 5 === 0 ? BOSSES : []) : BOSSES.filter((b) => b.wave === wave),
-    )?.id ?? null
-  );
+  return pick(ctx, bossesAt(wave))?.id ?? null;
 }
 
 /** Engins d'une menace : un le plus souvent, deux parfois quand le danger est élevé. */
@@ -1347,9 +1358,15 @@ export function levelUp(ctx: Ctx, intent: Extract<Intent, { type: 'levelUp' }>):
   run.level = level;
   run.pendingLevel = null;
   rebuildHero(ctx, 'level', prepared);
+  // Mode sans fin : le cœur grandit avec lui.
+  const heart = ctx.s.creatures.find((x) => x.id === run.heartId);
+  if (heart && level > 5) {
+    heart.bonusHp = (heart.bonusHp ?? 0) + HEART_PER_LEVEL;
+    heart.hp += HEART_PER_LEVEL;
+  }
   // Lot 11 : les renforts montent avec le magicien.
   levelCompanions(ctx, level);
   const hero = heroOf(ctx.s);
-  const rank3 = level === 5 ? ' Sorts de rang 3 !' : '';
-  log(ctx, 'turn', `${hero?.name ?? 'Le magicien'} passe au niveau ${level}.${rank3}`);
+  const news = level % 2 === 1 ? ` Sorts de rang ${(level + 1) / 2} !` : '';
+  log(ctx, 'turn', `${hero?.name ?? 'Le magicien'} passe au niveau ${level}.${news}`);
 }

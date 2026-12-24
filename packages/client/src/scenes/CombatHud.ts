@@ -19,7 +19,8 @@ import {
   survivalMapOf,
 } from '@jeu-iso/shared';
 import Phaser from 'phaser';
-import type { Creature, GameState, ManeuverKind } from '@jeu-iso/shared';
+import type { Creature, GameState, ManeuverKind, SpellshapeKind } from '@jeu-iso/shared';
+import { castCost } from '@jeu-iso/shared';
 import { addPortrait, portraitOf } from '../render/art.ts';
 import {
   isHero,
@@ -445,12 +446,18 @@ export class CombatHud extends Phaser.Scene {
   }
 
   /** Raison pour laquelle un sort ne peut pas être lancé maintenant, ou undefined. */
-  private spellGate(me: Creature, spellId: string, actions: number): string | undefined {
+  private spellGate(
+    me: Creature,
+    spellId: string,
+    actions: number,
+    rank?: number,
+  ): string | undefined {
     const world = this.session.world;
     const left = this.state.combat?.actionsLeft ?? 0;
     const av = spellAvailability(world, me, spellId);
     if (!av.source) return av.reason ?? 'Sort indisponible';
-    if (left < actions) return `Il faut ${actions} action${actions > 1 ? 's' : ''}`;
+    const cost = castCost(world, me, spellById(spellId), actions, rank);
+    if (left < cost) return `Il faut ${cost} action${cost > 1 ? 's' : ''}`;
     if (spellId === 'shield' && me.shieldSpellSpent)
       return 'Le Bouclier a déjà bloqué : plus de Bouclier pour cette rencontre';
     if (spellId === 'shield' && me.shieldSpell) return 'Le Bouclier est déjà actif';
@@ -572,7 +579,7 @@ export class CombatHud extends Phaser.Scene {
     const out: ActionButton[] = [];
     for (const rank of rankList) {
       for (const actions of spell.actions) {
-        const why = this.spellGate(me, id, actions);
+        const why = this.spellGate(me, id, actions, rank);
         const rankText =
           rank !== undefined && (rank > spell.rank || rankList.length > 1) && spell.rank > 0
             ? ` · rang ${rank}`
@@ -648,7 +655,7 @@ export class CombatHud extends Phaser.Scene {
     // Lot 7, étape 3 : métamagie (dons de magicien), puis le sort.
     const ab = t.abilities;
     const left = this.state.combat?.actionsLeft ?? 0;
-    const shapes: { kind: 'reach' | 'widen'; has: boolean; label: string; tip: string }[] = [
+    const shapes: { kind: SpellshapeKind; has: boolean; label: string; tip: string }[] = [
       {
         kind: 'reach',
         has: !!ab.reachSpell,
@@ -660,6 +667,24 @@ export class CombatHud extends Phaser.Scene {
         has: !!ab.widenSpell,
         label: 'Élargissement ◆',
         tip: 'Élargissement de sort : explosion de 10 ft ou plus : +5 ft ; cône ou ligne de 15 ft ou moins : +5 ft, plus long : +10 ft. Sorts sans durée.',
+      },
+      {
+        kind: 'quicken',
+        has: !!ab.quickenedCasting,
+        label: 'Accélérée ◇',
+        tip: 'Incantation accélérée (action libre, une fois par vague) : votre prochain tour de magie, ou un sort lancé deux rangs sous votre plus haut emplacement, coûte 1 action de moins.',
+      },
+      {
+        kind: 'overwhelm',
+        has: !!ab.overwhelmingEnergy,
+        label: 'Énergie écrasante ◆',
+        tip: 'Énergie écrasante : le prochain sort ignore les résistances à l’acide, au froid, à l’électricité, au feu et au son, à hauteur de votre niveau.',
+      },
+      {
+        kind: 'ablate',
+        has: !!ab.energyAblation,
+        label: 'Ablation ◆',
+        tip: 'Ablation d’énergie : après un sort d’énergie, résistance à cette énergie égale au rang du sort, jusqu’à la fin de votre prochain tour.',
       },
     ];
     if (shapes.some((x) => x.has))
@@ -674,9 +699,11 @@ export class CombatHud extends Phaser.Scene {
       if (!sh.has) continue;
       const why = me.spellshape
         ? 'Une métamagie est déjà prête'
-        : left < 2
-          ? 'Il faut une action de plus pour le sort'
-          : undefined;
+        : sh.kind === 'quicken' && me.quickenedUsed
+          ? 'Déjà utilisée pendant cette vague'
+          : left < (sh.kind === 'quicken' ? 1 : 2)
+            ? 'Il faut une action de plus pour le sort'
+            : undefined;
       list.push({
         tab: 'spells',
         label: sh.label,
@@ -698,7 +725,7 @@ export class CombatHud extends Phaser.Scene {
         label: `Focalisation ${this.pips(me.spellcasting?.focusPoints ?? 0, sc.focus?.points ?? 0)}`,
         ids: known.filter((id) => focus.has(id)),
       },
-      ...[1, 2, 3].map((r) => {
+      ...[1, 2, 3, 4, 5].map((r) => {
         const normal = slots.filter((x) => x.kind === 'normal' && x.rank === r);
         return {
           label: `Rang ${r} ${this.pips(normal.filter((x) => !x.used).length, normal.length)}`,
@@ -1016,7 +1043,13 @@ export class CombatHud extends Phaser.Scene {
         'Donner un objet à un allié au contact (1 action), prendre ou ranger une arme.',
       );
     add('move', 'Marcher', noAction ?? prone, () => this.setMode({ kind: 'auto' }));
-    add('move', 'Faire un pas', noAction ?? prone, () => this.setMode({ kind: 'step' }));
+    const freeStep = combat?.freeStep === me.id;
+    add(
+      'move',
+      freeStep ? 'Second pas (gratuit)' : 'Faire un pas',
+      (freeStep ? undefined : noAction) ?? prone,
+      () => this.setMode({ kind: 'step' }),
+    );
     // Lot 8, étape 2 : discrétion.
     const foes = this.state.creatures.filter(
       (o) => o.side !== me.side && o.mapId === me.mapId && !o.dead && !o.structure,
