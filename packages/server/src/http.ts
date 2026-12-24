@@ -13,11 +13,11 @@ import { matchMaker } from '@colyseus/core';
 import type { PublicUser } from './accounts.ts';
 import { context, ROOT } from './context.ts';
 import type { GameState } from '@jeu-iso/shared';
-import { WAVE_COUNT, upgradeState } from '@jeu-iso/shared';
+import { WAVE_COUNT, cleanTier, upgradeState } from '@jeu-iso/shared';
 import type { PartieData } from './game.ts';
 import { newPartieData, newSurvivalData } from './game.ts';
 import type { NewScore, PartieMode, PartieRow } from './store.ts';
-import { better, isChallengerScore, playedInBrowser } from './store.ts';
+import { better, isChallengerScore, tierOf, playedInBrowser } from './store.ts';
 import { MAX_PLAYERS, PartieRoom } from './partieRoom.ts';
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -151,7 +151,7 @@ function scoreOf(code: string, user: PublicUser, state: GameState): NewScore | n
     ...(isDailyDate(run.daily)
       ? { daily: run.daily }
       : run.settings?.challenger === true
-        ? { challenger: true }
+        ? { challenger: true, tier: cleanTier(run.settings.tier) }
         : {}),
   };
   const hero = run.hero
@@ -504,10 +504,18 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
           at: r.createdAt,
           map: (r.hero as { map?: string } | null)?.map ?? 'fortin',
           daily: (r.hero as { daily?: string } | null)?.daily ?? null,
+          tier: tierOf(r),
           mine: r.userId === me,
         };
       });
       res.json({ ok: true, scores, ...(daily ? { date: daily } : {}) });
+    }),
+  );
+  // Paliers du mode Challenger : le plus haut gagné par ce joueur.
+  app.get(
+    '/api/palier',
+    route('user', async (req, res) => {
+      res.json({ ok: true, won: await context().store.bestTier((req.user as PublicUser).id) });
     }),
   );
   app.get(

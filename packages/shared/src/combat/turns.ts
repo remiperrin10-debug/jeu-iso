@@ -398,11 +398,14 @@ function endTurnEffects(ctx: Ctx, c: Creature): void {
 }
 
 /** Fin du tour du combattant actif, puis passage au suivant (les inconscients jouent seuls). */
-export function endTurn(ctx: Ctx): void {
+export function endTurn(ctx: Ctx, between?: (ended: Creature) => void): void {
   const combat = ctx.s.combat;
   if (!combat) return;
   const current = ctx.s.creatures.find((x) => x.id === combat.activeId);
   if (current && !current.dead) endTurnEffects(ctx, current);
+  // Challenger : un boss agit entre deux tours (combat/actions.ts).
+  if (current) between?.(current);
+  if (!ctx.s.combat || ctx.s.combat.outcome) return;
   advance(ctx);
   settle(ctx);
 }

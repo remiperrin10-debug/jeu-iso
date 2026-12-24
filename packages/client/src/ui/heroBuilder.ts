@@ -6,7 +6,7 @@
 import { pactById } from '@jeu-iso/shared';
 import type { DailyChallenge } from '@jeu-iso/shared';
 import type { SurvivalMapId, SurvivalSettings } from '@jeu-iso/shared';
-import { SURVIVAL_MAPS, SURVIVAL_MAP_IDS } from '@jeu-iso/shared';
+import { CHALLENGER_TIERS, SURVIVAL_MAPS, SURVIVAL_MAP_IDS } from '@jeu-iso/shared';
 import type { CreatureTemplate, HeroSpec, SpellcastingProfile } from '@jeu-iso/shared';
 import {
   ANCESTRIES,
@@ -24,6 +24,7 @@ import {
   spellById,
 } from '@jeu-iso/shared';
 import type { AncestryId, FeatKind, SchoolId } from '@jeu-iso/shared';
+import { fetchTier, openTier } from './tiers.ts';
 import { grimoire } from './grimoire.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 
@@ -199,6 +200,8 @@ export const CHALLENGER_RULES: readonly string[] = [
   'Soins : seulement les potions, les élixirs de vie, l’infirmerie (1 po par PV) et les PV gagnés avec un niveau.',
   'Une vague repoussée ne rend aucun PV. Le magicien tombé qui survit repart à 1 PV.',
   'Gardes et renforts meurent à 0 PV. Pas de prêtre ; Lyra et Elio ne soignent plus.',
+  'Ennemis rusés : ils visent le plus fragile, prennent en tenaille et s’écartent les uns des autres. Plus de danger faible au choix.',
+  'Un boss agit une fois de plus par round, à la fin du tour d’un de vos héros.',
   'Le cœur et les ouvrages ne se réparent qu’avec des pièces de construction : 1 PV par pièce pour le cœur, 20 PV pour un ouvrage.',
 ];
 
@@ -235,6 +238,8 @@ export class HeroSetupForm {
     this.prepared = buildHeroTemplate(this.spec, 3).spellcasting?.defaultPrepared ?? [];
     this.el = h('div', { class: 'gp-panel hb-panel' });
     this.render();
+    // Les victoires enregistrées sur le compte ouvrent aussi des paliers.
+    void fetchTier().then(() => this.render());
   }
 
   /** Choix de la carte et réglages (jour ou nuit, brume, fortifications). */
@@ -341,11 +346,54 @@ export class HeroSetupForm {
         h('b', {}, 'Mode Challenger'),
         h('span', {}, 'Presque rien ne soigne, et la mort est définitive. Classement à part.'),
       ),
+      this.tierPicker(settings, set),
       // Toujours là : cocher la case ne fait pas descendre la fiche sous la souris.
       h(
         'ul',
         { class: `hb-rules${settings.challenger ? '' : ' off'}` },
         ...CHALLENGER_RULES.map((r) => h('li', {}, r)),
+      ),
+    );
+  }
+
+  /** Paliers : ceux que les victoires ont ouverts, et la règle que chacun ajoute. */
+  private tierPicker(
+    settings: SurvivalSettings,
+    set: (patch: Partial<SurvivalSettings>) => void,
+  ): HTMLElement {
+    const open = openTier();
+    const tier = Math.min(open, settings.tier ?? open);
+    const on = !!settings.challenger;
+    return h(
+      'div',
+      { class: `hb-tiers${on ? '' : ' off'}` },
+      h(
+        'div',
+        { class: 'row' },
+        h('span', {}, 'Palier'),
+        ...CHALLENGER_TIERS.map((t, i) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              class: `hb-toggle${on && tier === i + 1 ? ' on' : ''}`,
+              disabled: !on || i + 1 > open,
+              title: i + 1 > open ? `Gagnez au palier ${i} pour l’ouvrir. ${t.rule}` : t.rule,
+              onclick: () => set({ tier: i + 1 }),
+            },
+            String(i + 1),
+          ),
+        ),
+        h('b', {}, CHALLENGER_TIERS[tier - 1]?.name ?? ''),
+      ),
+      h(
+        'span',
+        {},
+        tier > 1
+          ? CHALLENGER_TIERS.slice(1, tier)
+              .map((t) => t.rule)
+              .join(' ')
+          : 'Repousser les dix vagues ouvre le palier suivant : chacun ajoute une règle.',
       ),
     );
   }
@@ -573,7 +621,11 @@ export class HeroSetupForm {
   }
 
   private submit(): void {
-    const err = this.handlers.submit(this.spec, this.prepared, this.field);
+    const { settings } = this.field;
+    const field = settings.challenger
+      ? { ...this.field, settings: { ...settings, tier: settings.tier ?? openTier() } }
+      : this.field;
+    const err = this.handlers.submit(this.spec, this.prepared, field);
     if (err) {
       this.error = err;
       this.render();

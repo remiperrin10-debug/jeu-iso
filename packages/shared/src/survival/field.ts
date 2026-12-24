@@ -1,4 +1,5 @@
 /** Terrain d'une run de survie : ouvrages, gardes et pièges de départ de la carte choisie. */
+import { cleanTier } from './tiers.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail } from '../combat/core.ts';
 import { toPos } from '../grid/mapIndex.ts';
@@ -68,7 +69,9 @@ export function moveToMap(ctx: Ctx, mapId: string, wanted?: SurvivalSettings): v
     fog: outdoor && wanted?.fog === true,
     ruined: wanted?.ruined === true,
     // Le défi du jour garde les mêmes règles pour tous.
-    ...(wanted?.challenger === true && !run.daily ? { challenger: true } : {}),
+    ...(wanted?.challenger === true && !run.daily
+      ? { challenger: true, tier: cleanTier(wanted.tier) }
+      : {}),
   };
   const { creatures, traps } = fieldOf(ctx.world, mapId, settings);
   const hero = s.creatures.find((c) => c.id === run.heroId);

@@ -18,7 +18,9 @@ import {
   HEART_UPGRADE,
   heartUpgrades,
   LEVEL_UPS,
-  MAX_COMPANIONS,
+  maxCompanions,
+  hasTier,
+  TIER,
   MAX_TRAPS,
   MAX_WORKS,
   PIECE_PRICE,
@@ -411,6 +413,9 @@ export class CampPanel {
                 `Siège : ${boss.engines.map((e) => ENGINES[e].name).join(', ')}`,
               )
             : null,
+          isChallenger(s)
+            ? h('span', { class: 'desc' }, 'Il agit aussi entre vos tours, à chaque round.')
+            : null,
           boss.zone
             ? h(
                 'span',
@@ -562,7 +567,7 @@ export class CampPanel {
           [
             `${run.hero.name}, niveau ${run.level ?? 3}${nextLevel ? ` (niveau ${nextLevel[1]} après la vague ${nextLevel[0]}${Number(nextLevel[0]) > WAVE_COUNT && !run.endless ? ', en mode sans fin' : ''})` : ''}`,
             allies.length
-              ? `Renforts ${allies.length}/${MAX_COMPANIONS} : ${allies.map((c) => c.name).join(', ')}`
+              ? `Renforts ${allies.length}/${maxCompanions(s)} : ${allies.map((c) => c.name).join(', ')}`
               : '',
           ]
             .filter(Boolean)
@@ -647,7 +652,13 @@ export class CampPanel {
               type: 'careFor',
               patientId: patients.length === 1 ? (patients[0]?.id ?? null) : null,
             }),
-          { disabled: s.money < price ? 'Pas assez d’or.' : false },
+          {
+            disabled: hasTier(s, TIER.noCare)
+              ? 'L’infirmerie est fermée à ce palier.'
+              : s.money < price
+                ? 'Pas assez d’or.'
+                : false,
+          },
         ),
       );
     };

@@ -186,6 +186,28 @@ describe.each(STORES)('comptes et parties — %s', (_name, make) => {
     expect((await store.listScores(10)).map((x) => x.code)).not.toContain('FFFF');
     expect((await store.listScores(10, true)).map((x) => x.code)).toEqual(['GGGG', 'FFFF']);
     expect(await store.scoreOf('FFFF')).toMatchObject({ rank: 2, total: 2 });
+    // Paliers : le plus haut passe devant à résultat égal ; seules les victoires ouvrent le suivant.
+    const third = { ...hard, hero: { name: 'Fenn', challenger: true, tier: 3 } };
+    await store.addScore({ ...third, ...who, code: 'HHHH', wave: 2, xp: 40 });
+    expect(await store.bestTier(a.user.id)).toBe(0);
+    const second = { ...hard, won: true, reason: null };
+    await store.addScore({
+      ...second,
+      ...who,
+      hero: { name: 'Fenn', challenger: true, tier: 2 },
+      code: 'IIII',
+      wave: 10,
+      xp: 900,
+    });
+    expect((await store.listScores(10, true)).map((x) => x.code)).toEqual([
+      'IIII',
+      'HHHH',
+      'GGGG',
+      'FFFF',
+    ]);
+    expect(await store.scoreOf('GGGG')).toMatchObject({ rank: 3, total: 4 });
+    expect(await store.bestTier(a.user.id)).toBe(2);
+    expect(await store.bestTier(b.user.id)).toBe(0);
     expect(await store.scoreOf('AAAA')).toMatchObject({ rank: 5, total: 5 });
   });
 

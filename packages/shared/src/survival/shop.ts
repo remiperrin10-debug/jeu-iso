@@ -14,6 +14,7 @@
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
 import { planSides } from './sides.ts';
+import { CHALLENGER_TIERS, TIER, challengerTier, hasTier } from './tiers.ts';
 import { BOSSES } from '../data/bosses.ts';
 import type { BossDef } from '../data/bosses.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
@@ -57,7 +58,7 @@ import {
   themeFits,
   usefulEngines,
 } from './threats.ts';
-import type { Danger, PactOffer, Threat } from './threats.ts';
+import type { Danger, PactDef, PactOffer, Threat } from './threats.ts';
 import { WAVE_COUNT } from './waves.ts';
 import { HEART_PER_LEVEL } from './works.ts';
 import type { EngineKind } from './waves.ts';
@@ -90,6 +91,11 @@ export const MAX_TRAPS = 16;
 export const COMPANION_PRICE = 8000;
 /** Lot 11 : deux renforts au plus en même temps, en plus des gardes. */
 export const MAX_COMPANIONS = 2;
+
+/** Renforts au plus en même temps (palier « Seuls au monde » : un). */
+export function maxCompanions(s: GameState): number {
+  return hasTier(s, TIER.alone) ? 1 : MAX_COMPANIONS;
+}
 /** Lot 11 : vagues après lesquelles la récompense « renfort » propose un personnage. */
 export const COMPANION_REWARD_WAVES: readonly number[] = [2, 5, 8];
 /** Vague repoussée → niveau atteint. Au-delà de la 10e : mode sans fin, un niveau toutes les trois. */
@@ -389,7 +395,8 @@ function companionProblem(s: GameState, id: string): string | null {
   const name = companionSpec(id).name;
   if (c?.dead) return `${name} est mort : il ne reviendra pas.`;
   if (c) return `${name} défend déjà ${survivalMapOf(s).the}.`;
-  if (aliveCompanions(s).length >= MAX_COMPANIONS) return `${MAX_COMPANIONS} renforts au plus.`;
+  const most = maxCompanions(s);
+  if (aliveCompanions(s).length >= most) return `${most} renfort${most > 1 ? 's' : ''} au plus.`;
   return null;
 }
 
@@ -439,6 +446,7 @@ export function goldOf(s: GameState, wave: number): number {
   let gold = waveGold(wave);
   if (s.survival?.threat?.danger === 1) gold /= 2;
   if (hasPact(s, 'dette')) gold /= 2;
+  if (hasTier(s, TIER.poor)) gold *= 0.75;
   return Math.round(gold / 100) * 100;
 }
 
@@ -1162,7 +1170,8 @@ export function rollThreats(ctx: Ctx, wave: number): Threat[] | null {
   // Pas deux fois de suite le même thème, s'il en reste assez.
   if (left.length > 3) left = left.filter((t) => t.id !== last);
   const out: Threat[] = [];
-  for (const danger of [1, 2, 3] as const) {
+  // Challenger : plus de menace prudente au choix.
+  for (const danger of isChallenger(ctx.s) ? ([2, 2, 3] as const) : ([1, 2, 3] as const)) {
     const theme = pick(ctx, left);
     if (!theme) break;
     left = left.filter((t) => t.id !== theme.id);
@@ -1237,6 +1246,11 @@ function pactGain(ctx: Ctx, weight: Danger, wave: number, seen: readonly string[
   ];
   const fresh = options.filter((o) => !seen.includes(o.id));
   return pick(ctx, fresh.length > 0 ? fresh : options) ?? goldReward('consumable', worth / 100);
+}
+
+/** Pacte que le palier 5 peut imposer : il a un effet sur cette carte. */
+function imposable(s: GameState, p: PactDef): boolean {
+  return !pactUseless(s, p.id);
 }
 
 export function rollPacts(ctx: Ctx): PactOffer[] | null {
@@ -1342,6 +1356,7 @@ export function careFor(ctx: Ctx, intent: Extract<Intent, { type: 'careFor' }>):
   const patients = woundedDefenders(s, ctx.world).filter(
     (c) => intent.patientId === null || c.id === intent.patientId,
   );
+  if (hasTier(s, TIER.noCare)) fail('not_allowed', 'L’infirmerie est fermée à ce palier.');
   if (patients.length === 0) fail('not_allowed', 'Personne à soigner.');
   const price = carePrice(s, ctx.world, patients);
   if (s.money < price) fail('not_allowed', `Pas assez d’or : il faut ${formatMoney(price)}.`);
@@ -1501,9 +1516,23 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
       if (c.structure) c.hp = Math.min(c.hp, repairedHp(s, c.structure, maxHpOf(ctx.world, c)));
   } else if (intent.mapId || intent.settings)
     moveToMap(ctx, intent.mapId ?? 'fortin', intent.settings);
+  const cursed = hasTier(s, TIER.pact)
+    ? pick(
+        ctx,
+        PACTS.filter((p) => imposable(s, p)),
+      )
+    : null;
+  if (cursed) {
+    run.pacts = [cursed.id];
+    if (cursed.id === 'brume')
+      run.settings = { light: 'night', ruined: false, ...run.settings, fog: true };
+    for (const c of s.creatures)
+      if (c.structure) c.hp = Math.min(c.hp, repairedHp(s, c.structure, maxHpOf(ctx.world, c)));
+    log(ctx, 'info', `Pacte imposé, « ${cursed.name} » : ${cursed.curse}`);
+  }
   if (isChallenger(s))
     s.customTemplates = { ...(s.customTemplates ?? {}), ...challengerTemplates(ctx.world) };
-  if (daily && hasPact(s, 'desertion')) {
+  if (hasPact(s, 'desertion')) {
     const extra = s.creatures.filter((c) => c.npcAlly).slice(maxGuards(s));
     s.creatures = s.creatures.filter((c) => !extra.includes(c));
   }
@@ -1521,7 +1550,7 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
   log(
     ctx,
     'turn',
-    `${spec.name}, ${anc.name.toLowerCase()} magicien de niveau 3 (${SCHOOLS[spec.school].name}), prend la défense ${survivalMapOf(s).of}.`,
+    `${spec.name}, ${anc.name.toLowerCase()} magicien de niveau 3 (${SCHOOLS[spec.school].name}), prend la défense ${survivalMapOf(s).of}.${isChallenger(s) ? ` Challenger, palier ${challengerTier(s)} sur ${CHALLENGER_TIERS.length}.` : ''}`,
   );
 }
 

@@ -14,6 +14,7 @@
  *                              [--danger 1|2|3] [--pactes]  (menace choisie ; accepter les pactes)
  *                              [--sans-renforts]   (lot 11 : ni achat ni récompense de renfort)
  *                              [--challenger]      (mode Challenger : il répare avec ses pièces)
+ *                              [--palier 3]        (palier du mode Challenger)
  *                              [--sansfin]         (le mode sans fin seul, depuis la vague 11)
  *                              [--depuis 19]       (… ou depuis la vague suivant celle-ci)
  *
@@ -45,7 +46,7 @@ import {
   COMPANION_PRICE,
   GUARD_PRICE,
   LEVEL_UPS,
-  MAX_COMPANIONS,
+  maxCompanions,
   aliveCompanions,
   MAX_TRAPS,
   SCHOOLS,
@@ -435,7 +436,7 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   // des gardes (jusqu'à 5), puis des chausse-trappes.
   for (const id of ['isaure', 'kael', 'bram', 'elio', 'ysolde', 'lyra', 'sora']) {
     if (!companionsAllowed) break;
-    if (aliveCompanions(s).length >= MAX_COMPANIONS || s.money < COMPANION_PRICE) break;
+    if (aliveCompanions(s).length >= maxCompanions(s) || s.money < COMPANION_PRICE) break;
     s = tryApply(s, { type: 'survivalBuy', itemId: `renfort-${id}` }, world) ?? s;
   }
   const heroId = s.survival?.heroId ?? '';
@@ -683,7 +684,12 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
       light: process.argv.includes('--jour') ? 'day' : 'night',
       fog: process.argv.includes('--brume'),
       ruined: process.argv.includes('--ruine'),
-      ...(process.argv.includes('--challenger') ? { challenger: true } : {}),
+      ...(process.argv.includes('--challenger')
+        ? {
+            challenger: true,
+            tier: Number(process.argv[process.argv.indexOf('--palier') + 1]) || 1,
+          }
+        : {}),
     },
   };
   const t0 = Date.now();

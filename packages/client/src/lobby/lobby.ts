@@ -23,6 +23,8 @@ export interface LobbyHooks {
 
 /** Lot 7, étape 4 : une ligne du tableau des meilleurs scores. */
 interface ScoreLine {
+  /** Palier Challenger (0 hors du mode). */
+  tier?: number;
   rank: number;
   pseudo: string;
   wave: number;
@@ -677,7 +679,7 @@ export class Lobby {
               h('td', { class: 'rank' }, `${s.rank}`),
               h('td', {}, s.pseudo),
               h('td', {}, MAP_NAMES[s.map ?? 'fortin'] ?? s.map ?? ''),
-              h('td', {}, resultOf(s)),
+              h('td', {}, `${s.tier ? `Palier ${s.tier} · ` : ''}${resultOf(s)}`),
               h('td', { class: 'num' }, plural(s.kills, 'ennemi')),
               h('td', { class: 'num' }, `${s.xp}`),
             ),

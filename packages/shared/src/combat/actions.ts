@@ -2,6 +2,10 @@
  * Une fonction par intention de combat. Chacune valide, dépense ses actions et résout ses effets
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
+import { planNextAction } from '../ai/enemyAi.ts';
+import { isChallenger } from '../survival/relics.ts';
+import { TIER, hasTier } from '../survival/tiers.ts';
+import { livingBoss } from './bosses.ts';
 import {
   checkBallista,
   checkOil,
@@ -1167,6 +1171,58 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
   afterCombatAction(ctx);
 }
 
+/** Actions qu'un boss prend entre les tours à chaque round, en Challenger. */
+export function interludesOf(s: GameState): number {
+  return !isChallenger(s) ? 0 : hasTier(s, TIER.bosses) ? 2 : 1;
+}
+
+/**
+ * Challenger : à la fin du tour d'un héros, le boss prend une action de plus (une ou deux fois par
+ * round), sans malus d'attaques multiples : Marcher, Frapper, ou un pouvoir à une action.
+ */
+function bossInterlude(ctx: Ctx, ended: Creature): void {
+  const combat = ctx.s.combat;
+  const most = interludesOf(ctx.s);
+  if (!combat || most === 0 || ended.side !== 'party' || ended.npcAlly || ended.structure) return;
+  const boss = livingBoss(ctx.s)?.boss;
+  if (!boss || !canAct(boss) || !combat.acted.includes(boss.id)) return;
+  const used = combat.interlude?.round === combat.round ? combat.interlude.used : 0;
+  if (used >= most) return;
+  const kept = {
+    activeId: combat.activeId,
+    actionsLeft: combat.actionsLeft,
+    attacksThisTurn: combat.attacksThisTurn,
+    targetsAttackedThisTurn: combat.targetsAttackedThisTurn,
+    diagonalParity: combat.diagonalParity,
+    flourishUsed: combat.flourishUsed,
+    lastStrike: combat.lastStrike,
+    weaponAttacks: combat.weaponAttacks,
+    missedWith: combat.missedWith,
+    quickenedLeft: combat.quickenedLeft,
+  };
+  Object.assign(combat, {
+    activeId: boss.id,
+    actionsLeft: 1,
+    attacksThisTurn: 0,
+    targetsAttackedThisTurn: [],
+    diagonalParity: 0,
+    flourishUsed: false,
+    lastStrike: null,
+    weaponAttacks: {},
+    missedWith: [],
+    quickenedLeft: 0,
+    interlude: { round: combat.round, used: used + 1 },
+  });
+  const plan = planNextAction(ctx.s, ctx.world);
+  if (plan.type === 'strike' || plan.type === 'stride' || plan.type === 'step') {
+    ctx.events.push({ type: 'reaction', creatureId: boss.id, name: 'Action de boss' });
+    log(ctx, 'reaction', `${boss.name} agit entre les tours.`);
+    dispatchCombatIntent(ctx, plan, null);
+  }
+  const after = ctx.s.combat;
+  if (after) Object.assign(after, kept);
+}
+
 function dispatchCombatIntent(
   ctx: Ctx,
   intent: Intent,
@@ -1220,7 +1276,7 @@ function dispatchCombatIntent(
       if (ctx.s.combat?.minion?.id === intent.creatureId)
         return endMinion(ctx, { type: 'endMinion', creatureId: intent.creatureId });
       requireActive(ctx, intent.creatureId, 0);
-      return endTurn(ctx);
+      return endTurn(ctx, (ended) => bossInterlude(ctx, ended));
     }
     case 'followUp':
       followUp(ctx, intent, lastStrike);

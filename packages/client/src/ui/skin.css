@@ -695,6 +695,30 @@
 .hb-challenger b {
   color: #ffcf9a;
 }
+.hb-tiers {
+  min-height: 62px;
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #d9c9a6;
+}
+.hb-tiers.off {
+  opacity: 0.45;
+}
+.hb-tiers .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.hb-tiers .row > span {
+  margin-right: 6px;
+}
+.hb-tiers .row b {
+  margin-left: 8px;
+  color: #ffcf9a;
+}
 .hb-rules.off {
   opacity: 0.45;
 }

@@ -511,6 +511,8 @@ export interface CombatState {
   missedWith?: string[];
   /** Lot 9, étape 4 : actions d'accéléré restantes ce tour (Frapper ou Marcher seulement). */
   quickenedLeft?: number;
+  /** Challenger : actions prises par le boss entre les tours, et le round où il les a prises. */
+  interlude?: { round: number; used: number };
 }
 
 /** Lot 7 : activation d'un sbire : ce qu'il faut rendre au lanceur ensuite. */
@@ -596,6 +598,8 @@ export interface SurvivalSettings {
   ruined: boolean;
   /** Mode Challenger (survival/challenger.ts) ; jamais dans le défi du jour. */
   challenger?: boolean;
+  /** Palier du mode Challenger (survival/tiers.ts) ; absent : 1. */
+  tier?: number;
 }
 
 /** Ce que le joueur construit avec ses points, entre les vagues. */

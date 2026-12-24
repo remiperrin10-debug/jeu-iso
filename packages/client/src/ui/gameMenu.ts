@@ -4,7 +4,13 @@
  * quand c'est à vous de jouer.
  */
 import type { SurvivalMapId } from '@jeu-iso/shared';
-import { isChallenger, WAVE_COUNT, survivalMapOf } from '@jeu-iso/shared';
+import {
+  CHALLENGER_TIERS,
+  challengerTier,
+  isChallenger,
+  WAVE_COUNT,
+  survivalMapOf,
+} from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 import { changeSettings, onSettings, settings } from '../settings.ts';
 import { ESCAPE, onEscape } from './escape.ts';
@@ -259,7 +265,13 @@ export class GameMenu {
               ...(isChallenger(s)
                 ? [
                     ...SURVIVAL.filter(([name]) => name !== 'Blessures'),
-                    ['Mode Challenger', CHALLENGER_RULES.join(' ')] as const,
+                    [
+                      `Mode Challenger, palier ${challengerTier(s)}`,
+                      [
+                        ...CHALLENGER_RULES,
+                        ...CHALLENGER_TIERS.slice(1, challengerTier(s)).map((t) => t.rule),
+                      ].join(' '),
+                    ] as const,
                   ]
                 : SURVIVAL),
               ...(BY_MAP[survivalMapOf(s).id] ?? []),

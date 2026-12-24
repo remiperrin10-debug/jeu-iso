@@ -13,6 +13,7 @@
  * Défaite : le cœur du fortin est détruit, le magicien meurt, ou plus personne ne peut se battre.
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
+import { TIER, hasTier } from './tiers.ts';
 import { bossById } from '../data/bosses.ts';
 import { spellById } from '../data/spells.ts';
 import { isEventWave } from './events.ts';
@@ -310,11 +311,15 @@ export function continueRun(ctx: Ctx): void {
 /** Pactes qui renforcent chaque ennemi de la vague. */
 function enemyEdge(s: GameState): Creature['edge'] {
   const edge = {
-    ...(hasPact(s, 'oeil') ? { attack: 1 } : {}),
+    ...(hasPact(s, 'oeil') || hasTier(s, TIER.fierce)
+      ? { attack: Number(hasPact(s, 'oeil')) + Number(hasTier(s, TIER.fierce)) }
+      : {}),
     ...(hasPact(s, 'ecailles') ? { ac: 1 } : {}),
     ...(hasPact(s, 'voiles') ? { save: 1 } : {}),
   };
-  return Object.keys(edge).length ? { label: 'pacte', ...edge } : undefined;
+  return Object.keys(edge).length
+    ? { label: hasTier(s, TIER.fierce) ? 'acharné' : 'pacte', ...edge }
+    : undefined;
 }
 
 /** Reliques et effets d'événement qui touchent la défense au début d'une vague. */

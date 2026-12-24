@@ -16,6 +16,7 @@ import { ELITE_IDS } from '../data/bestiary.ts';
 import { hasBoon, hasPact } from './relics.ts';
 import type { GameState, SurvivalState } from '../state/types.ts';
 import type { Reward } from './hero.ts';
+import { TIER, hasTier } from './tiers.ts';
 import { ENGINES, waveDef } from './waves.ts';
 import type { EngineKind, WaveDef } from './waves.ts';
 
@@ -630,6 +631,7 @@ export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
       def.budget *
         pressureAt(s, wave) *
         (hasPact(s, 'horde') ? 1.2 : 1) *
+        (hasTier(s, TIER.crowd) ? 1.15 : 1) *
         (hasBoon(s, 'renforces') ? 1.25 : 1) *
         (hasBoon(s, 'affaiblis') ? 0.8 : 1),
     ),

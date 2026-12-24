@@ -18,6 +18,8 @@ import {
   survivalMapOf,
   arrivalSides,
   damagedWorks,
+  CHALLENGER_TIERS,
+  challengerTier,
   isChallenger,
   maxHpOf,
   sideName,
@@ -45,6 +47,7 @@ import { CampPanel, rewardCard } from './campPanel.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
+import { winTier } from './tiers.ts';
 
 /** Récit illustré : une scène peinte (public/images/evenements) à gauche du texte. */
 function tale(image: string | undefined, ...text: HTMLElement[]): HTMLElement {
@@ -52,6 +55,14 @@ function tale(image: string | undefined, ...text: HTMLElement[]): HTMLElement {
   const img = h('img', { src: `images/evenements/${image}.webp`, alt: '' });
   return h('div', { class: 'sv-tale' }, img, h('div', {}, ...text));
 }
+
+/** « Challenger 3 », et les règles que ce palier ajoute. */
+const tierLabel = (s: GameState): string =>
+  challengerTier(s) > 1 ? `Challenger ${challengerTier(s)}` : 'Challenger';
+const tierText = (s: GameState): string =>
+  CHALLENGER_TIERS.slice(1, challengerTier(s))
+    .map((t) => `${t.name} : ${t.rule}`)
+    .join('\n');
 
 /** « est, nord et ouest ». */
 const LIST = new Intl.ListFormat('fr', { type: 'conjunction' });
@@ -172,7 +183,9 @@ export class SurvivalPanel {
             : run.wave === 0
               ? `Survie — ${WAVE_COUNT} vagues à repousser`
               : `${waveLabel(run.wave)} repoussée`;
-    const mode = isChallenger(s) ? h('span', { class: 'sv-mode' }, 'Challenger') : '';
+    const mode = isChallenger(s)
+      ? h('span', { class: 'sv-mode', title: tierText(s) }, tierLabel(s))
+      : '';
     const heartHp = `${heart && !heart.dead ? heart.hp : 0}/${heartMax} PV`;
     // Étape C : les PV du boss.
     const alive = livingBoss(s);
@@ -450,6 +463,8 @@ export class SurvivalPanel {
     if (this.shownEnd === key) return;
     this.shownEnd = key;
     const won = run.phase === 'won';
+    const tier = challengerTier(s);
+    if (won && tier > 0) winTier(tier);
     // Étape 4 : place au tableau des scores (runs sur le compte seulement).
     const rankLine = h(
       'p',

@@ -36,7 +36,7 @@ import {
   isFlankedBy,
   mapOf,
 } from '../rules/geometry.ts';
-import { ignoresTerrain } from '../survival/relics.ts';
+import { ignoresTerrain, isChallenger } from '../survival/relics.ts';
 import { flyPathCost, pathCost } from '../rules/movement.ts';
 import type { DiagonalParity } from '../rules/movement.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
@@ -273,6 +273,48 @@ function targetRank(c: Creature): number {
   return c.structure ? 2 : 1;
 }
 
+/** Mode Challenger : les ennemis choisissent leurs cibles, se placent et se dispersent. */
+const cunning = (s: GameState, me: Creature): boolean => me.side === 'enemy' && isChallenger(s);
+
+/** Part de la vie de la cible que ce coup emporte en moyenne : 1, elle a toutes chances de tomber. */
+function threatOf(s: GameState, world: World, me: Creature, target: Creature, weaponId?: string) {
+  if (!weaponId) return 0;
+  const ev = evaluateStrike(s, world, me, target, weaponId);
+  return (hitChance(ev) * ev.averageHit) / Math.max(1, target.hp + target.tempHp);
+}
+
+/** Alliés trop près de cette case : une seule zone les prendrait tous. */
+function crowdAt(s: GameState, me: Creature, cell: Pos): number {
+  return s.creatures.filter(
+    (c) =>
+      c.id !== me.id &&
+      c.side === me.side &&
+      !c.dead &&
+      !c.structure &&
+      c.mapId === me.mapId &&
+      dist(c.pos, cell) <= 5,
+  ).length;
+}
+
+/** Dernière action d'un ennemi rusé qui n'a rien de mieux : s'écarter des siens d'un pas. */
+function spreadStep(s: GameState, world: World, me: Creature): PlannedIntent | null {
+  const index = mapOf(world, me);
+  const from = index.cellAtPos(me.pos);
+  const here = crowdAt(s, me, me.pos);
+  if (!from || here < 2 || me.prone || me.restraint || immobilizedByEffect(me)) return null;
+  let best: { to: Pos; crowd: number } | null = null;
+  for (const d of DIRECTIONS)
+    for (const cell of index.cellsAt(me.pos.x + d.dx, me.pos.y + d.dy)) {
+      if (!isValidStep(index, from, cell) || cell.terrain !== 'normal') continue;
+      if (occupant(s, me.mapId, cell, me.id)) continue;
+      const crowd = crowdAt(s, me, cell);
+      if (crowd < (best?.crowd ?? here)) best = { to: toPos(cell), crowd };
+    }
+  return best
+    ? { type: 'step', creatureId: me.id, to: best.to, note: `${me.name} s’écarte des siens.` }
+    : null;
+}
+
 function flanksSomeone(s: GameState, world: World, c: Creature): boolean {
   return s.creatures.some(
     (t) => t.mapId === c.mapId && t.side !== c.side && canAct(t) && isFlankedBy(s, world, t, c),
@@ -395,6 +437,26 @@ function planApproach(
       }
     }
   }
+  if (cunning(s, me)) {
+    // La proie la plus facile d'abord ; puis la tenaille, puis la case la moins encombrée.
+    const melee = attacksOf(world, me).find((a) => weaponById(a.weaponId).kind === 'melee');
+    const worth = new Map(targets.map((x) => [x.id, preyWorth(s, world, me, x, melee?.weaponId)]));
+    const crowd = new Map(candidates.map((c) => [c.key, crowdAt(s, me, endOf(c))]));
+    const now = (c: Approach): number => (c.strides.length < (combat?.actionsLeft ?? 0) ? 0 : 1);
+    return (
+      candidates.sort(
+        (a, b) =>
+          targetRank(a.target) - targetRank(b.target) ||
+          now(a) - now(b) ||
+          (worth.get(b.target.id) ?? 0) - (worth.get(a.target.id) ?? 0) ||
+          Number(b.flank) - Number(a.flank) ||
+          a.strides.length - b.strides.length ||
+          (crowd.get(a.key) ?? 0) - (crowd.get(b.key) ?? 0) ||
+          a.cost - b.cost ||
+          a.key - b.key,
+      )[0] ?? null
+    );
+  }
   candidates.sort(
     (a, b) =>
       targetRank(a.target) - targetRank(b.target) ||
@@ -407,6 +469,52 @@ function planApproach(
   );
   return candidates[0] ?? null;
 }
+
+const endOf = (a: Approach): Pos => {
+  const last = a.strides[a.strides.length - 1];
+  return last?.[last.length - 1] ?? a.target.pos;
+};
+
+/** Valeur d'une cible pour un ennemi rusé : ce qu'un coup lui ôte ; le magicien compte double. */
+function preyWorth(
+  s: GameState,
+  world: World,
+  me: Creature,
+  target: Creature,
+  weaponId: string | undefined,
+): number {
+  if (target.structure) return 0;
+  // On compte comme au contact : la portée ne change ni la CA ni les PV.
+  const near = { ...me, pos: { ...target.pos, x: target.pos.x + 1 } };
+  const share = threatOf(s, world, near, target, weaponId);
+  return Math.min(1, share) * (target.id === s.survival?.heroId ? 2 : 1);
+}
+
+function pickPrey<T extends { target: Creature }>(
+  s: GameState,
+  world: World,
+  me: Creature,
+  options: T[],
+  weaponId: string,
+): T | undefined {
+  if (!cunning(s, me)) return pickTarget(world, me, options);
+  return [...options].sort(
+    (a, b) =>
+      targetRank(a.target) - targetRank(b.target) ||
+      preyScore(s, world, me, b.target, weaponId) - preyScore(s, world, me, a.target, weaponId) ||
+      a.target.id.localeCompare(b.target.id),
+  )[0];
+}
+
+const preyScore = (
+  s: GameState,
+  world: World,
+  me: Creature,
+  target: Creature,
+  weaponId: string,
+): number =>
+  Math.min(1, threatOf(s, world, me, target, weaponId)) *
+  (target.id === s.survival?.heroId ? 2 : 1);
 
 function pickTarget<T extends { target: Creature }>(
   world: World,
@@ -1099,7 +1207,18 @@ function planUsual(s: GameState, world: World): PlannedIntent {
       .map((x) => ({ target: x, ev: evaluateStrike(s, world, me, x, melee.weaponId) }))
       .filter((o) => o.ev.possible);
     if (options.length > 0) {
-      const best = pickTarget(world, me, options);
+      const best = pickPrey(s, world, me, options, melee.weaponId);
+      // Un ennemi rusé ne gâche pas sa dernière action sur une troisième attaque : il se place.
+      if (cunning(s, me) && combat.actionsLeft === 1 && combat.attacksThisTurn >= 2) {
+        const to = flanksSomeone(s, world, me) ? null : flankingStep(s, world, me);
+        if (to)
+          return {
+            type: 'step',
+            creatureId: me.id,
+            to,
+            note: `${me.name} se place en tenaille.`,
+          };
+      }
       if (best && hitChance(best.ev) >= AI_HIT_THRESHOLD) {
         return {
           type: 'strike',
@@ -1154,13 +1273,18 @@ function planUsual(s: GameState, world: World): PlannedIntent {
   // 3. Tir à distance (lot 7 : jamais sur un ouvrage ; arbalète à recharger : 2 actions).
   const canShoot = !!ranged && (!needsReload(me, ranged.weaponId) || combat.actionsLeft >= 2);
   if (ranged && canShoot) {
+    // Rusé : après deux tirs, s'écarter vaut mieux qu'un troisième à −10.
+    if (cunning(s, me) && combat.actionsLeft === 1 && combat.attacksThisTurn >= 2) {
+      const away = spreadStep(s, world, me);
+      if (away) return away;
+    }
     // Lot 12 : une toile (sans dégâts) ne vise pas une cible déjà prise ou entravée.
     const webOnly = !!ranged.noDamage;
     const options = targets
       .filter((x) => !x.structure && !(webOnly && (x.restraint || immobilizedByEffect(x))))
       .map((x) => ({ target: x, ev: evaluateStrike(s, world, me, x, ranged.weaponId) }))
       .filter((o) => o.ev.possible && hitChance(o.ev) >= AI_HIT_THRESHOLD);
-    const best = pickTarget(world, me, options);
+    const best = pickPrey(s, world, me, options, ranged.weaponId);
     if (best) {
       return {
         type: 'strike',

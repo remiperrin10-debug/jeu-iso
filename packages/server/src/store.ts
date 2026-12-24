@@ -69,10 +69,11 @@ export interface ScoreRow extends NewScore {
   createdAt: string;
 }
 
-/** Ordre du tableau : victoire, vague atteinte, XP ; à égalité, la plus ancienne d'abord. */
+/** Ordre du tableau : victoire, palier (Challenger), vague atteinte, XP ; à égalité, la plus ancienne d'abord. */
 export function compareScores(a: ScoreRow, b: ScoreRow): number {
   return (
     Number(b.won) - Number(a.won) ||
+    tierOf(b) - tierOf(a) ||
     b.wave - a.wave ||
     b.xp - a.xp ||
     a.createdAt.localeCompare(b.createdAt) ||
@@ -81,8 +82,17 @@ export function compareScores(a: ScoreRow, b: ScoreRow): number {
 }
 
 /** Rang d'un score : 1 + le nombre de scores strictement meilleurs (ex æquo au même rang). */
-export function better(a: Pick<NewScore, 'won' | 'wave' | 'xp'>, b: typeof a): boolean {
-  return a.won !== b.won ? a.won : a.wave !== b.wave ? a.wave > b.wave : a.xp > b.xp;
+export function better(a: Pick<NewScore, 'won' | 'wave' | 'xp' | 'hero'>, b: typeof a): boolean {
+  if (a.won !== b.won) return a.won;
+  if (tierOf(a) !== tierOf(b)) return tierOf(a) > tierOf(b);
+  return a.wave !== b.wave ? a.wave > b.wave : a.xp > b.xp;
+}
+
+/** Palier Challenger d'un score : 1 pour les runs d'avant les paliers, 0 hors du mode. */
+export function tierOf(x: Pick<NewScore, 'hero'>): number {
+  if (!isChallengerScore(x)) return 0;
+  const tier = (x.hero as { tier?: unknown }).tier;
+  return typeof tier === 'number' ? tier : 1;
 }
 
 /** Le meilleur score de chaque joueur, dans l'ordre du tableau. */
@@ -136,6 +146,8 @@ export interface Store {
   addScore(score: NewScore): Promise<boolean>;
   /** Les meilleurs scores, dans l'ordre du tableau (celui du mode Challenger est à part). */
   listScores(limit: number, challenger?: boolean): Promise<ScoreRow[]>;
+  /** Plus haut palier Challenger gagné par ce joueur (0 : aucun). */
+  bestTier(userId: number): Promise<number>;
   /** Classement d'un défi du jour : le meilleur essai de chaque joueur. */
   listDaily(date: string, limit: number): Promise<ScoreRow[]>;
   /** Score d'une run, avec son rang et le nombre de runs classées (dans son tableau). */
@@ -144,6 +156,8 @@ export interface Store {
 
 /** Run en mode Challenger, en SQL (faux pour les scores plus anciens). */
 const CHALLENGER_SQL = `(coalesce(hero->>'challenger', 'false') = 'true')`;
+/** Palier d'un score, en SQL (0 hors du mode Challenger, 1 avant les paliers). */
+const TIER_SQL = `(CASE WHEN ${CHALLENGER_SQL} THEN coalesce((hero->>'tier')::int, 1) ELSE 0 END)`;
 
 const nowIso = (): string => new Date().toISOString();
 
@@ -328,6 +342,11 @@ export class MemoryStore implements Store {
       .filter((x) => isChallengerScore(x) === challenger)
       .sort(compareScores)
       .slice(0, limit);
+  }
+  async bestTier(userId: number): Promise<number> {
+    return this.scores
+      .filter((x) => x.userId === userId && x.won)
+      .reduce((n, x) => Math.max(n, tierOf(x)), 0);
   }
   async scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null> {
     const score = this.scores.find((x) => x.code === code);
@@ -625,10 +644,17 @@ export class SqlStore implements Store {
   async listScores(limit: number, challenger = false): Promise<ScoreRow[]> {
     const r = await this.db.query(
       `SELECT * FROM jeu_iso.scores WHERE ${CHALLENGER_SQL} = $2
-       ORDER BY won DESC, wave DESC, xp DESC, created_at ASC, id ASC LIMIT $1`,
+       ORDER BY won DESC, ${TIER_SQL} DESC, wave DESC, xp DESC, created_at ASC, id ASC LIMIT $1`,
       [limit, challenger],
     );
     return r.rows.map(toScore);
+  }
+  async bestTier(userId: number): Promise<number> {
+    const r = await this.db.query(
+      `SELECT max(${TIER_SQL}) AS tier FROM jeu_iso.scores WHERE user_id = $1 AND won`,
+      [userId],
+    );
+    return Number(r.rows[0]?.tier ?? 0);
   }
   async scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null> {
     const r = await this.db.query('SELECT * FROM jeu_iso.scores WHERE partie_code = $1', [code]);
@@ -640,8 +666,8 @@ export class SqlStore implements Store {
          (SELECT count(*) FROM jeu_iso.scores WHERE ${CHALLENGER_SQL} = $4) AS total,
          (SELECT count(*) FROM jeu_iso.scores
            WHERE ${CHALLENGER_SQL} = $4
-             AND (won::int, wave, xp) > ($1::int, $2::int, $3::int)) AS better`,
-      [score.won ? 1 : 0, score.wave, score.xp, isChallengerScore(score)],
+             AND (won::int, ${TIER_SQL}, wave, xp) > ($1::int, $5::int, $2::int, $3::int)) AS better`,
+      [score.won ? 1 : 0, score.wave, score.xp, isChallengerScore(score), tierOf(score)],
     );
     return {
       score,
