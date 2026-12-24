@@ -229,7 +229,7 @@ export const CHALLENGER_RULES: readonly string[] = [
   'Soins : seulement les potions, les élixirs de vie, l’infirmerie (1 po par PV) et les PV gagnés avec un niveau.',
   'Une vague repoussée ne rend aucun PV. Le magicien tombé qui survit repart à 1 PV.',
   'Gardes et renforts meurent à 0 PV. Pas de prêtre ; Lyra et Elio ne soignent plus.',
-  'Le cœur et les ouvrages ne se réparent qu’avec des pièces de construction : 20 PV par pièce.',
+  'Le cœur et les ouvrages ne se réparent qu’avec des pièces de construction : 1 PV par pièce pour le cœur, 20 PV pour un ouvrage.',
 ];
 
 /** Carte et réglages de la run. */

@@ -17,7 +17,7 @@ import { bossById } from '../data/bosses.ts';
 import { spellById } from '../data/spells.ts';
 import { isEventWave } from './events.ts';
 import { fearless, hasBoon, hasRelic, isChallenger } from './relics.ts';
-import { restRecovery } from '../combat/conditions.ts';
+import { maxHpOf, restRecovery } from '../combat/conditions.ts';
 import { HERO_POINTS_MAX, gainHeroPoints, heroPointsOf } from '../combat/heroPoints.ts';
 import { FENN_LEVEL3 } from '../data/pregens.ts';
 import type { Ctx } from '../combat/core.ts';
@@ -362,6 +362,8 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   const fallen = s.creatures.filter((c) => c.side === 'enemy' && c.group === group);
   countKills(ctx, fallen);
   s.creatures = s.creatures.filter((c) => !(c.side === 'enemy' && c.group === group));
+  // Fosses à pieux : couvertes de nouveau.
+  s.traps = (s.traps ?? []).map((t) => (t.spent ? { ...t, spent: false } : t));
   // Ponts coupés : retendus.
   s.creatures = s.creatures.filter((c) => c.structure !== 'gap');
   // Portes doublées d'une herse : la porte revient, la grille remonte. En Challenger, rien n'est
@@ -377,7 +379,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     if (c.dead) log(ctx, 'info', `${c.name} est reconstruit.`);
     c.dead = false;
     c.unconscious = false;
-    c.hp = repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax);
+    c.hp = repairedHp(s, c.structure, maxHpOf(ctx.world, c));
   }
   run.boons = [];
   run.doused = false;

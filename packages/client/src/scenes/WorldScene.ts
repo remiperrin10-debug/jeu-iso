@@ -95,6 +95,8 @@ import {
   ignoresTerrain,
   mendCost,
   mendProblem,
+  PLATE,
+  plateTarget,
   templateOf,
   weaponById,
   zOf,
@@ -560,6 +562,7 @@ export class WorldScene extends Phaser.Scene {
     }
     for (const t of traps)
       if (!this.trapViews.has(t.id)) this.trapViews.set(t.id, new TrapView(this, t, index));
+    for (const t of traps) this.trapViews.get(t.id)?.setSpent(!!t.spent);
     // Lot 8 : sources de lumière visibles (braseros de la carte, orbes de Lumière).
     const lights = lightSources(s, this.session.world, this.displayedMapId).filter(
       (l) => !l.holderId,
@@ -1653,10 +1656,10 @@ export class WorldScene extends Phaser.Scene {
   /** Un ouvrage ou un garde, en une ligne. */
   private defenderLine(c: Creature): string {
     const t = this.session.world.templates[c.templateId];
-    const hard = t?.hardness ? `, Solidité ${t.hardness}` : '';
+    const hard = t?.hardness ? `, Solidité ${t.hardness + (c.plated ? 3 : 0)}` : '';
     if (c.dead) return `${c.name} : détruit (reconstruit après la vague).`;
     const who = c.npcAlly ? ' — mené par l’ordinateur' : '';
-    return `${c.name} : ${c.hp}/${t?.hpMax ?? '?'} PV${hard}${who}.`;
+    return `${c.name} : ${c.hp}/${t ? maxHpOf(this.session.world, c) : '?'} PV${c.plated ? ' (ferré)' : ''}${hard}${who}.`;
   }
 
   /** Préférence entre des pions qui se recouvrent : 0 pour ce que l'action vise d'habitude. */
@@ -1907,7 +1910,13 @@ export class WorldScene extends Phaser.Scene {
    * l'ouvrage, qui monte bien au-dessus de sa case.
    */
   private toolCell(wx: number, wy: number, cell: Cell | undefined): Cell | undefined {
-    if (this.tool !== 'portcullis' && this.tool !== 'remove' && this.tool !== 'mend') return cell;
+    if (
+      this.tool !== 'portcullis' &&
+      this.tool !== 'remove' &&
+      this.tool !== 'mend' &&
+      this.tool !== 'plate'
+    )
+      return cell;
     const works = this.session.state.survival?.works;
     const damaged = damagedWorks(this.session.state, this.session.world);
     const fits = (c: Creature): boolean =>
@@ -1915,7 +1924,9 @@ export class WorldScene extends Phaser.Scene {
         ? c.structure === 'gate'
         : this.tool === 'mend'
           ? damaged.includes(c)
-          : !!works?.placed.includes(c.id) || !!works?.herses?.some((h) => h.id === c.id);
+          : this.tool === 'plate'
+            ? !!plateTarget(this.session.state, c.pos).work
+            : !!works?.placed.includes(c.id) || !!works?.herses?.some((h) => h.id === c.id);
     const under = this.session.state.creatures
       .filter(
         (c) => fits(c) && (!c.dead || this.tool === 'mend') && this.views.get(c.id)?.covers(wx, wy),
@@ -1954,7 +1965,9 @@ export class WorldScene extends Phaser.Scene {
             ? { type: 'removeWork', pos }
             : this.tool === 'mend'
               ? { type: 'mendWork', pos }
-              : { type: 'buildWork', kind: this.tool, pos },
+              : this.tool === 'plate'
+                ? { type: 'plateWork', pos }
+                : { type: 'buildWork', kind: this.tool, pos },
       );
       if (err) this.game.events.emit('toast', err);
       return;
@@ -2599,6 +2612,14 @@ export class WorldScene extends Phaser.Scene {
           ok
             ? 'Clic : reprendre cet ouvrage (ses pièces reviennent)'
             : 'On ne reprend que ce qu’on a construit.',
+        );
+      } else if (this.tool === 'plate') {
+        const target = cell ? plateTarget(state, cell) : { problem: 'Hors du sol.' };
+        ok = !!target.work;
+        lines.push(
+          target.work
+            ? `${target.work.name} : +${PLATE.hp} PV, Solidité +${PLATE.hardness}. Clic : ferrer (${PLATE.cost} pièces)`
+            : (target.problem ?? ''),
         );
       } else if (this.tool === 'mend') {
         const c = cell && damagedAt(state, this.session.world, cell);

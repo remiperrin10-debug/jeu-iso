@@ -161,7 +161,7 @@ export class TrapView {
     const f = feetOf(index, trap.pos);
     this.gfx = scene.add.graphics().setPosition(f.x, f.y);
     this.gfx.setDepth(depthOf(trap.pos.x, trap.pos.y, f.z, true) - 2);
-    this.image = addDecor(scene, 'chausse-trappes', f.x, f.y);
+    this.image = addDecor(scene, trap.kind === 'pit' ? 'fosse' : 'chausse-trappes', f.x, f.y);
     this.image?.setDepth(this.gfx.depth);
     if (this.image) return;
     const spikes: [number, number][] = [
@@ -179,6 +179,11 @@ export class TrapView {
       this.gfx.fillTriangle(x - 3, y + 2, x + 3, y + 2, x, y - 4);
       this.gfx.strokeTriangle(x - 3, y + 2, x + 3, y + 2, x, y - 4);
     }
+  }
+
+  /** Fosse déjà déclenchée : assombrie jusqu'à la prochaine vague. */
+  setSpent(spent: boolean): void {
+    this.image?.setTint(spent ? 0x6a6a6a : 0xffffff);
   }
 
   setVisible(v: boolean): void {

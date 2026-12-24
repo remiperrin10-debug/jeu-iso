@@ -243,29 +243,38 @@ describe('réparer entre les vagues (Challenger)', () => {
     expect(problem(easy.s, { type: 'mendWork' })).not.toBeNull();
   });
 
-  it('20 PV par pièce : par genre, sur la carte, ou tout', () => {
-    const { s, wall, barricade } = wrecked();
-    expect(mendCost(s, world, heartOf(s))).toBe(2);
+  it('le cœur : une pièce par PV, un clic à la fois', () => {
+    const { s, wall } = wrecked();
+    expect(mendCost(s, world, heartOf(s))).toBe(35);
     let t = apply(s, { type: 'mendWork', kind: 'heart' }, world);
-    expect(heartOf(t).hp).toBe(80);
+    expect(heartOf(t).hp).toBe(46);
+    expect(t.survival!.works!.points).toBe(9);
+    t = apply(t, { type: 'mendWork', pos: heartOf(t).pos }, world);
+    expect(heartOf(t).hp).toBe(47);
     expect(t.survival!.works!.points).toBe(8);
     expect(creature(t, wall).hp).toBe(25);
-    t = apply(t, { type: 'mendWork', pos: creature(t, wall).pos }, world);
-    expect(creature(t, wall).hp).toBe(40);
-    expect(t.survival!.works!.points).toBe(7);
-    t = apply(s, { type: 'mendWork' }, world);
-    expect(damagedWorks(t, world)).toEqual([]);
-    expect(creature(t, barricade)).toMatchObject({ dead: false, hp: 12 });
-    expect(t.survival!.works!.points).toBe(10 - 2 - 1 - 1);
   });
 
-  it('trop peu de pièces : le cœur d’abord, et une partie seulement', () => {
+  it('les ouvrages : 20 PV par pièce, sur la carte ou tous ensemble, sans le cœur', () => {
+    const { s, wall, barricade } = wrecked();
+    let t = apply(s, { type: 'mendWork', pos: creature(s, wall).pos }, world);
+    expect(creature(t, wall).hp).toBe(40);
+    expect(t.survival!.works!.points).toBe(9);
+    t = apply(s, { type: 'mendWork' }, world);
+    expect(damagedWorks(t, world).map((c) => c.structure)).toEqual(['heart']);
+    expect(heartOf(t).hp).toBe(45);
+    expect(creature(t, barricade)).toMatchObject({ dead: false, hp: 12 });
+    expect(t.survival!.works!.points).toBe(10 - 1 - 1);
+  });
+
+  it('plus de pièces : plus de réparation', () => {
     const { s } = wrecked();
     s.survival!.works!.points = 1;
-    const t = apply(s, { type: 'mendWork' }, world);
-    expect(heartOf(t).hp).toBe(65);
+    const t = apply(s, { type: 'mendWork', kind: 'heart' }, world);
+    expect(heartOf(t).hp).toBe(46);
     expect(t.survival!.works!.points).toBe(0);
     expect(problem(t, { type: 'mendWork' })).toMatch(/pièces/);
+    expect(problem(t, { type: 'mendWork', kind: 'heart' })).toMatch(/pièces/);
   });
 
   it('case prise : la ruine attend ; démonter un ouvrage abîmé ne rend pas tout', () => {

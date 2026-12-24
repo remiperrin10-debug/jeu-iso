@@ -31,6 +31,8 @@ import {
   sickenedOf,
 } from './effects.ts';
 import { hasEffect } from './flags.ts';
+import { basicSaveFactor } from './spells.ts';
+import { levelDc } from './spells11.ts';
 import type { AttackProfile, CreatureTemplate } from '../data/templates.ts';
 import { facingFromStep } from '../grid/directions.ts';
 import {
@@ -63,6 +65,7 @@ import {
   distanceFeet,
   inMeleeReach,
   isFlankedBy,
+  mapOf,
 } from '../rules/geometry.ts';
 import type {
   Creature,
@@ -468,6 +471,7 @@ function attackParts(
   // Héroïsme, fortifié, Assistance divine) : le plus fort, le premier à égalité.
   const candidates: (ModifierPart | null)[] = [
     blessedBy(s, attacker) ? { label: 'Bénédiction', value: 1 } : null,
+    underStandard(s, attacker) ? { label: 'Étendard', value: 1 } : null,
     battleCryActive(s, attacker) ? { label: 'Cri de guerre', value: 1 } : null,
     // Lot 11 : Hymne de courage du barde.
     hasEffect(attacker, 'anthem') ? { label: ANTHEM_LABEL, value: 1 } : null,
@@ -1388,7 +1392,7 @@ function dropPortcullis(ctx: Ctx, gate: Creature): boolean {
   log(ctx, 'damage', `${gate.name} est détruite : la herse tombe derrière elle !`);
   gate.templateId = t.id;
   gate.name = t.name;
-  gate.hp = t.hpMax;
+  gate.hp = maxHpOf(ctx.world, gate);
   // Une échelle dressée contre la porte tombe avec elle.
   const siege = ctx.s.survival?.siege;
   if (siege?.placed) siege.placed = siege.placed.filter((id) => id !== gate.id);
@@ -1412,6 +1416,7 @@ function die(ctx: Ctx, c: Creature): void {
   log(ctx, 'damage', c.structure ? `${c.name} est détruit.` : `${c.name} meurt.`);
   relicsOnKill(ctx, c);
   corrosiveBlood(ctx, c);
+  if (c.structure === 'barrel') explode(ctx, c);
 }
 
 /**
@@ -1656,6 +1661,7 @@ export function applyDamage(
   }
   const hardness =
     (templateOf(ctx.world, target).hardness ?? 0) +
+    (target.plated ? 3 : 0) +
     (target.structure && hasRelic(ctx.s, 'macon') ? 2 : 0);
   if (hardness > 0 && amount > 0) {
     const after = Math.max(0, amount - hardness);
@@ -1739,6 +1745,63 @@ function relicBacklash(ctx: Ctx, target: Creature, hurt: number): void {
     log(ctx, 'damage', `Ronces vivantes : ${by.name} subit 3 dégâts perforants.`);
     applyDamage(ctx, by, 3, false, 0, 'piercing');
   }
+}
+
+/** Étendard construit (survie) : à 15 ft, les défenseurs frappent mieux. */
+function underStandard(s: GameState, c: Creature): boolean {
+  return (
+    c.side === 'party' &&
+    s.creatures.some(
+      (x) =>
+        x.structure === 'standard' &&
+        !x.dead &&
+        x.mapId === c.mapId &&
+        distanceFeet(x.pos, c.pos) <= 15,
+    )
+  );
+}
+
+/** Baril incendiaire détruit : explosion de 10 ft, amis, ennemis et ouvrages. */
+function explode(ctx: Ctx, barrel: Creature): void {
+  const s = ctx.s;
+  const level = s.survival?.level ?? 3;
+  const roll = rollDice(ctx, level, 6);
+  log(ctx, 'damage', `${barrel.name} explose : ${roll.text} = ${roll.total} de feu.`);
+  const hit = s.creatures.filter(
+    (c) => !c.dead && c.mapId === barrel.mapId && distanceFeet(c.pos, barrel.pos) <= 10,
+  );
+  ctx.events.push({
+    type: 'bossZone',
+    creatureId: barrel.id,
+    name: 'Baril incendiaire',
+    damage: 'fire',
+    cells: zoneAround(ctx, barrel),
+  });
+  const quiet = ctx.quietDamage;
+  ctx.quietDamage = true;
+  for (const c of hit) {
+    // Une explosion en chaîne a pu l'emporter.
+    if (c.dead || !s.creatures.includes(c)) continue;
+    if (c.structure) {
+      applyDamage(ctx, c, roll.total, false, 0, 'fire');
+      continue;
+    }
+    const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex'), levelDc(level), {
+      label: 'Baril incendiaire',
+      sourceId: barrel.id,
+    });
+    const amount = Math.floor(roll.total * basicSaveFactor(degree));
+    if (amount > 0)
+      applyDamage(ctx, c, adjustDamage(ctx, c, amount, 'fire'), degree === 'critFailure');
+  }
+  ctx.quietDamage = quiet ?? false;
+}
+
+function zoneAround(ctx: Ctx, at: Creature): Pos[] {
+  const index = mapOf(ctx.world, at);
+  return index.def.cells
+    .filter((c) => c.walkable && c.layer === at.pos.layer && distanceFeet(c, at.pos) <= 10)
+    .map((c) => ({ x: c.x, y: c.y, layer: c.layer }));
 }
 
 /** Pacte « Sapeurs » : dégâts ajoutés à chaque coup contre un ouvrage. */

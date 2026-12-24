@@ -9,7 +9,8 @@
  * fermer tout chemin vers le cœur (une porte ou une barricade compte comme un passage : elle cède).
  */
 import type { Ctx } from '../combat/core.ts';
-import { fail, log, templateOf } from '../combat/core.ts';
+import { maxHpOf } from '../combat/conditions.ts';
+import { fail, log } from '../combat/core.ts';
 import { forgetVision } from '../vision/view.ts';
 import { neighborsOf } from '../grid/neighbors.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
@@ -84,6 +85,26 @@ export const WORKS: Readonly<Record<WorkKind, WorkDef>> = {
     template: 'chaudron',
     text: 'Une fois par vague, un défenseur à côté le verse (2 actions) : 4d6 de feu sur 4 cases à 15 ft, par-dessus les portes. Réflexes DD 18. Brûle aussi vos alliés.',
   },
+  pit: {
+    kind: 'pit',
+    name: 'Fosse à pieux',
+    cost: 3,
+    text: 'Piège, une fois par vague : Réflexes de base au DD du niveau du magicien, autant de d6 perforants que ce niveau ; un échec fait tomber. Blesse aussi vos alliés.',
+  },
+  barrel: {
+    kind: 'barrel',
+    name: 'Baril incendiaire',
+    cost: 2,
+    template: 'baril',
+    text: 'Détruit, il explose à 10 ft : autant de d6 de feu que le niveau du magicien, Réflexes de base. Tirez dessus au bon moment : il brûle aussi vos alliés et vos ouvrages.',
+  },
+  standard: {
+    kind: 'standard',
+    name: 'Étendard',
+    cost: 4,
+    template: 'etendard',
+    text: 'À 15 ft, vos défenseurs ont +1 de statut à l’attaque.',
+  },
   portcullis: {
     kind: 'portcullis',
     name: 'Herse',
@@ -125,6 +146,8 @@ export function heartReachable(s: GameState, index: MapIndex, extra: readonly Po
         c.structure === 'brazier' ||
         c.structure === 'ballista' ||
         c.structure === 'cauldron' ||
+        c.structure === 'barrel' ||
+        c.structure === 'standard' ||
         c.structure === 'gap')
     )
       solid.add(index.keyOf(c.pos));
@@ -184,7 +207,7 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
       Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) < WORK_SPAWN_GAP
     )
       return 'Trop près d’une arrivée ennemie.';
-  if (kind === 'caltrops')
+  if (kind === 'caltrops' || kind === 'pit')
     return (s.traps ?? []).length >= MAX_TRAPS ? `${MAX_TRAPS} pièges au plus.` : null;
   if (cell.stairs) return 'Pas sur un escalier.';
   if (run.works.placed.length >= MAX_WORKS) return `${MAX_WORKS} ouvrages au plus.`;
@@ -208,7 +231,10 @@ export function buildWork(ctx: Ctx, intent: Extract<Intent, { type: 'buildWork' 
     run.works = { ...run.works, herses: [...(run.works.herses ?? []), herse] };
   } else if (!def.template) {
     while ((s.traps ?? []).some((t) => t.id === `bati-${n}`)) n++;
-    s.traps = [...(s.traps ?? []), { id: `bati-${n}`, kind: 'caltrops', mapId, pos }];
+    s.traps = [
+      ...(s.traps ?? []),
+      { id: `bati-${n}`, kind: intent.kind === 'pit' ? 'pit' : 'caltrops', mapId, pos },
+    ];
   } else {
     const t = ctx.world.templates[def.template];
     if (!t) fail('not_allowed', 'Ouvrage introuvable.');
@@ -238,7 +264,7 @@ export function removeWork(ctx: Ctx, intent: Extract<Intent, { type: 'removeWork
   const def = c
     ? Object.values(WORKS).find((w) => w.template === c.templateId)
     : trap
-      ? WORKS.caltrops
+      ? WORKS[trap.kind]
       : herse
         ? WORKS.portcullis
         : undefined;
@@ -246,7 +272,7 @@ export function removeWork(ctx: Ctx, intent: Extract<Intent, { type: 'removeWork
   if (herse && gate && !c && !trap && gate.templateId !== herse.templateId)
     fail('not_allowed', 'Réparez d’abord cette porte.');
   // Challenger : un ouvrage abîmé ne rend qu'une partie de ses pièces.
-  const max = c ? repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax) : 1;
+  const max = c ? repairedHp(s, c.structure, maxHpOf(ctx.world, c)) : 1;
   const back =
     c && (c.dead || c.hp < max) ? Math.floor((def.cost * (c.dead ? 0 : c.hp)) / max) : def.cost;
   if (c) s.creatures = s.creatures.filter((x) => x.id !== c.id);
@@ -260,4 +286,118 @@ export function removeWork(ctx: Ctx, intent: Extract<Intent, { type: 'removeWork
     run.works.herses = (run.works.herses ?? []).filter((h) => h.id !== herse.id);
   forgetVision(s);
   log(ctx, 'info', `${def.name} : repris (${run.works.points} pièces de construction).`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Améliorations (inventions du jeu)
+// ---------------------------------------------------------------------------------------------
+
+export const HEART_UPGRADE = { cost: 6, hp: 20, most: 5 } as const;
+export const PLATE = { cost: 2, hp: 20, hardness: 3 } as const;
+const PLATABLE: readonly string[] = [
+  'gate',
+  'door',
+  'palisade',
+  'barricade',
+  'ballista',
+  'cauldron',
+];
+
+/** Entraînement d'un garde : profil suivant, prix, et niveau du magicien demandé. */
+export const GUARD_TRAINING: Readonly<
+  Record<string, { to: string; cost: number; heroLevel: number }>
+> = {
+  'garde-fortin': { to: 'garde-fortin-4', cost: 5, heroLevel: 5 },
+  'garde-fortin-4': { to: 'garde-fortin-7', cost: 8, heroLevel: 8 },
+};
+
+function prepWorks(
+  ctx: Ctx,
+  cost: number,
+): NonNullable<NonNullable<GameState['survival']>['works']> {
+  const run = ctx.s.survival;
+  if (!run?.works || ctx.s.combat || run.phase !== 'prep')
+    fail('not_allowed', 'On améliore ses défenses entre les vagues.');
+  if (run.works.points < cost) fail('not_allowed', 'Pas assez de pièces de construction.');
+  return run.works;
+}
+
+function pay(ctx: Ctx, cost: number): void {
+  const run = ctx.s.survival;
+  if (run?.works) run.works = { ...run.works, points: run.works.points - cost };
+}
+
+/** Le cœur, chaque fois +20 PV (cinq fois au plus). */
+export function reinforceHeart(ctx: Ctx): void {
+  prepWorks(ctx, HEART_UPGRADE.cost);
+  const heart = ctx.s.creatures.find((c) => c.id === ctx.s.survival?.heartId);
+  if (!heart) fail('not_allowed', 'Pas de cœur à renforcer.');
+  if ((heart.bonusHp ?? 0) >= HEART_UPGRADE.hp * HEART_UPGRADE.most)
+    fail('not_allowed', 'Le cœur est déjà renforcé au maximum.');
+  pay(ctx, HEART_UPGRADE.cost);
+  heart.bonusHp = (heart.bonusHp ?? 0) + HEART_UPGRADE.hp;
+  heart.hp = Math.min(
+    repairedHp(ctx.s, 'heart', maxHpOf(ctx.world, heart)),
+    heart.hp + HEART_UPGRADE.hp,
+  );
+  log(ctx, 'info', `${heart.name} renforcé : ${maxHpOf(ctx.world, heart)} PV au maximum.`);
+}
+
+/** L'ouvrage de cette case que l'on peut ferrer, ou pourquoi on ne peut pas. */
+export function plateTarget(
+  s: GameState,
+  p: { x: number; y: number },
+): { work?: Creature; problem?: string } {
+  const c = s.creatures.find(
+    (x) => PLATABLE.includes(x.structure ?? '') && x.pos.x === p.x && x.pos.y === p.y,
+  );
+  if (!c) return { problem: 'On ferre une porte, une palissade, une barricade ou un engin.' };
+  if (c.dead) return { problem: 'Réparez-le d’abord.' };
+  if (c.plated) return { problem: 'Déjà ferré.' };
+  if ((s.survival?.works?.points ?? 0) < PLATE.cost)
+    return { problem: 'Pas assez de pièces de construction.' };
+  return { work: c };
+}
+
+/** Ferrer un ouvrage : +20 PV et +3 de Solidité, jusqu'à la fin de la run. */
+export function plateWork(ctx: Ctx, intent: Extract<Intent, { type: 'plateWork' }>): void {
+  prepWorks(ctx, PLATE.cost);
+  const { work, problem } = plateTarget(ctx.s, intent.pos);
+  if (!work) fail('invalid_target', problem ?? 'Rien à ferrer ici.');
+  pay(ctx, PLATE.cost);
+  work.plated = true;
+  work.bonusHp = (work.bonusHp ?? 0) + PLATE.hp;
+  work.hp += PLATE.hp;
+  log(ctx, 'info', `${work.name} : ferré (+${PLATE.hp} PV, Solidité +${PLATE.hardness}).`);
+}
+
+/** Pourquoi ce garde ne peut pas être entraîné maintenant, ou null. */
+export function trainProblem(s: GameState, c: Creature): string | null {
+  const next = c.npcAlly && !c.dead ? GUARD_TRAINING[c.templateId] : undefined;
+  if (!next) return 'Entraînement terminé.';
+  if ((s.survival?.level ?? 3) < next.heroLevel)
+    return `Quand le magicien sera au niveau ${next.heroLevel}.`;
+  if ((s.survival?.works?.points ?? 0) < next.cost) return 'Pas assez de pièces de construction.';
+  return null;
+}
+
+/** Un garde devient aguerri, puis vétéran. Les PV gagnés s'ajoutent, les blessures restent. */
+export function trainGuard(ctx: Ctx, intent: Extract<Intent, { type: 'trainGuard' }>): void {
+  prepWorks(ctx, 0);
+  const c = ctx.s.creatures.find((x) => x.id === intent.guardId);
+  if (!c) fail('invalid_target', 'Garde inconnu.');
+  const why = trainProblem(ctx.s, c);
+  const next = GUARD_TRAINING[c.templateId];
+  const t = next ? ctx.world.templates[next.to] : undefined;
+  if (why || !next || !t) fail('not_allowed', why ?? 'Entraînement impossible.');
+  pay(ctx, next.cost);
+  const before = maxHpOf(ctx.world, c);
+  const number = c.name.match(/\d+$/)?.[0] ?? '';
+  Object.assign(c, {
+    templateId: t.id,
+    name: `${t.name} ${number}`.trim(),
+    speedFeet: t.speedFeet,
+  });
+  c.hp = Math.max(1, c.hp + maxHpOf(ctx.world, c) - before);
+  log(ctx, 'info', `${c.name} : entraîné (créature ${t.level}, ${maxHpOf(ctx.world, c)} PV).`);
 }

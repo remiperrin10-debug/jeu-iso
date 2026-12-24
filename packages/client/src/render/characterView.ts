@@ -166,6 +166,8 @@ function structureImage(
   if (dead) return 'debris';
   if (kind === 'ballista') return 'baliste';
   if (kind === 'cauldron') return 'chaudron';
+  if (kind === 'barrel') return 'baril';
+  if (kind === 'standard') return 'etendard';
   if (templateId === 'herse') return 'herse';
   if (kind === 'gate') return 'porte';
   if (kind === 'barricade') return worn ? 'barricade-abimee' : 'barricade';

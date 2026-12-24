@@ -19,6 +19,7 @@ import {
   arrivalSides,
   damagedWorks,
   isChallenger,
+  maxHpOf,
   sideName,
   WAVE_COUNT,
   EVENTS,
@@ -56,7 +57,7 @@ function tale(image: string | undefined, ...text: HTMLElement[]): HTMLElement {
 const LIST = new Intl.ListFormat('fr', { type: 'conjunction' });
 
 /** Outil de pose sur la carte, entre les vagues (événement « trap-mode »). */
-export type MapTool = 'trap' | 'remove' | 'mend' | WorkKind;
+export type MapTool = 'trap' | 'remove' | 'mend' | 'plate' | WorkKind;
 
 export interface SurvivalLinks {
   /** Nouvelle run (sur le compte) ; absent hors ligne. */
@@ -158,7 +159,7 @@ export class SurvivalPanel {
     this.bar.classList.toggle('hidden', run.phase === 'setup');
     this.bar.classList.toggle('in-combat', !!s.combat);
     const heart = s.creatures.find((c) => c.id === run.heartId);
-    const heartMax = heart ? templateOf(this.session.world, heart).hpMax : 0;
+    const heartMax = heart ? maxHpOf(this.session.world, heart) : 0;
     const wave =
       run.phase === 'fight'
         ? `${waveLabel(run.wave)} — ${runWaveDef(run).name}`

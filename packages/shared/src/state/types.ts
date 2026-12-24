@@ -34,6 +34,10 @@ export interface Creature {
   tempHp: number;
   /** Survie : bonus d'un pacte ou d'une relique (attaque, CA, sauvegardes, dégâts). */
   edge?: { label: string; attack?: number; ac?: number; save?: number; damage?: number };
+  /** Survie : PV max ajoutés contre des pièces (cœur renforcé, ouvrage ferré). */
+  bonusHp?: number;
+  /** Survie : ouvrage ferré : Solidité +3. */
+  plated?: boolean;
   /** Survie, Challenger : ce renfort meurt à 0 PV, sans passer par mourant. */
   frail?: boolean;
   /** Pacte « Dernier souffle » : reste une fois à 1 PV. */
@@ -535,7 +539,16 @@ export interface SurvivalSettings {
 
 /** Ce que le joueur construit avec ses points, entre les vagues. */
 export type WorkKind =
-  'barricade' | 'palisade' | 'brazier' | 'caltrops' | 'ballista' | 'oil' | 'portcullis';
+  | 'barricade'
+  | 'palisade'
+  | 'brazier'
+  | 'caltrops'
+  | 'ballista'
+  | 'oil'
+  | 'portcullis'
+  | 'pit'
+  | 'barrel'
+  | 'standard';
 
 /** Lot 7 : run du mode survie (défendre le fortin contre 10 vagues). */
 export interface SurvivalState {
@@ -633,7 +646,9 @@ export interface SurvivalState {
 /** Lot 7 : piège posé sur une case (chausse-trappes, Player Core p. 287). */
 export interface Trap {
   id: string;
-  kind: 'caltrops';
+  kind: 'caltrops' | 'pit';
+  /** Fosse à pieux déjà déclenchée : elle resservira à la prochaine vague. */
+  spent?: boolean;
   mapId: string;
   pos: Pos;
 }
@@ -775,6 +790,10 @@ export type Intent =
   | { type: 'careFor'; patientId: string | null }
   /** Survie, Challenger : réparer contre des pièces : l'ouvrage d'une case, un genre, ou tout. */
   | { type: 'mendWork'; pos?: Pos; kind?: StructureKind }
+  /** Survie : renforcer le cœur, ferrer un ouvrage, entraîner un garde (des pièces). */
+  | { type: 'reinforceHeart' }
+  | { type: 'plateWork'; pos: Pos }
+  | { type: 'trainGuard'; guardId: string }
   /** Survie : changer des pièces de construction en or. */
   | { type: 'sellPieces'; qty: number }
   /** Lot 7, étape 3 (survie) : poser un piège ou une barricade du stock sur une case. */

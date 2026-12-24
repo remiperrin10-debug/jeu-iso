@@ -4,6 +4,7 @@
  * niveau : 18 au niveau 3, 19 au niveau 4, 20 au niveau 5). Arcanes : compétence maîtrisée d'un
  * magicien d'Intelligence +4. Le reste est inventé pour le jeu.
  */
+import { levelDc } from '../combat/spells11.ts';
 import type { GameState } from '../state/types.ts';
 import type { BoonId } from './relics.ts';
 
@@ -467,7 +468,7 @@ export function eventById(id: string): EventDef | undefined {
 
 /** DD du niveau (GM Core, « DCs by Level »). */
 export function eventDc(level: number): number {
-  return level >= 5 ? 20 : level === 4 ? 19 : 18;
+  return levelDc(level);
 }
 
 /** Pourquoi ce choix est impossible maintenant, ou null. */

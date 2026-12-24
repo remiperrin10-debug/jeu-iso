@@ -12,18 +12,32 @@
 import { wornSkillBonus } from '../data/worn.ts';
 import type { Pos } from '../grid/types.ts';
 import { isSuccess } from '../rules/checks.ts';
+import { basicSaveFactor } from './spells.ts';
+import { levelDc } from './spells11.ts';
 import type { Creature, GameState, Trap } from '../state/types.ts';
 import type { Ctx } from './core.ts';
-import { adjustDamage, applyDamage, log, rollCheck, rollDice, templateOf } from './core.ts';
+import {
+  adjustDamage,
+  applyDamage,
+  log,
+  rollCheck,
+  rollDice,
+  saveParts,
+  setProne,
+  templateOf,
+} from './core.ts';
 
 export const CALTROPS_DC = 14;
 
 export function trapAt(s: GameState, mapId: string, p: Pos): Trap | undefined {
-  return (s.traps ?? []).find((t) => t.mapId === mapId && t.pos.x === p.x && t.pos.y === p.y);
+  return (s.traps ?? []).find(
+    (t) => !t.spent && t.mapId === mapId && t.pos.x === p.x && t.pos.y === p.y,
+  );
 }
 
 /** La créature entre dans la case d'un piège. */
 export function triggerTrap(ctx: Ctx, c: Creature, trap: Trap): void {
+  if (trap.kind === 'pit') return fallInPit(ctx, c, trap);
   const t = templateOf(ctx.world, c);
   const acrobatics = (t.skills?.acrobatics ?? t.attributes.dex) + wornSkillBonus(c, 'acrobatics');
   const degree = rollCheck(ctx, c, [{ label: 'Acrobaties', value: acrobatics }], CALTROPS_DC, {
@@ -48,4 +62,21 @@ export function triggerTrap(ctx: Ctx, c: Creature, trap: Trap): void {
   c.speedFeet = Math.max(5, c.speedFeet - 5);
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Saigne (−5 ft)' });
   log(ctx, 'info', `${c.name} saigne (1 dégât persistant, −5 ft de Vitesse).`);
+}
+
+/** Fosse à pieux (invention du jeu) : une fois par vague, Réflexes de base au DD du niveau. */
+function fallInPit(ctx: Ctx, c: Creature, trap: Trap): void {
+  const level = ctx.s.survival?.level ?? 3;
+  ctx.s.traps = (ctx.s.traps ?? []).map((t) => (t.id === trap.id ? { ...t, spent: true } : t));
+  ctx.events.push({ type: 'trapTriggered', trapId: trap.id, creatureId: c.id, spent: true });
+  const roll = rollDice(ctx, level, 6);
+  const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex'), levelDc(level), {
+    label: 'Réflexes (fosse à pieux)',
+  });
+  const amount = Math.floor(roll.total * basicSaveFactor(degree));
+  log(ctx, 'damage', `${c.name} tombe dans une fosse à pieux : ${roll.text}, ${amount} dégâts.`);
+  if (amount > 0)
+    applyDamage(ctx, c, adjustDamage(ctx, c, amount, 'piercing'), degree === 'critFailure');
+  if (!isSuccess(degree) && !c.dead && ctx.s.creatures.includes(c) && !c.prone)
+    setProne(ctx, c, 'fosse à pieux');
 }

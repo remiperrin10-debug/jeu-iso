@@ -11,6 +11,12 @@
     "scale": 0.3851,
     "top": 42.2
   },
+  "baril": {
+    "originX": 0.5,
+    "originY": 0.85,
+    "scale": 0.3,
+    "top": 29
+  },
   "barricade": {
     "originX": 0.5,
     "originY": 0.7323,
@@ -64,6 +70,18 @@
     "originY": 0.8582,
     "scale": 0.383,
     "top": 46.2
+  },
+  "etendard": {
+    "originX": 0.4865,
+    "originY": 0.93,
+    "scale": 0.385,
+    "top": 60
+  },
+  "fosse": {
+    "originX": 0.5,
+    "originY": 0.561,
+    "scale": 0.485,
+    "top": 16
   },
   "fougeres": {
     "originX": 0.5,

@@ -7,6 +7,7 @@ import {
   OIL_DICE,
   OIL_RANGE,
   REPAIR_COST,
+  isChallenger,
   REPAIR_HP,
   repairProblem,
   repairsInReach,
@@ -1193,7 +1194,9 @@ export class CombatHud extends Phaser.Scene {
         this.choiceButton(
           'Réparer ◆◆',
           'Réparer quoi ?',
-          `Interagir (2 actions) : ${REPAIR_COST} pièces de construction rendent ${REPAIR_HP} PV. Il vous en reste ${pieces}.`,
+          isChallenger(this.session.state)
+            ? `Interagir (2 actions) : ${REPAIR_COST} pièces rendent ${REPAIR_HP} PV à un ouvrage ; le cœur coûte 1 pièce par PV (${REPAIR_HP} au plus). Il vous en reste ${pieces}.`
+            : `Interagir (2 actions) : ${REPAIR_COST} pièces de construction rendent ${REPAIR_HP} PV. Il vous en reste ${pieces}.`,
           variants,
           'actions',
           'reparer',

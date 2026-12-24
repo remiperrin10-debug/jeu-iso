@@ -155,6 +155,9 @@ export function intentCue(i: Intent): Cue | null {
       return { sound: 'piege', volume: 0.7 };
     case 'removeWork':
     case 'mendWork':
+    case 'plateWork':
+    case 'reinforceHeart':
+    case 'trainGuard':
       return { sound: 'demonter' };
     case 'repairWork':
     case 'reloadBallista':

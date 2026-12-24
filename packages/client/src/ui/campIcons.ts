@@ -25,4 +25,7 @@ export const WORK_ICONS: Readonly<Record<WorkKind, string>> = {
   caltrops: 'ouvrage-chausse-trappes',
   oil: 'ouvrage-chaudron',
   portcullis: 'ouvrage-herse',
+  pit: 'ouvrage-fosse',
+  barrel: 'ouvrage-baril',
+  standard: 'ouvrage-etendard',
 };

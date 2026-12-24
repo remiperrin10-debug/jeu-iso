@@ -1079,7 +1079,7 @@ export function choosePact(ctx: Ctx, intent: Extract<Intent, { type: 'choosePact
   if (pact.id === 'coeur' || pact.id === 'vermoulu')
     for (const c of s.creatures)
       if (c.structure && !c.dead)
-        c.hp = Math.min(c.hp, repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax));
+        c.hp = Math.min(c.hp, repairedHp(s, c.structure, maxHpOf(ctx.world, c)));
   if (pact.id === 'chair') rebuildHero(ctx, 'keep');
   if (pact.id === 'desertion')
     for (const c of s.creatures.filter((x) => x.npcAlly && !x.dead).slice(maxGuards(s))) {
@@ -1298,8 +1298,7 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
     run.pacts = [daily.pactId];
     if (daily.pactId === 'brume') run.settings = { ...daily.settings, fog: true };
     for (const c of s.creatures)
-      if (c.structure)
-        c.hp = Math.min(c.hp, repairedHp(s, c.structure, templateOf(ctx.world, c).hpMax));
+      if (c.structure) c.hp = Math.min(c.hp, repairedHp(s, c.structure, maxHpOf(ctx.world, c)));
   } else if (intent.mapId || intent.settings)
     moveToMap(ctx, intent.mapId ?? 'fortin', intent.settings);
   if (isChallenger(s))

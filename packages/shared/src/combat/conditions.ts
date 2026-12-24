@@ -26,7 +26,7 @@ export { hasEffect, isBlinded, isConfused, isDazzled, isDeafened, isFascinated }
 /** PV maximum, moins le drainé (niveau × valeur), au moins 1. */
 export function maxHpOf(world: World, c: Creature): number {
   const t = templateOf(world, c);
-  return Math.max(1, t.hpMax - (c.drained ?? 0) * Math.max(1, t.level));
+  return Math.max(1, t.hpMax + (c.bonusHp ?? 0) - (c.drained ?? 0) * Math.max(1, t.level));
 }
 
 /** Valeur de mourant qui tue (4, moins condamné). */

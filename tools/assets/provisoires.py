@@ -57,6 +57,9 @@ ICONS = {
     'pacte-etoile': ('falling-star', BLUE),
     'pacte-outils': ('broken-axe', RED),
     'pacte-route': ('broken-wall', GOLD),
+    'ouvrage-fosse': ('spiky-pit', STEEL),
+    'ouvrage-baril': ('barrel', RED),
+    'ouvrage-etendard': ('vertical-banner', GOLD),
 }
 
 

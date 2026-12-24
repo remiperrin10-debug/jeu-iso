@@ -43,6 +43,8 @@ const STRUCTURE_HEIGHT: Readonly<Record<StructureKind, number>> = {
   gap: 0,
   ballista: 1,
   cauldron: 1,
+  barrel: 1,
+  standard: 1,
 };
 
 function structure(
@@ -75,6 +77,38 @@ function structure(
     hardness,
     structure: kind,
     structureHeight: STRUCTURE_HEIGHT[kind],
+    survivalOnly: true,
+  };
+}
+
+function guard(
+  level: number,
+  name: string,
+  n: { hp: number; ac: number; attack: number; damage: number; save: number },
+): CreatureTemplate {
+  return {
+    id: `garde-fortin-${level}`,
+    name,
+    level,
+    side: 'party',
+    summary: `${name}, créature ${level}, mené par l’ordinateur`,
+    attributes: { str: 4, dex: 3, con: 3, int: 0, wis: 2, cha: 0 },
+    hpMax: n.hp,
+    ac: n.ac,
+    speedFeet: 25,
+    perception: n.save,
+    fortitude: n.save + 1,
+    reflex: n.save,
+    will: n.save - 1,
+    intimidation: n.save - 2,
+    athletics: n.save + 1,
+    attacks: [
+      { weaponId: 'sap', bonus: n.attack + 1, damageBonus: n.damage, striking: 1 },
+      { weaponId: 'crossbow', bonus: n.attack, damageBonus: n.damage - 2, striking: 1 },
+    ],
+    abilities: { reactiveStrike: true },
+    traits: ['humanoid', 'human'],
+    npcAlly: true,
     survivalOnly: true,
   };
 }
@@ -149,6 +183,22 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     36,
     'Huile bouillante : 4d6 feu, une fois par vague (fer : Solidité 9, 36 PV)',
   ),
+  structure(
+    'baril',
+    'barrel',
+    'Baril incendiaire',
+    0,
+    8,
+    'Baril de poix : détruit, il explose à 10 ft (feu, autant de d6 que le niveau du magicien). 8 PV',
+  ),
+  structure(
+    'etendard',
+    'standard',
+    'Étendard',
+    5,
+    20,
+    'Étendard : à 15 ft, vos défenseurs ont +1 de statut à l’attaque (Solidité 5, 20 PV)',
+  ),
   // Herse : elle prend la place d'une porte extérieure détruite (« gate » : tout ce qui vaut pour une
   // porte vaut pour elle), mais on voit et on tire à travers.
   {
@@ -209,6 +259,10 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     npcAlly: true,
     survivalOnly: true,
   },
+  // Gardes entraînés contre des pièces de construction (survie). Chiffres de créature 4 et 7 des
+  // tables de « Building Creatures » (GM Core) ; l'équipement et les noms sont inventés.
+  guard(4, 'Garde aguerri', { hp: 60, ac: 21, attack: 13, damage: 5, save: 11 }),
+  guard(7, 'Garde vétéran', { hp: 115, ac: 25, attack: 17, damage: 10, save: 15 }),
 ];
 
 /** Survie, étape D : engins de siège ennemis (combat/siege.ts). Chiffres : hypothèses du jeu. */

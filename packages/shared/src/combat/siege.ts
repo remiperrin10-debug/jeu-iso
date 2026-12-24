@@ -27,6 +27,8 @@ import type { Pos } from '../grid/types.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import { detectionOf, knowsWhere } from '../vision/detection.ts';
 import { fallDamageAndProne } from './climb.ts';
+import { maxHpOf } from './conditions.ts';
+import { isChallenger } from '../survival/relics.ts';
 import type { Ctx } from './core.ts';
 import {
   adjustDamage,
@@ -536,7 +538,7 @@ export function repairsInReach(s: GameState, world: World, c: Creature): Creatur
         !x.dead &&
         x.mapId === c.mapId &&
         distanceFeet(x.pos, c.pos) <= 5 &&
-        x.hp < repairedHp(s, x.structure, templateOf(world, x).hpMax),
+        x.hp < repairedHp(s, x.structure, maxHpOf(world, x)),
     )
     .sort((a, b) => Number(b.structure === 'heart') - Number(a.structure === 'heart'));
 }
@@ -546,12 +548,19 @@ export function repairsInReach(s: GameState, world: World, c: Creature): Creatur
  * construction rendent 15 PV au cœur ou à un ouvrage encore debout.
  */
 export function repairProblem(s: GameState, world: World, c: Creature, id: string): string | null {
-  if ((s.survival?.works?.points ?? 0) < REPAIR_COST)
-    return `Il faut ${REPAIR_COST} pièces de construction.`;
+  const need = repairPrice(s, id).cost;
+  if ((s.survival?.works?.points ?? 0) < need)
+    return `Il faut ${need} pièce${need > 1 ? 's' : ''} de construction.`;
   if (!canOpenDoors(world, c)) return `${c.name} n’a pas de mains.`;
   return repairsInReach(s, world, c).some((x) => x.id === id)
     ? null
     : 'Rien à réparer à portée de main.';
+}
+
+/** Challenger : le cœur coûte une pièce par PV, même pendant la vague (15 PV au plus). */
+export function repairPrice(s: GameState, id: string): { cost: number; perHp: boolean } {
+  const perHp = isChallenger(s) && id === s.survival?.heartId;
+  return { cost: perHp ? 1 : REPAIR_COST, perHp };
 }
 
 export function repairWork(ctx: Ctx, c: Creature, id: string): void {
@@ -559,9 +568,10 @@ export function repairWork(ctx: Ctx, c: Creature, id: string): void {
   const run = s.survival;
   const w = s.creatures.find((x) => x.id === id);
   if (!run?.works || !w) fail('invalid_target', 'Rien à réparer.');
-  run.works = { ...run.works, points: run.works.points - REPAIR_COST };
-  const max = repairedHp(s, w.structure, templateOf(ctx.world, w).hpMax);
-  const gained = Math.min(REPAIR_HP, max - w.hp);
+  const max = repairedHp(s, w.structure, maxHpOf(ctx.world, w));
+  const { perHp } = repairPrice(s, id);
+  const gained = Math.min(REPAIR_HP, max - w.hp, perHp ? run.works.points : REPAIR_HP);
+  run.works = { ...run.works, points: run.works.points - (perHp ? gained : REPAIR_COST) };
   w.hp += gained;
   ctx.events.push({ type: 'healed', creatureId: w.id, amount: gained });
   log(

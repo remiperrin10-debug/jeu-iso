@@ -319,8 +319,19 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   }
   if (s.survival?.pactOffer?.length)
     s = apply(s, { type: 'choosePact', index: pactsAccepted ? 0 : null }, world);
-  // Mode Challenger : réparer passe avant tout le reste (le cœur d'abord).
+  // Mode Challenger : le cœur jusqu'à la moitié (une pièce par PV), les ouvrages, puis le cœur.
+  const mendHeart = (upTo: number): void => {
+    for (;;) {
+      const heart = s.creatures.find((c) => c.id === s.survival?.heartId);
+      if (!heart || heart.hp >= upTo) return;
+      const next = tryApply(s, { type: 'mendWork', kind: 'heart' }, world);
+      if (!next) return;
+      s = next;
+    }
+  };
+  mendHeart(40);
   s = tryApply(s, { type: 'mendWork' }, world) ?? s;
+  mendHeart(Infinity);
   // Étape D : une baliste dès qu'on a les pièces, à côté d'un garde.
   if ((s.survival?.works?.points ?? 0) >= 5) {
     const map = survivalMapOf(s);

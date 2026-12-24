@@ -8,11 +8,14 @@ import {
   BOONS,
   DANGER_NAMES,
   ENGINES,
+  GUARD_TRAINING,
+  HEART_UPGRADE,
   LEVEL_UPS,
   MAX_COMPANIONS,
   MAX_TRAPS,
   MAX_WORKS,
   PIECE_PRICE,
+  PLATE,
   SHOP,
   WAVE_COUNT,
   WORKS,
@@ -38,6 +41,7 @@ import {
   runeProblem,
   shopProblem,
   themeById,
+  trainProblem,
   threatDef,
   woundedDefenders,
 } from '@jeu-iso/shared';
@@ -134,6 +138,8 @@ const WORK_NAMES: Readonly<Record<string, readonly [string, string]>> = {
   ballista: ['Baliste', 'Balistes'],
   cauldron: ['Chaudron', 'Chaudrons'],
   brazier: ['Brasero', 'Braseros'],
+  barrel: ['Baril', 'Barils'],
+  standard: ['Étendard', 'Étendards'],
 };
 
 export class CampPanel {
@@ -696,6 +702,64 @@ export class CampPanel {
     );
   }
 
+  /** Améliorer : le cœur, les ouvrages, les gardes. */
+  private upgradeRows(s: GameState, points: number): HTMLElement[] {
+    const heart = s.creatures.find((c) => c.id === s.survival?.heartId);
+    const done = (heart?.bonusHp ?? 0) / HEART_UPGRADE.hp;
+    const tool = this.host.tool();
+    const row = (name: string, state: string, action: HTMLElement): HTMLElement =>
+      h(
+        'div',
+        { class: 'sv-care' },
+        h('b', {}, name),
+        h('span', { class: 'state' }, state),
+        action,
+      );
+    const poor = 'Pas assez de pièces de construction.';
+    const guards = s.creatures.filter((c) => c.npcAlly && !c.dead);
+    return [
+      h('h3', {}, 'Améliorer'),
+      row(
+        'Renforcer le cœur',
+        `+${HEART_UPGRADE.hp} PV · ${done}/${HEART_UPGRADE.most}`,
+        button(`${HEART_UPGRADE.cost} pièces`, () => this.host.act({ type: 'reinforceHeart' }), {
+          disabled:
+            done >= HEART_UPGRADE.most
+              ? 'Le cœur est renforcé au maximum.'
+              : points < HEART_UPGRADE.cost
+                ? poor
+                : false,
+        }),
+      ),
+      row(
+        'Ferrer un ouvrage',
+        `+${PLATE.hp} PV, Solidité +${PLATE.hardness}`,
+        tool === 'plate'
+          ? button('Terminer', () => this.host.setTool(null), { primary: true })
+          : button(`${PLATE.cost} pièces`, () => this.host.setTool('plate'), {
+              title: 'Puis cliquez sur la carte',
+              disabled: points < PLATE.cost ? poor : false,
+            }),
+      ),
+      ...guards.flatMap((c) => {
+        const next = GUARD_TRAINING[c.templateId];
+        const t = next ? this.session.world.templates[next.to] : undefined;
+        if (!next || !t) return [];
+        return [
+          row(
+            `Entraîner ${c.name}`,
+            `${t.name.replace('Garde ', '')} : ${t.hpMax} PV, CA ${t.ac}`,
+            button(
+              `${next.cost} pièces`,
+              () => this.host.act({ type: 'trainGuard', guardId: c.id }),
+              { disabled: trainProblem(s, c) ?? false },
+            ),
+          ),
+        ];
+      }),
+    ];
+  }
+
   /** Challenger : ce que la vague a abîmé, par genre, et son prix en pièces. */
   private mendRows(s: GameState, points: number): HTMLElement[] {
     if (!isChallenger(s)) return [];
@@ -705,11 +769,12 @@ export class CampPanel {
       return [h('p', { class: 'sv-ok' }, 'Le cœur et les ouvrages sont en bon état.')];
     const kinds = [...new Set(all.map((c) => c.structure))];
     const row = (name: string, list: typeof all, intent: Intent): HTMLElement => {
-      const cost = list.reduce((n, c) => n + mendCost(s, world, c), 0);
+      const heart = list[0]?.structure === 'heart';
+      const cost = heart ? 1 : list.reduce((n, c) => n + mendCost(s, world, c), 0);
       const down = list.filter((c) => c.dead).length;
       const only = list.length === 1 && !down ? list[0] : undefined;
       const state = only
-        ? `${only.hp} PV`
+        ? `${only.hp}/${maxHpOf(world, only)} PV`
         : [
             list.length > down ? `${list.length - down} à réparer` : '',
             down ? `${down} à refaire` : '',
@@ -721,12 +786,16 @@ export class CampPanel {
         { class: 'sv-care' },
         h('b', {}, name),
         h('span', { class: 'state' }, state),
-        button(`Réparer · ${cost} pièce${cost > 1 ? 's' : ''}`, () => this.host.act(intent), {
-          disabled: points < 1 ? 'Pas assez de pièces de construction.' : false,
-          ...(points < cost
-            ? { title: 'Pas assez de pièces pour tout : on répare ce qu’on peut.' }
-            : {}),
-        }),
+        button(
+          heart ? '+1 PV · 1 pièce' : `Réparer · ${cost} pièce${cost > 1 ? 's' : ''}`,
+          () => this.host.act(intent),
+          {
+            disabled: points < 1 ? 'Pas assez de pièces de construction.' : false,
+            ...(points < cost
+              ? { title: 'Pas assez de pièces pour tout : on répare ce qu’on peut.' }
+              : {}),
+          },
+        ),
       );
     };
     const rows = kinds.map((kind) => {
@@ -737,14 +806,16 @@ export class CampPanel {
         ...(kind ? { kind } : {}),
       });
     });
-    if (kinds.length > 1) {
-      const total = row('Tout', all, { type: 'mendWork' });
+    const works = all.filter((c) => c.structure !== 'heart');
+    if (new Set(works.map((c) => c.structure)).size > 1) {
+      const total = row('Tous les ouvrages', works, { type: 'mendWork' });
       total.classList.add('all');
       rows.push(total);
     }
     const tool = this.host.tool();
     return [
-      h('h3', {}, 'À réparer (20 PV par pièce)'),
+      h('h3', {}, 'À réparer'),
+      h('p', { class: 'gp-hint' }, 'Cœur : 1 PV par pièce. Ouvrages : 20 PV par pièce.'),
       ...rows,
       h(
         'div',
@@ -786,7 +857,9 @@ export class CampPanel {
         ),
       );
     const chosen =
-      tool && tool !== 'trap' && tool !== 'remove' && tool !== 'mend' ? WORKS[tool] : null;
+      tool && tool !== 'trap' && tool !== 'remove' && tool !== 'mend' && tool !== 'plate'
+        ? WORKS[tool]
+        : null;
     const stock = run.stock?.caltrops ?? 0;
     const placed = (s.traps ?? []).length;
     const sell = Math.min(this.sell, works.points);
@@ -805,11 +878,13 @@ export class CampPanel {
           ? 'Cliquez sur un ouvrage que vous avez construit (Échap : terminer).'
           : tool === 'mend'
             ? 'Cliquez sur un ouvrage abîmé ou détruit (Échap : terminer).'
-            : tool === 'trap'
-              ? 'Cliquez sur des cases libres du sol (Échap : terminer). Les chausse-trappes blessent aussi vos alliés !'
-              : chosen
-                ? `${chosen.text} ${tool === 'portcullis' ? 'Cliquez sur une porte.' : 'Cliquez sur des cases libres.'} Échap : terminer.`
-                : 'Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin.',
+            : tool === 'plate'
+              ? 'Cliquez sur une porte, une palissade, une barricade ou un engin (Échap : terminer).'
+              : tool === 'trap'
+                ? 'Cliquez sur des cases libres du sol (Échap : terminer). Les chausse-trappes blessent aussi vos alliés !'
+                : chosen
+                  ? `${chosen.text} ${tool === 'portcullis' ? 'Cliquez sur une porte.' : 'Cliquez sur des cases libres.'} Échap : terminer.`
+                  : 'Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin.',
       ),
       h(
         'div',
@@ -842,6 +917,7 @@ export class CampPanel {
               })
           : null,
       ),
+      ...this.upgradeRows(s, works.points),
       ...(works.points > 0
         ? [
             h(

@@ -867,6 +867,7 @@ function planUsual(s: GameState, world: World): PlannedIntent {
       c.hp > 0 &&
       // Un brasero ou un pont coupé n'est pas une cible.
       c.structure !== 'brazier' &&
+      c.structure !== 'barrel' &&
       c.structure !== 'gap',
   );
   // Lot 8, étape 2 : l'IA ne vise que ce qu'elle détecte (vue, ou ouïe : case connue).

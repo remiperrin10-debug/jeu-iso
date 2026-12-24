@@ -10,7 +10,8 @@
  *  - le cœur et les ouvrages ne se réparent que contre des pièces de construction (ci-dessous).
  */
 import type { Ctx } from '../combat/core.ts';
-import { fail, log, templateOf } from '../combat/core.ts';
+import { maxHpOf } from '../combat/conditions.ts';
+import { fail, log } from '../combat/core.ts';
 import { COMPANION_IDS, COMPANION_LEVELS, companionTemplateId } from '../data/pregens.ts';
 import type { CreatureTemplate, StructureKind } from '../data/templates.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
@@ -74,7 +75,10 @@ export function challengerTemplates(world: World): Record<string, CreatureTempla
 // Réparer entre les vagues
 // ---------------------------------------------------------------------------------------------
 
-/** PV rendus par une pièce de construction, entre deux vagues. */
+/**
+ * PV rendus par une pièce de construction, entre deux vagues ; pour le cœur, une pièce par PV et un
+ * clic à la fois (choix de Rémi, 24/12/2026).
+ */
 export const MEND_HP = 20;
 
 const MEND_ORDER: readonly StructureKind[] = [
@@ -85,6 +89,8 @@ const MEND_ORDER: readonly StructureKind[] = [
   'barricade',
   'ballista',
   'cauldron',
+  'standard',
+  'barrel',
   'brazier',
 ];
 
@@ -95,7 +101,7 @@ function fallenGate(s: GameState, c: Creature): { templateId: string; name: stri
 }
 
 function fullHp(s: GameState, world: World, c: Creature): number {
-  return repairedHp(s, c.structure, templateOf(world, c).hpMax);
+  return repairedHp(s, c.structure, maxHpOf(world, c));
 }
 
 /** Le cœur et les ouvrages abîmés ou détruits, dans l'ordre où on les répare. */
@@ -126,6 +132,7 @@ export function damagedAt(
 /** Pièces pour tout remettre en état ; un ouvrage construit puis détruit se repaie en entier. */
 export function mendCost(s: GameState, world: World, c: Creature): number {
   const missing = Math.max(0, fullHp(s, world, c) - (c.dead ? 0 : c.hp));
+  if (c.structure === 'heart') return missing;
   const pieces = Math.ceil(missing / MEND_HP);
   if (fallenGate(s, c)) return pieces + 1;
   const built = s.survival?.works?.placed.includes(c.id)
@@ -138,6 +145,7 @@ export function mendCost(s: GameState, world: World, c: Creature): number {
 function affordable(s: GameState, world: World, c: Creature): number {
   const cost = mendCost(s, world, c);
   const points = s.survival?.works?.points ?? 0;
+  if (c.structure === 'heart') return Math.min(points, cost, 1);
   return c.dead || fallenGate(s, c) ? (points >= cost ? cost : 0) : Math.min(points, cost);
 }
 
@@ -174,7 +182,8 @@ function mendOne(ctx: Ctx, c: Creature): void {
   if (gate) Object.assign(c, { templateId: gate.templateId, name: gate.name });
   const max = fullHp(s, ctx.world, c);
   const before = c.dead ? 0 : c.hp;
-  c.hp = c.dead || gate ? max : Math.min(max, c.hp + pieces * MEND_HP);
+  const each = c.structure === 'heart' ? 1 : MEND_HP;
+  c.hp = c.dead || gate ? max : Math.min(max, c.hp + pieces * each);
   c.dead = false;
   c.unconscious = false;
   run.works = { ...run.works, points: run.works.points - pieces };
@@ -199,7 +208,9 @@ export function mendWork(ctx: Ctx, intent: Extract<Intent, { type: 'mendWork' }>
     if (problem) fail('not_allowed', problem);
     mendOne(ctx, c);
   } else {
-    const wanted = kind ? works.filter((c) => c.structure === kind) : works;
+    const wanted = kind
+      ? works.filter((c) => c.structure === kind)
+      : works.filter((c) => c.structure !== 'heart');
     if (wanted.length === 0) fail('not_allowed', 'Rien à réparer.');
     let why: string | null = null;
     let done = 0;
