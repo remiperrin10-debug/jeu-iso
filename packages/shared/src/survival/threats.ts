@@ -617,6 +617,9 @@ export function leaderOf(def: WaveDef): string {
   return `${kin ?? 'wolf'}-elite`;
 }
 
+/** Mode Challenger : un cinquième d'ennemis de plus à chaque vague (réglé par simulation). */
+export const CHALLENGER_CROWD = 1.2;
+
 /** Vague modifiée par la carte et par les pactes acceptés. */
 export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
   const leader = hasPact(s, 'meneur') ? leaderOf(def) : null;
@@ -631,6 +634,7 @@ export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
       def.budget *
         pressureAt(s, wave) *
         (hasPact(s, 'horde') ? 1.2 : 1) *
+        (hasTier(s, 1) ? CHALLENGER_CROWD : 1) *
         (hasTier(s, TIER.crowd) ? 1.15 : 1) *
         (hasBoon(s, 'renforces') ? 1.25 : 1) *
         (hasBoon(s, 'affaiblis') ? 0.8 : 1),

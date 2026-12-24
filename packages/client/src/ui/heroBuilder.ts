@@ -197,10 +197,10 @@ function normalize(spec: HeroSpec, level: number, firstFeats: Record<FeatKind, n
 
 /** Règles du mode Challenger, telles que le joueur les lit (lancement, aide). */
 export const CHALLENGER_RULES: readonly string[] = [
-  'Soins : seulement les potions, les élixirs de vie, l’infirmerie (1 po par PV) et les PV gagnés avec un niveau.',
+  'Soins : seulement les potions, les élixirs de vie, l’infirmerie (1 po par PV, ou pour 3 PV d’un garde) et les PV gagnés avec un niveau.',
   'Une vague repoussée ne rend aucun PV. Le magicien tombé qui survit repart à 1 PV.',
   'Gardes et renforts meurent à 0 PV. Pas de prêtre ; Lyra et Elio ne soignent plus.',
-  'Ennemis rusés : ils visent le plus fragile, prennent en tenaille et s’écartent les uns des autres. Plus de danger faible au choix.',
+  'Un cinquième d’ennemis de plus. Rusés, ils visent le plus fragile, prennent en tenaille et s’écartent les uns des autres. Plus de danger faible au choix.',
   'Un boss agit une fois de plus par round, à la fin du tour d’un de vos héros.',
   'Le cœur et les ouvrages ne se réparent qu’avec des pièces de construction : 1 PV par pièce pour le cœur, 20 PV pour un ouvrage.',
 ];

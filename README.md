@@ -14,7 +14,9 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Niveaux 6 à 10** (24 décembre 2026) : en mode sans fin, un niveau après les vagues 12, 15, 18, 21 et 24, pour le magicien (rangs 4 et 5, incantation experte, dons jusqu'au niveau 10) et les renforts. Dix familles d'ennemis nouvelles : ogres, trolls qui se régénèrent, wyvernes, géants des collines, de pierre, du givre et de feu ; cinq boss aux vagues 15, 20 et 25. Voir « Niveaux 6 à 10 ».
 
-**Pièces de construction, suite** (24 décembre 2026) : fosse à pieux, baril incendiaire et étendard à bâtir ; cœur renforcé, ouvrages ferrés et gardes entraînés contre des pièces. En Challenger, le cœur coûte une pièce par PV, un clic à la fois.
+**Test au village et paliers Challenger** (24 décembre 2026) : 34 des 35 points d'un test joué à la souris au village, et un mode Challenger plus dur : huit paliers, un de plus à chaque victoire, ennemis rusés, action de boss entre les tours. Voir « Corrections après le test au village ».
+
+**Pièces de construction, suite** (24 décembre 2026) : fosse à pieux, baril incendiaire et étendard à bâtir ; cœur renforcé, ouvrages ferrés contre des pièces. En Challenger, le cœur coûte une pièce par PV, un clic à la fois.
 
 **Mode Challenger, 21 pactes et 12 reliques** (24 décembre 2026) : une case à cocher au lancement de la survie. Seuls soignent les potions, les élixirs de vie, l'infirmerie (1 po par PV) et les PV gagnés avec un niveau ; une vague repoussée ne rend rien ; gardes et renforts meurent à 0 PV ; le magicien tombé repart à 1 PV ; pas de prêtre, et Lyra et Elio perdent leur soin ; le cœur et les ouvrages ne se réparent que contre des pièces de construction. Classement séparé. L'effet de chaque pacte, prime, relique ou objet d'événement est écrit avant le choix. Icônes provisoires (game-icons.net, CC BY 3.0) en attendant leur peinture.
 
@@ -1059,13 +1061,55 @@ Rapport : 35 points relevés en jouant à la souris sur les trois ponts. Rémi e
 | Fosse à pieux (invention)     | 3 pièces ; une fois par vague : autant de d6 perforants que le niveau du magicien, Réflexes de base au DD du niveau (GM Core p. 52), à terre sur un échec                                                                                                                                         |
 | Baril incendiaire (invention) | 2 pièces, 8 PV ; détruit, il explose à 10 ft : autant de d6 de feu que le niveau, Réflexes de base ; amis, ennemis, ouvrages, et les autres barils en chaîne                                                                                                                                      |
 | Étendard (invention)          | 4 pièces, 20 PV ; les défenseurs à 15 ft ont +1 de statut à l'attaque                                                                                                                                                                                                                             |
-| Améliorer (invention)         | Cœur : 6 pièces, +20 PV, cinq fois ; ferrer un ouvrage : 2 pièces, +20 PV et Solidité +3 ; garde aguerri (créature 4) : 5 pièces dès le niveau 5 du magicien, vétéran (créature 7) : 8 pièces dès le niveau 8. Profils : GM Core, Building Creatures                                              |
+| Améliorer (invention)         | Cœur : 6 pièces, +20 PV, cinq fois ; ferrer un ouvrage : 2 pièces, +20 PV et Solidité +3                                                                                                                                                                                                          |
 | Côtés d’arrivée               | Tirés dès la fin de la vague précédente et montrés par des flèches (`survival/sides.ts`)                                                                                                                                                                                                          |
 | Vue de la garnison            | En survie, héros et gardes partagent ce qu’ils voient ; les règles de détection restent propres à chacun                                                                                                                                                                                          |
 | Ennemis sans mort lente       | Morts-vivants et engins sont détruits à 0 PV, même par une arme non létale                                                                                                                                                                                                                        |
 | Point d’héroïsme, réactions   | Pas de compte à rebours en solo ; 10 secondes en ligne                                                                                                                                                                                                                                            |
 | Vitesse                       | V : ×1, ×2, ×4 pour les tours des autres ; F : passer jusqu’au tour de son héros                                                                                                                                                                                                                  |
 | Sac                           | `ui/bagPanel.ts`, à la façon de Baldur's Gate 2 : figurine, emplacements, grille, détail ; tout se glisse.                                                                                                                                                                                        |
+
+## Corrections après le test au village (24 décembre 2026)
+
+Rapport : 35 points relevés en jouant une run Challenger entière à la souris. Rémi en a refusé un (le récapitulatif au début de son tour, 18) et a fait supprimer l'entraînement des gardes (28). Tout ce qui suit est une invention du jeu, sauf mention.
+
+| Sujet                     | Choix                                                                                                                                                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Boss                      | La seconde phase part au coup qui passe la moitié des PV ; un boss ne meurt pas avant elle (il reste à 1 PV). Karnoth : 100 PV (65), budget 140 (80), une gargouille d'escorte                                                        |
+| Visée                     | Portée dessinée au sol (au-delà du 1er facteur d'une arme : en jaune), distance et portée dans les refus, ennemis à portée depuis la case survolée, zone d'un sort ramenée à la case possible la plus proche (deux cases au plus)     |
+| Marcher + Frapper         | Clic sur un ennemi hors d'allonge : trajet et chances, second clic pour confirmer ; si l'on est arrêté en chemin, la Frappe ne part pas                                                                                               |
+| Barre d'actions           | 1 Frapper, 2 et 3 les actions de la classe, 4 Démoraliser, 5 Se souvenir, 6 Chercher, 7 Se mettre à l'abri, 8 Retarder ; le reste sous « En ce moment »                                                                               |
+| Fin du tour               | Avec deux actions ou plus en réserve, il faut appuyer deux fois en 4 secondes                                                                                                                                                         |
+| Métamagie                 | Se défait et rend l'action tant que rien n'a suivi                                                                                                                                                                                    |
+| Trajets ennemis           | `survival/routes.ts` : plus court chemin de chaque arrivée annoncée jusqu'au cœur ; portes ouvertes, puis portes extérieures et barricades forcées, puis palissades. C'est une prévision : un ennemi peut s'arrêter pour un défenseur |
+| Gardes                    | Postés à la souris dans l'enceinte ; ils y reviennent après chaque vague. Une recrue prend un poste libre, sinon arrive près du magicien                                                                                              |
+| Ennemis qui traînent      | Dès le 3e round, sans défenseur à 30 ft, un ennemi marche sur le cœur                                                                                                                                                                 |
+| Pièges                    | Fosse et baril à 15 ft d'une arrivée (30 ft pour le reste). Bilan après la vague : dégâts et morts des fosses, chausse-trappes, barils, huile et balistes                                                                             |
+| Vague « Toiles et ailes » | Budget relevé de 65 à 90 à la vague 7                                                                                                                                                                                                 |
+| Infirmerie, Challenger    | 1 po rend 1 PV à un héros, 3 à un garde                                                                                                                                                                                               |
+| Gains des pactes          | Valeur égale à poids égal : 25, 45 ou 80 po pour huit vagues à venir, moins quand il en reste moins (`pactWorth`)                                                                                                                     |
+| Renfort mort              | Ses objets (hors équipement de départ) et ses runes reviennent au magicien                                                                                                                                                            |
+| Boutique                  | « Sert à… » ; une rune par héros à qui elle sert ; prix en pièces d'or entières dès 1 po                                                                                                                                              |
+| Grimoire                  | `ui/grimoire.ts`, deux pages : glisser, ou cliquer le sort puis l'emplacement                                                                                                                                                         |
+
+### Mode Challenger : paliers
+
+Le palier 1 est ouvert à tous ; gagner à un palier ouvre le suivant, qui garde les règles des précédents (`survival/tiers.ts`). Le plus haut palier gagné est gardé dans le navigateur et relu sur le compte (`/api/palier`). Au classement, à résultat égal, le plus haut palier passe devant.
+
+| Palier | Règle ajoutée                                           |
+| ------ | ------------------------------------------------------- |
+| 1      | Règles du mode                                          |
+| 2      | 15 % d'ennemis en plus                                  |
+| 3      | Un quart d'or en moins à chaque vague                   |
+| 4      | +1 à l'attaque des ennemis                              |
+| 5      | Un pacte tiré au hasard au départ, sans gain            |
+| 6      | Un seul renfort à la fois                               |
+| 7      | Plus d'infirmerie                                       |
+| 8      | Le boss agit deux fois de plus par round, au lieu d'une |
+
+À tous les paliers : un cinquième d'ennemis de plus ; pas de menace de danger faible ; les ennemis visent la cible que leurs coups entament le plus (le magicien compte double), prennent en tenaille plutôt que de tenter une troisième attaque, et s'écartent les uns des autres ; à la fin du tour d'un héros, le boss prend une action (Marcher, Faire un pas ou Frapper, sans malus d'attaques multiples).
+
+MESURES
 
 ## Mise en ligne sur Render (service web)
 
