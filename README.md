@@ -1109,7 +1109,7 @@ Le palier 1 est ouvert à tous ; gagner à un palier ouvre le suivant, qui garde
 
 À tous les paliers : un cinquième d'ennemis de plus ; pas de menace de danger faible ; les ennemis visent la cible que leurs coups entament le plus (le magicien compte double), prennent en tenaille plutôt que de tenter une troisième attaque, et s'écartent les uns des autres ; à la fin du tour d'un héros, le boss prend une action (Marcher, Faire un pas ou Frapper, sans malus d'attaques multiples).
 
-Mesures (ordinateur, danger moyen, mode normal) : fortin 3 % (96 runs), village 4 % (96), crypte 4 % (96), ponts 12 % (192, après une pression relevée de 1,9 à 2,2 : 13 % sur 96 runs avant). Mode Challenger, palier 1, village : 1 victoire sur 192. Sur 96 runs, l'écart dû au hasard est d'environ ±4 points.
+Mesures (ordinateur, danger moyen, mode normal) : fortin 3 % (96 runs), village 4 % (96), crypte 4 % (96), ponts 3 % (192, pression 2,25 ; à 1,9 et 2,2, l'ordinateur y gagnait 12 à 13 % : les budgets avancent par paliers). Mode Challenger, palier 1, village : 1 victoire sur 192. Sur 96 runs, l'écart dû au hasard est d'environ ±4 points.
 
 ## Mise en ligne sur Render (service web)
 
