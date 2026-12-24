@@ -57,7 +57,7 @@ function tale(image: string | undefined, ...text: HTMLElement[]): HTMLElement {
 const LIST = new Intl.ListFormat('fr', { type: 'conjunction' });
 
 /** Outil de pose sur la carte, entre les vagues (événement « trap-mode »). */
-export type MapTool = 'trap' | 'remove' | 'mend' | 'plate' | WorkKind;
+export type MapTool = 'trap' | 'remove' | 'mend' | 'plate' | 'guard' | WorkKind;
 
 export interface SurvivalLinks {
   /** Nouvelle run (sur le compte) ; absent hors ligne. */
@@ -126,6 +126,8 @@ export class SurvivalPanel {
       this.busy = b;
       this.refresh();
     });
+    // Un clic sur un garde, entre deux vagues, propose de le poster ailleurs.
+    game.events.on('map-tool', (tool: MapTool | null) => this.setTool(tool));
     onEscape(ESCAPE.tool, () => {
       const placing = !!this.tool;
       this.setTool(null);

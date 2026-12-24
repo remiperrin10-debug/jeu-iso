@@ -197,12 +197,12 @@ describe('mode Challenger', () => {
     }
   });
 
-  it('infirmerie : 1 po par PV, gardes compris', () => {
+  it('infirmerie : 1 po par PV, ou pour 3 PV d’un garde', () => {
     const s = start();
     const guard = s.creatures.find((c) => c.npcAlly)!;
     guard.hp -= 7;
-    expect(carePrice(s, world, [guard])).toBe(700);
-    s.money = 700;
+    expect(carePrice(s, world, [guard])).toBe(300);
+    s.money = 300;
     const t = apply(s, { type: 'careFor', patientId: guard.id }, world);
     expect(creature(t, guard.id).hp).toBe(maxHpOf(world, guard));
     expect(t.money).toBe(0);

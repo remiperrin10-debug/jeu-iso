@@ -19,6 +19,7 @@ import type { Ctx } from './core.ts';
 import {
   adjustDamage,
   applyDamage,
+  countToll,
   log,
   rollCheck,
   rollDice,
@@ -54,7 +55,7 @@ export function triggerTrap(ctx: Ctx, c: Creature, trap: Trap): void {
   const spent = dealt > 0;
   if (spent) ctx.s.traps = (ctx.s.traps ?? []).filter((x) => x.id !== trap.id);
   ctx.events.push({ type: 'trapTriggered', trapId: trap.id, creatureId: c.id, spent });
-  applyDamage(ctx, c, dealt, false);
+  countToll(ctx, 'caltrops', c, () => applyDamage(ctx, c, dealt, false));
   if (c.dead || !ctx.s.creatures.includes(c) || dealt <= 0) return;
   // Saignement persistant (sauf immunité), et −5 ft de Vitesse tant qu'il dure.
   if (t.immunities?.includes('bleed') || c.persistent.some((p) => p.type === 'bleed')) return;
@@ -76,7 +77,9 @@ function fallInPit(ctx: Ctx, c: Creature, trap: Trap): void {
   const amount = Math.floor(roll.total * basicSaveFactor(degree));
   log(ctx, 'damage', `${c.name} tombe dans une fosse à pieux : ${roll.text}, ${amount} dégâts.`);
   if (amount > 0)
-    applyDamage(ctx, c, adjustDamage(ctx, c, amount, 'piercing'), degree === 'critFailure');
+    countToll(ctx, 'pit', c, () =>
+      applyDamage(ctx, c, adjustDamage(ctx, c, amount, 'piercing'), degree === 'critFailure'),
+    );
   if (!isSuccess(degree) && !c.dead && ctx.s.creatures.includes(c) && !c.prone)
     setProne(ctx, c, 'fosse à pieux');
 }

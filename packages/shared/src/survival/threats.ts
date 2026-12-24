@@ -119,7 +119,7 @@ export const THREAT_THEMES: readonly ThreatTheme[] = [
     foes: 'Araignée ogre, araignées chasseuses et chauves-souris',
     from: 5,
     to: 7,
-    weight: 0.5,
+    weight: 0.7,
     fixed: ['ogre-spider-weak'],
     pool: ['hunting-spider', 'giant-bat'],
     sides: 3,

@@ -178,7 +178,8 @@ function structureImage(
 /** Texte court des états d'une créature, affiché au-dessus de sa barre de PV. */
 export function statusText(c: Creature): string {
   const parts: string[] = [];
-  if (c.dead) return 'Mort';
+  // Un corps couché se comprend tout seul (la fiche, elle, le dit).
+  if (c.dead) return '';
   if (c.dying > 0) parts.push(`Mourant ${c.dying}`);
   else if (c.unconscious) parts.push('Inconscient');
   if (c.wounded > 0) parts.push(`Blessé ${c.wounded}`);

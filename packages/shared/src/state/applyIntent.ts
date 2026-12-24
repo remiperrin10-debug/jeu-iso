@@ -1,5 +1,5 @@
 import { mendWork } from '../survival/challenger.ts';
-import { buildWork, plateWork, reinforceHeart, removeWork, trainGuard } from '../survival/works.ts';
+import { buildWork, plateWork, placeGuard, reinforceHeart, removeWork } from '../survival/works.ts';
 import { applyCombatIntent, doorAction } from '../combat/actions.ts';
 import { applyDialogueIntent, closeDialogueIfStale } from '../dialogue/engine.ts';
 import { applyItemIntent } from '../inventory/actions.ts';
@@ -132,8 +132,8 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => reinforceHeart(ctx), intent, answers);
     case 'plateWork':
       return applyWithCtx(state, world, (ctx) => plateWork(ctx, intent), intent, answers);
-    case 'trainGuard':
-      return applyWithCtx(state, world, (ctx) => trainGuard(ctx, intent), intent, answers);
+    case 'placeGuard':
+      return applyWithCtx(state, world, (ctx) => placeGuard(ctx, intent), intent, answers);
     case 'sellPieces':
       return applyWithCtx(state, world, (ctx) => sellPieces(ctx, intent), intent, answers);
     case 'chooseThreat':

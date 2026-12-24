@@ -418,10 +418,8 @@ export function betweenWaves(s0: GameState, world: World): GameState {
     (a, b) => Number(!!a.npcAlly) - Number(!!b.npcAlly) || a.hp - b.hp,
   );
   for (const c of wounded) s = tryApply(s, { type: 'careFor', patientId: c.id }, world) ?? s;
-  // Mode sans fin : gardes entraînés, cœur renforcé.
+  // Mode sans fin : cœur renforcé.
   if (s.survival?.endless) {
-    for (const c of s.creatures.filter((x) => x.npcAlly && !x.dead))
-      s = tryApply(s, { type: 'trainGuard', guardId: c.id }, world) ?? s;
     for (;;) {
       const next = tryApply(s, { type: 'reinforceHeart' }, world);
       if (!next) break;

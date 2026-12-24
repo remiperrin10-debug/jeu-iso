@@ -24,6 +24,7 @@ import {
   spellById,
 } from '@jeu-iso/shared';
 import type { AncestryId, FeatKind, SchoolId } from '@jeu-iso/shared';
+import { grimoire } from './grimoire.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
@@ -91,6 +92,10 @@ function redraw(el: HTMLElement, ...children: HTMLElement[]): void {
   if (active >= 0) fields()[active]?.focus({ preventScroll: true });
 }
 
+/** Don proposé d'office : pas une arme que le magicien ne maniera pas, s'il y a mieux. */
+const usefulFirst = (ids: readonly string[]): string | undefined =>
+  ids.find((id) => !id.includes('weapon-familiarity')) ?? ids[0];
+
 const featOption = (id: string): { value: string; label: string; title?: string } => {
   const f = FEATS[id];
   return { value: id, label: f ? f.name : id, ...(f ? { title: f.summary } : {}) };
@@ -99,41 +104,6 @@ const featOption = (id: string): { value: string; label: string; title?: string 
 function featHelp(id: string | undefined): HTMLElement | null {
   const f = id ? FEATS[id] : undefined;
   return f ? h('div', { class: 'hb-help' }, `${f.summary} (${f.source})`) : null;
-}
-
-/** Choix des sorts préparés, emplacement par emplacement. */
-function preparedEditor(
-  sc: SpellcastingProfile,
-  prepared: string[],
-  onChange: (list: string[]) => void,
-): HTMLElement {
-  const layout = slotLayout(sc);
-  const rows = layout.map((slot, i) => {
-    const options = preparableSpells(sc, slot);
-    const value = options.includes(prepared[i] ?? '') ? (prepared[i] ?? '') : (options[0] ?? '');
-    return h(
-      'div',
-      { class: 'hb-slot' },
-      h(
-        'span',
-        { class: `hb-slot-rank${slot.kind === 'curriculum' ? ' cur' : ''}` },
-        `Rang ${slot.rank}${slot.kind === 'curriculum' ? ' · programme' : ''}`,
-      ),
-      select(
-        options.map((id) => {
-          const sp = spellById(id);
-          return {
-            value: id,
-            label: `${sp.name}${sp.rank < slot.rank ? ` (rang ${sp.rank}, intensifié)` : ''}`,
-            title: sp.summary,
-          };
-        }),
-        value,
-        (v) => onChange(layout.map((_, j) => (j === i ? v : (prepared[j] ?? '')))),
-      ),
-    );
-  });
-  return h('div', { class: 'hb-slots' }, ...rows);
 }
 
 /** Préparation valide pour ce profil : les choix gardés quand c'est possible. */
@@ -183,7 +153,7 @@ function normalize(spec: HeroSpec, level: number, firstFeats: Record<FeatKind, n
   const school = SCHOOLS[s.school];
   // Dons d'ascendance du niveau 1 : de cette ascendance.
   s.ancestryFeats = s.ancestryFeats.map((id, i) =>
-    FEATS[id]?.ancestry === s.ancestry ? id : i === 0 ? (anc.feats[0] ?? '') : id,
+    FEATS[id]?.ancestry === s.ancestry ? id : i === 0 ? (usefulFirst(anc.feats) ?? '') : id,
   );
   if (!school.cantrips.includes(s.curriculumCantrip))
     s.curriculumCantrip = school.cantrips[0] ?? '';
@@ -416,7 +386,7 @@ export class HeroSetupForm {
         {
           type: 'button',
           class: `hb-card${s.ancestry === id ? ' on' : ''}`,
-          onclick: () => this.update({ ancestry: id, ancestryFeats: [a.feats[0] ?? ''] }),
+          onclick: () => this.update({ ancestry: id, ancestryFeats: [usefulFirst(a.feats) ?? ''] }),
         },
         portraitImg(id === 'elf' ? 'fenn' : `magicien-${id}`),
         h('b', {}, a.name),
@@ -460,7 +430,6 @@ export class HeroSetupForm {
     const weapons = Object.entries(HERO_WEAPONS)
       .filter(([, w]) => !w.feat || s.ancestryFeats.includes(w.feat))
       .map(([id, w]) => ({ value: id, label: w.name }));
-    const book = t?.spellcasting?.repertoire ?? [];
 
     this.fillFoot();
     redraw(
@@ -588,29 +557,16 @@ export class HeroSetupForm {
             this.error = '';
             this.render();
           }),
-          field(
-            'Livre de sorts',
-            h(
-              'div',
-              { class: 'hb-help' },
-              book.map((id) => spellById(id).name).join(', '),
-              h(
-                'div',
-                {},
-                'Le livre contient tous les sorts arcaniques que le jeu code jusqu’au rang permis : les règles en donnent davantage.',
-              ),
-            ),
-          ),
-          t?.spellcasting
-            ? field(
-                'Sorts préparés (repris à chaque repos entre deux vagues)',
-                preparedEditor(t.spellcasting, this.prepared, (list) => {
-                  this.prepared = list;
-                  this.render();
-                }),
-              )
-            : null,
         ),
+        t?.spellcasting
+          ? field(
+              'Grimoire (sorts préparés, repris à chaque repos entre deux vagues)',
+              grimoire(t.spellcasting, this.prepared, (list) => {
+                this.prepared = list;
+                this.render();
+              }),
+            )
+          : null,
       ),
       this.foot,
     );
@@ -739,7 +695,8 @@ export class LevelUpForm {
   private fixChoices(): void {
     if (this.gives.ancestry) {
       const anc = this.ancestryOptions();
-      if (!this.ancestryFeat || !anc.includes(this.ancestryFeat)) this.ancestryFeat = anc[0];
+      if (!this.ancestryFeat || !anc.includes(this.ancestryFeat))
+        this.ancestryFeat = usefulFirst(anc);
     }
     const wantsClass =
       this.gives.class || (this.gives.ancestry && this.ancestryFeat === 'natural-ambition');
@@ -875,19 +832,15 @@ export class LevelUpForm {
           field(`Niveau ${this.level - 1}`, statBlock(before)),
           field(`Niveau ${this.level}`, statBlock(t)),
         ),
-        h(
-          'div',
-          { class: 'hb-col' },
-          t?.spellcasting
-            ? field(
-                'Sorts préparés',
-                preparedEditor(t.spellcasting, this.prepared, (list) => {
-                  this.prepared = list;
-                  this.render();
-                }),
-              )
-            : null,
-        ),
+        t?.spellcasting
+          ? field(
+              'Grimoire (sorts préparés)',
+              grimoire(t.spellcasting, this.prepared, (list) => {
+                this.prepared = list;
+                this.render();
+              }),
+            )
+          : null,
       ),
       h(
         'div',

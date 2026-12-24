@@ -21,9 +21,6 @@
   --bois:
     linear-gradient(rgba(20, 13, 8, 0.8), rgba(14, 9, 6, 0.88)),
     url('/images/terrain/planches.webp') 0 0 / 280px;
-  --parchemin:
-    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 60%, rgba(70, 40, 12, 0.35) 100%),
-    url('/images/ui/parchemin.webp') 0 0 / 512px;
   --bouton: linear-gradient(#3a2b1d, #211710);
   --laiton: linear-gradient(#e9c878, #a97c36);
 }
@@ -128,77 +125,6 @@
   border: 2px solid #b98d45;
   border-radius: 0;
   box-shadow: 0 0 0 1px #0b0704;
-}
-
-/* Parchemin : conversations et journal des quêtes, à l'encre brune. */
-.gp-dialogue,
-.gp-quests {
-  background: var(--parchemin);
-  color: #2b1d10;
-}
-.gp-dialogue .gp-head,
-.gp-dialogue .gp-choices,
-.gp-dialogue .gp-shop,
-.gp-quests .gp-head,
-.gp-quests .gp-foot,
-.gp-quest {
-  border-color: rgba(90, 60, 25, 0.45);
-}
-.gp-dialogue .gp-title,
-.gp-quests .gp-title,
-.gp-dialogue h3,
-.gp-quests h3 {
-  color: #5a1f12;
-}
-.gp-dialogue .gp-sub,
-.gp-dialogue .gp-hint,
-.gp-quests .gp-sub,
-.gp-quests .gp-hint,
-.gp-dialogue .gp-items .desc,
-.gp-dialogue .gp-items td.qty {
-  color: #5c4527;
-}
-.gp-dialogue .gp-money {
-  color: #6b4508;
-}
-.gp-dialogue .gp-items td {
-  border-color: rgba(90, 60, 25, 0.3);
-}
-.gp-line b {
-  color: #5a1f12;
-}
-.gp-line.heros,
-.gp-line.heros b {
-  color: #1f3f5c;
-}
-.gp-line.narration {
-  color: #5c4527;
-}
-.gp-line.info {
-  color: #1f5a45;
-  border-left-color: #2f7a66;
-}
-.gp-choice {
-  background: rgba(70, 42, 14, 0.12);
-  border-color: rgba(90, 60, 25, 0.35);
-  border-radius: 2px;
-  color: #2b1d10;
-}
-.gp-choice:hover:not(:disabled) {
-  background: rgba(70, 42, 14, 0.26);
-  border-color: #6b3a12;
-}
-.gp-choice:disabled {
-  color: #6b563a;
-}
-.gp-choice .num {
-  color: #7a2f12;
-}
-.gp-quest .status {
-  color: #f3e6c8;
-}
-.gp-quest .old {
-  color: #6b563a;
 }
 
 /* Ascenseurs discrets. */
@@ -351,9 +277,9 @@
 }
 .sv-boss .gp-portrait {
   width: 100%;
-  height: 150px;
+  height: 190px;
   object-fit: cover;
-  object-position: 50% 18%;
+  object-position: 50% 22%;
 }
 
 .sv-siege {
@@ -790,4 +716,44 @@
   font-size: 13px;
   text-align: center;
   color: #d9c9a6;
+}
+
+/* Bilan de la vague : une ligne de butin, avec les images. */
+.sv-loot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  padding: 7px 10px;
+  border: 1px solid #6b5330;
+  background: rgba(20, 13, 8, 0.45);
+  font-size: 15px;
+}
+.sv-loot b {
+  color: #f3d68c;
+}
+.sv-loot .it {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.sv-loot .it img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+.sv-item .serves {
+  font-size: 14px;
+  color: #a9d68f;
+}
+.sv-work .cost i {
+  display: block;
+  font-style: normal;
+  font-size: 13px;
+  text-align: right;
+  opacity: 0.8;
+}
+.sv-work .cost i.full {
+  color: #ff9a7a;
 }

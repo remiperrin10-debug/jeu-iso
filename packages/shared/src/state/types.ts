@@ -157,6 +157,10 @@ export interface Creature {
    * identifiant du prétiré (kael, elio…).
    */
   companion?: string;
+  /** Poste choisi par le joueur pour ce garde : il y revient après chaque vague. */
+  post?: Pos;
+  /** Renfort mort : son sac est déjà revenu au magicien. */
+  bagTaken?: boolean;
   /** Baguettes déjà utilisées depuis les derniers préparatifs (fin de la vague). */
   wandsUsed?: string[];
   /** Lot 10, étape 4 : objets portés déjà utilisés pendant ce combat (une fois par combat). */
@@ -608,6 +612,9 @@ export type WorkKind =
   | 'standard';
 
 /** Lot 7 : run du mode survie (défendre le fortin contre 10 vagues). */
+/** Ce qui blesse à la place des défenseurs, compté dans le bilan de la vague. */
+export type TollSource = 'pit' | 'caltrops' | 'barrel' | 'oil' | 'ballista';
+
 export interface SurvivalState {
   /** Carte de la run (absente des runs d'avant les nouvelles cartes : le fortin). */
   mapId?: SurvivalMapId;
@@ -686,6 +693,17 @@ export interface SurvivalState {
   /** Pactes proposés (null : rien à décider), et pactes acceptés depuis le début. */
   pactOffer?: PactOffer[] | null;
   pacts?: string[];
+  /** Dégâts des pièges et engins pendant la vague en cours, par genre. */
+  toll?: Partial<Record<TollSource, { damage: number; kills: number }>>;
+  /** Bilan de la dernière vague repoussée : butin, or, et ce que les défenses ont fait. */
+  report?: {
+    wave: number;
+    gold: number;
+    loot: { id: string; qty: number }[];
+    /** Renforts tombés dont le sac est revenu à l'intendance. */
+    bags: string[];
+    toll: Partial<Record<TollSource, { damage: number; kills: number }>>;
+  };
   /** Pièges achetés, pas encore posés. */
   stock?: { caltrops: number };
   /** Héros de la run (le magicien). */
@@ -854,7 +872,8 @@ export type Intent =
   /** Survie : renforcer le cœur, ferrer un ouvrage, entraîner un garde (des pièces). */
   | { type: 'reinforceHeart' }
   | { type: 'plateWork'; pos: Pos }
-  | { type: 'trainGuard'; guardId: string }
+  /** Poster un garde sur une case de l'enceinte, entre deux vagues. */
+  | { type: 'placeGuard'; guardId: string; pos: Pos }
   /** Survie : changer des pièces de construction en or. */
   | { type: 'sellPieces'; qty: number }
   /** Lot 7, étape 3 (survie) : poser un piège ou une barricade du stock sur une case. */

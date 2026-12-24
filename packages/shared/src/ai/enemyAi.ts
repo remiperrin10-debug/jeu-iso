@@ -881,6 +881,29 @@ function planLadder(s: GameState, me: Creature): PlannedIntent | null {
     : null;
 }
 
+/** Round à partir duquel les ennemis sans adversaire proche marchent sur le cœur. */
+export const MARCH_ROUND = 3;
+const MARCH_FEET = 30;
+
+function heartMarch(
+  s: GameState,
+  world: World,
+  me: Creature,
+  known: readonly Creature[],
+): PlannedIntent | null {
+  const combat = s.combat;
+  if (!s.survival || !combat || combat.round < MARCH_ROUND || me.side !== 'enemy') return null;
+  if (me.prone || me.restraint || immobilizedByEffect(me) || me.climb) return null;
+  const heart = s.creatures.find((c) => c.id === s.survival?.heartId && !c.dead);
+  if (!heart || inMeleeReach(world, me, heart)) return null;
+  if (!attacksOf(world, me).some((a) => weaponById(a.weaponId).kind === 'melee')) return null;
+  if (known.some((c) => !c.structure && dist(me.pos, c.pos) <= MARCH_FEET)) return null;
+  const first = planApproach(s, world, me, [heart], Infinity)?.strides[0];
+  return first
+    ? { type: 'stride', creatureId: me.id, path: first, note: `${me.name} marche sur le cœur.` }
+    : null;
+}
+
 function planUsual(s: GameState, world: World): PlannedIntent {
   const combat = s.combat;
   if (!combat) throw new Error('Aucun combat en cours.');
@@ -918,6 +941,9 @@ function planUsual(s: GameState, world: World): PlannedIntent {
       };
     return { ...end, note: `${me.name} guette, sans savoir où sont ses adversaires.` };
   }
+  // À partir du 3e round, un ennemi qui n'a personne près de lui va droit au cœur : il ne traîne plus.
+  const march = heartMarch(s, world, me, all);
+  if (march) return march;
   // Lot 7 (survie) : les ouvrages (sauf le cœur) ne sont visés que si aucune autre cible n'est
   // accessible : il faut alors forcer le passage.
   const foes = all.filter((c) => !c.structure || c.structure === 'heart');

@@ -72,25 +72,20 @@
   white-space: nowrap;
 }
 
-/* Fiche, à gauche, sur parchemin. */
+/* Fiche, à gauche, en bois sombre comme le reste. */
 .fs {
   left: 12px;
   width: min(440px, calc(100vw - 24px));
-  background: var(--parchemin);
-  color: #2b1d10;
   z-index: 7;
 }
 .fs .gp-head {
   align-items: flex-start;
-  border-color: rgba(90, 60, 25, 0.45);
-}
-.fs .gp-title {
-  color: #5a1f12;
+  border-color: rgba(185, 141, 69, 0.4);
 }
 .fs .gp-sub,
 .fs small,
 .fs-unknown {
-  color: #5c4527;
+  color: #b3a283;
 }
 .fs-name {
   flex: 1;
@@ -106,7 +101,7 @@
 }
 .fs-stats {
   padding: 6px 12px;
-  border-bottom: 1px solid rgba(90, 60, 25, 0.45);
+  border-bottom: 1px solid rgba(185, 141, 69, 0.4);
   font-size: 14px;
 }
 .fs-stats p,
@@ -114,7 +109,7 @@
   margin: 0 0 3px;
 }
 .fs-known {
-  color: #7a2f12;
+  color: #f3c36b;
   font-weight: 700;
 }
 .fs-tabs {
@@ -133,7 +128,7 @@
   align-items: baseline;
   gap: 2px 8px;
   padding: 4px 0;
-  border-bottom: 1px solid rgba(90, 60, 25, 0.22);
+  border-bottom: 1px solid rgba(185, 141, 69, 0.2);
 }
 .fs-row small {
   flex-basis: 100%;
@@ -151,13 +146,13 @@
   font-weight: 700;
 }
 .fs-rune {
-  color: #7a2f12;
+  color: #f3c36b;
   font-weight: 700;
 }
 .fs h3 {
   margin: 10px 0 4px;
   font-size: 14px;
-  color: #5a1f12;
+  color: #f3d68c;
 }
 .fs-check {
   display: flex;
@@ -165,6 +160,135 @@
   align-items: center;
   padding: 3px 0;
   cursor: pointer;
+}
+
+/* Fiche ouverte sur le grimoire : il lui faut ses deux pages. */
+.fs.wide {
+  width: min(860px, calc(100vw - 24px));
+}
+
+/* Grimoire : deux pages reliées. */
+.grim-book {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid #6b5330;
+  background: rgba(10, 7, 4, 0.45);
+}
+.grim-page {
+  min-width: 0;
+  padding: 8px 12px 12px;
+}
+.grim-page:first-child {
+  border-right: 1px solid #6b5330;
+  box-shadow: inset -18px 0 22px -18px #000;
+}
+.grim-page:last-child {
+  box-shadow: inset 18px 0 22px -18px #000;
+}
+.grim h4 {
+  margin: 0 0 4px;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 15px;
+  text-align: center;
+  color: #f3d68c;
+}
+.grim h5 {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  color: #b3a283;
+}
+.grim-spells,
+.grim-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 5px;
+}
+.grim-spell,
+.grim-slot {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 3px 7px 3px 3px;
+  border: 1px solid #4d3b22;
+  background: rgba(58, 43, 29, 0.55);
+  color: #f3e6c8;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.15;
+  text-align: left;
+}
+.grim-spell[draggable='true'] {
+  cursor: grab;
+}
+.grim-spell:hover,
+.grim-spell.on {
+  border-color: #e2b857;
+}
+.grim-spell.on {
+  background: #5a4426;
+}
+.grim-spell > span:not(.letter),
+.grim-slot > span:not(.letter) {
+  flex: 1;
+  min-width: 0;
+}
+.grim-spell i {
+  font-style: normal;
+  color: #c9a7ff;
+}
+.grim-spell b {
+  color: #8fe39b;
+}
+.grim img,
+.grim .letter {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+.grim .letter {
+  display: grid;
+  place-items: center;
+  background: #2b2018;
+  color: #f3d68c;
+  font-weight: 700;
+}
+.grim-slot {
+  border-style: dashed;
+  min-height: 46px;
+}
+.grim-slot.school {
+  border-color: #8a6fc0;
+}
+.grim-slot.fits {
+  border-color: #ffe9ae;
+  background: #4a3a20;
+  cursor: pointer;
+}
+.grim-slot.used {
+  opacity: 0.5;
+}
+.grim-slot small {
+  display: block;
+  font-size: 12px;
+  color: #b3a283;
+}
+.grim-stick {
+  position: sticky;
+  top: 4px;
+}
+.grim-about {
+  min-height: 100px;
+  margin-top: 10px;
+  padding: 8px 4px 0;
+  border-top: 1px solid #4d3b22;
+  font-size: 14px;
+  line-height: 1.35;
+  color: #d9c9a6;
+}
+.grim-about b {
+  color: #f3d68c;
 }
 
 /* Menu. */

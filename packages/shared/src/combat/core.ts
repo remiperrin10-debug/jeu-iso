@@ -76,6 +76,7 @@ import type {
   ReactionQuestion,
   RejectReason,
   World,
+  TollSource,
 } from '../state/types.ts';
 
 export const LOG_LIMIT = 200;
@@ -1868,6 +1869,22 @@ function underStandard(s: GameState, c: Creature): boolean {
   );
 }
 
+/** Compte ce qu'un piège ou un engin inflige aux ennemis, pour le bilan de la vague. */
+export function countToll(ctx: Ctx, source: TollSource, target: Creature, hurt: () => void): void {
+  const run = ctx.s.survival;
+  if (!run || target.side !== 'enemy' || target.dead) return hurt();
+  const before = target.hp + target.tempHp;
+  hurt();
+  const was = run.toll?.[source] ?? { damage: 0, kills: 0 };
+  run.toll = {
+    ...run.toll,
+    [source]: {
+      damage: was.damage + Math.max(0, before - target.hp - target.tempHp),
+      kills: was.kills + (target.dead ? 1 : 0),
+    },
+  };
+}
+
 /** Baril incendiaire détruit : explosion de 10 ft, amis, ennemis et ouvrages. */
 function explode(ctx: Ctx, barrel: Creature): void {
   const s = ctx.s;
@@ -1899,7 +1916,9 @@ function explode(ctx: Ctx, barrel: Creature): void {
     });
     const amount = Math.floor(roll.total * basicSaveFactor(degree));
     if (amount > 0)
-      applyDamage(ctx, c, adjustDamage(ctx, c, amount, 'fire'), degree === 'critFailure');
+      countToll(ctx, 'barrel', c, () =>
+        applyDamage(ctx, c, adjustDamage(ctx, c, amount, 'fire'), degree === 'critFailure'),
+      );
   }
   ctx.quietDamage = quiet ?? false;
 }

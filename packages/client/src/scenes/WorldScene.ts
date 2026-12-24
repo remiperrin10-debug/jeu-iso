@@ -1,5 +1,10 @@
 import type { MapTool } from '../ui/survivalPanel.ts';
 import {
+  coverOnLine,
+  enemyRoutes,
+  OIL_RANGE,
+  postProblem,
+  spawnGap,
   BALLISTA_RANGE,
   burstRadiusColumns,
   cellsUnder,
@@ -33,6 +38,7 @@ import type {
   Intent,
   MapIndex,
   NpcState,
+  WorkKind,
   Pos,
 } from '@jeu-iso/shared';
 import {
@@ -136,6 +142,7 @@ import type { Session, SessionMeta } from '../session.ts';
 import type { GamePanels } from '../ui/gamePanels.ts';
 import { FONT_TEXT } from '../render/skin.ts';
 import { Arrivals } from '../render/arrivals.ts';
+import { Routes } from '../render/routes.ts';
 import { shortLabel } from '../render/labels.ts';
 import { chasmMist } from '../render/mist.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
@@ -204,6 +211,26 @@ export type CombatMode =
 const AREA_COLOR = 0xc77dff;
 const AREA_BAD_COLOR = 0xff4d4d;
 /** Portée de l'action visée ; ennemis à portée depuis la case survolée ; 1re cible choisie. */
+/** Ouvrages en fantôme, et portée de ce qu'ils couvrent (pieds). */
+const GHOSTS: Readonly<Record<WorkKind, string>> = {
+  barricade: 'barricade',
+  palisade: 'palissade',
+  brazier: 'brasero',
+  ballista: 'baliste',
+  caltrops: 'chausse-trappes',
+  oil: 'chaudron',
+  pit: 'fosse',
+  barrel: 'baril',
+  standard: 'etendard',
+  portcullis: 'herse',
+};
+const COVER_FEET: Partial<Record<WorkKind, number>> = {
+  ballista: BALLISTA_RANGE,
+  oil: OIL_RANGE,
+  barrel: 10,
+  standard: 15,
+  brazier: 20,
+};
 const REACH_COLOR = 0x6fc6ff;
 const REACH_FAR_COLOR = 0xffd84a;
 const FROM_HERE_COLOR = 0xff6a3c;
@@ -323,6 +350,14 @@ export class WorldScene extends Phaser.Scene {
   private arrivals!: Arrivals;
   private mist: Phaser.GameObjects.Image[] = [];
   private pointed!: TileOverlay;
+  private routes!: Routes;
+  /** Construction : l'ouvrage en fantôme, ce qu'il couvre, et les cases interdites. */
+  private ghost: Phaser.GameObjects.Image | null = null;
+  private covered!: TileOverlay;
+  private forbidden!: TileOverlay;
+  private toolKey = '';
+  /** Garde que l'on est en train de poster. */
+  private posted: string | null = null;
   /** Survol de la carte au début d'une run : étapes restantes. */
   private tour: { x: number; y: number; text: string }[] | null = null;
   private tourTimer: Phaser.Time.TimerEvent | null = null;
@@ -391,6 +426,9 @@ export class WorldScene extends Phaser.Scene {
     this.area = new TileOverlay(this, 0.55);
     this.flash = new TileOverlay(this, 0.6);
     this.pointed = new TileOverlay(this, 0.7);
+    this.routes = new Routes(this);
+    this.covered = new TileOverlay(this, 0.47);
+    this.forbidden = new TileOverlay(this, 0.46);
     this.reach = new TileOverlay(this, 0.46);
     this.reachFar = new TileOverlay(this, 0.46);
     this.fromHere = new TileOverlay(this, 0.65);
@@ -451,6 +489,7 @@ export class WorldScene extends Phaser.Scene {
     this.game.events.on('combat-mode', onMode);
     const onTrapMode = (tool: MapTool | null): void => {
       this.tool = tool;
+      if (tool !== 'guard') this.posted = null;
       this.hoverKey = '';
     };
     this.game.events.on('trap-mode', onTrapMode);
@@ -968,8 +1007,10 @@ export class WorldScene extends Phaser.Scene {
     const sides = !!s.combat || !map || !!this.tour ? null : arrivalSides(s);
     if (!sides || !map || map.def.id !== survivalMapOf(s).id) {
       this.arrivals.clear();
+      this.routes.clear();
       return;
     }
+    this.routes.show(map, enemyRoutes(s, this.session.world));
     const at = sides.flatMap((side) => {
       const p = map.def.spawns[side];
       return p ? [{ x: p.x, y: p.y, name: sideName(s, this.session.world, side) }] : [];
@@ -2065,6 +2106,10 @@ export class WorldScene extends Phaser.Scene {
       const spot = this.toolCell(world.x, world.y, cell);
       if (!spot) return;
       const pos = { x: spot.x, y: spot.y, layer: spot.layer };
+      if (this.tool === 'guard') {
+        this.postGuard(target, pos);
+        return;
+      }
       const err = this.session.act(
         this.tool === 'trap'
           ? { type: 'placeTrap', kind: 'caltrops', pos }
@@ -2120,6 +2165,11 @@ export class WorldScene extends Phaser.Scene {
         return;
       }
       // Lot 7 : un ouvrage ou un garde du fortin : sa fiche en une ligne.
+      if (target?.npcAlly && !target.dead && state.survival?.phase === 'prep') {
+        this.game.events.emit('map-tool', 'guard');
+        this.postGuard(target, target.pos);
+        return;
+      }
       if (target && (target.structure || target.npcAlly)) {
         this.game.events.emit('toast', this.defenderLine(target), 'info');
         return;
@@ -2156,6 +2206,74 @@ export class WorldScene extends Phaser.Scene {
       const next = stack[this.pick.shift % stack.length];
       this.game.events.emit('toast', `${err} Recliquez ici pour viser ${next?.name}.`);
     } else this.game.events.emit('toast', err);
+  }
+
+  /** Outil « poster » : un clic choisit le garde, le suivant sa case. */
+  private postGuard(target: Creature | undefined, pos: Pos): void {
+    this.hoverKey = '';
+    if (target?.npcAlly && !target.dead) {
+      this.posted = target.id;
+      this.game.events.emit('toast', `${target.name} : cliquez sur la case de son poste.`, 'info');
+      return;
+    }
+    if (!this.posted) {
+      this.game.events.emit('toast', 'Cliquez d’abord sur un garde.');
+      return;
+    }
+    const err = this.session.act({ type: 'placeGuard', guardId: this.posted, pos });
+    if (err) this.game.events.emit('toast', err);
+    else this.posted = null;
+  }
+
+  /** Construction : cases interdites près des arrivées, fantôme de l'ouvrage et cases couvertes. */
+  private updateGhost(cell: Cell | undefined, ok: boolean): void {
+    const s = this.session.state;
+    const kind = !s.combat && this.tool && this.tool in WORKS ? (this.tool as WorkKind) : null;
+    const key = kind ? `${s.rev}|${kind}|${cell ? this.index.keyOf(cell) : -1}` : '';
+    if (key === this.toolKey) return;
+    const base = kind ? `${s.rev}|${kind}|` : '';
+    if (!base || !this.toolKey.startsWith(base)) {
+      this.forbidden.clear();
+      if (kind && kind !== 'portcullis') {
+        const gap = spawnGap(kind);
+        const spawns = Object.entries(this.index.def.spawns).filter(([n]) =>
+          n.startsWith('vague-'),
+        );
+        this.forbidden.show(
+          this.index,
+          this.index.def.cells.filter(
+            (c) =>
+              c.walkable &&
+              spawns.some(([, a]) => Math.max(Math.abs(a.x - c.x), Math.abs(a.y - c.y)) < gap),
+          ),
+          AREA_BAD_COLOR,
+          0.3,
+        );
+      }
+    }
+    this.toolKey = key;
+    this.ghost?.destroy();
+    this.ghost = null;
+    this.covered.clear();
+    if (!kind || !cell || kind === 'portcullis') return;
+    const at = gridToScreen(cell.x, cell.y, cell.z);
+    this.ghost = addDecor(this, GHOSTS[kind], at.x, at.y);
+    this.ghost
+      ?.setAlpha(0.7)
+      .setTint(ok ? 0xffffff : 0xff7a6a)
+      .setDepth(depthOf(cell.x, cell.y, cell.z, true) + 2);
+    const feet = COVER_FEET[kind];
+    if (!feet) return;
+    const from = { x: cell.x, y: cell.y, layer: cell.layer };
+    const seen = this.index.def.cells.filter(
+      (c) =>
+        c.walkable &&
+        distanceFeet(from, c) <= feet &&
+        (kind !== 'ballista' ||
+          coverOnLine(s, this.session.world, this.index.def.id, from, cell.z + 1, c, c.z, []) !==
+            'blocked'),
+    );
+    this.covered.show(this.index, seen, REACH_COLOR, 0.32);
   }
 
   /** Clic pendant notre tour : renvoie ce qui l'empêche, ou null si l'action est partie. */
@@ -2837,6 +2955,7 @@ export class WorldScene extends Phaser.Scene {
     this.hoverKey = key;
     this.game.events.emit('hud-tooltip', null);
     this.markPicks();
+    if (!this.tool || state.combat || !(this.tool in WORKS)) this.updateGhost(undefined, true);
     const me = this.activePartyMember();
     const aimed = !!card || (!!me && !this.busy && !!state.combat && this.aimsAt(me, target));
     this.preview.showTarget(
@@ -2845,7 +2964,26 @@ export class WorldScene extends Phaser.Scene {
       !!card,
     );
 
-    if (!state.combat && this.tool && this.tool !== 'trap') {
+    if (!state.combat && this.tool === 'guard') {
+      this.preview.clear();
+      const who = this.posted ? this.creature(this.posted) : undefined;
+      const why =
+        who && cell && !target?.npcAlly
+          ? postProblem(state, this.session.world, who.id, cell)
+          : null;
+      this.preview.showHover(cell, !why);
+      this.game.events.emit('hud-tooltip', [
+        target?.npcAlly && !target.dead
+          ? `${target.name} : cliquez pour choisir son poste`
+          : who
+            ? `Poste de ${who.name}`
+            : 'Cliquez d’abord sur un garde',
+        ...(who && !target?.npcAlly ? [why ?? 'Clic : le poster ici'] : []),
+        'Échap : terminer',
+      ]);
+      return;
+    }
+    if (!state.combat && this.tool && this.tool !== 'trap' && this.tool !== 'guard') {
       this.preview.clear();
       const lines: string[] = [];
       let ok: boolean;
@@ -2891,6 +3029,7 @@ export class WorldScene extends Phaser.Scene {
         );
       }
       this.preview.showHover(cell, ok);
+      this.updateGhost(cell, ok);
       this.game.events.emit('hud-tooltip', [...lines, 'Échap : terminer']);
       return;
     }

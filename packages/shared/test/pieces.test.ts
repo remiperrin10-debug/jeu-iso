@@ -1,4 +1,4 @@
-/** Pièces de construction : fosse, baril, étendard, cœur renforcé, ouvrage ferré, garde entraîné. */
+/** Pièces de construction : fosse, baril, étendard, cœur renforcé, ouvrage ferré, garde posté. */
 import { describe, expect, it } from 'vitest';
 import {
   HEART_UPGRADE,
@@ -15,7 +15,6 @@ import {
   evaluateStrike,
   maxHpOf,
   newCreature,
-  trainProblem,
   trapAt,
   triggerTrap,
   waveRepelled,
@@ -155,18 +154,19 @@ describe('améliorer', () => {
     expect(refused(s, { type: 'reinforceHeart' })).toMatch(/entre les vagues/);
   });
 
-  it('un garde : aguerri au niveau 5 du magicien ; ses blessures restent', () => {
+  it('un garde se poste sur une case libre de l’enceinte, et y revient', () => {
     let s = start();
     const guard = s.creatures.find((c) => c.npcAlly)!;
-    expect(trainProblem(s, guard)).toMatch(/niveau 5/);
-    s.survival!.level = 5;
-    guard.hp -= 7;
-    const lost = maxHpOf(world, guard) - guard.hp;
-    s = apply(s, { type: 'trainGuard', guardId: guard.id }, world);
-    const now = creature(s, guard.id);
-    expect(now.templateId).toBe('garde-fortin-4');
-    expect(maxHpOf(world, now) - now.hp).toBe(lost);
-    expect(points(s)).toBe(35);
-    expect(trainProblem(s, now)).toMatch(/niveau 8/);
+    const { at } = build(s, 'barricade');
+    s = apply(s, { type: 'placeGuard', guardId: guard.id, pos: at }, world);
+    expect(creature(s, guard.id)).toMatchObject({ pos: at, post: at });
+    expect(refused(s, { type: 'placeGuard', guardId: guard.id, pos: P(0, 0) })).not.toBe('');
+    expect(refused(s, { type: 'placeGuard', guardId: s.survival!.heroId, pos: at })).toMatch(
+      /garde/,
+    );
+    const c = creature(s, guard.id);
+    c.pos = P(at.x + 1, at.y);
+    waveRepelled(live(s), 'vague-1');
+    expect(c.pos).toEqual(at);
   });
 });

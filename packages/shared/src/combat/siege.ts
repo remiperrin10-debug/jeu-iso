@@ -34,6 +34,7 @@ import {
   adjustDamage,
   SAPPER_DAMAGE,
   applyDamage,
+  countToll,
   canOpenDoors,
   defenseParts,
   fail,
@@ -389,7 +390,7 @@ export function fireBallista(ctx: Ctx, c: Creature, b: Creature, target: Creatur
   const base = rolls.reduce((a, x) => a + x, 0) + 4;
   const amount = adjustDamage(ctx, target, crit ? base * 2 : base, 'piercing');
   log(ctx, 'damage', `Baliste : 3d8 + 4 = ${base}${crit ? ' ×2' : ''} (${DEGREE_LABELS[degree]}).`);
-  applyDamage(ctx, target, amount, crit);
+  countToll(ctx, 'ballista', target, () => applyDamage(ctx, target, amount, crit));
   const now = ctx.s.creatures.find((x) => x.id === target.id);
   if (crit && now && !now.dead && !now.structure) pushCreature(ctx, b, now, 10);
 }
@@ -515,7 +516,9 @@ export function pourOil(ctx: Ctx, c: Creature, b: Creature, point: Pos): void {
     });
     const amount = Math.floor(total * basicSaveFactor(degree));
     if (amount > 0)
-      applyDamage(ctx, x, adjustDamage(ctx, x, amount, 'fire'), degree === 'critFailure');
+      countToll(ctx, 'oil', x, () =>
+        applyDamage(ctx, x, adjustDamage(ctx, x, amount, 'fire'), degree === 'critFailure'),
+      );
   }
   ctx.quietDamage = false;
 }

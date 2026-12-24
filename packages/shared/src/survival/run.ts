@@ -35,6 +35,7 @@ import { WAVE_COUNT, WAVE_REFERENCE_LEVEL, creatureXp, waveLabel, waveRoster } f
 import {
   LEVEL_UPS,
   dropWaveLoot,
+  recoverBags,
   goldOf,
   grantReward,
   rollBoss,
@@ -247,6 +248,9 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
   const s = ctx.s;
   const run = s.survival;
   if (!run) return;
+  const before = new Map(
+    s.creatures.find((c) => c.id === run.heroId)?.inventory.map((i) => [i.itemId, i.qty]) ?? [],
+  );
   // Étape 3 : or, récompense à choisir, montée de niveau.
   s.money += gold;
   ctx.events.push({ type: 'moneyChanged', delta: gold });
@@ -261,6 +265,19 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
     dropWaveLoot(ctx, run.wave, fallen);
   });
   planSides(ctx);
+  const bags = recoverBags(ctx);
+  const mage = s.creatures.find((c) => c.id === run.heroId);
+  run.report = {
+    wave: run.wave,
+    gold,
+    loot: (mage?.inventory ?? []).flatMap((i) => {
+      const more = i.qty - (before.get(i.itemId) ?? 0);
+      return more > 0 ? [{ id: i.itemId, qty: more }] : [];
+    }),
+    bags,
+    toll: run.toll ?? {},
+  };
+  delete run.toll;
   if (run.works) {
     run.works = { ...run.works, points: run.works.points + workPointsPerWave(s) };
     // Deuxième version : la prochaine menace ; un pacte après une vague paire, un événement sinon.
@@ -457,7 +474,7 @@ function regroupInside(ctx: Ctx): void {
     if (c.side !== 'party' || c.structure || c.dead || c.mapId !== survivalMapOf(s).id) continue;
     if (c.npcAlly) {
       const post = survivalMapOf(s).guards[guard++];
-      const p = post ? { x: post[0], y: post[1], layer: 0 as const } : null;
+      const p = c.post ?? (post ? { x: post[0], y: post[1], layer: 0 as const } : null);
       if (p && !occupied(p, c.id)) {
         c.pos = p;
         continue;

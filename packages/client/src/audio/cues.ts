@@ -157,7 +157,7 @@ export function intentCue(i: Intent): Cue | null {
     case 'mendWork':
     case 'plateWork':
     case 'reinforceHeart':
-    case 'trainGuard':
+    case 'placeGuard':
       return { sound: 'demonter' };
     case 'repairWork':
     case 'reloadBallista':

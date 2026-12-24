@@ -59,6 +59,7 @@ export * from './content/quests.ts';
 export * from './survival/waves.ts';
 export * from './survival/run.ts';
 export * from './survival/sides.ts';
+export * from './survival/routes.ts';
 export * from './data/fort.ts';
 export * from './combat/traps.ts';
 // Lot 7, étape 3

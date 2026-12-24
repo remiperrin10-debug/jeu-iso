@@ -86,6 +86,8 @@ const TILE_Y = 33;
 const ICON = 42;
 /** Titre de groupe entre les tuiles (« Rang 1 ●●○ »). */
 const GROUP_W = 66;
+/** Les tuiles se serrent jusque-là pour tenir sur une page. */
+const MIN_SQUEEZE = 0.8;
 const TABBED_BAR_H = TILE_Y + ICON + 32;
 /** Barre d'initiative : sous l'aide (deux lignes) si elle est affichée, sinon tout en haut. */
 const INITIATIVE_Y_HELP = 58;
@@ -188,6 +190,7 @@ export class CombatHud extends Phaser.Scene {
   /** Portrait survolé dans la barre d'initiative : identifiant et texte. */
   private card: { id: string; text: string } | null = null;
   /** Place des portraits dessinés : un survol ne survit pas à la carte qui disparaît. */
+  private tileW = TILE_W;
   private cardRects = new Map<string, { x: number; w: number }>();
   /** Un bouton ou une carte « ? » montre son infobulle. */
   private tipHeld = false;
@@ -2016,19 +2019,26 @@ export class CombatHud extends Phaser.Scene {
     // Pages d'une rangée de tuiles, jusqu'à la place du bouton « Fin du tour ».
     const list = all.filter((b) => b.tab === this.tab);
     const right = width - 190;
+    // Tout sur une page quand il suffit de serrer un peu les tuiles.
+    const heads = list.filter((b) => b.header).length;
+    const room = right - BUTTONS_X;
+    const squeeze = room / Math.max(1, (list.length - heads) * TILE_W + heads * GROUP_W);
+    const tight = squeeze < 1 && squeeze >= MIN_SQUEEZE ? squeeze : 1;
+    this.tileW = Math.floor(TILE_W * tight);
+    const groupW = Math.floor(GROUP_W * tight);
     const pages: ActionButton[][] = [[]];
     let x = BUTTONS_X;
     let group: ActionButton | undefined;
     for (const b of list) {
-      const w = b.header ? GROUP_W : TILE_W;
+      const w = b.header ? groupW : this.tileW;
       if (b.header) group = b;
       // Un titre de groupe ne reste pas seul en fin de page ; il est rappelé sur la suivante.
-      if (x + w + (b.header ? TILE_W : 0) > right && x > BUTTONS_X) {
+      if (x + w + (b.header ? this.tileW : 0) > right && x > BUTTONS_X) {
         pages.push([]);
         x = BUTTONS_X;
         if (group && !b.header) {
           pages[pages.length - 1]?.push(group);
-          x += GROUP_W;
+          x += groupW;
         }
       }
       pages[pages.length - 1]?.push(b);
@@ -2040,21 +2050,21 @@ export class CombatHud extends Phaser.Scene {
     for (const b of pages[this.page] ?? []) {
       if (b.header) {
         const h = this.add
-          .text(x + GROUP_W / 2 - 2, TILE_Y + ICON / 2, b.label.replace(/ ([●○]+)$/, '\n$1'), {
+          .text(x + groupW / 2 - 2, TILE_Y + ICON / 2, b.label.replace(/ ([●○]+)$/, '\n$1'), {
             ...FONT,
             fontSize: '12px',
             fontStyle: 'bold',
             color: '#f3d68c',
             align: 'center',
-            wordWrap: { width: GROUP_W - 6 },
+            wordWrap: { width: groupW - 6 },
           })
           .setOrigin(0.5);
         items.push(h);
-        x += GROUP_W;
+        x += groupW;
         continue;
       }
       items.push(...this.drawTile(b, x));
-      x += TILE_W;
+      x += this.tileW;
     }
     if (pages.length > 1)
       items.push(
@@ -2077,12 +2087,12 @@ export class CombatHud extends Phaser.Scene {
     this.buttonX.push(x);
     if (b.blank) {
       const g = this.add.graphics();
-      g.lineStyle(1.5, 0x4a3a24, 0.6).strokeRect(x + (TILE_W - ICON) / 2, TILE_Y, ICON, ICON);
+      g.lineStyle(1.5, 0x4a3a24, 0.6).strokeRect(x + (this.tileW - ICON) / 2, TILE_Y, ICON, ICON);
       return [g];
     }
     const usable = b.enabled && !this.busy;
     const popped = this.popover !== null && Math.abs(this.popover.x - x) < 1;
-    const cx = x + TILE_W / 2;
+    const cx = x + this.tileW / 2;
     const left = cx - ICON / 2;
     const cost = b.label.match(/◆+/)?.[0].length ?? 0;
     const count = b.label.match(/×(\d+)/)?.[1];
@@ -2147,13 +2157,13 @@ export class CombatHud extends Phaser.Scene {
           color: usable ? '#ecdfc4' : '#94866b',
           align: 'center',
           lineSpacing: -4,
-          wordWrap: { width: TILE_W - 2 },
+          wordWrap: { width: this.tileW - 2 },
           maxLines: 2,
         })
         .setOrigin(0.5, 0),
     );
     const zone = this.add
-      .zone(x, TILE_Y - 2, TILE_W, ICON + 32)
+      .zone(x, TILE_Y - 2, this.tileW, ICON + 32)
       .setOrigin(0, 0)
       .setInteractive({ useHandCursor: b.enabled });
     zone.on('pointerdown', () => this.press(i));

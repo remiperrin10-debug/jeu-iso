@@ -132,7 +132,7 @@ export const BOSS_TEMPLATES: readonly CreatureTemplate[] = [
     name: 'Karnoth, gargouille ancienne',
     level: 5,
     summary: 'Boss, créature 5 (bête, terre) : vole, résiste aux coups, fait pleuvoir la pierre',
-    hpMax: 65,
+    hpMax: 100,
     ac: 21,
     perception: 14,
     fortitude: 15,
@@ -389,9 +389,9 @@ export const BOSSES: readonly BossDef[] = [
     name: 'Karnoth, gargouille ancienne',
     summary:
       'Elle vole par-dessus vos murs et fait pleuvoir la pierre. Blessée, elle appelle une nuée.',
-    budget: 80,
-    guards: [],
-    pool: ['giant-bat'],
+    budget: 140,
+    guards: ['gargoyle'],
+    pool: ['giant-bat', 'gargoyle'],
     sides: 2,
     zone: {
       name: 'Pluie de pierres',

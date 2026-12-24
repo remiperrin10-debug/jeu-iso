@@ -25,7 +25,11 @@ import { CHALLENGER_BANNED, challengerTemplates } from './challenger.ts';
 import { BOONS, hasRelic, isChallenger, maxRelics, relicById, relicsLeft } from './relics.ts';
 import { WEAPONS } from '../data/items.ts';
 import { COMPANION_IDS, companionSpec, companionTemplateId } from '../data/pregens.ts';
-import { etchProblem, runeById } from '../data/runes.ts';
+import { armorRunesOf, etchProblem, runeById, weaponRunesOf } from '../data/runes.ts';
+import type { RuneDef } from '../data/runes.ts';
+import { athleticsOf } from '../combat/climb.ts';
+import { spellById } from '../data/spells.ts';
+import type { MapIndex } from '../grid/mapIndex.ts';
 import { wornById } from '../data/worn.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import type { Ctx } from '../combat/core.ts';
@@ -280,6 +284,76 @@ function owns(s: GameState, itemId: string): boolean {
   );
 }
 
+/** Héros en vie que l'intendant peut équiper : le magicien et ses renforts. */
+function equipped(s: GameState): Creature[] {
+  const hero = heroOf(s);
+  return [...(hero && !hero.dead ? [hero] : []), ...aliveCompanions(s)];
+}
+
+/** Ceux à qui cette rune servirait, tout de suite ou après une rune de puissance. */
+export function runeUsers(s: GameState, itemId: string): Creature[] {
+  const rune = runeOf(itemId);
+  if (!rune) return [];
+  return equipped(s).filter((c) =>
+    rune.slot === 'armor'
+      ? !hopeless(etchProblem(c, rune))
+      : c.held.some((id) => !!WEAPONS[id] && !hopeless(etchProblem(c, rune, id))),
+  );
+}
+
+const runeOf = (itemId: string) => {
+  const id = itemById(itemId).rune;
+  return id ? runeById(id) : undefined;
+};
+
+/** Un refus définitif, par opposition à « il faut d'abord une rune de puissance ». */
+const hopeless = (problem: string | null): boolean => !!problem && !/il faut/i.test(problem);
+
+/** Exemplaires de cet objet déjà dans les sacs, pas encore gravés. */
+function inBags(s: GameState, itemId: string): number {
+  return equipped(s).reduce(
+    (n, c) => n + (c.inventory.find((i) => i.itemId === itemId)?.qty ?? 0),
+    0,
+  );
+}
+
+/** « Sert à Kael » : les héros à qui cet article va, ou null quand il va à tout le monde. */
+export function servesWhom(s: GameState, world: World, itemId: string): string[] | null {
+  const def = WEAPONS[itemId] ? null : itemById(itemId);
+  const team = equipped(s);
+  if (def?.rune) return runeUsers(s, itemId).map((c) => c.name);
+  const spellId = def?.scroll?.spellId ?? def?.wand?.spellId;
+  if (spellId)
+    return team
+      .filter((c) => {
+        const sc = templateOf(world, c).spellcasting;
+        return !!sc && spellById(spellId).traditions.includes(sc.tradition);
+      })
+      .map((c) => c.name);
+  const weapon = WEAPONS[itemId];
+  if (weapon)
+    return team
+      .filter((c) => {
+        const t = templateOf(world, c);
+        return !t.spellcasting && t.attacks.some((a) => WEAPONS[a.weaponId]?.kind === 'melee');
+      })
+      .map((c) => c.name);
+  const skill = def?.worn ? wornById(def.worn)?.skill?.skill : undefined;
+  if (skill) {
+    const mod = (c: Creature): number => {
+      const t = templateOf(world, c);
+      return skill === 'athletics'
+        ? athleticsOf(world, c)
+        : skill === 'intimidation'
+          ? t.intimidation
+          : ((t.skills as Record<string, number | undefined> | undefined)?.[skill] ?? -9);
+    };
+    const best = Math.max(...team.map(mod));
+    return team.filter((c) => mod(c) === best).map((c) => c.name);
+  }
+  return null;
+}
+
 /** Ce qui empêche le magicien de graver cette rune maintenant, ou null. */
 export function runeProblem(s: GameState, itemId: string): string | null {
   const def = itemById(itemId);
@@ -290,11 +364,13 @@ export function runeProblem(s: GameState, itemId: string): string | null {
   return etchProblem(hero, rune, weaponId);
 }
 
-/** Lot 10, étape 3 : pourquoi cette rune ne servirait à rien au magicien (déjà gravée…), ou null. */
+/** Pourquoi cette rune ne servirait à aucun héros (déjà gravée, ou déjà dans un sac), ou null. */
 function runeUseless(s: GameState, itemId: string): string | null {
-  const problem = runeProblem(s, itemId);
-  // Une rune de propriété en attente d'une rune de puissance reste en vente.
-  return problem && !problem.startsWith('Il faut') && !problem.includes('il faut') ? problem : null;
+  // Une rune de propriété en attente d'une rune de puissance reste en vente ; une par héros.
+  if (!runeOf(itemId)) return null;
+  const users = runeUsers(s, itemId);
+  if (users.length === 0) return 'Ne sert plus à aucun de vos héros.';
+  return inBags(s, itemId) >= users.length ? 'Déjà dans un sac : gravez-la d’abord.' : null;
 }
 
 function aliveGuards(s: GameState): number {
@@ -340,8 +416,7 @@ export function shopProblem(s: GameState, e: ShopEntry, qty = 1): string | null 
     const def = itemById(e.id);
     const useless = runeUseless(s, e.id);
     if (useless) return useless;
-    if ((def.wand || def.permanent || def.rune || def.worn) && owns(s, e.id))
-      return 'Déjà possédé.';
+    if ((def.wand || def.permanent || def.worn) && owns(s, e.id)) return 'Déjà possédé.';
     if (def.permanent && !run.hero) return 'Pas pour le magicien de l’essai de l’étape 2.';
   }
   if (s.money < priceOf(s, e) * qty) return 'Pas assez d’or.';
@@ -354,7 +429,10 @@ export function priceOf(s: GameState, e: ShopEntry): number {
   if (hasPact(s, 'marche-noir')) k *= 1.5;
   if (hasPact(s, 'solde') && (e.kind === 'guard' || e.kind === 'companion')) k *= 2;
   if (hasRelic(s, 'comptes')) k *= 0.8;
-  return k === 1 ? e.price : Math.ceil(Math.round(e.price * k) / 10) * 10;
+  if (k === 1) return e.price;
+  // Des pièces d'or entières, sauf pour ce qui vaut moins d'une pièce.
+  const unit = e.price >= 100 ? 100 : 10;
+  return Math.max(unit, Math.round((e.price * k) / unit) * unit);
 }
 
 /** Or de la vague repoussée : moitié pour une menace prudente, moitié avec la « Dette de sang ». */
@@ -362,7 +440,7 @@ export function goldOf(s: GameState, wave: number): number {
   let gold = waveGold(wave);
   if (s.survival?.threat?.danger === 1) gold /= 2;
   if (hasPact(s, 'dette')) gold /= 2;
-  return Math.round(gold / 10) * 10;
+  return Math.round(gold / 100) * 100;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -445,6 +523,58 @@ export function dropWaveLoot(ctx: Ctx, wave: number, fallen: readonly Creature[]
     }
   }
   if (got.length > 0) log(ctx, 'info', `Butin de la vague ${wave} : ${got.join(', ')}.`);
+}
+
+/**
+ * Un renfort est mort : ce qu'il portait en plus de son équipement de départ, et les runes gravées
+ * sur ses armes et son armure, reviennent au magicien. Renvoie les noms des morts concernés.
+ */
+export function recoverBags(ctx: Ctx): string[] {
+  const s = ctx.s;
+  const hero = heroOf(s);
+  if (!hero) return [];
+  const names: string[] = [];
+  for (const c of s.creatures) {
+    if (!c.companion || !c.dead || c.bagTaken) continue;
+    c.bagTaken = true;
+    const kit = new Map(
+      (templateOf(ctx.world, c).kit?.items ?? []).map((i) => [i.itemId, i.qty] as const),
+    );
+    const got = c.inventory
+      .map((i) => ({ itemId: i.itemId, qty: i.qty - (kit.get(i.itemId) ?? 0) }))
+      .filter((i) => i.qty > 0);
+    for (const e of SHOP) {
+      const rune = e.kind === 'item' ? runeOf(e.id) : undefined;
+      if (rune && carries(c, rune)) got.push({ itemId: e.id, qty: 1 });
+    }
+    if (got.length === 0) continue;
+    for (const i of got) addItem(ctx, hero, i.itemId, i.qty);
+    c.inventory = [];
+    delete c.runes;
+    names.push(c.name);
+    log(ctx, 'info', `Le sac de ${c.name} revient à ${hero.name}.`);
+  }
+  return names;
+}
+
+/** Cette rune est-elle gravée sur une arme ou l'armure de la créature ? */
+function carries(c: Creature, rune: RuneDef): boolean {
+  if (rune.slot === 'armor') {
+    const a = armorRunesOf(c);
+    return rune.kind === 'potency'
+      ? a.potency === (rune.value ?? 1)
+      : rune.kind === 'resilient'
+        ? a.resilient >= 1
+        : a.property.includes(rune.id);
+  }
+  return Object.keys(c.runes?.weapons ?? {}).some((id) => {
+    const w = weaponRunesOf(c, id);
+    return rune.kind === 'potency'
+      ? w.potency === (rune.value ?? 1)
+      : rune.kind === 'striking'
+        ? w.striking >= 1
+        : w.property.includes(rune.id);
+  });
 }
 
 /** Valeur d'une pièce de construction dans une récompense (la forge en vend 9 pour 20 po). */
@@ -587,6 +717,16 @@ function addItem(ctx: Ctx, hero: Creature, itemId: string, qty: number): void {
   }
 }
 
+/** Case libre du rez-de-chaussée, dans l'enceinte, la plus proche du magicien. */
+function spotNearMage(s: GameState, index: MapIndex, taken: (p: Pos) => boolean): Pos | undefined {
+  const mage = heroOf(s);
+  return cellsByDistance(
+    index,
+    mage && survivalMapOf(s).inside(mage.pos) ? mage.pos : heartPos(s),
+    (cell) => cell.walkable && cell.layer === 0 && survivalMapOf(s).inside(cell) && !taken(cell),
+  ).map(toPos)[0];
+}
+
 /** Un garde de plus, à son poste s'il est libre, sinon dans la cour près du cœur. */
 function recruitGuard(ctx: Ctx): void {
   const s = ctx.s;
@@ -597,11 +737,11 @@ function recruitGuard(ctx: Ctx): void {
     s.creatures.some(
       (c) => c.mapId === survivalMapOf(s).id && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
     ) || (s.traps ?? []).some((tr) => tr.pos.x === p.x && tr.pos.y === p.y);
-  const spot = cellsByDistance(
-    index,
-    heartPos(s),
-    (cell) => cell.walkable && cell.layer === 0 && survivalMapOf(s).inside(cell) && !taken(cell),
-  ).map(toPos)[0];
+  // Un poste libre, sinon à côté du magicien : une recrue se voit arriver.
+  const post = survivalMapOf(s)
+    .guards.map(([x, y]): Pos => ({ x, y, layer: 0 }))
+    .find((p) => index.cellAtPos(p)?.walkable && !taken(p));
+  const spot = post ?? spotNearMage(s, index, taken);
   if (!spot) fail('not_allowed', 'Plus de place dans la cour.');
   let n = 1;
   while (s.creatures.some((c) => c.id === `garde-${n}`)) n++;
@@ -627,11 +767,7 @@ function recruitCompanion(ctx: Ctx, entryId: string): void {
     s.creatures.some(
       (c) => c.mapId === survivalMapOf(s).id && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
     ) || (s.traps ?? []).some((tr) => tr.pos.x === p.x && tr.pos.y === p.y);
-  const spot = cellsByDistance(
-    index,
-    heartPos(s),
-    (cell) => cell.walkable && cell.layer === 0 && survivalMapOf(s).inside(cell) && !taken(cell),
-  ).map(toPos)[0];
+  const spot = spotNearMage(s, index, taken);
   if (!spot) fail('not_allowed', 'Plus de place dans la cour.');
   const c = newCreature(t, id, companionSpec(id).name, survivalMapOf(s).id, spot);
   c.companion = id;
@@ -1066,6 +1202,44 @@ function pactUseless(s: GameState, id: string): boolean {
   return false;
 }
 
+/** Valeur en or du gain d'un pacte, par poids du malus, quand il reste huit vagues à le porter. */
+const PACT_WORTH: Readonly<Record<Danger, number>> = { 1: 2500, 2: 4500, 3: 8000 };
+
+/** Un malus porté moins longtemps se paie moins cher. */
+export function pactWorth(s: GameState, weight: Danger, wave: number): number {
+  const left = s.survival?.endless ? 8 : Math.max(0, WAVE_COUNT - wave);
+  return Math.round((PACT_WORTH[weight] * (0.3 + (0.7 * Math.min(8, left)) / 8)) / 500) * 500;
+}
+
+/** Gain d'un pacte : à poids égal, or, pièces, potions, recrues et objets valent le même prix. */
+function pactGain(ctx: Ctx, weight: Danger, wave: number, seen: readonly string[]): Reward {
+  const s = ctx.s;
+  const worth = pactWorth(s, weight, wave);
+  // Une fois sur deux, un gros malus offre une relique (sans prix : aucune n'est en vente).
+  if (weight === 3 && ctx.dice.die(2) === 1) {
+    const relic = relicReward(ctx);
+    if (relic) return relic;
+  }
+  const potion = wave >= 6 ? 'potion-soins-moderee' : 'potion-soins-inferieure';
+  const each = itemById(potion).price;
+  const flasks = Math.floor(worth / each);
+  const recruits = Math.min(maxGuards(s) - aliveGuards(s), Math.floor(worth / GUARD_PRICE), 3);
+  const things = permanentRewards(s, wave).filter((r) => {
+    const { price } = itemById(r.id);
+    return price <= worth && price >= worth * 0.6;
+  });
+  const thing = pick(ctx, things);
+  const options: Reward[] = [
+    { ...goldReward('consumable', worth / 100), worth },
+    { ...piecesReward(Math.round(worth / PIECE_WORTH)), worth },
+    ...(flasks >= 1 ? [topUp(itemReward('consumable', potion, flasks), flasks * each, worth)] : []),
+    ...(recruits >= 1 ? [topUp(guardReward(recruits), recruits * GUARD_PRICE, worth)] : []),
+    ...(thing ? [topUp(thing, itemById(thing.id).price, worth)] : []),
+  ];
+  const fresh = options.filter((o) => !seen.includes(o.id));
+  return pick(ctx, fresh.length > 0 ? fresh : options) ?? goldReward('consumable', worth / 100);
+}
+
 export function rollPacts(ctx: Ctx): PactOffer[] | null {
   const s = ctx.s;
   let left = PACTS.filter((p) => !pactUseless(s, p.id));
@@ -1074,7 +1248,8 @@ export function rollPacts(ctx: Ctx): PactOffer[] | null {
     const p = pick(ctx, left);
     if (!p) break;
     left = left.filter((x) => x.id !== p.id);
-    out.push({ pactId: p.id, gain: rollGain(ctx, p.weight, s.survival?.wave ?? 0) });
+    const kinds = out.map((o) => o.gain.id);
+    out.push({ pactId: p.id, gain: pactGain(ctx, p.weight, s.survival?.wave ?? 0, kinds) });
   }
   return out.length > 0 ? out : null;
 }
@@ -1114,6 +1289,8 @@ export function choosePact(ctx: Ctx, intent: Extract<Intent, { type: 'choosePact
 /** Nombre d'exemplaires qu'on peut acheter d'un coup (un seul pour ce qui ne sert qu'une fois). */
 export function maxQty(s: GameState, e: ShopEntry): number {
   if (e.kind === 'guard') return Math.max(1, maxGuards(s) - aliveGuards(s));
+  if (e.kind === 'item' && itemById(e.id).rune)
+    return Math.max(1, runeUsers(s, e.id).length - inBags(s, e.id));
   return e.category === 'consumable' || e.category === 'trap' ? 20 : 1;
 }
 
@@ -1136,9 +1313,12 @@ export function survivalBuy(ctx: Ctx, intent: Extract<Intent, { type: 'survivalB
 /** Infirmerie : PV rendus pour 1 po (hypothèse du jeu). */
 export const CARE_HP_PER_GOLD = 5;
 
-/** En Challenger, les soins coûtent cinq fois plus : 1 po par PV. */
-export function careHpPerGold(s: GameState): number {
-  return isChallenger(s) ? 1 : CARE_HP_PER_GOLD;
+/** En Challenger, 1 po ne rend qu'un PV à un héros, et trois à un garde (il en vaut dix). */
+export const GUARD_CARE = 3;
+
+export function careHpPerGold(s: GameState, c?: Creature): number {
+  if (!isChallenger(s)) return CARE_HP_PER_GOLD;
+  return c?.npcAlly ? GUARD_CARE : 1;
 }
 
 /** Défenseurs blessés : la vague leur rend la moitié des PV perdus, l'infirmerie rend le reste. */
@@ -1151,7 +1331,7 @@ export function woundedDefenders(s: GameState, world: World): Creature[] {
 /** Prix des soins complets (cuivre) ; le Marché noir les augmente comme le reste. */
 export function carePrice(s: GameState, world: World, patients: readonly Creature[]): number {
   const gold = patients.reduce(
-    (n, c) => n + Math.ceil((maxHpOf(world, c) - c.hp) / careHpPerGold(s)),
+    (n, c) => n + Math.ceil((maxHpOf(world, c) - c.hp) / careHpPerGold(s, c)),
     0,
   );
   return gold * (hasPact(s, 'marche-noir') ? 150 : 100);

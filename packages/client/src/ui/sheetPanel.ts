@@ -26,11 +26,8 @@ import {
   heroPointsOf,
   loreSkillsOf,
   maxHpOf,
-  preparableSpells,
   recallDc,
-  slotLayout,
   spellById,
-  spellSummaryAt,
   templateOf,
   weaponById,
   weaponRunesLabel,
@@ -42,6 +39,7 @@ import { statusText } from '../render/characterView.ts';
 import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 import { ESCAPE, onEscape } from './escape.ts';
+import { grimoire } from './grimoire.ts';
 import type { Child } from './gamePanels.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 import { sign, weaponFigures } from './weaponText.ts';
@@ -141,6 +139,7 @@ export class SheetPanel {
       options: party,
     };
     if (!has[this.tab]) this.tab = 'attacks';
+    this.el.classList.toggle('wide', this.tab === 'spells' && !!c.spellcasting?.slots.length);
     const stars = heroPointsEligible(c)
       ? `${'★'.repeat(heroPointsOf(c))}${'☆'.repeat(HERO_POINTS_MAX - heroPointsOf(c))}`
       : '';
@@ -396,56 +395,18 @@ export class SheetPanel {
     ];
   }
 
-  /** Sorts préparés ; hors combat, chaque emplacement se change. */
+  /** Sorts préparés : le grimoire, à deux pages ; pendant une vague, il ne fait que se lire. */
   private prepared(c: Creature, sc: SpellcastingProfile, free: boolean): Child[] {
     const prepared = (c.spellcasting?.slots ?? []).filter((x) => x.kind !== 'font');
-    const layout = slotLayout(sc);
+    if (prepared.length === 0) return [];
     return [
-      h('h3', {}, free ? 'Sorts préparés (modifiables avant la vague)' : 'Sorts préparés'),
-      ...prepared.map((slot, i) => {
-        const spec = layout[i] ?? {
-          rank: slot.rank,
-          kind: slot.kind === 'curriculum' ? 'curriculum' : 'normal',
-        };
-        const options = preparableSpells(sc, spec as Parameters<typeof preparableSpells>[1]);
-        const nameOf = (id: string): string => {
-          const sp = spellById(id);
-          return `${sp.name}${sp.rank < slot.rank ? ' (intensifié)' : ''}`;
-        };
-        const choice = h('select', {
-          title: spellSummaryAt(spellById(slot.spellId), slot.rank),
-          onchange: (e: Event) => {
-            const next = (e.target as HTMLSelectElement).value;
-            this.act({
-              type: 'setPrepared',
-              creatureId: c.id,
-              prepared: prepared.map((x, j) => (j === i ? next : x.spellId)),
-            });
-          },
-        }) as HTMLSelectElement;
-        for (const id of options) {
-          const o = h(
-            'option',
-            { value: id, title: spellSummaryAt(spellById(id), slot.rank) },
-            nameOf(id),
-          );
-          (o as HTMLOptionElement).selected = id === slot.spellId;
-          choice.append(o);
-        }
-        return h(
-          'div',
-          { class: `fs-row${slot.used ? ' off' : ''}` },
-          h('b', {}, `Rang ${slot.rank}${slot.kind === 'curriculum' ? ' · école' : ''}`),
-          free && options.length > 1
-            ? choice
-            : h(
-                'span',
-                { title: spellSummaryAt(spellById(slot.spellId), slot.rank) },
-                nameOf(slot.spellId),
-              ),
-          slot.used ? h('small', {}, 'dépensé') : null,
-        );
-      }),
+      h('h3', {}, free ? 'Grimoire (modifiable avant la vague)' : 'Grimoire'),
+      grimoire(
+        sc,
+        prepared.map((x) => x.spellId),
+        free ? (list) => this.act({ type: 'setPrepared', creatureId: c.id, prepared: list }) : null,
+        prepared.map((x) => x.used),
+      ),
     ];
   }
 

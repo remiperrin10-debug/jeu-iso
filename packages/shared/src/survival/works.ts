@@ -5,7 +5,8 @@
  * fois par vague (combat/siege.ts). Les pièces servent aussi à réparer pendant la vague.
  *
  * Hypothèses du jeu (pas de règle de Pathfinder) : 12 pièces au départ, 4 de plus par vague ;
- * 24 ouvrages posés au plus ; on ne bâtit pas à moins de 30 ft d'une arrivée ennemie, ni de façon à
+ * 24 ouvrages posés au plus ; on ne bâtit pas à moins de 30 ft d'une arrivée ennemie (15 ft pour une
+ * fosse ou un baril), ni de façon à
  * fermer tout chemin vers le cœur (une porte ou une barricade compte comme un passage : elle cède).
  */
 import type { Ctx } from '../combat/core.ts';
@@ -15,6 +16,7 @@ import { forgetVision } from '../vision/view.ts';
 import { neighborsOf } from '../grid/neighbors.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
+import { samePos } from '../grid/mapIndex.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, Intent, WorkKind, World } from '../state/types.ts';
@@ -33,6 +35,12 @@ export function workPointsPerWave(s: GameState): number {
 
 /** Distance des arrivées ennemies où l'on ne bâtit pas (cases). */
 export const WORK_SPAWN_GAP = 6;
+/** Fosses et barils : ils servent là où l'ennemi se masse encore (15 ft de l'arrivée). */
+export const TRAP_SPAWN_GAP = 3;
+
+export function spawnGap(kind: WorkKind): number {
+  return kind === 'pit' || kind === 'barrel' ? TRAP_SPAWN_GAP : WORK_SPAWN_GAP;
+}
 
 export interface WorkDef {
   kind: WorkKind;
@@ -204,7 +212,7 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
   for (const [name, a] of Object.entries(index.def.spawns))
     if (
       name.startsWith('vague-') &&
-      Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) < WORK_SPAWN_GAP
+      Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) < spawnGap(kind)
     )
       return 'Trop près d’une arrivée ennemie.';
   if (kind === 'caltrops' || kind === 'pit')
@@ -294,6 +302,17 @@ export function removeWork(ctx: Ctx, intent: Extract<Intent, { type: 'removeWork
 
 export const HEART_UPGRADE = { cost: 6, hp: 20, most: 5 } as const;
 export const PLATE = { cost: 2, hp: 20, hardness: 3 } as const;
+/** Combien de ces ouvrages sont debout, et combien au plus (null : pas de limite propre). */
+export function workCount(s: GameState, kind: WorkKind): { have: number; most: number } | null {
+  const count = (x: string): number =>
+    s.creatures.filter((c) => c.structure === x && !c.dead).length;
+  if (kind === 'ballista') return { have: count('ballista'), most: MAX_BALLISTAS };
+  if (kind === 'oil') return { have: count('cauldron'), most: MAX_CAULDRONS };
+  if (kind === 'pit' || kind === 'caltrops')
+    return { have: (s.traps ?? []).length, most: MAX_TRAPS };
+  return null;
+}
+
 const PLATABLE: readonly string[] = [
   'gate',
   'door',
@@ -302,14 +321,6 @@ const PLATABLE: readonly string[] = [
   'ballista',
   'cauldron',
 ];
-
-/** Entraînement d'un garde : profil suivant, prix, et niveau du magicien demandé. */
-export const GUARD_TRAINING: Readonly<
-  Record<string, { to: string; cost: number; heroLevel: number }>
-> = {
-  'garde-fortin': { to: 'garde-fortin-4', cost: 5, heroLevel: 5 },
-  'garde-fortin-4': { to: 'garde-fortin-7', cost: 8, heroLevel: 8 },
-};
 
 function prepWorks(
   ctx: Ctx,
@@ -381,33 +392,29 @@ export function plateWork(ctx: Ctx, intent: Extract<Intent, { type: 'plateWork' 
   log(ctx, 'info', `${work.name} : ferré (+${PLATE.hp} PV, Solidité +${PLATE.hardness}).`);
 }
 
-/** Pourquoi ce garde ne peut pas être entraîné maintenant, ou null. */
-export function trainProblem(s: GameState, c: Creature): string | null {
-  const next = c.npcAlly && !c.dead ? GUARD_TRAINING[c.templateId] : undefined;
-  if (!next) return 'Entraînement terminé.';
-  if ((s.survival?.level ?? 3) < next.heroLevel)
-    return `Quand le magicien sera au niveau ${next.heroLevel}.`;
-  if ((s.survival?.works?.points ?? 0) < next.cost) return 'Pas assez de pièces de construction.';
+/** Pourquoi on ne peut pas poster un garde sur cette case, ou null. */
+export function postProblem(s: GameState, world: World, guardId: string, p: Pos): string | null {
+  const run = s.survival;
+  if (!run || s.combat || run.phase !== 'prep') return 'On poste les gardes entre les vagues.';
+  const c = s.creatures.find((x) => x.id === guardId);
+  if (!c?.npcAlly || c.dead) return 'Ce n’est pas un garde.';
+  const map = survivalMapOf(s);
+  const cell = world.maps[map.id]?.cellAtPos(p);
+  if (!cell?.walkable) return 'Case hors du sol.';
+  if (!map.inside(cell)) return 'Un garde ne se poste pas hors de l’enceinte.';
+  if (s.creatures.some((x) => x.id !== c.id && x.mapId === map.id && !x.dead && samePos(x.pos, p)))
+    return 'La case est occupée.';
   return null;
 }
 
-/** Un garde devient aguerri, puis vétéran. Les PV gagnés s'ajoutent, les blessures restent. */
-export function trainGuard(ctx: Ctx, intent: Extract<Intent, { type: 'trainGuard' }>): void {
-  prepWorks(ctx, 0);
+/** Poster un garde : il y attend la vague, et y revient après. */
+export function placeGuard(ctx: Ctx, intent: Extract<Intent, { type: 'placeGuard' }>): void {
+  const why = postProblem(ctx.s, ctx.world, intent.guardId, intent.pos);
   const c = ctx.s.creatures.find((x) => x.id === intent.guardId);
-  if (!c) fail('invalid_target', 'Garde inconnu.');
-  const why = trainProblem(ctx.s, c);
-  const next = GUARD_TRAINING[c.templateId];
-  const t = next ? ctx.world.templates[next.to] : undefined;
-  if (why || !next || !t) fail('not_allowed', why ?? 'Entraînement impossible.');
-  pay(ctx, next.cost);
-  const before = maxHpOf(ctx.world, c);
-  const number = c.name.match(/\d+$/)?.[0] ?? '';
-  Object.assign(c, {
-    templateId: t.id,
-    name: `${t.name} ${number}`.trim(),
-    speedFeet: t.speedFeet,
-  });
-  c.hp = Math.max(1, c.hp + maxHpOf(ctx.world, c) - before);
-  log(ctx, 'info', `${c.name} : entraîné (créature ${t.level}, ${maxHpOf(ctx.world, c)} PV).`);
+  if (why || !c) fail('not_allowed', why ?? 'Garde inconnu.');
+  const { x, y, layer } = intent.pos;
+  c.pos = { x, y, layer };
+  c.post = { x, y, layer };
+  forgetVision(ctx.s);
+  log(ctx, 'info', `${c.name} prend son poste.`);
 }

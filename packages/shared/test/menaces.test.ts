@@ -111,7 +111,7 @@ describe('prochaine menace', () => {
     const s = after(1);
     const full = goldOf(s, 3);
     s.survival!.threat = { themeId: 'meute', danger: 1, bonus: null };
-    expect(goldOf(s, 3)).toBe(full / 2);
+    expect(goldOf(s, 3)).toBe(Math.round(full / 200) * 100);
   });
 
   it('la prime est donnée quand la vague est repoussée', () => {
