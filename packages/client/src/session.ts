@@ -426,7 +426,10 @@ export class Session {
    * Charge soudaine : chemin (deux actions Marcher au plus) vers la case voisine de la cible
    * la moins coûteuse, d'où la cible est à l'allonge ; null si aucune.
    */
-  planCharge(targetId: string): { path: Pos[]; strides: Pos[][]; costFeet: number } | null {
+  planCharge(
+    targetId: string,
+    maxStrides = 2,
+  ): { path: Pos[]; strides: Pos[][]; costFeet: number } | null {
     const s = this.current;
     const combat = s.combat;
     const me = combat ? s.creatures.find((c) => c.id === combat.activeId) : undefined;
@@ -455,7 +458,7 @@ export class Session {
           (c) => !!knownOccupant(s, this.world, me, c),
           flies(this.world, me) || ignoresTerrain(s, me),
         );
-        if (!strides || strides.length > 2) continue;
+        if (!strides || strides.length > maxStrides) continue;
         const costFeet = tree.costTo(cell);
         if (!best || costFeet < best.costFeet) best = { path, strides, costFeet };
       }

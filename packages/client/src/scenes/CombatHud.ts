@@ -45,6 +45,11 @@ import {
   leapTargets,
   nextToCoverFeature,
   spellAvailability,
+  spellDamageText,
+  spellDc,
+  spellRangeOf,
+  spellSummaryAt,
+  castRank,
   spellById,
   strikeBlocker,
   templateOf,
@@ -93,25 +98,22 @@ const NET_PANEL_W = 230;
 
 /** Onglets de la barre d'actions (refonte du HUD façon BG3). */
 /**
- * Place fixe des actions : chacune garde son numéro d'un tour à l'autre. Celles qui dépendent du
- * moment (se relever, porte, baliste, pont…) viennent après, sous leur propre titre.
+ * Place fixe des actions, la même pour tous les héros : 1 Frapper, 2 et 3 les actions de la classe
+ * (vides s'il n'y en a pas), puis les actions communes. Ce qui dépend du moment (Vomir, se relever,
+ * porte, baliste, pont…) vient après, sous son propre titre.
  */
-const ACTION_ORDER: readonly RegExp[] = [
-  /^Frapper/,
-  /^Lancer :/,
-  /^Souffle/,
-  /^(Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre)/,
+const COMMON: readonly RegExp[] = [
   /^Démoraliser/,
   /^Se souvenir/,
   /^Chercher/,
   /^Se mettre à l’abri/,
-  /^Couper un pont/,
   /^Retarder/,
 ];
-const placeOf = (b: { label: string }): number => {
-  const i = ACTION_ORDER.findIndex((re) => re.test(b.label));
-  return i < 0 ? ACTION_ORDER.length : i;
-};
+const CLASS_ACTIONS =
+  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre)/;
+const FIRST_COMMON = 3;
+/** Temps pour confirmer une fin de tour avec des actions en réserve. */
+const END_ASK_MS = 4000;
 
 type Tab = 'actions' | 'move' | 'spells' | 'maneuvers' | 'items';
 
@@ -136,6 +138,8 @@ interface ActionButton {
   icon?: string;
   /** Titre de groupe (« Rang 1 ●●○ ») : affiché, ni numéroté ni cliquable. */
   header?: boolean;
+  /** Place laissée vide, pour que les suivantes gardent leur numéro. */
+  blank?: boolean;
   /** Survol dans un petit menu : montrer de quoi il s'agit sur la carte. */
   hover?: (over: boolean) => void;
 }
@@ -183,6 +187,14 @@ export class CombatHud extends Phaser.Scene {
   private hidden = new Set<string>();
   /** Portrait survolé dans la barre d'initiative : identifiant et texte. */
   private card: { id: string; text: string } | null = null;
+  /** Place des portraits dessinés : un survol ne survit pas à la carte qui disparaît. */
+  private cardRects = new Map<string, { x: number; w: number }>();
+  /** Un bouton ou une carte « ? » montre son infobulle. */
+  private tipHeld = false;
+  /** Barre d'initiative figée pendant notre tour : rien ne glisse sous la souris. */
+  private strip: { key: string; ids: string[]; cardW: number; x0: number } | null = null;
+  /** « Fin du tour » demandée avec des actions en réserve : l'instant du premier appui. */
+  private endAsked = { id: '', at: -Infinity };
   /** Hauteur courante de la barre d'actions (elle passe sur plusieurs lignes si besoin). */
   private barHeight = ACTION_BAR_H;
   private lastActiveId = '';
@@ -379,12 +391,16 @@ export class CombatHud extends Phaser.Scene {
 
   private allButtons(me: Creature): ActionButton[] {
     const own = this.buildButtons(me);
-    const actions = own
-      .filter((b) => b.tab === 'actions')
-      .map((b, i) => ({ b, i, place: placeOf(b) }))
-      .sort((a, b) => a.place - b.place || a.i - b.i);
-    const usual = actions.filter((x) => x.place < ACTION_ORDER.length).map((x) => x.b);
-    const now = actions.filter((x) => x.place >= ACTION_ORDER.length).map((x) => x.b);
+    const actions = own.filter((b) => b.tab === 'actions');
+    const strikes = actions.filter((b) => b.label.startsWith('Frapper'));
+    const craft = actions.filter((b) => CLASS_ACTIONS.test(b.label));
+    const common = COMMON.flatMap((re) => actions.filter((b) => re.test(b.label)).slice(0, 1));
+    const front = [...strikes.slice(0, 1), ...craft];
+    const lead = front.slice(0, FIRST_COMMON);
+    while (lead.length < FIRST_COMMON)
+      lead.push({ tab: 'actions', label: '', blank: true, enabled: false, run: () => undefined });
+    const usual = me.summon ? [] : [...lead, ...common];
+    const now = actions.filter((b) => !usual.includes(b));
     const title: ActionButton = {
       tab: 'actions',
       label: 'En ce moment',
@@ -419,8 +435,8 @@ export class CombatHud extends Phaser.Scene {
     this.refresh();
   }
 
-  private toast(msg: string | null): void {
-    if (msg) this.game.events.emit('toast', msg);
+  private toast(msg: string | null, kind?: 'info' | 'warn'): void {
+    if (msg) this.game.events.emit('toast', msg, kind);
   }
 
   private act(intent: Parameters<Session['act']>[0]): void {
@@ -428,10 +444,27 @@ export class CombatHud extends Phaser.Scene {
     this.setMode({ kind: 'auto' });
   }
 
+  /** « Fin du tour » a déjà été demandée à l'instant pour ce personnage. */
+  private askedEnd(id: string): boolean {
+    return this.endAsked.id === id && performance.now() - this.endAsked.at < END_ASK_MS;
+  }
+
   private endTurn(): void {
     const me = this.activeMember();
     // Lot 7 : pour un sbire, « fin du tour » rend la main à son lanceur.
-    if (!me || this.busy) return;
+    if (!me || this.busy || this.state.pendingReaction) return;
+    const left = this.state.combat?.actionsLeft ?? 0;
+    if (!me.summon && left >= 2 && !this.askedEnd(me.id)) {
+      this.endAsked = { id: me.id, at: performance.now() };
+      this.toast(
+        `${me.name} a encore ${left} actions. Appuyez une 2e fois pour finir le tour.`,
+        'warn',
+      );
+      this.refresh();
+      this.time.delayedCall(END_ASK_MS + 50, () => this.refresh());
+      return;
+    }
+    this.endAsked = { id: '', at: -Infinity };
     sound.play('ui-clic');
     this.act({ type: 'endTurn', creatureId: me.id });
   }
@@ -498,6 +531,9 @@ export class CombatHud extends Phaser.Scene {
     const sc = templateOf(this.session.world, me).spellcasting;
     const parts: string[] = [];
     const area = spell.areaFeet ?? spell.range;
+    // Portée et DD du moment : Allonge de sort, relique, nauséeux ou effrayé compris.
+    const range = spellRangeOf(this.state, me, spell);
+    const dc = spellDc(this.session.world, me);
     switch (spell.targeting) {
       case 'cone':
         parts.push(`cône de ${area} ft`);
@@ -506,13 +542,13 @@ export class CombatHud extends Phaser.Scene {
         parts.push(`ligne de ${area} ft`);
         break;
       case 'burst':
-        parts.push(`explosion de ${spell.areaFeet ?? 20} ft à ${spell.range} ft`);
+        parts.push(`explosion de ${spell.areaFeet ?? 20} ft à ${range} ft`);
         break;
       case 'wall':
-        parts.push(`mur de ${spell.areaFeet ?? 60} ft à ${spell.range} ft`);
+        parts.push(`mur de ${spell.areaFeet ?? 60} ft à ${range} ft`);
         break;
       case 'burst2x2':
-        parts.push(`zone de 10 ft à ${spell.range} ft`);
+        parts.push(`zone de 10 ft à ${range} ft`);
         break;
       case 'emanation':
         parts.push(`émanation de ${spell.range} ft`);
@@ -521,14 +557,17 @@ export class CombatHud extends Phaser.Scene {
         parts.push('sur soi');
         break;
       default:
-        parts.push(spell.range > 0 ? `portée ${spell.range} ft` : 'contact');
+        parts.push(range > 0 ? `portée ${range} ft` : 'contact');
     }
     if (spell.maxTargets && spell.maxTargets > 1) parts.push(`${spell.maxTargets} cibles`);
     const save = spell.save
       ? { fortitude: 'Vigueur', reflex: 'Réflexes', will: 'Volonté' }[spell.save]
       : null;
-    if (save && sc) parts.push(`${save}${spell.basicSave ? ' basique' : ''} DD ${sc.dc}`);
+    if (save && sc) parts.push(`${save}${spell.basicSave ? ' basique' : ''} DD ${dc}`);
     if (spell.attack && sc) parts.push(`attaque de sort +${sc.attack}`);
+    const at = rank ?? castRank(this.session.world, me, spellId) ?? Math.max(1, spell.rank);
+    const dmg = spellDamageText(this.state, this.session.world, me, spell, at);
+    if (dmg) parts.push(dmg);
     if (rank !== undefined && spell.rank > 0 && rank > spell.rank)
       parts.push(`intensifié au rang ${rank}`);
     return parts.join(' · ');
@@ -537,7 +576,7 @@ export class CombatHud extends Phaser.Scene {
   private spellTip(me: Creature, spellId: string): string {
     const spell = spellById(spellId);
     const kind = spell.rank === 0 ? 'tour de magie' : `rang ${spell.rank}`;
-    return `${spell.name} (${kind}) — ${this.spellDetails(me, spellId)}\n${spell.summary}`;
+    return `${spell.name} (${kind}) — ${this.spellDetails(me, spellId)}\n${spellSummaryAt(spell, castRank(this.session.world, me, spellId) ?? Math.max(1, spell.rank))}`;
   }
 
   /** Précision d'un nombre d'actions (Guérison, Projectile magique). */
@@ -718,6 +757,17 @@ export class CombatHud extends Phaser.Scene {
       });
     for (const sh of shapes) {
       if (!sh.has) continue;
+      // Préparée par erreur : tant que rien n'a suivi, elle se défait et l'action revient.
+      if (me.spellshape === sh.kind) {
+        list.push({
+          tab: 'spells',
+          label: `Défaire ${sh.label.replace(/ [◆◇]$/, '')}`,
+          enabled: true,
+          tip: 'Défaire cette métamagie : l’action revient. Possible tant que vous n’avez rien fait d’autre.',
+          run: () => this.act({ type: 'undoSpellshape', creatureId: me.id }),
+        });
+        continue;
+      }
       const why = me.spellshape
         ? 'Une métamagie est déjà prête'
         : sh.kind === 'quicken' && me.quickenedUsed
@@ -1595,6 +1645,11 @@ export class CombatHud extends Phaser.Scene {
     const combat = this.state.combat;
     this.initiative.removeAll(true);
     this.actionBar.removeAll(true);
+    this.cardRects.clear();
+    if (this.tipHeld) {
+      this.tipHeld = false;
+      this.tooltip.setVisible(false);
+    }
     this.game.events.emit('mark-cells', null);
     this.buttons = [];
     this.buttonX = [];
@@ -1636,7 +1691,11 @@ export class CombatHud extends Phaser.Scene {
         const end = this.textButton(
           width - 16,
           aiming ? 5 : 40,
-          me.summon ? 'Rendre la main\n(Entrée)' : 'Fin du tour\n(Entrée)',
+          me.summon
+            ? 'Rendre la main\n(Entrée)'
+            : this.askedEnd(me.id)
+              ? 'Finir quand\nmême ?'
+              : 'Fin du tour\n(Entrée)',
           'primary',
           () => this.endTurn(),
         );
@@ -1669,36 +1728,60 @@ export class CombatHud extends Phaser.Scene {
       Math.max(combat ? under + 10 : 52, net ? Math.ceil(net.bottom) + 8 : 0),
       bars + 8,
     );
+    this.releaseCard(initY);
     this.tooltip.place(bars, hudRects);
     this.banner.setPosition(width / 2, height * 0.3);
     this.endPanel.setPosition(width / 2, height * 0.42);
     this.sheet.layout(combat ? under + 10 : 48, bars + 8);
   }
 
+  /** Portrait survolé mort, caché ou déplacé : son infobulle et son cadre s'en vont avec lui. */
+  private releaseCard(top: number): void {
+    if (!this.card) return;
+    const r = this.cardRects.get(this.card.id);
+    const p = this.input.activePointer;
+    const on = r && p.x >= r.x && p.x <= r.x + r.w && p.y >= top && p.y <= top + INITIATIVE_H;
+    if (!on) this.hoverCard(null);
+  }
+
   /** Barre d'initiative (C3), compacte : nom, PV (ou état), barre de vie. */
   private drawInitiative(combat: NonNullable<GameState['combat']>, width: number): void {
-    // Les ennemis morts en sortent ; les créatures convoquées suivent leur lanceur (lot 7).
-    const ids = combat.order
-      .filter((id) => !(this.creature(id)?.dead && this.creature(id)?.side === 'enemy'))
+    // Les morts en sortent ; les créatures convoquées suivent leur lanceur (lot 7).
+    let ids = combat.order
+      .filter((id) => !this.creature(id)?.dead)
       .flatMap((id) => [id, ...summonsOf(this.state, id).map((c) => c.id)]);
     // En ligne, le cadre de la partie occupe le coin en haut à droite.
     const reserved = this.session.online ? NET_PANEL_W : 0;
-    const cardW = Math.max(
-      44,
-      Math.min(74, Math.floor((width - 160 - reserved) / Math.max(1, ids.length)) - 4),
-    );
     const gap = 4;
+    const widthOf = (n: number): number =>
+      Math.max(44, Math.min(74, Math.floor((width - 180 - reserved) / Math.max(1, n)) - gap));
+    let cardW = widthOf(ids.length);
     const h = INITIATIVE_H;
-    const x0 = Math.round((width - reserved) / 2 - (ids.length * (cardW + gap)) / 2);
+    let x0 = Math.round((width - reserved) / 2 - (ids.length * (cardW + gap)) / 2);
+    // Pendant notre tour, chaque carte garde sa place : qui meurt reste, grisé, jusqu'au tour suivant.
+    const key = `${width}|${combat.round}|${combat.activeId}`;
+    if (this.activeMember()) {
+      if (this.strip?.key === key) {
+        const kept = this.strip.ids.filter((id) => this.creature(id));
+        const fresh = ids.filter((id) => !kept.includes(id));
+        if (this.strip.x0 + (kept.length + fresh.length) * (this.strip.cardW + gap) < width) {
+          ids = [...kept, ...fresh];
+          cardW = this.strip.cardW;
+          x0 = this.strip.x0;
+        }
+      }
+      this.strip = { key, ids, cardW, x0 };
+    } else this.strip = null;
+    // Le round a sa place sous le bouton Menu : une barre pleine ne le cache plus.
     this.initiative.add(
       this.add
-        .text(x0 - 10, 14, `Round ${combat.round}`, {
+        .text(12, 40, `Round ${combat.round}`, {
           fontFamily: FONT_TITLE,
           fontSize: '14px',
           fontStyle: 'bold',
           color: '#f3d68c',
         })
-        .setOrigin(1, 0),
+        .setOrigin(0, 0),
     );
     ids.forEach((id, i) => {
       const c = this.creature(id);
@@ -1716,20 +1799,25 @@ export class CombatHud extends Phaser.Scene {
           .setOrigin(0.5, 0);
         box.setInteractive({ useHandCursor: this.mode.kind === 'delay' });
         box.on('pointerdown', () => this.delayAfter(id));
-        box.on('pointerover', () =>
+        box.on('pointerover', () => {
+          this.tipHeld = true;
           this.tooltip
             .setVisible(true)
             .setText(
               this.mode.kind === 'delay'
                 ? 'Jouer après cette créature, que vous ne voyez pas.'
                 : 'Quelque chose que vous ne voyez pas joue à ce rang.',
-            ),
-        );
-        box.on('pointerout', () => this.tooltip.setVisible(false));
+            );
+        });
+        box.on('pointerout', () => {
+          this.tipHeld = false;
+          this.tooltip.setVisible(false);
+        });
         this.initiative.add([box, q]);
         return;
       }
       const color = c.side === 'enemy' ? 0x5a1f1c : 0x2b2018;
+      if (!c.dead) this.cardRects.set(id, { x, w: cardW });
       const box = this.add
         .rectangle(x, 0, cardW, h, color, 0.95)
         .setOrigin(0, 0)
@@ -1987,6 +2075,11 @@ export class CombatHud extends Phaser.Scene {
     const i = this.buttons.length;
     this.buttons.push(b);
     this.buttonX.push(x);
+    if (b.blank) {
+      const g = this.add.graphics();
+      g.lineStyle(1.5, 0x4a3a24, 0.6).strokeRect(x + (TILE_W - ICON) / 2, TILE_Y, ICON, ICON);
+      return [g];
+    }
     const usable = b.enabled && !this.busy;
     const popped = this.popover !== null && Math.abs(this.popover.x - x) < 1;
     const cx = x + TILE_W / 2;
@@ -2068,10 +2161,12 @@ export class CombatHud extends Phaser.Scene {
       if (usable) edge(0xffe9ae, 2.5);
       const head = b.tip?.startsWith(name) ? undefined : b.label;
       const lines = [head, b.tip, b.why ? `Impossible : ${b.why}` : undefined].filter(Boolean);
+      this.tipHeld = true;
       this.tooltip.setVisible(true).setText(lines.join('\n'));
     });
     zone.on('pointerout', () => {
       edge(calm, popped ? 3 : 1.5);
+      this.tipHeld = false;
       this.tooltip.setVisible(false);
     });
     out.push(zone);

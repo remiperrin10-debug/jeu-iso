@@ -307,7 +307,12 @@ export class UIScene extends Phaser.Scene {
       }
     });
     for (const card of this.cards) {
-      const pos = selected.indexOf(card.id);
+      // En combat, le cadre doré suit le héros dont c'est le tour, pas la sélection d'avant.
+      const pos = state.combat
+        ? state.combat.activeId === card.id
+          ? 0
+          : -1
+        : selected.indexOf(card.id);
       if (pos === 0) card.box.setStrokeStyle(3, 0xffe066);
       else if (pos > 0) card.box.setStrokeStyle(3, 0xb8a04a);
       else card.box.setStrokeStyle(2, 0x6b5330);
@@ -348,6 +353,11 @@ export class UIScene extends Phaser.Scene {
     if (!message) return;
     if (kind === 'error') sound.play('ui-refus');
     this.tweens.killTweensOf(this.toast);
+    // En combat, au-dessus de la barre d'actions : dessous, personne ne le lisait.
+    const bar = this.session.state.combat
+      ? ((this.registry.get('hudBarHeight') as number | undefined) ?? 0)
+      : 0;
+    this.toast.setY(this.scale.height - UI_BAR_HEIGHT - bar - 12);
     this.toast
       .setText(message)
       .setBackgroundColor(kind === 'info' ? 'rgba(74,55,26,0.95)' : 'rgba(122,34,24,0.92)')
@@ -355,7 +365,7 @@ export class UIScene extends Phaser.Scene {
     this.tweens.add({
       targets: this.toast,
       alpha: 0,
-      delay: kind === 'error' ? 1000 : kind === 'warn' ? 3200 : 2200,
+      delay: kind === 'error' ? 2000 : kind === 'warn' ? 3200 : 2200,
       duration: 400,
     });
   }

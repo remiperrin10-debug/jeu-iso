@@ -4,7 +4,7 @@
  *  - À chaque nouveau round : la zone annoncée au round d'avant frappe, puis, un round sur trois, une
  *    nouvelle zone est annoncée sur le groupe de défenseurs le plus serré. On a donc un round entier
  *    pour en sortir. Jet de sauvegarde de base. Le cœur, les ouvrages et les ennemis ne craignent rien.
- *  - Avant chaque tour : passé la moitié de ses PV, le boss change de phase, une seule fois.
+ *  - Passé la moitié de ses PV, le boss change de phase, une seule fois ; il ne meurt pas avant.
  */
 import { bossById } from '../data/bosses.ts';
 import type { BossDef } from '../data/bosses.ts';
@@ -44,7 +44,8 @@ export function livingBoss(s: GameState): { def: BossDef; boss: Creature } | nul
 /** Cases frappées au prochain round : zone d'un boss, rochers de catapulte. */
 export function omenCells(s: GameState): { x: number; y: number }[] {
   return [
-    ...(s.survival?.boss?.omen ?? []),
+    // Boss mort ou vague finie : plus rien ne tombera.
+    ...(s.combat && livingBoss(s) ? (s.survival?.boss?.omen ?? []) : []),
     ...(s.survival?.siege?.shots ?? []).flatMap((x) => x.cells),
   ];
 }
@@ -198,7 +199,7 @@ function enroll(ctx: Ctx, c: Creature): void {
   combat.reactionAvailable[c.id] = true;
 }
 
-/** Avant chaque tour : le boss passé sous la moitié de ses PV change de phase. */
+/** Le boss passé sous la moitié de ses PV change de phase, au coup même, une seule fois. */
 export function bossPhase(ctx: Ctx): void {
   const s = ctx.s;
   const state = s.survival?.boss;

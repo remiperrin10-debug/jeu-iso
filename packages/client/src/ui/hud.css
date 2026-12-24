@@ -335,3 +335,22 @@
 .gm-credits p {
   margin: 0 0 4px;
 }
+
+/* Deux questions de suite : la seconde se voit arriver ; ce que l'action a déjà fait. */
+.rp.rp-new {
+  animation: rp-new 0.45s ease-out;
+}
+@keyframes rp-new {
+  0% {
+    transform: translate(-50%, 14px);
+    box-shadow: 0 0 0 4px #ffe9ae;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.rp .rp-before {
+  margin: 0 0 6px;
+  font-size: 15px;
+  color: #f3d68c;
+}

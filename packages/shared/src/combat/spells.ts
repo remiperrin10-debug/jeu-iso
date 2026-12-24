@@ -63,6 +63,7 @@ import type {
   SpellshapeKind,
 } from '../state/types.ts';
 import type { Ctx, ModifierPart } from './core.ts';
+import { tooFar } from './core.ts';
 import { applySpell24 } from './spells24.ts';
 import { raisedColumns, sustainZone, wallColumns } from './zones.ts';
 import { summonCellProblem, summonChoices, summonCreature, sustainSummon } from './summons.ts';
@@ -311,6 +312,35 @@ export function spellDc(world: World, c: Creature): number {
  * Valide un sort et détermine ce qu'il touche, sans lancer de dé.
  * `checkResources` : vérifier les actions et les emplacements (faux pour l'aperçu d'une zone).
  */
+/**
+ * Dégâts d'un sort tels qu'ils tomberont, bonus compris (« 4d6 +1 (Brûle-le !) feu ») : le même
+ * texte pour l'infobulle, le bandeau de visée et la fiche. Vide si le sort ne blesse pas.
+ */
+export function spellDamageText(
+  s: GameState,
+  world: World,
+  caster: Creature,
+  spell: SpellDef,
+  rank: number,
+): string {
+  const d = spellDamageAt(spell, rank);
+  if (!d) return '';
+  const fire = d.type === 'fire';
+  const burn =
+    fire && templateOf(world, caster).abilities.burnIt ? Math.max(1, Math.floor(rank / 2)) : 0;
+  const ember = fire && caster.side === 'party' && hasRelic(s, 'braise');
+  return `${d.count}d${d.sides}${d.flat ? `+${d.flat}` : ''}${burn ? ` +${burn} (Brûle-le !)` : ''}${ember ? ' +3 (Cœur de braise)' : ''} ${DAMAGE_TYPE_LABELS[d.type] ?? d.type}`;
+}
+
+/** Portée réelle d'un sort : Allonge de sort et relique « Œil de faucon » comprises. */
+export function spellRangeOf(s: GameState, caster: Creature, spell: SpellDef): number {
+  const reach = caster.spellshape === 'reach' && spellHasRange(spell);
+  if (spell.touch) return reach ? 30 : 0;
+  const eagle =
+    caster.id === s.survival?.heroId && spellHasRange(spell) && hasRelic(s, 'faucon') ? 30 : 0;
+  return spell.range + (reach ? 30 : 0) + eagle;
+}
+
 export function resolveSpell(
   s: GameState,
   world: World,
@@ -330,13 +360,7 @@ export function resolveSpell(
   const shape = caster.spellshape ?? null;
   const reach = shape === 'reach' && spellHasRange(spell);
   const widen = shape === 'widen' && spellWidenable(spell);
-  // Relique « Œil de faucon ».
-  const eagle =
-    !spell.touch &&
-    caster.id === s.survival?.heroId &&
-    spellHasRange(spell) &&
-    hasRelic(s, 'faucon');
-  const range = spell.touch ? (reach ? 30 : 0) : spell.range + (reach ? 30 : 0) + (eagle ? 30 : 0);
+  const range = spellRangeOf(s, caster, spell);
   const base: SpellResolution = {
     ok: false,
     spell,
@@ -413,7 +437,7 @@ export function resolveSpell(
     // Lot 7, étape 3 : explosion centrée sur le coin sud-est de la case visée (Boule de feu).
     if (!point) return no('invalid_target', 'Choisissez où lancer le sort.');
     if (distanceFeet(caster.pos, point) > range)
-      return no('out_of_range', `Zone à plus de ${range} ft.`);
+      return no('out_of_range', tooFar('Ce point', distanceFeet(caster.pos, point), range));
     const cell = index.cellsAt(point.x, point.y)[0];
     if (!cell) return no('invalid_target', 'Case hors de la carte.');
     const pointPos = { x: point.x, y: point.y, layer: cell.layer };
@@ -428,7 +452,7 @@ export function resolveSpell(
   } else if (spell.targeting === 'wall') {
     if (!point) return no('invalid_target', 'Choisissez par où passe le mur.');
     if (distanceFeet(caster.pos, point) > range)
-      return no('out_of_range', `Case à plus de ${range} ft.`);
+      return no('out_of_range', tooFar('Cette case', distanceFeet(caster.pos, point), range));
     if (point.x === caster.pos.x && point.y === caster.pos.y)
       return no('invalid_target', 'Le mur ne peut pas passer par votre case.');
     const cell = index.cellsAt(point.x, point.y)[0];
@@ -460,7 +484,7 @@ export function resolveSpell(
     // Lot 8 : Lumière : une case à portée, en ligne d'effet.
     if (!point) return no('invalid_target', 'Choisissez une case.');
     if (distanceFeet(caster.pos, point) > range)
-      return no('out_of_range', `Case à plus de ${range} ft.`);
+      return no('out_of_range', tooFar('Cette case', distanceFeet(caster.pos, point), range));
     const cell = index.cellsAt(point.x, point.y)[0];
     if (!cell) return no('invalid_target', 'Case hors de la carte.');
     const pointPos = { x: point.x, y: point.y, layer: cell.layer };
@@ -485,7 +509,7 @@ export function resolveSpell(
       (best, col) => Math.min(best, distanceFeet(caster.pos, { ...col, layer: 0 })),
       Infinity,
     );
-    if (near > range) return no('out_of_range', `Zone à plus de ${range} ft.`);
+    if (near > range) return no('out_of_range', tooFar('Ce point', near, range));
     const cell = index.cellsAt(point.x, point.y)[0];
     const z = cell?.z ?? 0;
     const visible = columns.some((col) => {
@@ -601,7 +625,7 @@ export function resolveSpell(
       if (t.id !== caster.id && !inMeleeReach(world, caster, t))
         return no('out_of_range', 'Guérison à 1 action : il faut toucher la cible (case voisine).');
     } else if (distanceFeet(caster.pos, t.pos) > range) {
-      return no('out_of_range', `${t.name} est à plus de ${range} ft.`);
+      return no('out_of_range', tooFar(t.name, distanceFeet(caster.pos, t.pos), range));
     }
     if (!lineOk(t)) return no('no_line_of_sight', `Pas de ligne d’effet vers ${t.name}.`);
     // Lot 8, étape 2 : on ne vise pas une créature dont on ignore la case.
@@ -1670,6 +1694,22 @@ export function spellshape(ctx: Ctx, intent: Extract<Intent, { type: 'spellshape
   c.spellshape = intent.kind;
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: name });
   log(ctx, 'info', `${c.name} prépare ${name} pour son prochain sort.`);
+}
+
+/** Défaire une métamagie tant que rien n'a suivi : la suivante l'aurait consommée ou perdue. */
+export function undoSpellshape(
+  ctx: Ctx,
+  intent: Extract<Intent, { type: 'undoSpellshape' }>,
+): void {
+  const combat = ctx.s.combat;
+  if (!combat || combat.outcome) fail('not_in_combat', 'Aucun combat en cours.');
+  const c = getCreature(ctx.s, intent.creatureId);
+  if (combat.activeId !== c.id) fail('not_your_turn', `Ce n’est pas le tour de ${c.name}.`);
+  if (!c.spellshape) fail('not_allowed', 'Aucune métamagie à défaire.');
+  const { name, cost } = SPELLSHAPES[c.spellshape];
+  combat.actionsLeft += cost;
+  c.spellshape = null;
+  log(ctx, 'info', `${c.name} renonce à ${name} : l’action revient.`);
 }
 
 /** Jet contre la Graisse : Réflexes ou Acrobaties (le meilleur), échec = à terre. */

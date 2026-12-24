@@ -60,6 +60,10 @@ export class ReactionPrompt {
       this.key = key;
       this.startedAt = performance.now();
       this.answered = false;
+      // Deux questions de suite : la fenêtre clignote, pour qu'on voie qu'elle a changé.
+      this.el.classList.remove('rp-new');
+      void this.el.offsetWidth;
+      this.el.classList.add('rp-new');
       window.clearInterval(this.timer);
       if (this.session.online) this.timer = window.setInterval(() => this.tick(), 100);
     }
@@ -81,6 +85,7 @@ export class ReactionPrompt {
         h('span', { class: 'gp-sub' }, name),
         this.left,
       ),
+      q.before ? h('div', { class: 'rp-before' }, q.before) : null,
       h('div', { class: 'rp-text' }, q.text),
       this.session.online ? h('div', { class: 'rp-track' }, this.bar) : null,
     ];
@@ -148,7 +153,9 @@ export class ReactionPrompt {
       this.answered = false;
       this.game.events.emit('toast', err, 'error');
     }
-    if (this.pending()) this.render(p);
+    // Une action peut enchaîner deux questions : c'est la nouvelle qu'on montre, pas celle qu'on quitte.
+    const now = this.pending();
+    if (now) this.render(now);
   }
 
   private onKey(e: KeyboardEvent): void {

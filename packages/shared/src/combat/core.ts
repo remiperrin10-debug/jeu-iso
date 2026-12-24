@@ -16,7 +16,7 @@ import {
 import { applyCritSpec, critSpecApplies } from './critSpec.ts';
 import { offerHeroicRecovery, offerReroll } from './heroPoints.ts';
 import { attackFor, attacksOf, handsUsed, strikeBlocker, usesHands } from '../inventory/hands.ts';
-import { SHIELDS, weaponById } from '../data/items.ts';
+import { SHIELDS, WEAPONS, weaponById } from '../data/items.ts';
 import type { WeaponDef } from '../data/items.ts';
 import type { SaveType } from '../data/spells.ts';
 import { DAMAGE_TYPE_LABELS, autoHeightenRank, heightenSteps, spellById } from '../data/spells.ts';
@@ -126,8 +126,33 @@ export function decide(ctx: Ctx, q: ReactionQuestion): boolean {
   // Lot 7 : les gardes du fortin (alliés menés par l'IA) réagissent seuls, comme les ennemis.
   if (!d || !d.ask || c?.side !== 'party' || c.npcAlly) return q.defaultYes;
   if (d.next < d.answers.length) return d.answers[d.next++] === true;
-  throw new NeedDecision(q);
+  const before = alreadyDone(ctx);
+  throw new NeedDecision(before ? { ...q, before } : q);
 }
+
+/** Ce que l'action en cours a déjà fait, pour décider en connaissance de cause. */
+function alreadyDone(ctx: Ctx): string {
+  const name = (id: string): string => ctx.s.creatures.find((c) => c.id === id)?.name ?? '?';
+  const out: { id: string; text: string; hurt: number }[] = [];
+  for (const e of ctx.events) {
+    if (e.type === 'roll' && e.targetId && isWeaponLabel(e.detail.label))
+      out.push({
+        id: e.targetId,
+        text: `${e.detail.label} sur ${name(e.targetId)}, ${DEGREE_LABELS[e.detail.degree]}`,
+        hurt: 0,
+      });
+    else if (e.type === 'damage' && e.amount > 0) {
+      const last = out[out.length - 1];
+      if (last?.id === e.creatureId) last.hurt += e.amount;
+      else out.push({ id: e.creatureId, text: name(e.creatureId), hurt: e.amount });
+    }
+  }
+  const lines = out.slice(-3).map((x) => (x.hurt > 0 ? `${x.text} : −${x.hurt} PV` : x.text));
+  return lines.length > 0 ? `Déjà fait : ${lines.join(' · ')}.` : '';
+}
+
+const isWeaponLabel = (label: string): boolean =>
+  Object.values(WEAPONS).some((w) => w.name === label) || label === 'Baliste';
 
 export class RuleError extends Error {
   readonly reason: RejectReason;
@@ -145,6 +170,10 @@ export function log(ctx: Ctx, kind: LogEntry['kind'], text: string): void {
   ctx.s.log.push({ kind, text });
   if (ctx.s.log.length > LOG_LIMIT) ctx.s.log.splice(0, ctx.s.log.length - LOG_LIMIT);
 }
+
+/** « Hors de portée » avec les deux nombres : ce qu'il manque se lit d'un coup d'œil. */
+export const tooFar = (what: string, feet: number, range: number): string =>
+  `${what} est à ${feet} ft, portée ${range} ft.`;
 
 export function templateOf(world: World, c: Creature): CreatureTemplate {
   const t = world.templates[c.templateId];
@@ -661,7 +690,15 @@ export function evaluateStrike(
       1,
       Math.ceil(distanceFeet(attacker.pos, target.pos) / (weapon.rangeIncrement ?? 1)),
     );
-    if (inc > 6) deny('out_of_range', `${target.name} est au-delà de 6 facteurs de portée.`);
+    if (inc > 6)
+      deny(
+        'out_of_range',
+        tooFar(
+          target.name,
+          distanceFeet(attacker.pos, target.pos),
+          6 * (weapon.rangeIncrement ?? 1),
+        ),
+      );
     let penalty = -2 * (inc - 1);
     if (inc === 2 && attacker.preyId === target.id && tAtt.abilities.huntPrey) penalty = 0;
     if (penalty < 0) modifierParts.push({ label: `portée (${inc} facteurs)`, value: penalty });
@@ -749,7 +786,7 @@ export function evaluateSpellAttack(
   if (target.dead) deny('invalid_target', `${target.name} est déjà mort.`);
   if (target.id === caster.id) deny('invalid_target', 'On ne se vise pas soi-même.');
   if (distanceFeet(caster.pos, target.pos) > range)
-    deny('out_of_range', `${target.name} est à plus de ${range} ft.`);
+    deny('out_of_range', tooFar(target.name, distanceFeet(caster.pos, target.pos), range));
   const cover = coverBetween(s, world, caster, target);
   if (cover === 'blocked') deny('no_line_of_sight', `Pas de ligne d’effet vers ${target.name}.`);
   const modifierParts = attackParts(
@@ -1769,6 +1806,11 @@ export function applyDamage(
     run.phenixUsed = true;
     ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Larme de phénix' });
     log(ctx, 'reaction', `Larme de phénix : ${target.name} reste debout à 1 PV.`);
+  }
+  // Un boss ne meurt pas avant sa seconde phase : elle se déclenche juste après (combat/bosses.ts).
+  if (target.hp === 0 && run?.boss?.creatureId === target.id && !run.boss.enraged) {
+    target.hp = 1;
+    log(ctx, 'info', `${target.name} chancelle…`);
   }
   if (target.hp === 0 && target.lastBreath) {
     delete target.lastBreath;

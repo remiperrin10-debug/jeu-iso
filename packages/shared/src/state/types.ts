@@ -390,6 +390,8 @@ export interface ReactionQuestion {
   title: string;
   /** Ce qui déclenche la réaction et son effet. */
   text: string;
+  /** Ce que cette même action a déjà fait (premier tir, dégâts…). */
+  before?: string;
   /** Réponse si le joueur ne répond pas à temps : la case cochée sur la fiche. */
   defaultYes: boolean;
 }
@@ -774,6 +776,8 @@ export type Intent =
   | { type: 'retch'; creatureId: string }
   /** Lot 7, étape 3 : métamagie (1 action) : Allonge de sort ou Élargissement de sort. */
   | { type: 'spellshape'; creatureId: string; kind: SpellshapeKind }
+  /** Défaire la métamagie qu'on vient de préparer : l'action revient. */
+  | { type: 'undoSpellshape'; creatureId: string }
   /** Lot 9 : Croc-en-jambe, Saisir, Pousser, Désarmer (Athlétisme ; attaque). */
   | {
       type: 'maneuver';

@@ -30,6 +30,7 @@ import {
   recallDc,
   slotLayout,
   spellById,
+  spellSummaryAt,
   templateOf,
   weaponById,
   weaponRunesLabel,
@@ -412,7 +413,7 @@ export class SheetPanel {
           return `${sp.name}${sp.rank < slot.rank ? ' (intensifié)' : ''}`;
         };
         const choice = h('select', {
-          title: spellById(slot.spellId).summary,
+          title: spellSummaryAt(spellById(slot.spellId), slot.rank),
           onchange: (e: Event) => {
             const next = (e.target as HTMLSelectElement).value;
             this.act({
@@ -423,7 +424,11 @@ export class SheetPanel {
           },
         }) as HTMLSelectElement;
         for (const id of options) {
-          const o = h('option', { value: id, title: spellById(id).summary }, nameOf(id));
+          const o = h(
+            'option',
+            { value: id, title: spellSummaryAt(spellById(id), slot.rank) },
+            nameOf(id),
+          );
           (o as HTMLOptionElement).selected = id === slot.spellId;
           choice.append(o);
         }
@@ -433,7 +438,11 @@ export class SheetPanel {
           h('b', {}, `Rang ${slot.rank}${slot.kind === 'curriculum' ? ' · école' : ''}`),
           free && options.length > 1
             ? choice
-            : h('span', { title: spellById(slot.spellId).summary }, nameOf(slot.spellId)),
+            : h(
+                'span',
+                { title: spellSummaryAt(spellById(slot.spellId), slot.rank) },
+                nameOf(slot.spellId),
+              ),
           slot.used ? h('small', {}, 'dépensé') : null,
         );
       }),

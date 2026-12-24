@@ -459,6 +459,8 @@ describe('entre deux vagues', () => {
     if (x.survival?.offer?.length) x = apply(x, { type: 'chooseReward', index: 0 }, world);
     x = launchWave(x, world);
     const ctx = ctxOf(worldFor(world, x), x, createRoller(9));
+    // Un boss ne meurt pas avant sa seconde phase : ici, elle est réputée passée.
+    if (ctx.s.survival?.boss) ctx.s.survival.boss.enraged = true;
     for (const e of ctx.s.creatures.filter((c) => c.side === 'enemy' && !c.dead)) {
       if (ctx.s.combat) ctx.s.combat.reactionAvailable[e.id] = false;
       applyDamage(ctx, e, 300, false);

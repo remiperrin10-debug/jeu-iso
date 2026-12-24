@@ -1530,6 +1530,14 @@ export function spellDamageAt(spell: SpellDef, rank: number): SpellDamage | unde
   };
 }
 
+/** Résumé d'un sort au rang où il est lancé : ses dés de dégâts sont ceux de ce rang. */
+export function spellSummaryAt(spell: SpellDef, rank: number): string {
+  const d = spell.damage;
+  const up = spellDamageAt(spell, rank);
+  if (!d || !up || up.count === d.count) return spell.summary;
+  return spell.summary.replace(`${d.count}d${d.sides}`, `${up.count}d${up.sides}`);
+}
+
 /** Lot 10 : sorts d'une tradition (sans les sorts de focalisation). */
 export function spellsOfTradition(t: Tradition): SpellDef[] {
   return Object.values(SPELLS).filter((x) => x.traditions.includes(t) && !x.focus);

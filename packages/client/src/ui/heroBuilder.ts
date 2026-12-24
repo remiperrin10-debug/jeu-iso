@@ -371,9 +371,12 @@ export class HeroSetupForm {
         h('b', {}, 'Mode Challenger'),
         h('span', {}, 'Presque rien ne soigne, et la mort est définitive. Classement à part.'),
       ),
-      settings.challenger
-        ? h('ul', { class: 'hb-rules' }, ...CHALLENGER_RULES.map((r) => h('li', {}, r)))
-        : null,
+      // Toujours là : cocher la case ne fait pas descendre la fiche sous la souris.
+      h(
+        'ul',
+        { class: `hb-rules${settings.challenger ? '' : ' off'}` },
+        ...CHALLENGER_RULES.map((r) => h('li', {}, r)),
+      ),
     );
   }
 

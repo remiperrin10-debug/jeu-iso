@@ -495,6 +495,8 @@ export function delayTurn(ctx: Ctx, intent: Extract<Intent, { type: 'delay' }>):
  * pas agir (inconscients : jet de récupération puis fin du tour ; morts : sautés).
  */
 export function settle(ctx: Ctx): void {
+  // Boss passé sous la moitié de ses PV : la seconde phase part au coup même.
+  if (ctx.s.combat && !ctx.s.combat.outcome) bossPhase(ctx);
   for (let guard = 0; guard < 100; guard++) {
     if (checkOutcome(ctx)) return;
     const combat = ctx.s.combat;

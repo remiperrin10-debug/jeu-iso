@@ -1,5 +1,15 @@
 import type { MapTool } from '../ui/survivalPanel.ts';
 import {
+  BALLISTA_RANGE,
+  burstRadiusColumns,
+  cellsUnder,
+  coverBetween,
+  knownSpells,
+  knowsWhere,
+  preyProblem,
+  spellDamageText,
+  spellSummaryAt,
+  spellRangeOf,
   WORKS,
   OIL_DC,
   OIL_DICE,
@@ -193,6 +203,14 @@ export type CombatMode =
 /** Couleurs des zones : aperçu d'un sort, cases de Bond, graisse posée. */
 const AREA_COLOR = 0xc77dff;
 const AREA_BAD_COLOR = 0xff4d4d;
+/** Portée de l'action visée ; ennemis à portée depuis la case survolée ; 1re cible choisie. */
+const REACH_COLOR = 0x6fc6ff;
+const REACH_FAR_COLOR = 0xffd84a;
+const FROM_HERE_COLOR = 0xff6a3c;
+const PICK_COLOR = 0xffe066;
+/** Ralenti à la mort d'un héros ou d'un boss. */
+const SLOW = 0.35;
+const SLOW_MS = 1500;
 const LEAP_COLOR = 0x5fe3ff;
 const GREASE_COLOR = 0xb08a3e;
 /** Lot 10, étape 2 : Ténèbres. */
@@ -308,6 +326,28 @@ export class WorldScene extends Phaser.Scene {
   /** Survol de la carte au début d'une run : étapes restantes. */
   private tour: { x: number; y: number; text: string }[] | null = null;
   private tourTimer: Phaser.Time.TimerEvent | null = null;
+  /** Cases à portée de l'action visée, et créatures à portée depuis la case survolée. */
+  private reach!: TileOverlay;
+  private reachFar!: TileOverlay;
+  private reachKey = '';
+  private fromHere!: TileOverlay;
+  /** 1re cible choisie : par-dessus tout, un mur ne la cache pas. */
+  private picked!: TileOverlay;
+  /** Portées d'attaque du personnage actif, pour ce que l'on viserait d'ailleurs. */
+  private threat: { key: string; feet: number; melee: boolean } | null = null;
+  /** La case visée n'est pas celle sous la souris : la plus proche où le sort peut partir. */
+  private snapped = false;
+  private snap: { key: string; cell: Cell | undefined } = { key: '', cell: undefined };
+  /** « Marcher + Frapper » proposé (premier clic), puis en cours (la Frappe attend l'arrivée). */
+  private armed: string | null = null;
+  private followUp: { targetId: string; weaponId: string } | null = null;
+  /** Interface telle qu'elle était à l'image d'avant : un clic qui la change ne la traverse pas. */
+  private lastUi: { bottom: number; rects: { x: number; y: number; w: number; h: number }[] } = {
+    bottom: 0,
+    rects: [],
+  };
+  /** La souris est sur un panneau de la page, pas sur la carte. */
+  private overPanel = false;
   /** Refonte du HUD : instants des derniers textes flottants, par créature (empilement). */
   private floatStack = new Map<string, number[]>();
   /** Refonte du HUD : position du clic droit (annuler s'il n'a pas glissé). */
@@ -351,6 +391,10 @@ export class WorldScene extends Phaser.Scene {
     this.area = new TileOverlay(this, 0.55);
     this.flash = new TileOverlay(this, 0.6);
     this.pointed = new TileOverlay(this, 0.7);
+    this.reach = new TileOverlay(this, 0.46);
+    this.reachFar = new TileOverlay(this, 0.46);
+    this.fromHere = new TileOverlay(this, 0.65);
+    this.picked = new TileOverlay(this, 100_000);
     this.arrivals = new Arrivals(this);
     this.fx = new SpellFx(this, (name, at, o) => this.say({ sound: name, ...o }, at));
     this.buildMap();
@@ -380,11 +424,24 @@ export class WorldScene extends Phaser.Scene {
       if (Math.hypot(p.x - d.x, p.y - d.y) < 6) this.game.events.emit('hud-cancel');
     });
 
+    const onMouse = (e: MouseEvent): void => {
+      const over = e.target !== this.game.canvas;
+      if (over !== this.overPanel) this.hoverKey = '';
+      this.overPanel = over;
+    };
+    window.addEventListener('pointermove', onMouse, true);
+    window.addEventListener('pointerdown', onMouse, true);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      window.removeEventListener('pointermove', onMouse, true);
+      window.removeEventListener('pointerdown', onMouse, true);
+    });
+
     const unsubscribe = this.session.subscribe((state, events, meta) =>
       this.onStateChange(state, events, meta),
     );
     const onMode = (mode: CombatMode): void => {
       this.mode = mode;
+      this.armed = null;
       this.hoverKey = '';
       this.rangeKey = '#';
       this.aimCursor();
@@ -907,8 +964,8 @@ export class WorldScene extends Phaser.Scene {
   private syncArrivals(): void {
     const s = this.session.state;
     const map = this.mapView?.index;
-    const late = !!s.combat && s.combat.round > 2;
-    const sides = late || !map || !!this.tour ? null : arrivalSides(s);
+    // Les flèches servent à préparer : la vague partie, elles cacheraient ceux qui arrivent.
+    const sides = !!s.combat || !map || !!this.tour ? null : arrivalSides(s);
     if (!sides || !map || map.def.id !== survivalMapOf(s).id) {
       this.arrivals.clear();
       return;
@@ -945,13 +1002,18 @@ export class WorldScene extends Phaser.Scene {
       const p = gridToScreen(x, y, this.index.cellAt(x, y, layer)?.z ?? 0);
       return { x: p.x, y: p.y, text };
     };
-    const sides = Object.entries(this.index.def.spawns).filter(([k]) => k.startsWith('vague-'));
+    // Seulement les arrivées de la prochaine vague, quand on les connaît.
+    const next = arrivalSides(s);
+    const sides = Object.entries(this.index.def.spawns).filter(([k]) =>
+      next ? next.includes(k) : k.startsWith('vague-'),
+    );
     this.tour = [
-      ...(map.bridges.length > 0
-        ? map.bridges.map((b) => {
-            const [x, y] = b.cells[Math.floor(b.cells.length / 2)] ?? [0, 0];
-            return at(x, y, 1, `Le ${b.name} : un héros proche peut le couper`);
-          })
+      ...map.bridges.map((b) => {
+        const [x, y] = b.cells[Math.floor(b.cells.length / 2)] ?? [0, 0];
+        return at(x, y, 1, `Le ${b.name} : un héros proche peut le couper`);
+      }),
+      ...(map.bridges.length > 0 && !next
+        ? []
         : sides.map(([k, p]) => at(p.x, p.y, 0, `Arrivée ${sideName(s, this.session.world, k)}`))),
       at(map.heart[0], map.heart[1], 0, `${map.heartName} : s’il tombe, la run est perdue`),
     ];
@@ -1308,6 +1370,11 @@ export class WorldScene extends Phaser.Scene {
           '#ff8a80',
           14,
         );
+        const boss = !!c && c.id === this.session.state.survival?.boss?.creatureId;
+        if (c && !this.skipFrom && (boss || (e.dead && isHero(c) && !c.summon))) {
+          this.solemn(c, boss);
+          return next(900);
+        }
         return next(400);
       }
       // Lot 7 : mode survie.
@@ -1631,13 +1698,19 @@ export class WorldScene extends Phaser.Scene {
   // Souris
 
   private isOverUi(pointer: Phaser.Input.Pointer): boolean {
-    if (pointer.y > this.scale.height - this.hudBottom()) return true;
+    if (this.overPanel) return true;
+    const bottom = Math.max(this.hudBottom(), this.lastUi.bottom);
+    if (pointer.y > this.scale.height - bottom) return true;
     // Refonte du HUD : le petit menu au-dessus de la barre d'actions.
-    const rects =
-      (this.registry.get('hudRects') as { x: number; y: number; w: number; h: number }[]) ?? [];
-    return rects.some(
+    return [...this.hudRects(), ...this.lastUi.rects].some(
       (r) =>
         pointer.x >= r.x && pointer.x <= r.x + r.w && pointer.y >= r.y && pointer.y <= r.y + r.h,
+    );
+  }
+
+  private hudRects(): { x: number; y: number; w: number; h: number }[] {
+    return (
+      (this.registry.get('hudRects') as { x: number; y: number; w: number; h: number }[]) ?? []
     );
   }
 
@@ -1985,6 +2058,8 @@ export class WorldScene extends Phaser.Scene {
       ? this.creatureAt(world.x, world.y, cell)
       : this.exploreTarget(world.x, world.y, cell);
     const shift = pointer.event instanceof MouseEvent && pointer.event.shiftKey;
+    const aimer = state.combat ? this.activePartyMember() : undefined;
+    const aimed = aimer ? this.aimCell(aimer, world.x, world.y, cell) : cell;
 
     if (!state.combat && this.tool) {
       const spot = this.toolCell(world.x, world.y, cell);
@@ -2068,7 +2143,7 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const strikes = this.aimsAt(me, target);
-    const err = this.combatClick(me, target, cell);
+    const err = this.combatClick(me, target, aimed);
     if (!err) {
       if (strikes) this.struck = here;
       return;
@@ -2224,6 +2299,65 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  /** Le sort en cours peut-il viser ce point ? Null : ce mode ne vise pas un point. */
+  private pointOk(me: Creature, c: Cell): boolean | null {
+    const mode = this.mode;
+    const s = this.session.state;
+    const world = this.session.world;
+    const point = { x: c.x, y: c.y, layer: c.layer };
+    if (mode.kind === 'oil') {
+      const b = this.creature(mode.cauldronId);
+      return !!b && evaluateOil(s, world, b, c).possible;
+    }
+    if (mode.kind !== 'spell') return null;
+    const spell = spellForm(spellById(mode.spellId), mode.actions);
+    if (spell.targeting === 'summon') return !summonCellProblem(s, world, me, spell, point);
+    if (!['burst', 'burst2x2', 'point', 'wall'].includes(spell.targeting)) return null;
+    return resolveSpell(
+      s,
+      world,
+      me,
+      spell.id,
+      mode.actions,
+      [],
+      point,
+      true,
+      mode.rank,
+      !!mode.itemId,
+      !!mode.turned,
+    ).ok;
+  }
+
+  /**
+   * Case visée par un sort de zone : celle sous la souris (le sol plutôt que le haut du mur dessiné
+   * devant), sinon la plus proche, à deux cases au plus, où le sort peut partir.
+   */
+  private aimCell(me: Creature, wx: number, wy: number, cell: Cell | undefined): Cell | undefined {
+    if (this.mode.kind !== 'spell' && this.mode.kind !== 'oil') return cell;
+    const under = cellsUnder(this.index, wx, wy);
+    const key = `${this.session.state.rev}|${JSON.stringify(this.mode)}|${under.map((c) => this.index.keyOf(c)).join()}`;
+    if (key === this.snap.key) return this.snap.cell;
+    const found = this.findAim(me, under, cell);
+    this.snap = { key, cell: found };
+    return found;
+  }
+
+  private findAim(me: Creature, under: readonly Cell[], cell: Cell | undefined): Cell | undefined {
+    const first = under[0];
+    if (!first || this.pointOk(me, first) === null) return cell;
+    const ground = [...under].sort((a, b) => Number(b.walkable) - Number(a.walkable));
+    const direct = ground.find((c) => this.pointOk(me, c));
+    if (direct) return direct;
+    const near: { c: Cell; d: number }[] = [];
+    for (const base of ground.slice(0, 2))
+      for (let dx = -2; dx <= 2; dx++)
+        for (let dy = -2; dy <= 2; dy++)
+          for (const c of this.index.cellsAt(base.x + dx, base.y + dy))
+            if (c.walkable && (dx || dy)) near.push({ c, d: dx * dx + dy * dy });
+    near.sort((a, b) => a.d - b.d);
+    return near.find((x) => this.pointOk(me, x.c))?.c ?? ground[0] ?? cell;
+  }
+
   private spellPoint(
     mode: Extract<CombatMode, { kind: 'spell' }>,
     cell: Cell | undefined,
@@ -2328,6 +2462,7 @@ export class WorldScene extends Phaser.Scene {
         this.game.events.emit(
           'toast',
           `${target.name} choisi : 2e cible, ou recliquez dessus pour une seule.`,
+          'info',
         );
         return 'keep';
       }
@@ -2418,17 +2553,24 @@ export class WorldScene extends Phaser.Scene {
       !!mode.itemId,
       !!mode.turned,
     );
-    if (!area && !target) return { lines: [head, spell.summary], cells: [], ok: false };
-    if (!r.ok)
-      return { lines: [head, `Impossible : ${r.reason ?? ''}`], cells: r.cells, ok: false };
+    if (!area && !target)
+      return { lines: [head, spellSummaryAt(spell, rank)], cells: [], ok: false };
+    if (!r.ok) {
+      const lines = [head, `Impossible : ${r.reason ?? ''}`];
+      let cells = r.cells;
+      if (area && cell && spell.targeting === 'burst') {
+        cells = columnsToCells(this.index, burstRadiusColumns(cell, spell.areaFeet ?? 20));
+        lines.push('En rouge : la zone voulue. Aucune case voisine ne convient non plus.');
+      } else if (!area && target) cells = [target.pos];
+      return { lines, cells, ok: false };
+    }
     // Un sort qui vise (et non une zone) demande le test nu, comme une Frappe.
     const lines = [head, ...(area ? [] : this.flatLines(me, r.targets))];
+    if (this.snapped && area) lines.push('Au plus près de la souris : la zone dessinée.');
+    const firstPick = mode.picks[0] ? this.creature(mode.picks[0]) : undefined;
+    if (firstPick && target && firstPick.id !== target.id)
+      lines.push(`1re cible : ${firstPick.name} (recliquez-la pour ne viser qu’elle)`);
     const dmg = spellDamageAt(spell, rank);
-    // Lot 7, étape 3 : Brûle-le ! (gobelin) : bonus aux dégâts de feu des sorts.
-    const burn =
-      dmg?.type === 'fire' && templateOf(world, me).abilities.burnIt
-        ? Math.max(1, Math.floor(rank / 2))
-        : 0;
     // Ce que la cible oppose à ce type de dégâts, si le groupe s'en est souvenu.
     const defense = (t: Creature): string =>
       dmg && t.side === 'enemy' && defensesKnown(s, t)
@@ -2436,9 +2578,7 @@ export class WorldScene extends Phaser.Scene {
             .notes.map((n) => ` · ${n}`)
             .join('')
         : '';
-    const dmgText = dmg
-      ? `${dmg.count}d${dmg.sides}${dmg.flat ? `+${dmg.flat}` : ''}${burn ? ` +${burn} (Brûle-le !)` : ''} ${DAMAGE_TYPE_LABELS[dmg.type] ?? dmg.type}`
-      : '';
+    const dmgText = spellDamageText(s, world, me, spell, rank);
     if (spell.attack && target) {
       const ev = evaluateSpellAttack(s, world, me, target, r.range);
       lines.push(
@@ -2511,7 +2651,62 @@ export class WorldScene extends Phaser.Scene {
     return sorted[0]?.weaponId ?? null;
   }
 
+  /** Ennemi hors d'allonge : le trajet jusqu'à lui s'il reste une action pour le frapper. */
+  private walkAndStrike(me: Creature, target: Creature) {
+    const left = this.session.state.combat?.actionsLeft ?? 0;
+    if (this.mode.kind !== 'auto' || left < 2 || target.side !== 'enemy') return null;
+    const weaponId = this.weaponFor(me, target);
+    if (!weaponId || weaponById(weaponId).kind !== 'melee') return null;
+    if (evaluateStrike(this.session.state, this.session.world, me, target, weaponId).possible)
+      return null;
+    if (!knowsWhere(detectionOf(this.session.state, this.session.world, me, target))) return null;
+    const plan = this.session.planCharge(target.id, left - 1);
+    const end = plan?.path[plan.path.length - 1];
+    return plan && end ? { ...plan, end, weaponId } : null;
+  }
+
+  /** Suite de « Marcher + Frapper » : la Frappe part une fois arrivé et les réactions réglées. */
+  private strikeOnArrival(): void {
+    const next = this.followUp;
+    if (!next || this.busy || this.session.state.pendingReaction) return;
+    this.followUp = null;
+    const me = this.activePartyMember();
+    const target = this.creature(next.targetId);
+    if (!me || !target || target.dead) return;
+    const ev = evaluateStrike(this.session.state, this.session.world, me, target, next.weaponId);
+    const err = ev.possible
+      ? this.session.act({
+          type: 'strike',
+          creatureId: me.id,
+          targetId: target.id,
+          weaponId: next.weaponId,
+        })
+      : `Arrêté en chemin : ${ev.reason ?? 'Frappe impossible.'}`;
+    if (err) this.game.events.emit('toast', err);
+  }
+
   private actOnEnemy(me: Creature, target: Creature): string | null {
+    const plan = this.walkAndStrike(me, target);
+    if (plan) {
+      const n = plan.strides.length + 1;
+      if (this.armed !== target.id) {
+        this.armed = target.id;
+        this.hoverKey = '';
+        this.game.events.emit(
+          'toast',
+          `Recliquez pour Marcher + Frapper ${target.name} (${n} actions).`,
+          'info',
+        );
+        return null;
+      }
+      this.armed = null;
+      const r = this.session.dispatch(
+        plan.strides.map((path) => ({ type: 'stride' as const, creatureId: me.id, path })),
+      );
+      if (r.rejected[0]) return r.rejected[0];
+      this.followUp = { targetId: target.id, weaponId: plan.weaponId };
+      return null;
+    }
     if (this.mode.kind === 'suddenCharge') {
       const plan = this.session.planCharge(target.id);
       if (!plan) return `${target.name} est trop loin pour une Charge soudaine.`;
@@ -2628,14 +2823,20 @@ export class WorldScene extends Phaser.Scene {
     let target: Creature | undefined;
     if (cell || wx)
       target = state.combat ? this.creatureAt(wx, wy, cell) : this.exploreTarget(wx, wy, cell);
+    const pointedAt = cell;
+    const aimer = state.combat && cell && !this.busy ? this.activePartyMember() : undefined;
+    if (aimer) cell = this.aimCell(aimer, wx, wy, cell);
+    this.snapped = cell !== pointedAt;
     if (card && card.mapId === state.mapId) {
       target = card;
       cell = this.index.cellAtPos(card.pos);
+      this.snapped = false;
     }
     const key = `${cell ? this.index.keyOf(cell) : -1}|${target?.id ?? ''}|${state.rev}|${this.busy}|${this.mode.kind}|${cam.zoom.toFixed(3)}|${this.tool ?? ''}|${this.card ?? ''}`;
     if (key === this.hoverKey) return;
     this.hoverKey = key;
     this.game.events.emit('hud-tooltip', null);
+    this.markPicks();
     const me = this.activePartyMember();
     const aimed = !!card || (!!me && !this.busy && !!state.combat && this.aimsAt(me, target));
     this.preview.showTarget(
@@ -3019,17 +3220,36 @@ export class WorldScene extends Phaser.Scene {
           ...(far ? [] : this.flatLines(me, [target])),
         ]);
       } else if (this.mode.kind === 'huntPrey') {
+        const why = preyProblem(this.session.state, this.session.world, me, target);
+        this.preview.showHover(cell, !why);
         this.game.events.emit('hud-tooltip', [
           `Chasser une proie : ${target.name}`,
+          ...(why ? [`Impossible : ${why}`] : []),
           'Ignore la pénalité du 2e facteur de portée, +1d8 au premier coup du round',
         ]);
       } else {
+        const plan = this.walkAndStrike(me, target);
+        if (plan) {
+          this.preview.showPath(
+            this.index,
+            plan.path,
+            plan.costFeet,
+            plan.strides.length,
+            cam.zoom,
+          );
+          this.game.events.emit('hud-tooltip', [
+            `Marcher + Frapper (${plan.strides.length + 1} actions) : ${this.armed === target.id ? 'recliquez pour y aller' : 'cliquez, puis confirmez'}`,
+            ...this.strikeTooltip({ ...me, pos: plan.end }, target, plan.weaponId),
+          ]);
+          return;
+        }
         const weaponId = this.weaponFor(me, target);
         if (weaponId)
           this.game.events.emit('hud-tooltip', this.strikeTooltip(me, target, weaponId));
       }
       return;
     }
+    this.armed = null;
     if (!cell) {
       this.preview.showHover(undefined, true);
       this.preview.clear();
@@ -3109,12 +3329,132 @@ export class WorldScene extends Phaser.Scene {
     const path = plan.strides.flatMap((s, i) => (i === 0 ? s : s.slice(1)));
     this.preview.showHover(cell, true);
     this.preview.showPath(this.index, path, plan.costFeet, plan.strides.length, cam.zoom);
+    const left = (this.session.state.combat?.actionsLeft ?? 0) - plan.strides.length;
+    const seen = left > 0 ? this.targetsFrom(me, cell) : [];
+    this.fromHere.show(
+      this.index,
+      seen.map((x) => x.c.pos),
+      FROM_HERE_COLOR,
+      0.6,
+    );
+    this.game.events.emit('hud-tooltip', [
+      left <= 0
+        ? 'Plus d’action une fois arrivé'
+        : seen.length > 0
+          ? `De là, à portée : ${seen
+              .slice(0, 5)
+              .map((x) => `${x.c.name} (${x.near ? 'au contact' : `${x.feet} ft`})`)
+              .join(', ')}${seen.length > 5 ? `… et ${seen.length - 5} autres` : ''}`
+          : 'De là, aucun ennemi visible à portée',
+    ]);
+  }
+
+  /** Plus longue portée utile du personnage : armes (2 facteurs) et sorts offensifs disponibles. */
+  private threatOf(me: Creature): { feet: number; melee: boolean } {
+    const key = `${this.session.state.rev}|${me.id}`;
+    if (this.threat?.key === key) return this.threat;
+    const s = this.session.state;
+    const world = this.session.world;
+    let feet = 0;
+    let melee = false;
+    for (const a of attacksOf(world, me)) {
+      const w = weaponById(a.weaponId);
+      if (w.kind === 'melee') melee = true;
+      else feet = Math.max(feet, 2 * (w.rangeIncrement ?? 0));
+    }
+    for (const id of templateOf(world, me).spellcasting ? knownSpells(world, me) : []) {
+      const spell = spellById(id);
+      if (spell.reaction || (!spell.attack && !spell.save && !spell.damage)) continue;
+      if (!spellAvailability(world, me, id).source) continue;
+      feet = Math.max(feet, spellRangeOf(s, me, spell));
+    }
+    this.threat = { key, feet, melee };
+    return this.threat;
+  }
+
+  /** Ennemis visibles que ce personnage pourrait viser depuis cette case. */
+  private targetsFrom(me: Creature, cell: Cell): { c: Creature; feet: number; near: boolean }[] {
+    const s = this.session.state;
+    const world = this.session.world;
+    const there = { ...me, pos: { x: cell.x, y: cell.y, layer: cell.layer } };
+    const t = this.threatOf(me);
+    return s.creatures
+      .filter((c) => c.side === 'enemy' && !c.dead && c.mapId === me.mapId && this.shownCreature(c))
+      .map((c) => ({
+        c,
+        feet: distanceFeet(cell, c.pos),
+        near: t.melee && inMeleeReach(world, there, c),
+      }))
+      .filter(
+        (x) => x.near || (x.feet <= t.feet && coverBetween(s, world, there, x.c) !== 'blocked'),
+      )
+      .sort((a, b) => a.feet - b.feet);
+  }
+
+  /** 1re cible déjà choisie (Arc électrique) : elle reste marquée pendant qu'on cherche la 2e. */
+  private markPicks(): void {
+    const picks = this.mode.kind === 'spell' ? this.mode.picks : [];
+    const cells = picks.flatMap((id) => this.creature(id)?.pos ?? []);
+    this.picked.show(this.index, cells, PICK_COLOR, 0.9);
+    this.fromHere.clear();
+  }
+
+  /** Portée de l'action visée, dessinée au sol : première portée claire, au-delà (malus) en jaune. */
+  private updateReach(me: Creature | undefined): void {
+    const key =
+      me && !this.busy && this.mode.kind !== 'auto'
+        ? `${this.session.state.rev}|${me.id}|${JSON.stringify(this.mode)}`
+        : '';
+    if (key === this.reachKey) return;
+    this.reachKey = key;
+    this.reach.clear();
+    this.reachFar.clear();
+    const r = key && me ? this.aimRange(me) : null;
+    if (!r || !me) return;
+    const near: Cell[] = [];
+    const far: Cell[] = [];
+    for (const c of this.index.def.cells) {
+      if (!c.walkable) continue;
+      const d = distanceFeet(r.from, c);
+      if (d <= r.near) near.push(c);
+      else if (d <= r.far) far.push(c);
+    }
+    this.reach.show(this.index, near, REACH_COLOR, 0.3);
+    this.reachFar.show(this.index, far, REACH_FAR_COLOR, 0.2);
+  }
+
+  private aimRange(me: Creature): { from: Pos; near: number; far: number } | null {
+    const mode = this.mode;
+    const s = this.session.state;
+    const same = (from: Pos, near: number) => (near > 0 ? { from, near, far: near } : null);
+    if (mode.kind === 'spell') {
+      const spell = spellForm(spellById(mode.spellId), mode.actions);
+      if (['cone', 'line', 'emanation'].includes(spell.targeting)) return null;
+      if (mode.spellId === 'heal' && mode.actions === 3) return null;
+      if (mode.spellId === 'heal' && mode.actions === 1) return same(me.pos, 5);
+      return same(me.pos, spellRangeOf(s, me, spell) || (spell.touch ? 5 : 0));
+    }
+    if (mode.kind === 'strike') {
+      const w = weaponById(mode.weaponId);
+      if (w.kind === 'melee' && !mode.thrown) return same(me.pos, w.reach ?? 5);
+      const inc = w.rangeIncrement ?? 0;
+      return inc > 0 ? { from: me.pos, near: inc, far: Math.min(6, 3) * inc } : null;
+    }
+    if (mode.kind === 'demoralize' || mode.kind === 'item') return same(me.pos, 30);
+    if (mode.kind === 'maneuver' || mode.kind === 'feint' || mode.kind === 'battleMedicine')
+      return same(me.pos, 5);
+    if (mode.kind === 'ballista') {
+      const b = this.creature(mode.ballistaId);
+      return b ? same(b.pos, BALLISTA_RANGE) : null;
+    }
+    return null;
   }
 
   /** Portée de déplacement du personnage actif (C6). */
   private updateRange(): void {
     const state = this.session.state;
     const me = this.activePartyMember();
+    this.updateReach(me);
     const aimsArea = ['spell', 'breath', 'oil'].includes(this.mode.kind);
     if (!aimsArea) {
       const leapKey =
@@ -3135,10 +3475,7 @@ export class WorldScene extends Phaser.Scene {
         } else this.area.clear();
       }
     } else this.areaKey = 'spell';
-    const key =
-      me && !this.busy && (this.mode.kind === 'auto' || this.mode.kind === 'strike')
-        ? `${state.rev}|${me.id}`
-        : '';
+    const key = me && !this.busy && this.mode.kind === 'auto' ? `${state.rev}|${me.id}` : '';
     if (key === this.rangeKey) return;
     this.rangeKey = key;
     const combat = state.combat;
@@ -3229,6 +3566,26 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
+  /** Mort d'un héros ou d'un boss : la caméra y va, le temps ralentit, la bannière le dit. */
+  private solemn(c: Creature, boss: boolean): void {
+    const v = this.views.get(c.id);
+    if (v) this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
+    this.game.events.emit('banner', boss ? `${c.name} est vaincu !` : `${c.name} est mort`);
+    sound.play(boss ? 'critique' : 'heros-tombe', { duck: true });
+    this.cameras.main.shake(260, 0.006);
+    this.setPace(SLOW);
+    window.setTimeout(() => {
+      if (this.pace === SLOW) this.setPace(1);
+    }, SLOW_MS);
+  }
+
+  private setPace(pace: number): void {
+    this.pace = pace;
+    this.time.timeScale = pace;
+    this.tweens.timeScale = pace;
+    setFloatPace(pace);
+  }
+
   /** Une action de la créature que l'ordinateur mène. */
   private playAi(): void {
     const s = this.session.state;
@@ -3251,11 +3608,8 @@ export class WorldScene extends Phaser.Scene {
       if (text) this.game.events.emit('toast', text, 'info');
     }
     const pace = others ? settings().speed : 1;
-    if (pace === this.pace) return;
-    this.pace = pace;
-    this.time.timeScale = pace;
-    this.tweens.timeScale = pace;
-    setFloatPace(pace);
+    if (pace === this.pace || this.pace === SLOW) return;
+    this.setPace(pace);
   }
 
   // -------------------------------------------------------------------------
@@ -3288,8 +3642,10 @@ export class WorldScene extends Phaser.Scene {
     if (this.displayedMapId === this.session.state.mapId) {
       this.updateHover();
       this.updateRange();
+      this.strikeOnArrival();
       this.driveAi();
     }
+    this.lastUi = { bottom: this.hudBottom(), rects: this.hudRects() };
   }
 }
 

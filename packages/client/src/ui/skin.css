@@ -769,6 +769,9 @@
 .hb-challenger b {
   color: #ffcf9a;
 }
+.hb-rules.off {
+  opacity: 0.45;
+}
 .hb-rules {
   margin: 6px 0 0;
   padding-left: 20px;

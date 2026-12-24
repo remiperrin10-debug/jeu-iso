@@ -71,7 +71,8 @@ export const ANCESTRIES: Readonly<Record<AncestryId, AncestryDef>> = {
     senses: { darkvision: true },
     attributes: { str: 0, dex: 2, con: 2, int: 4, wis: 0, cha: 1 },
     feats: ['burn-it', 'goblin-weapon-familiarity', 'goblin-scuttle'],
-    summary: '6 PV d’ascendance, 25 ft. Dextérité et Charisme, Sagesse faible.',
+    summary:
+      '6 PV d’ascendance, 25 ft, vision dans le noir. Dextérité et Charisme, Sagesse faible.',
   },
   orc: {
     id: 'orc',
@@ -81,7 +82,7 @@ export const ANCESTRIES: Readonly<Record<AncestryId, AncestryDef>> = {
     senses: { darkvision: true },
     attributes: { str: 1, dex: 1, con: 2, int: 4, wis: 1, cha: 0 },
     feats: ['orc-ferocity', 'orc-weapon-familiarity', 'undying-ferocity'],
-    summary: '10 PV d’ascendance, 25 ft, vision dans le noir (sans effet ici).',
+    summary: '10 PV d’ascendance, 25 ft, vision dans le noir : la nuit ne le gêne pas.',
   },
 };
 

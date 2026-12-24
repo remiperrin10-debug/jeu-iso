@@ -73,7 +73,15 @@ import {
   tryReactiveStrikes,
   signed,
 } from './core.ts';
-import { castSpell, greaseAt, greaseCheck, isLiving, spellshape, sustainSpell } from './spells.ts';
+import {
+  castSpell,
+  greaseAt,
+  greaseCheck,
+  isLiving,
+  spellshape,
+  sustainSpell,
+  undoSpellshape,
+} from './spells.ts';
 import { addEffect, retch } from './effects.ts';
 import { trapAt, triggerTrap } from './traps.ts';
 import { enterZones, slowedByZones } from './zones.ts';
@@ -1005,17 +1013,27 @@ function rage(ctx: Ctx, intent: Extract<Intent, { type: 'rage' }>): void {
   enterRage(ctx, c);
 }
 
+/** Pourquoi cette créature ne peut pas être désignée comme proie, ou null. */
+export function preyProblem(
+  s: GameState,
+  world: World,
+  c: Creature,
+  target: Creature,
+): string | null {
+  if (coverBetween(s, world, c, target) === 'blocked')
+    return `${c.name} ne voit pas ${target.name}.`;
+  if (!knowsWhere(detectionOf(s, world, c, target))) return 'Cible introuvable (non détectée).';
+  return null;
+}
+
 function huntPrey(ctx: Ctx, intent: Extract<Intent, { type: 'huntPrey' }>): void {
   const c = requireActive(ctx, intent.creatureId, 1);
   if (!templateOf(ctx.world, c).abilities.huntPrey)
     fail('not_allowed', `${c.name} ne sait pas chasser une proie.`);
   if (c.raging) fail('not_allowed', 'Pas d’action de concentration pendant la rage.');
   const target = requireEnemyTarget(ctx, c, intent.targetId);
-  if (coverBetween(ctx.s, ctx.world, c, target) === 'blocked') {
-    fail('no_line_of_sight', `${c.name} ne voit pas ${target.name}.`);
-  }
-  if (!knowsWhere(detectionOf(ctx.s, ctx.world, c, target)))
-    fail('invalid_target', 'Cible introuvable (non détectée).');
+  const problem = preyProblem(ctx.s, ctx.world, c, target);
+  if (problem) fail('no_line_of_sight', problem);
   spend(ctx, 1);
   c.preyId = target.id;
   ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: 'Proie' });
@@ -1070,7 +1088,12 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
   if (combat) combat.lastStrike = null;
   // Lot 7, étape 3 : une métamagie ne vaut que pour l'action suivante, si c'est un sort.
   if (intent.type !== 'step' && ctx.s.combat?.freeStep) ctx.s.combat.freeStep = null;
-  if (intent.type !== 'spellshape' && intent.type !== 'castSpell' && 'creatureId' in intent) {
+  if (
+    intent.type !== 'spellshape' &&
+    intent.type !== 'undoSpellshape' &&
+    intent.type !== 'castSpell' &&
+    'creatureId' in intent
+  ) {
     const c = ctx.s.creatures.find((x) => x.id === intent.creatureId);
     if (c?.spellshape) {
       c.spellshape = null;
@@ -1217,6 +1240,8 @@ function dispatchCombatIntent(
       return settle(ctx);
     case 'spellshape':
       return spellshape(ctx, intent);
+    case 'undoSpellshape':
+      return undoSpellshape(ctx, intent);
     case 'hide': {
       const c = requireActive(ctx, intent.creatureId, 1);
       hide(ctx, c);

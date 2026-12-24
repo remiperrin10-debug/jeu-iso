@@ -48,3 +48,16 @@ export function pickCell(index: MapIndex, sx: number, sy: number): Cell | undefi
   }
   return undefined;
 }
+
+/** Toutes les cases dessinées sous ce point, de la plus haute à la plus basse. */
+export function cellsUnder(index: MapIndex, sx: number, sy: number): Cell[] {
+  const out: Cell[] = [];
+  for (let z = Z_MAX; z >= 0; z--) {
+    const { x, y } = screenToCellCoords(sx, sy, z);
+    for (const layer of [1, 0] as const) {
+      const c = index.cellAt(x, y, layer);
+      if (c && c.z === z) out.push(c);
+    }
+  }
+  return out;
+}
