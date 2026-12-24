@@ -429,7 +429,6 @@ export function priceOf(s: GameState, e: ShopEntry): number {
   if (hasPact(s, 'marche-noir')) k *= 1.5;
   if (hasPact(s, 'solde') && (e.kind === 'guard' || e.kind === 'companion')) k *= 2;
   if (hasRelic(s, 'comptes')) k *= 0.8;
-  if (k === 1) return e.price;
   // Des pièces d'or entières, sauf pour ce qui vaut moins d'une pièce.
   const unit = e.price >= 100 ? 100 : 10;
   return Math.max(unit, Math.round((e.price * k) / unit) * unit);

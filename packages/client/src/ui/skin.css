@@ -277,9 +277,9 @@
 }
 .sv-boss .gp-portrait {
   width: 100%;
-  height: 190px;
-  object-fit: cover;
-  object-position: 50% 22%;
+  height: 230px;
+  object-fit: contain;
+  background: #120c07;
 }
 
 .sv-siege {
@@ -737,6 +737,16 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
+}
+.sv-loot .it-icon,
+.sv-loot .it > span {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+}
+.sv-loot .it {
+  white-space: nowrap;
 }
 .sv-loot .it img {
   width: 26px;

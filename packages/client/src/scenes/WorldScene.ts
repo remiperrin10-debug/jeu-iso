@@ -3709,7 +3709,10 @@ export class WorldScene extends Phaser.Scene {
   private solemn(c: Creature, boss: boolean): void {
     const v = this.views.get(c.id);
     if (v) this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
-    this.game.events.emit('banner', boss ? `${c.name} est vaincu !` : `${c.name} est mort`);
+    this.game.events.emit(
+      'banner',
+      boss ? `Boss vaincu : ${c.name.split(',')[0]}` : `${c.name} : mort au combat`,
+    );
     sound.play(boss ? 'critique' : 'heros-tombe', { duck: true });
     this.cameras.main.shake(260, 0.006);
     this.setPace(SLOW);
