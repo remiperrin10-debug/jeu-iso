@@ -338,3 +338,25 @@ describe('équilibre', () => {
     expect(seen.size).toBeGreaterThan(12);
   });
 });
+
+describe('interface', () => {
+  it('n° 34 : un achat va dans le sac du héros choisi', () => {
+    let s: GameState = { ...start(), money: 200000 };
+    s = apply(s, { type: 'survivalBuy', itemId: 'renfort-bram' }, world);
+    s = apply(
+      s,
+      { type: 'survivalBuy', itemId: 'potion-soins-mineure', qty: 2, forId: 'bram' },
+      world,
+    );
+    const qty = (id: string): number =>
+      s.creatures
+        .find((c) => c.id === id)!
+        .inventory.find((i) => i.itemId === 'potion-soins-mineure')?.qty ?? 0;
+    expect(qty('bram')).toBeGreaterThanOrEqual(2);
+    expect(qty(s.survival!.heroId)).toBe(
+      start()
+        .creatures.find((c) => c.id === s.survival!.heroId)!
+        .inventory.find((i) => i.itemId === 'potion-soins-mineure')?.qty ?? 0,
+    );
+  });
+});

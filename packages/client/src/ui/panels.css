@@ -419,7 +419,7 @@
   left: 50%;
   transform: translateX(-50%);
   z-index: 5;
-  max-width: min(760px, calc(100vw - 40px));
+  max-width: min(880px, calc(100vw - 40px));
   background: rgba(24, 17, 11, 0.9);
   border: 1px solid #6b5330;
   border-radius: 8px;
@@ -490,7 +490,7 @@
 }
 .hb-panel {
   position: relative;
-  width: min(980px, 100%);
+  width: min(1180px, 100%);
   max-height: calc(100vh - 32px);
   display: flex;
   flex-direction: column;
@@ -581,13 +581,92 @@
   line-height: 1.35;
 }
 .hb-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, auto));
+  gap: 6px 16px;
+  justify-content: start;
+}
+.hb-stats > div {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  font-size: 15px;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.hb-stats i {
+  font-style: normal;
+  font-size: 13px;
+  color: #b3a283;
 }
 .hb-stats b {
   color: #fff;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.hb-stats .up b {
+  color: #8fdc84;
+}
+.hb-picks,
+.hb-spells {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 6px;
+  max-height: 232px;
+  overflow-y: auto;
+  padding: 1px 4px 1px 1px;
+}
+.hb-spells {
+  max-height: 372px;
+}
+.hb-pick,
+.hb-spell {
+  background: #221911;
+  border: 1px solid #6b5330;
+  border-radius: 6px;
+  color: #e9dcc0;
+  padding: 6px 8px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.hb-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hb-pick span,
+.hb-spell small {
+  font-size: 13px;
+  line-height: 1.25;
+  color: #b3a283;
+}
+.hb-spell {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.hb-spell img,
+.hb-spell .letter {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+}
+.hb-spell > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.hb-pick:hover,
+.hb-spell:hover {
+  border-color: #9a7d4c;
+}
+.hb-pick.on,
+.hb-spell.on {
+  border-color: #e2b857;
+  background: #3a2f18;
+}
+.hb-pick.on b,
+.hb-spell.on b {
+  color: #f3d68c;
 }
 .hb-count {
   font-size: 14px;
@@ -595,18 +674,6 @@
 }
 .hb-count.bad {
   color: #ffb36b;
-}
-.hb-checks {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px 10px;
-}
-.hb-check {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  font-size: 15px;
-  cursor: pointer;
 }
 .hb-slots {
   display: flex;

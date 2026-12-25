@@ -290,6 +290,7 @@ function owns(s: GameState, itemId: string): boolean {
   const hero = heroOf(s);
   return (
     !!hero?.inventory.some((i) => i.itemId === itemId) ||
+    aliveCompanions(s).some((c) => c.inventory.some((i) => i.itemId === itemId)) ||
     !!s.survival?.hero?.permanent?.includes(itemId) ||
     !!runeUseless(s, itemId)
   );
@@ -1428,8 +1429,18 @@ export function survivalBuy(ctx: Ctx, intent: Extract<Intent, { type: 'survivalB
   const price = priceOf(ctx.s, e) * qty;
   ctx.s.money -= price;
   ctx.events.push({ type: 'moneyChanged', delta: -price });
-  grant(ctx, e.kind, e.id, qty);
-  log(ctx, 'info', `Acheté : ${e.name}${qty > 1 ? ` ×${qty}` : ''} (${formatMoney(price)}).`);
+  // Dans le sac du héros choisi ; un objet permanent est lié au magicien.
+  const buyer =
+    e.kind === 'item' && !itemById(e.id).permanent
+      ? equipped(ctx.s).find((c) => c.id === intent.forId)
+      : undefined;
+  if (buyer) addItem(ctx, buyer, e.id, qty);
+  else grant(ctx, e.kind, e.id, qty);
+  log(
+    ctx,
+    'info',
+    `Acheté : ${e.name}${qty > 1 ? ` ×${qty}` : ''} (${formatMoney(price)})${buyer ? `, dans le sac de ${buyer.name}` : ''}.`,
+  );
 }
 
 /** Infirmerie : PV rendus pour 1 po (hypothèse du jeu). */

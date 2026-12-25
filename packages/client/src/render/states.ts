@@ -10,6 +10,8 @@ export interface StateMark {
   n?: number;
   /** Gêne-t-il la créature ? (cadre rouge, sinon vert) */
   bad: boolean;
+  /** Ni bien ni mal : le rôle d'un ennemi (cadre doré). */
+  role?: boolean;
 }
 
 /** Icône d'un effet à durée ; null : rien à montrer sur le pion (immunité temporaire). */
@@ -107,8 +109,8 @@ export function stateMarks(c: Creature): StateMark[] {
   if (c.side === 'enemy' && c.role)
     out.unshift(
       c.role === 'hunter'
-        ? { label: 'Chasseur : vise vos héros', icon: 'proie', bad: false }
-        : { label: 'Briseur : va au cœur', icon: 'ecraser', bad: false },
+        ? { label: 'Chasseur : vise vos héros', icon: 'proie', bad: false, role: true }
+        : { label: 'Briseur : va au cœur', icon: 'ecraser', bad: false, role: true },
     );
   // Lot 7
   if (c.battleCryBy) good('Cri de guerre', 'demoraliser');

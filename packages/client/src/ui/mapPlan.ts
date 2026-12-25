@@ -9,8 +9,8 @@ import type { Session } from '../session.ts';
 import { h } from './dom.ts';
 
 /** Demi-largeur et demi-hauteur d'une case, en pixels du plan. */
-const HW = 3.5;
-const HH = 1.75;
+const HW = 4.4;
+const HH = 2.2;
 
 const FLOOR = '#8d8672';
 const OUTSIDE = '#56503f';

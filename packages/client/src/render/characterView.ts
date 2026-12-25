@@ -483,7 +483,7 @@ export class CharacterView {
       const x = x0 + i * MARK_STEP;
       const rim = scene.add
         .rectangle(x, 0, MARK_SIZE + 2, MARK_SIZE + 2, 0x15100c, 1)
-        .setStrokeStyle(1.5, m.bad ? 0xe0574a : 0x6fc26f);
+        .setStrokeStyle(1.5, m.role ? 0xc9a24d : m.bad ? 0xe0574a : 0x6fc26f);
       const tex = `ico-${m.icon}`;
       this.marks.add(
         scene.textures.exists(tex)

@@ -250,16 +250,7 @@ export class CampPanel {
     const steps = this.stepsOf(run);
     const step = this.view ?? steps.find((x) => x.todo)?.id ?? 'prep';
     const body = h('div', { class: 'gp-body sv-camp-body' });
-    if (run.pendingLevel && run.hero)
-      body.append(
-        h(
-          'div',
-          { class: 'sv-camp-level' },
-          button(`Monter au niveau ${run.pendingLevel}`, () => this.host.levelUp(), {
-            primary: true,
-          }),
-        ),
-      );
+    if (step !== 'prep') body.append(...this.levelRow(run));
     body.append(
       ...(step === 'reward'
         ? this.rewardStep(run)
@@ -275,6 +266,19 @@ export class CampPanel {
     this.el.dataset['step'] = `${step}${this.tab}${this.shelf}`;
     this.el.replaceChildren(head, ...(steps.length > 1 ? [this.stepBar(steps, step)] : []), body);
     body.scrollTop = same ? scroll : 0;
+  }
+
+  private levelRow(run: SurvivalState): HTMLElement[] {
+    if (!run.pendingLevel || !run.hero) return [];
+    return [
+      h(
+        'div',
+        { class: 'sv-camp-level' },
+        button(`Monter au niveau ${run.pendingLevel}`, () => this.host.levelUp(), {
+          primary: true,
+        }),
+      ),
+    ];
   }
 
   /** Étapes de cette préparation, dans l'ordre, et celles qui attendent une décision. */
@@ -527,10 +531,12 @@ export class CampPanel {
         ),
       ),
     );
+    // Les onglets d'abord : ils restent à la même hauteur d'une vague à l'autre.
     return [
+      tabs,
+      ...this.levelRow(run),
       ...this.report(run),
       ...this.summary(s, run),
-      tabs,
       ...(this.tab === 'care'
         ? this.careTab(s)
         : this.tab === 'works' && run.works
@@ -696,6 +702,42 @@ export class CampPanel {
     return [...rows, hint];
   }
 
+  /** Pour qui l'on achète : le héros choisi ici, le magicien au départ. */
+  private buyerOf(s: GameState): string {
+    const team = [s.survival?.heroId ?? '', ...aliveCompanions(s).map((c) => c.id)];
+    return this.buyer && team.includes(this.buyer) ? this.buyer : (team[0] ?? '');
+  }
+  private buyer: string | null = null;
+
+  /** « Dans le sac de : Fenn, Kael, Bram ». */
+  private buyers(s: GameState): HTMLElement[] {
+    const allies = aliveCompanions(s);
+    if (allies.length === 0) return [];
+    const mage = s.creatures.find((c) => c.id === s.survival?.heroId);
+    const now = this.buyerOf(s);
+    return [
+      h(
+        'div',
+        { class: 'sv-buyers' },
+        h('span', {}, 'Dans le sac de'),
+        ...[...(mage ? [mage] : []), ...allies].map((c) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              class: `sv-buyer${c.id === now ? ' on' : ''}`,
+              onclick: () => {
+                this.buyer = c.id;
+                this.redraw();
+              },
+            },
+            c.name,
+          ),
+        ),
+      ),
+    ];
+  }
+
   /** Boutique : un rayon à la fois, du moins cher au plus cher, avec la quantité. */
   private shopTab(s: GameState, run: SurvivalState): HTMLElement[] {
     const open = SHELVES.map(([name, fits]) => ({
@@ -725,6 +767,7 @@ export class CampPanel {
     );
     return [
       shelves,
+      ...(shelf?.list.some((e) => e.kind === 'item') ? this.buyers(s) : []),
       ...(shelf?.name === 'Renforts' ? this.trainingRows(s) : []),
       ...(shelf?.list ?? []).map((e) => this.shopRow(s, e)),
       ...(shelf?.name === 'Renforts'
@@ -837,7 +880,12 @@ export class CampPanel {
           `Acheter · ${formatMoney(priceOf(s, e) * qty)}`,
           () => {
             this.qty.delete(e.id);
-            this.host.act({ type: 'survivalBuy', itemId: e.id, ...(qty > 1 ? { qty } : {}) });
+            this.host.act({
+              type: 'survivalBuy',
+              itemId: e.id,
+              ...(qty > 1 ? { qty } : {}),
+              ...(e.kind === 'item' ? { forId: this.buyerOf(s) } : {}),
+            });
           },
           { disabled: why ?? false },
         ),
@@ -889,7 +937,11 @@ export class CampPanel {
    * Bouton qui se répète tant qu'on le tient (réparer le cœur, 1 pièce par PV) : l'écran est
    * redessiné à chaque coup, on guette donc le relâchement sur toute la fenêtre.
    */
-  private holdButton(label: string, intent: Intent, poor: boolean): HTMLElement {
+  private holdButton(
+    label: string,
+    intent: Extract<Intent, { type: 'mendWork' }>,
+    poor: boolean,
+  ): HTMLElement {
     const el = button(label, () => undefined, {
       disabled: poor ? 'Pas assez de pièces de construction.' : false,
       title: 'Gardez le bouton enfoncé pour réparer en continu',
@@ -902,8 +954,12 @@ export class CampPanel {
         window.clearTimeout(timer);
         for (const k of ['pointerup', 'pointercancel', 'blur']) window.removeEventListener(k, stop);
       };
+      const since = performance.now();
       const again = (): void => {
-        if (this.host.act(intent)) return stop();
+        // Plus on tient, plus chaque coup en répare : une grosse réparation prend deux secondes.
+        const held = performance.now() - since;
+        const qty = held > 2000 ? 10 : held > 1000 ? 4 : 1;
+        if (this.host.act({ ...intent, qty })) return stop();
         timer = window.setTimeout(again, wait);
         wait = Math.max(28, wait * 0.72);
       };
@@ -925,7 +981,11 @@ export class CampPanel {
     if (all.length === 0)
       return [h('p', { class: 'sv-ok' }, 'Le cœur et les ouvrages sont en bon état.')];
     const kinds = [...new Set(all.map((c) => c.structure))];
-    const row = (name: string, list: typeof all, intent: Intent): HTMLElement => {
+    const row = (
+      name: string,
+      list: typeof all,
+      intent: Extract<Intent, { type: 'mendWork' }>,
+    ): HTMLElement => {
       const heart = list[0]?.structure === 'heart';
       const cost = heart ? 1 : list.reduce((n, c) => n + mendCost(s, world, c), 0);
       const down = list.filter((c) => c.dead).length;

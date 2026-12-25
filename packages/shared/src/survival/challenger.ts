@@ -177,11 +177,14 @@ export function mendProblem(s: GameState, world: World, c: Creature): string | n
   return null;
 }
 
-function mendOne(ctx: Ctx, c: Creature): void {
+function mendOne(ctx: Ctx, c: Creature, qty = 1): void {
   const s = ctx.s;
   const run = s.survival;
   if (!run?.works) return;
-  const pieces = affordable(s, ctx.world, c);
+  const heart = c.structure === 'heart';
+  const pieces = heart
+    ? Math.max(1, Math.min(qty, run.works.points, fullHp(s, ctx.world, c) - c.hp))
+    : affordable(s, ctx.world, c);
   const gate = fallenGate(s, c);
   const rebuilt = c.dead;
   if (gate) Object.assign(c, { templateId: gate.templateId, name: gate.name });
@@ -223,7 +226,7 @@ export function mendWork(ctx: Ctx, intent: Extract<Intent, { type: 'mendWork' }>
       const problem = mendProblem(s, ctx.world, c);
       if (problem) why ??= problem;
       else {
-        mendOne(ctx, c);
+        mendOne(ctx, c, Number.isInteger(intent.qty) ? intent.qty : 1);
         done += 1;
       }
     }

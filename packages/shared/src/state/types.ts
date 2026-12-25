@@ -878,11 +878,13 @@ export type Intent =
   /** Survie : accepter un des pactes proposés, ou tous les refuser (null). */
   | { type: 'choosePact'; index: number | null }
   /** Lot 7, étape 3 (survie) : acheter à l'intendant du fortin (objet, garde, piège). */
-  | { type: 'survivalBuy'; itemId: string; qty?: number }
+  /** `forId` : le héros qui reçoit l'objet (le magicien à défaut). */
+  | { type: 'survivalBuy'; itemId: string; qty?: number; forId?: string }
   /** Survie : infirmerie : soigner un blessé, ou tous (null). */
   | { type: 'careFor'; patientId: string | null }
   /** Survie, Challenger : réparer contre des pièces : l'ouvrage d'une case, un genre, ou tout. */
-  | { type: 'mendWork'; pos?: Pos; kind?: StructureKind }
+  /** `qty` : pièces dépensées d'un coup sur le cœur (1 à défaut). */
+  | { type: 'mendWork'; pos?: Pos; kind?: StructureKind; qty?: number }
   /** Survie : renforcer le cœur, ferrer un ouvrage, entraîner un garde (des pièces). */
   | { type: 'reinforceHeart' }
   | { type: 'plateWork'; pos: Pos }

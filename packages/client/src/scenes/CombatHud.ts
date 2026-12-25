@@ -118,6 +118,8 @@ const CLASS_ACTIONS =
 const FIRST_COMMON = 3;
 /** Temps pour confirmer une fin de tour avec des actions en réserve. */
 const END_ASK_MS = 4000;
+/** Pas de fin de tour dans la demi-seconde qui suit le début du tour. */
+const END_GUARD_MS = 500;
 
 type Tab = 'actions' | 'move' | 'spells' | 'maneuvers' | 'items';
 
@@ -486,10 +488,20 @@ export class CombatHud extends Phaser.Scene {
     return this.endAsked.id === id && performance.now() - this.endAsked.at < END_ASK_MS;
   }
 
+  /** Depuis quand ce personnage a la main (par round). */
+  private turnSince(id: string): number {
+    const key = `${this.state.combat?.round ?? 0}|${id}`;
+    if (this.turnMark.key !== key) this.turnMark = { key, at: performance.now() };
+    return this.turnMark.at;
+  }
+  private turnMark = { key: '', at: -Infinity };
+
   private endTurn(): void {
     const me = this.activeMember();
     // Lot 7 : pour un sbire, « fin du tour » rend la main à son lanceur.
     if (!me || this.busy || this.state.pendingReaction) return;
+    // Une demi-seconde de garde : le 2e clic d'un double-clic ne finit pas le tour du héros suivant.
+    if (performance.now() - this.turnSince(me.id) < END_GUARD_MS) return;
     const left = this.state.combat?.actionsLeft ?? 0;
     if (!me.summon && left >= 2 && !this.askedEnd(me.id)) {
       this.endAsked = { id: me.id, at: performance.now() };
@@ -1714,6 +1726,7 @@ export class CombatHud extends Phaser.Scene {
   private refresh(): void {
     const { width, height } = this.scale;
     const combat = this.state.combat;
+    if (combat) this.turnSince(combat.activeId);
     this.initiative.removeAll(true);
     this.actionBar.removeAll(true);
     this.cardRects.clear();

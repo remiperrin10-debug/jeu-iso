@@ -24,6 +24,8 @@ export interface TileRecord {
   prop: Phaser.GameObjects.Image | null;
   /** Haut de mur : liseré clair le long des salles. */
   rims: Phaser.GameObjects.Image[];
+  /** Sol d'une salle teintée (crypte) : sa couleur se voit même de mémoire. */
+  room: boolean;
 }
 
 /** Couleur du liseré des hauts de mur. */
@@ -59,6 +61,8 @@ function fade(r: TileRecord, alpha: number): void {
   r.prop?.setAlpha(alpha);
   for (const x of r.rims) x.setAlpha(alpha * 0.85);
 }
+
+const isRoom = (mapId: string, cell: Cell): boolean => mapId === 'crypte' && cell.walkable;
 
 /** Affichage d'une carte : un bloc par case, trié en profondeur. */
 export class MapView {
@@ -115,6 +119,7 @@ export class MapView {
         tint,
         prop: object,
         rims: [],
+        room: isRoom(index.def.id, cell),
       };
       if (wall)
         record.rims = floors.flatMap((open, side) =>

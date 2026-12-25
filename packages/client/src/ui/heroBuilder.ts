@@ -11,6 +11,10 @@ import type { CreatureTemplate, HeroSpec, SpellcastingProfile } from '@jeu-iso/s
 import {
   ANCESTRIES,
   ARCANE_CANTRIPS,
+  DAMAGE_TYPE_LABELS,
+  isSurvivalMap,
+  weaponById,
+  weaponTraitsText,
   FEATS,
   HERO_WEAPONS,
   SCHOOLS,
@@ -25,7 +29,7 @@ import {
 } from '@jeu-iso/shared';
 import type { AncestryId, FeatKind, SchoolId } from '@jeu-iso/shared';
 import { fetchTier, openTier } from './tiers.ts';
-import { grimoire } from './grimoire.ts';
+import { grimoire, spellImage } from './grimoire.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
@@ -38,46 +42,101 @@ function tryTemplate(spec: HeroSpec, level: number): CreatureTemplate | null {
   }
 }
 
-/** Fiche résumée du profil obtenu. */
-function statBlock(t: CreatureTemplate | null): HTMLElement {
+/** Fiche résumée du profil obtenu ; `before` : le niveau d'avant, pour montrer ce qui change. */
+function statBlock(t: CreatureTemplate | null, before?: CreatureTemplate | null): HTMLElement {
   if (!t) return h('p', { class: 'gp-hint' }, 'Profil incomplet.');
   const sc = t.spellcasting;
+  const old = before?.spellcasting;
+  const cell = (label: string, now: string, was?: string): HTMLElement => {
+    const up = was !== undefined && was !== now;
+    return h(
+      'div',
+      { class: up ? 'up' : '' },
+      h('i', {}, label),
+      h('b', {}, up ? `${was} → ${now}` : now),
+    );
+  };
+  const save = (x: CreatureTemplate): string =>
+    [x.fortitude, x.reflex, x.will].map(signed).join(' / ');
+  const slots = (x: SpellcastingProfile): string => x.slotsByRank.map((n) => `${n}+1`).join(' · ');
   return h(
     'div',
     { class: 'hb-stats' },
-    h('div', {}, h('b', {}, `${t.hpMax}`), ' PV'),
-    h('div', {}, h('b', {}, `${t.ac}`), ' CA'),
-    h('div', {}, h('b', {}, `${t.speedFeet}`), ' ft'),
-    h('div', {}, 'Vig ', h('b', {}, signed(t.fortitude))),
-    h('div', {}, 'Réf ', h('b', {}, signed(t.reflex))),
-    h('div', {}, 'Vol ', h('b', {}, signed(t.will))),
-    h('div', {}, 'Perception ', h('b', {}, signed(t.perception))),
-    sc ? h('div', {}, 'Sorts ', h('b', {}, `${signed(sc.attack)} / DD ${sc.dc}`)) : null,
+    cell('PV', `${t.hpMax}`, before ? `${before.hpMax}` : undefined),
+    cell('CA', `${t.ac}`, before ? `${before.ac}` : undefined),
+    cell('Vitesse', `${t.speedFeet} ft`, before ? `${before.speedFeet} ft` : undefined),
+    cell('Perception', signed(t.perception), before ? signed(before.perception) : undefined),
+    cell('Vigueur / Réflexes / Volonté', save(t), before ? save(before) : undefined),
     sc
-      ? h(
-          'div',
-          {},
-          'Emplacements ',
-          h('b', {}, sc.slotsByRank.map((n, i) => `${n}+1 (rang ${i + 1})`).join(', ')),
+      ? cell(
+          'Attaque de sort / DD',
+          `${signed(sc.attack)} / ${sc.dc}`,
+          old ? `${signed(old.attack)} / ${old.dc}` : undefined,
+        )
+      : null,
+    sc
+      ? cell(
+          `Emplacements, rangs 1 à ${sc.slotsByRank.length} (+1 : école)`,
+          slots(sc),
+          old ? slots(old) : undefined,
         )
       : null,
   );
 }
 
-function select(
-  options: { value: string; label: string; title?: string }[],
+interface PickOption {
+  value: string;
+  label: string;
+  text?: string;
+}
+
+/** Choix en cartes : le nom et l'effet de chacun, sans liste déroulante. */
+function pickCards(
+  options: readonly PickOption[],
   value: string,
-  onChange: (v: string) => void,
+  onPick: (v: string) => void,
 ): HTMLElement {
-  const el = h('select', {
-    onchange: (e: Event) => onChange((e.target as HTMLSelectElement).value),
-  }) as HTMLSelectElement;
-  for (const o of options) {
-    const opt = h('option', { value: o.value, title: o.title }, o.label) as HTMLOptionElement;
-    if (o.value === value) opt.selected = true;
-    el.append(opt);
-  }
-  return el;
+  return h(
+    'div',
+    { class: 'hb-picks' },
+    ...options.map((o) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `hb-pick${o.value === value ? ' on' : ''}`,
+          onclick: () => (o.value === value ? undefined : onPick(o.value)),
+        },
+        h('b', {}, o.label),
+        o.text ? h('span', {}, o.text) : null,
+      ),
+    ),
+  );
+}
+
+/** Tours de magie au format du grimoire : image, nom, effet. */
+function spellPicks(
+  ids: readonly string[],
+  on: (id: string) => boolean,
+  onPick: (id: string) => void,
+): HTMLElement {
+  return h(
+    'div',
+    { class: 'hb-spells' },
+    ...ids.map((id) => {
+      const sp = spellById(id);
+      return h(
+        'button',
+        {
+          type: 'button',
+          class: `hb-spell${on(id) ? ' on' : ''}`,
+          onclick: () => onPick(id),
+        },
+        spellImage(id),
+        h('span', {}, h('b', {}, sp.name), h('small', {}, sp.summary)),
+      );
+    }),
+  );
 }
 
 /** Redessine un écran sans perdre l'endroit où l'on était : défilement et champ actif. */
@@ -97,15 +156,10 @@ function redraw(el: HTMLElement, ...children: HTMLElement[]): void {
 const usefulFirst = (ids: readonly string[]): string | undefined =>
   ids.find((id) => !id.includes('weapon-familiarity')) ?? ids[0];
 
-const featOption = (id: string): { value: string; label: string; title?: string } => {
+const featOption = (id: string): PickOption => {
   const f = FEATS[id];
-  return { value: id, label: f ? f.name : id, ...(f ? { title: f.summary } : {}) };
+  return { value: id, label: f ? f.name : id, ...(f ? { text: f.summary } : {}) };
 };
-
-function featHelp(id: string | undefined): HTMLElement | null {
-  const f = id ? FEATS[id] : undefined;
-  return f ? h('div', { class: 'hb-help' }, `${f.summary} (${f.source})`) : null;
-}
 
 /** Préparation valide pour ce profil : les choix gardés quand c'est possible. */
 export function fitPrepared(sc: SpellcastingProfile | undefined, prepared: string[]): string[] {
@@ -117,29 +171,31 @@ export function fitPrepared(sc: SpellcastingProfile | undefined, prepared: strin
   });
 }
 
-/** Cases à cocher des tours de magie préparés. */
+/** Tours de magie préparés, à cocher. */
 function cantripPicker(spec: HeroSpec, onChange: (list: string[]) => void): HTMLElement {
   const need = cantripCount(spec);
   const reserved = [spec.curriculumCantrip, spec.innateCantrip].filter(Boolean);
-  const boxes = ARCANE_CANTRIPS.filter((id) => !reserved.includes(id)).map((id) => {
-    const sp = spellById(id);
-    const on = spec.cantrips.includes(id);
-    const input = h('input', {
-      type: 'checkbox',
-      checked: on,
-      onchange: () => onChange(on ? spec.cantrips.filter((x) => x !== id) : [...spec.cantrips, id]),
-    });
-    return h('label', { class: 'hb-check', title: sp.summary }, input, sp.name);
-  });
-  return h(
-    'div',
-    {},
-    h(
-      'div',
-      { class: `hb-count${spec.cantrips.length === need ? '' : ' bad'}` },
-      `Tours de magie préparés : ${spec.cantrips.length}/${need} (plus celui du programme)`,
+  return field(
+    `Tours de magie préparés : ${spec.cantrips.length}/${need} (plus celui du programme)`,
+    spec.cantrips.length === need
+      ? null
+      : h(
+          'div',
+          { class: 'hb-count bad' },
+          spec.cantrips.length > need
+            ? `Retirez-en ${spec.cantrips.length - need}.`
+            : `Il en manque ${need - spec.cantrips.length}.`,
+        ),
+    spellPicks(
+      ARCANE_CANTRIPS.filter((id) => !reserved.includes(id)),
+      (id) => spec.cantrips.includes(id),
+      (id) =>
+        onChange(
+          spec.cantrips.includes(id)
+            ? spec.cantrips.filter((x) => x !== id)
+            : [...spec.cantrips, id],
+        ),
     ),
-    h('div', { class: 'hb-checks' }, ...boxes),
   );
 }
 
@@ -201,7 +257,9 @@ export const CHALLENGER_RULES: readonly string[] = [
   'Une vague repoussée ne rend aucun PV. Le magicien tombé qui survit repart à 1 PV.',
   'Gardes et renforts meurent à 0 PV. Pas de prêtre ; Lyra et Elio ne soignent plus.',
   'Un cinquième d’ennemis de plus. Rusés, ils visent le plus fragile, prennent en tenaille et s’écartent les uns des autres. Plus de danger faible au choix.',
-  'Un boss agit une fois de plus par round, à la fin du tour d’un de vos héros.',
+  'La moitié d’entre eux, les briseurs, vont au cœur ; les autres, les chasseurs, traquent vos héros, le plus blessé d’abord. Une icône dit qui est quoi. Le cœur a un quart de PV en plus.',
+  'Un boss agit une fois de plus par round, à la fin du tour d’un de vos héros. Il a moitié plus de PV par renfort, et annonce sa zone rouge dès le premier round.',
+  'Un renfort arrive au niveau 3. Il ne monte que si vous payez son entraînement, ou en récompense, sans dépasser le magicien.',
   'Le cœur et les ouvrages ne se réparent qu’avec des pièces de construction : 1 PV par pièce pour le cœur, 20 PV pour un ouvrage.',
 ];
 
@@ -211,10 +269,39 @@ export interface FieldChoice {
   settings: SurvivalSettings;
 }
 
+/** Le dernier départ : personnage, sorts préparés, carte et réglages (gardés dans ce navigateur). */
+export interface LastStart {
+  spec: HeroSpec;
+  prepared: string[];
+  field: FieldChoice;
+}
+
+const LAST_KEY = 'jeu-iso.dernier-depart';
+
+export function lastStart(): LastStart | null {
+  try {
+    const x = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null') as LastStart | null;
+    if (!x?.spec || !Array.isArray(x.prepared) || !isSurvivalMap(x.field?.mapId)) return null;
+    return heroSpecProblem(x.spec, 3) ? null : x;
+  } catch {
+    return null;
+  }
+}
+
+function keepStart(x: LastStart): void {
+  try {
+    localStorage.setItem(LAST_KEY, JSON.stringify(x));
+  } catch {
+    /* stockage plein ou indisponible : on recommencera de zéro */
+  }
+}
+
 export interface SetupFormHandlers {
   /** Défi du jour : carte, réglages et pacte imposés. */
   daily?: DailyChallenge;
   submit: (spec: HeroSpec, prepared: string[], field: FieldChoice) => string | null;
+  /** La carte choisie, pour le titre de l'écran. */
+  onMap?: (mapId: SurvivalMapId) => void;
 }
 
 /** Écran de création du magicien (niveau 3). */
@@ -230,12 +317,14 @@ export class HeroSetupForm {
     settings: { light: 'night', fog: false, ruined: false },
   };
 
-  constructor(handlers: SetupFormHandlers, initial?: HeroSpec) {
+  constructor(handlers: SetupFormHandlers) {
     this.handlers = handlers;
+    const last = lastStart();
+    if (last) this.field = last.field;
     if (handlers.daily)
       this.field = { mapId: handlers.daily.mapId, settings: handlers.daily.settings };
-    this.spec = initial ?? defaultHeroSpec();
-    this.prepared = buildHeroTemplate(this.spec, 3).spellcasting?.defaultPrepared ?? [];
+    this.spec = last?.spec ?? defaultHeroSpec();
+    this.prepared = fitPrepared(buildHeroTemplate(this.spec, 3).spellcasting, last?.prepared ?? []);
     this.el = h('div', { class: 'gp-panel hb-panel' });
     this.render();
     // Les victoires enregistrées sur le compte ouvrent aussi des paliers.
@@ -477,9 +566,17 @@ export class HeroSetupForm {
     };
     const weapons = Object.entries(HERO_WEAPONS)
       .filter(([, w]) => !w.feat || s.ancestryFeats.includes(w.feat))
-      .map(([id, w]) => ({ value: id, label: w.name }));
+      .map(([id, w]) => {
+        const x = weaponById(id);
+        return {
+          value: id,
+          label: w.name,
+          text: `1d${x.die} ${DAMAGE_TYPE_LABELS[x.damageType] ?? x.damageType}${weaponTraitsText(x).length ? `, ${weaponTraitsText(x).join(', ')}` : ''}`,
+        };
+      });
 
     this.fillFoot();
+    this.handlers.onMap?.(this.field.mapId);
     redraw(
       this.el,
       h(
@@ -518,24 +615,20 @@ export class HeroSetupForm {
           field('Ascendance', h('div', { class: 'hb-cards' }, ...ancestryCards)),
           field(
             'Don d’ascendance (niveau 1)',
-            select(
+            pickCards(
               ANCESTRIES[s.ancestry].feats
                 .filter((id) => (FEATS[id]?.level ?? 1) <= 1)
                 .map(featOption),
               s.ancestryFeats[0] ?? '',
               (v) => this.update({ ancestryFeats: [v, ...s.ancestryFeats.slice(1)] }),
             ),
-            featHelp(s.ancestryFeats[0]),
           ),
           s.innateCantrip !== undefined
             ? field(
                 'Magie d’un autre monde : tour de magie inné',
-                select(
-                  ARCANE_CANTRIPS.filter((id) => id !== s.curriculumCantrip).map((id) => ({
-                    value: id,
-                    label: spellById(id).name,
-                  })),
-                  s.innateCantrip,
+                spellPicks(
+                  ARCANE_CANTRIPS.filter((id) => id !== s.curriculumCantrip),
+                  (id) => id === s.innateCantrip,
                   (v) =>
                     this.update({
                       innateCantrip: v,
@@ -551,40 +644,22 @@ export class HeroSetupForm {
             `Programme : ${curriculum.join(', ')}. Sort d’école : ${spellById(school.focusSpell).name}. Absents du jeu : ${school.notCoded}.`,
           ),
           field(
-            'Don de magicien (niveau 2)',
-            select(classL2.map(featOption), s.classFeats[0] ?? '', (v) => setClass(0, v)),
-            featHelp(s.classFeats[0]),
-          ),
-          na
-            ? field(
-                'Ambition naturelle : don de magicien de niveau 1',
-                select(
-                  classL1.filter((id) => id !== s.classFeats[0]).map(featOption),
-                  s.classFeats[1] ?? '',
-                  (v) => setClass(1, v),
-                ),
-                featHelp(s.classFeats[1]),
-              )
-            : null,
-          field(
             'Don général (niveau 3)',
-            select(general.map(featOption), s.generalFeats[0] ?? '', (v) => setGeneral(0, v)),
-            featHelp(s.generalFeats[0]),
+            pickCards(general.map(featOption), s.generalFeats[0] ?? '', (v) => setGeneral(0, v)),
           ),
           gt
             ? field(
                 'Formation générale : don général',
-                select(
+                pickCards(
                   general.filter((id) => id !== s.generalFeats[0]).map(featOption),
                   s.generalFeats[1] ?? '',
                   (v) => setGeneral(1, v),
                 ),
-                featHelp(s.generalFeats[1]),
               )
             : null,
           field(
             'Arme',
-            select(weapons, s.weapon, (v) => this.update({ weapon: v })),
+            pickCards(weapons, s.weapon, (v) => this.update({ weapon: v })),
           ),
         ),
         h(
@@ -592,10 +667,24 @@ export class HeroSetupForm {
           { class: 'hb-col' },
           field('Profil', statBlock(t)),
           field(
+            'Don de magicien (niveau 2)',
+            pickCards(classL2.map(featOption), s.classFeats[0] ?? '', (v) => setClass(0, v)),
+          ),
+          na
+            ? field(
+                'Ambition naturelle : don de magicien de niveau 1',
+                pickCards(
+                  classL1.filter((id) => id !== s.classFeats[0]).map(featOption),
+                  s.classFeats[1] ?? '',
+                  (v) => setClass(1, v),
+                ),
+              )
+            : null,
+          field(
             'Tour de magie du programme',
-            select(
-              school.cantrips.map((id) => ({ value: id, label: spellById(id).name })),
-              s.curriculumCantrip,
+            spellPicks(
+              school.cantrips,
+              (id) => id === s.curriculumCantrip,
               (v) =>
                 this.update({ curriculumCantrip: v, cantrips: s.cantrips.filter((x) => x !== v) }),
             ),
@@ -626,6 +715,8 @@ export class HeroSetupForm {
       ? { ...this.field, settings: { ...settings, tier: settings.tier ?? openTier() } }
       : this.field;
     const err = this.handlers.submit(this.spec, this.prepared, field);
+    if (!err && !this.handlers.daily)
+      keepStart({ spec: this.spec, prepared: this.prepared, field });
     if (err) {
       this.error = err;
       this.render();
@@ -806,11 +897,10 @@ export class LevelUpForm {
       rows.push(
         field(
           `Don d’ascendance (niveau ${this.level})`,
-          select(this.ancestryOptions().map(featOption), this.ancestryFeat ?? '', (v) => {
+          pickCards(this.ancestryOptions().map(featOption), this.ancestryFeat ?? '', (v) => {
             this.ancestryFeat = v;
             this.refit();
           }),
-          featHelp(this.ancestryFeat),
         ),
       );
     if (this.classFeat !== undefined)
@@ -819,11 +909,10 @@ export class LevelUpForm {
           this.gives.class
             ? `Don de magicien (niveau ${this.level})`
             : 'Ambition naturelle : don de magicien de niveau 1',
-          select(this.classOptions().map(featOption), this.classFeat, (v) => {
+          pickCards(this.classOptions().map(featOption), this.classFeat, (v) => {
             this.classFeat = v;
             this.refit();
           }),
-          featHelp(this.classFeat),
         ),
       );
     if (this.generalFeat !== undefined)
@@ -832,23 +921,19 @@ export class LevelUpForm {
           this.gives.general
             ? `Don général (niveau ${this.level})`
             : 'Formation générale : don général',
-          select(this.generalOptions().map(featOption), this.generalFeat, (v) => {
+          pickCards(this.generalOptions().map(featOption), this.generalFeat, (v) => {
             this.generalFeat = v;
             this.refit();
           }),
-          featHelp(this.generalFeat),
         ),
       );
     if (this.innate !== undefined)
       rows.push(
         field(
           'Magie d’un autre monde : tour de magie inné',
-          select(
-            ARCANE_CANTRIPS.filter((id) => id !== spec.curriculumCantrip).map((id) => ({
-              value: id,
-              label: spellById(id).name,
-            })),
-            this.innate,
+          spellPicks(
+            ARCANE_CANTRIPS.filter((id) => id !== spec.curriculumCantrip),
+            (id) => id === this.innate,
             (v) => {
               this.innate = v;
               this.cantrips = this.cantrips.filter((x) => x !== v);
@@ -880,10 +965,9 @@ export class LevelUpForm {
           'div',
           { class: 'hb-col' },
           h('p', { class: 'hb-help' }, gains),
-          ...rows,
-          field(`Niveau ${this.level - 1}`, statBlock(before)),
-          field(`Niveau ${this.level}`, statBlock(t)),
+          field(`Niveau ${this.level - 1} → ${this.level}`, statBlock(t, before)),
         ),
+        h('div', { class: 'hb-col' }, ...rows),
         t?.spellcasting
           ? field(
               'Grimoire (sorts préparés)',

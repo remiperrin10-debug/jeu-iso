@@ -42,7 +42,14 @@ describe('images peintes', () => {
     expect(Object.keys(SPELLS).filter((id) => !icones.includes(id))).toEqual([]);
   });
   it('événements', () => {
-    expect(missing(EVENTS.map((e) => `images/evenements/${e.id}.webp`))).toEqual([]);
+    expect(
+      missing(
+        // Ceux d'une carte ont sa vue, en attendant leur scène.
+        EVENTS.map((e) =>
+          e.mapId ? `images/cartes/${e.mapId}.webp` : `images/evenements/${e.id}.webp`,
+        ),
+      ),
+    ).toEqual([]);
   });
   it('créatures : figurine et portrait', () => {
     const { templates } = createWorld([]);

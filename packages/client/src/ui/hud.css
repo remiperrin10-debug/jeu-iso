@@ -593,7 +593,9 @@
   border: 1px solid #6b5330;
   border-radius: 6px;
   color: #d9ccb0;
-  font-size: 12px;
+  font:
+    13px 'Texte Jeu',
+    sans-serif;
 }
 .sv-plan.hidden {
   display: none;
@@ -603,7 +605,7 @@
   cursor: pointer;
 }
 .sv-plan-key {
-  max-width: 252px;
+  max-width: 316px;
   margin-top: 4px;
   line-height: 1.35;
 }
@@ -658,4 +660,53 @@
 }
 .sv-item.train {
   background: rgba(120, 90, 40, 0.18);
+}
+
+/* Infobulles des panneaux (elles remplacent celles du navigateur). */
+.ui-tip {
+  position: fixed;
+  z-index: 60;
+  max-width: 340px;
+  padding: 7px 10px;
+  background: #1b130c;
+  border: 1px solid #b98d45;
+  border-radius: 4px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+  color: #ecdfc4;
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: pre-line;
+  pointer-events: none;
+}
+.ui-tip.hidden {
+  display: none;
+}
+
+/* Boutique : le sac qui reçoit l'achat. */
+.sv-buyers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0 4px;
+  color: #b3a283;
+  font-size: 14px;
+}
+.sv-buyer {
+  background: #221911;
+  border: 1px solid #6b5330;
+  border-radius: 4px;
+  color: #e9dcc0;
+  padding: 3px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+.sv-buyer.on {
+  border-color: #e2b857;
+  background: #3a2f18;
+  color: #f3d68c;
+}
+/* Entraînement : « 47 → 60 » demande de la place, deux chiffres par ligne. */
+.sv-item.train .st-four {
+  grid-template-columns: repeat(2, auto);
 }

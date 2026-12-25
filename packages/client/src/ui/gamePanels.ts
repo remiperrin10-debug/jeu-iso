@@ -7,7 +7,7 @@
 import './panels.css';
 import type Phaser from 'phaser';
 import type { Creature, GameState, Intent } from '@jeu-iso/shared';
-import { QUESTS, formatMoney, itemById, nextTo, npcDef, sellPrice } from '@jeu-iso/shared';
+import { isHero, QUESTS, formatMoney, itemById, nextTo, npcDef, sellPrice } from '@jeu-iso/shared';
 import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 import { BagPanel, itemIcon } from './bagPanel.ts';
@@ -40,7 +40,7 @@ export class GamePanels {
   constructor(session: Session, game: Phaser.Game) {
     this.session = session;
     this.game = game;
-    this.bagButton = button('Sac (I)', () => this.toggleInventory(), {
+    this.bagButton = button('Sac (I)', () => this.toggleInventory(this.current()), {
       title: 'Objets, armes en main, potions, bourse du groupe',
     });
     this.questButton = button('Quêtes (L)', () => this.toggleQuests(), {
@@ -98,7 +98,7 @@ export class GamePanels {
   private onKey(e: KeyboardEvent): void {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-    if (e.code === 'KeyI') this.toggleInventory();
+    if (e.code === 'KeyI') this.toggleInventory(this.current());
     else if (e.code === 'KeyL' && !this.state.survival) this.toggleQuests();
     else if (DIGITS[e.code] !== undefined && this.choosesReplies()) {
       const d = this.state.dialogue;
@@ -304,6 +304,13 @@ export class GamePanels {
   }
 
   // ---------------------------------------------------------------- sac
+
+  /** Le héros dont on parle : celui qui joue, sinon celui qui est sélectionné. */
+  private current(): string | undefined {
+    const s = this.state;
+    const id = s.combat && !s.combat.outcome ? s.combat.activeId : s.selectedIds[0];
+    return s.creatures.find((c) => c.id === id && isHero(c))?.id;
+  }
 
   toggleInventory(heroId?: string): void {
     if (this.bag.toggle(heroId)) this.quests.classList.add('hidden');

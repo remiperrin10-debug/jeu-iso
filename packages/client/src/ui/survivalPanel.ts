@@ -47,7 +47,7 @@ import { CampPanel, rewardCard } from './campPanel.ts';
 import { MapPlan } from './mapPlan.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 import { ESCAPE, onEscape } from './escape.ts';
-import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
+import { HeroSetupForm, LevelUpForm, lastStart } from './heroBuilder.ts';
 import { winTier } from './tiers.ts';
 
 /** Récit illustré : une scène peinte (public/images/evenements) à gauche du texte. */
@@ -66,6 +66,15 @@ const eventImage = (e: EventDef | undefined): string | undefined =>
 const endImage = (map: string, won: boolean): [string, string] =>
   map === 'fortin' ? [won ? 'victoire' : 'siege', ''] : [`cartes/${map}`, won ? 'held' : 'fallen'];
 
+/** Demande de « Même départ » portée par l'adresse ; elle ne sert qu'une fois. */
+function takeSameStart(): boolean {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has('meme')) return false;
+  url.searchParams.delete('meme');
+  window.history.replaceState(null, '', url);
+  return true;
+}
+
 /** « Challenger 3 », et les règles que ce palier ajoute. */
 const tierLabel = (s: GameState): string =>
   challengerTier(s) > 1 ? `Challenger ${challengerTier(s)}` : 'Challenger';
@@ -82,7 +91,7 @@ export type MapTool = 'trap' | 'remove' | 'mend' | 'plate' | 'guard' | WorkKind;
 
 export interface SurvivalLinks {
   /** Nouvelle run (sur le compte) ; absent hors ligne. */
-  newRun?: () => void;
+  newRun?: (same?: boolean) => void;
   /** Retour à l'accueil. */
   home: () => void;
   /** Étape 4 : place de la run terminée au tableau des scores (absent hors ligne). */
@@ -208,8 +217,14 @@ export class SurvivalPanel {
       : '';
     const hpNow = heart && !heart.dead ? heart.hp : 0;
     // Pendant les animations, la barre descend coup par coup, avec les coups.
-    if (!s.combat || !this.busy || this.heartShown === null || hpNow > this.heartShown)
-      this.heartShown = hpNow;
+    if (!s.combat || this.heartShown === null || hpNow > this.heartShown) this.heartShown = hpNow;
+    else if (hpNow < this.heartShown && !this.busy)
+      // Les coups pas encore montrés arrivent juste après ; sinon (vue passée), on s'aligne.
+      window.setTimeout(() => {
+        if (this.busy) return;
+        this.heartShown = this.heartNow;
+        this.drawHeart();
+      }, 500);
     this.heartMax = heartMax;
     this.heartNow = hpNow;
     // Étape C : les PV du boss.
@@ -336,7 +351,19 @@ export class SurvivalPanel {
     }
     if (this.setupForm) return;
     const date = s.survival?.daily;
+    // « Même départ » : le dernier personnage et ses réglages, sans repasser par la fiche.
+    const last = !date && takeSameStart() ? lastStart() : null;
+    if (last) {
+      const err = this.session.act({
+        type: 'configureHero',
+        spec: last.spec,
+        prepared: last.prepared,
+        ...last.field,
+      });
+      if (!err) return;
+    }
     this.setupForm = new HeroSetupForm({
+      onMap: (mapId) => this.game.events.emit('map-displayed', mapId),
       ...(date ? { daily: dailyChallenge(date) } : {}),
       submit: (spec, prepared, field) =>
         this.session.act({ type: 'configureHero', spec, prepared, ...field }),
@@ -520,7 +547,14 @@ export class SurvivalPanel {
       () => this.links.newRun?.(),
       { primary: run.phase !== 'won' },
     );
-    return [...(this.links.newRun ? [again] : []), button('Accueil', () => this.links.home())];
+    const same = button('Même départ', () => this.links.newRun?.(true), {
+      title: 'Même magicien, même carte, mêmes réglages : la vague 1 tout de suite',
+    });
+    return [
+      ...(this.links.newRun ? [again] : []),
+      ...(this.links.newRun && !run.daily && lastStart() ? [same] : []),
+      button('Accueil', () => this.links.home()),
+    ];
   }
 
   /** Fenêtre de fin de run, une seule fois par issue. */

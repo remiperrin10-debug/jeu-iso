@@ -162,7 +162,9 @@ export class Fog {
       } else {
         const shade = (c: number): number =>
           code === 1
-            ? grey(c, 0.32)
+            ? r.room
+              ? scale(c, 0.42)
+              : grey(c, 0.32)
             : v === SEEN_DARKVISION
               ? grey(c, 0.62)
               : v === SEEN_CONCEALED

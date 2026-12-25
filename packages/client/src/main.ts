@@ -1,3 +1,4 @@
+import { installTips } from './ui/tips.ts';
 import { dailyDate } from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type { GameState, InitMessage, World } from '@jeu-iso/shared';
@@ -26,6 +27,8 @@ import { SurvivalPanel } from './ui/survivalPanel.ts';
 // Après les autres feuilles de style : habillage des panneaux.
 import './ui/skin.css';
 import './ui/hud.css';
+
+installTips();
 
 declare global {
   interface Window {
@@ -130,7 +133,9 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
   if (session.state.survival)
     new SurvivalPanel(session, game, {
       ...(saved?.saver
-        ? { newRun: () => void newSurvivalRun(!!session.state.survival?.daily) }
+        ? {
+            newRun: (same?: boolean) => void newSurvivalRun(!!session.state.survival?.daily, same),
+          }
         : {}),
       // Étape 4 : place de la run au tableau des scores (après le dernier enregistrement).
       ...(saved?.saver
@@ -204,7 +209,7 @@ function playEssai(world: World): void {
 }
 
 /** Lot 7 : nouvelle run de survie sur le compte, puis rechargement de la page sur elle. */
-async function newSurvivalRun(daily: boolean): Promise<void> {
+async function newSurvivalRun(daily: boolean, same = false): Promise<void> {
   const r = await api<{ code: string }>('/api/parties', {
     method: 'POST',
     body: { mode: 'survie', daily },
@@ -213,7 +218,7 @@ async function newSurvivalRun(daily: boolean): Promise<void> {
     window.alert(r.error);
     return;
   }
-  window.location.assign(`${window.location.pathname}?partie=${r.code}`);
+  window.location.assign(`${window.location.pathname}?partie=${r.code}${same ? '&meme=1' : ''}`);
 }
 
 /** Lot 7 : run de survie hors ligne, sans sauvegarde (?survie=essai) : pour les essais. */
@@ -246,7 +251,9 @@ async function playSaved(code: string): Promise<void> {
   session.loadSaved({ ...r.state, askReactions: true }, r.beforeCombat);
   const saver = new SoloSaver(session, r.code);
   const url = new URL(window.location.href);
-  url.search = `?partie=${r.code}`;
+  // « Même départ » : la demande reste jusqu'à la fiche, qui la consomme (SurvivalPanel).
+  const same = url.searchParams.has('meme') ? '&meme=1' : '';
+  url.search = `?partie=${r.code}${same}`;
   window.history.replaceState(null, '', url.toString());
   document.title = r.state.survival
     ? `Jeu iso — survie ${r.code}`
