@@ -196,6 +196,19 @@ describe('sortie', () => {
     expect(launchWave(s, world).survival!.threat).toEqual(threat);
   });
 
+  it('un lieu de la brume, atteint par des ruines, a lui aussi sa menace', () => {
+    const s = after(1);
+    const r = s.survival!.region!;
+    const ruin = r.places.find((p) => p.ring === 1)!;
+    ruin.state = 'burnt';
+    const next = ruin.links.map((id) => r.places[id]!).find((p) => p.ring === 2)!;
+    expect(next.seen).toBe(1);
+    r.provisions = 6;
+    const t = apply(s, { type: 'travel', place: next.id }, world);
+    expect(t.survival!.threats).toHaveLength(1);
+    expect(t.survival!.region!.places[next.id]!.seen).toBe(2);
+  });
+
   it('refus : lieu trop loin, combat, événement en cours', () => {
     const s = after(1);
     const far = s.survival!.region!.places.find((p) => p.ring === 3)!.id;

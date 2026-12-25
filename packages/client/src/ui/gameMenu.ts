@@ -91,7 +91,15 @@ const SURVIVAL: readonly (readonly [string, string])[] = [
   ],
   [
     'Entre deux vagues',
-    'L’Intendance, à droite, étape par étape : une récompense, parfois un pacte, la prochaine menace, puis les soins, la boutique et les constructions.',
+    'L’Intendance, à droite, étape par étape : une récompense, une sortie sur la carte de route, puis les soins, la boutique et les constructions.',
+  ],
+  [
+    'Carte de route',
+    'Le lieu visité décide de la prochaine vague, du boss, et de ce que vous gagnez. Premier pas gratuit ; un second lieu, le même jour, coûte 2 provisions par pas, et la vague devient la sienne. Une flamme : l’ennemi brûlera ce lieu après la prochaine vague.',
+  ],
+  [
+    'Trésor légendaire',
+    'Trois fragments (gemmes violettes), un par contrée. Réunis, ils donnent un pouvoir jusqu’à la fin de la partie.',
   ],
   [
     'Blessures',
@@ -105,10 +113,13 @@ const SURVIVAL: readonly (readonly [string, string])[] = [
     'Danger',
     'Faible : moins d’ennemis, moitié moins d’or, pas de prime. Élevé : plus d’ennemis, une grosse prime, parfois une relique.',
   ],
-  ['Pacte', 'Un gain tout de suite contre un malus qui dure jusqu’à la fin de la run.'],
+  [
+    'Pacte',
+    'À l’autel sombre : un gain tout de suite contre un malus qui dure jusqu’à la fin de la run.',
+  ],
   [
     'Événement',
-    'Après une vague impaire. Les chances et les effets sont écrits avant de choisir ; cliquez le héros qui tente sa chance, une séquelle serait pour lui. Raté ? Un de ses points d’héroïsme relance la roue. Certains choix ont une suite, après la prochaine vague impaire.',
+    'Un par sortie, en chemin. Les chances et les effets sont écrits avant de choisir ; cliquez le héros qui tente sa chance, une séquelle serait pour lui. Raté ? Un de ses points d’héroïsme relance la roue. Certains choix ont une suite, à la prochaine sortie.',
   ],
   [
     'Séquelles et élans',

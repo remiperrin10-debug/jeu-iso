@@ -130,7 +130,7 @@ export class RegionPanel {
       this.el.classList.add('hidden');
       return;
     }
-    const key = `${s.rev}`;
+    const key = `${s.rev}|${run.wave}|${run.region.at}`;
     if (key === this.key) return;
     this.key = key;
     this.draw(run.region, run);

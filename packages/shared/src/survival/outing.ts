@@ -107,6 +107,9 @@ export function travel(ctx: Ctx, intent: Extract<Intent, { type: 'travel' }>): v
   const cost = travelCosts(r).get(intent.place);
   if (!p || cost === undefined) fail('not_allowed', 'Aucun chemin n’y mène.');
   if (cost > r.provisions) fail('not_allowed', 'Pas assez de provisions.');
+  // Un lieu de la brume, atteint par des ruines : sa menace se découvre en arrivant.
+  p.seen = 2;
+  scout(ctx, r);
   r.provisions -= cost;
   const wave = run.wave + 1;
   const first = r.legs === 0;
