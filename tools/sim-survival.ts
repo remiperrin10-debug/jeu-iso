@@ -381,6 +381,7 @@ export function betweenWaves(s0: GameState, world: World): GameState {
       return best === undefined || eventChance(c, best, eventDc(s.survival?.level ?? 3, c)) >= 50;
     });
     s = apply(s, { type: 'chooseEvent', index: sound }, world);
+    if (s.survival?.eventRoll) s = apply(s, { type: 'settleEvent', reroll: true }, world);
   }
   if (s.survival?.pactOffer?.length)
     s = apply(s, { type: 'choosePact', index: pactsAccepted ? 0 : null }, world);

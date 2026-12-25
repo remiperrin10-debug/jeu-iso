@@ -17,7 +17,7 @@ import { planSides } from './sides.ts';
 import { CHALLENGER_TIERS, TIER, challengerTier, hasTier } from './tiers.ts';
 import { BOSSES } from '../data/bosses.ts';
 import type { BossDef } from '../data/bosses.ts';
-import { gainHeroPoints } from '../combat/heroPoints.ts';
+import { gainHeroPoints, heroPointsOf } from '../combat/heroPoints.ts';
 import type { World } from '../state/types.ts';
 import {
   CHECK_NAMES,
@@ -32,7 +32,7 @@ import {
   outcomeOf,
   scarLine,
 } from './events.ts';
-import type { EffectLine, EventCheck, EventEffects } from './events.ts';
+import type { EffectLine, EventCheck, EventChoice, EventDef, EventEffects } from './events.ts';
 import { addScar, hasScar, scarDef } from './scars.ts';
 import type { Scar } from './scars.ts';
 import { CHALLENGER_BANNED, challengerTemplates } from './challenger.ts';
@@ -59,7 +59,7 @@ import type { Pos } from '../grid/types.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { cellsByDistance } from '../state/formation.ts';
 import { newCreature, preparableSpells, prepareSlots, slotLayout } from '../state/initialState.ts';
-import type { Creature, GameState, Intent, ItemStack } from '../state/types.ts';
+import type { Creature, EventRoll, GameState, Intent, ItemStack } from '../state/types.ts';
 import { worldFor } from '../state/world.ts';
 import { dailyChallenge } from './daily.ts';
 import { moveToMap } from './field.ts';
@@ -1193,6 +1193,7 @@ export function chooseEvent(ctx: Ctx, intent: Extract<Intent, { type: 'chooseEve
   const event = eventById(run.eventId ?? '');
   const choice = event?.choices[intent.index];
   if (!event || !choice) fail('not_allowed', 'Aucun événement en cours.');
+  if (run.eventRoll) fail('not_allowed', 'Le jet est fait : relancez-le ou gardez-le.');
   const problem = eventChoiceProblem(s, choice);
   if (problem) fail('not_allowed', problem);
   const heroes = choice.check ? eventHeroes(s, ctx.world, choice.check) : [];
@@ -1205,22 +1206,69 @@ export function chooseEvent(ctx: Ctx, intent: Extract<Intent, { type: 'chooseEve
   }
   if (choice.cost?.pieces && run.works)
     run.works = { ...run.works, points: run.works.points - choice.cost.pieces };
+  if (!choice.check || !who) {
+    endEvent(ctx, event, choice);
+    return;
+  }
+  const natural = ctx.dice.die(20);
+  const dc = eventDc(run.level ?? 3, choice);
+  const roll: EventRoll = {
+    heroId: who.hero.id,
+    check: choice.check,
+    natural,
+    bonus: who.bonus,
+    dc,
+    faces: eventFaces(choice, who.bonus, dc),
+  };
+  const degree = roll.faces[natural - 1] ?? 'failure';
+  // Raté, et un point d'héroïsme en poche : la décision revient au joueur (settleEvent).
+  if ((degree === 'failure' || degree === 'critFailure') && heroPointsOf(who.hero) > 0) {
+    run.eventRoll = { index: intent.index, roll };
+    return;
+  }
+  endEvent(ctx, event, choice, roll);
+}
+
+/** Relancer le jet raté (le second résultat compte, même pire : Player Core) ou s'y tenir. */
+export function settleEvent(ctx: Ctx, intent: Extract<Intent, { type: 'settleEvent' }>): void {
+  const run = requirePrep(ctx);
+  const event = eventById(run.eventId ?? '');
+  const pending = run.eventRoll;
+  const choice = pending ? event?.choices[pending.index] : undefined;
+  if (!event || !pending || !choice) fail('not_allowed', 'Aucun jet en attente.');
+  let { roll } = pending;
+  if (intent.reroll) {
+    const hero = ctx.s.creatures.find((c) => c.id === roll.heroId);
+    if (!hero || heroPointsOf(hero) < 1) fail('not_allowed', 'Plus de point d’héroïsme.');
+    hero.heroPoints = heroPointsOf(hero) - 1;
+    log(
+      ctx,
+      'info',
+      `${hero.name} dépense 1 point d’héroïsme et relance (premier jet : ${roll.natural}).`,
+    );
+    roll = { ...roll, natural: ctx.dice.die(20), first: roll.natural };
+  } else roll = { ...roll, kept: true };
+  run.eventRoll = null;
+  endEvent(ctx, event, choice, roll);
+}
+
+/** Le dénouement : ses effets, son texte, et l'événement est clos. */
+function endEvent(ctx: Ctx, event: EventDef, choice: EventChoice, roll?: EventRoll): void {
+  const s = ctx.s;
+  const run = s.survival;
+  if (!run) return;
   let out = choice.success;
-  let roll: NonNullable<NonNullable<typeof run.eventNote>['roll']> | undefined;
   let told = '';
-  if (choice.check && who) {
-    const natural = ctx.dice.die(20);
-    const dc = eventDc(run.level ?? 3, choice);
-    const faces = eventFaces(choice, who.bonus, dc);
-    const degree = faces[natural - 1] ?? 'failure';
+  if (roll) {
+    const degree = roll.faces[roll.natural - 1] ?? 'failure';
     out = outcomeOf(choice, degree);
-    roll = { heroId: who.hero.id, check: choice.check, natural, bonus: who.bonus, dc, faces };
-    told = `${who.hero.name}, ${CHECK_NAMES[choice.check]} : ${natural} ${signed(who.bonus)} = ${natural + who.bonus} contre DD ${dc}. ${EVENT_DEGREE_NAMES[degree]}. `;
+    const name = s.creatures.find((c) => c.id === roll.heroId)?.name ?? '';
+    told = `${name}, ${CHECK_NAMES[roll.check]} : ${roll.natural} ${signed(roll.bonus)} = ${roll.natural + roll.bonus} contre DD ${roll.dc}. ${EVENT_DEGREE_NAMES[degree]}. `;
   }
   run.eventId = null;
   run.eventsSeen = [...(run.eventsSeen ?? []), event.id];
   log(ctx, 'info', `${event.title} — ${choice.label}. ${told}${out.text}`);
-  const { got, lost } = applyOutcome(ctx, out, who?.hero.id ?? run.heroId);
+  const { got, lost } = applyOutcome(ctx, out, roll?.heroId ?? run.heroId);
   run.eventGifts = null;
   run.eventNote = {
     title: event.title,

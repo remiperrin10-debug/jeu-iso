@@ -10,6 +10,7 @@ import { startNextWave, continueRun } from '../survival/run.ts';
 import {
   chooseEvent,
   cureScar,
+  settleEvent,
   choosePact,
   careFor,
   chooseRelic,
@@ -146,6 +147,8 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => continueRun(ctx), intent, answers);
     case 'chooseEvent':
       return applyWithCtx(state, world, (ctx) => chooseEvent(ctx, intent), intent, answers);
+    case 'settleEvent':
+      return applyWithCtx(state, world, (ctx) => settleEvent(ctx, intent), intent, answers);
     case 'cureScar':
       return applyWithCtx(state, world, (ctx) => cureScar(ctx, intent), intent, answers);
     case 'choosePact':

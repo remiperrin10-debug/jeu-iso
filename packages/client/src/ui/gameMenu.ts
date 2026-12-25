@@ -108,7 +108,7 @@ const SURVIVAL: readonly (readonly [string, string])[] = [
   ['Pacte', 'Un gain tout de suite contre un malus qui dure jusqu’à la fin de la run.'],
   [
     'Événement',
-    'Après une vague impaire. Les chances et les effets sont écrits avant de choisir ; cliquez le héros qui tente sa chance, une séquelle serait pour lui. Certains choix ont une suite, après la prochaine vague impaire.',
+    'Après une vague impaire. Les chances et les effets sont écrits avant de choisir ; cliquez le héros qui tente sa chance, une séquelle serait pour lui. Raté ? Un de ses points d’héroïsme relance la roue. Certains choix ont une suite, après la prochaine vague impaire.',
   ],
   [
     'Séquelles et élans',

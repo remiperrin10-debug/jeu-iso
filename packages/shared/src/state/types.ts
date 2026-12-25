@@ -631,6 +631,21 @@ export type WorkKind =
 /** Ce qui blesse à la place des défenseurs, compté dans le bilan de la vague. */
 export type TollSource = 'pit' | 'caltrops' | 'barrel' | 'oil' | 'ballista';
 
+/** Le jet d'un événement. */
+export interface EventRoll {
+  heroId: string;
+  check: EventCheck;
+  natural: number;
+  bonus: number;
+  dc: number;
+  /** Dénouement de chacune des 20 faces : celle du jet donne le degré. */
+  faces: EventDegree[];
+  /** Premier jet, quand celui-ci est une relance. */
+  first?: number;
+  /** Déjà montré par la roue : le héros a gardé son jet raté. */
+  kept?: boolean;
+}
+
 export interface SurvivalState {
   /** Carte de la run (absente des runs d'avant les nouvelles cartes : le fortin). */
   mapId?: SurvivalMapId;
@@ -687,16 +702,10 @@ export interface SurvivalState {
     /** Ce qui a mal tourné. */
     lost?: string[];
     /** Le jet, pour la roue. */
-    roll?: {
-      heroId: string;
-      check: EventCheck;
-      natural: number;
-      bonus: number;
-      dc: number;
-      /** Dénouement de chacune des 20 faces : celle du jet donne le degré. */
-      faces: EventDegree[];
-    };
+    roll?: EventRoll;
   } | null;
+  /** Jet raté que le héros peut encore relancer (1 point d'héroïsme) : le choix attend. */
+  eventRoll?: { index: number; roll: EventRoll } | null;
   eventsSeen?: string[];
   /** Suites en attente (ids d'événements) : la première passe à la prochaine vague impaire. */
   eventNext?: string[];
@@ -898,6 +907,8 @@ export type Intent =
   /** Survie : répondre à l'événement en cours. */
   /** `heroId` : qui tente le jet (absent : le plus doué). */
   | { type: 'chooseEvent'; index: number; heroId?: string }
+  /** Jet raté d'un événement : le relancer (1 point d'héroïsme) ou s'y tenir. */
+  | { type: 'settleEvent'; reroll: boolean }
   /** Se débarrasser d'une séquelle entre deux vagues. */
   | { type: 'cureScar'; index: number }
   /** Survie : accepter un des pactes proposés, ou tous les refuser (null). */

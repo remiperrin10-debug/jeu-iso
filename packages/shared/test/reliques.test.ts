@@ -110,7 +110,8 @@ describe('événements', () => {
       s.survival!.works!.points = 20;
       s.rng = createRoller(seed).state;
       expect(eventChoiceProblem(s, e.choices[i]!)).toBeNull();
-      return apply(s, { type: 'chooseEvent', index: i }, world);
+      const t = apply(s, { type: 'chooseEvent', index: i }, world);
+      return t.survival!.eventRoll ? apply(t, { type: 'settleEvent', reroll: false }, world) : t;
     };
     for (const e of EVENTS)
       e.choices.forEach((c, i) => {
@@ -160,7 +161,8 @@ describe('événements', () => {
     s.survival!.pendingLevel = null;
     for (let seed = 1; seed < 40; seed++) {
       s.rng = createRoller(seed).state;
-      const t = apply(s, { type: 'chooseEvent', index: 0, heroId: 'kael' }, world);
+      let t = apply(s, { type: 'chooseEvent', index: 0, heroId: 'kael' }, world);
+      if (t.survival!.eventRoll) t = apply(t, { type: 'settleEvent', reroll: false }, world);
       expect(t.survival!.eventNote!.roll!.heroId).toBe('kael');
       for (const x of t.survival!.scars ?? [])
         expect(x.heroId).toBe(x.id === 'cheville' ? 'kael' : undefined);
@@ -168,6 +170,46 @@ describe('événements', () => {
     expect(applyIntent(s, { type: 'chooseEvent', index: 0, heroId: 'personne' }, world).ok).toBe(
       false,
     );
+  });
+
+  it('jet raté : le héros peut le relancer contre 1 point d’héroïsme, une seule fois', () => {
+    const base = repelled(3, 8);
+    base.survival!.eventId = 'puits';
+    base.survival!.pendingLevel = null;
+    const { heroId } = base.survival!;
+    let tested = 0;
+    for (let seed = 1; seed < 40; seed++) {
+      const s = structuredClone(base);
+      creature(s, heroId).heroPoints = 1;
+      s.rng = createRoller(seed).state;
+      const t = apply(s, { type: 'chooseEvent', index: 1 }, world);
+      const first = t.survival!.eventRoll?.roll;
+      if (!first) {
+        expect(t.survival!.eventNote!.roll!.faces[t.survival!.eventNote!.roll!.natural - 1]).toBe(
+          'success',
+        );
+        continue;
+      }
+      tested++;
+      // Rien n'est joué tant que le joueur n'a pas tranché.
+      expect(t.survival!.eventId).toBe('puits');
+      expect(t.survival!.scars ?? []).toEqual([]);
+      expect(applyIntent(t, { type: 'chooseEvent', index: 2 }, world).ok).toBe(false);
+      expect(applyIntent(t, { type: 'nextWave' }, world).ok).toBe(false);
+      const u = apply(t, { type: 'settleEvent', reroll: true }, world);
+      expect(creature(u, heroId).heroPoints).toBe(0);
+      expect(u.survival!.eventId).toBeNull();
+      expect(u.survival!.eventRoll).toBeNull();
+      expect(u.survival!.eventNote!.roll!.first).toBe(first.natural);
+      expect(applyIntent(u, { type: 'settleEvent', reroll: true }, world).ok).toBe(false);
+      // Sans point : le raté compte tout de suite.
+      const poor = structuredClone(s);
+      creature(poor, heroId).heroPoints = 0;
+      const v = apply(poor, { type: 'chooseEvent', index: 1 }, world).survival!;
+      expect(v.eventId).toBeNull();
+      expect(v.scars!.map((x) => x.id)).toEqual(['cauchemars']);
+    }
+    expect(tested).toBeGreaterThan(5);
   });
 
   it('la suite d’un choix passe avant le hasard, à la prochaine vague impaire', () => {

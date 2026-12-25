@@ -145,6 +145,7 @@ export function intentCue(i: Intent): Cue | null {
     case 'choosePact':
       return i.index === null ? null : { sound: 'pacte', duck: true };
     case 'chooseEvent':
+    case 'settleEvent':
       return { sound: 'ui-page' };
     case 'levelUp':
       return { sound: 'niveau', duck: true };

@@ -2,12 +2,10 @@
  * La roue du destin : les vingt faces du dé, coloriées selon le dénouement qu'elles donnent à ce
  * héros, et une aiguille qui s'arrête sur le résultat déjà tiré par les règles. Un clic l'achève.
  */
-import type { EventDegree, GameState } from '@jeu-iso/shared';
+import type { EventDegree, EventRoll } from '@jeu-iso/shared';
 import { EVENT_DEGREE_NAMES } from '@jeu-iso/shared';
 import { sound } from '../audio/engine.ts';
 import { h } from './dom.ts';
-
-type Roll = NonNullable<NonNullable<NonNullable<GameState['survival']>['eventNote']>['roll']>;
 
 const NS = 'http://www.w3.org/2000/svg';
 const SPIN_MS = 2100;
@@ -34,12 +32,12 @@ const CLASS: Readonly<Record<EventDegree, string>> = {
   critFailure: 'worst',
 };
 
-export const rollDegree = (r: Roll): EventDegree => r.faces[r.natural - 1] ?? 'failure';
+export const rollDegree = (r: EventRoll): EventDegree => r.faces[r.natural - 1] ?? 'failure';
 
 export const degreeClass = (d: EventDegree): string => CLASS[d];
 
 /** Construit la roue ; `done` est appelé quand l'aiguille s'arrête (ou au premier clic). */
-export function fateWheel(roll: Roll, who: string, done: () => void): HTMLElement {
+export function fateWheel(roll: EventRoll, who: string, done: () => void): HTMLElement {
   const root = svg('svg', { viewBox: '-104 -104 208 208', role: 'img' });
   const reached = rollDegree(roll);
   roll.faces.forEach((degree, i) => {
@@ -66,7 +64,7 @@ export function fateWheel(roll: Roll, who: string, done: () => void): HTMLElemen
     h(
       'span',
       {},
-      `${who} : ${roll.natural} ${roll.bonus < 0 ? '−' : '+'} ${Math.abs(roll.bonus)} = ${total} contre DD ${roll.dc}`,
+      `${roll.first ? `Relance (premier jet : ${roll.first}). ` : ''}${who} : ${roll.natural} ${roll.bonus < 0 ? '−' : '+'} ${Math.abs(roll.bonus)} = ${total} contre DD ${roll.dc}`,
     ),
   );
   const el = h('div', { class: 'sv-wheel', title: 'Cliquer pour arrêter la roue' }, verdict);

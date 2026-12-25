@@ -1022,3 +1022,27 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Jet raté : s'y tenir ou relancer. La place est gardée pendant que la roue tourne. */
+.sv-fate {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  visibility: hidden;
+}
+.sv-fate.on {
+  visibility: visible;
+}
+.sv-fate .sv-choice {
+  align-content: start;
+}
+.sv-fate .cost {
+  white-space: normal;
+  text-align: right;
+  font-size: 15px;
+}
+@media (max-width: 560px) {
+  .sv-fate {
+    grid-template-columns: 1fr;
+  }
+}

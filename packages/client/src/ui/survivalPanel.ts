@@ -36,6 +36,8 @@ import {
   dailyChallenge,
   eventHeroes,
   eventEnds,
+  heroPointsOf,
+  outcomeOf,
   eventChance,
   effectLines,
   EVENT_DEGREE_NAMES,
@@ -493,15 +495,22 @@ export class SurvivalPanel {
       this.eventKey = '';
       return;
     }
-    const key = `${s.rev}|${event?.id ?? noteKey}`;
+    const pending = event ? run.eventRoll : null;
+    const key = pending
+      ? `jet|${run.wave}|${event?.id}|${pending.roll.natural}`
+      : `${s.rev}|${event?.id ?? noteKey}`;
     if (key === this.eventKey) return;
     if (!this.eventKey && event) sound.play('evenement', { duck: true });
     this.eventKey = key;
     this.event.classList.remove('hidden');
     const title = (t: string): HTMLElement =>
       h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, t));
+    if (event && pending) {
+      this.event.replaceChildren(title(event.title), this.fateChoice(s, event, pending));
+      return;
+    }
     // La roue d'abord : le texte et les effets se découvrent quand l'aiguille s'arrête.
-    if (!event && note?.roll && this.spun !== noteKey) {
+    if (!event && note?.roll && !note.roll.kept && this.spun !== noteKey) {
       const { roll } = note;
       const who = s.creatures.find((c) => c.id === roll.heroId)?.name ?? 'Le magicien';
       this.event.replaceChildren(
@@ -568,6 +577,65 @@ export class SurvivalPanel {
         ),
       ),
     );
+  }
+
+  /** Jet raté : la roue, puis s'y tenir ou la relancer contre un point d'héroïsme. */
+  private fateChoice(
+    s: GameState,
+    event: EventDef,
+    { index, roll }: NonNullable<SurvivalState['eventRoll']>,
+  ): HTMLElement {
+    const choice = event.choices[index];
+    const hero = s.creatures.find((c) => c.id === roll.heroId);
+    const name = hero?.name ?? 'Le magicien';
+    const points = hero ? heroPointsOf(hero) : 0;
+    const settle = (reroll: boolean): void => {
+      this.act({ type: 'settleEvent', reroll });
+    };
+    const options = h(
+      'div',
+      { class: 'sv-fate' },
+      h(
+        'div',
+        { class: 'sv-choice' },
+        h('div', { class: 'head' }, h('b', {}, 'S’y tenir')),
+        choice ? effectList(outcomeOf(choice, rollDegree(roll))) : null,
+        h(
+          'div',
+          { class: 'who' },
+          button('Accepter', () => settle(false)),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'sv-choice' },
+        h(
+          'div',
+          { class: 'head' },
+          h('b', {}, 'Forcer le destin'),
+          h('span', { class: 'cost' }, `1 point d’héroïsme (${name} en a ${points})`),
+        ),
+        h(
+          'span',
+          { class: 'fx' },
+          h(
+            'i',
+            {},
+            `${choice ? eventChance(choice, roll.bonus, roll.dc) : 0} % de réussir ; le second jet compte, même pire.`,
+          ),
+        ),
+        h(
+          'div',
+          { class: 'who' },
+          button('Relancer', () => settle(true), { primary: true }),
+        ),
+      ),
+    );
+    const wheel = fateWheel(roll, `${name}, ${CHECK_NAMES[roll.check]}`, () => {
+      sound.play('ui-refus');
+      options.classList.add('on');
+    });
+    return h('div', { class: 'gp-body' }, wheel, options);
   }
 
   /** Un choix : son prix, ses dénouements avec leurs chances, et qui peut le tenter. */
