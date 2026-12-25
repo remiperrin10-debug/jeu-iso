@@ -23,6 +23,7 @@ import { GamePanels } from './ui/gamePanels.ts';
 import { ReactionPrompt } from './ui/reactionPrompt.ts';
 import { SavesPanel } from './ui/savesPanel.ts';
 import { SpeedBar } from './ui/speedBar.ts';
+import { ViewBar } from './ui/viewBar.ts';
 import { SurvivalPanel } from './ui/survivalPanel.ts';
 // Après les autres feuilles de style : habillage des panneaux.
 import './ui/skin.css';
@@ -127,6 +128,7 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
     saved: !!saved,
   });
   new SpeedBar(session, game);
+  new ViewBar(session, game);
   // Lot 6 : réactions en direct et points de sauvegarde.
   new ReactionPrompt(session, game);
   // Lot 7 : mode survie : bandeau de la run, sans points de sauvegarde (pas de retour en arrière).
