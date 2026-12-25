@@ -128,7 +128,9 @@ export function decide(ctx: Ctx, q: ReactionQuestion): boolean {
   if (!d || !d.ask || c?.side !== 'party' || c.npcAlly) return q.defaultYes;
   if (d.next < d.answers.length) return d.answers[d.next++] === true;
   const before = alreadyDone(ctx);
-  throw new NeedDecision(before ? { ...q, before } : q);
+  const active = ctx.s.combat?.activeId;
+  const otherId = q.otherId ?? (active !== q.creatureId ? active : undefined);
+  throw new NeedDecision({ ...q, ...(before ? { before } : {}), ...(otherId ? { otherId } : {}) });
 }
 
 /** Ce que l'action en cours a déjà fait, pour décider en connaissance de cause. */
@@ -738,7 +740,8 @@ export function evaluateStrike(
     flatDc,
     ...(opts.defenses
       ? {
-          against: throughDefenses(
+          against: throughLore(
+            s,
             world,
             target,
             damageByType(damageParts(s, world, attacker, target, weapon, attack, offGuard)),
@@ -1632,6 +1635,26 @@ export function defenseAgainst(
   };
 }
 
+/** Sorte de créature : l'élite et l'affaiblie sont de la même sorte que l'ordinaire. */
+export const loreKey = (c: Creature): string => c.templateId.replace(/-(elite|weak)$/, '');
+
+/** Comme `throughDefenses`, mais d'après ce que le groupe croit savoir (Se souvenir). */
+export function throughLore(
+  s: GameState,
+  world: World,
+  target: Creature,
+  byType: Readonly<Record<string, number>>,
+): { total: number; notes: string[] } {
+  const wrong = s.lore?.wrong?.[loreKey(target)];
+  if (!wrong) return throughDefenses(world, target, byType);
+  const total = Object.values(byType).reduce((a, n) => a + n, 0);
+  if ((byType[wrong.type] ?? 0) <= 0) return { total, notes: [] };
+  return {
+    total: total + wrong.value,
+    notes: [`faiblesse ${wrong.value} (${DAMAGE_TYPE_LABELS[wrong.type] ?? wrong.type})`],
+  };
+}
+
 /** Dégâts moyens par type, une fois passées les défenses de la cible (aperçu seulement). */
 export function throughDefenses(
   world: World,
@@ -1664,6 +1687,18 @@ export function throughDefenses(
 export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: string): number {
   if (amount <= 0) return amount;
   const label = DAMAGE_LABEL[type] ?? type;
+  // Challenger : la fausse faiblesse se révèle quand on la met à l'épreuve.
+  const believed = ctx.s.lore?.wrong?.[loreKey(target)];
+  if (believed?.type === type && ctx.s.lore) {
+    const wrong = { ...ctx.s.lore.wrong };
+    delete wrong[loreKey(target)];
+    ctx.s.lore = {
+      ...ctx.s.lore,
+      wrong,
+      known: ctx.s.lore.known.filter((k) => k !== loreKey(target)),
+    };
+    log(ctx, 'info', `Aucune faiblesse (${label}) chez ${target.name} : ce souvenir était faux.`);
+  }
   if (defenseAgainst(ctx.world, target, type).immune) {
     log(ctx, 'damage', `${target.name} est immunisé aux dégâts de ${label}.`);
     return 0;
@@ -1770,7 +1805,17 @@ export function applyDamage(
     log(ctx, 'damage', `Solidité ${hardness} de ${target.name} : ${amount} → ${after}.`);
     amount = after;
   }
-  ctx.events.push({ type: 'damage', creatureId: target.id, amount, critical, blocked });
+  const shielded = Math.min(target.tempHp, Math.max(0, amount));
+  ctx.events.push({
+    type: 'damage',
+    creatureId: target.id,
+    amount,
+    critical,
+    blocked,
+    ...(shielded > 0 ? { absorbed: shielded } : {}),
+  });
+  if (shielded > 0 && !target.dead)
+    log(ctx, 'damage', `${shielded} absorbés par les PV temporaires de ${target.name}.`);
   if (amount <= 0 || target.dead) return;
   // Lot 9, étape 4 : confus blessé par une attaque ou un sort : test nu DD 11 pour en sortir.
   if (!ctx.quietDamage && isConfused(target)) confusionRecovery(ctx, target);
@@ -2159,6 +2204,7 @@ export function tryNimbleDodge(
   }
   const use = decide(ctx, {
     creatureId: target.id,
+    ...(by ? { otherId: by.id } : {}),
     reaction: 'nimbleDodge',
     title: 'Esquive agile',
     text: `${by ? `${by.name} attaque ${target.name}` : `${target.name} est attaqué`}. ${
@@ -2600,6 +2646,7 @@ function tryReactiveShield(
   target.shieldRaised = false;
   const use = decide(ctx, {
     creatureId: target.id,
+    otherId: attacker.id,
     reaction: 'reactiveShield',
     title: 'Bouclier réactif',
     text: `${attacker.name} touche ${target.name} (${total} contre CA ${ev.dc - (SHIELDS[t.shieldId]?.acBonus ?? 0)}). Lever le bouclier au dernier moment change le résultat en ${DEGREE_LABELS[better]}.`,
@@ -2649,6 +2696,7 @@ function tryMissileDeflection(
   if (isSuccess(better)) return null;
   const use = decide(ctx, {
     creatureId: target.id,
+    otherId: attacker.id,
     reaction: 'missileDeflection',
     title: 'Bracelets de déviation',
     text: `${attacker.name} touche ${target.name} à distance (${total} contre CA ${plain.dc}). Les bracelets dévient le projectile (+2 CA) : l’attaque rate. Une fois par combat.`,
@@ -2709,6 +2757,7 @@ export function tryReactiveStrikes(
     if (!melee) continue;
     const use = decide(ctx, {
       creatureId: r.id,
+      otherId: trigger.id,
       reaction: 'reactiveStrike',
       title: 'Frappe réactive',
       text: `${trigger.name} ${why}. ${r.name} peut le frapper avec ${weaponById(melee.weaponId).name}, sans pénalité d’attaques multiples.`,

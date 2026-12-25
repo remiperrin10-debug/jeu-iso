@@ -16,7 +16,9 @@ import {
   inMeleeReach,
   intentActor,
   planGroupMove,
+  samePos,
   shortestPathTree,
+  trapAt,
   splitStrides,
   flies,
   ignoresTerrain,
@@ -401,14 +403,25 @@ export class Session {
     const index = me ? this.world.maps[me.mapId] : undefined;
     if (!combat || !me || !index || me.prone) return null;
     if (knownOccupant(s, this.world, me, target)) return null;
-    const blocked = (c: Cell): boolean => blocksMovementKnown(s, this.world, me, c);
-    const tree = shortestPathTree(index, me.pos, {
-      fly: flies(this.world, me),
-      anyTerrain: ignoresTerrain(s, me),
-      isBlocked: blocked,
-      startParity: combat.diagonalParity,
-    });
-    const path = tree.pathTo(target);
+    const fly = flies(this.world, me);
+    const treeWith = (avoid: boolean) =>
+      shortestPathTree(index, me.pos, {
+        fly,
+        anyTerrain: ignoresTerrain(s, me),
+        isBlocked: (c: Cell) =>
+          blocksMovementKnown(s, this.world, me, c) ||
+          (avoid && !samePos(c, target) && !!trapAt(s, me.mapId, c)),
+        startParity: combat.diagonalParity,
+      });
+    // On contourne nos propres pièges, sauf si la case visée en porte un ou s'il n'y a pas d'autre
+    // passage.
+    const wary = !fly && !!s.traps?.length;
+    let tree = treeWith(wary);
+    let path = tree.pathTo(target);
+    if (wary && (!path || path.length < 2)) {
+      tree = treeWith(false);
+      path = tree.pathTo(target);
+    }
     if (!path || path.length < 2) return null;
     const cells = path.map((p) => index.cellAtPos(p)).filter((c): c is Cell => !!c);
     const strides = splitStrides(
@@ -436,7 +449,10 @@ export class Session {
     const target = s.creatures.find((c) => c.id === targetId);
     const index = me ? this.world.maps[me.mapId] : undefined;
     if (!combat || !me || !target || !index || me.prone) return null;
-    const blocked = (c: Cell): boolean => blocksMovementKnown(s, this.world, me, c);
+    // Ni la course ni la case d'arrivée ne passent par un de nos pièges.
+    const wary = !flies(this.world, me);
+    const blocked = (c: Cell): boolean =>
+      blocksMovementKnown(s, this.world, me, c) || (wary && !!trapAt(s, me.mapId, c));
     const tree = shortestPathTree(index, me.pos, {
       fly: flies(this.world, me),
       anyTerrain: ignoresTerrain(s, me),

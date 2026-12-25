@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import type { Creature, Facing, MapIndex, Pos, StructureKind } from '@jeu-iso/shared';
-import { DIRECTIONS, SPELLSHAPES, depthOf, gridToScreen } from '@jeu-iso/shared';
+import type { StateMark } from './states.ts';
+import { stateMarks } from './states.ts';
+import { DIRECTIONS, depthOf, gridToScreen } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
 import { decorById, figureById, figureOf } from './art.ts';
 import type { Figure } from './art.ts';
@@ -175,56 +177,18 @@ function structureImage(
   return worn ? 'palissade-abimee' : 'palissade';
 }
 
-/** Texte court des états d'une créature, affiché au-dessus de sa barre de PV. */
-export function statusText(c: Creature): string {
-  const parts: string[] = [];
-  // Un corps couché se comprend tout seul (la fiche, elle, le dit).
-  if (c.dead) return '';
-  if (c.dying > 0) parts.push(`Mourant ${c.dying}`);
-  else if (c.unconscious) parts.push('Inconscient');
-  if (c.wounded > 0) parts.push(`Blessé ${c.wounded}`);
-  if (c.frightened > 0) parts.push(`Effrayé ${c.frightened}`);
-  if (c.asleep) parts.push('Endormi');
-  // Lot 9, étape 3 : étourdi ; étape 4 : fatigué, drainé, condamné.
-  if ((c.stunned ?? 0) > 0) parts.push(`Étourdi ${c.stunned}`);
-  if (c.fatigued) parts.push('Fatigué');
-  if ((c.drained ?? 0) > 0) parts.push(`Drainé ${c.drained}`);
-  if ((c.doomed ?? 0) > 0) parts.push(`Condamné ${c.doomed}`);
-  if (c.prone && !c.unconscious) parts.push('À terre');
-  if (c.raging) parts.push('Rage');
-  if (c.shieldRaised) parts.push('Bouclier');
-  if (c.shieldSpell) parts.push('Bouclier (sort)');
-  if (c.cover === 'taken') parts.push('À l’abri');
-  // Lot 9 : prise (Saisir), entrave critique, toile.
-  if (c.restraint)
-    parts.push(
-      c.restraint.kind === 'restrained'
-        ? 'Entravé'
-        : c.restraint.kind === 'webbed'
-          ? 'Englué'
-          : 'Empoigné',
-    );
-  if (c.bless) parts.push(`Bénédiction ${c.bless.radius} ft`);
-  if (c.dread) parts.push(`${c.dread.label} ${c.dread.radius} ft`);
-  if (c.healersBlessingEnds > 0) parts.push('Soins +2');
-  for (const p of c.persistent)
-    parts.push(p.type === 'bleed' ? 'Saigne' : p.type === 'fire' ? 'Brûle' : 'Acide');
-  // Lot 7
-  if (c.battleCryBy) parts.push('Cri de guerre');
-  if ((c.unloaded ?? []).length > 0) parts.push('À recharger');
-  // Lot 7, étape 3 : états à durée et métamagie.
-  for (const e of c.effects ?? []) parts.push(e.label);
-  if (c.spellshape) parts.push(SPELLSHAPES[c.spellshape].name);
-  // Lot 8, étape 3 : escalade en cours.
-  if (c.climb) parts.push(`Escalade ${c.climb.progressFeet}/${c.climb.neededFeet} ft`);
-  // Lot 8, étape 2 : discrétion d'un personnage (pour ses adversaires, il n'y a rien à voir).
-  if (c.side === 'party' && c.stealth) {
-    const states = Object.values(c.stealth);
-    const unseen = states.filter((x) => x !== 'hidden').length;
-    parts.push(unseen > 0 ? `Non détecté (${unseen})` : `Caché (${states.length})`);
-  }
-  return parts.join(' · ');
-}
+/** Icônes d'états : côté, pas et nombre par pion. */
+const MARK_SIZE = 16;
+const MARK_STEP = 20;
+const MARKS_MAX = 5;
+const MARK_FONT = {
+  fontFamily: FONT_TEXT,
+  fontSize: '11px',
+  fontStyle: 'bold',
+  color: '#ffffff',
+  stroke: '#000000',
+  strokeThickness: 3,
+};
 
 /**
  * Pion d'une créature : ombre, anneau, flèche d'orientation, corps, initiale,
@@ -243,6 +207,8 @@ export class CharacterView {
   private tint: number;
   private readonly bar: Phaser.GameObjects.Graphics;
   private readonly status: Phaser.GameObjects.Text;
+  /** Icônes des états. */
+  private readonly marks: Phaser.GameObjects.Container;
   private index: MapIndex;
   /** Lot 7 : ouvrage du fortin (dessiné à part, sans pion). */
   private readonly structure: StructureKind | undefined;
@@ -328,8 +294,9 @@ export class CharacterView {
       })
       .setOrigin(0.5);
     this.bar = scene.add.graphics().setVisible(false);
+    this.marks = scene.add.container(0, top - 16);
     this.status = scene.add
-      .text(0, top - 6, '', {
+      .text(0, creature.structure ? top - 6 : top - 27, '', {
         fontFamily: FONT_TEXT,
         fontSize: '11px',
         color: '#ffffff',
@@ -357,6 +324,7 @@ export class CharacterView {
       this.body,
       letter,
       this.bar,
+      this.marks,
       this.status,
     ]);
     if (this.structure) {
@@ -487,17 +455,71 @@ export class CharacterView {
         .fillRect(-BAR_W / 2, y, BAR_W * ratio, 4);
       if (c.tempHp > 0) {
         this.bar
+          .fillStyle(0x000000, 0.7)
+          .fillRect(-BAR_W / 2 - 1, y - 6, BAR_W + 2, 5)
           .fillStyle(0x6fb6ff, 1)
-          .fillRect(-BAR_W / 2, y - 3, Math.min(BAR_W, (BAR_W * c.tempHp) / hpMax), 2);
+          .fillRect(-BAR_W / 2, y - 5, Math.max(4, Math.min(BAR_W, (BAR_W * c.tempHp) / hpMax)), 4);
       }
     }
-    this.status.setText(showBar || c.dead || c.unconscious ? statusText(c) : '');
+    this.drawMarks(showBar || c.unconscious ? stateMarks(c) : []);
     this.setDown(
       c.unconscious || c.dead,
       c.dead && (c.side === 'enemy' || !!c.fallen),
       c.prone || c.asleep,
     );
   }
+
+  /** États : une rangée de petites icônes au-dessus des PV ; leur nom au survol. */
+  private drawMarks(marks: readonly StateMark[]): void {
+    const key = marks.map((m) => `${m.icon}${m.label}`).join('|');
+    if (key === this.marksKey) return;
+    this.marksKey = key;
+    this.marks.removeAll(true);
+    const scene = this.marks.scene;
+    const shown = marks.length > MARKS_MAX ? marks.slice(0, MARKS_MAX - 1) : marks;
+    const slots = Math.min(marks.length, MARKS_MAX);
+    const x0 = -((slots - 1) * MARK_STEP) / 2;
+    shown.forEach((m, i) => {
+      const x = x0 + i * MARK_STEP;
+      const rim = scene.add
+        .rectangle(x, 0, MARK_SIZE + 2, MARK_SIZE + 2, 0x15100c, 1)
+        .setStrokeStyle(1.5, m.bad ? 0xe0574a : 0x6fc26f);
+      const tex = `ico-${m.icon}`;
+      this.marks.add(
+        scene.textures.exists(tex)
+          ? [rim, scene.add.image(x, 0, tex).setDisplaySize(MARK_SIZE, MARK_SIZE)]
+          : [rim],
+      );
+      if (m.n !== undefined && m.n > 1)
+        this.marks.add(
+          scene.add
+            .text(x + MARK_SIZE / 2 + 1, MARK_SIZE / 2 + 2, `${m.n}`, MARK_FONT)
+            .setOrigin(1, 1),
+        );
+    });
+    if (marks.length > shown.length)
+      this.marks.add(
+        scene.add
+          .text(x0 + shown.length * MARK_STEP, 0, `+${marks.length - shown.length}`, MARK_FONT)
+          .setOrigin(0.5),
+      );
+    this.marksText = marks.map((m) => m.label).join(' · ');
+    this.showMarks();
+  }
+
+  /** Survol du pion ou de son portrait : le nom de chaque état apparaît. */
+  setHovered(on: boolean): void {
+    if (this.hovered === on || this.structure) return;
+    this.hovered = on;
+    this.showMarks();
+  }
+
+  private showMarks(): void {
+    this.status.setText(this.hovered ? this.marksText : '');
+  }
+  private marksKey = '';
+  private marksText = '';
+  private hovered = false;
 
   /** Petit mot au-dessus d'un ouvrage (porte doublée d'une herse) ; avant `sync`. */
   setNote(note: string): void {

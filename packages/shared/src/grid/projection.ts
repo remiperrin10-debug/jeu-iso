@@ -61,3 +61,13 @@ export function cellsUnder(index: MapIndex, sx: number, sy: number): Cell[] {
   }
   return out;
 }
+
+/**
+ * Case que veut dire un clic au sol : la case visible, ou le sol praticable dessiné sous elle quand
+ * c'est le haut d'un mur ou d'un décor (couloirs cachés derrière un mur).
+ */
+export function pickGround(index: MapIndex, sx: number, sy: number): Cell | undefined {
+  const top = pickCell(index, sx, sy);
+  if (!top || top.walkable) return top;
+  return cellsUnder(index, sx, sy).find((c) => c.walkable) ?? top;
+}

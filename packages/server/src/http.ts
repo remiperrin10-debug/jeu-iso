@@ -671,7 +671,17 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
 
   // ---- le jeu (fichiers produits par `npm run build`)
   if (fs.existsSync(DIST_DIR)) {
-    app.use(expressLib.static(DIST_DIR, { index: 'index.html', maxAge: '1h' }));
+    // La page d'accueil n'est jamais gardée en mémoire : elle nomme les fichiers de la version en
+    // ligne. Une heure de cache servait l'ancien jeu après une mise à jour.
+    app.use(
+      expressLib.static(DIST_DIR, {
+        index: 'index.html',
+        maxAge: '1h',
+        setHeaders: (res, file) => {
+          if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+        },
+      }),
+    );
     app.get(/^\/(?!api\/|matchmake\/).*/, (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(DIST_DIR, 'index.html'));

@@ -190,7 +190,7 @@ export class SurvivalPanel {
     // Étape C : les PV du boss.
     const alive = livingBoss(s);
     const boss = alive
-      ? ` · Boss ${alive.boss.hp}/${templateOf(this.session.world, alive.boss).hpMax} PV`
+      ? ` · Boss ${alive.boss.hp}${alive.boss.tempHp ? ` +${alive.boss.tempHp}` : ''}/${templateOf(this.session.world, alive.boss).hpMax} PV`
       : '';
     // Refonte du HUD : en combat, une ligne courte.
     this.info.replaceChildren(

@@ -109,7 +109,7 @@ const SURVIVAL: readonly (readonly [string, string])[] = [
   ],
   [
     'Pièces de construction',
-    'Barricades, palissades, baliste, chaudron d’huile, herse, fosse à pieux, baril incendiaire, étendard… Elles servent aussi à renforcer le cœur ou ferrer un ouvrage. Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin. En trop, elles se vendent 1 po.',
+    'Barricades, palissades, baliste, chaudron d’huile, herse, fosse à pieux, baril incendiaire, étendard… Elles servent aussi à renforcer le cœur ou ferrer un ouvrage. Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin (en Challenger, le cœur coûte 1 pièce par PV). En trop, elles se vendent 1 po.',
   ],
   [
     'Gardes',

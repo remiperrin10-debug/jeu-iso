@@ -332,6 +332,23 @@ export function spellDamageText(
   return `${d.count}d${d.sides}${d.flat ? `+${d.flat}` : ''}${burn ? ` +${burn} (Brûle-le !)` : ''}${ember ? ' +3 (Cœur de braise)' : ''} ${DAMAGE_TYPE_LABELS[d.type] ?? d.type}`;
 }
 
+/** Dégâts moyens d'un sort, bonus de don et de relique compris (aperçu). */
+export function spellAverage(
+  s: GameState,
+  world: World,
+  caster: Creature,
+  spell: SpellDef,
+  rank: number,
+): number {
+  const d = spellDamageAt(spell, rank);
+  if (!d) return 0;
+  const fire = d.type === 'fire';
+  const burn =
+    fire && templateOf(world, caster).abilities.burnIt ? Math.max(1, Math.floor(rank / 2)) : 0;
+  const ember = fire && caster.side === 'party' && hasRelic(s, 'braise') ? 3 : 0;
+  return (d.count * (d.sides + 1)) / 2 + (d.flat ?? 0) + burn + ember;
+}
+
 /** Portée réelle d'un sort : Allonge de sort et relique « Œil de faucon » comprises. */
 export function spellRangeOf(s: GameState, caster: Creature, spell: SpellDef): number {
   const reach = caster.spellshape === 'reach' && spellHasRange(spell);
@@ -339,6 +356,11 @@ export function spellRangeOf(s: GameState, caster: Creature, spell: SpellDef): n
   const eagle =
     caster.id === s.survival?.heroId && spellHasRange(spell) && hasRelic(s, 'faucon') ? 30 : 0;
   return spell.range + (reach ? 30 : 0) + eagle;
+}
+
+/** Projectile magique : projectiles par action, un de plus par action tous les deux rangs. */
+export function barrageShards(spell: SpellDef, rank: number, actions: number): number {
+  return actions * (1 + (spell.heighten?.shards ?? 0) * heightenSteps(spell, rank));
 }
 
 export function resolveSpell(
@@ -576,20 +598,30 @@ export function resolveSpell(
       return no('not_allowed', `${spell.name} a déjà servi pendant ce combat.`);
     return { ...base, ok: true, targets: [caster] };
   }
-  const maxTargets = spell.maxTargets ?? 1;
+  // Projectile magique : chaque projectile a sa cible, la même si on veut.
+  const maxTargets =
+    spellId === 'forceBarrage'
+      ? barrageShards(spell, rank ?? castRank(world, caster, spellId) ?? spell.rank, actions)
+      : (spell.maxTargets ?? 1);
   if (targetIds.length === 0) return no('invalid_target', 'Choisissez une cible.');
   if (spell.flyingOnly) {
     const t = s.creatures.find((c) => c.id === targetIds[0]);
     if (!t || !flies(world, t)) return no('invalid_target', 'Seulement une créature qui vole.');
   }
   if (targetIds.length > maxTargets) return no('invalid_target', 'Trop de cibles.');
-  if (new Set(targetIds).size !== targetIds.length)
+  if (spellId !== 'forceBarrage' && new Set(targetIds).size !== targetIds.length)
     return no('invalid_target', 'Cibles en double.');
   const targets: Creature[] = [];
   for (const id of targetIds) {
     const t = s.creatures.find((c) => c.id === id);
     if (!t || t.dead || t.mapId !== caster.mapId) return no('invalid_target', 'Cible invalide.');
-    if (t.structure)
+    // Le baril incendiaire s'allume d'un sort de dégâts, pas du poison ni de la peur.
+    const lights =
+      t.structure === 'barrel' &&
+      spell.targeting === 'enemy' &&
+      !!spell.damage &&
+      !NOT_FOR_OBJECTS.has(spell.damage.type);
+    if (t.structure && !lights)
       return no('invalid_target', `${t.name} est un objet : ce sort vise des créatures.`);
     // Lot 3 : un sort offensif peut viser un allié, un soin un ennemi ; seul soi-même est exclu
     // des sorts offensifs.
@@ -644,6 +676,9 @@ export function resolveSpell(
   const touchRange = spell.touch && !reach && first ? distanceFeet(caster.pos, first.pos) : range;
   return { ...base, ok: true, targets, range: touchRange };
 }
+
+/** Dégâts sans effet sur un objet. */
+const NOT_FOR_OBJECTS = new Set<string>(['poison', 'mental', 'void', 'vitality', 'bleed']);
 
 export function basicSaveFactor(degree: string): number {
   if (degree === 'critSuccess') return 0;
@@ -877,11 +912,17 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
   }
   // Les cibles relues dans l'état courant (une réaction a pu les modifier).
   let targets = r.targets.map((t) => getCreature(ctx.s, t.id)).filter((t) => !t.dead);
+  const missed = new Set<string>();
   // Lot 8, étape 2 : test nu contre chaque cible masquée ou cachée (pas pour les zones).
   if (!AREA_TARGETING.has(spell.targeting))
-    targets = targets.filter((t) =>
-      passFlatCheck(ctx, caster, t, detectionOf(ctx.s, ctx.world, caster, t)),
-    );
+    targets = targets.filter((t, i) => {
+      // Plusieurs projectiles sur la même cible : un seul test nu.
+      const before = targets.indexOf(t);
+      if (before < i) return !missed.has(t.id);
+      const ok = passFlatCheck(ctx, caster, t, detectionOf(ctx.s, ctx.world, caster, t));
+      if (!ok) missed.add(t.id);
+      return ok;
+    });
   if (targets.length === 0 && r.targets.length > 0) {
     log(ctx, 'info', `${spell.name} n’affecte personne.`);
     return;
@@ -1039,28 +1080,35 @@ function applySpellEffect(
     }
     case 'forceBarrage':
     case 'forceBolt': {
-      const target = targets[0];
       const dmg = dmgAt;
-      if (!target || !dmg) return;
+      const last = targets[targets.length - 1];
+      if (!last || !dmg) return;
       // Lot 7 : Projectile magique intensifié (+2) : un projectile de plus par action.
-      const shards =
-        spell.id === 'forceBarrage' ? actions * (1 + (spell.heighten?.shards ?? 0) * steps) : 1;
-      let amount = 0;
-      const texts: string[] = [];
-      for (let i = 0; i < shards; i++) {
-        const roll = rollDice(ctx, dmg.count, dmg.sides, dmg.flat ?? 0);
-        // Lot 11 : le bonus de statut une seule fois pour la cible.
-        if (i === 0) addSpellStatus(caster, extra, roll);
-        amount += roll.total;
-        texts.push(roll.text);
+      const shards = spell.id === 'forceBarrage' ? barrageShards(spell, rank, actions) : 1;
+      // Un projectile sans cible choisie suit le dernier ; ceux d'une cible manquée sont perdus.
+      const free = Math.max(0, shards - r.targets.length);
+      const share = new Map<Creature, number>();
+      for (const t of [...targets.slice(0, shards), ...Array<Creature>(free).fill(last)])
+        share.set(t, (share.get(t) ?? 0) + 1);
+      for (const [target, n] of share) {
+        if (target.dead) continue;
+        let amount = 0;
+        const texts: string[] = [];
+        for (let i = 0; i < n; i++) {
+          const roll = rollDice(ctx, dmg.count, dmg.sides, dmg.flat ?? 0);
+          // Lot 11 : le bonus de statut une seule fois par cible.
+          if (i === 0) addSpellStatus(caster, extra, roll);
+          amount += roll.total;
+          texts.push(roll.text);
+        }
+        const blocked = tryShieldBlock(ctx, target, amount, false);
+        log(
+          ctx,
+          'damage',
+          `${spell.name} touche ${target.name} automatiquement : ${texts.join(' + ')} force = ${amount}${blocked ? ` (−${blocked} bloqués)` : ''}.`,
+        );
+        applyDamage(ctx, target, amount - blocked, false, blocked, 'force');
       }
-      const blocked = tryShieldBlock(ctx, target, amount, false);
-      log(
-        ctx,
-        'damage',
-        `${spell.name} touche ${target.name} automatiquement : ${texts.join(' + ')} force = ${amount}${blocked ? ` (−${blocked} bloqués)` : ''}.`,
-      );
-      applyDamage(ctx, target, amount - blocked, false, blocked, 'force');
       return;
     }
     case 'electricArc':

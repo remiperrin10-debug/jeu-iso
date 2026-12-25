@@ -570,14 +570,15 @@ export class SpellFx {
           const a = mid(from);
           const b = mid(p);
           const ms = Phaser.Math.Clamp(Math.hypot(b.x - a.x, b.y - a.y) * 1.3, 160, 620);
-          const wait = t0 + i * 140;
+          const barrage = fx.spellId === 'forceBarrage';
+          const wait = t0 + i * (barrage ? 90 : 140);
           longest = Math.max(longest, wait + ms);
-          // Barrage : plusieurs traits en éventail.
-          const shots = fx.spellId === 'forceBarrage' ? 3 : 1;
+          // Barrage : un trait par projectile, ou un éventail si une seule cible est donnée.
+          const shots = barrage && targets.length === 1 ? 3 : 1;
           for (let k = 0; k < shots; k++)
             this.after(wait + k * 90, () =>
-              this.missile(a, b, theme, ms, shots > 1 ? 24 : 34, 10 + k * 26, () =>
-                this.impact(p, theme, shots > 1 ? 58 : 84),
+              this.missile(a, b, theme, ms, barrage ? 24 : 34, 10 + (barrage ? i : k) * 26, () =>
+                this.impact(p, theme, barrage ? 58 : 84),
               ),
             );
         });

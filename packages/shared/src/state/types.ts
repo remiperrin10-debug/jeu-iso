@@ -389,6 +389,8 @@ export interface ReactionSettings {
 /** Réactions en direct : question posée au joueur du héros qui peut réagir. */
 export interface ReactionQuestion {
   creatureId: string;
+  /** L'autre combattant en cause (celui qui attaque, bouge ou lance le sort). */
+  otherId?: string;
   reaction: keyof ReactionSettings;
   /** « Blocage au bouclier » */
   title: string;
@@ -575,7 +577,12 @@ export interface GameState {
   /** Lot 8 : lumières des sorts (Lumière), posées sur une case ou attachées à une créature. */
   lights?: SpellLight[];
   /** Se souvenir : sortes de créatures dont on connaît les défenses ; échecs de chaque héros. */
-  lore?: { known: string[]; failed: Record<string, string[]> };
+  lore?: {
+    known: string[];
+    failed: Record<string, string[]>;
+    /** Challenger : fausse faiblesse retenue après un échec critique, par sorte de créature. */
+    wrong?: Record<string, { type: string; value: number }>;
+  };
 }
 
 /** Lot 8 : orbe du sort Lumière (Player Core p. 340). */
@@ -956,7 +963,15 @@ export type GameEvent =
   /** Lot 12 : une porte s'ouvre ou se ferme. */
   | { type: 'bridgeCut'; bridgeId: string; creatureId: string }
   | { type: 'doorToggled'; doorId: string; open: boolean; creatureId: string }
-  | { type: 'damage'; creatureId: string; amount: number; critical: boolean; blocked: number }
+  /** `absorbed` : part encaissée par les PV temporaires. */
+  | {
+      type: 'damage';
+      creatureId: string;
+      amount: number;
+      critical: boolean;
+      blocked: number;
+      absorbed?: number;
+    }
   | { type: 'healed'; creatureId: string; amount: number }
   | { type: 'strikeMissed'; creatureId: string; cell: Pos }
   /** `targetIds` : créatures visées ou prises dans la zone (sert seulement à l'affichage). */
@@ -1014,7 +1029,13 @@ export type GameEvent =
   /** Lot 7 (survie) : la vague est repoussée, la run gagnée ou perdue. */
   | { type: 'waveEnded'; wave: number; result: 'repelled' | 'won' | 'lost' }
   /** Lot 7 : un piège se déclenche (et disparaît s'il a fait des dégâts). */
-  | { type: 'trapTriggered'; trapId: string; creatureId: string; spent: boolean };
+  | {
+      type: 'trapTriggered';
+      trapId: string;
+      kind?: Trap['kind'];
+      creatureId: string;
+      spent: boolean;
+    };
 
 export type RejectReason =
   | 'unknown_map'

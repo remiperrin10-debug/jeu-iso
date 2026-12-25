@@ -20,7 +20,7 @@ import {
   armorRunesLabel,
   armorRunesOf,
   attacksOf,
-  defenseLines,
+  believedLines,
   defensesKnown,
   heroPointsEligible,
   heroPointsOf,
@@ -35,7 +35,7 @@ import {
   wornOf,
 } from '@jeu-iso/shared';
 import { artId } from '../render/art.ts';
-import { statusText } from '../render/characterView.ts';
+import { statusText } from '../render/states.ts';
 import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 import { ESCAPE, onEscape } from './escape.ts';
@@ -213,7 +213,7 @@ export class SheetPanel {
 
   /** Résistances, faiblesses et immunités : ce que le groupe en sait (Se souvenir). */
   private defenses(c: Creature, t: CreatureTemplate): HTMLElement[] {
-    const lines = defenseLines(t);
+    const lines = believedLines(this.session.state, this.session.world, c);
     if (!defensesKnown(this.session.state, c)) {
       const skills = loreSkillsOf(t).map((k) => LORE_LABELS[k]);
       return [

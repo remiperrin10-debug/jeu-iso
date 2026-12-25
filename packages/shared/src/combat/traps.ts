@@ -46,7 +46,13 @@ export function triggerTrap(ctx: Ctx, c: Creature, trap: Trap): void {
   });
   if (isSuccess(degree)) {
     log(ctx, 'info', `${c.name} évite les chausse-trappes.`);
-    ctx.events.push({ type: 'trapTriggered', trapId: trap.id, creatureId: c.id, spent: false });
+    ctx.events.push({
+      type: 'trapTriggered',
+      trapId: trap.id,
+      kind: trap.kind,
+      creatureId: c.id,
+      spent: false,
+    });
     return;
   }
   const roll = rollDice(ctx, 1, 4);
@@ -54,7 +60,13 @@ export function triggerTrap(ctx: Ctx, c: Creature, trap: Trap): void {
   log(ctx, 'damage', `${c.name} marche sur des chausse-trappes : ${roll.text} = ${dealt} dégâts.`);
   const spent = dealt > 0;
   if (spent) ctx.s.traps = (ctx.s.traps ?? []).filter((x) => x.id !== trap.id);
-  ctx.events.push({ type: 'trapTriggered', trapId: trap.id, creatureId: c.id, spent });
+  ctx.events.push({
+    type: 'trapTriggered',
+    trapId: trap.id,
+    kind: trap.kind,
+    creatureId: c.id,
+    spent,
+  });
   countToll(ctx, 'caltrops', c, () => applyDamage(ctx, c, dealt, false));
   if (c.dead || !ctx.s.creatures.includes(c) || dealt <= 0) return;
   // Saignement persistant (sauf immunité), et −5 ft de Vitesse tant qu'il dure.
@@ -69,7 +81,13 @@ export function triggerTrap(ctx: Ctx, c: Creature, trap: Trap): void {
 function fallInPit(ctx: Ctx, c: Creature, trap: Trap): void {
   const level = ctx.s.survival?.level ?? 3;
   ctx.s.traps = (ctx.s.traps ?? []).map((t) => (t.id === trap.id ? { ...t, spent: true } : t));
-  ctx.events.push({ type: 'trapTriggered', trapId: trap.id, creatureId: c.id, spent: true });
+  ctx.events.push({
+    type: 'trapTriggered',
+    trapId: trap.id,
+    kind: trap.kind,
+    creatureId: c.id,
+    spent: true,
+  });
   const roll = rollDice(ctx, level, 6);
   const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex'), levelDc(level), {
     label: 'Réflexes (fosse à pieux)',

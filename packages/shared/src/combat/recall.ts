@@ -6,8 +6,11 @@
  *
  * Hypothèses du jeu : ce qu'un héros apprend, tout le groupe le sait, pour toute la partie et pour
  * toutes les créatures de cette sorte. Après un échec, ce héros ne retente pas (savoir épuisé, GM
- * Core p. 54), un autre le peut. Le jet, secret dans la règle, est montré : un échec critique ne
- * donne pas de fausse réponse, il ne cache donc rien. Un boss compte comme peu courant (DD +2).
+ * Core p. 54), un autre le peut. Un boss compte comme peu courant (DD +2).
+ *
+ * Le jet est secret dans la règle, et un échec critique donne une fausse réponse. Le jeu ne le fait
+ * qu'en mode Challenger : dé caché, et faiblesse inventée qui a l'air vraie jusqu'à ce qu'on
+ * l'essaie. Ailleurs, le jet est montré et un échec critique ne dit rien.
  */
 import { bossById } from '../data/bosses.ts';
 import { DAMAGE_TYPE_LABELS } from '../data/spells.ts';
@@ -16,7 +19,19 @@ import { canAct } from '../rules/geometry.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import { detectionOf } from '../vision/detection.ts';
 import type { Ctx, ModifierPart } from './core.ts';
-import { fail, getCreature, log, rollCheck, skillCheckParts, templateOf } from './core.ts';
+import {
+  consumeGuidance,
+  fail,
+  getCreature,
+  log,
+  loreKey,
+  rollCheck,
+  skillCheckParts,
+  templateOf,
+} from './core.ts';
+import type { Degree } from '../rules/checks.ts';
+import { degreeOf } from '../rules/checks.ts';
+import { isChallenger } from '../survival/relics.ts';
 
 export type LoreSkill = 'arcana' | 'crafting' | 'nature' | 'occultism' | 'religion' | 'society';
 
@@ -42,9 +57,6 @@ const SKILLS_BY_TRAIT: Readonly<Record<string, readonly LoreSkill[]>> = {
 
 /** DD selon le niveau 0 à 10 (GM Core p. 52) ; 13 au niveau −1 (fiches des Archives of Nethys). */
 const LEVEL_DC = [14, 15, 16, 18, 19, 20, 22, 23, 24, 26, 27];
-
-/** Sorte de créature : l'élite et l'affaiblie sont de la même sorte que l'ordinaire. */
-export const loreKey = (c: Creature): string => c.templateId.replace(/-(elite|weak)$/, '');
 
 /** Le groupe connaît-il les défenses de cette créature ? (toujours, pour un allié) */
 export function defensesKnown(s: GameState, c: Creature): boolean {
@@ -85,6 +97,17 @@ export function defenseLines(t: CreatureTemplate): string[] {
       : '',
   ].filter(Boolean);
 }
+
+/** Ce que le groupe croit savoir de cette créature (parfois faux, en Challenger). */
+export function believedLines(s: GameState, world: World, c: Creature): string[] {
+  const wrong = s.lore?.wrong?.[loreKey(c)];
+  return wrong
+    ? [`Faiblesses : ${byValue({ [wrong.type]: wrong.value })}`]
+    : defenseLines(templateOf(world, c));
+}
+
+/** Types plausibles pour une fausse faiblesse. */
+const FALSE_WEAKNESSES = ['fire', 'cold', 'electricity', 'acid', 'force'];
 
 /** Savoirs qui renseignent sur ce profil (Société à défaut). */
 export function loreSkillsOf(t: CreatureTemplate): LoreSkill[] {
@@ -148,8 +171,28 @@ export function recallKnowledge(ctx: Ctx, intent: Extract<Intent, { type: 'recal
   const ev = evaluateRecall(s, ctx.world, c, target);
   if (!ev.possible) fail('not_allowed', ev.reason ?? 'Impossible.');
   combat.actionsLeft -= 1;
-  const degree = rollCheck(ctx, c, ev.parts, ev.dc, { label: `Se souvenir : ${target.name}` });
+  const secret = isChallenger(s);
+  let degree: Degree;
+  if (secret) {
+    consumeGuidance(ctx, c, ev.parts);
+    const natural = ctx.dice.die(20);
+    const total = natural + ev.parts.reduce((a, p) => a + p.value, 0);
+    degree = degreeOf(total, ev.dc, natural);
+    log(ctx, 'roll', `${c.name} — Se souvenir : ${target.name} : jet secret contre DD ${ev.dc}.`);
+  } else degree = rollCheck(ctx, c, ev.parts, ev.dc, { label: `Se souvenir : ${target.name}` });
   const lore = s.lore ?? { known: [], failed: {} };
+  if (degree === 'critFailure' && secret) {
+    const t = templateOf(ctx.world, target);
+    const pool = FALSE_WEAKNESSES.filter((k) => !t.weaknesses?.[k]);
+    const type = pool[ctx.dice.die(pool.length) - 1] ?? 'fire';
+    s.lore = {
+      known: [...lore.known, loreKey(target)],
+      failed: { ...lore.failed, [c.id]: [...(lore.failed[c.id] ?? []), loreKey(target)] },
+      wrong: { ...lore.wrong, [loreKey(target)]: { type, value: t.level >= 4 ? 5 : 3 } },
+    };
+    tellLore(ctx, c, target);
+    return;
+  }
   if (degree === 'failure' || degree === 'critFailure') {
     s.lore = {
       ...lore,
@@ -170,13 +213,16 @@ export function recallKnowledge(ctx: Ctx, intent: Extract<Intent, { type: 'recal
     if (other) learn.push(other);
   }
   s.lore = { ...lore, known: [...lore.known, ...learn.map(loreKey)] };
-  for (const x of learn) {
-    const lines = defenseLines(templateOf(ctx.world, x));
-    ctx.events.push({ type: 'conditionChanged', creatureId: x.id, text: 'Défenses connues' });
-    log(
-      ctx,
-      'info',
-      `${c.name} se souvient (${x.name}) : ${lines.length > 0 ? lines.join('. ') : 'aucune résistance, faiblesse ni immunité'}.`,
-    );
-  }
+  for (const x of learn) tellLore(ctx, c, x);
+}
+
+/** Dit ce dont le héros se souvient, vrai ou faux : rien ne distingue les deux. */
+function tellLore(ctx: Ctx, c: Creature, x: Creature): void {
+  const lines = believedLines(ctx.s, ctx.world, x);
+  ctx.events.push({ type: 'conditionChanged', creatureId: x.id, text: 'Défenses connues' });
+  log(
+    ctx,
+    'info',
+    `${c.name} se souvient (${x.name}) : ${lines.length > 0 ? lines.join('. ') : 'aucune résistance, faiblesse ni immunité'}.`,
+  );
 }

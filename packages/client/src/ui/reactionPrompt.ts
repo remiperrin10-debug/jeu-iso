@@ -77,6 +77,16 @@ export class ReactionPrompt {
     const name = hero?.name ?? q.creatureId;
     const mine = this.session.answersReaction();
     const byDefault = q.defaultYes ? 'oui' : 'non';
+    const main = h(
+      'div',
+      { class: 'rp-main' },
+      h(
+        'div',
+        { class: 'rp-say' },
+        q.before ? h('div', { class: 'rp-before' }, q.before) : null,
+        h('div', { class: 'rp-text' }, q.text),
+      ),
+    );
     const children: (HTMLElement | null)[] = [
       h(
         'div',
@@ -85,8 +95,7 @@ export class ReactionPrompt {
         h('span', { class: 'gp-sub' }, name),
         this.left,
       ),
-      q.before ? h('div', { class: 'rp-before' }, q.before) : null,
-      h('div', { class: 'rp-text' }, q.text),
+      main,
       this.session.online ? h('div', { class: 'rp-track' }, this.bar) : null,
     ];
     if (mine) {
@@ -110,8 +119,8 @@ export class ReactionPrompt {
         yes.setAttribute('disabled', '');
         no.setAttribute('disabled', '');
       }
+      main.append(h('div', { class: 'gp-foot' }, yes, no));
       children.push(
-        h('div', { class: 'gp-foot' }, yes, no),
         h(
           'div',
           { class: 'rp-hint' },

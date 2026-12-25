@@ -1,5 +1,5 @@
 /**
- * Trajet probable de chaque arrivée ennemie, en tirets rouges sur le sol, avec une croix sur les
+ * Trajets probables de chaque arrivée ennemie, en tirets rouges sur le sol, avec une croix sur les
  * ouvrages à forcer. Montré pendant les préparatifs, redessiné à chaque ouvrage posé ou repris.
  */
 import type Phaser from 'phaser';
@@ -22,7 +22,7 @@ export class Routes {
   }
 
   show(index: MapIndex, routes: readonly EnemyRoute[]): void {
-    const key = `${index.def.id}|${routes.map((r) => r.path.map((p) => index.keyOf(p)).join()).join('|')}`;
+    const key = `${index.def.id}|${routes.map((r) => r.share + r.path.map((p) => index.keyOf(p)).join()).join('|')}`;
     if (key === this.key) return;
     this.clear();
     this.key = key;
@@ -30,8 +30,10 @@ export class Routes {
       gridToScreen(p.x, p.y, index.cellAtPos(p)?.z ?? 0);
     for (const r of routes) {
       const pts = r.path.map(at);
-      this.dashes(pts, 6, DARK, 0.45);
-      this.dashes(pts, 3, RED, 0.9);
+      // Plus épais là où passe le gros de la troupe.
+      const w = 2 + 3 * r.share;
+      this.dashes(pts, w + 3, DARK, 0.45);
+      this.dashes(pts, w, RED, 0.55 + 0.4 * r.share);
       const end = pts[pts.length - 1];
       const before = pts[pts.length - 2];
       if (end && before) this.head(before, end);

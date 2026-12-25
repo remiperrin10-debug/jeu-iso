@@ -665,6 +665,7 @@ export function tryCounterspell(
     const slot = slots.reduce((a, b) => (b.rank > a.rank ? b : a));
     const yes = decide(ctx, {
       creatureId: w.id,
+      otherId: caster.id,
       reaction: 'counterspell',
       title: 'Contresort',
       text: `${caster.name} lance ${spell.name} (rang ${castRank}). Dépenser votre ${spell.name} de rang ${slot.rank} pour tenter de le contrer ?`,

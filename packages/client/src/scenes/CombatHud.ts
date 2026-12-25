@@ -50,6 +50,7 @@ import {
   spellRangeOf,
   spellSummaryAt,
   castRank,
+  spontaneousRankAllowed,
   spellById,
   strikeBlocker,
   templateOf,
@@ -66,7 +67,7 @@ import {
   samePos,
 } from '@jeu-iso/shared';
 import { UI_BAR_HEIGHT, characterColor } from '../config.ts';
-import { statusText } from '../render/characterView.ts';
+import { statusText } from '../render/states.ts';
 import { FONT_TEXT, FONT_TITLE, SkinPanel, buttonBack, iconKey } from '../render/skin.ts';
 import { shortLabel } from '../render/labels.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
@@ -138,6 +139,8 @@ interface ActionButton {
   tab?: Tab;
   /** Icône du sort (sinon choisie d'après le libellé). */
   icon?: string;
+  /** Page du grimoire (onglet Sorts) : tours, focalisation, un rang, métamagie. */
+  page?: string;
   /** Titre de groupe (« Rang 1 ●●○ ») : affiché, ni numéroté ni cliquable. */
   header?: boolean;
   /** Place laissée vide, pour que les suivantes gardent leur numéro. */
@@ -381,10 +384,40 @@ export class CombatHud extends Phaser.Scene {
   }
 
   private nextPage(): void {
-    if (this.pageCount <= 1 || this.popover) return;
-    this.page = (this.page + 1) % this.pageCount;
+    if (this.popover) return;
+    if (this.page + 1 < this.pageCount) this.page += 1;
+    else {
+      // Onglet Sorts : la touche 0 tourne aussi les pages du grimoire.
+      const me = this.activeMember();
+      if (me && this.tab === 'spells') return this.turnSpellPage(me);
+      if (this.pageCount <= 1) return;
+      this.page = 0;
+    }
     this.refresh();
   }
+
+  /** Page suivante du grimoire, ou celle demandée. */
+  private turnSpellPage(me: Creature, to?: string): void {
+    const pages = this.spellPages(me);
+    const i = pages.findIndex((p) => p.id === this.spellPageOf(me));
+    const next = to ?? pages[(i + 1) % Math.max(1, pages.length)]?.id;
+    if (!next) return;
+    if (next !== this.spellPageOf(me)) sound.play('ui-clic');
+    if (next === 'metamagie') this.beforeShape = this.spellPageOf(me);
+    this.spellPage.set(me.id, next);
+    this.page = 0;
+    this.setMode({ kind: 'auto' });
+  }
+
+  /** Page ouverte du grimoire de ce personnage (la première à défaut). */
+  private spellPageOf(me: Creature): string {
+    const pages = this.spellPages(me);
+    const kept = this.spellPage.get(me.id);
+    return pages.find((p) => p.id === kept)?.id ?? pages[0]?.id ?? '';
+  }
+  private readonly spellPage = new Map<string, string>();
+  /** Page ouverte avant celle de la métamagie. */
+  private beforeShape: string | null = null;
 
   /** Onglets non vides pour ce personnage. */
   private tabsOf(me: Creature): Tab[] {
@@ -576,10 +609,10 @@ export class CombatHud extends Phaser.Scene {
     return parts.join(' · ');
   }
 
-  private spellTip(me: Creature, spellId: string): string {
+  private spellTip(me: Creature, spellId: string, at?: number): string {
     const spell = spellById(spellId);
     const kind = spell.rank === 0 ? 'tour de magie' : `rang ${spell.rank}`;
-    return `${spell.name} (${kind}) — ${this.spellDetails(me, spellId)}\n${spellSummaryAt(spell, castRank(this.session.world, me, spellId) ?? Math.max(1, spell.rank))}`;
+    return `${spell.name} (${kind}) — ${this.spellDetails(me, spellId, at)}\n${spellSummaryAt(spell, at ?? castRank(this.session.world, me, spellId) ?? Math.max(1, spell.rank))}`;
   }
 
   /** Précision d'un nombre d'actions (Guérison, Projectile magique). */
@@ -619,14 +652,16 @@ export class CombatHud extends Phaser.Scene {
   }
 
   /** Les façons de lancer un sort connu : rang (intensifié) × nombre d'actions, persistante. */
-  private spellVariants(me: Creature, id: string): ActionButton[] {
+  private spellVariants(me: Creature, id: string, onlyRank?: number): ActionButton[] {
     const world = this.session.world;
     const spell = spellById(id);
     const ab = templateOf(world, me).abilities;
     const ranks = castableRanks(world, me, id);
     const slotSpell =
       spell.rank > 0 && !templateOf(world, me).spellcasting?.focus?.spells.includes(id);
-    const rankList: (number | undefined)[] = slotSpell && ranks.length > 1 ? ranks : [ranks[0]];
+    // Une page du grimoire ne lance qu'à son rang.
+    const rankList: (number | undefined)[] =
+      onlyRank !== undefined ? [onlyRank] : slotSpell && ranks.length > 1 ? ranks : [ranks[0]];
     const out: ActionButton[] = [];
     for (const rank of rankList) {
       for (const actions of spell.actions) {
@@ -696,7 +731,63 @@ export class CombatHud extends Phaser.Scene {
     return `${'●'.repeat(free)}${'○'.repeat(Math.max(0, total - free))}`;
   }
 
-  /** Onglet Sorts : métamagie, puis les sorts groupés par rang, emplacements en pastilles. */
+  /**
+   * Pages du grimoire, comme dans Baldur's Gate 2 : les tours de magie, la focalisation, une page
+   * par rang d'emplacement, la métamagie. Les pastilles comptent tous les emplacements du rang,
+   * celui de l'école compris.
+   */
+  private spellPages(me: Creature): { id: string; label: string; ids: string[]; rank?: number }[] {
+    const world = this.session.world;
+    const t = templateOf(world, me);
+    const sc = t.spellcasting;
+    if (!sc) return [];
+    const known = knownSpells(world, me);
+    const focus = new Set(sc.focus?.spells ?? []);
+    const slots = me.spellcasting?.slots ?? [];
+    const ranks = [...new Set(slots.map((x) => x.rank))].sort((a, b) => a - b);
+    const ab = t.abilities;
+    const shapes =
+      ab.reachSpell ||
+      ab.widenSpell ||
+      ab.quickenedCasting ||
+      ab.overwhelmingEnergy ||
+      ab.energyAblation ||
+      ab.explosiveArrival ||
+      ab.bondConservation;
+    return [
+      {
+        id: 'tours',
+        label: 'Tours',
+        ids: known.filter((id) => spellById(id).rank === 0 && !focus.has(id)),
+      },
+      {
+        id: 'focus',
+        label: `Focalisation ${this.pips(me.spellcasting?.focusPoints ?? 0, sc.focus?.points ?? 0)}`,
+        ids: known.filter((id) => focus.has(id) && !spellById(id).reaction),
+      },
+      ...ranks.map((r) => {
+        const mine = slots.filter((x) => x.rank === r);
+        const spontaneous = sc.spontaneous;
+        return {
+          id: `rang-${r}`,
+          label: `Rang ${r} ${this.pips(mine.filter((x) => !x.used).length, mine.length)}`,
+          rank: r,
+          // Préparé : ce qui est écrit dans ces emplacements ; spontané : tout ce qui peut en partir.
+          ids: spontaneous
+            ? known.filter(
+                (id) =>
+                  spellById(id).rank > 0 &&
+                  !focus.has(id) &&
+                  (spellById(id).rank === r || spontaneousRankAllowed(sc, id, r)),
+              )
+            : [...new Set(mine.map((x) => x.spellId))],
+        };
+      }),
+      ...(shapes ? [{ id: 'metamagie', label: 'Métamagie', ids: ['-'] }] : []),
+    ].filter((p) => p.ids.length > 0);
+  }
+
+  /** Onglet Sorts : la page ouverte du grimoire. */
   private spellsTab(me: Creature): ActionButton[] {
     const world = this.session.world;
     const t = templateOf(world, me);
@@ -750,20 +841,13 @@ export class CombatHud extends Phaser.Scene {
         tip: 'Conservation du lien : si le prochain sort vient de l’objet lié, vous pourrez le drainer une seconde fois avant la fin du prochain tour, pour un sort deux rangs plus bas.',
       },
     ];
-    if (shapes.some((x) => x.has))
-      list.push({
-        tab: 'spells',
-        header: true,
-        label: 'Métamagie',
-        enabled: false,
-        run: () => undefined,
-      });
     for (const sh of shapes) {
       if (!sh.has) continue;
       // Préparée par erreur : tant que rien n'a suivi, elle se défait et l'action revient.
       if (me.spellshape === sh.kind) {
         list.push({
           tab: 'spells',
+          page: 'metamagie',
           label: `Défaire ${sh.label.replace(/ [◆◇]$/, '')}`,
           enabled: true,
           tip: 'Défaire cette métamagie : l’action revient. Possible tant que vous n’avez rien fait d’autre.',
@@ -780,59 +864,40 @@ export class CombatHud extends Phaser.Scene {
             : undefined;
       list.push({
         tab: 'spells',
+        page: 'metamagie',
         label: sh.label,
         enabled: !why,
         ...(why ? { why } : {}),
         tip: sh.tip,
-        run: () => this.act({ type: 'spellshape', creatureId: me.id, kind: sh.kind }),
+        run: () => {
+          // Le sort vient ensuite : retour à la page d'où l'on vient.
+          this.spellPage.set(me.id, this.beforeShape ?? 'tours');
+          this.act({ type: 'spellshape', creatureId: me.id, kind: sh.kind });
+        },
       });
     }
-    const known = knownSpells(world, me);
-    const focus = new Set(sc.focus?.spells ?? []);
     const slots = me.spellcasting?.slots ?? [];
-    const groups: { label: string; ids: string[] }[] = [
-      {
-        label: 'Tours de magie',
-        ids: known.filter((id) => spellById(id).rank === 0 && !focus.has(id)),
-      },
-      {
-        label: `Focalisation ${this.pips(me.spellcasting?.focusPoints ?? 0, sc.focus?.points ?? 0)}`,
-        ids: known.filter((id) => focus.has(id) && !spellById(id).reaction),
-      },
-      ...[1, 2, 3, 4, 5].map((r) => {
-        const normal = slots.filter((x) => x.kind === 'normal' && x.rank === r);
-        return {
-          label: `Rang ${r} ${this.pips(normal.filter((x) => !x.used).length, normal.length)}`,
-          ids: known.filter((id) => spellById(id).rank === r && !focus.has(id)),
-        };
-      }),
-    ];
-    const spontaneous = !!sc.spontaneous;
-    for (const g of groups) {
-      if (g.ids.length === 0) continue;
-      list.push({
-        tab: 'spells',
-        header: true,
-        label: g.label,
-        enabled: false,
-        run: () => undefined,
-      });
-      for (const id of g.ids) {
+    for (const page of this.spellPages(me)) {
+      if (page.id === 'metamagie') continue;
+      for (const id of page.ids) {
         const spell = spellById(id);
-        // Préparé : combien de fois encore (tous rangs confondus).
-        const left = slots.filter((x) => x.spellId === id && !x.used).length;
-        const count = spell.rank > 0 && !focus.has(id) && !spontaneous ? ` ×${left}` : '';
+        // Préparé : combien de fois encore à ce rang.
+        const left = slots.filter(
+          (x) => x.spellId === id && x.rank === page.rank && !x.used,
+        ).length;
+        const count = page.rank !== undefined && !sc.spontaneous ? ` ×${left}` : '';
         const star = sc.spontaneous?.signature.includes(id) ? ' ★' : '';
-        list.push(
-          this.choiceButton(
+        list.push({
+          ...this.choiceButton(
             `${spell.name}${star} ${'◆'.repeat(spell.actions[0] ?? 2)}${count}`,
             spell.name,
-            this.spellTip(me, id),
-            this.spellVariants(me, id),
+            this.spellTip(me, id, page.rank),
+            this.spellVariants(me, id, page.rank),
             'spells',
             id,
           ),
-        );
+          page: page.id,
+        });
       }
     }
     return list;
@@ -1635,9 +1700,11 @@ export class CombatHud extends Phaser.Scene {
                           ? 'cliquez pour confirmer la zone'
                           : spell.targeting === 'ally' || spell.targeting === 'dying'
                             ? 'cliquez sur un allié'
-                            : this.mode.picks.length > 0
-                              ? 'cliquez une 2e cible, ou la même pour une seule'
-                              : 'cliquez sur une créature (alliés compris)';
+                            : spell.id === 'forceBarrage'
+                              ? 'un clic par projectile (Maj + clic : tous ceux qui restent)'
+                              : this.mode.picks.length > 0
+                                ? 'cliquez une 2e cible, ou la même pour une seule'
+                                : 'cliquez sur une créature (alliés compris)';
         return `${spell.name} : ${what} (Échap pour annuler)`;
       }
     }
@@ -1722,6 +1789,7 @@ export class CombatHud extends Phaser.Scene {
     const under = combat ? initY + INITIATIVE_H : 0;
     const bars = UI_BAR_HEIGHT + this.barHeight;
     document.documentElement.style.setProperty('--sous-initiative', `${under + 4}px`);
+    document.documentElement.style.setProperty('--sur-barres', `${bars + 8}px`);
 
     // Journal (C9, C15) : la partie en ligne garde son cadre en haut à droite.
     const net = document.querySelector('.net-panel')?.getBoundingClientRect();
@@ -1751,7 +1819,10 @@ export class CombatHud extends Phaser.Scene {
   private drawInitiative(combat: NonNullable<GameState['combat']>, width: number): void {
     // Les morts en sortent ; les créatures convoquées suivent leur lanceur (lot 7).
     let ids = combat.order
-      .filter((id) => !this.creature(id)?.dead)
+      .filter((id) => {
+        const c = this.creature(id);
+        return !c?.dead && !(c?.side === 'enemy' && c.hp <= 0);
+      })
       .flatMap((id) => [id, ...summonsOf(this.state, id).map((c) => c.id)]);
     // En ligne, le cadre de la partie occupe le coin en haut à droite.
     const reserved = this.session.online ? NET_PANEL_W : 0;
@@ -1761,9 +1832,9 @@ export class CombatHud extends Phaser.Scene {
     let cardW = widthOf(ids.length);
     const h = INITIATIVE_H;
     let x0 = Math.round((width - reserved) / 2 - (ids.length * (cardW + gap)) / 2);
-    // Pendant notre tour, chaque carte garde sa place : qui meurt reste, grisé, jusqu'au tour suivant.
+    // Pendant un tour, chaque carte garde sa place : qui meurt reste, grisé, jusqu'au tour suivant.
     const key = `${width}|${combat.round}|${combat.activeId}`;
-    if (this.activeMember()) {
+    {
       if (this.strip?.key === key) {
         const kept = this.strip.ids.filter((id) => this.creature(id));
         const fresh = ids.filter((id) => !kept.includes(id));
@@ -1774,7 +1845,7 @@ export class CombatHud extends Phaser.Scene {
         }
       }
       this.strip = { key, ids, cardW, x0 };
-    } else this.strip = null;
+    }
     // Le round a sa place sous le bouton Menu : une barre pleine ne le cache plus.
     this.initiative.add(
       this.add
@@ -1868,8 +1939,15 @@ export class CombatHud extends Phaser.Scene {
         .text(
           x + cardW / 2,
           h - 21,
-          c.dead ? 'Mort' : flag || `${c.hp}/${max}${cardW < 60 ? '' : ' PV'}`,
-          { ...FONT, fontSize: '12px', color: flag ? '#ff8a80' : '#ffffff' },
+          c.dead
+            ? 'Mort'
+            : flag ||
+                `${c.hp}${c.tempHp ? ` +${c.tempHp}` : ''}/${max}${cardW < 60 || c.tempHp ? '' : ' PV'}`,
+          {
+            ...FONT,
+            fontSize: '12px',
+            color: flag ? '#ff8a80' : c.tempHp ? '#a9d4ff' : '#ffffff',
+          },
         )
         .setOrigin(0.5, 0);
       const ratio = Math.max(0, c.hp / max);
@@ -1890,7 +1968,7 @@ export class CombatHud extends Phaser.Scene {
       box.on('pointerover', () =>
         this.hoverCard({
           id: c.id,
-          text: `${c.name} — initiative ${combat.initiative[id] ?? '?'}${flag ? ` · ${flag}` : ''}\nClic : viser, ou centrer la vue · Clic droit : fiche`,
+          text: `${c.name} — initiative ${combat.initiative[id] ?? '?'}${c.tempHp ? ` · +${c.tempHp} PV temporaires` : ''}${statusText(c) ? `\n${statusText(c)}` : ''}\nClic : viser, ou centrer la vue · Clic droit : fiche`,
         }),
       );
       box.on('pointerout', () => this.hoverCard(null));
@@ -2008,16 +2086,44 @@ export class CombatHud extends Phaser.Scene {
       items.push(back, label, zone);
       tx += w + 4;
     }
+    const spells = this.tab === 'spells';
+    const open = spells ? this.spellPageOf(me) : '';
+    if (spells) {
+      // Marque-pages du grimoire : un par rang.
+      tx += 14;
+      for (const p of this.spellPages(me)) {
+        const on = p.id === open;
+        const label = this.add.text(tx + 9, 7, p.label, {
+          ...FONT,
+          fontSize: '13px',
+          fontStyle: on ? 'bold' : 'normal',
+          color: on ? '#1a1008' : '#f3d68c',
+        });
+        const w = label.width + 18;
+        const zone = this.add
+          .zone(tx, 5, w, 22)
+          .setOrigin(0, 0)
+          .setInteractive({ useHandCursor: true });
+        zone.on('pointerdown', () => this.turnSpellPage(me, p.id));
+        items.push(buttonBack(this, tx, 5, w, 22, on ? 'primary' : 'plain'), label, zone);
+        tx += w + 3;
+      }
+    }
     items.push(
-      this.add.text(tx + 8, 9, 'Tab : onglet · 1–9 : action · survol : détails', {
-        ...FONT,
-        fontSize: '12px',
-        color: '#94866b',
-      }),
+      this.add.text(
+        tx + 8,
+        9,
+        spells ? '0 : page suivante' : 'Tab : onglet · 1–9 : action · survol : détails',
+        {
+          ...FONT,
+          fontSize: '12px',
+          color: '#94866b',
+        },
+      ),
     );
 
     // Pages d'une rangée de tuiles, jusqu'à la place du bouton « Fin du tour ».
-    const list = all.filter((b) => b.tab === this.tab);
+    const list = all.filter((b) => b.tab === this.tab && (!spells || b.page === open));
     const right = width - 190;
     // Tout sur une page quand il suffit de serrer un peu les tuiles.
     const heads = list.filter((b) => b.header).length;

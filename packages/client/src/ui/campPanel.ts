@@ -495,6 +495,8 @@ export class CampPanel {
             class: `gp-btn${this.tab === id ? ' on' : ''}`,
             onclick: () => {
               this.tab = id;
+              // L'outil en main (poser, poster…) ne survit pas à un changement d'onglet.
+              this.host.setTool(null);
               this.redraw();
             },
           },
@@ -958,7 +960,9 @@ export class CampPanel {
                   ? 'Cliquez sur des cases libres du sol (Échap : terminer). Les chausse-trappes blessent aussi vos alliés !'
                   : chosen
                     ? `${chosen.text} ${tool === 'portcullis' ? 'Cliquez sur une porte.' : 'Cliquez sur des cases libres.'} Échap : terminer.`
-                    : 'Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin.',
+                    : isChallenger(s)
+                      ? 'Pendant une vague, 2 actions : 2 pièces rendent 15 PV à un ouvrage voisin ; pour le cœur, 1 pièce par PV.'
+                      : 'Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin.',
       ),
       h(
         'div',
