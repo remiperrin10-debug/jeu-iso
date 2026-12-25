@@ -124,14 +124,21 @@ export function outcomeOf(c: EventChoice, degree: EventDegree): EventOutcome {
   return degree === 'critFailure' ? (c.fumble ?? failure) : failure;
 }
 
-/** Degré de chacune des 20 faces du dé, dans l'ordre. */
-export function eventFaces(bonus: number, dc: number): EventDegree[] {
-  return Array.from({ length: 20 }, (_, i) => degreeOf(i + 1 + bonus, dc, i + 1));
+/**
+ * Degré de chacune des 20 faces du dé, dans l'ordre. Un critique sans dénouement à part compte comme
+ * une réussite ou un échec ordinaire.
+ */
+export function eventFaces(c: EventChoice, bonus: number, dc: number): EventDegree[] {
+  return Array.from({ length: 20 }, (_, i) => {
+    const degree = degreeOf(i + 1 + bonus, dc, i + 1);
+    if (degree === 'critSuccess' && !c.crit) return 'success';
+    return degree === 'critFailure' && !c.fumble ? 'failure' : degree;
+  });
 }
 
 /** Chances de réussir (critique compris), en %. */
-export function eventChance(bonus: number, dc: number): number {
-  const good = eventFaces(bonus, dc).filter((d) => d === 'success' || d === 'critSuccess');
+export function eventChance(c: EventChoice, bonus: number, dc: number): number {
+  const good = eventFaces(c, bonus, dc).filter((d) => d === 'success' || d === 'critSuccess');
   return good.length * 5;
 }
 
@@ -141,7 +148,7 @@ export function eventEnds(
   bonus: number,
   dc: number,
 ): { degree: EventDegree; chance: number; outcome: EventOutcome }[] {
-  const faces = eventFaces(bonus, dc);
+  const faces = eventFaces(c, bonus, dc);
   const own: EventDegree[] = [
     ...(c.crit ? (['critSuccess'] as const) : []),
     'success',
@@ -151,7 +158,7 @@ export function eventEnds(
   return own.map((degree) => ({
     degree,
     outcome: outcomeOf(c, degree),
-    chance: faces.filter((f) => outcomeOf(c, f) === outcomeOf(c, degree)).length * 5,
+    chance: faces.filter((f) => f === degree).length * 5,
   }));
 }
 

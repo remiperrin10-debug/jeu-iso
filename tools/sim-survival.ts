@@ -378,7 +378,7 @@ export function betweenWaves(s0: GameState, world: World): GameState {
     const sound = event.choices.findIndex((c) => {
       if (eventChoiceProblem(s, c)) return false;
       const best = c.check ? eventHeroes(s, w, c.check)[0]?.bonus : undefined;
-      return best === undefined || eventChance(best, eventDc(s.survival?.level ?? 3, c)) >= 50;
+      return best === undefined || eventChance(c, best, eventDc(s.survival?.level ?? 3, c)) >= 50;
     });
     s = apply(s, { type: 'chooseEvent', index: sound }, world);
   }

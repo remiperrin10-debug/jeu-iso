@@ -18,7 +18,6 @@ import { CHALLENGER_TIERS, TIER, challengerTier, hasTier } from './tiers.ts';
 import { BOSSES } from '../data/bosses.ts';
 import type { BossDef } from '../data/bosses.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
-import { degreeOf } from '../rules/checks.ts';
 import type { World } from '../state/types.ts';
 import {
   CHECK_NAMES,
@@ -28,6 +27,7 @@ import {
   eventById,
   eventChoiceProblem,
   eventDc,
+  eventFaces,
   eventFits,
   outcomeOf,
   scarLine,
@@ -1211,9 +1211,10 @@ export function chooseEvent(ctx: Ctx, intent: Extract<Intent, { type: 'chooseEve
   if (choice.check && who) {
     const natural = ctx.dice.die(20);
     const dc = eventDc(run.level ?? 3, choice);
-    const degree = degreeOf(natural + who.bonus, dc, natural);
+    const faces = eventFaces(choice, who.bonus, dc);
+    const degree = faces[natural - 1] ?? 'failure';
     out = outcomeOf(choice, degree);
-    roll = { heroId: who.hero.id, check: choice.check, natural, bonus: who.bonus, dc, degree };
+    roll = { heroId: who.hero.id, check: choice.check, natural, bonus: who.bonus, dc, faces };
     told = `${who.hero.name}, ${CHECK_NAMES[choice.check]} : ${natural} ${signed(who.bonus)} = ${natural + who.bonus} contre DD ${dc}. ${EVENT_DEGREE_NAMES[degree]}. `;
   }
   run.eventId = null;

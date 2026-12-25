@@ -115,13 +115,17 @@ describe('événements', () => {
     for (const e of EVENTS)
       e.choices.forEach((c, i) => {
         const seen = new Set<string>();
-        for (let seed = 1; seed <= 1 || (c.check && seed <= 80 && (seed <= 20 || seen.size < 2)); seed++) {
+        for (
+          let seed = 1;
+          seed <= 1 || (c.check && seed <= 80 && (seed <= 20 || seen.size < 2));
+          seed++
+        ) {
           const s = play(e, i, seed);
           const note = s.survival!.eventNote!;
           expect(s.survival!.eventId).toBeNull();
           expect(note.title).toBe(e.title);
           expect(!!note.roll).toBe(!!c.check);
-          const o = note.roll ? outcomeOf(c, note.roll.degree) : c.success;
+          const o = note.roll ? outcomeOf(c, note.roll.faces[note.roll.natural - 1]!) : c.success;
           expect(note.text).toBe(o.text);
           seen.add(note.text);
           expect(s.survival!.boons ?? []).toEqual([...(o.boons ?? [])]);
@@ -136,7 +140,7 @@ describe('événements', () => {
   it('chances affichées : les vingt faces, regroupées par dénouement', () => {
     const c = EVENTS.find((e) => e.id === 'puits')!.choices[0]!;
     // +9 contre DD 18 : 9 et plus réussissent, 19 et 20 en critique, 1 en échec critique.
-    expect(eventChance(9, 18)).toBe(60);
+    expect(eventChance(c, 9, 18)).toBe(60);
     expect(eventEnds(c, 9, 18).map((x) => x.chance)).toEqual([10, 50, 35, 5]);
   });
 

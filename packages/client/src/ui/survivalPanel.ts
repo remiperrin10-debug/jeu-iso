@@ -47,12 +47,13 @@ import {
   runWaveDef,
 } from '@jeu-iso/shared';
 import { sound } from '../audio/engine.ts';
+import { artId } from '../render/art.ts';
 import type { Session } from '../session.ts';
 import { CampPanel, rewardCard } from './campPanel.ts';
 import { MapPlan } from './mapPlan.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 import { ESCAPE, onEscape } from './escape.ts';
-import { degreeClass, fateWheel } from './fateWheel.ts';
+import { degreeClass, fateWheel, rollDegree } from './fateWheel.ts';
 import { HeroSetupForm, LevelUpForm, lastStart } from './heroBuilder.ts';
 import { winTier } from './tiers.ts';
 
@@ -509,7 +510,8 @@ export class SurvivalPanel {
           'div',
           { class: 'gp-body' },
           fateWheel(roll, `${who}, ${CHECK_NAMES[roll.check]}`, () => {
-            const ok = roll.degree === 'success' || roll.degree === 'critSuccess';
+            const degree = rollDegree(roll);
+            const ok = degree === 'success' || degree === 'critSuccess';
             sound.play(ok ? 'bienfait' : 'ui-refus');
             window.setTimeout(() => {
               this.spun = noteKey;
@@ -637,7 +639,7 @@ export class SurvivalPanel {
           `${CHECK_NAMES[check]}, DD ${dc}${c.hard ? (c.hard < 0 ? ' (facile)' : c.hard > 2 ? ' (très difficile)' : ' (difficile)') : ''}`,
         ),
         ...heroes.map(({ hero, bonus }) => {
-          const src = portraitImg(hero.templateId);
+          const src = portraitImg(artId(hero, run.hero?.ancestry));
           return h(
             'button',
             {
@@ -653,7 +655,7 @@ export class SurvivalPanel {
             },
             src,
             h('span', {}, hero.name),
-            h('b', {}, `${eventChance(bonus, dc)} %`),
+            h('b', {}, `${eventChance(c, bonus, dc)} %`),
           );
         }),
         why ? h('span', { class: 'why' }, why) : null,

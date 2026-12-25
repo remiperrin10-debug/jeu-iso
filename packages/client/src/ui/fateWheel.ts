@@ -3,7 +3,7 @@
  * héros, et une aiguille qui s'arrête sur le résultat déjà tiré par les règles. Un clic l'achève.
  */
 import type { EventDegree, GameState } from '@jeu-iso/shared';
-import { EVENT_DEGREE_NAMES, eventFaces } from '@jeu-iso/shared';
+import { EVENT_DEGREE_NAMES } from '@jeu-iso/shared';
 import { sound } from '../audio/engine.ts';
 import { h } from './dom.ts';
 
@@ -34,12 +34,15 @@ const CLASS: Readonly<Record<EventDegree, string>> = {
   critFailure: 'worst',
 };
 
+export const rollDegree = (r: Roll): EventDegree => r.faces[r.natural - 1] ?? 'failure';
+
 export const degreeClass = (d: EventDegree): string => CLASS[d];
 
 /** Construit la roue ; `done` est appelé quand l'aiguille s'arrête (ou au premier clic). */
 export function fateWheel(roll: Roll, who: string, done: () => void): HTMLElement {
   const root = svg('svg', { viewBox: '-104 -104 208 208', role: 'img' });
-  eventFaces(roll.bonus, roll.dc).forEach((degree, i) => {
+  const reached = rollDegree(roll);
+  roll.faces.forEach((degree, i) => {
     const a = i * 18;
     root.append(
       svg('path', {
@@ -58,8 +61,8 @@ export function fateWheel(roll: Roll, who: string, done: () => void): HTMLElemen
   root.append(value);
   const verdict = h(
     'p',
-    { class: `verdict ${CLASS[roll.degree]}` },
-    h('b', {}, EVENT_DEGREE_NAMES[roll.degree]),
+    { class: `verdict ${CLASS[reached]}` },
+    h('b', {}, EVENT_DEGREE_NAMES[reached]),
     h(
       'span',
       {},

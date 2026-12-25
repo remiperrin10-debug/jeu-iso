@@ -805,7 +805,7 @@
 
 /* Événements : les choix et leurs chances, ceux qui les tentent, la roue. */
 .sv-event {
-  width: min(780px, calc(100vw - 32px));
+  width: min(740px, calc(100vw - 32px));
 }
 .sv-event .loss {
   color: #ef9a83;

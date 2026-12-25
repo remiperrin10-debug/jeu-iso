@@ -296,7 +296,10 @@ export const MORE_EVENTS: readonly EventDef[] = [
       {
         label: 'Éplucher le contrat',
         check: 'society',
-        success: { text: 'Page neuf, une faute de date. Ce sera quarante, et votre silence sur le parapluie.', gold: -40 },
+        success: {
+          text: 'Page neuf, une faute de date. Ce sera quarante, et votre silence sur le parapluie.',
+          gold: -40,
+        },
         failure: {
           text: '« Les pénalités sont page douze. » Il y a une page douze.',
           gold: -40,
@@ -483,7 +486,10 @@ export const MORE_EVENTS: readonly EventDef[] = [
           text: 'Il gagne, vous aviez misé. Personne n’a vu vos doigts.',
           gold: 35,
         },
-        failure: { text: 'Le tonneau s’est mis à briller. C’était moins discret que prévu.', scars: ['moral'] },
+        failure: {
+          text: 'Le tonneau s’est mis à briller. C’était moins discret que prévu.',
+          scars: ['moral'],
+        },
       },
       {
         label: 'Sonner le couvre-feu',

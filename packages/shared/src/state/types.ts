@@ -693,7 +693,8 @@ export interface SurvivalState {
       natural: number;
       bonus: number;
       dc: number;
-      degree: EventDegree;
+      /** Dénouement de chacune des 20 faces : celle du jet donne le degré. */
+      faces: EventDegree[];
     };
   } | null;
   eventsSeen?: string[];
