@@ -55,7 +55,7 @@ export interface SurvivalMap {
    * Pression de l'ennemi (étape E) : multiplie le budget d'XP des vagues, à plein à partir de la 7e.
    * Réglée par simulation pour que l'ordinateur gagne 4 à 8 % des runs en danger moyen, sur chaque
    * carte (demande de Rémi, 22/12/2026) ; remesurée le 23/12/2026, quand une vague repoussée n'a plus
-   * rendu que la moitié des PV perdus.
+   * rendu que la moitié des PV perdus, puis le 25/12/2026, quand les gardes n'ont plus été en vente.
    */
   pressure: number;
   /** Zone tenue par les défenseurs (postes, retour après une vague). */
@@ -84,7 +84,7 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
     heart: FORT_HEART,
     guards: FORT_GUARDS,
     caltrops: FORT_CALTROPS,
-    pressure: 1.86,
+    pressure: 1.6,
     bridges: [],
     inside: insideFort,
     walls: withinFortWalls,
@@ -172,7 +172,7 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
       [14, 26],
       [21, 26],
     ],
-    pressure: 2.55,
+    pressure: 2.25,
     bridges: [],
     inside: box(12, 12, 23, 23),
     walls: box(11, 11, 24, 24),

@@ -96,7 +96,6 @@ export function grimoire(
         type: 'button',
         class: `grim-spell${n ? ' ready' : ''}`,
         draggable: onChange ? 'true' : 'false',
-        title: spellSummaryAt(sp, sp.rank),
         onmouseenter: () => tell(id, sp.rank),
         onfocus: () => tell(id, sp.rank),
         onclick: () => (onChange ? choose(picked === id ? null : id) : undefined),

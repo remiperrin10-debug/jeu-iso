@@ -673,8 +673,7 @@
   border-radius: 4px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
   color: #ecdfc4;
-  font-size: 14px;
-  line-height: 1.35;
+  font: 14px/1.35 'Texte Jeu', sans-serif;
   white-space: pre-line;
   pointer-events: none;
 }

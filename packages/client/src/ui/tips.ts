@@ -1,11 +1,12 @@
 /**
  * Infobulles du jeu à la place de celles du navigateur : tout élément qui a un `title` montre le même
- * texte dans une bulle au style du jeu, près de la souris. Le `title` est retiré le temps du survol,
- * pour que les deux ne s'affichent pas ensemble.
+ * texte dans une bulle au style du jeu, près de la souris. Au premier survol, le `title` devient un
+ * `data-tip`, pour que les deux ne s'affichent pas ensemble.
  */
 import { h } from './dom.ts';
 
 const DELAY_MS = 260;
+const TIPPED = '[title],[data-tip]';
 
 export function installTips(): void {
   const tip = h('div', { class: 'ui-tip hidden', role: 'tooltip' });
@@ -24,7 +25,6 @@ export function installTips(): void {
   };
   const leave = (): void => {
     window.clearTimeout(timer);
-    if (over && text && !over.hasAttribute('title')) over.setAttribute('title', text);
     over = null;
     text = '';
     tip.classList.add('hidden');
@@ -35,19 +35,23 @@ export function installTips(): void {
     const target = document.elementFromPoint(e.clientX, e.clientY);
     // Même élément : la bulle suit la souris.
     if (over?.isConnected && target && over.contains(target)) {
-      const inner = target.closest<HTMLElement>('[title]');
+      const inner = target.closest<HTMLElement>(TIPPED);
       if (!inner || inner === over || !over.contains(inner)) {
         if (!tip.classList.contains('hidden')) place();
         return;
       }
     }
     leave();
-    const el = target?.closest<HTMLElement>('[title]');
-    const words = el?.getAttribute('title')?.trim();
+    const el = target?.closest<HTMLElement>(TIPPED);
+    const words = (el?.getAttribute('title') ?? el?.dataset['tip'])?.trim();
     if (!el || !words) return;
     over = el;
     text = words;
-    el.removeAttribute('title');
+    if (el.hasAttribute('title')) {
+      el.dataset['tip'] = words;
+      el.setAttribute('aria-description', words);
+      el.removeAttribute('title');
+    }
     timer = window.setTimeout(() => {
       if (!over?.isConnected) return leave();
       tip.textContent = text;

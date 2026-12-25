@@ -97,7 +97,10 @@ const SURVIVAL: readonly (readonly [string, string])[] = [
     'Blessures',
     'Une vague repoussée rend la moitié des PV perdus. Le reste se soigne : potions, sorts, ou infirmerie (1 po pour 5 PV). Le cœur et les ouvrages, eux, sont réparés.',
   ],
-  ['Arrivées', 'Les flèches rouges montrent par où viendra la prochaine vague.'],
+  [
+    'Arrivées',
+    'Les flèches rouges montrent par où viendra la prochaine vague, et chaque passage qu’elle peut prendre ; le trait est plus épais là où passe le gros de la troupe. Le petit plan, en bas à gauche, les montre aussi : un clic y mène la vue.',
+  ],
   [
     'Danger',
     'Faible : moins d’ennemis, moitié moins d’or, pas de prime. Élevé : plus d’ennemis, une grosse prime, parfois une relique.',
@@ -109,15 +112,21 @@ const SURVIVAL: readonly (readonly [string, string])[] = [
   ],
   [
     'Pièces de construction',
-    'Barricades, palissades, baliste, chaudron d’huile, herse, fosse à pieux, baril incendiaire, étendard… Elles servent aussi à renforcer le cœur ou ferrer un ouvrage. Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin (en Challenger, le cœur coûte 1 pièce par PV). En trop, elles se vendent 1 po les deux.',
+    'Barricades, palissades, baliste, chaudron d’huile, herse, fosse à pieux, filet contre ce qui vole, baril incendiaire, étendard… Elles servent aussi à renforcer le cœur ou ferrer un ouvrage. Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin (en Challenger, le cœur coûte 1 pièce par PV). En trop, elles se vendent 1 po les deux.',
   ],
   [
     'Gardes',
-    'Joués par l’ordinateur. Six au plus. À côté d’une baliste ou d’un chaudron, un garde s’en sert tout seul.',
+    'Joués par l’ordinateur. Six au plus. Ils ne s’achètent pas : récompenses, événements, primes et pactes en donnent. À côté d’une baliste ou d’un chaudron, un garde s’en sert tout seul.',
   ],
 ];
 
 const BY_MAP: Partial<Record<SurvivalMapId, readonly (readonly [string, string])[]>> = {
+  crypte: [
+    [
+      'Portes',
+      'Pendant les préparatifs, un clic ouvre ou ferme une porte. L’ennemi contourne une porte fermée tant qu’une autre est ouverte ; quand toutes sont fermées, ceux qui ont des mains en ouvrent une.',
+    ],
+  ],
   ponts: [
     [
       'Couper un pont',

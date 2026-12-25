@@ -56,8 +56,6 @@ function statBlock(t: CreatureTemplate | null, before?: CreatureTemplate | null)
       h('b', {}, up ? `${was} → ${now}` : now),
     );
   };
-  const save = (x: CreatureTemplate): string =>
-    [x.fortitude, x.reflex, x.will].map(signed).join(' / ');
   const slots = (x: SpellcastingProfile): string => x.slotsByRank.map((n) => `${n}+1`).join(' · ');
   return h(
     'div',
@@ -66,7 +64,9 @@ function statBlock(t: CreatureTemplate | null, before?: CreatureTemplate | null)
     cell('CA', `${t.ac}`, before ? `${before.ac}` : undefined),
     cell('Vitesse', `${t.speedFeet} ft`, before ? `${before.speedFeet} ft` : undefined),
     cell('Perception', signed(t.perception), before ? signed(before.perception) : undefined),
-    cell('Vigueur / Réflexes / Volonté', save(t), before ? save(before) : undefined),
+    cell('Vigueur', signed(t.fortitude), before ? signed(before.fortitude) : undefined),
+    cell('Réflexes', signed(t.reflex), before ? signed(before.reflex) : undefined),
+    cell('Volonté', signed(t.will), before ? signed(before.will) : undefined),
     sc
       ? cell(
           'Attaque de sort / DD',
@@ -74,13 +74,7 @@ function statBlock(t: CreatureTemplate | null, before?: CreatureTemplate | null)
           old ? `${signed(old.attack)} / ${old.dc}` : undefined,
         )
       : null,
-    sc
-      ? cell(
-          `Emplacements, rangs 1 à ${sc.slotsByRank.length} (+1 : école)`,
-          slots(sc),
-          old ? slots(old) : undefined,
-        )
-      : null,
+    sc ? cell('Emplacements par rang (+1 : école)', slots(sc), old ? slots(old) : undefined) : null,
   );
 }
 
