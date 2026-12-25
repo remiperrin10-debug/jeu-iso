@@ -48,6 +48,8 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['I', 'sac (les objets se glissent)'],
   ['J', 'journal'],
   ['L', 'quêtes (campagne)'],
+  ['T', 'vue tactique : la carte à plat, sans murs qui cachent'],
+  ['Maj + T', 'vue tactique : montrer les étages ou le sol'],
   ['G', 'grille'],
   ['H', 'raccourcis en haut de l’écran'],
   ['M', 'couper ou remettre le son'],
@@ -194,7 +196,7 @@ export class GameMenu {
     // Les volumes se règlent sur place : seuls ces deux choix redessinent la fenêtre.
     let seen = settings();
     onSettings((s) => {
-      const same = s.speed === seen.speed && s.help === seen.help;
+      const same = s.speed === seen.speed && s.help === seen.help && s.tactical === seen.tactical;
       seen = s;
       if (!same) this.render();
     });
@@ -330,6 +332,17 @@ export class GameMenu {
             ),
           )
         : null,
+      h(
+        'div',
+        { class: 'gm-set' },
+        h('span', {}, 'Vue de la carte'),
+        h(
+          'span',
+          { class: 'gm-choices' },
+          choice('En relief', !settings().tactical, () => changeSettings({ tactical: false })),
+          choice('Tactique (T)', settings().tactical, () => changeSettings({ tactical: true })),
+        ),
+      ),
       h(
         'div',
         { class: 'gm-set' },

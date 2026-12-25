@@ -11,15 +11,41 @@ export interface ScreenPoint {
 export function gridToScreen(x: number, y: number, z: number): ScreenPoint {
   return {
     x: ((x - y) * TILE_W) / 2,
-    y: ((x + y) * TILE_H) / 2 - z * LEVEL_PX,
+    y: ((x + y) * TILE_H) / 2 - z * levelPx(),
   };
 }
 
 /** Conversion inverse, en coordonnées de grille fractionnaires, pour une hauteur z supposée. */
 export function screenToGrid(sx: number, sy: number, z: number): { x: number; y: number } {
   const a = sx / (TILE_W / 2);
-  const b = (sy + z * LEVEL_PX) / (TILE_H / 2);
+  const b = (sy + z * levelPx()) / (TILE_H / 2);
   return { x: (a + b) / 2, y: (b - a) / 2 };
+}
+
+/**
+ * Vue de la carte : en relief, ou à plat (« vue tactique ») pour que rien ne cache rien. À plat, la
+ * hauteur ne décale plus les cases ; là où un étage couvre un sol où l'on marche, on montre l'un ou
+ * l'autre. Affichage seulement : règles, vision et couverture ignorent ce réglage.
+ */
+export type MapViewMode = 'relief' | 'sol' | 'etage';
+
+let viewMode: MapViewMode = 'relief';
+
+export function setMapViewMode(mode: MapViewMode): void {
+  viewMode = mode;
+}
+
+export const mapViewMode = (): MapViewMode => viewMode;
+
+/** Décalage à l'écran d'un niveau de hauteur. */
+const levelPx = (): number => (viewMode === 'relief' ? LEVEL_PX : 0);
+
+/** À plat : les cases de ce point, celle que l'on montre d'abord. */
+function flatStack(index: MapIndex, sx: number, sy: number): Cell[] {
+  const { x, y } = screenToCellCoords(sx, sy, 0);
+  const [deck, ground] = [index.cellAt(x, y, 1), index.cellAt(x, y, 0)];
+  const below = viewMode === 'sol' && ground?.walkable;
+  return (below ? [ground, deck] : [deck, ground]).filter((c) => c !== undefined);
 }
 
 /** Case dont le losange, à la hauteur z, contient le point écran (sx, sy). */
@@ -39,6 +65,7 @@ export function depthOf(x: number, y: number, z: number, isCharacter: boolean): 
  * sélectionne bien la case visible et non celle qu'elle cache.
  */
 export function pickCell(index: MapIndex, sx: number, sy: number): Cell | undefined {
+  if (viewMode !== 'relief') return flatStack(index, sx, sy)[0];
   for (let z = Z_MAX; z >= 0; z--) {
     const { x, y } = screenToCellCoords(sx, sy, z);
     const top = index.cellAt(x, y, 1);
@@ -51,6 +78,7 @@ export function pickCell(index: MapIndex, sx: number, sy: number): Cell | undefi
 
 /** Toutes les cases dessinées sous ce point, de la plus haute à la plus basse. */
 export function cellsUnder(index: MapIndex, sx: number, sy: number): Cell[] {
+  if (viewMode !== 'relief') return flatStack(index, sx, sy);
   const out: Cell[] = [];
   for (let z = Z_MAX; z >= 0; z--) {
     const { x, y } = screenToCellCoords(sx, sy, z);

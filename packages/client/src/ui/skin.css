@@ -1370,3 +1370,21 @@
     transition: none;
   }
 }
+
+/* Vue tactique : sous le bouton Menu et le numéro du round. */
+.vb {
+  position: fixed;
+  left: 8px;
+  top: 62px;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+}
+.vb .gp-btn.on {
+  border-color: #ffe9ae;
+  background: #4a3416;
+  color: #ffe9ae;
+}
+.vb .gp-btn.hidden {
+  display: none;
+}

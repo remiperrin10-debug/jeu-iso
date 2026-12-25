@@ -1,6 +1,13 @@
 import type Phaser from 'phaser';
 import type { Cell, MapIndex } from '@jeu-iso/shared';
-import { LEVEL_PX, SURVIVAL_MAPS, depthOf, gridToScreen } from '@jeu-iso/shared';
+import {
+  LEVEL_PX,
+  SURVIVAL_MAPS,
+  depthOf,
+  gridToScreen,
+  mapViewMode,
+  canStep,
+} from '@jeu-iso/shared';
 import { cellColor } from '../config.ts';
 import type { Material } from './art.ts';
 import { TilePainter, addDecor, hasTerrain, materialOf } from './art.ts';
@@ -62,6 +69,19 @@ function fade(r: TileRecord, alpha: number): void {
   for (const x of r.rims) x.setAlpha(alpha * 0.85);
 }
 
+/** Vue tactique : un mur n'est plus qu'une dalle sombre, à peine surélevée. */
+const SLAB = 6;
+const WALL_TINT = 0x6f665c;
+/** Meurtrières et fenêtres : on tire au travers, cela doit se lire à plat aussi. */
+const OPENING_TINT = 0x8fb6d8;
+/** Étage montré en transparence au-dessus du sol. */
+const GHOST_DECK = 0.14;
+
+const dim = (c: number, k: number): number =>
+  (Math.round(((c >> 16) & 255) * k) << 16) |
+  (Math.round(((c >> 8) & 255) * k) << 8) |
+  Math.round((c & 255) * k);
+
 const isRoom = (mapId: string, cell: Cell): boolean => mapId === 'crypte' && cell.walkable;
 
 /** Affichage d'une carte : un bloc par case, trié en profondeur. */
@@ -70,12 +90,18 @@ export class MapView {
   readonly records: TileRecord[] = [];
   private readonly byKey: (TileRecord | undefined)[];
   private readonly painter: TilePainter | null;
+  private flat = false;
 
   constructor(scene: Phaser.Scene, index: MapIndex) {
     this.index = index;
     this.painter = hasTerrain(scene) ? new TilePainter(scene, index.def.id) : null;
     this.byKey = new Array<TileRecord | undefined>(index.size).fill(undefined);
     const indoor = index.def.id === 'interieur';
+    if (mapViewMode() !== 'relief') {
+      this.flat = true;
+      this.layFlat(scene, indoor);
+      return;
+    }
     for (const cell of index.def.cells) {
       const { x: cx, y: cy } = gridToScreen(cell.x, cell.y, cell.z);
       let key: string;
@@ -139,6 +165,82 @@ export class MapView {
     this.painter?.finish();
   }
 
+  /**
+   * Vue tactique : toutes les cases au même niveau. Les murs et les arbres deviennent des dalles
+   * sombres, les hauteurs s'éclaircissent, et un trait marque les bords infranchissables.
+   */
+  private layFlat(scene: Phaser.Scene, indoor: boolean): void {
+    const { index } = this;
+    const heights = index.def.cells.filter((c) => c.walkable).map((c) => c.z);
+    const low = Math.min(...heights);
+    const span = Math.max(1, Math.max(...heights) - low);
+    for (const cell of index.def.cells) {
+      const { x: cx, y: cy } = gridToScreen(cell.x, cell.y, cell.z);
+      const empty = cell.decor === 'chasm' || cell.decor === 'water';
+      const block = !cell.walkable && !empty && cell.npcId === undefined;
+      const facePx = block ? SLAB : 0;
+      const depth = depthOf(cell.x, cell.y, cell.z, false);
+      const material = roomTint(index.def.id, cell, materialOf(cell, indoor));
+      const painted = this.painter?.tile(cell, facePx, material);
+      const base = painted ? material.tint : cellColor(cell);
+      const tint =
+        cell.opening !== undefined
+          ? OPENING_TINT
+          : block
+            ? painted
+              ? WALL_TINT
+              : dim(base, 0.45)
+            : cell.walkable
+              ? dim(base, 0.8 + (0.2 * (cell.z - low)) / span)
+              : base;
+      const image = (
+        painted
+          ? scene.add.image(cx, cy - facePx, painted.key, painted.frame).setScale(0.5)
+          : scene.add.image(
+              cx,
+              cy,
+              cell.layer === 1 ? TEX.deck : cell.stairs ? TEX.stairs(0) : TEX.block(0),
+            )
+      )
+        .setOrigin(0.5, blockOriginY(painted ? facePx : cell.layer === 1 ? DECK_THICKNESS : 0))
+        .setTint(tint)
+        .setDepth(depth);
+      const below = cell.layer === 1 && index.cellAt(cell.x, cell.y, 0)?.walkable;
+      if (below && mapViewMode() === 'sol') image.setAlpha(GHOST_DECK);
+      const edges = neighbours(index, cell).map(
+        (c) => !!c?.walkable && (block || (cell.walkable && c.z < cell.z && !canStep(cell, c))),
+      );
+      const record: TileRecord = {
+        cell,
+        depth,
+        cx,
+        cy,
+        facePx,
+        image,
+        tint,
+        prop: null,
+        rims:
+          cell.layer === 1
+            ? []
+            : edges.flatMap((on, side) =>
+                on
+                  ? [
+                      scene.add
+                        .image(cx, painted ? cy - facePx : cy, TEX.rim(side))
+                        .setTint(RIM_COLOR)
+                        .setAlpha(0.85)
+                        .setDepth(depth + 0.3),
+                    ]
+                  : [],
+              ),
+        room: isRoom(index.def.id, cell),
+      };
+      this.records.push(record);
+      this.byKey[index.keyOf(cell)] = record;
+    }
+    this.painter?.finish();
+  }
+
   recordAt(x: number, y: number, layer: 0 | 1): TileRecord | undefined {
     const cell = this.index.cellAt(x, y, layer);
     return cell ? this.byKey[this.index.keyOf(cell)] : undefined;
@@ -149,6 +251,7 @@ export class MapView {
    * `cell` : la case de sol visée ; null : tout redevient plein.
    */
   seeThrough(cell: Cell | null, x: number, y: number): void {
+    if (this.flat) return;
     const next: TileRecord[] = [];
     if (cell) {
       const under = depthOf(cell.x, cell.y, cell.z, false);

@@ -204,6 +204,11 @@ export class Fog {
     this.write(index.def.id, m);
   }
 
+  /** La carte a été redessinée : tout reteinter, sans rien oublier. */
+  repaint(): void {
+    this.applied = null;
+  }
+
   /** Oublie la mémoire (nouvelle partie). */
   forget(): void {
     this.memory.clear();

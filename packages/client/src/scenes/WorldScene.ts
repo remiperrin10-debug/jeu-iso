@@ -27,6 +27,7 @@ import {
 } from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type {
+  MapViewMode,
   Awareness,
   Cell,
   ClimbOption,
@@ -94,7 +95,10 @@ import {
   leapFeet,
   leapTargets,
   occupant,
+  mapViewMode,
+  pickCell,
   pickGround,
+  setMapViewMode,
   planNextAction,
   resolveSpell,
   samePos,
@@ -575,6 +579,17 @@ export class WorldScene extends Phaser.Scene {
     return UI_BAR_HEIGHT + (this.session.state.combat ? bar : 0);
   }
 
+  /** Vue en relief ou à plat : la carte et les pions se redessinent, la caméra garde sa case. */
+  private changeView(): void {
+    if (!this.mapView || wantedView() === mapViewMode()) return;
+    const cam = this.cameras.main;
+    const at = pickCell(this.index, cam.midPoint.x, cam.midPoint.y);
+    this.buildMap();
+    if (!at) return;
+    const p = gridToScreen(at.x, at.y, at.z);
+    cam.centerOn(p.x, p.y);
+  }
+
   /** Si le personnage actif passe sous la barre (ou trop près), la caméra remonte. */
   private keepActiveAboveHud(): void {
     const combat = this.session.state.combat;
@@ -611,7 +626,11 @@ export class WorldScene extends Phaser.Scene {
     const index = this.session.world.maps[state.mapId];
     if (!index) throw new Error(`Carte inconnue : ${state.mapId}`);
     this.mapView?.destroy();
+    setMapViewMode(wantedView());
     this.mapView = new MapView(this, index);
+    this.fog.repaint();
+    this.arrivals.clear();
+    this.routes.clear();
     this.displayedMapId = state.mapId;
     for (const m of this.mist) {
       this.tweens.killTweensOf(m);
@@ -3975,6 +3994,8 @@ export class WorldScene extends Phaser.Scene {
       if (v.update(delta * this.pace)) moving = true;
     }
     this.anyMoving = moving;
+    // Entre deux animations seulement : les pions reprennent leur place exacte.
+    if (!this.busy) this.changeView();
     if (!moving && this.waitingMove) {
       this.waitingMove = false;
       this.playNext();
@@ -3998,6 +4019,10 @@ export class WorldScene extends Phaser.Scene {
     this.lastUi = { bottom: this.hudBottom(), rects: this.hudRects() };
   }
 }
+
+/** Vue demandée par les réglages. */
+const wantedView = (): MapViewMode =>
+  settings().tactical ? (settings().upper ? 'etage' : 'sol') : 'relief';
 
 /** Ce qui a changé pour nous pendant les tours passés, en une phrase. */
 function summary(before: GameState, now: GameState): string {

@@ -9,6 +9,9 @@ export interface Settings {
   speed: 1 | 2 | 4;
   /** Raccourcis affichés en haut de l'écran (touche H) ; null : selon le moment. */
   help: boolean | null;
+  /** Vue tactique : carte à plat (touche T), et étages montrés à la place du sol (Maj+T). */
+  tactical: boolean;
+  upper: boolean;
   /** Volumes, de 0 à 1. */
   music: number;
   effects: number;
@@ -21,6 +24,8 @@ export interface Settings {
 const DEFAULTS: Settings = {
   speed: 1,
   help: null,
+  tactical: false,
+  upper: false,
   music: 0.7,
   effects: 0.8,
   mute: false,
@@ -37,6 +42,8 @@ function read(): Settings {
     return {
       speed,
       help: typeof raw.help === 'boolean' ? raw.help : null,
+      tactical: raw.tactical === true,
+      upper: raw.upper === true,
       music: volume(raw.music, DEFAULTS.music),
       effects: volume(raw.effects, DEFAULTS.effects),
       mute: raw.mute === true,

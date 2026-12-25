@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { Creature, Facing, MapIndex, Pos, StructureKind } from '@jeu-iso/shared';
 import type { StateMark } from './states.ts';
 import { stateMarks } from './states.ts';
-import { DIRECTIONS, depthOf, gridToScreen } from '@jeu-iso/shared';
+import { DIRECTIONS, depthOf, gridToScreen, mapViewMode } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
 import { decorById, figureById, figureOf } from './art.ts';
 import type { Figure } from './art.ts';
@@ -587,6 +587,7 @@ export class CharacterView {
     this.workTop = d && !dead && !open ? d.top : 0;
     if (!d) return;
     this.work.setTexture(d.key).setOrigin(d.originX, d.originY).setScale(d.scale);
+    this.work.setAlpha(mapViewMode() !== 'relief' && this.workTop > 0 ? 0.5 : 1);
     this.structureGfx?.setVisible(false);
   }
 
@@ -599,6 +600,8 @@ export class CharacterView {
   covers(px: number, py: number): boolean {
     if (this.workTop <= 0 || this.fogHidden) return false;
     const dx = Math.abs(px - this.feet.x);
+    // Vue tactique : un ouvrage ne prend que sa case.
+    if (mapViewMode() !== 'relief') return dx / 32 + Math.abs(py - this.feet.y) / 16 <= 1;
     return dx < 32 && py > this.feet.y - this.workTop + 6 + dx * 0.4 && py < this.feet.y + 16;
   }
 
@@ -754,6 +757,8 @@ export class CharacterView {
 
   hitTest(wx: number, wy: number): boolean {
     if (this.gone) return false;
+    if (this.structure && mapViewMode() !== 'relief')
+      return Math.abs(wx - this.feet.x) / 32 + Math.abs(wy - this.feet.y) / 16 <= 1;
     if (this.structure)
       return Math.abs(wx - this.feet.x) <= 28 && wy <= this.feet.y + 14 && wy >= this.feet.y - 46;
     let x = wx - this.feet.x;
