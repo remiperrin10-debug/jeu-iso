@@ -107,6 +107,14 @@ const SURVIVAL: readonly (readonly [string, string])[] = [
   ],
   ['Pacte', 'Un gain tout de suite contre un malus qui dure jusqu’à la fin de la run.'],
   [
+    'Événement',
+    'Après une vague impaire. Les chances et les effets sont écrits avant de choisir ; cliquez le héros qui tente sa chance, une séquelle serait pour lui. Certains choix ont une suite, après la prochaine vague impaire.',
+  ],
+  [
+    'Séquelles et élans',
+    'Traces d’un événement, bonnes ou mauvaises, pendant quelques vagues. Une séquelle se soigne plus tôt, onglet Soins de l’Intendance.',
+  ],
+  [
     'Boss',
     'Aux vagues 5 et 10. Il annonce sa grande attaque un round à l’avance, en rouge au sol. Vaincu, il laisse une relique à choisir parmi trois.',
   ],

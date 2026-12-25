@@ -532,6 +532,13 @@ export class SurvivalPanel {
           tale(
             eventImage(EVENTS.find((e) => e.title === note?.title)),
             '',
+            note?.roll
+              ? h(
+                  'p',
+                  { class: 'gp-hint' },
+                  `${s.creatures.find((c) => c.id === note.roll?.heroId)?.name ?? 'Le magicien'}, ${CHECK_NAMES[note.roll.check]} ${note.roll.natural + note.roll.bonus} contre DD ${note.roll.dc} : ${EVENT_DEGREE_NAMES[rollDegree(note.roll)].toLowerCase()}`,
+                )
+              : h('span', {}),
             h('p', { class: 'story' }, note?.text ?? ''),
             ...(note?.got ?? []).map((g) => h('p', { class: 'gain' }, g)),
             ...(note?.lost ?? []).map((g) => h('p', { class: 'loss' }, g)),
