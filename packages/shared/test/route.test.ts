@@ -31,7 +31,7 @@ import {
   waveRepelled,
   worldFor,
 } from '../src/index.ts';
-import type { GameState, LegendId, PlaceKind, Region } from '../src/index.ts';
+import type { GameState, LegendId, PlaceKind, Region, RegionPlace } from '../src/index.ts';
 import { P, apply, creature, ctxOf, goOut, launchWave, settleAll } from './helpers/combat.ts';
 
 const world = createWorld(buildTestMaps());
@@ -199,7 +199,8 @@ describe('sortie', () => {
   it('un lieu de la brume, atteint par des ruines, a lui aussi sa menace', () => {
     const s = after(1);
     const r = s.survival!.region!;
-    const ruin = r.places.find((p) => p.ring === 1)!;
+    const outer = (p: RegionPlace): boolean => p.links.some((id) => r.places[id]!.ring === 2);
+    const ruin = r.places.find((p) => p.id > 0 && p.ring === 1 && outer(p))!;
     ruin.state = 'burnt';
     const next = ruin.links.map((id) => r.places[id]!).find((p) => p.ring === 2)!;
     expect(next.seen).toBe(1);
