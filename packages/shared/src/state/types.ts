@@ -1,4 +1,6 @@
 import type { BoonId } from '../survival/relics.ts';
+import type { EventCheck, EventDegree } from '../survival/events.ts';
+import type { Scar } from '../survival/scars.ts';
 import type { PactOffer, Threat } from '../survival/threats.ts';
 import type { ArmorRunes, WeaponRunes } from '../data/runes.ts';
 import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts';
@@ -678,8 +680,27 @@ export interface SurvivalState {
   eventId?: string | null;
   /** Ce que l'événement peut donner, tiré d'avance pour être montré avant le choix. */
   eventGifts?: { relic?: Reward; permanent?: Reward } | null;
-  eventNote?: { title: string; text: string; got: string[] } | null;
+  eventNote?: {
+    title: string;
+    text: string;
+    got: string[];
+    /** Ce qui a mal tourné. */
+    lost?: string[];
+    /** Le jet, pour la roue. */
+    roll?: {
+      heroId: string;
+      check: EventCheck;
+      natural: number;
+      bonus: number;
+      dc: number;
+      degree: EventDegree;
+    };
+  } | null;
   eventsSeen?: string[];
+  /** Suites en attente (ids d'événements) : la première passe à la prochaine vague impaire. */
+  eventNext?: string[];
+  /** Traces de plusieurs vagues laissées par les événements (survival/scars.ts). */
+  scars?: Scar[];
   /** Effets de la prochaine vague (puis de la vague en cours). */
   boons?: BoonId[];
   /** Étape C : boss annoncé pour la prochaine vague (null : pas de boss). */
@@ -874,7 +895,10 @@ export type Intent =
   /** Survie : continuer après la victoire (mode sans fin). */
   | { type: 'continueRun' }
   /** Survie : répondre à l'événement en cours. */
-  | { type: 'chooseEvent'; index: number }
+  /** `heroId` : qui tente le jet (absent : le plus doué). */
+  | { type: 'chooseEvent'; index: number; heroId?: string }
+  /** Se débarrasser d'une séquelle entre deux vagues. */
+  | { type: 'cureScar'; index: number }
   /** Survie : accepter un des pactes proposés, ou tous les refuser (null). */
   | { type: 'choosePact'; index: number | null }
   /** Lot 7, étape 3 (survie) : acheter à l'intendant du fortin (objet, garde, piège). */

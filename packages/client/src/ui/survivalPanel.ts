@@ -9,6 +9,7 @@ import type Phaser from 'phaser';
 import type {
   EventDef,
   EventChoice,
+  EventEffects,
   GameState,
   Intent,
   Reward,
@@ -33,7 +34,11 @@ import {
   DANGER_NAMES,
   waveLabel,
   dailyChallenge,
-  eventBonus,
+  eventHeroes,
+  eventEnds,
+  eventChance,
+  effectLines,
+  EVENT_DEGREE_NAMES,
   eventById,
   eventChoiceProblem,
   eventDc,
@@ -47,6 +52,7 @@ import { CampPanel, rewardCard } from './campPanel.ts';
 import { MapPlan } from './mapPlan.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 import { ESCAPE, onEscape } from './escape.ts';
+import { degreeClass, fateWheel } from './fateWheel.ts';
 import { HeroSetupForm, LevelUpForm, lastStart } from './heroBuilder.ts';
 import { winTier } from './tiers.ts';
 
@@ -58,9 +64,9 @@ function tale(image: string | undefined, look: string, ...text: HTMLElement[]): 
   return h('div', { class: `sv-tale ${look}` }, img, h('div', {}, ...text));
 }
 
-/** Événement sans scène peinte : la vue de sa carte, en attendant. */
+/** Événement sans scène peinte : la vue de sa carte, ou la scène d'un autre, en attendant. */
 const eventImage = (e: EventDef | undefined): string | undefined =>
-  e?.mapId ? `cartes/${e.mapId}` : e?.id;
+  e?.mapId ? `cartes/${e.mapId}` : (e?.image ?? e?.id);
 
 /** Fin de run : la scène du fortin, ou la vue de la carte, dorée si elle a tenu, éteinte sinon. */
 const endImage = (map: string, won: boolean): [string, string] =>
@@ -100,13 +106,25 @@ export interface SurvivalLinks {
 
 /** Ce que ce choix peut donner, tiré d'avance : on voit l'effet avant de décider. */
 function giftLines(run: SurvivalState, c: EventChoice): HTMLElement[] {
-  const ends = [c.success, c.failure];
+  const ends = [c.success, c.failure, c.crit, c.fumble];
   return [
     ends.some((o) => o?.relic) ? run.eventGifts?.relic : undefined,
     ends.some((o) => o?.permanent) ? run.eventGifts?.permanent : undefined,
   ]
     .filter((r) => r !== undefined)
-    .map((r) => h('span', { class: 'gain' }, `${r.label} : ${r.description}`));
+    .map((r) => h('span', { class: 'gift' }, `${r.label} : ${r.description}`));
+}
+
+/** Effets d'un dénouement, en vert ou en rouge. */
+function effectList(o: EventEffects): HTMLElement {
+  const lines = effectLines(o);
+  return h(
+    'span',
+    { class: 'fx' },
+    ...(lines.length === 0
+      ? [h('i', {}, 'Rien ne se passe')]
+      : lines.map((l) => h('i', { class: l.good === null ? '' : l.good ? 'up' : 'down' }, l.text))),
+  );
 }
 
 export class SurvivalPanel {
@@ -123,6 +141,8 @@ export class SurvivalPanel {
   private readonly event: HTMLElement;
   private eventKey = '';
   private noteClosed = '';
+  /** Dénouement dont la roue a déjà tourné. */
+  private spun = '';
   private readonly links: SurvivalLinks;
   private busy = false;
   private shownEnd = '';
@@ -479,6 +499,28 @@ export class SurvivalPanel {
     this.event.classList.remove('hidden');
     const title = (t: string): HTMLElement =>
       h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, t));
+    // La roue d'abord : le texte et les effets se découvrent quand l'aiguille s'arrête.
+    if (!event && note?.roll && this.spun !== noteKey) {
+      const { roll } = note;
+      const who = s.creatures.find((c) => c.id === roll.heroId)?.name ?? 'Le magicien';
+      this.event.replaceChildren(
+        title(note.title),
+        h(
+          'div',
+          { class: 'gp-body' },
+          fateWheel(roll, `${who}, ${CHECK_NAMES[roll.check]}`, () => {
+            const ok = roll.degree === 'success' || roll.degree === 'critSuccess';
+            sound.play(ok ? 'bienfait' : 'ui-refus');
+            window.setTimeout(() => {
+              this.spun = noteKey;
+              this.eventKey = '-';
+              this.refresh();
+            }, 1100);
+          }),
+        ),
+      );
+      return;
+    }
     if (!event) {
       this.event.replaceChildren(
         title(note?.title ?? ''),
@@ -488,8 +530,9 @@ export class SurvivalPanel {
           tale(
             eventImage(EVENTS.find((e) => e.title === note?.title)),
             '',
-            h('p', {}, note?.text ?? ''),
+            h('p', { class: 'story' }, note?.text ?? ''),
             ...(note?.got ?? []).map((g) => h('p', { class: 'gain' }, g)),
+            ...(note?.lost ?? []).map((g) => h('p', { class: 'loss' }, g)),
           ),
           button(
             'Continuer',
@@ -503,7 +546,6 @@ export class SurvivalPanel {
       );
       return;
     }
-    const dc = eventDc(run.level ?? 3);
     this.event.replaceChildren(
       title(event.title),
       h(
@@ -512,34 +554,109 @@ export class SurvivalPanel {
         tale(eventImage(event), '', h('p', { class: 'story' }, event.text)),
         h(
           'div',
-          { class: 'sv-rewards' },
-          ...event.choices.map((c, i) => {
-            const why = eventChoiceProblem(s, c);
-            // Chances de réussir : un 20 naturel monte d'un degré, un 1 en perd un.
-            const bonus = c.check ? eventBonus(s, this.session.world, c.check) : 0;
-            const chance = Math.min(95, Math.max(5, (21 - (dc - bonus)) * 5));
-            return h(
-              'button',
-              {
-                type: 'button',
-                class: 'sv-reward',
-                disabled: !!why,
-                title: why ?? '',
-                onclick: () => this.act({ type: 'chooseEvent', index: i }),
-              },
-              h('b', {}, c.label),
-              c.check
-                ? h(
-                    'span',
-                    { class: 'gain' },
-                    `${CHECK_NAMES[c.check]} DD ${dc} : ${chance} % de réussite`,
-                  )
-                : null,
-              h('span', { class: 'desc' }, why ? `${c.hint} — ${why}` : c.hint),
-              ...giftLines(run, c),
-            );
-          }),
+          { class: 'sv-choices' },
+          ...event.choices.map((c, i) => this.eventChoice(s, run, c, i)),
         ),
+      ),
+    );
+  }
+
+  /** Un choix : son prix, ses dénouements avec leurs chances, et qui peut le tenter. */
+  private eventChoice(
+    s: GameState,
+    run: SurvivalState,
+    c: EventChoice,
+    index: number,
+  ): HTMLElement {
+    const why = eventChoiceProblem(s, c);
+    const price = [
+      c.cost?.gold ? `${c.cost.gold} po` : '',
+      c.cost?.pieces ? `${c.cost.pieces} pièces de construction` : '',
+    ]
+      .filter(Boolean)
+      .join(' et ');
+    const head = h(
+      'div',
+      { class: 'head' },
+      h('b', {}, c.label),
+      price ? h('span', { class: 'cost' }, price) : null,
+    );
+    const act = (heroId?: string): void => {
+      this.act({ type: 'chooseEvent', index, ...(heroId ? { heroId } : {}) });
+    };
+    if (!c.check)
+      return h(
+        'div',
+        { class: `sv-choice${why ? ' off' : ''}` },
+        head,
+        effectList(c.success),
+        ...giftLines(run, c),
+        h(
+          'div',
+          { class: 'who' },
+          button('Choisir', () => act(), { disabled: why ?? false }),
+        ),
+      );
+    const check = c.check;
+    const dc = eventDc(run.level ?? 3, c);
+    const heroes = eventHeroes(s, this.session.world, check);
+    const best = heroes[0]?.bonus ?? 0;
+    // Les chances sont celles du plus doué ; survoler un autre héros montre les siennes.
+    const ends = eventEnds(c, best, dc).map((x) => {
+      const chance = h('span', { class: `odds ${degreeClass(x.degree)}` }, `${x.chance} %`);
+      return {
+        degree: x.degree,
+        chance,
+        row: h(
+          'div',
+          { class: 'end' },
+          chance,
+          h('span', { class: 'deg' }, EVENT_DEGREE_NAMES[x.degree]),
+          effectList(x.outcome),
+        ),
+      };
+    });
+    const show = (bonus: number): void => {
+      for (const x of eventEnds(c, bonus, dc)) {
+        const e = ends.find((y) => y.degree === x.degree);
+        if (e) e.chance.textContent = `${x.chance} %`;
+      }
+    };
+    return h(
+      'div',
+      { class: `sv-choice${why ? ' off' : ''}` },
+      head,
+      ...ends.map((e) => e.row),
+      ...giftLines(run, c),
+      h(
+        'div',
+        { class: 'who', onmouseleave: () => show(best) },
+        h(
+          'span',
+          { class: 'ask' },
+          `${CHECK_NAMES[check]}, DD ${dc}${c.hard ? (c.hard < 0 ? ' (facile)' : c.hard > 2 ? ' (très difficile)' : ' (difficile)') : ''}`,
+        ),
+        ...heroes.map(({ hero, bonus }) => {
+          const src = portraitImg(hero.templateId);
+          return h(
+            'button',
+            {
+              type: 'button',
+              class: `sv-try${bonus === best ? ' best' : ''}`,
+              disabled: !!why,
+              title:
+                why ??
+                `${hero.name} tente sa chance : ${CHECK_NAMES[check]} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)}. Une séquelle serait pour lui.`,
+              onmouseenter: () => show(bonus),
+              onfocus: () => show(bonus),
+              onclick: () => act(hero.id),
+            },
+            src,
+            h('span', {}, hero.name),
+            h('b', {}, `${eventChance(bonus, dc)} %`),
+          );
+        }),
+        why ? h('span', { class: 'why' }, why) : null,
       ),
     );
   }

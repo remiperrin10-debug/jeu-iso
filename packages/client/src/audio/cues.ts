@@ -136,6 +136,7 @@ export function intentCue(i: Intent): Cue | null {
     case 'survivalBuy':
     case 'sellPieces':
     case 'careFor':
+    case 'cureScar':
       return { sound: 'ui-or' };
     case 'chooseReward':
       return { sound: 'ui-or-gros' };

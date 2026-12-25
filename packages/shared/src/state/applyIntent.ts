@@ -9,6 +9,7 @@ import { isHero } from '../combat/summons.ts';
 import { startNextWave, continueRun } from '../survival/run.ts';
 import {
   chooseEvent,
+  cureScar,
   choosePact,
   careFor,
   chooseRelic,
@@ -145,6 +146,8 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => continueRun(ctx), intent, answers);
     case 'chooseEvent':
       return applyWithCtx(state, world, (ctx) => chooseEvent(ctx, intent), intent, answers);
+    case 'cureScar':
+      return applyWithCtx(state, world, (ctx) => cureScar(ctx, intent), intent, answers);
     case 'choosePact':
       return applyWithCtx(state, world, (ctx) => choosePact(ctx, intent), intent, answers);
     case 'survivalBuy':

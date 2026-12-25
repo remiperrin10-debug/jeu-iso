@@ -192,14 +192,14 @@ describe('la crypte et la défense', () => {
     expect(crossed(s).length).toBeGreaterThan(0);
   });
 
-  it('n° 19 : ni orage ni étoile sous terre ; trois événements propres à la crypte', () => {
+  it('n° 19 : ni orage ni étoile sous terre ; cinq événements propres à la crypte', () => {
     const under = EVENTS.filter((e) => eventFits(start('crypte'), e, 1)).map((e) => e.id);
     const above = EVENTS.filter((e) => eventFits(start('fortin'), e, 1)).map((e) => e.id);
     for (const id of ['orage', 'etoile', 'champion']) {
       expect(under).not.toContain(id);
       expect(above).toContain(id);
     }
-    expect(under.filter((id) => !above.includes(id))).toHaveLength(3);
+    expect(under.filter((id) => !above.includes(id))).toHaveLength(5);
   });
 
   it('n° 29 : le filet cloue au sol ce qui vole, pas ce qui marche ; pas de palissade ici', () => {

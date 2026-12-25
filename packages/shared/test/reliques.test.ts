@@ -6,6 +6,8 @@ import {
   EVENT_WAVES,
   MAX_RELICS,
   RELICS,
+  SCARS,
+  addScar,
   adjustDamage,
   applyDamage,
   applyIntent,
@@ -16,15 +18,21 @@ import {
   createWorld,
   cursedDef,
   defaultHeroSpec,
+  eventChance,
   eventChoiceProblem,
+  eventEnds,
+  eventHeroes,
   itemById,
+  newCreature,
+  outcomeOf,
   rollEvent,
   templateOf,
   threatDef,
   waveRepelled,
+  workPointsPerWave,
   worldFor,
 } from '../src/index.ts';
-import type { Ctx, EventDef, GameState } from '../src/index.ts';
+import type { Ctx, EventDef, GameState, ScarId } from '../src/index.ts';
 import { P, apply, creature, ctxOf, launchWave } from './helpers/combat.ts';
 
 const world = createWorld(buildTestMaps());
@@ -71,18 +79,29 @@ describe('événements', () => {
     expect(launchWave(s, world).survival!.phase).toBe('fight');
   });
 
-  it('données : un choix gratuit et sans jet dans chaque événement, objets connus', () => {
+  it('données : un choix gratuit et sans jet dans chaque événement, objets et suites connus', () => {
+    expect(new Set(EVENTS.map((e) => e.id)).size).toBe(EVENTS.length);
+    const planted = new Set<string>();
     for (const e of EVENTS) {
       const last = e.choices.at(-1)!;
       expect(last.cost ?? last.check, e.id).toBeUndefined();
       for (const c of e.choices) {
         if (c.check) expect(c.failure, `${e.id} ${c.label}`).toBeDefined();
-        for (const o of [c.success, c.failure]) if (o?.item) itemById(o.item.id);
+        else expect(c.failure ?? c.crit ?? c.fumble, `${e.id} ${c.label}`).toBeUndefined();
+        for (const o of [c.success, c.failure, c.crit, c.fumble]) {
+          if (o?.item) itemById(o.item.id);
+          if (o?.next) planted.add(o.next);
+        }
       }
     }
+    expect([...planted].sort()).toEqual(
+      EVENTS.filter((e) => e.chained)
+        .map((e) => e.id)
+        .sort(),
+    );
   });
 
-  it('chaque choix s’applique, réussi comme raté', () => {
+  it('chaque choix s’applique, à tous les degrés', () => {
     const play = (e: EventDef, i: number, seed: number): GameState => {
       const s = repelled(3, 8);
       s.survival!.eventId = e.id;
@@ -95,19 +114,104 @@ describe('événements', () => {
     };
     for (const e of EVENTS)
       e.choices.forEach((c, i) => {
-        const texts = new Set<string>();
-        for (let seed = 1; seed <= (c.check ? 25 : 1); seed++) {
+        const seen = new Set<string>();
+        for (let seed = 1; seed <= 1 || (c.check && seed <= 80 && (seed <= 20 || seen.size < 2)); seed++) {
           const s = play(e, i, seed);
+          const note = s.survival!.eventNote!;
           expect(s.survival!.eventId).toBeNull();
-          expect(s.survival!.eventNote!.title).toBe(e.title);
-          texts.add(s.survival!.eventNote!.text.replace(/^.*\. /, ''));
-          const ok = s.survival!.eventNote!.text.endsWith(c.success.text);
-          const o = ok ? c.success : c.failure!;
+          expect(note.title).toBe(e.title);
+          expect(!!note.roll).toBe(!!c.check);
+          const o = note.roll ? outcomeOf(c, note.roll.degree) : c.success;
+          expect(note.text).toBe(o.text);
+          seen.add(note.text);
           expect(s.survival!.boons ?? []).toEqual([...(o.boons ?? [])]);
           expect(s.survival!.relics ?? []).toHaveLength(o.relic ? 1 : 0);
+          expect((s.survival!.scars ?? []).map((x) => x.id)).toEqual([...(o.scars ?? [])]);
+          expect(s.survival!.eventNext ?? []).toEqual(o.next ? [o.next] : []);
         }
-        if (c.check) expect(texts.size, `${e.id} : ${c.label}`).toBeGreaterThan(1);
+        if (c.check) expect(seen.size, `${e.id} : ${c.label}`).toBeGreaterThan(1);
       });
+  }, 120_000);
+
+  it('chances affichées : les vingt faces, regroupées par dénouement', () => {
+    const c = EVENTS.find((e) => e.id === 'puits')!.choices[0]!;
+    // +9 contre DD 18 : 9 et plus réussissent, 19 et 20 en critique, 1 en échec critique.
+    expect(eventChance(9, 18)).toBe(60);
+    expect(eventEnds(c, 9, 18).map((x) => x.chance)).toEqual([10, 50, 35, 5]);
+  });
+
+  it('un renfort peut tenter sa chance, et la séquelle est pour lui', () => {
+    const s = repelled(3, 8);
+    const w = worldFor(world, s);
+    const team = eventHeroes(s, w, 'athletics');
+    expect(team.map((x) => x.hero.id)).toEqual([s.survival!.heroId]);
+    s.creatures.push({
+      ...newCreature(world.templates['renfort-kael-3']!, 'kael', 'Kael', 'fortin', P(1, 1)),
+      side: 'party',
+      companion: 'kael',
+    });
+    expect(eventHeroes(s, w, 'athletics')[0]!.hero.id).toBe('kael');
+    expect(eventHeroes(s, w, 'arcana')[0]!.hero.id).toBe(s.survival!.heroId);
+    s.survival!.eventId = 'puits';
+    s.survival!.pendingLevel = null;
+    for (let seed = 1; seed < 40; seed++) {
+      s.rng = createRoller(seed).state;
+      const t = apply(s, { type: 'chooseEvent', index: 0, heroId: 'kael' }, world);
+      expect(t.survival!.eventNote!.roll!.heroId).toBe('kael');
+      for (const x of t.survival!.scars ?? [])
+        expect(x.heroId).toBe(x.id === 'cheville' ? 'kael' : undefined);
+    }
+    expect(applyIntent(s, { type: 'chooseEvent', index: 0, heroId: 'personne' }, world).ok).toBe(
+      false,
+    );
+  });
+
+  it('la suite d’un choix passe avant le hasard, à la prochaine vague impaire', () => {
+    const s = repelled(3, 8);
+    s.survival!.eventNext = ['echeance'];
+    const ctx = ctxOf(world, s, createRoller(4));
+    rollEvent(ctx);
+    expect(ctx.s.survival!.eventId).toBe('echeance');
+    expect(ctx.s.survival!.eventNext).toEqual([]);
+    for (let i = 0; i < 60; i++) {
+      rollEvent(ctx);
+      expect(EVENTS.find((e) => e.id === ctx.s.survival!.eventId)!.chained).toBeFalsy();
+    }
+  });
+
+  it('traces : à chaque vague, puis elles s’éteignent ; on peut soigner les mauvaises', () => {
+    let s = start();
+    const run = s.survival!;
+    for (const id of Object.keys(SCARS) as ScarId[]) addScar(s, id, run.heroId);
+    const before = creature(s, run.heroId);
+    const heartHp = creature(s, run.heartId).hp;
+    expect(workPointsPerWave(s)).toBe(4 + 3 - 2);
+    const def = threatDef(1, null);
+    expect(cursedDef(s, 1, def).budget).toBe(Math.round(def.budget * 1.1 * 0.9));
+    expect(cursedDef(s, 1, def).extra).toEqual(['giant-bat']);
+    s = launchWave(s, world);
+    const hero = creature(s, run.heroId);
+    expect(creature(s, run.heartId).hp).toBe(heartHp - 10);
+    expect(hero).toMatchObject({ fatigued: true, drained: 1, doomed: 1, tempHp: 10 });
+    expect(hero.speedFeet).toBe(before.speedFeet);
+    expect(hero.effects!.some((e) => e.kind === 'clumsy')).toBe(true);
+    const ctx = ctxOf(worldFor(world, s), s, createRoller(1));
+    waveRepelled(ctx, 'vague-1');
+    const after = ctx.s.survival!;
+    expect(after.scars!.some((x) => x.id === 'epuise')).toBe(false);
+    expect(after.scars!.every((x) => x.left === 2)).toBe(true);
+    const healed = creature(ctx.s, run.heroId);
+    expect(healed.drained ?? 0).toBe(0);
+    // Soigner : payant, et jamais une bonne trace.
+    ctx.s.combat = null;
+    ctx.s.survival!.pendingLevel = null;
+    ctx.s.money = 1500;
+    const at = (id: ScarId): number => after.scars!.findIndex((x) => x.id === id);
+    const cured = apply(ctx.s, { type: 'cureScar', index: at('cheville') }, world);
+    expect(cured.money).toBe(0);
+    expect(cured.survival!.scars!.some((x) => x.id === 'cheville')).toBe(false);
+    expect(applyIntent(cured, { type: 'cureScar', index: at('cote') }, world).ok).toBe(false);
+    expect(applyIntent(ctx.s, { type: 'cureScar', index: at('elan') }, world).ok).toBe(false);
   });
 
   it('refus sans argent ; jamais deux fois le même tant qu’il en reste', () => {

@@ -21,6 +21,8 @@ import { spellById } from '../data/spells.ts';
 import { isEventWave } from './events.ts';
 import { fearless, hasBoon, hasRelic, isChallenger } from './relics.ts';
 import { maxHpOf, restRecovery } from '../combat/conditions.ts';
+import { addEffect } from '../combat/effects.ts';
+import { ageScars, hasScar, scarDef, scarsOf } from './scars.ts';
 import { HERO_POINTS_MAX, gainHeroPoints, heroPointsOf } from '../combat/heroPoints.ts';
 import { FENN_LEVEL3 } from '../data/pregens.ts';
 import type { Ctx } from '../combat/core.ts';
@@ -346,10 +348,12 @@ export function continueRun(ctx: Ctx): void {
 
 /** Pactes qui renforcent chaque ennemi de la vague. */
 function enemyEdge(s: GameState): Creature['edge'] {
+  const attack =
+    Number(hasPact(s, 'oeil')) +
+    Number(hasTier(s, TIER.fierce)) +
+    Number(hasScar(s, 'malediction'));
   const edge = {
-    ...(hasPact(s, 'oeil') || hasTier(s, TIER.fierce)
-      ? { attack: Number(hasPact(s, 'oeil')) + Number(hasTier(s, TIER.fierce)) }
-      : {}),
+    ...(attack ? { attack } : {}),
     ...(hasPact(s, 'ecailles') ? { ac: 1 } : {}),
     ...(hasPact(s, 'voiles') ? { save: 1 } : {}),
   };
@@ -368,7 +372,11 @@ function armDefenders(ctx: Ctx): void {
   for (const c of s.creatures) {
     if (c.side !== 'party' || c.dead) continue;
     if (c.structure) {
-      if (c.id === run.heartId && hasBoon(s, 'fendu')) c.hp = Math.max(1, c.hp - 20);
+      if (c.id === run.heartId)
+        c.hp = Math.max(
+          1,
+          c.hp - (hasBoon(s, 'fendu') ? 20 : 0) - (hasScar(s, 'fissure') ? 10 : 0),
+        );
       continue;
     }
     const hero = c.id === run.heroId;
@@ -377,6 +385,9 @@ function armDefenders(ctx: Ctx): void {
     if (hasPact(s, 'jambes')) c.speedFeet = Math.max(5, c.speedFeet - 5);
     if (c.npcAlly && hasRelic(s, 'lanterne'))
       c.edge = { label: 'lanterne des veilleurs', attack: 1, damage: 2 };
+    if (c.npcAlly && hasScar(s, 'ferveur')) c.tempHp = Math.max(c.tempHp, 6);
+    if (c.npcAlly && hasScar(s, 'moral')) c.frightened = Math.max(c.frightened, 1);
+    armScars(ctx, c);
     if (!hero) continue;
     if (hasRelic(s, 'cape')) c.edge = { label: 'cape d’ombre', ac: 1 };
     if (hasRelic(s, 'de')) c.heroPoints = Math.min(HERO_POINTS_MAX, heroPointsOf(c) + 1);
@@ -397,6 +408,45 @@ function armDefenders(ctx: Ctx): void {
     }
     if (hasBoon(s, 'fatigue')) c.fatigued = true;
   }
+}
+
+/** Traces laissées par les événements sur ce héros : elles reprennent à chaque vague. */
+function armScars(ctx: Ctx, c: Creature): void {
+  const scars = scarsOf(ctx.s, c.id);
+  if (scars.length === 0) return;
+  for (const { id } of scars)
+    switch (id) {
+      case 'epuise':
+      case 'fievre':
+        c.fatigued = true;
+        break;
+      case 'cheville':
+        c.speedFeet = Math.max(5, c.speedFeet - 10);
+        break;
+      case 'elan':
+        c.speedFeet += 10;
+        break;
+      case 'cote':
+        c.drained = Math.max(c.drained ?? 0, 1);
+        c.hp = Math.min(c.hp, maxHpOf(ctx.world, c));
+        break;
+      case 'main':
+        addEffect(ctx, c, { kind: 'clumsy', value: 1, label: 'Main brûlée (maladroit 1)' });
+        break;
+      case 'cauchemars':
+        c.frightened = Math.max(c.frightened, 2);
+        break;
+      case 'marque':
+        c.doomed = Math.max(c.doomed ?? 0, 1);
+        break;
+      case 'aguerri':
+        c.tempHp = Math.max(c.tempHp, 10);
+        break;
+      case 'inspire':
+        c.heroPoints = Math.min(HERO_POINTS_MAX, heroPointsOf(c) + 1);
+        break;
+    }
+  log(ctx, 'info', `${c.name} : ${scars.map((x) => scarDef(x.id).name.toLowerCase()).join(', ')}.`);
 }
 
 /** Ennemis vaincus : décompte et XP de la run (le tableau des scores s'en sert). */
@@ -474,6 +524,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   run.phase = won ? 'won' : 'prep';
   if (won) run.victory = true;
   else spoils(ctx, fallen, gold);
+  ageScars(s);
   // Lot 9 : un point d'héroïsme par vague repoussée.
   if (!won && !hasPact(s, 'etoile')) gainHeroPoints(ctx, `vague ${run.wave} repoussée`);
   ctx.events.push({ type: 'waveEnded', wave: run.wave, result: won ? 'won' : 'repelled' });

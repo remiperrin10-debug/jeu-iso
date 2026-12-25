@@ -57,7 +57,10 @@ import {
   createSurvivalState,
   createWorld,
   eventById,
+  eventChance,
   eventChoiceProblem,
+  eventDc,
+  eventHeroes,
   isSurvivalMap,
   SURVIVAL_MAPS,
   survivalMapOf,
@@ -368,11 +371,16 @@ export function betweenWaves(s0: GameState, world: World): GameState {
       .find((i) => i >= 0);
     s = apply(s, { type: 'chooseReward', index: pick ?? 0 }, world);
   }
-  // Événement : premier choix payable (l'action), sinon le dernier (« rien ne se passe »).
+  // Événement : le premier choix payable, sauf un jet que personne ne réussit une fois sur deux.
   const event = eventById(s.survival?.eventId ?? '');
   if (event) {
-    const index = event.choices.findIndex((c) => !eventChoiceProblem(s, c));
-    s = apply(s, { type: 'chooseEvent', index }, world);
+    const w = worldFor(world, s);
+    const sound = event.choices.findIndex((c) => {
+      if (eventChoiceProblem(s, c)) return false;
+      const best = c.check ? eventHeroes(s, w, c.check)[0]?.bonus : undefined;
+      return best === undefined || eventChance(best, eventDc(s.survival?.level ?? 3, c)) >= 50;
+    });
+    s = apply(s, { type: 'chooseEvent', index: sound }, world);
   }
   if (s.survival?.pactOffer?.length)
     s = apply(s, { type: 'choosePact', index: pactsAccepted ? 0 : null }, world);
@@ -492,8 +500,7 @@ export function betweenWaves(s0: GameState, world: World): GameState {
       }
   // Challenger : l'entraînement des renforts en retard.
   for (const c of traineesOf(s))
-    s =
-      tryApply(s, { type: 'trainCompanion', companionId: c.companion ?? '' }, world) ?? s;
+    s = tryApply(s, { type: 'trainCompanion', companionId: c.companion ?? '' }, world) ?? s;
   for (const [x, y] of TRAP_SPOTS) {
     if ((s.traps ?? []).length >= Math.min(MAX_TRAPS, 8)) break;
     if ((s.traps ?? []).some((t) => t.pos.x === x && t.pos.y === y)) continue;

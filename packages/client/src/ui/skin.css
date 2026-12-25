@@ -802,3 +802,223 @@
 .sv-work .cost i.full {
   color: #ff9a7a;
 }
+
+/* Événements : les choix et leurs chances, ceux qui les tentent, la roue. */
+.sv-event {
+  width: min(780px, calc(100vw - 32px));
+}
+.sv-event .loss {
+  color: #ef9a83;
+}
+.sv-boons .bad {
+  color: #ef9a83;
+}
+.sv-choices {
+  display: grid;
+  gap: 8px;
+}
+.sv-choice {
+  display: grid;
+  gap: 5px;
+  padding: 9px 12px 10px;
+  background: rgba(12, 8, 5, 0.55);
+  border: 1px solid #6b5330;
+}
+.sv-choice .head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 17px;
+}
+.sv-choice .head b {
+  color: #f0dcae;
+}
+.sv-choice .cost {
+  color: #f3d68c;
+  white-space: nowrap;
+}
+.sv-choice.off {
+  opacity: 0.6;
+}
+.sv-choice .end {
+  display: grid;
+  grid-template-columns: 52px 128px 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+.sv-choice .odds {
+  text-align: center;
+  font-weight: 700;
+  color: #fff;
+  background: #55663a;
+}
+.sv-choice .odds.best {
+  background: #8f6a16;
+}
+.sv-choice .odds.good {
+  background: #3d6e3b;
+}
+.sv-choice .odds.bad {
+  background: #8a3f2c;
+}
+.sv-choice .odds.worst {
+  background: #5e1626;
+}
+.sv-choice .deg {
+  color: #cdb88d;
+}
+.sv-choice .fx {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.sv-choice .fx i {
+  font-style: normal;
+  color: #d9c9a6;
+}
+.sv-choice .fx .up {
+  color: #a9d79a;
+}
+.sv-choice .fx .down {
+  color: #ef9a83;
+}
+.sv-choice .gift {
+  color: #f3d68c;
+  font-size: 14px;
+}
+.sv-choice .who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 3px;
+}
+.sv-choice .who .ask {
+  color: #cdb88d;
+}
+.sv-choice .who .why {
+  color: #ef9a83;
+}
+.sv-try {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 11px 0 0;
+  font: inherit;
+  color: #efe0bd;
+  background: #2b1d10;
+  border: 1px solid #7d6234;
+  cursor: pointer;
+}
+.sv-try.best {
+  border-color: #d9ad55;
+}
+.sv-try:hover:not(:disabled),
+.sv-try:focus-visible {
+  background: #46301a;
+  border-color: #f3d68c;
+}
+.sv-try:disabled {
+  cursor: default;
+}
+.sv-try .gp-portrait {
+  width: 34px;
+  height: 34px;
+  object-fit: cover;
+  object-position: 50% 12%;
+  border: 0;
+  margin: 0;
+}
+.sv-try b {
+  color: #f3d68c;
+}
+.sv-care.scar {
+  grid-template-columns: 1fr auto;
+}
+
+.sv-wheel {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 6px 0 4px;
+  cursor: pointer;
+}
+.sv-wheel svg {
+  width: min(330px, 60vh);
+  height: auto;
+}
+.sv-wheel .face {
+  stroke: #1a100a;
+  stroke-width: 1.5;
+}
+.sv-wheel .face.best {
+  fill: #c9962c;
+}
+.sv-wheel .face.good {
+  fill: #4b8748;
+}
+.sv-wheel .face.bad {
+  fill: #a04a33;
+}
+.sv-wheel .face.worst {
+  fill: #651a2b;
+}
+.sv-wheel text {
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: #fff3d6;
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.sv-wheel .needle path {
+  fill: #f3d68c;
+}
+.sv-wheel .needle circle {
+  fill: #24170d;
+  stroke: #d9ad55;
+  stroke-width: 2.5;
+}
+.sv-wheel .value {
+  font-size: 30px;
+  visibility: hidden;
+}
+.sv-wheel.done .value {
+  visibility: visible;
+}
+.sv-wheel.done .face:not(.hit) {
+  opacity: 0.45;
+}
+.sv-wheel.done .face.hit {
+  stroke: #ffe9b0;
+  stroke-width: 3;
+}
+.sv-wheel .verdict {
+  display: grid;
+  justify-items: center;
+  margin: 0;
+  visibility: hidden;
+}
+.sv-wheel.done .verdict {
+  visibility: visible;
+}
+.sv-wheel .verdict b {
+  font-size: 24px;
+  color: #a9d79a;
+}
+.sv-wheel .verdict.best b {
+  color: #f3d068;
+}
+.sv-wheel .verdict.bad b,
+.sv-wheel .verdict.worst b {
+  color: #ef9a83;
+}
+@media (max-width: 560px) {
+  .sv-choice .end {
+    grid-template-columns: 52px 1fr;
+  }
+  .sv-choice .end .fx {
+    grid-column: 1 / -1;
+  }
+}

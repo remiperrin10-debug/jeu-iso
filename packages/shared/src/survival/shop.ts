@@ -23,14 +23,20 @@ import type { World } from '../state/types.ts';
 import {
   CHECK_NAMES,
   EVENTS,
+  EVENT_DEGREE_NAMES,
+  boonLine,
   eventById,
   eventChoiceProblem,
   eventDc,
   eventFits,
+  outcomeOf,
+  scarLine,
 } from './events.ts';
-import type { EventCheck, EventEffects } from './events.ts';
+import type { EffectLine, EventCheck, EventEffects } from './events.ts';
+import { addScar, hasScar, scarDef } from './scars.ts';
+import type { Scar } from './scars.ts';
 import { CHALLENGER_BANNED, challengerTemplates } from './challenger.ts';
-import { BOONS, hasRelic, isChallenger, maxRelics, relicById, relicsLeft } from './relics.ts';
+import { hasRelic, isChallenger, maxRelics, relicById, relicsLeft } from './relics.ts';
 import { WEAPONS } from '../data/items.ts';
 import {
   COMPANION_IDS,
@@ -46,7 +52,7 @@ import type { MapIndex } from '../grid/mapIndex.ts';
 import { wornById } from '../data/worn.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import type { Ctx } from '../combat/core.ts';
-import { fail, log, templateOf } from '../combat/core.ts';
+import { fail, log, signed, templateOf } from '../combat/core.ts';
 import { formatMoney, itemById } from '../data/equipment.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
@@ -486,6 +492,8 @@ export function priceOf(s: GameState, e: ShopEntry): number {
   let k = 1;
   if (hasPact(s, 'marche-noir')) k *= 1.5;
   if (hasPact(s, 'solde') && e.kind === 'companion') k *= 2;
+  if (hasScar(s, 'mauvais-renom')) k *= 1.25;
+  if (hasScar(s, 'bon-renom')) k *= 0.8;
   if (hasRelic(s, 'comptes')) k *= 0.8;
   // Des pièces d'or entières, sauf pour ce qui vaut moins d'une pièce.
   const unit = e.price >= 100 ? 100 : 10;
@@ -498,7 +506,9 @@ export function goldOf(s: GameState, wave: number): number {
   if (s.survival?.threat?.danger === 1) gold /= 2;
   if (hasPact(s, 'dette')) gold /= 2;
   if (hasTier(s, TIER.poor)) gold *= 0.75;
-  return Math.round(gold / 100) * 100;
+  // Traces des événements : 15 po de plus ou de moins.
+  gold += (hasScar(s, 'tribut') ? 1500 : 0) - (hasScar(s, 'dette') ? 1500 : 0);
+  return Math.max(0, Math.round(gold / 100) * 100);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1098,7 +1108,12 @@ export function rollEvent(ctx: Ctx): void {
   const run = ctx.s.survival;
   if (!run) return;
   run.eventId = drawEvent(ctx);
-  const ends = (eventById(run.eventId ?? '')?.choices ?? []).flatMap((c) => [c.success, c.failure]);
+  const ends = (eventById(run.eventId ?? '')?.choices ?? []).flatMap((c) => [
+    c.success,
+    c.failure,
+    c.crit,
+    c.fumble,
+  ]);
   run.eventGifts = {
     ...(ends.some((o) => o?.relic) ? { relic: relicReward(ctx) ?? goldReward('relic', 80) } : {}),
     ...(ends.some((o) => o?.permanent) ? { permanent: permanentGift(ctx) } : {}),
@@ -1111,21 +1126,65 @@ function permanentGift(ctx: Ctx): Reward {
   );
 }
 
+/** La suite d'un ancien choix d'abord ; sinon un événement pas encore vu. */
 function drawEvent(ctx: Ctx): string | null {
   const s = ctx.s;
-  const seen = s.survival?.eventsSeen ?? [];
-  const fits = EVENTS.filter((e) => eventFits(s, e, aliveGuards(s)));
+  const run = s.survival;
+  const guards = aliveGuards(s);
+  const due = (run?.eventNext ?? []).find((id) => {
+    const e = eventById(id);
+    return !!e && eventFits(s, e, guards);
+  });
+  if (run && due) {
+    run.eventNext = (run.eventNext ?? []).filter((id) => id !== due);
+    return due;
+  }
+  const seen = run?.eventsSeen ?? [];
+  const fits = EVENTS.filter((e) => !e.chained && eventFits(s, e, guards));
   const fresh = fits.filter((e) => !seen.includes(e.id));
   return pick(ctx, fresh.length > 0 ? fresh : fits)?.id ?? null;
 }
 
-/** Bonus du magicien au jet d'un événement. */
-export function eventBonus(s: GameState, world: World, check: EventCheck): number {
-  const hero = heroOf(s);
-  if (!hero) return 0;
-  const t = templateOf(world, hero);
-  // Arcanes maîtrisées : Intelligence +4, 2 de maîtrise, plus le niveau.
-  return check === 'arcana' ? 6 + t.level : t[check];
+const CHECK_ATTRIBUTE = {
+  arcana: 'int',
+  occultism: 'int',
+  society: 'int',
+  crafting: 'int',
+  religion: 'wis',
+  nature: 'wis',
+  medicine: 'wis',
+  diplomacy: 'cha',
+  deception: 'cha',
+  acrobatics: 'dex',
+  stealth: 'dex',
+} as const;
+
+/** Bonus d'un héros au jet d'un événement ; compétence non entraînée : l'attribut seul. */
+export function eventBonus(world: World, c: Creature, check: EventCheck): number {
+  const t = templateOf(world, c);
+  switch (check) {
+    case 'perception':
+    case 'will':
+    case 'fortitude':
+    case 'reflex':
+    case 'intimidation':
+      return t[check];
+    case 'athletics':
+      return athleticsOf(world, c);
+    default:
+      return t.skills?.[check] ?? t.attributes[CHECK_ATTRIBUTE[check]];
+  }
+}
+
+/** Ceux qui peuvent tenter un jet, du plus doué au moins doué. */
+export function eventHeroes(
+  s: GameState,
+  world: World,
+  check: EventCheck,
+): { hero: Creature; bonus: number }[] {
+  return equipped(s)
+    .map((hero) => ({ hero, bonus: eventBonus(world, hero, check) }))
+    .sort((a, b) => b.bonus - a.bonus);
 }
 
 export function chooseEvent(ctx: Ctx, intent: Extract<Intent, { type: 'chooseEvent' }>): void {
@@ -1136,6 +1195,9 @@ export function chooseEvent(ctx: Ctx, intent: Extract<Intent, { type: 'chooseEve
   if (!event || !choice) fail('not_allowed', 'Aucun événement en cours.');
   const problem = eventChoiceProblem(s, choice);
   if (problem) fail('not_allowed', problem);
+  const heroes = choice.check ? eventHeroes(s, ctx.world, choice.check) : [];
+  const who = intent.heroId ? heroes.find((x) => x.hero.id === intent.heroId) : heroes[0];
+  if (choice.check && !who) fail('not_allowed', 'Ce héros ne peut pas tenter sa chance.');
   const spent = (choice.cost?.gold ?? 0) * 100;
   if (spent) {
     s.money -= spent;
@@ -1144,30 +1206,44 @@ export function chooseEvent(ctx: Ctx, intent: Extract<Intent, { type: 'chooseEve
   if (choice.cost?.pieces && run.works)
     run.works = { ...run.works, points: run.works.points - choice.cost.pieces };
   let out = choice.success;
-  let roll = '';
-  if (choice.check) {
+  let roll: NonNullable<NonNullable<typeof run.eventNote>['roll']> | undefined;
+  let told = '';
+  if (choice.check && who) {
     const natural = ctx.dice.die(20);
-    const bonus = eventBonus(s, ctx.world, choice.check);
-    const dc = eventDc(run.level ?? 3);
-    const degree = degreeOf(natural + bonus, dc, natural);
-    const ok = degree === 'success' || degree === 'critSuccess';
-    if (!ok) out = choice.failure ?? { text: '' };
-    roll = `${CHECK_NAMES[choice.check]} ${natural} + ${bonus} = ${natural + bonus} contre DD ${dc} : ${ok ? 'réussi' : 'raté'}. `;
+    const dc = eventDc(run.level ?? 3, choice);
+    const degree = degreeOf(natural + who.bonus, dc, natural);
+    out = outcomeOf(choice, degree);
+    roll = { heroId: who.hero.id, check: choice.check, natural, bonus: who.bonus, dc, degree };
+    told = `${who.hero.name}, ${CHECK_NAMES[choice.check]} : ${natural} ${signed(who.bonus)} = ${natural + who.bonus} contre DD ${dc}. ${EVENT_DEGREE_NAMES[degree]}. `;
   }
   run.eventId = null;
   run.eventsSeen = [...(run.eventsSeen ?? []), event.id];
-  log(ctx, 'info', `${event.title} — ${choice.label}. ${roll}${out.text}`);
-  const got = applyOutcome(ctx, out);
+  log(ctx, 'info', `${event.title} — ${choice.label}. ${told}${out.text}`);
+  const { got, lost } = applyOutcome(ctx, out, who?.hero.id ?? run.heroId);
   run.eventGifts = null;
-  run.eventNote = { title: event.title, text: `${roll}${out.text}`, got };
+  run.eventNote = {
+    title: event.title,
+    text: out.text,
+    got,
+    ...(lost.length ? { lost } : {}),
+    ...(roll ? { roll } : {}),
+  };
 }
 
-/** Applique un dénouement et renvoie ce qui a changé, en clair. */
-function applyOutcome(ctx: Ctx, o: EventEffects): string[] {
+/** Applique un dénouement et renvoie ce qui a changé, en clair : gains d'un côté, pertes de l'autre. */
+function applyOutcome(
+  ctx: Ctx,
+  o: EventEffects,
+  heroId: string,
+): { got: string[]; lost: string[] } {
   const s = ctx.s;
   const run = s.survival;
-  if (!run) return [];
   const got: string[] = [];
+  const lost: string[] = [];
+  if (!run) return { got, lost };
+  const tell = (line: EffectLine): void => {
+    (line.good === false ? lost : got).push(line.text);
+  };
   const give = (r: Reward): void => {
     const relics = run.relics?.length ?? 0;
     const money = s.money;
@@ -1183,8 +1259,19 @@ function applyOutcome(ctx: Ctx, o: EventEffects): string[] {
           : r.label,
     );
   };
-  if (o.gold) give(goldReward('consumable', o.gold));
-  if (o.pieces) give(piecesReward(o.pieces));
+  if (o.gold && o.gold > 0) give(goldReward('consumable', o.gold));
+  if (o.gold && o.gold < 0) {
+    const loss = Math.min(s.money, -o.gold * 100);
+    s.money -= loss;
+    ctx.events.push({ type: 'moneyChanged', delta: -loss });
+    lost.push(`−${formatMoney(loss)}`);
+  }
+  if (o.pieces && o.pieces > 0) give(piecesReward(o.pieces));
+  if (o.pieces && o.pieces < 0 && run.works) {
+    const loss = Math.min(run.works.points, -o.pieces);
+    run.works = { ...run.works, points: run.works.points - loss };
+    lost.push(`−${loss} pièces de construction`);
+  }
   if (o.item) give(itemReward('consumable', o.item.id, o.item.qty));
   if (o.caltrops)
     give({
@@ -1197,12 +1284,11 @@ function applyOutcome(ctx: Ctx, o: EventEffects): string[] {
   if (o.relic) give(run.eventGifts?.relic ?? relicReward(ctx) ?? goldReward('relic', 80));
   if (o.permanent) give(run.eventGifts?.permanent ?? permanentGift(ctx));
   if (o.guards && o.guards > 0) give(guardReward(o.guards));
-  if (o.guards && o.guards < 0) {
-    const lost = s.creatures.filter((c) => c.npcAlly && !c.dead).at(-1);
-    if (lost) {
-      s.creatures = s.creatures.filter((c) => c.id !== lost.id);
-      got.push(`${lost.name} est perdu`);
-    }
+  for (let i = 0; i < -(o.guards ?? 0); i++) {
+    const gone = s.creatures.filter((c) => c.npcAlly && !c.dead).at(-1);
+    if (!gone) break;
+    s.creatures = s.creatures.filter((c) => c.id !== gone.id);
+    lost.push(`${gone.name} est perdu`);
   }
   if (o.heroPoint) {
     gainHeroPoints(ctx, 'événement');
@@ -1210,9 +1296,49 @@ function applyOutcome(ctx: Ctx, o: EventEffects): string[] {
   }
   if (o.boons?.length) {
     run.boons = [...new Set([...(run.boons ?? []), ...o.boons])];
-    got.push(...o.boons.map((b) => BOONS[b]));
+    o.boons.map(boonLine).forEach(tell);
   }
-  return got;
+  for (const id of o.scars ?? []) {
+    const scar = addScar(s, id, heroId);
+    const line = scarLine(id);
+    const name = s.creatures.find((c) => c.id === scar?.heroId)?.name;
+    tell(name ? { ...line, text: `${line.text} (${name})` } : line);
+  }
+  if (o.next) {
+    run.eventNext = [...(run.eventNext ?? []).filter((id) => id !== o.next), o.next];
+    got.push('Cette histoire aura une suite, après la prochaine vague impaire.');
+  }
+  return { got, lost };
+}
+
+/** Pourquoi cette trace ne se soigne pas maintenant, ou null. */
+export function cureProblem(s: GameState, scar: Scar): string | null {
+  const care = scarDef(scar.id).care;
+  if (!care) return 'Seul le repos en vient à bout.';
+  if (scar.heroId && hasTier(s, TIER.noCare)) return 'L’infirmerie est fermée à ce palier.';
+  if (care.gold && s.money < care.gold * 100) return 'Pas assez d’or.';
+  if (care.pieces && (s.survival?.works?.points ?? 0) < care.pieces)
+    return 'Pas assez de pièces de construction.';
+  return null;
+}
+
+/** Se débarrasser d'une séquelle avant son terme. */
+export function cureScar(ctx: Ctx, intent: Extract<Intent, { type: 'cureScar' }>): void {
+  const run = requirePrep(ctx);
+  const s = ctx.s;
+  const scar = run.scars?.[intent.index];
+  if (!scar || scarDef(scar.id).good) fail('not_allowed', 'Rien à soigner.');
+  const problem = cureProblem(s, scar);
+  if (problem) fail('not_allowed', problem);
+  const { name, care } = scarDef(scar.id);
+  if (care?.gold) {
+    s.money -= care.gold * 100;
+    ctx.events.push({ type: 'moneyChanged', delta: -care.gold * 100 });
+  }
+  if (care?.pieces && run.works)
+    run.works = { ...run.works, points: run.works.points - care.pieces };
+  run.scars = run.scars?.filter((x) => x !== scar);
+  log(ctx, 'info', `${name} : c’est fini.`);
 }
 
 /** Boss possibles : un toutes les cinq vagues ; après la 25e, ceux des vagues 20 et plus. */

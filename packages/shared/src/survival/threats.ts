@@ -14,6 +14,7 @@ import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { bossById } from '../data/bosses.ts';
 import { ELITE_IDS } from '../data/bestiary.ts';
 import { hasBoon, hasPact } from './relics.ts';
+import { hasScar } from './scars.ts';
 import type { GameState, SurvivalState } from '../state/types.ts';
 import type { Reward } from './hero.ts';
 import { TIER, hasTier } from './tiers.ts';
@@ -620,11 +621,12 @@ export function leaderOf(def: WaveDef): string {
 /** Mode Challenger : un cinquième d'ennemis de plus à chaque vague (réglé par simulation). */
 export const CHALLENGER_CROWD = 1.2;
 
-/** Vague modifiée par la carte et par les pactes acceptés. */
+/** Vague modifiée par la carte, les pactes acceptés et les traces des événements. */
 export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
   const leader = hasPact(s, 'meneur') ? leaderOf(def) : null;
   const extra = [
     ...Array.from({ length: hasPact(s, 'ailes') ? (wave >= 7 ? 2 : 1) : 0 }, () => 'giant-bat'),
+    ...(hasScar(s, 'nid') ? ['giant-bat'] : []),
     ...(leader ? [leader] : []),
   ];
   const engine = hasPact(s, 'train') && wave >= SIEGE_FROM ? moreEngine(s, def) : null;
@@ -637,7 +639,9 @@ export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
         (hasTier(s, 1) ? CHALLENGER_CROWD : 1) *
         (hasTier(s, TIER.crowd) ? 1.15 : 1) *
         (hasBoon(s, 'renforces') ? 1.25 : 1) *
-        (hasBoon(s, 'affaiblis') ? 0.8 : 1),
+        (hasBoon(s, 'affaiblis') ? 0.8 : 1) *
+        (hasScar(s, 'traque') ? 1.1 : 1) *
+        (hasScar(s, 'guetteurs') ? 0.9 : 1),
     ),
     sides: hasPact(s, 'encerclement') ? 4 : def.sides,
     ...(extra.length ? { extra } : {}),

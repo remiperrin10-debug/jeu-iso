@@ -71,6 +71,7 @@ export * from './survival/threats.ts';
 export * from './survival/relics.ts';
 export * from './survival/daily.ts';
 export * from './survival/events.ts';
+export * from './survival/scars.ts';
 export * from './data/bosses.ts';
 export * from './combat/bosses.ts';
 export * from './combat/siege.ts';

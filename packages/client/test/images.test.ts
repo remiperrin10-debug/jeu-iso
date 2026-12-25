@@ -46,7 +46,7 @@ describe('images peintes', () => {
       missing(
         // Ceux d'une carte ont sa vue, en attendant leur scène.
         EVENTS.map((e) =>
-          e.mapId ? `images/cartes/${e.mapId}.webp` : `images/evenements/${e.id}.webp`,
+          e.mapId ? `images/cartes/${e.mapId}.webp` : `images/evenements/${e.image ?? e.id}.webp`,
         ),
       ),
     ).toEqual([]);

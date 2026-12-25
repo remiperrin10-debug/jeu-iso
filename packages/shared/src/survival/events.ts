@@ -1,14 +1,27 @@
 /**
- * Survie, étape B : les événements entre les vagues (après les vagues impaires). Un court texte, deux
- * ou trois choix ; certains demandent un jet au magicien, contre le DD de son niveau (GM Core, DD par
- * niveau : 18 au niveau 3, 19 au niveau 4, 20 au niveau 5). Arcanes : compétence maîtrisée d'un
- * magicien d'Intelligence +4. Le reste est inventé pour le jeu.
+ * Survie, étape B : les événements entre les vagues (après les vagues impaires). Un court texte et
+ * deux à quatre choix. Beaucoup demandent un jet : le magicien ou un renfort tente sa chance, contre
+ * le DD de son niveau (GM Core, « DCs by Level »), ajusté de −2 (facile), +2 (difficile) ou +5 (très
+ * difficile). Le degré de réussite compte : certains choix ont un dénouement à part pour le critique
+ * ou l'échec critique. Un dénouement peut laisser une trace de plusieurs vagues (scars.ts) ou
+ * préparer une suite, qui arrive après la prochaine vague impaire. Les textes et les effets sont
+ * inventés pour le jeu ; le principe (choix, chances affichées, conséquences) vient de Renowned
+ * Explorers.
+ *
+ * Le dernier choix est toujours gratuit et sans jet, mais il peut coûter quelque chose.
  */
+import { degreeOf } from '../rules/checks.ts';
+import type { Degree } from '../rules/checks.ts';
 import { levelDc } from '../combat/spells11.ts';
 import type { GameState } from '../state/types.ts';
 import type { SurvivalMapId } from '../maps/survivalMaps.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
+import { itemById } from '../data/equipment.ts';
+import { BOONS } from './relics.ts';
 import type { BoonId } from './relics.ts';
+import { scarDef, wavesLabel } from './scars.ts';
+import type { ScarId } from './scars.ts';
+import { MORE_EVENTS } from './events2.ts';
 
 export const EVENT_WAVES: readonly number[] = [1, 3, 5, 7, 9];
 
@@ -17,19 +30,33 @@ export function isEventWave(wave: number): boolean {
   return wave % 2 === 1;
 }
 
-export type EventCheck = 'arcana' | 'perception' | 'will' | 'fortitude' | 'reflex';
-
-export const CHECK_NAMES: Readonly<Record<EventCheck, string>> = {
+/** Ce qu'un événement peut demander. */
+export const CHECK_NAMES = {
   arcana: 'Arcanes',
+  occultism: 'Occultisme',
+  religion: 'Religion',
+  nature: 'Nature',
+  society: 'Société',
+  crafting: 'Artisanat',
+  medicine: 'Médecine',
+  athletics: 'Athlétisme',
+  acrobatics: 'Acrobaties',
+  stealth: 'Discrétion',
+  diplomacy: 'Diplomatie',
+  deception: 'Tromperie',
+  intimidation: 'Intimidation',
   perception: 'Perception',
   will: 'Volonté',
   fortitude: 'Vigueur',
   reflex: 'Réflexes',
-};
+} as const;
+
+export type EventCheck = keyof typeof CHECK_NAMES;
 
 export interface EventEffects {
-  /** Pièces d'or gagnées. */
+  /** Pièces d'or gagnées (ou perdues, dans la limite de la bourse). */
   gold?: number;
+  /** Pièces de construction gagnées ou perdues. */
   pieces?: number;
   caltrops?: number;
   relic?: boolean;
@@ -40,6 +67,10 @@ export interface EventEffects {
   guards?: number;
   heroPoint?: boolean;
   boons?: readonly BoonId[];
+  /** Traces de plusieurs vagues, bonnes ou mauvaises. */
+  scars?: readonly ScarId[];
+  /** Événement qui viendra après la prochaine vague impaire. */
+  next?: string;
 }
 
 export interface EventOutcome extends EventEffects {
@@ -48,12 +79,15 @@ export interface EventOutcome extends EventEffects {
 
 export interface EventChoice {
   label: string;
-  /** Ce qu'on sait avant de choisir. */
-  hint: string;
   cost?: { gold?: number; pieces?: number };
   check?: EventCheck;
+  /** Ajustement du DD (GM Core) : −2 facile, +2 difficile, +5 très difficile. */
+  hard?: -2 | 2 | 5;
   success: EventOutcome;
   failure?: EventOutcome;
+  /** Dénouements à part ; sinon ceux de la réussite et de l'échec. */
+  crit?: EventOutcome;
+  fumble?: EventOutcome;
 }
 
 export interface EventDef {
@@ -66,10 +100,108 @@ export interface EventDef {
   outdoor?: boolean;
   /** Propre à une carte. */
   mapId?: SurvivalMapId;
+  /** Suite d'un autre événement : jamais tirée au hasard. */
+  chained?: boolean;
+  /** Scène d'un autre événement, en attendant la sienne. */
+  image?: string;
   choices: readonly EventChoice[];
 }
 
-export const EVENTS: readonly EventDef[] = [
+export type EventDegree = Degree;
+
+export const EVENT_DEGREE_NAMES: Readonly<Record<EventDegree, string>> = {
+  critSuccess: 'Réussite critique',
+  success: 'Réussi',
+  failure: 'Raté',
+  critFailure: 'Échec critique',
+};
+
+/** Le dénouement de ce degré. */
+export function outcomeOf(c: EventChoice, degree: EventDegree): EventOutcome {
+  const failure = c.failure ?? { text: '' };
+  if (degree === 'critSuccess') return c.crit ?? c.success;
+  if (degree === 'success') return c.success;
+  return degree === 'critFailure' ? (c.fumble ?? failure) : failure;
+}
+
+/** Degré de chacune des 20 faces du dé, dans l'ordre. */
+export function eventFaces(bonus: number, dc: number): EventDegree[] {
+  return Array.from({ length: 20 }, (_, i) => degreeOf(i + 1 + bonus, dc, i + 1));
+}
+
+/** Chances de réussir (critique compris), en %. */
+export function eventChance(bonus: number, dc: number): number {
+  const good = eventFaces(bonus, dc).filter((d) => d === 'success' || d === 'critSuccess');
+  return good.length * 5;
+}
+
+/** Les faces du dé regroupées par dénouement différent, du meilleur au pire. */
+export function eventEnds(
+  c: EventChoice,
+  bonus: number,
+  dc: number,
+): { degree: EventDegree; chance: number; outcome: EventOutcome }[] {
+  const faces = eventFaces(bonus, dc);
+  const own: EventDegree[] = [
+    ...(c.crit ? (['critSuccess'] as const) : []),
+    'success',
+    'failure',
+    ...(c.fumble ? (['critFailure'] as const) : []),
+  ];
+  return own.map((degree) => ({
+    degree,
+    outcome: outcomeOf(c, degree),
+    chance: faces.filter((f) => outcomeOf(c, f) === outcomeOf(c, degree)).length * 5,
+  }));
+}
+
+export interface EffectLine {
+  text: string;
+  /** Bonne nouvelle, mauvaise, ou ni l'un ni l'autre. */
+  good: boolean | null;
+}
+
+const BAD_BOONS: readonly BoonId[] = ['renforces', 'fatigue', 'fendu', 'brume'];
+
+export function boonLine(b: BoonId): EffectLine {
+  return { text: BOONS[b], good: !BAD_BOONS.includes(b) };
+}
+
+/** « Séquelle — Cheville foulée : −10 ft de Vitesse, 3 vagues ». */
+export function scarLine(id: ScarId): EffectLine {
+  const d = scarDef(id);
+  return {
+    text: `${d.good ? 'Élan' : 'Séquelle'} — ${d.name} : ${d.effect}, ${wavesLabel(d.waves)}`,
+    good: d.good,
+  };
+}
+
+const signed = (n: number): string => (n > 0 ? `+${n}` : `−${Math.abs(n)}`);
+
+/** Tout ce qu'un dénouement change, en clair : montré avant de choisir. */
+export function effectLines(o: EventEffects): EffectLine[] {
+  const out: EffectLine[] = [];
+  const add = (text: string, good: boolean | null): void => {
+    out.push({ text, good });
+  };
+  if (o.relic) add('Une relique', true);
+  if (o.permanent) add('Un objet permanent', true);
+  if (o.gold) add(`${signed(o.gold)} po`, o.gold > 0);
+  if (o.pieces)
+    add(
+      `${signed(o.pieces)} pièce${Math.abs(o.pieces) > 1 ? 's' : ''} de construction`,
+      o.pieces > 0,
+    );
+  if (o.item) add(`${o.item.qty} × ${itemById(o.item.id).name}`, true);
+  if (o.caltrops) add(`+${o.caltrops} chausse-trappes à poser`, true);
+  if (o.guards) add(`${signed(o.guards)} garde${Math.abs(o.guards) > 1 ? 's' : ''}`, o.guards > 0);
+  if (o.heroPoint) add('+1 point d’héroïsme', true);
+  out.push(...(o.boons ?? []).map(boonLine), ...(o.scars ?? []).map(scarLine));
+  if (o.next) add('Aura une suite, après la prochaine vague impaire', null);
+  return out;
+}
+
+const FIRST_EVENTS: readonly EventDef[] = [
   {
     id: 'refugies',
     title: 'Des réfugiés dans la nuit',
@@ -77,13 +209,11 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Les nourrir et les armer',
-        hint: '15 po : un garde de plus',
         cost: { gold: 15 },
         success: { text: 'L’homme à la fourche prend son poste sans un mot.', guards: 1 },
       },
       {
         label: 'Les interroger d’abord',
-        hint: 'Réussi : deux gardes de plus, sans rien payer. Raté : un espion passe, un quart d’ennemis en plus',
         check: 'perception',
         success: {
           text: 'Vous démasquez l’espion. Les autres, soulagés, se joignent à vous.',
@@ -96,7 +226,6 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Leur refuser l’entrée',
-        hint: 'Rien ne se passe',
         success: { text: 'Ils repartent dans le noir.' },
       },
     ],
@@ -109,13 +238,11 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Acheter l’objet sous le drap',
-        hint: '60 po : une relique',
         cost: { gold: 60 },
         success: { text: 'Le drap tombe. L’objet est plus froid qu’il ne devrait.', relic: true },
       },
       {
         label: 'Acheter ses fioles',
-        hint: '15 po : deux potions de soins inférieures',
         cost: { gold: 15 },
         success: {
           text: 'Les fioles sont poussiéreuses, mais le contenu est bon.',
@@ -124,7 +251,6 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Le saluer et fermer',
-        hint: 'Rien ne se passe',
         success: { text: 'Quand vous vous retournez, la roulotte a disparu.' },
       },
     ],
@@ -136,7 +262,6 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Le faire parler',
-        hint: 'Réussi : un cinquième d’ennemis en moins, et effrayés. Raté : il ment, un quart en plus',
         check: 'will',
         success: {
           text: 'Vous soutenez son regard. Il finit par décrire leur route, et vos pièges les y attendent.',
@@ -149,13 +274,11 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Acheter son bras',
-        hint: '15 po : un garde de plus',
         cost: { gold: 15 },
         success: { text: 'Il mord la pièce, hoche la tête et demande où se tenir.', guards: 1 },
       },
       {
         label: 'Le renvoyer',
-        hint: 'Rien ne se passe',
         success: { text: 'Il s’éloigne en boitant.' },
       },
     ],
@@ -167,23 +290,20 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Verser son sang',
-        hint: 'Une relique, mais le magicien est fatigué à la prochaine vague',
         success: {
           text: 'La rigole boit. La pierre s’ouvre comme une main.',
           relic: true,
-          boons: ['fatigue'],
+          scars: ['epuise'],
         },
       },
       {
         label: 'Prier devant la pierre',
-        hint: 'Réussi : 8 PV temporaires pour vos défenseurs. Raté : le magicien est fatigué',
         check: 'will',
         success: { text: 'Une chaleur se répand dans les rangs.', boons: ['benis'] },
-        failure: { text: 'Quelque chose a répondu, et vous n’avez pas dormi.', boons: ['fatigue'] },
+        failure: { text: 'Quelque chose a répondu, et vous n’avez pas dormi.', scars: ['epuise'] },
       },
       {
         label: 'La recouvrir',
-        hint: 'Rien ne se passe',
         success: { text: 'Trois hommes remettent la terre en place.' },
       },
     ],
@@ -196,7 +316,6 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Attirer la foudre sur leur camp',
-        hint: 'Réussi : un cinquième d’ennemis en moins, et effrayés. Raté : le cœur perd 20 PV',
         check: 'arcana',
         success: {
           text: 'L’éclair tombe où vous l’aviez dit. On entend crier au loin.',
@@ -206,7 +325,6 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Laisser tomber la pluie',
-        hint: 'Ennemis plus lents de 10 ft, mais brume pour tous',
         success: {
           text: 'La plaine devient un bourbier noyé de vapeur.',
           boons: ['lents', 'brume'],
@@ -214,7 +332,6 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Tout consolider',
-        hint: '2 pièces de construction : aucune conséquence, et 1 point d’héroïsme',
         cost: { pieces: 2 },
         success: {
           text: 'La toiture a tenu. Les hommes vous regardent autrement.',
@@ -223,7 +340,6 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Attendre que ça passe',
-        hint: 'Rien ne se passe',
         success: { text: 'L’orage tourne et s’en va.' },
       },
     ],
@@ -235,14 +351,12 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Fouiller à fond',
-        hint: 'Réussi : 16 pièces de construction. Raté : 4',
         check: 'perception',
         success: { text: 'Un double fond : tout y est.', pieces: 16 },
         failure: { text: 'Du bois pourri, pour l’essentiel.', pieces: 4 },
       },
       {
         label: 'Vendre le lot',
-        hint: '25 po',
         success: { text: 'Un colporteur emporte tout sans poser de question.', gold: 25 },
       },
     ],
@@ -254,21 +368,18 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Lire les runes',
-        hint: 'Réussi : un objet permanent. Raté : explosion, le magicien est fatigué',
         check: 'arcana',
         success: { text: 'Le dernier mot prononcé, la serrure soupire.', permanent: true },
-        failure: { text: 'C’était le mauvais mot.', boons: ['fatigue'] },
+        failure: { text: 'C’était le mauvais mot.', scars: ['epuise'] },
       },
       {
         label: 'Le forcer',
-        hint: 'Réussi : 70 po. Raté : 10 po, et le contenu est brisé',
         check: 'fortitude',
         success: { text: 'La charnière cède avant votre épaule.', gold: 70 },
         failure: { text: 'Le coffre s’ouvre, son contenu aussi.', gold: 10 },
       },
       {
         label: 'Le vendre fermé',
-        hint: '25 po',
         success: { text: 'Le risque est désormais celui d’un autre.', gold: 25 },
       },
     ],
@@ -281,18 +392,16 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Relever le défi',
-        hint: 'Réussi : ennemis effrayés et 1 point d’héroïsme. Raté : le magicien est fatigué',
         check: 'reflex',
         success: {
           text: 'Sa lance fend l’air. Votre réponse, non.',
           boons: ['effrayes'],
           heroPoint: true,
         },
-        failure: { text: 'Vous revenez vivant, porté par deux gardes.', boons: ['fatigue'] },
+        failure: { text: 'Vous revenez vivant, porté par deux gardes.', scars: ['epuise'] },
       },
       {
         label: 'Le faire abattre',
-        hint: '20 po de prime, mais la bande enrage : un quart d’ennemis en plus',
         success: {
           text: 'Le carreau part. Un grondement monte de la plaine.',
           gold: 20,
@@ -301,7 +410,6 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'L’ignorer',
-        hint: 'Rien ne se passe',
         success: { text: 'Il crache, reprend sa lance et s’en va.' },
       },
     ],
@@ -314,22 +422,19 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Payer un guérisseur',
-        hint: '15 po : 8 PV temporaires pour vos défenseurs',
         cost: { gold: 15 },
         success: { text: 'La fièvre tombe, et le moral remonte.', boons: ['benis'] },
       },
       {
         label: 'Les veiller toute la nuit',
-        hint: 'Le magicien est fatigué, mais gagne 1 point d’héroïsme',
         success: {
           text: 'À l’aube, ils tiennent debout. Vous, un peu moins.',
-          boons: ['fatigue'],
+          scars: ['epuise'],
           heroPoint: true,
         },
       },
       {
         label: 'Les isoler dehors',
-        hint: 'Vous perdez un garde',
         success: { text: 'Un seul revient le lendemain.', guards: -1 },
       },
     ],
@@ -341,7 +446,6 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Écouter',
-        hint: 'Réussi : une relique. Raté : le cœur perd 20 PV à la prochaine vague',
         check: 'will',
         success: {
           text: 'Elle vous confie où elle est tombée, et ce qu’elle portait.',
@@ -351,14 +455,12 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'La libérer',
-        hint: 'Réussi : 8 PV temporaires pour vos défenseurs. Raté : rien',
         check: 'arcana',
         success: { text: 'Elle sourit, et l’air devient plus léger.', boons: ['benis'] },
         failure: { text: 'Le rituel échoue. Elle s’efface quand même.' },
       },
       {
         label: 'Détourner les yeux',
-        hint: 'Rien ne se passe',
         success: { text: 'Au troisième battement de cils, elle n’est plus là.' },
       },
     ],
@@ -370,19 +472,16 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Les défenses',
-        hint: '20 po : 9 pièces de construction',
         cost: { gold: 20 },
         success: { text: 'Le marteau ne s’arrête pas de la nuit.', pieces: 9 },
       },
       {
         label: 'Mon équipement',
-        hint: '50 po : un objet permanent au hasard',
         cost: { gold: 50 },
         success: { text: '« Prends-en soin. Je ne les refais pas. »', permanent: true },
       },
       {
         label: 'Rien, merci',
-        hint: 'Rien ne se passe',
         success: { text: 'Elle hausse les épaules et replie l’enclume.' },
       },
     ],
@@ -395,20 +494,17 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Les prendre à revers',
-        hint: 'Réussi : un cinquième d’ennemis en moins. Raté : le magicien est fatigué',
         check: 'reflex',
         success: { text: 'Aucun des trois n’a fait son rapport.', boons: ['affaiblis'] },
-        failure: { text: 'Une branche craque. La poursuite dure des heures.', boons: ['fatigue'] },
+        failure: { text: 'Une branche craque. La poursuite dure des heures.', scars: ['epuise'] },
       },
       {
         label: 'Piéger leur retour',
-        hint: '2 pièces de construction : 6 chausse-trappes à poser',
         cost: { pieces: 2 },
         success: { text: 'Vos hommes martèlent des pointes jusqu’au soir.', caltrops: 6 },
       },
       {
         label: 'Les laisser compter',
-        hint: 'Rien ne se passe',
         success: { text: 'Ils finissent par repartir.' },
       },
     ],
@@ -421,7 +517,6 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Jouer, l’œil ouvert',
-        hint: '15 po de mise. Réussi : vous en récupérez 45. Raté : tout est perdu',
         cost: { gold: 15 },
         check: 'perception',
         success: { text: 'Vous retournez le dé pipé devant tout le monde.', gold: 45 },
@@ -429,13 +524,11 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Offrir une tournée',
-        hint: '10 po : 8 PV temporaires pour vos défenseurs',
         cost: { gold: 10 },
         success: { text: 'On chante faux jusqu’à la relève.', boons: ['benis'] },
       },
       {
         label: 'Confisquer les dés',
-        hint: 'Rien ne se passe',
         success: { text: 'La soirée se termine en silence.' },
       },
     ],
@@ -448,14 +541,12 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Courir la chercher',
-        hint: 'Réussi : une relique. Raté : l’ennemi l’a trouvée, un quart d’ennemis en plus',
         check: 'reflex',
         success: { text: 'Elle tient dans votre paume, encore tiède.', relic: true },
         failure: { text: 'Le cratère est vide, et bordé de traces.', boons: ['renforces'] },
       },
       {
         label: 'L’étudier de loin',
-        hint: 'Réussi : 1 point d’héroïsme et 15 po. Raté : rien',
         check: 'arcana',
         success: {
           text: 'Vos notes se vendront cher, un jour. L’éclat ramassé, dès demain.',
@@ -466,7 +557,6 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Rester à l’abri',
-        hint: 'Rien ne se passe',
         success: { text: 'La lueur décroît, puis plus rien.' },
       },
     ],
@@ -480,7 +570,6 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Briser les scellés',
-        hint: 'Réussi : une relique. Raté : le magicien est fatigué, et un quart d’ennemis en plus',
         check: 'fortitude',
         success: {
           text: 'Il n’y a pas de corps. Seulement ce qu’on ne voulait pas voir rejoindre le monde.',
@@ -488,12 +577,12 @@ export const EVENTS: readonly EventDef[] = [
         },
         failure: {
           text: 'Le couvercle retombe. Le bruit court dans toutes les galeries, et quelque chose y répond.',
-          boons: ['fatigue', 'renforces'],
+          boons: ['renforces'],
+          scars: ['epuise'],
         },
       },
       {
         label: 'Prendre les offrandes au pied',
-        hint: '30 po',
         success: {
           text: 'Des bagues, une coupe, des dents en or. Vous ne comptez pas tout de suite.',
           gold: 30,
@@ -501,7 +590,6 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Relever le mur',
-        hint: 'Rien ne se passe',
         success: { text: 'La dernière pierre posée, plus personne n’en parle.' },
       },
     ],
@@ -514,7 +602,6 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Le suivre jusqu’au bout',
-        hint: 'Réussi : un cinquième d’ennemis en moins, et 6 chausse-trappes. Raté : le magicien est fatigué',
         check: 'perception',
         success: {
           text: 'Le boyau débouche dans leur dos. Vous repartez avec leurs propres pointes.',
@@ -523,12 +610,11 @@ export const EVENTS: readonly EventDef[] = [
         },
         failure: {
           text: 'Trois heures à ramper dans le noir pour revenir au même carrefour.',
-          boons: ['fatigue'],
+          scars: ['epuise'],
         },
       },
       {
         label: 'Le murer',
-        hint: '3 pièces de construction : les ennemis perdent 10 ft de Vitesse, privés de leur raccourci',
         cost: { pieces: 3 },
         success: {
           text: 'Les flammes se redressent. Il faudra qu’ils fassent le tour.',
@@ -537,7 +623,6 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Poser une caisse dessus',
-        hint: 'Rien ne se passe',
         success: { text: 'Les flammes penchent toujours. Un peu moins.' },
       },
     ],
@@ -550,7 +635,6 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Leur répondre',
-        hint: 'Réussi : ennemis effrayés et 1 point d’héroïsme. Raté : le cœur perd 20 PV à la prochaine vague',
         check: 'will',
         success: {
           text: 'Ils veulent la paix, eux aussi. Cette nuit, ils parleront à d’autres que vous.',
@@ -564,18 +648,18 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Leur laisser une offrande',
-        hint: '15 po : 8 PV temporaires pour vos défenseurs',
         cost: { gold: 15 },
         success: { text: 'Le murmure devient presque une berceuse.', boons: ['benis'] },
       },
       {
         label: 'Boucher ses oreilles',
-        hint: 'Rien ne se passe',
         success: { text: 'La cire tient jusqu’au matin.' },
       },
     ],
   },
 ];
+
+export const EVENTS: readonly EventDef[] = [...FIRST_EVENTS, ...MORE_EVENTS];
 
 /** Cet événement peut-il arriver ici ? (carte, ciel ouvert, garde en vie) */
 export function eventFits(s: GameState, e: EventDef, guards: number): boolean {
@@ -589,9 +673,9 @@ export function eventById(id: string): EventDef | undefined {
   return EVENTS.find((e) => e.id === id);
 }
 
-/** DD du niveau (GM Core, « DCs by Level »). */
-export function eventDc(level: number): number {
-  return levelDc(level);
+/** DD du niveau (GM Core, « DCs by Level »), ajusté par le choix. */
+export function eventDc(level: number, c?: EventChoice): number {
+  return levelDc(level) + (c?.hard ?? 0);
 }
 
 /** Pourquoi ce choix est impossible maintenant, ou null. */

@@ -22,15 +22,22 @@ import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, Intent, WorkKind, World } from '../state/types.ts';
 import { hasRelic } from './relics.ts';
 import { MAX_TRAPS } from './shop.ts';
+import { hasScar } from './scars.ts';
 import { hasPact, repairedHp } from './threats.ts';
 
 export const WORK_POINTS_START = 12;
 export const WORK_POINTS_PER_WAVE = 4;
 export const MAX_WORKS = 24;
 
-/** Pièces gagnées par vague (pacte « Outils rouillés », relique « Enclume naine »). */
+/** Pièces gagnées par vague (pacte « Outils rouillés », relique « Enclume naine », traces). */
 export function workPointsPerWave(s: GameState): number {
-  return WORK_POINTS_PER_WAVE + (hasRelic(s, 'enclume') ? 2 : 0) - (hasPact(s, 'outils') ? 2 : 0);
+  const n =
+    WORK_POINTS_PER_WAVE +
+    (hasRelic(s, 'enclume') ? 2 : 0) -
+    (hasPact(s, 'outils') ? 2 : 0) +
+    (hasScar(s, 'filon') ? 3 : 0) -
+    (hasScar(s, 'voleur') ? 2 : 0);
+  return Math.max(0, n);
 }
 
 /** Distance des arrivées ennemies où l'on ne bâtit pas (cases). */

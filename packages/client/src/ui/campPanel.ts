@@ -9,11 +9,16 @@ import type {
   Intent,
   Reward,
   ShopEntry,
+  Scar,
   SurvivalState,
   TollSource,
 } from '@jeu-iso/shared';
 import {
   BOONS,
+  boonLine,
+  cureProblem,
+  scarDef,
+  wavesLabel,
   DANGER_NAMES,
   ENGINES,
   HEART_UPGRADE,
@@ -603,7 +608,21 @@ export class CampPanel {
       );
     if (run.boons?.length)
       out.push(
-        h('ul', { class: 'sv-pacts sv-boons' }, ...run.boons.map((b) => h('li', {}, BOONS[b]))),
+        h(
+          'ul',
+          { class: 'sv-pacts sv-boons' },
+          ...run.boons.map((b) => h('li', { class: boonLine(b).good ? '' : 'bad' }, BOONS[b])),
+        ),
+      );
+    if (run.scars?.length)
+      out.push(
+        h(
+          'ul',
+          { class: 'sv-pacts sv-boons' },
+          ...run.scars.map((x) =>
+            h('li', { class: scarDef(x.id).good ? '' : 'bad' }, this.scarText(s, x)),
+          ),
+        ),
       );
     const relics = run.relics ?? [];
     const pacts = run.pacts ?? [];
@@ -642,6 +661,39 @@ export class CampPanel {
     return out;
   }
 
+  /** « Kael — Cheville foulée : −10 ft de Vitesse (encore 2 vagues) ». */
+  private scarText(s: GameState, x: Scar): string {
+    const d = scarDef(x.id);
+    const who = s.creatures.find((c) => c.id === x.heroId)?.name;
+    return `${who ? `${who} — ` : ''}${d.name} : ${d.effect} (encore ${wavesLabel(x.left)})`;
+  }
+
+  /** Séquelles des événements : on peut s'en débarrasser avant leur terme. */
+  private scarRows(s: GameState): HTMLElement[] {
+    const rows = (s.survival?.scars ?? []).flatMap((x, index) => {
+      const { care, good } = scarDef(x.id);
+      if (good) return [];
+      const price = care?.gold
+        ? formatMoney(care.gold * 100)
+        : care?.pieces
+          ? `${care.pieces} pièces`
+          : '';
+      return [
+        h(
+          'div',
+          { class: 'sv-care scar' },
+          h('span', {}, this.scarText(s, x)),
+          button(
+            care ? `${x.heroId ? 'Soigner' : 'Régler'} · ${price}` : 'Repos',
+            () => this.host.act({ type: 'cureScar', index }),
+            { disabled: cureProblem(s, x) ?? false },
+          ),
+        ),
+      ];
+    });
+    return rows.length ? [h('h4', {}, 'Séquelles'), ...rows] : [];
+  }
+
   /** Infirmerie : la vague a rendu la moitié des PV perdus, le reste se paie. */
   private careTab(s: GameState): HTMLElement[] {
     const world = this.session.world;
@@ -654,7 +706,11 @@ export class CampPanel {
         : `Une vague repoussée rend la moitié des PV perdus. L’infirmerie rend le reste : 1 po pour ${careHpPerGold(s)} PV. Potions et sorts marchent aussi.`,
     );
     if (wounded.length === 0)
-      return [h('p', { class: 'sv-ok' }, 'Tout le monde a ses PV au maximum.'), hint];
+      return [
+        h('p', { class: 'sv-ok' }, 'Tout le monde a ses PV au maximum.'),
+        ...this.scarRows(s),
+        hint,
+      ];
     const row = (
       name: string,
       hp: string,
@@ -699,7 +755,7 @@ export class CampPanel {
       all.classList.add('all');
       rows.push(all);
     }
-    return [...rows, hint];
+    return [...rows, ...this.scarRows(s), hint];
   }
 
   /** Pour qui l'on achète : le héros choisi ici, le magicien au départ. */
