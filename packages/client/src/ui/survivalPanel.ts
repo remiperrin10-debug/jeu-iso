@@ -127,6 +127,8 @@ export class SurvivalPanel {
   private busy = false;
   private shownEnd = '';
   private setupForm: HeroSetupForm | null = null;
+  /** « Même départ » en cours. */
+  private restarting = false;
   private levelForm: { level: number; form: LevelUpForm } | null = null;
   private levelLater = 0;
   private tool: MapTool | null = null;
@@ -352,15 +354,23 @@ export class SurvivalPanel {
     if (this.setupForm) return;
     const date = s.survival?.daily;
     // « Même départ » : le dernier personnage et ses réglages, sans repasser par la fiche.
+    if (this.restarting) return;
     const last = !date && takeSameStart() ? lastStart() : null;
     if (last) {
-      const err = this.session.act({
-        type: 'configureHero',
-        spec: last.spec,
-        prepared: last.prepared,
-        ...last.field,
-      });
-      if (!err) return;
+      // Après ce rafraîchissement : la partie change sous nos pieds sinon.
+      this.restarting = true;
+      window.setTimeout(() => {
+        const err = this.session.act({
+          type: 'configureHero',
+          spec: last.spec,
+          prepared: last.prepared,
+          ...last.field,
+        });
+        this.restarting = false;
+        // Refusé (personnage d'une ancienne version) : la fiche s'ouvre.
+        if (err) this.refresh();
+      }, 0);
+      return;
     }
     this.setupForm = new HeroSetupForm({
       onMap: (mapId) => this.game.events.emit('map-displayed', mapId),
