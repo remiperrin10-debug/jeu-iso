@@ -112,7 +112,7 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
       [17, 6],
       [18, 28],
     ],
-    pressure: 1.75,
+    pressure: 1.65,
     bridges: [],
     inside: box(8, 9, 27, 26),
     walls: box(7, 8, 28, 27),

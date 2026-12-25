@@ -1138,7 +1138,9 @@ Le palier 1 est ouvert à tous ; gagner à un palier ouvre le suivant, qui garde
 
 À tous les paliers : un cinquième d'ennemis de plus ; pas de menace de danger faible ; les ennemis visent la cible que leurs coups entament le plus (le magicien compte double), prennent en tenaille plutôt que de tenter une troisième attaque, et s'écartent les uns des autres ; à la fin du tour d'un héros, le boss prend une action (Marcher, Faire un pas ou Frapper, sans malus d'attaques multiples).
 
-Mesures du 25 décembre 2026, avec les nouveaux événements (ordinateur, danger moyen, mode normal) : fortin 8 %, crypte 4 %, village 4 % (96 runs chacun), ponts 6 % (144 runs, pression ramenée de 2,25 à 2,1) ; crypte en Challenger 0 % (36 runs).
+Mesures du 25 décembre 2026, avec la carte de route (ordinateur, danger moyen, mode normal) : fortin 5 %, crypte 8 %, ponts 4 % (96 runs chacun), village 6 % (144 runs, pression ramenée de 1,75 à 1,65) ; crypte en Challenger 0 % (36 runs). L'ordinateur ne visite qu'un lieu par sortie.
+
+Avant elle : mesures du 25 décembre 2026, avec les nouveaux événements (ordinateur, danger moyen, mode normal) : fortin 8 %, crypte 4 %, village 4 % (96 runs chacun), ponts 6 % (144 runs, pression ramenée de 2,25 à 2,1) ; crypte en Challenger 0 % (36 runs).
 
 Avant eux : mesures (ordinateur, danger moyen, mode normal) : fortin 3 % (96 runs), village 4 % (96), crypte 4 % (96), ponts 3 % (192, pression 2,25 ; à 1,9 et 2,2, l'ordinateur y gagnait 12 à 13 % : les budgets avancent par paliers). Mode Challenger, palier 1, village : 1 victoire sur 192. Sur 96 runs, l'écart dû au hasard est d'environ ±4 points.
 
