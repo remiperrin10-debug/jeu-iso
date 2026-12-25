@@ -59,6 +59,9 @@ export function withoutHealing(t: CreatureTemplate): CreatureTemplate {
   };
 }
 
+/** Cœur en Challenger : un quart de PV en plus, depuis que des ennemis chassent les héros. */
+export const HEART_TOUGHER = 1.25;
+
 /** Profils de renforts propres au mode Challenger (seulement ceux qui changent). */
 export function challengerTemplates(world: World): Record<string, CreatureTemplate> {
   const out: Record<string, CreatureTemplate> = {};
@@ -68,6 +71,8 @@ export function challengerTemplates(world: World): Record<string, CreatureTempla
       if (t && (t.abilities.battleMedicine || t.spellcasting?.repertoire?.includes('soothe')))
         out[t.id] = withoutHealing(t);
     }
+  const heart = world.templates['coeur-fortin'];
+  if (heart) out[heart.id] = { ...heart, hpMax: Math.round(heart.hpMax * HEART_TOUGHER) };
   return out;
 }
 

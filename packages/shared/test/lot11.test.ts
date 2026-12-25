@@ -13,6 +13,7 @@ import {
   buildHeroTemplate,
   checkOutcome,
   createRoller,
+  rollRewards,
   createSurvivalState,
   defaultHeroSpec,
   worldFor,
@@ -343,14 +344,12 @@ describe('renforts du mode survie', () => {
     expect(elio.spellcasting?.slots.filter((x) => x.rank === 2)).toHaveLength(3);
   });
 
-  it('après la vague 2, la récompense « renfort » est un personnage', () => {
-    let s = configured();
-    for (let i = 0; i < 2; i++) s = winWave(s);
-    const offer = s.survival?.offer ?? [];
-    const r = offer.findIndex((o) => o.kind === 'reinforcement');
-    expect(offer[r]?.id.startsWith('renfort-')).toBe(true);
-    const id = offer[r]?.id.slice('renfort-'.length) ?? '';
-    s = apply(s, { type: 'chooseReward', index: r }, world);
-    expect(creature(s, id).companion).toBe(id);
+  it('pas de personnage en récompense avant la vague 5', () => {
+    const s = configured();
+    const offer = (wave: number): string =>
+      rollRewards(ctxOf(worldFor(world, s), s, createRoller(wave)), wave)[1]!.id;
+    expect(offer(2)).not.toMatch(/^renfort-/);
+    expect(offer(5)).toMatch(/^renfort-/);
+    expect(offer(8)).toMatch(/^renfort-/);
   });
 });

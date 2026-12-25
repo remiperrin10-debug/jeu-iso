@@ -22,6 +22,8 @@ export const TEX = {
   stairs: (levels: number): string => `stairs-${levels}`,
   deck: 'deck',
   hover: 'hover',
+  /** Liseré d'un bord de haut de mur : n, e, s ou o (à l'écran : haut droite, bas droite…). */
+  rim: (side: number): string => `rim-${side}`,
   pawn: 'pawn',
   pawnOutline: 'pawn-outline',
   ring: 'ring',
@@ -122,6 +124,14 @@ export function generateTextures(scene: Phaser.Scene): void {
   }
   make(TEX.deck, TW, TH + DECK_THICKNESS, () => drawBlock(g, DECK_THICKNESS, false, true));
 
+  // Bords du losange : 0 vers (x, y−1), 1 vers (x+1, y), 2 vers (x, y+1), 3 vers (x−1, y).
+  topDiamond().forEach((a, i, all) => {
+    const b = all[(i + 1) % all.length] ?? a;
+    make(TEX.rim(i), TW, TH, () => {
+      g.lineStyle(2.5, 0xffffff, 1);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+    });
+  });
   make(TEX.hover, TW, TH, () => {
     g.fillStyle(0xffffff, 0.22);
     g.fillPoints(topDiamond(), true);

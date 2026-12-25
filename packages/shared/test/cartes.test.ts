@@ -214,12 +214,12 @@ describe('construction', () => {
     let s = run('crypte');
     expect(workProblem(s, world, 'barricade', P(5, 9))).toMatch(/arrivée/);
     expect(workProblem(s, world, 'barricade', P(0, 0))).toMatch(/sol/);
-    // Cinq portes murées : la sixième est refusée en palissade, pas en barricade.
+    // Tous les couloirs fermés par des braseros : le dernier est refusé, pas en barricade.
     s = { ...s, survival: { ...s.survival!, works: { points: 40, placed: [] } } };
     const [last, ...rest] = [P(14, 10), P(20, 10), P(21, 10), P(14, 25), P(15, 25), P(20, 25)];
     for (const p of [...rest, P(21, 25), P(10, 17), P(10, 18), P(25, 17), P(25, 18), P(15, 10)])
-      s = apply(s, { type: 'buildWork', kind: 'palisade', pos: p }, world);
-    expect(workProblem(s, world, 'palisade', last!)).toMatch(/chemin/);
+      s = apply(s, { type: 'buildWork', kind: 'brazier', pos: p }, world);
+    expect(workProblem(s, world, 'brazier', last!)).toMatch(/chemin/);
     expect(workProblem(s, world, 'barricade', last!)).toBeNull();
     const busy = fight(run('village'), [], 'fenn');
     expect(workProblem(busy, world, 'barricade', P(12, 13))).toMatch(/entre les vagues/);

@@ -87,7 +87,7 @@ import {
   undoSpellshape,
 } from './spells.ts';
 import { addEffect, retch } from './effects.ts';
-import { trapAt, triggerTrap } from './traps.ts';
+import { netAt, trapAt, triggerNet, triggerTrap } from './traps.ts';
 import { enterZones, slowedByZones } from './zones.ts';
 import {
   afterCombatAction,
@@ -193,12 +193,12 @@ export function doorAction(ctx: Ctx, intent: Extract<Intent, { type: 'door' }>):
   if (!door) fail('invalid_target', 'Porte introuvable.');
   const c = s.combat ? requireActive(ctx, intent.creatureId, 1) : getCreature(s, intent.creatureId);
   if (!canAct(c)) fail('not_allowed', `${c.name} ne peut pas agir.`);
-  if (
-    c.mapId !== door.mapId ||
-    Math.max(Math.abs(c.pos.x - door.pos.x), Math.abs(c.pos.y - door.pos.y)) !== 1
-  )
+  // Survie, pendant les préparatifs : la garnison ouvre et ferme les portes sur un ordre.
+  const order = !s.combat && s.survival?.phase === 'prep';
+  const near = Math.max(Math.abs(c.pos.x - door.pos.x), Math.abs(c.pos.y - door.pos.y)) === 1;
+  if (c.mapId !== door.mapId || (!order && !near))
     fail('out_of_range', 'Il faut se tenir à côté de la porte.');
-  if (!canOpenDoors(ctx.world, c))
+  if (!order && !canOpenDoors(ctx.world, c))
     fail('not_allowed', `${c.name} n’a pas de mains pour ouvrir une porte.`);
   const closing = !!door.doorOpen;
   if (closing && occupant(s, door.mapId, door.pos, door.id))
@@ -247,7 +247,7 @@ function pathCells(ctx: Ctx, c: Creature, path: Pos[]): Cell[] {
       fail(
         'invalid_step',
         occupant(ctx.s, c.mapId, to, c.id)?.structure
-          ? 'On ne traverse pas un ouvrage du fortin.'
+          ? 'On ne traverse pas un ouvrage.'
           : 'On ne traverse pas la case d’un ennemi.',
       );
   }
@@ -356,6 +356,18 @@ function moveAlong(ctx: Ctx, c: Creature, cells: Cell[], label: string): boolean
         }
       }
     }
+    // Filet anti-volants : pris, il s'arrête là.
+    if (flying && i > 0 && (cells[i] as Cell).walkable) {
+      const net = netAt(ctx.s, c.mapId, cells[i] as Cell);
+      if (net) {
+        emitMoved(ctx, c, cells.slice(segmentStart, i + 1).map(toPos));
+        segmentStart = i;
+        if (triggerNet(ctx, c, net) && !occupant(ctx.s, c.mapId, cells[i] as Cell, c.id)) {
+          stopAt = i;
+          break;
+        }
+      }
+    }
     if (reactiveStrikers(ctx.s, ctx.world, c, askingReactions(ctx)).length === 0) continue;
     // Le déplacement jusqu'au point de déclenchement est animé avant la réaction.
     emitMoved(ctx, c, cells.slice(segmentStart, i + 1).map(toPos));
@@ -383,6 +395,12 @@ function moveAlong(ctx: Ctx, c: Creature, cells: Cell[], label: string): boolean
       emitMoved(ctx, c, cells.slice(segmentStart).map(toPos));
       segmentStart = stopAt;
       triggerTrap(ctx, c, trap);
+    }
+    const net = flying && flies(ctx.world, c) ? netAt(ctx.s, c.mapId, last) : undefined;
+    if (net) {
+      emitMoved(ctx, c, cells.slice(segmentStart).map(toPos));
+      segmentStart = stopAt;
+      triggerNet(ctx, c, net);
     }
   }
   if (c.dead || !ctx.s.creatures.includes(c)) return false;

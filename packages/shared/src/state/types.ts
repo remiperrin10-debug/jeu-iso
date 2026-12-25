@@ -36,6 +36,8 @@ export interface Creature {
   edge?: { label: string; attack?: number; ac?: number; save?: number; damage?: number };
   /** Survie : PV max ajoutés contre des pièces (cœur renforcé, ouvrage ferré). */
   bonusHp?: number;
+  /** Survie, Challenger : briseur (il va au cœur) ou chasseur (il traque les héros). */
+  role?: 'breaker' | 'hunter';
   /** Survie : ouvrage ferré : Solidité +3. */
   plated?: boolean;
   /** Survie, Challenger : ce renfort meurt à 0 PV, sans passer par mourant. */
@@ -619,6 +621,7 @@ export type WorkKind =
   | 'oil'
   | 'portcullis'
   | 'pit'
+  | 'net'
   | 'barrel'
   | 'standard';
 
@@ -732,8 +735,8 @@ export interface SurvivalState {
 /** Lot 7 : piège posé sur une case (chausse-trappes, Player Core p. 287). */
 export interface Trap {
   id: string;
-  kind: 'caltrops' | 'pit';
-  /** Fosse à pieux déjà déclenchée : elle resservira à la prochaine vague. */
+  kind: 'caltrops' | 'pit' | 'net';
+  /** Fosse à pieux ou filet déjà déclenché : il resservira à la prochaine vague. */
   spent?: boolean;
   mapId: string;
   pos: Pos;
@@ -887,6 +890,8 @@ export type Intent =
   | { type: 'placeGuard'; guardId: string; pos: Pos }
   /** Survie : changer des pièces de construction en or. */
   | { type: 'sellPieces'; qty: number }
+  /** Challenger : payer l'entraînement d'un renfort (un niveau, sans dépasser le magicien). */
+  | { type: 'trainCompanion'; companionId: string }
   /** Lot 7, étape 3 (survie) : poser un piège ou une barricade du stock sur une case. */
   | { type: 'placeTrap'; kind: 'caltrops' | 'barricade'; pos: Pos }
   /** Lot 7, étape 3 (survie) : monter de niveau (dons, sorts appris, sorts préparés). */

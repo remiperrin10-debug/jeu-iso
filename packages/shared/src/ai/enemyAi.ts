@@ -37,6 +37,7 @@ import {
   mapOf,
 } from '../rules/geometry.ts';
 import { ignoresTerrain, isChallenger } from '../survival/relics.ts';
+import { isHero } from '../combat/summons.ts';
 import { flyPathCost, pathCost } from '../rules/movement.ts';
 import type { DiagonalParity } from '../rules/movement.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
@@ -989,6 +990,39 @@ function planLadder(s: GameState, me: Creature): PlannedIntent | null {
     : null;
 }
 
+/**
+ * Adversaires d'un ennemi. Un chasseur (Challenger) laisse le cœur aux briseurs : il traque le héros
+ * blessé (moins de 60 % de ses PV), sinon le magicien, et se contente du reste s'il ne peut pas
+ * l'atteindre.
+ */
+function huntersFoes(
+  s: GameState,
+  world: World,
+  me: Creature,
+  all: readonly Creature[],
+): Creature[] {
+  const foes = all.filter((c) => !c.structure || c.structure === 'heart');
+  if (me.role !== 'hunter') return foes;
+  const bodies = foes.filter((c) => !c.structure);
+  if (bodies.length === 0) return foes;
+  // Un tireur ou un lanceur de sorts prend ce qu'il a en vue (le magicien compte double).
+  if (
+    templateOf(world, me).spellcasting ||
+    attacksOf(world, me).some((a) => weaponById(a.weaponId).kind === 'ranged')
+  )
+    return bodies;
+  const near = bodies.filter((c) => inMeleeReach(world, me, c));
+  if (near.length > 0) return bodies;
+  const heroes = bodies.filter((c) => isHero(c));
+  const prey =
+    heroes
+      .filter((c) => hpRatio(world, c) < 0.6)
+      .sort((a, b) => hpRatio(world, a) - hpRatio(world, b) || a.id.localeCompare(b.id))[0] ??
+    heroes.find((c) => c.id === s.survival?.heroId);
+  if (prey && planApproach(s, world, me, [prey], Infinity)) return [prey];
+  return planApproach(s, world, me, bodies, Infinity) ? bodies : foes;
+}
+
 /** Round à partir duquel les ennemis sans adversaire proche marchent sur le cœur. */
 export const MARCH_ROUND = 3;
 const MARCH_FEET = 30;
@@ -1000,7 +1034,9 @@ function heartMarch(
   known: readonly Creature[],
 ): PlannedIntent | null {
   const combat = s.combat;
-  if (!s.survival || !combat || combat.round < MARCH_ROUND || me.side !== 'enemy') return null;
+  if (!s.survival || !combat || me.side !== 'enemy' || me.role === 'hunter') return null;
+  // Un briseur (Challenger) n'attend pas : il va au cœur dès le premier round.
+  if (me.role !== 'breaker' && combat.round < MARCH_ROUND) return null;
   if (me.prone || me.restraint || immobilizedByEffect(me) || me.climb) return null;
   const heart = s.creatures.find((c) => c.id === s.survival?.heartId && !c.dead);
   if (!heart || inMeleeReach(world, me, heart)) return null;
@@ -1054,7 +1090,7 @@ function planUsual(s: GameState, world: World): PlannedIntent {
   if (march) return march;
   // Lot 7 (survie) : les ouvrages (sauf le cœur) ne sont visés que si aucune autre cible n'est
   // accessible : il faut alors forcer le passage.
-  const foes = all.filter((c) => !c.structure || c.structure === 'heart');
+  const foes = huntersFoes(s, world, me, all);
   const obstacles = all.filter((c) => c.structure && c.structure !== 'heart');
   const foeReachable =
     obstacles.length === 0 ||

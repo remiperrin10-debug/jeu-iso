@@ -1,6 +1,19 @@
 /** Décisions du test à la crypte en Challenger (25/12/2026). */
 import { describe, expect, it } from 'vitest';
 import {
+  SHOP,
+  applyIntent,
+  bossById,
+  levelOfCompanion,
+  planNextAction,
+  rollPacts,
+  rollRewards,
+  traineesOf,
+  EVENTS,
+  applyCombatIntent,
+  eventFits,
+  flies,
+  workProblem,
   applyDamage,
   believedLines,
   buildHeroTemplate,
@@ -150,5 +163,178 @@ describe('viser et comprendre', () => {
     const plain = recall(fight(false), [1]);
     expect(plain.lore?.wrong).toBeUndefined();
     expect(defensesKnown(plain, foe)).toBe(false);
+  });
+});
+
+describe('la crypte et la défense', () => {
+  const door = (s: GameState, x: number, y: number): Creature =>
+    s.creatures.find((c) => c.structure === 'door' && c.pos.x === x && c.pos.y === y)!;
+
+  it('n° 20 : en préparation, une porte se ferme de loin et les trajets la contournent', () => {
+    let s = start();
+    const crossed = (t: GameState): string[] =>
+      enemyRoutes(t, world).flatMap((r) =>
+        r.path.flatMap((p) =>
+          t.creatures.some((c) => c.structure === 'door' && c.pos.x === p.x && c.pos.y === p.y)
+            ? [`${p.x},${p.y}`]
+            : [],
+        ),
+      );
+    const first = crossed(s)[0]!;
+    const [x, y] = first.split(',').map(Number) as [number, number];
+    s = apply(s, { type: 'door', creatureId: mage(s).id, doorId: door(s, x, y).id }, world);
+    expect(door(s, x, y).doorOpen).toBe(false);
+    expect(crossed(s)).not.toContain(first);
+    expect(crossed(s).length).toBeGreaterThan(0);
+    // Toutes fermées : l'ennemi en ouvre une.
+    for (const c of s.creatures.filter((d) => d.structure === 'door' && d.doorOpen))
+      s = apply(s, { type: 'door', creatureId: mage(s).id, doorId: c.id }, world);
+    expect(crossed(s).length).toBeGreaterThan(0);
+  });
+
+  it('n° 19 : ni orage ni étoile sous terre ; trois événements propres à la crypte', () => {
+    const under = EVENTS.filter((e) => eventFits(start('crypte'), e, 1)).map((e) => e.id);
+    const above = EVENTS.filter((e) => eventFits(start('fortin'), e, 1)).map((e) => e.id);
+    for (const id of ['orage', 'etoile', 'champion']) {
+      expect(under).not.toContain(id);
+      expect(above).toContain(id);
+    }
+    expect(under.filter((id) => !above.includes(id))).toHaveLength(3);
+  });
+
+  it('n° 29 : le filet cloue au sol ce qui vole, pas ce qui marche ; pas de palissade ici', () => {
+    let s = start();
+    s.survival!.works!.points = 20;
+    expect(workProblem(s, world, 'palisade', P(17, 15))).toBe('Inutile sous terre.');
+    s = apply(s, { type: 'buildWork', kind: 'net', pos: P(17, 14) }, world);
+    expect(s.traps!.some((t) => t.kind === 'net')).toBe(true);
+    s = apply(s, { type: 'nextWave' }, world);
+    const fly = newCreature(
+      world.templates['giant-bat']!,
+      'chauve',
+      'Chauve-souris',
+      s.mapId,
+      P(13, 13),
+      s.combat!.group,
+    );
+    s.creatures = [...s.creatures.filter((c) => c.side !== 'enemy' && !c.npcAlly), fly];
+    s.combat = { ...s.combat!, order: [fly.id, mage(s).id], activeId: fly.id, actionsLeft: 3 };
+    s.askReactions = false;
+    let caught = false;
+    for (let seed = 1; seed < 9 && !caught; seed++) {
+      const ctx = ctxOf(worldFor(world, s), { ...s }, createRoller(seed));
+      applyCombatIntent(ctx, {
+        type: 'stride',
+        creatureId: fly.id,
+        path: [13, 14, 15, 16, 17].map((x) => P(x, 13)),
+      });
+      expect(ctx.s.traps!.find((t) => t.kind === 'net')!.spent).toBe(true);
+      const me = ctx.s.creatures.find((c) => c.id === fly.id)!;
+      if (!flies(ctx.world, me)) {
+        caught = true;
+        expect(me.prone).toBe(true);
+        expect(me.pos.x).toBe(16);
+      }
+    }
+    expect(caught).toBe(true);
+  });
+});
+
+describe('équilibre', () => {
+  const rich = (challenger = true): GameState => ({
+    ...start('crypte', challenger),
+    money: 200000,
+  });
+
+  it('ajout : en Challenger, un renfort arrive au niveau 3 et ne monte qu’en payant', () => {
+    let s = rich();
+    s.survival!.level = 5;
+    s = apply(s, { type: 'survivalBuy', itemId: 'renfort-kael' }, world);
+    const kael = (t: GameState): Creature => t.creatures.find((c) => c.companion === 'kael')!;
+    expect(levelOfCompanion(kael(s))).toBe(3);
+    expect(traineesOf(s)).toHaveLength(1);
+    const before = { hp: kael(s).hp, money: s.money };
+    s = apply(s, { type: 'trainCompanion', companionId: 'kael' }, world);
+    expect(levelOfCompanion(kael(s))).toBe(4);
+    expect(kael(s).hp).toBeGreaterThan(before.hp);
+    expect(before.money - s.money).toBe(3000);
+    s = apply(s, { type: 'trainCompanion', companionId: 'kael' }, world);
+    // Jamais au-dessus du magicien.
+    const more = applyIntent(s, { type: 'trainCompanion', companionId: 'kael' }, world);
+    expect(more.ok).toBe(false);
+    // Mode normal : il arrive au niveau du magicien.
+    let plain = rich(false);
+    plain.survival!.level = 5;
+    plain = apply(plain, { type: 'survivalBuy', itemId: 'renfort-kael' }, world);
+    expect(levelOfCompanion(kael(plain))).toBe(5);
+  });
+
+  it('ajout : la récompense « Entraînement » donne un niveau sans payer', () => {
+    let s = apply(rich(), { type: 'survivalBuy', itemId: 'renfort-bram' }, world);
+    s.survival!.level = 4;
+    const offer = rollRewards(live(s), 3);
+    expect(offer[1]!.id).toBe('entrainement-bram');
+    s.survival!.offer = offer;
+    const money = s.money;
+    s = apply(s, { type: 'chooseReward', index: 1 }, world);
+    expect(levelOfCompanion(s.creatures.find((c) => c.companion === 'bram')!)).toBe(4);
+    expect(s.money).toBe(money + (offer[1]!.gold ?? 0));
+  });
+
+  it('ajout : les gardes ne sont plus en vente', () => {
+    expect(SHOP.some((e) => e.id === 'garde')).toBe(false);
+  });
+
+  it('n° 23 : le boss gagne la moitié de ses PV par renfort, et sa zone est annoncée au round 1', () => {
+    const fight = (allies: string[]): GameState => {
+      let s = rich();
+      for (const id of allies)
+        s = apply(s, { type: 'survivalBuy', itemId: `renfort-${id}` }, world);
+      s.survival!.wave = 4;
+      s.survival!.nextBoss = 'grotgar';
+      return apply(s, { type: 'nextWave' }, world);
+    };
+    const bossHp = (s: GameState): number =>
+      s.creatures.find((c) => c.id === s.survival!.boss!.creatureId)!.hp;
+    const alone = fight([]);
+    expect(bossHp(fight(['kael', 'bram']))).toBe(bossHp(alone) * 2);
+    if (bossById('grotgar')!.zone) expect(alone.survival!.boss!.omen?.length).toBeGreaterThan(0);
+  });
+
+  it('n° 24 : une vague se partage entre briseurs et chasseurs ; un chasseur laisse le cœur', () => {
+    const s = apply(start(), { type: 'nextWave' }, world);
+    const foes = s.creatures.filter((c) => c.side === 'enemy');
+    expect(foes.some((c) => c.role === 'hunter')).toBe(true);
+    expect(foes.some((c) => c.role === 'breaker')).toBe(true);
+    const heart = s.creatures.find((c) => c.id === s.survival!.heartId)!;
+    const target = (role: 'hunter' | 'breaker'): string => {
+      const foe = foes.find((c) => c.role === role)!;
+      const me = mage(s);
+      const t: GameState = structuredClone(s);
+      const mover = t.creatures.find((c) => c.id === foe.id)!;
+      mover.pos = P(heart.pos.x, heart.pos.y - 3);
+      t.creatures.find((c) => c.id === me.id)!.pos = P(heart.pos.x + 3, heart.pos.y - 3);
+      t.creatures = t.creatures.filter(
+        (c) => c.id === mover.id || c.id === me.id || c.id === heart.id,
+      );
+      t.combat = { ...t.combat!, order: [mover.id, me.id], activeId: mover.id, actionsLeft: 3 };
+      const plan = planNextAction(t, worldFor(world, t));
+      return plan.note ?? '';
+    };
+    expect(target('breaker')).toContain('œur');
+    expect(target('hunter')).toContain(mage(s).name);
+  });
+
+  it('n° 26 : pas de pacte qui ne gêne personne', () => {
+    const s = start();
+    const seen = new Set<string>();
+    for (let i = 1; i < 120; i++) {
+      const ctx = ctxOf(worldFor(world, s), s, createRoller(i));
+      for (const o of rollPacts(ctx) ?? []) seen.add(o.pactId);
+    }
+    expect(seen.has('desertion')).toBe(false);
+    expect(seen.has('vermoulu')).toBe(false);
+    expect(seen.has('brume')).toBe(false);
+    expect(seen.size).toBeGreaterThan(12);
   });
 });

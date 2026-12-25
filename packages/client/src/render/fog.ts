@@ -13,6 +13,7 @@
 import type { Creature, GameState, MapIndex, World } from '@jeu-iso/shared';
 import { SEEN_CLEAR, SEEN_CONCEALED, SEEN_DARKVISION, SEEN_NONE, viewOf } from '@jeu-iso/shared';
 import type { MapView } from './mapView.ts';
+import { RIM_COLOR } from './mapView.ts';
 
 /** Assombrit une couleur (facteur de 0 à 1). */
 function scale(c: number, f: number): number {
@@ -157,6 +158,7 @@ export class Fog {
       if (code === 0) {
         r.image.setVisible(false);
         r.prop?.setVisible(false);
+        for (const x of r.rims) x.setVisible(false);
       } else {
         const shade = (c: number): number =>
           code === 1
@@ -168,6 +170,7 @@ export class Fog {
                 : c;
         r.image.setVisible(true).setTint(shade(base));
         r.prop?.setVisible(true).setTint(shade(0xffffff));
+        for (const x of r.rims) x.setVisible(true).setTint(shade(RIM_COLOR));
       }
     }
     const applied = new Uint8Array(index.size);

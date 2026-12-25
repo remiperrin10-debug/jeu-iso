@@ -18,6 +18,7 @@ import {
   levelUp,
   placeTrap,
   sellPieces,
+  trainCompanion,
   survivalBuy,
 } from '../survival/shop.ts';
 import { worldFor } from './world.ts';
@@ -134,6 +135,8 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => plateWork(ctx, intent), intent, answers);
     case 'placeGuard':
       return applyWithCtx(state, world, (ctx) => placeGuard(ctx, intent), intent, answers);
+    case 'trainCompanion':
+      return applyWithCtx(state, world, (ctx) => trainCompanion(ctx, intent), intent, answers);
     case 'sellPieces':
       return applyWithCtx(state, world, (ctx) => sellPieces(ctx, intent), intent, answers);
     case 'chooseThreat':
@@ -385,7 +388,7 @@ function applyMove(
       return reject('invalid_step', 'Un ennemi bloque le passage.');
     }
     if (living.some((c) => c.structure && !c.doorOpen && samePos(c.pos, to))) {
-      return reject('invalid_step', 'Un ouvrage du fortin bloque le passage.');
+      return reject('invalid_step', 'Un ouvrage bloque le passage.');
     }
   }
   if (living.some((c) => c.id !== mover.id && samePos(c.pos, last))) {

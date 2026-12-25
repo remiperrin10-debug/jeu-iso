@@ -20,12 +20,24 @@ import type { BossDef } from '../data/bosses.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
 import { degreeOf } from '../rules/checks.ts';
 import type { World } from '../state/types.ts';
-import { CHECK_NAMES, EVENTS, eventById, eventChoiceProblem, eventDc } from './events.ts';
+import {
+  CHECK_NAMES,
+  EVENTS,
+  eventById,
+  eventChoiceProblem,
+  eventDc,
+  eventFits,
+} from './events.ts';
 import type { EventCheck, EventEffects } from './events.ts';
 import { CHALLENGER_BANNED, challengerTemplates } from './challenger.ts';
 import { BOONS, hasRelic, isChallenger, maxRelics, relicById, relicsLeft } from './relics.ts';
 import { WEAPONS } from '../data/items.ts';
-import { COMPANION_IDS, companionSpec, companionTemplateId } from '../data/pregens.ts';
+import {
+  COMPANION_IDS,
+  COMPANION_LEVELS,
+  companionSpec,
+  companionTemplateId,
+} from '../data/pregens.ts';
 import { armorRunesOf, etchProblem, runeById, weaponRunesOf } from '../data/runes.ts';
 import type { RuneDef } from '../data/runes.ts';
 import { athleticsOf } from '../combat/climb.ts';
@@ -72,7 +84,10 @@ import {
 } from './hero.ts';
 
 export const GUARD_TEMPLATE = 'garde-fortin';
-/** Hypothèse : engager un garde pour la run. */
+/**
+ * Valeur d'un garde dans un gain (il n'est plus en vente depuis le 25/12/2026, décision de Rémi : on
+ * l'obtient en récompense, par un événement, une prime ou un pacte).
+ */
 export const GUARD_PRICE = 1000;
 export const CALTROPS_PRICE = 30;
 export const MAX_GUARDS = 6;
@@ -97,7 +112,7 @@ export function maxCompanions(s: GameState): number {
   return hasTier(s, TIER.alone) ? 1 : MAX_COMPANIONS;
 }
 /** Lot 11 : vagues après lesquelles la récompense « renfort » propose un personnage. */
-export const COMPANION_REWARD_WAVES: readonly number[] = [2, 5, 8];
+export const COMPANION_REWARD_WAVES: readonly number[] = [5, 8];
 /** Vague repoussée → niveau atteint. Au-delà de la 10e : mode sans fin, un niveau toutes les trois. */
 export const LEVEL_UPS: Readonly<Record<number, number>> = {
   3: 4,
@@ -116,7 +131,7 @@ export function waveGold(wave: number): number {
 
 export interface ShopEntry {
   id: string;
-  kind: 'item' | 'guard' | 'caltrops' | 'companion';
+  kind: 'item' | 'caltrops' | 'companion';
   name: string;
   description: string;
   price: number;
@@ -150,7 +165,7 @@ const companionEntry = (id: string): ShopEntry => {
     id: `renfort-${id}`,
     kind: 'companion',
     name: `${spec.name}, ${spec.summary.split(', ').slice(1).join(', ')}`,
-    description: `${spec.summary} : renfort joué par vous, au niveau du magicien, pour la run. Mort, il ne revient pas.`,
+    description: `${spec.summary} : renfort joué par vous, pour la run. Mort, il ne revient pas.`,
     price: COMPANION_PRICE,
     minWave: 0,
     category: 'reinforcement',
@@ -245,16 +260,6 @@ export const SHOP: readonly ShopEntry[] = [
     description:
       'Une main, 1d8 contondants, trait poussée : on peut Pousser avec, même un bouclier au bras. À donner à un combattant depuis le sac.',
     category: 'weapon',
-  },
-  {
-    id: 'garde',
-    kind: 'guard',
-    name: 'Engager un garde',
-    description:
-      'Un garde du fortin (niveau 1, matraque et arbalète) rejoint la défense pour la run.',
-    price: GUARD_PRICE,
-    minWave: 0,
-    category: 'reinforcement',
   },
   // Lot 11 : les renforts (deux au plus en même temps).
   ...COMPANION_IDS.map(companionEntry),
@@ -400,8 +405,55 @@ function companionProblem(s: GameState, id: string): string | null {
   return null;
 }
 
-/** Lot 11 : niveau des renforts : celui du magicien. */
+/** Niveau d'un renfort, lu dans son profil (« renfort-kael-4 »). */
+export function levelOfCompanion(c: Creature): number {
+  return Number(/-(\d+)$/.exec(c.templateId)?.[1] ?? COMPANION_LEVELS[0]);
+}
+
+/** Niveau que les renforts ne dépassent pas : celui du magicien, montée en attente comprise. */
+function companionCap(s: GameState): number {
+  const run = s.survival;
+  return Math.max(run?.level ?? 3, run?.pendingLevel ?? 0);
+}
+
+/** Challenger : renforts en vie qui n'ont pas encore le niveau du magicien, le plus en retard d'abord. */
+export function traineesOf(s: GameState): Creature[] {
+  if (!isChallenger(s)) return [];
+  return aliveCompanions(s)
+    .filter((c) => levelOfCompanion(c) < companionCap(s))
+    .sort((a, b) => levelOfCompanion(a) - levelOfCompanion(b));
+}
+
+/** Entraînement jusqu'au niveau `level`, en cuivre : 30 po pour le 4, 40 po pour le 5… (hypothèse). */
+export function trainingPrice(s: GameState, level: number): number {
+  const k = (hasPact(s, 'solde') ? 2 : 1) * (hasPact(s, 'marche-noir') ? 1.5 : 1);
+  return Math.round((level - 1) * 10 * k * (hasRelic(s, 'comptes') ? 0.8 : 1)) * 100;
+}
+
+function trainOne(ctx: Ctx, c: Creature): void {
+  const level = levelOfCompanion(c) + 1;
+  setCompanionLevel(ctx, c, level);
+  log(ctx, 'info', `${c.name} s’entraîne et passe au niveau ${level}.`);
+}
+
+export function trainCompanion(
+  ctx: Ctx,
+  intent: Extract<Intent, { type: 'trainCompanion' }>,
+): void {
+  requirePrep(ctx);
+  const s = ctx.s;
+  const c = traineesOf(s).find((x) => x.companion === intent.companionId);
+  if (!c) fail('not_allowed', 'Ce renfort a déjà le niveau du magicien.');
+  const price = trainingPrice(s, levelOfCompanion(c) + 1);
+  if (s.money < price) fail('not_allowed', `Pas assez d’or : il faut ${formatMoney(price)}.`);
+  s.money -= price;
+  ctx.events.push({ type: 'moneyChanged', delta: -price });
+  trainOne(ctx, c);
+}
+
+/** Lot 11 : niveau d'un renfort qui arrive : celui du magicien ; en Challenger, le niveau 3. */
 function companionLevel(ctx: Ctx): number {
+  if (isChallenger(ctx.s)) return COMPANION_LEVELS[0];
   const run = ctx.s.survival;
   const hero = heroOf(ctx.s);
   return run?.level ?? (hero ? templateOf(ctx.world, hero).level : 3);
@@ -413,8 +465,6 @@ export function shopProblem(s: GameState, e: ShopEntry, qty = 1): string | null 
   if (!run) return 'Pas de run de survie.';
   if (!offered(s, e.id)) return 'Pas en mode Challenger.';
   if (run.wave < e.minWave) return `Disponible après la vague ${e.minWave}.`;
-  if (e.kind === 'guard' && aliveGuards(s) + qty > maxGuards(s))
-    return `${maxGuards(s)} gardes au plus.`;
   if (e.kind === 'companion') {
     const problem = companionProblem(s, companionOfEntry(e.id) ?? '');
     if (problem) return problem;
@@ -434,7 +484,7 @@ export function shopProblem(s: GameState, e: ShopEntry, qty = 1): string | null 
 export function priceOf(s: GameState, e: ShopEntry): number {
   let k = 1;
   if (hasPact(s, 'marche-noir')) k *= 1.5;
-  if (hasPact(s, 'solde') && (e.kind === 'guard' || e.kind === 'companion')) k *= 2;
+  if (hasPact(s, 'solde') && e.kind === 'companion') k *= 2;
   if (hasRelic(s, 'comptes')) k *= 0.8;
   // Des pièces d'or entières, sauf pour ce qui vaut moins d'une pièce.
   const unit = e.price >= 100 ? 100 : 10;
@@ -640,7 +690,20 @@ function consumableReward(ctx: Ctx, wave: number, target: number): Reward {
   );
 }
 
-/** Un personnage après les vagues 2, 5 et 8 ; sinon des gardes et des pièces de construction. */
+/** « entrainement-kael » → « kael ». */
+export function trainingOfEntry(id: string): string | null {
+  return id.startsWith('entrainement-') ? id.slice('entrainement-'.length) : null;
+}
+
+const trainingReward = (c: Creature): Reward => ({
+  kind: 'reinforcement',
+  id: `entrainement-${c.companion ?? ''}`,
+  qty: 1,
+  label: `Entraînement : ${c.name} passe au niveau ${levelOfCompanion(c) + 1}`,
+  description: 'Un niveau de plus pour ce renfort, sans rien payer.',
+});
+
+/** Un personnage après les vagues 5 et 8 ; sinon des gardes et des pièces de construction. */
 function reinforcementReward(
   s: GameState,
   wave: number,
@@ -653,9 +716,13 @@ function reinforcementReward(
       id: `renfort-${companion}`,
       qty: 1,
       label: `${companionSpec(companion).name} rejoint la défense`,
-      description: `${companionSpec(companion).summary} : un renfort joué par vous, au niveau du magicien.`,
+      description: `${companionSpec(companion).summary} : un renfort joué par vous, ${isChallenger(s) ? 'de niveau 3' : 'au niveau du magicien'}.`,
       worth: COMPANION_PRICE,
     };
+  // Challenger : un renfort en retard s'entraîne, à la place des gardes.
+  const [late] = traineesOf(s);
+  if (late)
+    return topUp(trainingReward(late), trainingPrice(s, levelOfCompanion(late) + 1), target);
   const recruits = Math.min(Math.max(0, maxGuards(s) - aliveGuards(s)), wave >= 5 ? 3 : 2);
   const pieces = s.survival?.works
     ? Math.max(0, Math.round((target - recruits * GUARD_PRICE) / PIECE_WORTH))
@@ -785,22 +852,25 @@ function recruitCompanion(ctx: Ctx, entryId: string): void {
 
 /** Lot 11 : les renforts suivent le niveau du magicien (montée de niveau). */
 function levelCompanions(ctx: Ctx, level: number): void {
-  for (const c of ctx.s.creatures) {
-    if (!c.companion || c.dead) continue;
-    const t = ctx.world.templates[companionTemplateId(c.companion, level)];
-    if (!t) continue;
-    const before = maxHpOf(ctx.world, c);
-    c.templateId = t.id;
-    c.speedFeet = t.speedFeet;
-    c.hp = Math.max(1, Math.min(maxHpOf(ctx.world, c), c.hp + maxHpOf(ctx.world, c) - before));
-    c.spellcasting = t.spellcasting
-      ? {
-          slots: prepareSlots(t, t.spellcasting.defaultPrepared),
-          focusPoints: t.spellcasting.focus?.points ?? 0,
-          bondUsed: false,
-        }
-      : null;
-  }
+  // Challenger : ils ne suivent pas ; chaque niveau se paie ou se gagne (décision du 25/12/2026).
+  if (isChallenger(ctx.s)) return;
+  for (const c of aliveCompanions(ctx.s)) setCompanionLevel(ctx, c, level);
+}
+
+function setCompanionLevel(ctx: Ctx, c: Creature, level: number): void {
+  const t = c.companion ? ctx.world.templates[companionTemplateId(c.companion, level)] : undefined;
+  if (!t) return;
+  const before = maxHpOf(ctx.world, c);
+  c.templateId = t.id;
+  c.speedFeet = t.speedFeet;
+  c.hp = Math.max(1, Math.min(maxHpOf(ctx.world, c), c.hp + maxHpOf(ctx.world, c) - before));
+  c.spellcasting = t.spellcasting
+    ? {
+        slots: prepareSlots(t, t.spellcasting.defaultPrepared),
+        focusPoints: t.spellcasting.focus?.points ?? 0,
+        bondUsed: false,
+      }
+    : null;
 }
 
 function grant(
@@ -872,6 +942,14 @@ function giveOne(ctx: Ctx, id: string, qty: number): void {
   const run = ctx.s.survival;
   if (id === 'pieces') {
     if (run?.works) run.works = { ...run.works, points: run.works.points + qty };
+    return;
+  }
+  const pupil = trainingOfEntry(id);
+  if (pupil) {
+    const c = traineesOf(ctx.s).find((x) => x.companion === pupil);
+    // Mort ou déjà au niveau du magicien entre-temps : l'équivalent en or.
+    if (c) trainOne(ctx, c);
+    else grant(ctx, 'gold', 'or', 3000);
     return;
   }
   const kind =
@@ -987,6 +1065,7 @@ function rollGain(ctx: Ctx, size: Danger, wave: number): Reward {
             piecesReward(9),
             itemReward('consumable', potion, 2),
             ...(room >= 1 ? [guardReward(1)] : []),
+            ...traineesOf(s).slice(0, 1).map(trainingReward),
           ]
         : [
             goldReward('consumable', 80),
@@ -1034,7 +1113,7 @@ function permanentGift(ctx: Ctx): Reward {
 function drawEvent(ctx: Ctx): string | null {
   const s = ctx.s;
   const seen = s.survival?.eventsSeen ?? [];
-  const fits = EVENTS.filter((e) => !e.needsGuard || aliveGuards(s) > 0);
+  const fits = EVENTS.filter((e) => eventFits(s, e, aliveGuards(s)));
   const fresh = fits.filter((e) => !seen.includes(e.id));
   return pick(ctx, fresh.length > 0 ? fresh : fits)?.id ?? null;
 }
@@ -1202,12 +1281,41 @@ export function chooseThreat(ctx: Ctx, intent: Extract<Intent, { type: 'chooseTh
 }
 
 /** Pourquoi ce pacte n'a pas de sens dans cette run (déjà pris, sans effet…). */
-function pactUseless(s: GameState, id: string): boolean {
+function pactUseless(s: GameState, world: World, id: string): boolean {
   if (hasPact(s, id)) return true;
   const set = s.survival?.settings;
   if (id === 'nuit') return set?.light === 'day';
   if (id === 'brume') return !survivalMapOf(s).outdoor || !!set?.fog;
+  // 25/12/2026 : seulement ce qui gêne cette équipe-là.
+  const team = aliveCompanions(s);
+  if (id === 'solde') return team.length >= maxCompanions(s) && traineesOf(s).length === 0;
+  if (id === 'desertion') return aliveGuards(s) <= 3;
+  if (id === 'fanatisme') return ![heroOf(s), ...team].some((c) => !!c && scares(world, c));
+  if (id === 'corrosif')
+    return aliveGuards(s) === 0 && !team.some((c) => !templateOf(world, c).spellcasting);
+  if (id === 'vermoulu')
+    return (
+      s.creatures.filter(
+        (c) => c.structure === 'gate' || c.structure === 'palisade' || c.structure === 'barricade',
+      ).length < 2
+    );
+  if (id === 'nuit')
+    return [heroOf(s), ...team].every((c) => !c || !!templateOf(world, c).senses?.darkvision);
   return false;
+}
+
+/** Ce héros sait-il effrayer ? (sort de terreur, ou Démoraliser avec une vraie Intimidation) */
+function scares(world: World, c: Creature): boolean {
+  const t = templateOf(world, c);
+  const slots = c.spellcasting?.slots ?? [];
+  return (
+    slots.some((x) => !!x.spellId && spellById(x.spellId).fearTrait) ||
+    [...(t.spellcasting?.cantrips ?? []), ...(t.spellcasting?.repertoire ?? [])].some(
+      (id) => !!t.spellcasting?.spontaneous && spellById(id).fearTrait,
+    ) ||
+    t.intimidation >= t.level + 3 ||
+    c.inventory.some((i) => i.itemId === 'masque-demon' || i.itemId === 'rune-effroyable')
+  );
 }
 
 /** Valeur en or du gain d'un pacte, par poids du malus, quand il reste huit vagues à le porter. */
@@ -1249,13 +1357,15 @@ function pactGain(ctx: Ctx, weight: Danger, wave: number, seen: readonly string[
 }
 
 /** Pacte que le palier 5 peut imposer : il a un effet sur cette carte. */
-function imposable(s: GameState, p: PactDef): boolean {
-  return !pactUseless(s, p.id);
+function imposable(s: GameState, world: World, p: PactDef): boolean {
+  return (
+    !hasPact(s, p.id) && !['solde', 'desertion'].includes(p.id) && !pactUseless(s, world, p.id)
+  );
 }
 
 export function rollPacts(ctx: Ctx): PactOffer[] | null {
   const s = ctx.s;
-  let left = PACTS.filter((p) => !pactUseless(s, p.id));
+  let left = PACTS.filter((p) => !pactUseless(s, ctx.world, p.id));
   const out: PactOffer[] = [];
   while (out.length < 3) {
     const p = pick(ctx, left);
@@ -1301,7 +1411,6 @@ export function choosePact(ctx: Ctx, intent: Extract<Intent, { type: 'choosePact
 
 /** Nombre d'exemplaires qu'on peut acheter d'un coup (un seul pour ce qui ne sert qu'une fois). */
 export function maxQty(s: GameState, e: ShopEntry): number {
-  if (e.kind === 'guard') return Math.max(1, maxGuards(s) - aliveGuards(s));
   if (e.kind === 'item' && itemById(e.id).rune)
     return Math.max(1, runeUsers(s, e.id).length - inBags(s, e.id));
   return e.category === 'consumable' || e.category === 'trap' ? 20 : 1;
@@ -1374,8 +1483,8 @@ export function careFor(ctx: Ctx, intent: Extract<Intent, { type: 'careFor' }>):
   );
 }
 
-/** Une pièce de construction vendue rapporte 1 po (hypothèse du jeu). */
-export const PIECE_PRICE = 100;
+/** Deux pièces de construction vendues rapportent 1 po (hypothèse du jeu). */
+export const PIECE_PRICE = 50;
 
 export function sellPieces(ctx: Ctx, intent: Extract<Intent, { type: 'sellPieces' }>): void {
   const run = requirePrep(ctx);
@@ -1519,7 +1628,7 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
   const cursed = hasTier(s, TIER.pact)
     ? pick(
         ctx,
-        PACTS.filter((p) => imposable(s, p)),
+        PACTS.filter((p) => imposable(s, ctx.world, p)),
       )
     : null;
   if (cursed) {
@@ -1530,8 +1639,13 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
       if (c.structure) c.hp = Math.min(c.hp, repairedHp(s, c.structure, maxHpOf(ctx.world, c)));
     log(ctx, 'info', `Pacte imposé, « ${cursed.name} » : ${cursed.curse}`);
   }
-  if (isChallenger(s))
+  if (isChallenger(s)) {
     s.customTemplates = { ...(s.customTemplates ?? {}), ...challengerTemplates(ctx.world) };
+    // Le cœur du mode, un peu plus solide : la moitié des ennemis en veut maintenant aux héros.
+    ctx.world = worldFor(ctx.world, s);
+    const core = s.creatures.find((c) => c.id === run.heartId);
+    if (core) core.hp = repairedHp(s, 'heart', maxHpOf(ctx.world, core));
+  }
   if (hasPact(s, 'desertion')) {
     const extra = s.creatures.filter((c) => c.npcAlly).slice(maxGuards(s));
     s.creatures = s.creatures.filter((c) => !extra.includes(c));

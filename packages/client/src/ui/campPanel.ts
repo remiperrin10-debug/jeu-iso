@@ -4,6 +4,7 @@
  * l'étape suivante ; on peut aussi aller voir les autres avant de choisir.
  */
 import type {
+  CreatureTemplate,
   GameState,
   Intent,
   Reward,
@@ -31,6 +32,12 @@ import {
   itemById,
   runeUsers,
   servesWhom,
+  usefulWork,
+  companionTemplateId,
+  levelOfCompanion,
+  traineesOf,
+  trainingOfEntry,
+  trainingPrice,
   workCount,
   aliveCompanions,
   bossById,
@@ -61,6 +68,7 @@ import type { Session } from '../session.ts';
 import { itemIcon } from './bagPanel.ts';
 import { button, h, portraitImg } from './dom.ts';
 import type { MapTool } from './survivalPanel.ts';
+import { statCard } from './statCard.ts';
 import { THREAT_FACES, WORK_ICONS } from './campIcons.ts';
 
 /** Icône peinte de l'interface (public/images/icones). */
@@ -101,7 +109,8 @@ const SHELVES: readonly [string, (e: ShopEntry) => boolean][] = [
 ];
 
 export interface CampHost {
-  act: (intent: Intent) => void;
+  /** Renvoie ce qui l'empêche, ou null. */
+  act: (intent: Intent) => string | null;
   tool: () => MapTool | null;
   setTool: (tool: MapTool | null) => void;
   /** Rouvrir la fenêtre de montée de niveau remise à plus tard. */
@@ -110,7 +119,7 @@ export interface CampHost {
 
 /** Image d'un article ou d'une récompense : objet, garde, renfort, relique ou or. */
 function goodsIcon(id: string): HTMLElement | null {
-  const face = id === 'garde' ? 'garde-fortin' : companionOfEntry(id);
+  const face = id === 'garde' ? 'garde-fortin' : (companionOfEntry(id) ?? trainingOfEntry(id));
   if (face) return h('span', { class: 'it-icon face' }, portraitImg(face));
   if (relicById(id)) return paint(`relique-${id}`);
   if (id === 'or' || id === 'pieces') return paint(id);
@@ -119,7 +128,12 @@ function goodsIcon(id: string): HTMLElement | null {
 }
 
 /** Carte d'une récompense, d'une relique… : genre, nom, texte, valeur. */
-export function rewardCard(r: Reward, onPick: () => void): HTMLElement {
+export function rewardCard(
+  r: Reward,
+  onPick: () => void,
+  /** Renfort : son profil, pour ses quatre chiffres. */
+  profile?: CreatureTemplate,
+): HTMLElement {
   return h(
     'button',
     { type: 'button', class: `sv-reward ${r.kind}`, onclick: onPick },
@@ -131,6 +145,7 @@ export function rewardCard(r: Reward, onPick: () => void): HTMLElement {
       r.worth ? h('i', {}, `≈ ${formatMoney(Math.round(r.worth / 100) * 100)}`) : null,
     ),
     h('b', {}, r.label),
+    profile && companionOfEntry(r.id) ? statCard(companionOfEntry(r.id) ?? '', profile) : null,
     h('span', { class: 'desc' }, r.description),
   );
 }
@@ -326,7 +341,11 @@ export class CampPanel {
         'div',
         { class: 'sv-rewards' },
         ...run.offer.map((r, i) =>
-          rewardCard(r, () => this.decide({ type: 'chooseReward', index: i })),
+          rewardCard(
+            r,
+            () => this.decide({ type: 'chooseReward', index: i }),
+            this.recruit(this.session.state, companionOfEntry(r.id) ?? ''),
+          ),
         ),
       ),
       h(
@@ -569,7 +588,7 @@ export class CampPanel {
           [
             `${run.hero.name}, niveau ${run.level ?? 3}${nextLevel ? ` (niveau ${nextLevel[1]} après la vague ${nextLevel[0]}${Number(nextLevel[0]) > WAVE_COUNT && !run.endless ? ', en mode sans fin' : ''})` : ''}`,
             allies.length
-              ? `Renforts ${allies.length}/${maxCompanions(s)} : ${allies.map((c) => c.name).join(', ')}`
+              ? `Renforts ${allies.length}/${maxCompanions(s)} : ${allies.map((c) => (isChallenger(s) ? `${c.name} (niveau ${levelOfCompanion(c)})` : c.name)).join(', ')}${traineesOf(s).length ? ' ; entraînement possible, rayon Renforts' : ''}`
               : '',
           ]
             .filter(Boolean)
@@ -706,6 +725,7 @@ export class CampPanel {
     );
     return [
       shelves,
+      ...(shelf?.name === 'Renforts' ? this.trainingRows(s) : []),
       ...(shelf?.list ?? []).map((e) => this.shopRow(s, e)),
       ...(shelf?.name === 'Renforts'
         ? [
@@ -713,7 +733,7 @@ export class CampPanel {
               'p',
               { class: 'gp-hint' },
               isChallenger(s)
-                ? 'Mode Challenger : un renfort est joué par vous, au niveau du magicien ; il meurt à 0 PV et ne revient pas.'
+                ? 'Mode Challenger : un renfort est joué par vous. Il arrive au niveau 3 ; les suivants se paient ici ou se gagnent en récompense, sans dépasser le magicien. Il meurt à 0 PV et ne revient pas.'
                 : 'Un renfort est joué par vous, au niveau du magicien ; à terre à la fin d’une vague, il se relève à 1 PV ; mort, il ne revient pas.',
             ),
           ]
@@ -721,7 +741,50 @@ export class CampPanel {
     ];
   }
 
+  /** Profil d'un renfort au niveau où il arriverait. */
+  private recruit(s: GameState, id: string): CreatureTemplate | undefined {
+    const level = isChallenger(s) ? 3 : (s.survival?.level ?? 3);
+    return this.session.world.templates[companionTemplateId(id, level)];
+  }
+
+  /** Challenger : payer un niveau à un renfort en retard sur le magicien. */
+  private trainingRows(s: GameState): HTMLElement[] {
+    return traineesOf(s).flatMap((c) => {
+      const id = c.companion ?? '';
+      const level = levelOfCompanion(c);
+      const templates = this.session.world.templates;
+      const now = templates[c.templateId];
+      const then = templates[companionTemplateId(id, level + 1)];
+      const price = trainingPrice(s, level + 1);
+      if (!now || !then) return [];
+      return [
+        h(
+          'div',
+          { class: `sv-item train${s.money < price ? ' off' : ''}` },
+          goodsIcon(`entrainement-${id}`),
+          h(
+            'div',
+            { class: 'what' },
+            h('b', {}, `Entraîner ${c.name} : niveau ${level} → ${level + 1}`),
+            statCard(id, now, then),
+          ),
+          h(
+            'div',
+            { class: 'buy' },
+            button(
+              `Payer · ${formatMoney(price)}`,
+              () => void this.host.act({ type: 'trainCompanion', companionId: id }),
+              { disabled: s.money < price ? 'Pas assez d’or.' : false },
+            ),
+          ),
+        ),
+      ];
+    });
+  }
+
   private shopRow(s: GameState, e: ShopEntry): HTMLElement {
+    const recruit = companionOfEntry(e.id);
+    const profile = recruit ? this.recruit(s, recruit) : undefined;
     const most = maxQty(s, e);
     const qty = Math.min(this.qty.get(e.id) ?? 1, most);
     const why = shopProblem(s, e, qty);
@@ -742,7 +805,9 @@ export class CampPanel {
         'div',
         { class: 'what' },
         h('b', {}, e.name),
-        h('span', { class: 'desc' }, e.description),
+        profile && recruit
+          ? statCard(recruit, profile)
+          : h('span', { class: 'desc' }, e.description),
         serves
           ? h(
               'span',
@@ -820,6 +885,38 @@ export class CampPanel {
     ];
   }
 
+  /**
+   * Bouton qui se répète tant qu'on le tient (réparer le cœur, 1 pièce par PV) : l'écran est
+   * redessiné à chaque coup, on guette donc le relâchement sur toute la fenêtre.
+   */
+  private holdButton(label: string, intent: Intent, poor: boolean): HTMLElement {
+    const el = button(label, () => undefined, {
+      disabled: poor ? 'Pas assez de pièces de construction.' : false,
+      title: 'Gardez le bouton enfoncé pour réparer en continu',
+    });
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || poor) return;
+      let wait = 380;
+      let timer = 0;
+      const stop = (): void => {
+        window.clearTimeout(timer);
+        for (const k of ['pointerup', 'pointercancel', 'blur']) window.removeEventListener(k, stop);
+      };
+      const again = (): void => {
+        if (this.host.act(intent)) return stop();
+        timer = window.setTimeout(again, wait);
+        wait = Math.max(28, wait * 0.72);
+      };
+      for (const k of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(k, stop);
+      again();
+    });
+    el.addEventListener('click', (e) => {
+      // Au clavier (Entrée), pas de pointeur : un coup.
+      if ((e as MouseEvent).detail === 0) this.host.act(intent);
+    });
+    return el;
+  }
+
   /** Challenger : ce que la vague a abîmé, par genre, et son prix en pièces. */
   private mendRows(s: GameState, points: number): HTMLElement[] {
     if (!isChallenger(s)) return [];
@@ -846,16 +943,18 @@ export class CampPanel {
         { class: 'sv-care' },
         h('b', {}, name),
         h('span', { class: 'state' }, state),
-        button(
-          heart ? '+1 PV · 1 pièce' : `Réparer · ${cost} pièce${cost > 1 ? 's' : ''}`,
-          () => this.host.act(intent),
-          {
-            disabled: points < 1 ? 'Pas assez de pièces de construction.' : false,
-            ...(points < cost
-              ? { title: 'Pas assez de pièces pour tout : on répare ce qu’on peut.' }
-              : {}),
-          },
-        ),
+        heart
+          ? this.holdButton('+1 PV · 1 pièce', intent, points < 1)
+          : button(
+              heart ? '+1 PV · 1 pièce' : `Réparer · ${cost} pièce${cost > 1 ? 's' : ''}`,
+              () => this.host.act(intent),
+              {
+                disabled: points < 1 ? 'Pas assez de pièces de construction.' : false,
+                ...(points < cost
+                  ? { title: 'Pas assez de pièces pour tout : on répare ce qu’on peut.' }
+                  : {}),
+              },
+            ),
       );
     };
     const rows = kinds.map((kind) => {
@@ -875,7 +974,11 @@ export class CampPanel {
     const tool = this.host.tool();
     return [
       h('h3', {}, 'À réparer'),
-      h('p', { class: 'gp-hint' }, 'Cœur : 1 PV par pièce. Ouvrages : 20 PV par pièce.'),
+      h(
+        'p',
+        { class: 'gp-hint' },
+        'Cœur : 1 PV par pièce (gardez le bouton enfoncé). Ouvrages : 20 PV par pièce.',
+      ),
       ...rows,
       h(
         'div',
@@ -900,7 +1003,7 @@ export class CampPanel {
     const tool = this.host.tool();
     const gates = s.creatures.some((c) => c.structure === 'gate');
     const cards = Object.values(WORKS)
-      .filter((w) => w.kind !== 'portcullis' || gates)
+      .filter((w) => (w.kind !== 'portcullis' || gates) && usefulWork(s, w.kind))
       .map((w) => {
         const count = workCount(s, w.kind);
         const full = !!count && count.have >= count.most;
@@ -1029,7 +1132,7 @@ export class CampPanel {
               button(
                 `Vendre (${formatMoney(sell * PIECE_PRICE)})`,
                 () => this.host.act({ type: 'sellPieces', qty: sell }),
-                { title: 'Une pièce de construction rapporte 1 po' },
+                { title: 'Deux pièces de construction rapportent 1 po' },
               ),
             ),
           ]

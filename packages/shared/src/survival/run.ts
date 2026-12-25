@@ -13,6 +13,8 @@
  * Défaite : le cœur du fortin est détruit, le magicien meurt, ou plus personne ne peut se battre.
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
+import { bossOpening } from '../combat/bosses.ts';
+import { weaponById } from '../data/items.ts';
 import { TIER, hasTier } from './tiers.ts';
 import { bossById } from '../data/bosses.ts';
 import { spellById } from '../data/spells.ts';
@@ -43,6 +45,7 @@ import {
   rollEvent,
   rollPacts,
   rollRelicOffer,
+  aliveCompanions,
   rollRewards,
   rollThreats,
 } from './shop.ts';
@@ -227,6 +230,17 @@ export function startNextWave(ctx: Ctx): void {
   const chief = boss ? spawned.find((c) => c.templateId === boss.templateId) : undefined;
   run.boss =
     boss && chief ? { id: boss.id, creatureId: chief.id, enraged: false, omen: null } : null;
+  if (isChallenger(s)) {
+    shareRoles(ctx, spawned);
+    // Un boss à la mesure de l'équipe : moitié de PV en plus par renfort.
+    const bonus = Math.round(
+      (chief ? templateOf(ctx.world, chief).hpMax : 0) * 0.5 * aliveCompanions(s).length,
+    );
+    if (chief && bonus > 0) {
+      chief.bonusHp = (chief.bonusHp ?? 0) + bonus;
+      chief.hp += bonus;
+    }
+  }
   run.nextBoss = null;
   run.nextThreat = null;
   run.eventNote = null;
@@ -242,6 +256,28 @@ export function startNextWave(ctx: Ctx): void {
     `${waveLabel(wave)} — ${def.name} : ${spawned.length} ennemis (${xp} XP), par ${sides.map((x) => sideName(s, ctx.world, x)).join(', ')}.`,
   );
   startCombat(ctx, first);
+  bossOpening(ctx);
+}
+
+/**
+ * Challenger : les rôles d'une vague. Une moitié de briseurs, qui vont au cœur ; une moitié de
+ * chasseurs, qui traquent les héros. Le boss, les lanceurs de sorts et les tireurs chassent toujours.
+ */
+function shareRoles(ctx: Ctx, wave: readonly Creature[]): void {
+  const fighters = wave.filter((c) => !templateOf(ctx.world, c).engine);
+  const born = (c: Creature): boolean => {
+    const t = templateOf(ctx.world, c);
+    return (
+      !!t.spellcasting ||
+      !!bossById(c.templateId) ||
+      t.attacks.every((a) => weaponById(a.weaponId).kind === 'ranged')
+    );
+  };
+  const hunters = new Set(fighters.filter(born));
+  const half = Math.floor(fighters.length / 2);
+  for (const c of fighters.filter((x) => !hunters.has(x)).filter((_, i) => i % 2 === 1))
+    if (hunters.size < half) hunters.add(c);
+  for (const c of fighters) c.role = hunters.has(c) ? 'hunter' : 'breaker';
 }
 
 /** Gains d'une vague, et tout ce qui prépare la suivante. */

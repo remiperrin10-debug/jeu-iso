@@ -68,6 +68,7 @@ import {
 } from '@jeu-iso/shared';
 import { UI_BAR_HEIGHT, characterColor } from '../config.ts';
 import { statusText } from '../render/states.ts';
+import { fourStatsText } from '../ui/statCard.ts';
 import { FONT_TEXT, FONT_TITLE, SkinPanel, buttonBack, iconKey } from '../render/skin.ts';
 import { shortLabel } from '../render/labels.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
@@ -1036,7 +1037,7 @@ export class CombatHud extends Phaser.Scene {
         .filter(Boolean)
         .join(', ');
       list.push({
-        label: `${t.name} (niv. ${t.level})`,
+        label: `${t.name} (niv. ${t.level}) · ${fourStatsText(t)}`,
         enabled: true,
         tip: `${t.summary}\nPV ${t.hpMax} · CA ${t.ac} · ${t.speedFeet} ft\n${attacks}${extra ? `\n${extra}` : ''}\nSource : ${t.summon?.source ?? 'Monster Core'}`,
         run: () =>

@@ -24,6 +24,19 @@ export interface EnemyRoute {
 
 /** Ce qui arrête l'ennemi, essai après essai : d'abord tout contourner, puis forcer. */
 const STOPS: readonly (readonly StructureKind[])[] = [
+  // Une porte fermée se contourne ; quand toutes le sont, l'ennemi ouvre celle qui l'arrange.
+  [
+    'door',
+    'gate',
+    'barricade',
+    'palisade',
+    'brazier',
+    'ballista',
+    'cauldron',
+    'barrel',
+    'standard',
+    'gap',
+  ],
   ['gate', 'barricade', 'palisade', 'brazier', 'ballista', 'cauldron', 'barrel', 'standard', 'gap'],
   ['palisade', 'brazier', 'ballista', 'cauldron', 'barrel', 'standard', 'gap'],
   ['brazier', 'ballista', 'cauldron', 'barrel', 'standard', 'gap'],
@@ -41,7 +54,7 @@ export function enemyRoutes(s: GameState, world: World): EnemyRoute[] {
   if (!index || sides.length === 0) return [];
   // Recalculé seulement quand un ouvrage ou une arrivée change.
   const works = s.creatures.filter((c) => c.structure && c.mapId === map.id && !c.dead);
-  const key = `${map.id}|${sides.join()}|${works.map((c) => `${c.structure}${index.keyOf(c.pos)}`).join()}`;
+  const key = `${map.id}|${sides.join()}|${works.map((c) => `${c.structure}${c.doorOpen ? 'o' : ''}${index.keyOf(c.pos)}`).join()}`;
   if (memo?.key === key) return memo.routes;
   const routes = sides.flatMap((side) => sideRoutes(s, index, side, map.heart));
   memo = { key, routes };
@@ -108,7 +121,13 @@ function routeTo(
 ): Pos[] | null {
   const shut = new Set<number>();
   for (const c of s.creatures)
-    if (c.mapId === index.def.id && !c.dead && c.structure && stops.includes(c.structure))
+    if (
+      c.mapId === index.def.id &&
+      !c.dead &&
+      !c.doorOpen &&
+      c.structure &&
+      stops.includes(c.structure)
+    )
       shut.add(index.keyOf(c.pos));
   const tree = shortestPathTree(index, from, { isBlocked: (c) => shut.has(index.keyOf(c)) });
   let best: Cell | null = null;

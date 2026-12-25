@@ -248,7 +248,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     name: 'Garde',
     level: 1,
     side: 'party',
-    summary: 'Garde du fortin, créature 1 (NPC Core p. 110), mené par l’ordinateur',
+    summary: 'Garde, créature 1 (NPC Core p. 110), mené par l’ordinateur',
     attributes: { str: 3, dex: 2, con: 2, int: 0, wis: 2, cha: -1 },
     hpMax: 20,
     ac: 16,

@@ -28,6 +28,8 @@ import {
   templateOf,
 } from './core.ts';
 import { basicSaveFactor } from './spells.ts';
+import { isChallenger } from '../survival/relics.ts';
+import { maxHpOf } from './conditions.ts';
 
 export const BOSS_ZONE_RADIUS = 10;
 /** Une zone tous les trois rounds, à partir du deuxième. */
@@ -65,8 +67,15 @@ export function bossRound(ctx: Ctx): void {
   if (!alive) return;
   const { def, boss } = alive;
   if (cells?.length && def.zone) strikeZone(ctx, def, boss, cells);
-  if (def.zone && round % ZONE_EVERY === 2) announceZone(ctx, def, boss);
+  if (def.zone && round % ZONE_EVERY === (isChallenger(s) ? 1 : 2)) announceZone(ctx, def, boss);
   if (def.raises && round % 2 === 0) raiseDead(ctx, boss);
+}
+
+/** Challenger : la première zone rouge est annoncée dès l'arrivée du boss. */
+export function bossOpening(ctx: Ctx): void {
+  const alive = livingBoss(ctx.s);
+  if (alive?.def.zone && isChallenger(ctx.s) && ctx.s.combat)
+    announceZone(ctx, alive.def, alive.boss);
 }
 
 function announceZone(ctx: Ctx, def: BossDef, boss: Creature): void {
@@ -206,7 +215,7 @@ export function bossPhase(ctx: Ctx): void {
   const alive = livingBoss(s);
   if (!state || !alive || state.enraged) return;
   const { def, boss } = alive;
-  if (boss.hp > templateOf(ctx.world, boss).hpMax / 2) return;
+  if (boss.hp > maxHpOf(ctx.world, boss) / 2) return;
   state.enraged = true;
   const p = def.phase;
   ctx.events.push({ type: 'bossPhase', creatureId: boss.id, name: p.name, text: p.text });

@@ -336,7 +336,7 @@ export class SpellFx {
   }
 
   /** Lueur ronde brève (éclaire la scène). */
-  private flare(p: FxPoint, color: number, size: number, ms: number, alpha = 0.6): void {
+  flare(p: FxPoint, color: number, size: number, ms: number, alpha = 0.6): void {
     const img = this.scene.add
       .image(p.x, p.y, DOT)
       .setBlendMode(ADD)

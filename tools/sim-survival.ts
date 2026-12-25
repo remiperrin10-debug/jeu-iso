@@ -44,7 +44,7 @@ import type {
 import {
   ARCANE_CANTRIPS,
   COMPANION_PRICE,
-  GUARD_PRICE,
+  traineesOf,
   LEVEL_UPS,
   maxCompanions,
   aliveCompanions,
@@ -490,11 +490,10 @@ export function betweenWaves(s0: GameState, world: World): GameState {
           : null;
         if (etched) s = etched;
       }
-  while (guards() < 5 && s.money >= GUARD_PRICE + 500) {
-    const next = tryApply(s, { type: 'survivalBuy', itemId: 'garde' }, world);
-    if (!next) break;
-    s = next;
-  }
+  // Challenger : l'entraînement des renforts en retard.
+  for (const c of traineesOf(s))
+    s =
+      tryApply(s, { type: 'trainCompanion', companionId: c.companion ?? '' }, world) ?? s;
   for (const [x, y] of TRAP_SPOTS) {
     if ((s.traps ?? []).length >= Math.min(MAX_TRAPS, 8)) break;
     if ((s.traps ?? []).some((t) => t.pos.x === x && t.pos.y === y)) continue;

@@ -161,6 +161,11 @@ export class TrapView {
     const f = feetOf(index, trap.pos);
     this.gfx = scene.add.graphics().setPosition(f.x, f.y);
     this.gfx.setDepth(depthOf(trap.pos.x, trap.pos.y, f.z, true) - 2);
+    if (trap.kind === 'net') {
+      this.image = null;
+      this.drawNet();
+      return;
+    }
     this.image = addDecor(scene, trap.kind === 'pit' ? 'fosse' : 'chausse-trappes', f.x, f.y);
     this.image?.setDepth(this.gfx.depth);
     if (this.image) return;
@@ -181,8 +186,33 @@ export class TrapView {
     }
   }
 
-  /** Fosse déjà déclenchée : assombrie jusqu'à la prochaine vague. */
+  /** Filet tendu entre quatre perches (dessin provisoire). */
+  private drawNet(): void {
+    const g = this.gfx;
+    const posts = [
+      [-24, 0],
+      [0, 11],
+      [24, 0],
+      [0, -11],
+    ] as const;
+    const up = 30;
+    g.lineStyle(1.2, 0xd8c79a, 0.85);
+    const [w, s, e, n] = posts;
+    for (let i = 0; i <= 5; i++) {
+      const t = i / 5;
+      const mix = (a: readonly [number, number], b: readonly [number, number]) =>
+        [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - up] as const;
+      const [a, b, c, d] = [mix(w, s), mix(n, e), mix(w, n), mix(s, e)];
+      g.lineBetween(a[0], a[1], b[0], b[1]);
+      g.lineBetween(c[0], c[1], d[0], d[1]);
+    }
+    g.lineStyle(3, 0x5a3d22, 1);
+    for (const [x, y] of posts) g.lineBetween(x, y, x, y - up - 4);
+  }
+
+  /** Piège déjà déclenché : assombri jusqu'à la prochaine vague. */
   setSpent(spent: boolean): void {
+    this.gfx.setAlpha(spent ? 0.35 : 1);
     this.image?.setTint(spent ? 0x6a6a6a : 0xffffff);
   }
 

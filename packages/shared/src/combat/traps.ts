@@ -16,6 +16,7 @@ import { basicSaveFactor } from './spells.ts';
 import { levelDc } from './spells11.ts';
 import type { Creature, GameState, Trap } from '../state/types.ts';
 import type { Ctx } from './core.ts';
+import { addEffect } from './effects.ts';
 import {
   adjustDamage,
   applyDamage,
@@ -32,8 +33,56 @@ export const CALTROPS_DC = 14;
 
 export function trapAt(s: GameState, mapId: string, p: Pos): Trap | undefined {
   return (s.traps ?? []).find(
-    (t) => !t.spent && t.mapId === mapId && t.pos.x === p.x && t.pos.y === p.y,
+    (t) => !t.spent && t.kind !== 'net' && t.mapId === mapId && t.pos.x === p.x && t.pos.y === p.y,
   );
+}
+
+/** Filet tendu à 5 ft de cette case (il ne prend que ce qui vole, au-dessus d'un sol). */
+export function netAt(s: GameState, mapId: string, p: Pos): Trap | undefined {
+  return (s.traps ?? []).find(
+    (t) =>
+      !t.spent &&
+      t.kind === 'net' &&
+      t.mapId === mapId &&
+      Math.max(Math.abs(t.pos.x - p.x), Math.abs(t.pos.y - p.y)) <= 1,
+  );
+}
+
+/**
+ * Filet anti-volants (invention du jeu, d'après Lien terrestre) : une fois par vague. Renvoie vrai
+ * si la créature est clouée au sol.
+ */
+export function triggerNet(ctx: Ctx, c: Creature, trap: Trap): boolean {
+  const level = ctx.s.survival?.level ?? 3;
+  ctx.s.traps = (ctx.s.traps ?? []).map((t) => (t.id === trap.id ? { ...t, spent: true } : t));
+  ctx.events.push({
+    type: 'trapTriggered',
+    trapId: trap.id,
+    kind: trap.kind,
+    creatureId: c.id,
+    spent: true,
+  });
+  const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex'), levelDc(level), {
+    label: 'Réflexes (filet)',
+  });
+  if (isSuccess(degree)) {
+    log(ctx, 'info', `${c.name} se dégage du filet.`);
+    return false;
+  }
+  const endsRound = (ctx.s.combat?.round ?? 0) + (degree === 'critFailure' ? 50 : 2);
+  const until = { sourceId: c.id, endsRound };
+  addEffect(ctx, c, { kind: 'grounded', value: 1, label: 'Pris au filet', ...until });
+  const land = templateOf(ctx.world, c).landSpeedFeet ?? 5;
+  if (land < c.speedFeet)
+    addEffect(ctx, c, {
+      kind: 'speed',
+      value: land - c.speedFeet,
+      label: `Au sol (${land} ft)`,
+      ...until,
+    });
+  log(ctx, 'info', `${c.name} est pris dans un filet et s’écrase au sol.`);
+  if (!c.prone) setProne(ctx, c, 'filet');
+  return true;
 }
 
 /** La créature entre dans la case d'un piège. */

@@ -1,0 +1,78 @@
+/** Carte de combattant en quatre chiffres et une capacité : renforts à engager ou à entraîner. */
+import type { CreatureTemplate } from '@jeu-iso/shared';
+import { weaponById } from '@jeu-iso/shared';
+import { h } from './dom.ts';
+
+/** Ce qui fait la valeur de chaque renfort, en une ligne. */
+const KEY_ABILITY: Readonly<Record<string, string>> = {
+  kael: 'Frappe réactive : il frappe qui bouge ou tire à côté de lui',
+  lyra: 'Tir du chasseur : deux flèches pour une action, à 100 ft',
+  bram: 'Rage et Charge soudaine : deux Marcher et une Frappe pour 2 actions',
+  sora: 'Attaque sournoise : des dés de plus sur une cible prise au dépourvu',
+  isaure: 'Guérison à distance, et des soins pour toute la ligne',
+  elio: 'Hymne de courage : +1 à l’attaque et aux dégâts de tous',
+  ysolde: 'Sorts de zone : Souffle de feu, puis Boule de feu',
+};
+
+const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
+
+export interface FourStats {
+  hp: number;
+  ac: number;
+  /** « +12 » ou « DD 20 ». */
+  hit: string;
+  hitLabel: string;
+  /** « 2d8+4 » ; vide pour un lanceur de sorts. */
+  damage: string;
+}
+
+export function fourStats(t: CreatureTemplate): FourStats {
+  const sc = t.spellcasting;
+  const best = [...t.attacks].sort((a, b) => b.bonus - a.bonus)[0];
+  const w = best ? weaponById(best.weaponId) : undefined;
+  if (sc && (!best || sc.dc >= 10 + best.bonus))
+    return { hp: t.hpMax, ac: t.ac, hit: `${sc.dc}`, hitLabel: 'DD', damage: signed(sc.attack) };
+  return {
+    hp: t.hpMax,
+    ac: t.ac,
+    hit: best ? signed(best.bonus) : '—',
+    hitLabel: 'Attaque',
+    damage:
+      best && w
+        ? `${1 + (best.striking ?? 0)}d${w.die}${best.damageBonus ? signed(best.damageBonus) : ''}`
+        : '—',
+  };
+}
+
+/** « 45 PV · CA 20 · +12 · 1d12+4 », pour une liste. */
+export function fourStatsText(t: CreatureTemplate): string {
+  const x = fourStats(t);
+  return `${x.hp} PV · CA ${x.ac} · ${x.hitLabel === 'DD' ? `DD ${x.hit}` : `${x.hit} · ${x.damage}`}`;
+}
+
+/** `next` : le profil au niveau suivant, montré à côté (entraînement). */
+export function statCard(id: string, t: CreatureTemplate, next?: CreatureTemplate): HTMLElement {
+  const a = fourStats(t);
+  const b = next ? fourStats(next) : null;
+  const cell = (label: string, now: string | number, then?: string | number): HTMLElement =>
+    h(
+      'span',
+      { class: then !== undefined && then !== now ? 'up' : '' },
+      h('i', {}, label),
+      h('b', {}, then !== undefined && then !== now ? `${now} → ${then}` : `${now}`),
+    );
+  const spell = a.hitLabel === 'DD';
+  return h(
+    'span',
+    { class: 'st-card' },
+    h(
+      'span',
+      { class: 'st-four' },
+      cell('PV', a.hp, b?.hp),
+      cell('CA', a.ac, b?.ac),
+      cell(spell ? 'DD sorts' : 'Attaque', a.hit, b?.hit),
+      cell(spell ? 'Att. sort' : 'Dégâts', a.damage, b?.damage),
+    ),
+    KEY_ABILITY[id] ? h('span', { class: 'st-key' }, KEY_ABILITY[id]) : null,
+  );
+}

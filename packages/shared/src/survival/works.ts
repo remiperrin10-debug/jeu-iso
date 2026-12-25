@@ -99,6 +99,12 @@ export const WORKS: Readonly<Record<WorkKind, WorkDef>> = {
     cost: 3,
     text: 'Piège, une fois par vague : Réflexes de base au DD du niveau du magicien, autant de d6 perforants que ce niveau ; un échec fait tomber. Blesse aussi vos alliés.',
   },
+  net: {
+    kind: 'net',
+    name: 'Filet anti-volants',
+    cost: 2,
+    text: 'Piège, une fois par vague : le premier ennemi qui passe en volant à 5 ft est pris. Réflexes au DD du niveau du magicien : raté, il tombe à terre, ne vole plus pendant 2 rounds (tout le combat sur un échec critique). Ne fait rien à qui marche.',
+  },
   barrel: {
     kind: 'barrel',
     name: 'Baril incendiaire',
@@ -121,6 +127,11 @@ export const WORKS: Readonly<Record<WorkKind, WorkDef>> = {
     text: 'Sur une porte extérieure : quand elle cède, une grille tombe à sa place. Solidité 10, 40 PV. On voit et on tire à travers.',
   },
 };
+
+/** Sous terre, une palissade n'a rien à fermer que les portes ne ferment déjà : on pose un filet. */
+export function usefulWork(s: GameState, kind: WorkKind): boolean {
+  return kind !== 'palisade' || survivalMapOf(s).outdoor;
+}
 
 export const MAX_BALLISTAS = 2;
 export const MAX_CAULDRONS = 3;
@@ -186,6 +197,7 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
   if (s.combat || run.phase !== 'prep') return 'On bâtit entre les vagues.';
   const def = WORKS[kind];
   if (!def) return 'Ouvrage inconnu.';
+  if (kind === 'palisade' && !usefulWork(s, kind)) return 'Inutile sous terre.';
   if (run.works.points < def.cost) return 'Pas assez de pièces de construction.';
   const map = survivalMapOf(s);
   const index = world.maps[map.id];
@@ -215,7 +227,7 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
       Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) < spawnGap(kind)
     )
       return 'Trop près d’une arrivée ennemie.';
-  if (kind === 'caltrops' || kind === 'pit')
+  if (kind === 'caltrops' || kind === 'pit' || kind === 'net')
     return (s.traps ?? []).length >= MAX_TRAPS ? `${MAX_TRAPS} pièges au plus.` : null;
   if (cell.stairs) return 'Pas sur un escalier.';
   if (run.works.placed.length >= MAX_WORKS) return `${MAX_WORKS} ouvrages au plus.`;
@@ -241,7 +253,12 @@ export function buildWork(ctx: Ctx, intent: Extract<Intent, { type: 'buildWork' 
     while ((s.traps ?? []).some((t) => t.id === `bati-${n}`)) n++;
     s.traps = [
       ...(s.traps ?? []),
-      { id: `bati-${n}`, kind: intent.kind === 'pit' ? 'pit' : 'caltrops', mapId, pos },
+      {
+        id: `bati-${n}`,
+        kind: intent.kind === 'pit' || intent.kind === 'net' ? intent.kind : 'caltrops',
+        mapId,
+        pos,
+      },
     ];
   } else {
     const t = ctx.world.templates[def.template];
@@ -308,7 +325,7 @@ export function workCount(s: GameState, kind: WorkKind): { have: number; most: n
     s.creatures.filter((c) => c.structure === x && !c.dead).length;
   if (kind === 'ballista') return { have: count('ballista'), most: MAX_BALLISTAS };
   if (kind === 'oil') return { have: count('cauldron'), most: MAX_CAULDRONS };
-  if (kind === 'pit' || kind === 'caltrops')
+  if (kind === 'pit' || kind === 'caltrops' || kind === 'net')
     return { have: (s.traps ?? []).length, most: MAX_TRAPS };
   return null;
 }

@@ -156,22 +156,19 @@ describe('n° 32 : trois récompenses de valeur proche', () => {
     }
   });
 
-  it('le garde des réfugiés coûte le prix de la boutique', () => {
+  it('le garde des réfugiés coûte à peine plus que sa valeur dans une récompense', () => {
     const e = EVENTS.find((x) => x.id === 'refugies')!;
-    expect(e.choices[0]!.cost!.gold! * 100).toBe(GUARD_PRICE);
+    expect(e.choices[0]!.cost!.gold! * 100).toBe(GUARD_PRICE + 500);
   });
 });
 
 describe('n° 19 et 31 : achats par lots, pièces vendues', () => {
-  it('douze chausse-trappes en un achat, trois gardes en un achat, pas plus de six', () => {
+  it('douze chausse-trappes en un achat, et plus de gardes en vente', () => {
     const s = { ...survivalRun(world, 'ponts'), money: 10000 };
     const a = apply(s, { type: 'survivalBuy', itemId: 'chausse-trappes', qty: 12 }, world);
     expect(a.survival!.stock!.caltrops).toBe(12);
     expect(a.money).toBe(10000 - 12 * 30);
-    const b = apply(s, { type: 'survivalBuy', itemId: 'garde', qty: 3 }, world);
-    expect(b.creatures.filter((c) => c.npcAlly)).toHaveLength(5);
-    expect(b.money).toBe(10000 - 3 * GUARD_PRICE);
-    expect(refusal(b, { type: 'survivalBuy', itemId: 'garde', qty: 2 })).not.toBe('');
+    expect(refusal(s, { type: 'survivalBuy', itemId: 'garde' })).toMatch(/inconnu/);
     expect(refusal(s, { type: 'survivalBuy', itemId: 'rune-frappe', qty: 2 })).not.toBe('');
     for (const qty of [0, -3, 1.5, Number.NaN])
       expect(refusal(s, { type: 'survivalBuy', itemId: 'chausse-trappes', qty })).not.toBe('');
@@ -180,10 +177,10 @@ describe('n° 19 et 31 : achats par lots, pièces vendues', () => {
     ).toMatch(/or/);
   });
 
-  it('une pièce de construction se vend 1 po', () => {
+  it('deux pièces de construction se vendent 1 po', () => {
     const s = survivalRun(world, 'ponts');
     const a = apply(s, { type: 'sellPieces', qty: 5 }, world);
-    expect(a.money).toBe(s.money + 500);
+    expect(a.money).toBe(s.money + 250);
     expect(a.survival!.works!.points).toBe(s.survival!.works!.points - 5);
     for (const qty of [0, -1, 2.5, 99])
       expect(refusal(s, { type: 'sellPieces', qty })).not.toBe('');

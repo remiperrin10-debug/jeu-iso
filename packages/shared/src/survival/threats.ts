@@ -555,7 +555,7 @@ export const PACTS: readonly PactDef[] = [
   {
     id: 'solde',
     name: 'Solde doublée',
-    curse: 'Gardes et renforts coûtent le double.',
+    curse: 'Les renforts et leur entraînement coûtent le double.',
     weight: 1,
   },
   {

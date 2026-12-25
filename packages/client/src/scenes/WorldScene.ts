@@ -224,6 +224,7 @@ const GHOSTS: Readonly<Record<WorkKind, string>> = {
   caltrops: 'chausse-trappes',
   oil: 'chaudron',
   pit: 'fosse',
+  net: 'filet',
   barrel: 'baril',
   standard: 'etendard',
   portcullis: 'herse',
@@ -232,6 +233,7 @@ const COVER_FEET: Partial<Record<WorkKind, number>> = {
   ballista: BALLISTA_RANGE,
   oil: OIL_RANGE,
   barrel: 10,
+  net: 5,
   standard: 15,
   brazier: 20,
 };
@@ -521,6 +523,11 @@ export class WorldScene extends Phaser.Scene {
     this.game.events.on('mark-cells', onMark);
     const onTour = (): void => this.startTour();
     this.game.events.on('show-map', onTour);
+    const onLook = (p: Pos): void => {
+      const at = gridToScreen(p.x, p.y, this.index.cellAtPos(p)?.z ?? 0);
+      this.lookAt(at.x, at.y, true);
+    };
+    this.game.events.on('look-cell', onLook);
     // Une touche passe le survol ; Échap aussi, sans ouvrir le menu.
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => {
       if (e.key !== 'Escape') this.endTour();
@@ -536,6 +543,7 @@ export class WorldScene extends Phaser.Scene {
       this.game.events.off('skip-turns', onSkip);
       this.game.events.off('mark-cells', onMark);
       this.game.events.off('show-map', onTour);
+      this.game.events.off('look-cell', onLook);
     });
   }
 
@@ -1270,8 +1278,14 @@ export class WorldScene extends Phaser.Scene {
   private sayHit(c: Creature, e: Extract<GameEvent, { type: 'damage' }>): void {
     const t = templateOf(this.session.world, c);
     const heart = c.structure === 'heart';
-    // Un sort a déjà son bruit ; le cœur, lui, sonne toujours.
-    if (this.castName !== null && !heart) return;
+    // Le cœur sonne à chaque coup, au premier plan, où que soit la caméra.
+    if (heart) {
+      this.blow = null;
+      if (e.amount > 0) sound.play('coeur-touche', { volume: 1 });
+      return;
+    }
+    // Un sort a déjà son bruit.
+    if (this.castName !== null) return;
     if (e.amount <= 0) return this.sayOf(c.id, { sound: 'pare', volume: 0.7 });
     const blow = this.blow?.targetId === c.id ? this.blow : null;
     this.blow = null;
@@ -1436,6 +1450,11 @@ export class WorldScene extends Phaser.Scene {
           this.fx.hit(at, c.structure ? 'wood' : dry ? 'bone' : 'blood', e.critical);
         }
         if (c) this.sayHit(c, e);
+        if (c?.structure === 'heart' && e.amount > 0) {
+          this.game.events.emit('heart-hit', e.amount);
+          if (at)
+            this.fx.flare({ x: at.x, y: at.y - 40, depth: at.depth }, 0xff3b2f, 150, 420, 0.9);
+        }
         this.float(
           c,
           e.amount > 0
@@ -1517,7 +1536,7 @@ export class WorldScene extends Phaser.Scene {
         this.syncProps();
         this.float(
           this.creature(e.creatureId),
-          e.kind === 'pit' ? 'Fosse à pieux !' : 'Chausse-trappes !',
+          e.kind === 'pit' ? 'Fosse à pieux !' : e.kind === 'net' ? 'Filet !' : 'Chausse-trappes !',
           '#c4c9d0',
           13,
         );
@@ -2235,13 +2254,15 @@ export class WorldScene extends Phaser.Scene {
       // Lot 12 : hors combat, un clic sur la porte du donjon l'ouvre ou la ferme (héros à côté).
       if (target?.structure === 'door' && !target.dead) {
         const st = this.session.state;
+        const prep = st.survival?.phase === 'prep';
         const hero = st.creatures.find(
           (c) =>
-            st.selectedIds.includes(c.id) &&
+            (prep || st.selectedIds.includes(c.id)) &&
             this.session.canControl(c.id) &&
             !c.dead &&
             c.mapId === target.mapId &&
-            Math.max(Math.abs(c.pos.x - target.pos.x), Math.abs(c.pos.y - target.pos.y)) === 1,
+            (prep ||
+              Math.max(Math.abs(c.pos.x - target.pos.x), Math.abs(c.pos.y - target.pos.y)) === 1),
         );
         if (!hero) {
           this.game.events.emit(
@@ -3129,6 +3150,7 @@ export class WorldScene extends Phaser.Scene {
     const key = `${cell ? this.index.keyOf(cell) : -1}|${target?.id ?? ''}|${state.rev}|${this.busy}|${this.mode.kind}|${cam.zoom.toFixed(3)}|${this.tool ?? ''}|${this.card ?? ''}`;
     if (key === this.hoverKey) return;
     this.hoverKey = key;
+    this.mapView?.seeThrough(cell?.walkable && !card ? cell : null, wx, wy);
     for (const [id, v] of this.views) v.setHovered(id === target?.id);
     this.game.events.emit('hud-tooltip', null);
     this.markPicks();
@@ -3282,7 +3304,7 @@ export class WorldScene extends Phaser.Scene {
       if (target.structure === 'door' && !target.dead)
         this.game.events.emit('hud-tooltip', [
           target.name,
-          `Clic : ${target.doorOpen ? 'fermer' : 'ouvrir'} (un héros sélectionné à côté)`,
+          `Clic : ${target.doorOpen ? 'fermer' : 'ouvrir'}${state.survival?.phase === 'prep' ? ' ; les trajets ennemis sont recalculés' : ' (un héros sélectionné à côté)'}`,
         ]);
       else if (target.structure || target.npcAlly)
         this.game.events.emit('hud-tooltip', [this.defenderLine(target)]);

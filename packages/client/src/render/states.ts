@@ -103,6 +103,13 @@ export function stateMarks(c: Creature): StateMark[] {
   if (c.bless) good(`Bénédiction ${c.bless.radius} ft`, 'bless');
   if (c.dread) good(`${c.dread.label} ${c.dread.radius} ft`, 'dirgeOfDoom');
   if (c.healersBlessingEnds > 0) good('Soins +2', 'healersBlessing');
+  // Challenger : à qui en veut cet ennemi.
+  if (c.side === 'enemy' && c.role)
+    out.unshift(
+      c.role === 'hunter'
+        ? { label: 'Chasseur : vise vos héros', icon: 'proie', bad: false }
+        : { label: 'Briseur : va au cœur', icon: 'ecraser', bad: false },
+    );
   // Lot 7
   if (c.battleCryBy) good('Cri de guerre', 'demoraliser');
   // Lot 7, étape 3 : états à durée et métamagie.

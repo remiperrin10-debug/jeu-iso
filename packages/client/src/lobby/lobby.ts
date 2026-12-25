@@ -841,7 +841,7 @@ export class Lobby {
   }
 
   private async create(mode: 'multi' | 'solo' | 'survie', daily = false): Promise<void> {
-    this.say(mode === 'survie' ? 'Préparation du fortin…' : 'Création de la partie…', true);
+    this.say(mode === 'survie' ? 'Préparation de la carte…' : 'Création de la partie…', true);
     const r = await api<{ code: string }>('/api/parties', {
       method: 'POST',
       body: { mode, daily },

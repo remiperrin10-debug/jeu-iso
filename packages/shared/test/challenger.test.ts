@@ -12,6 +12,8 @@ import {
   buildTestMaps,
   carePrice,
   createRoller,
+  grantReward,
+  maxGuards,
   createSurvivalState,
   createWorld,
   cursedDef,
@@ -418,13 +420,19 @@ describe('pactes', () => {
     expect(maxHpOf(worldFor(world, t), heroOf(t))).toBe(max - 10);
     expect(heroOf(t).hp).toBe(max - 10);
     let u: GameState = { ...structuredClone(s), money: 100000 };
-    u = apply(u, { type: 'survivalBuy', itemId: 'garde', qty: 3 }, world);
+    const recruits = ctxOf(worldFor(world, u), u, createRoller(3));
+    grantReward(
+      recruits,
+      { kind: 'reinforcement', id: 'garde', qty: 3, label: '', description: '' },
+      'essai',
+    );
+    u = recruits.s;
     expect(aliveGuards(u)).toBe(5);
     u = accept(u, 'desertion');
     expect(aliveGuards(u)).toBe(3);
-    const guard = SHOP.find((e) => e.id === 'garde')!;
-    expect(shopProblem(u, guard)).toMatch(/3 gardes/);
-    expect(priceOf(accept(s, 'solde'), guard)).toBe(guard.price * 2);
+    expect(maxGuards(u)).toBe(3);
+    const ally = SHOP.find((e) => e.id === 'renfort-kael')!;
+    expect(priceOf(accept(s, 'solde'), ally)).toBe(ally.price * 2);
   });
 
   it('Jambes de plomb, Source tarie, Page arrachée : au début de la vague', () => {
@@ -477,7 +485,7 @@ describe('reliques', () => {
 
   it('Livre de comptes, Enclume naine, Aimant de guerre', () => {
     const s = start(false);
-    const guard = SHOP.find((e) => e.id === 'garde')!;
+    const guard = SHOP.find((e) => e.id === 'renfort-kael')!;
     expect(workPointsPerWave(s)).toBe(4);
     s.survival!.relics = ['comptes', 'enclume', 'aimant'];
     expect(priceOf(s, guard)).toBe(guard.price * 0.8);

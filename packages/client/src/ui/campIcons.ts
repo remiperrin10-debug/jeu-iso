@@ -36,6 +36,8 @@ export const WORK_ICONS: Readonly<Record<WorkKind, string>> = {
   oil: 'ouvrage-chaudron',
   portcullis: 'ouvrage-herse',
   pit: 'ouvrage-fosse',
+  // Provisoire : l'icône de la Toile, en attendant la sienne.
+  net: 'web',
   barrel: 'ouvrage-baril',
   standard: 'ouvrage-etendard',
 };

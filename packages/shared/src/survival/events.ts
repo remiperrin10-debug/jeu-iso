@@ -6,6 +6,8 @@
  */
 import { levelDc } from '../combat/spells11.ts';
 import type { GameState } from '../state/types.ts';
+import type { SurvivalMapId } from '../maps/survivalMaps.ts';
+import { survivalMapOf } from '../maps/survivalMaps.ts';
 import type { BoonId } from './relics.ts';
 
 export const EVENT_WAVES: readonly number[] = [1, 3, 5, 7, 9];
@@ -60,6 +62,10 @@ export interface EventDef {
   text: string;
   /** Il faut au moins un garde en vie. */
   needsGuard?: boolean;
+  /** À ciel ouvert seulement (pas dans la crypte). */
+  outdoor?: boolean;
+  /** Propre à une carte. */
+  mapId?: SurvivalMapId;
   choices: readonly EventChoice[];
 }
 
@@ -71,17 +77,17 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Les nourrir et les armer',
-        hint: '10 po : un garde de plus',
-        cost: { gold: 10 },
+        hint: '15 po : un garde de plus',
+        cost: { gold: 15 },
         success: { text: 'L’homme à la fourche prend son poste sans un mot.', guards: 1 },
       },
       {
         label: 'Les interroger d’abord',
-        hint: 'Réussi : un garde de plus. Raté : un espion passe, un quart d’ennemis en plus',
+        hint: 'Réussi : deux gardes de plus, sans rien payer. Raté : un espion passe, un quart d’ennemis en plus',
         check: 'perception',
         success: {
           text: 'Vous démasquez l’espion. Les autres, soulagés, se joignent à vous.',
-          guards: 1,
+          guards: 2,
         },
         failure: {
           text: 'Au matin, l’un d’eux a disparu. L’ennemi sait maintenant combien vous êtes.',
@@ -97,6 +103,7 @@ export const EVENTS: readonly EventDef[] = [
   },
   {
     id: 'marchand',
+    outdoor: true,
     title: 'Le marchand de minuit',
     text: 'Une roulotte sans cheval s’est arrêtée devant vos défenses. Son propriétaire sourit trop. « Une bonne affaire, avant qu’il ne soit trop tard ? »',
     choices: [
@@ -129,11 +136,11 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Le faire parler',
-        hint: 'Réussi : un cinquième d’ennemis en moins. Raté : il ment, un quart en plus',
+        hint: 'Réussi : un cinquième d’ennemis en moins, et effrayés. Raté : il ment, un quart en plus',
         check: 'will',
         success: {
           text: 'Vous soutenez son regard. Il finit par décrire leur route, et vos pièges les y attendent.',
-          boons: ['affaiblis'],
+          boons: ['affaiblis', 'effrayes'],
         },
         failure: {
           text: 'Son récit était trop beau. La bande arrive plus nombreuse, et prévenue.',
@@ -142,8 +149,8 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Acheter son bras',
-        hint: '10 po : un garde de plus',
-        cost: { gold: 10 },
+        hint: '15 po : un garde de plus',
+        cost: { gold: 15 },
         success: { text: 'Il mord la pièce, hoche la tête et demande où se tenir.', guards: 1 },
       },
       {
@@ -183,6 +190,7 @@ export const EVENTS: readonly EventDef[] = [
   },
   {
     id: 'orage',
+    outdoor: true,
     title: 'L’orage approche',
     text: 'Le ciel est vert. Les cheveux de vos gardes se dressent, et la pierre du cœur bourdonne.',
     choices: [
@@ -227,10 +235,10 @@ export const EVENTS: readonly EventDef[] = [
     choices: [
       {
         label: 'Fouiller à fond',
-        hint: 'Réussi : 8 pièces de construction. Raté : 3',
+        hint: 'Réussi : 16 pièces de construction. Raté : 4',
         check: 'perception',
-        success: { text: 'Un double fond : tout y est.', pieces: 8 },
-        failure: { text: 'Du bois pourri, pour l’essentiel.', pieces: 3 },
+        success: { text: 'Un double fond : tout y est.', pieces: 16 },
+        failure: { text: 'Du bois pourri, pour l’essentiel.', pieces: 4 },
       },
       {
         label: 'Vendre le lot',
@@ -253,9 +261,9 @@ export const EVENTS: readonly EventDef[] = [
       },
       {
         label: 'Le forcer',
-        hint: 'Réussi : 40 po. Raté : 10 po, et le contenu est brisé',
+        hint: 'Réussi : 70 po. Raté : 10 po, et le contenu est brisé',
         check: 'fortitude',
-        success: { text: 'La charnière cède avant votre épaule.', gold: 40 },
+        success: { text: 'La charnière cède avant votre épaule.', gold: 70 },
         failure: { text: 'Le coffre s’ouvre, son contenu aussi.', gold: 10 },
       },
       {
@@ -267,6 +275,7 @@ export const EVENTS: readonly EventDef[] = [
   },
   {
     id: 'champion',
+    outdoor: true,
     title: 'Le défi du champion',
     text: 'Un guerrier s’avance seul entre les lignes et plante sa lance. Il vous montre du doigt, puis se passe le pouce sur la gorge.',
     choices: [
@@ -380,6 +389,7 @@ export const EVENTS: readonly EventDef[] = [
   },
   {
     id: 'eclaireurs',
+    outdoor: true,
     title: 'Des éclaireurs ennemis',
     text: 'Trois silhouettes comptent vos défenseurs depuis la lisière. Elles n’ont pas vu que vous les aviez vues.',
     choices: [
@@ -432,6 +442,7 @@ export const EVENTS: readonly EventDef[] = [
   },
   {
     id: 'etoile',
+    outdoor: true,
     title: 'L’étoile tombée',
     text: 'Une lueur s’écrase à cent pas de vos murs. Le cratère fume, et d’autres que vous l’ont vue tomber.',
     choices: [
@@ -460,7 +471,119 @@ export const EVENTS: readonly EventDef[] = [
       },
     ],
   },
+  // La crypte a les siens.
+  {
+    id: 'sarcophage',
+    mapId: 'crypte',
+    title: 'Le sarcophage sans nom',
+    text: 'Le dernier combat a fait tomber un pan de mur. Derrière, un sarcophage scellé au plomb. Le nom a été martelé, avec soin, il y a longtemps.',
+    choices: [
+      {
+        label: 'Briser les scellés',
+        hint: 'Réussi : une relique. Raté : le magicien est fatigué, et un quart d’ennemis en plus',
+        check: 'fortitude',
+        success: {
+          text: 'Il n’y a pas de corps. Seulement ce qu’on ne voulait pas voir rejoindre le monde.',
+          relic: true,
+        },
+        failure: {
+          text: 'Le couvercle retombe. Le bruit court dans toutes les galeries, et quelque chose y répond.',
+          boons: ['fatigue', 'renforces'],
+        },
+      },
+      {
+        label: 'Prendre les offrandes au pied',
+        hint: '30 po',
+        success: {
+          text: 'Des bagues, une coupe, des dents en or. Vous ne comptez pas tout de suite.',
+          gold: 30,
+        },
+      },
+      {
+        label: 'Relever le mur',
+        hint: 'Rien ne se passe',
+        success: { text: 'La dernière pierre posée, plus personne n’en parle.' },
+      },
+    ],
+  },
+  {
+    id: 'souffle',
+    mapId: 'crypte',
+    title: 'Le souffle sous la dalle',
+    text: 'Les flammes des lanternes penchent toutes du même côté. Il y a de l’air qui passe sous une dalle, donc un passage que vous ne gardiez pas.',
+    choices: [
+      {
+        label: 'Le suivre jusqu’au bout',
+        hint: 'Réussi : un cinquième d’ennemis en moins, et 6 chausse-trappes. Raté : le magicien est fatigué',
+        check: 'perception',
+        success: {
+          text: 'Le boyau débouche dans leur dos. Vous repartez avec leurs propres pointes.',
+          boons: ['affaiblis'],
+          caltrops: 6,
+        },
+        failure: {
+          text: 'Trois heures à ramper dans le noir pour revenir au même carrefour.',
+          boons: ['fatigue'],
+        },
+      },
+      {
+        label: 'Le murer',
+        hint: '3 pièces de construction : les ennemis perdent 10 ft de Vitesse, privés de leur raccourci',
+        cost: { pieces: 3 },
+        success: {
+          text: 'Les flammes se redressent. Il faudra qu’ils fassent le tour.',
+          boons: ['lents'],
+        },
+      },
+      {
+        label: 'Poser une caisse dessus',
+        hint: 'Rien ne se passe',
+        success: { text: 'Les flammes penchent toujours. Un peu moins.' },
+      },
+    ],
+  },
+  {
+    id: 'ossuaire',
+    mapId: 'crypte',
+    title: 'L’ossuaire murmure',
+    text: 'Mille crânes rangés sur des étagères. Quand vous passez, le murmure s’arrête. Quand vous vous éloignez, il reprend, et il dit votre nom.',
+    choices: [
+      {
+        label: 'Leur répondre',
+        hint: 'Réussi : ennemis effrayés et 1 point d’héroïsme. Raté : le cœur perd 20 PV à la prochaine vague',
+        check: 'will',
+        success: {
+          text: 'Ils veulent la paix, eux aussi. Cette nuit, ils parleront à d’autres que vous.',
+          boons: ['effrayes'],
+          heroPoint: true,
+        },
+        failure: {
+          text: 'Mille voix à la fois. La pierre du cœur se fêle sous le cri.',
+          boons: ['fendu'],
+        },
+      },
+      {
+        label: 'Leur laisser une offrande',
+        hint: '15 po : 8 PV temporaires pour vos défenseurs',
+        cost: { gold: 15 },
+        success: { text: 'Le murmure devient presque une berceuse.', boons: ['benis'] },
+      },
+      {
+        label: 'Boucher ses oreilles',
+        hint: 'Rien ne se passe',
+        success: { text: 'La cire tient jusqu’au matin.' },
+      },
+    ],
+  },
 ];
+
+/** Cet événement peut-il arriver ici ? (carte, ciel ouvert, garde en vie) */
+export function eventFits(s: GameState, e: EventDef, guards: number): boolean {
+  const map = survivalMapOf(s);
+  return (
+    (!e.needsGuard || guards > 0) && (!e.outdoor || map.outdoor) && (!e.mapId || e.mapId === map.id)
+  );
+}
 
 export function eventById(id: string): EventDef | undefined {
   return EVENTS.find((e) => e.id === id);

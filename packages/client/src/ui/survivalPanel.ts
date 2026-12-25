@@ -7,6 +7,7 @@
  */
 import type Phaser from 'phaser';
 import type {
+  EventDef,
   EventChoice,
   GameState,
   Intent,
@@ -26,7 +27,6 @@ import {
   WAVE_COUNT,
   EVENTS,
   formatMoney,
-  templateOf,
   bossById,
   livingBoss,
   CHECK_NAMES,
@@ -44,17 +44,27 @@ import {
 import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 import { CampPanel, rewardCard } from './campPanel.ts';
+import { MapPlan } from './mapPlan.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 import { winTier } from './tiers.ts';
 
 /** Récit illustré : une scène peinte (public/images/evenements) à gauche du texte. */
-function tale(image: string | undefined, ...text: HTMLElement[]): HTMLElement {
+function tale(image: string | undefined, look: string, ...text: HTMLElement[]): HTMLElement {
   if (!image) return h('div', {}, ...text);
-  const img = h('img', { src: `images/evenements/${image}.webp`, alt: '' });
-  return h('div', { class: 'sv-tale' }, img, h('div', {}, ...text));
+  const src = image.includes('/') ? `images/${image}.webp` : `images/evenements/${image}.webp`;
+  const img = h('img', { src, alt: '' });
+  return h('div', { class: `sv-tale ${look}` }, img, h('div', {}, ...text));
 }
+
+/** Événement sans scène peinte : la vue de sa carte, en attendant. */
+const eventImage = (e: EventDef | undefined): string | undefined =>
+  e?.mapId ? `cartes/${e.mapId}` : e?.id;
+
+/** Fin de run : la scène du fortin, ou la vue de la carte, dorée si elle a tenu, éteinte sinon. */
+const endImage = (map: string, won: boolean): [string, string] =>
+  map === 'fortin' ? [won ? 'victoire' : 'siege', ''] : [`cartes/${map}`, won ? 'held' : 'fallen'];
 
 /** « Challenger 3 », et les règles que ce palier ajoute. */
 const tierLabel = (s: GameState): string =>
@@ -98,6 +108,7 @@ export class SurvivalPanel {
   private readonly next: HTMLElement;
   private readonly end: HTMLElement;
   private readonly camp: CampPanel;
+  private readonly plan: MapPlan;
   private readonly modal: HTMLElement;
   /** Événement entre deux vagues, puis son dénouement. */
   private readonly event: HTMLElement;
@@ -120,7 +131,7 @@ export class SurvivalPanel {
     this.bar = h('div', { class: 'sv-run' }, this.info, this.next);
     this.end = h('div', { class: 'gp-panel sv-run-end hidden' });
     this.camp = new CampPanel(session, {
-      act: (intent) => void this.act(intent),
+      act: (intent) => this.act(intent),
       tool: () => this.tool,
       setTool: (tool) => this.setTool(tool),
       levelUp: () => {
@@ -130,14 +141,23 @@ export class SurvivalPanel {
     });
     this.modal = h('div', { class: 'hb-backdrop hidden' });
     this.event = h('div', { class: 'gp-panel sv-event hidden' });
-    document.body.append(this.bar, this.camp.el, this.end, this.event, this.modal);
+    this.plan = new MapPlan(session, game);
+    document.body.append(
+      this.plan.el,
+      this.heartFlash,
+      this.bar,
+      this.camp.el,
+      this.end,
+      this.event,
+      this.modal,
+    );
     session.subscribe(() => this.refresh());
     // Pendant les animations, on ne lance pas la vague suivante.
     game.events.on('combat-busy', (b: boolean) => {
       this.busy = b;
       this.refresh();
     });
-    // Un clic sur un garde, entre deux vagues, propose de le poster ailleurs.
+    game.events.on('heart-hit', (amount: number) => this.heartHit(amount));
     game.events.on('map-tool', (tool: MapTool | null) => this.setTool(tool));
     onEscape(ESCAPE.tool, () => {
       const placing = !!this.tool;
@@ -186,20 +206,28 @@ export class SurvivalPanel {
     const mode = isChallenger(s)
       ? h('span', { class: 'sv-mode', title: tierText(s) }, tierLabel(s))
       : '';
-    const heartHp = `${heart && !heart.dead ? heart.hp : 0}/${heartMax} PV`;
+    const hpNow = heart && !heart.dead ? heart.hp : 0;
+    // Pendant les animations, la barre descend coup par coup, avec les coups.
+    if (!s.combat || !this.busy || this.heartShown === null || hpNow > this.heartShown)
+      this.heartShown = hpNow;
+    this.heartMax = heartMax;
+    this.heartNow = hpNow;
     // Étape C : les PV du boss.
     const alive = livingBoss(s);
     const boss = alive
-      ? ` · Boss ${alive.boss.hp}${alive.boss.tempHp ? ` +${alive.boss.tempHp}` : ''}/${templateOf(this.session.world, alive.boss).hpMax} PV`
+      ? ` · Boss ${alive.boss.hp}${alive.boss.tempHp ? ` +${alive.boss.tempHp}` : ''}/${maxHpOf(this.session.world, alive.boss)} PV`
       : '';
     // Refonte du HUD : en combat, une ligne courte.
     this.info.replaceChildren(
       h('b', {}, wave),
       mode,
+      s.combat ? `${boss} · Cœur ` : ` · ${survivalMapOf(s).heartName} : `,
+      this.heartBar,
       s.combat
-        ? `${boss} · Cœur ${heartHp}`
-        : ` · ${survivalMapOf(s).heartName} : ${heartHp} · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
+        ? ''
+        : ` · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
     );
+    this.drawHeart();
     this.next.replaceChildren();
     const prep = run.phase === 'prep' && !s.combat;
     if (prep) {
@@ -243,11 +271,54 @@ export class SurvivalPanel {
     if (this.tool === 'mend' && damagedWorks(s, this.session.world).length === 0)
       this.setTool(null);
     if (!prep || (this.tool === 'trap' && (run.stock?.caltrops ?? 0) === 0)) this.setTool(null);
+    this.plan.refresh(prep);
     this.camp.refresh(s, prep);
     this.refreshLevelUp(s, prep);
     this.refreshEvent(s, prep);
     this.showEnd(s);
   }
+
+  /** Barre de vie du cœur : verte, puis orange sous 50 % et rouge sous 25 %. */
+  private drawHeart(): void {
+    const ratio = this.heartMax > 0 ? (this.heartShown ?? 0) / this.heartMax : 0;
+    this.heartFill.style.width = `${Math.max(0, Math.min(1, ratio)) * 100}%`;
+    this.heartText.textContent = `${this.heartShown ?? 0}/${this.heartMax}`;
+    this.heartBar.classList.toggle('low', ratio <= 0.5 && ratio > 0.25);
+    this.heartBar.classList.toggle('dire', ratio <= 0.25);
+    const level = ratio <= 0.25 ? 2 : ratio <= 0.5 ? 1 : 0;
+    const fight = this.session.state.combat && (this.heartShown ?? 0) > 0;
+    if (level > this.heartAlert && fight) {
+      const name = survivalMapOf(this.session.state).heartName;
+      this.game.events.emit(
+        'banner',
+        level === 2
+          ? `${name} : il va céder ! ${this.heartShown}/${this.heartMax} PV`
+          : `${name} : moins de la moitié`,
+      );
+      sound.play('boss-arrive', { volume: 0.5 });
+    }
+    this.heartAlert = level;
+  }
+
+  /** Un coup sur le cœur : la barre tremble et l'écran rougit aux bords. */
+  private heartHit(amount: number): void {
+    this.heartShown = Math.max(this.heartNow, (this.heartShown ?? 0) - amount);
+    this.drawHeart();
+    for (const el of [this.heartBar, this.heartFlash]) {
+      el.classList.remove('hit');
+      void el.offsetWidth;
+      el.classList.add('hit');
+    }
+  }
+  private heartShown: number | null = null;
+  private heartNow = 0;
+  private heartMax = 0;
+  /** 0 : rien ; 1 : sous 50 % annoncé ; 2 : sous 25 %. */
+  private heartAlert = 0;
+  private readonly heartFill = h('i', {});
+  private readonly heartText = h('span', {});
+  private readonly heartBar = h('span', { class: 'sv-heart' }, this.heartFill, this.heartText);
+  private readonly heartFlash = h('div', { class: 'sv-flash' });
 
   // ------------------------------------------------------------------------------------------
   // Création du magicien
@@ -378,7 +449,8 @@ export class SurvivalPanel {
           'div',
           { class: 'gp-body' },
           tale(
-            EVENTS.find((e) => e.title === note?.title)?.id,
+            eventImage(EVENTS.find((e) => e.title === note?.title)),
+            '',
             h('p', {}, note?.text ?? ''),
             ...(note?.got ?? []).map((g) => h('p', { class: 'gain' }, g)),
           ),
@@ -400,7 +472,7 @@ export class SurvivalPanel {
       h(
         'div',
         { class: 'gp-body' },
-        tale(event.id, h('p', { class: 'story' }, event.text)),
+        tale(eventImage(event), '', h('p', { class: 'story' }, event.text)),
         h(
           'div',
           { class: 'sv-rewards' },
@@ -498,7 +570,7 @@ export class SurvivalPanel {
         'div',
         { class: 'gp-body' },
         tale(
-          won ? 'victoire' : 'siege',
+          ...endImage(survivalMapOf(s).id, won),
           h(
             'p',
             {},

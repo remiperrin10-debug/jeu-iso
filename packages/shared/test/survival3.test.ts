@@ -469,13 +469,9 @@ describe('entre deux vagues', () => {
     return ctx.s;
   }
 
-  it('intendant : garde, chausse-trappes posées d’un clic, habits +1', () => {
+  it('intendant : chausse-trappes posées d’un clic, habits +1', () => {
     const s = configured();
-    const money = s.money;
-    const g = apply(s, { type: 'survivalBuy', itemId: 'garde' }, world);
-    expect(g.money).toBe(money - 1000);
-    expect(g.creatures.filter((c) => c.npcAlly)).toHaveLength(3);
-    const c = apply(g, { type: 'survivalBuy', itemId: 'chausse-trappes' }, world);
+    const c = apply(s, { type: 'survivalBuy', itemId: 'chausse-trappes' }, world);
     expect(c.survival?.stock?.caltrops).toBe(1);
     const traps = c.traps?.length ?? 0;
     const placed = apply(c, { type: 'placeTrap', kind: 'caltrops', pos: P(12, 12) }, world);
