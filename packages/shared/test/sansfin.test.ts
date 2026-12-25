@@ -23,6 +23,7 @@ import {
   waveLabel,
   waveRepelled,
   worldFor,
+  destinations,
 } from '../src/index.ts';
 import type { GameState } from '../src/index.ts';
 import { apply, ctxOf, launchWave } from './helpers/combat.ts';
@@ -62,10 +63,9 @@ describe('mode sans fin', () => {
     expect(won.survival!.phase).toBe('won');
     let s = apply(won, { type: 'continueRun' }, world);
     expect(s.survival).toMatchObject({ phase: 'prep', endless: true, victory: true });
-    expect(s.survival!.threats).toHaveLength(3);
+    expect(destinations(s.survival!.region!).length).toBeGreaterThan(2);
     // Le bandeau s'affiche avant même que la menace soit choisie.
     expect(runWaveDef(s.survival!).name).not.toBe('');
-    expect(s.survival!.pactOffer!.length).toBeGreaterThan(0);
     s = launchWave(ready(s), world);
     expect(s.survival!.wave).toBe(11);
     // 3 PV temporaires au moins à la 11e.
@@ -87,8 +87,8 @@ describe('mode sans fin', () => {
       let s = apply(repel(start(), WAVE_COUNT), { type: 'continueRun' }, world);
       const bosses: number[] = [];
       for (let w = 11; w <= 30; w++) {
-        if (s.survival!.nextBoss) bosses.push(w);
         s = launchWave(ready(s), world);
+        if (s.survival!.boss) bosses.push(w);
         expect(s.survival!.wave).toBe(w);
         expect(s.creatures.filter((c) => c.side === 'enemy').length).toBeGreaterThan(0);
         s = repel(s, w, w);
@@ -166,7 +166,7 @@ describe('défi du jour', () => {
         );
         s = repel(s, w, seed + w);
         const r = s.survival!;
-        out.push(r.threats, r.nextBoss, r.eventId, r.pactOffer, r.offer);
+        out.push(r.threats, r.nextBoss, r.region, r.offer);
       }
       return out;
     };

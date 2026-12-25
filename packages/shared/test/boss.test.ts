@@ -17,9 +17,11 @@ import {
   planNextAction,
   waveRepelled,
   worldFor,
+  destinations,
+  landBoss,
 } from '../src/index.ts';
 import type { Ctx, GameState, SurvivalMapId } from '../src/index.ts';
-import { P, apply, creature, ctxOf, launchWave } from './helpers/combat.ts';
+import { P, apply, creature, ctxOf, launchWave, goOut } from './helpers/combat.ts';
 
 const world = createWorld(buildTestMaps());
 const prepared = buildHeroTemplate(defaultHeroSpec(), 3).spellcasting?.defaultPrepared ?? [];
@@ -49,7 +51,7 @@ function facing(id: string, mapId: SurvivalMapId = 'fortin'): Ctx {
 }
 
 describe('boss', () => {
-  it('annoncé avant les vagues 5 et 10, trois possibles à chacune', () => {
+  it('avant les vagues 5 et 10, la contrée de la sortie décide lequel', () => {
     for (const [before, wave] of [
       [4, 5],
       [9, 10],
@@ -60,8 +62,14 @@ describe('boss', () => {
         s.survival!.wave = before;
         const ctx = ctxOf(worldFor(world, s), s, createRoller(seed));
         waveRepelled(ctx, `vague-${before}`);
-        expect(ctx.s.survival!.threats).toBeNull();
-        seen.add(ctx.s.survival!.nextBoss!);
+        expect(ctx.s.survival!.nextBoss).toBeNull();
+        const r = ctx.s.survival!.region!;
+        const place = destinations(r)[seed % destinations(r).length]!;
+        ctx.s.survival!.pendingLevel = null;
+        const t = goOut(ctx.s, world, place).survival!;
+        expect(t.threats).toBeNull();
+        expect(t.nextBoss).toBe(landBoss(r, r.places[place]!.land, wave));
+        seen.add(t.nextBoss!);
       }
       expect([...seen].sort()).toEqual(
         BOSSES.filter((b) => b.wave === wave)

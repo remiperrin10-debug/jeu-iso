@@ -37,6 +37,7 @@ import type {
   LevelUpChoices,
   SchoolId,
   SpellcastingProfile,
+  Region,
   SurvivalMapId,
   SurvivalSettings,
   World,
@@ -57,7 +58,10 @@ import {
   createSurvivalState,
   createWorld,
   eventById,
+  destinations,
   eventChance,
+  outingDue,
+  travelCosts,
   eventChoiceProblem,
   eventDc,
   eventHeroes,
@@ -330,6 +334,35 @@ export const setDanger = (d: number): void => {
 };
 let pactsAccepted = false;
 
+/** Où aller : le danger voulu d'abord, puis le lieu le plus utile, un autel en dernier. */
+const PLACE_TASTE: readonly string[] = [
+  'repaire',
+  'caveau',
+  'hameau',
+  'forge',
+  'tour',
+  'carriere',
+  'campement',
+  'marchand',
+  'bibliotheque',
+  'inconnu',
+  'autel',
+];
+
+function whereTo(r: Region): number {
+  const score = (id: number): number => {
+    const p = r.places[id];
+    if (!p) return 99;
+    return (
+      Math.abs((p.threat?.danger ?? 2) - dangerChosen) * 20 +
+      PLACE_TASTE.indexOf(p.kind) +
+      (travelCosts(r).get(id) ?? 0) * 3 -
+      (p.extra ? 4 : 0)
+    );
+  };
+  return destinations(r).sort((a, b) => score(a) - score(b))[0] ?? 0;
+}
+
 export function betweenWaves(s0: GameState, world: World): GameState {
   // Lot 12 : le joueur simulé ferme la porte du donjon avant chaque vague (elle reste comme on
   // l'a laissée d'une vague à l'autre ; les ennemis qui ont des mains la rouvrent).
@@ -371,20 +404,25 @@ export function betweenWaves(s0: GameState, world: World): GameState {
       .find((i) => i >= 0);
     s = apply(s, { type: 'chooseReward', index: pick ?? 0 }, world);
   }
-  // Événement : le premier choix payable, sauf un jet que personne ne réussit une fois sur deux.
-  const event = eventById(s.survival?.eventId ?? '');
-  if (event) {
-    const w = worldFor(world, s);
-    const sound = event.choices.findIndex((c) => {
-      if (eventChoiceProblem(s, c)) return false;
-      const best = c.check ? eventHeroes(s, w, c.check)[0]?.bonus : undefined;
-      return best === undefined || eventChance(c, best, eventDc(s.survival?.level ?? 3, c)) >= 50;
-    });
-    s = apply(s, { type: 'chooseEvent', index: sound }, world);
-    if (s.survival?.eventRoll) s = apply(s, { type: 'settleEvent', reroll: true }, world);
+  // Carte de route : une sortie, puis tout ce qui attend en chemin et sur place.
+  const region = s.survival?.region;
+  if (region && outingDue(s)) s = apply(s, { type: 'travel', place: whereTo(region) }, world);
+  for (;;) {
+    // Le premier choix payable, sauf un jet que personne ne réussit une fois sur deux.
+    const event = eventById(s.survival?.eventId ?? '');
+    if (event) {
+      const w = worldFor(world, s);
+      const sensible = event.choices.findIndex((c) => {
+        if (eventChoiceProblem(s, c)) return false;
+        const best = c.check ? eventHeroes(s, w, c.check)[0]?.bonus : undefined;
+        return best === undefined || eventChance(c, best, eventDc(s.survival?.level ?? 3, c)) >= 50;
+      });
+      s = apply(s, { type: 'chooseEvent', index: sensible }, world);
+      if (s.survival?.eventRoll) s = apply(s, { type: 'settleEvent', reroll: true }, world);
+    } else if (s.survival?.pactOffer?.length)
+      s = apply(s, { type: 'choosePact', index: pactsAccepted ? 0 : null }, world);
+    else break;
   }
-  if (s.survival?.pactOffer?.length)
-    s = apply(s, { type: 'choosePact', index: pactsAccepted ? 0 : null }, world);
   // Mode Challenger : le cœur jusqu'à la moitié (une pièce par PV), les ouvrages, puis le cœur.
   const mendHeart = (upTo: number): void => {
     for (;;) {
@@ -417,11 +455,6 @@ export function betweenWaves(s0: GameState, world: World): GameState {
         s = t;
         break spot;
       }
-  }
-  const threats = s.survival?.threats;
-  if (threats?.length) {
-    const wanted = threats.findIndex((t) => t.danger === dangerChosen);
-    s = apply(s, { type: 'chooseThreat', index: Math.max(0, wanted) }, world);
   }
   // Infirmerie d'abord : les héros, puis les gardes, tant qu'il y a de l'or.
   const wounded = woundedDefenders(s, worldFor(world, s)).sort(

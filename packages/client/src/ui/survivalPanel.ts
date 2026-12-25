@@ -10,6 +10,7 @@ import type {
   EventDef,
   EventChoice,
   EventEffects,
+  PactOffer,
   GameState,
   Intent,
   Reward,
@@ -27,6 +28,9 @@ import {
   sideName,
   WAVE_COUNT,
   EVENTS,
+  PLACE_EVENTS,
+  destinations,
+  outingDue,
   formatMoney,
   bossById,
   livingBoss,
@@ -51,7 +55,8 @@ import {
 import { sound } from '../audio/engine.ts';
 import { artId } from '../render/art.ts';
 import type { Session } from '../session.ts';
-import { CampPanel, rewardCard } from './campPanel.ts';
+import { CampPanel, rewardCard, pactCard } from './campPanel.ts';
+import { RegionPanel } from './regionPanel.ts';
 import { MapPlan } from './mapPlan.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 import { ESCAPE, onEscape } from './escape.ts';
@@ -66,6 +71,8 @@ function tale(image: string | undefined, look: string, ...text: HTMLElement[]): 
   const img = h('img', { src, alt: '' });
   return h('div', { class: `sv-tale ${look}` }, img, h('div', {}, ...text));
 }
+
+const ALL_EVENTS = [...EVENTS, ...PLACE_EVENTS];
 
 /** Événement sans scène peinte : la vue de sa carte, ou la scène d'un autre, en attendant. */
 const eventImage = (e: EventDef | undefined): string | undefined =>
@@ -110,9 +117,13 @@ export interface SurvivalLinks {
 /** Ce que ce choix peut donner, tiré d'avance : on voit l'effet avant de décider. */
 function giftLines(run: SurvivalState, c: EventChoice): HTMLElement[] {
   const ends = [c.success, c.failure, c.crit, c.fumble];
+  const gifts = run.eventGifts;
   return [
-    ends.some((o) => o?.relic) ? run.eventGifts?.relic : undefined,
-    ends.some((o) => o?.permanent) ? run.eventGifts?.permanent : undefined,
+    ends.some((o) => o?.relic) ? gifts?.relic : undefined,
+    ends.some((o) => o?.permanent) ? gifts?.permanent : undefined,
+    ends.some((o) => o?.gift === 'rune') ? gifts?.rune : undefined,
+    ends.some((o) => o?.gift === 'scrolls') ? gifts?.scrolls : undefined,
+    c.cost?.ware === undefined ? undefined : gifts?.wares?.[c.cost.ware]?.reward,
   ]
     .filter((r) => r !== undefined)
     .map((r) => h('span', { class: 'gift' }, `${r.label} : ${r.description}`));
@@ -139,6 +150,7 @@ export class SurvivalPanel {
   private readonly end: HTMLElement;
   private readonly camp: CampPanel;
   private readonly plan: MapPlan;
+  private readonly route: RegionPanel;
   private readonly modal: HTMLElement;
   /** Événement entre deux vagues, puis son dénouement. */
   private readonly event: HTMLElement;
@@ -172,6 +184,11 @@ export class SurvivalPanel {
         this.levelLater = 0;
         this.refresh();
       },
+      openMap: () => this.route.open(),
+    });
+    this.route = new RegionPanel(session, {
+      travel: (place) => this.act({ type: 'travel', place }),
+      closed: () => this.refresh(),
     });
     this.modal = h('div', { class: 'hb-backdrop hidden' });
     this.event = h('div', { class: 'gp-panel sv-event hidden' });
@@ -183,6 +200,7 @@ export class SurvivalPanel {
       this.camp.el,
       this.end,
       this.event,
+      this.route.el,
       this.modal,
     );
     session.subscribe(() => this.refresh());
@@ -193,6 +211,7 @@ export class SurvivalPanel {
     });
     game.events.on('heart-hit', (amount: number) => this.heartHit(amount));
     game.events.on('map-tool', (tool: MapTool | null) => this.setTool(tool));
+    onEscape(ESCAPE.sheet, () => this.route.close());
     onEscape(ESCAPE.tool, () => {
       const placing = !!this.tool;
       this.setTool(null);
@@ -273,7 +292,8 @@ export class SurvivalPanel {
     if (prep) {
       const n = run.wave + 1;
       const chosen = chosenThreat(run);
-      const undecided = !!run.threats?.length && !chosen;
+      const due = outingDue(s);
+      const undecided = due || (!!run.threats?.length && !chosen);
       const def = cursedDef(s, n, runWaveDef(run));
       const wait = this.busy
         ? 'Attendez la fin des animations.'
@@ -286,19 +306,33 @@ export class SurvivalPanel {
               : run.eventId
                 ? 'Répondez d’abord à l’événement.'
                 : run.pactOffer?.length
-                  ? 'Acceptez ou refusez d’abord un pacte (panneau Intendance).'
-                  : undecided
-                    ? 'Choisissez d’abord la prochaine menace (panneau Intendance).'
-                    : false;
+                  ? 'Acceptez ou refusez d’abord un pacte.'
+                  : due
+                    ? 'Faites d’abord une sortie (carte de route).'
+                    : undecided
+                      ? 'Choisissez d’abord la prochaine menace (panneau Intendance).'
+                      : false;
       this.next.append(
         h(
           'span',
           { class: 'gp-sub' },
           undecided
-            ? `Vague ${n} : choisissez la prochaine menace dans l’Intendance.`
-            : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''} · arrivée : ${LIST.format((arrivalSides(s) ?? []).map((x) => sideName(s, this.session.world, x))) || `${def.sides} côté${def.sides > 1 ? 's' : ''}`}.${n === 1 ? ' Placez-vous et préparez vos sorts (C : fiche).' : ''}`,
+            ? due
+              ? `Vague ${n} : votre route décidera de l’ennemi.`
+              : `Vague ${n} : choisissez la prochaine menace dans l’Intendance.`
+            : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''} · ${LIST.format((arrivalSides(s) ?? []).map((x) => sideName(s, this.session.world, x))) || `${def.sides} côté${def.sides > 1 ? 's' : ''}`}.${n === 1 ? ' Placez-vous et préparez vos sorts (C : fiche).' : ''}`,
         ),
         button('Voir la carte', () => this.game.events.emit('show-map')),
+        ...(run.region
+          ? [
+              button('Route', () => this.route.open(), {
+                primary: due,
+                title: this.canPush(run)
+                  ? 'Il vous reste de quoi pousser jusqu’à un second lieu.'
+                  : 'Où aller entre deux vagues.',
+              }),
+            ]
+          : []),
         button(`Lancer la vague ${n}`, () => this.launch(), { primary: true, disabled: wait }),
       );
     }
@@ -315,8 +349,37 @@ export class SurvivalPanel {
     this.camp.refresh(s, prep);
     this.refreshLevelUp(s, prep);
     this.refreshEvent(s, prep);
+    this.refreshRoute(s, prep);
     this.showEnd(s);
   }
+
+  /** De quoi pousser jusqu'à un second lieu avant la vague ? */
+  private canPush(run: SurvivalState): boolean {
+    return run.region?.legs === 1 && destinations(run.region).length > 0;
+  }
+
+  /** La carte de route s'ouvre d'elle-même quand il ne reste plus qu'à partir, une fois par vague. */
+  private refreshRoute(s: GameState, prep: boolean): void {
+    const run = s.survival;
+    if (!prep || !run) {
+      this.route.close();
+      return;
+    }
+    const free =
+      !this.busy &&
+      !this.levelForm &&
+      !run.offer?.length &&
+      !run.relicOffer?.length &&
+      !run.eventId &&
+      !run.pactOffer?.length &&
+      (!run.pendingLevel || this.levelLater === run.pendingLevel);
+    if (free && outingDue(s) && this.routeShown !== run.wave) {
+      this.routeShown = run.wave;
+      this.route.open();
+    }
+    this.route.refresh();
+  }
+  private routeShown = -1;
 
   /** Barre de vie du cœur : verte, puis orange sous 50 % et rouge sous 25 %. */
   private drawHeart(): void {
@@ -485,9 +548,21 @@ export class SurvivalPanel {
       this.bossDown(run, relics);
       return;
     }
-    const event = prep && run?.eventId ? eventById(run.eventId) : undefined;
     const note = prep ? run?.eventNote : null;
     const noteKey = note ? `${run?.wave}|${note.title}` : '';
+    // Le dénouement du chemin d'abord, puis ce qui attend dans le lieu.
+    const unread = !!run?.region && !!note && noteKey !== this.noteClosed;
+    const event = prep && run?.eventId && !unread ? eventById(run.eventId) : undefined;
+    const pacts = prep && !unread && !run?.eventId ? run?.pactOffer : null;
+    if (run && pacts?.length && !this.busy && !this.levelForm) {
+      const key = `pacte|${s.rev}`;
+      if (key === this.eventKey) return;
+      if (!this.eventKey) sound.play('evenement', { duck: true });
+      this.eventKey = key;
+      this.event.classList.remove('hidden');
+      this.altar(pacts);
+      return;
+    }
     const wanted =
       !this.busy && !this.levelForm && (event || (note && noteKey !== this.noteClosed));
     if (!run || !wanted) {
@@ -539,7 +614,7 @@ export class SurvivalPanel {
           'div',
           { class: 'gp-body' },
           tale(
-            eventImage(EVENTS.find((e) => e.title === note?.title)),
+            eventImage(ALL_EVENTS.find((e) => e.title === note?.title)),
             '',
             note?.roll
               ? h(
@@ -575,6 +650,33 @@ export class SurvivalPanel {
           { class: 'sv-choices' },
           ...event.choices.map((c, i) => this.eventChoice(s, run, c, i)),
         ),
+      ),
+    );
+  }
+
+  /** Autel sombre : un pacte parmi trois, ou aucun. */
+  private altar(offers: readonly PactOffer[]): void {
+    this.event.replaceChildren(
+      h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, 'Autel sombre')),
+      h(
+        'div',
+        { class: 'gp-body' },
+        tale(
+          'autel',
+          '',
+          h(
+            'p',
+            { class: 'story' },
+            'La pierre est tiède, et l’encre encore fraîche. Trois contrats, une plume, et de la place pour un seul nom.',
+          ),
+          h('p', { class: 'gp-hint' }, 'Le malus dure jusqu’à la fin de la partie.'),
+        ),
+        h(
+          'div',
+          { class: 'sv-rewards sv-altar' },
+          ...offers.map((o, i) => pactCard(o, () => this.act({ type: 'choosePact', index: i }))),
+        ),
+        button('Refuser les trois', () => this.act({ type: 'choosePact', index: null })),
       ),
     );
   }
@@ -646,16 +748,20 @@ export class SurvivalPanel {
     index: number,
   ): HTMLElement {
     const why = eventChoiceProblem(s, c);
+    const ware = c.cost?.ware === undefined ? undefined : run.eventGifts?.wares?.[c.cost.ware];
     const price = [
       c.cost?.gold ? `${c.cost.gold} po` : '',
       c.cost?.pieces ? `${c.cost.pieces} pièces de construction` : '',
+      c.cost?.keys ? `1 clé (vous en avez ${run.region?.keys ?? 0})` : '',
+      c.cost?.provisions ? `${c.cost.provisions} provision` : '',
+      ware ? formatMoney(ware.price) : '',
     ]
       .filter(Boolean)
       .join(' et ');
     const head = h(
       'div',
       { class: 'head' },
-      h('b', {}, c.label),
+      h('b', {}, ware?.reward.label ?? c.label),
       price ? h('span', { class: 'cost' }, price) : null,
     );
     const act = (heroId?: string): void => {
@@ -666,12 +772,13 @@ export class SurvivalPanel {
         'div',
         { class: `sv-choice${why ? ' off' : ''}` },
         head,
-        effectList(c.success),
-        ...giftLines(run, c),
+        ware ? h('span', { class: 'fx' }, ware.reward.description) : effectList(c.success),
+        ...(ware ? [] : giftLines(run, c)),
         h(
           'div',
           { class: 'who' },
-          button('Choisir', () => act(), { disabled: why ?? false }),
+          button(ware ? 'Acheter' : 'Choisir', () => act(), { disabled: why ?? false }),
+          why ? h('span', { class: 'why' }, why) : null,
         ),
       );
     const check = c.check;

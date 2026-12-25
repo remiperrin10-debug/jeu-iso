@@ -16,7 +16,7 @@ import {
   maxCompanions,
   newCreature,
   planNextAction,
-  rollThreats,
+  planOuting,
   waveDef,
   worldFor,
 } from '../src/index.ts';
@@ -80,10 +80,15 @@ describe('paliers', () => {
   });
 
   it('plus de danger faible au choix en Challenger', () => {
-    const dangers = (s: GameState): number[] =>
-      (rollThreats(live(s), 3) ?? []).map((t) => t.danger);
-    expect(dangers(start(1))).toEqual([2, 2, 3]);
-    expect(dangers(start(null))).toEqual([1, 2, 3]);
+    const dangers = (tier: number | null): number[] =>
+      Array.from({ length: 12 }, (_, i) => {
+        const ctx = live(start(tier), i + 1);
+        ctx.s.survival!.wave = 2;
+        planOuting(ctx);
+        return ctx.s.survival!.region!.places.flatMap((p) => (p.threat ? [p.threat.danger] : []));
+      }).flat();
+    expect(Math.min(...dangers(1))).toBe(2);
+    expect(Math.min(...dangers(null))).toBe(1);
   });
 });
 

@@ -42,6 +42,8 @@ import {
   waveRepelled,
   workPointsPerWave,
   worldFor,
+  destinations,
+  EVENTS,
 } from '../src/index.ts';
 import type { Creature, Ctx, GameState, Intent } from '../src/index.ts';
 import { P, apply, creature, ctxOf, launchWave } from './helpers/combat.ts';
@@ -454,14 +456,18 @@ describe('pactes', () => {
       s.survival!.pacts = pacts;
       s.survival!.wave = 1;
       waveRepelled(ctxFor(s), 'vague-1');
+      s.survival!.pendingLevel = null;
       return s;
     };
+    const out = (s: GameState): GameState =>
+      apply(s, { type: 'travel', place: destinations(s.survival!.region!)[0]! }, world);
     const [a, b] = [end([]), end(['etoile', 'outils', 'route'])];
     expect(heroOf(a).heroPoints).toBe(2);
     expect(heroOf(b).heroPoints ?? 1).toBe(1);
     expect(b.survival!.works!.points).toBe(a.survival!.works!.points - 2);
-    expect(a.survival!.eventId).toBeTruthy();
-    expect(b.survival!.eventId ?? null).toBeNull();
+    // Un événement en chemin, ou tout droit jusqu'au lieu.
+    expect(EVENTS.some((e) => e.id === out(a).survival!.eventId)).toBe(true);
+    expect(EVENTS.some((e) => e.id === out(b).survival!.eventId)).toBe(false);
   });
 });
 

@@ -1,5 +1,7 @@
 import type { Creature, Ctx, GameState, Intent, Pos, Roller, World } from '../../src/index.ts';
 import {
+  destinations,
+  outingDue,
   applyIntent,
   buildTestMaps,
   createDraft,
@@ -114,14 +116,31 @@ export function apply(state: GameState, intent: Intent, world: World): GameState
   return r.state;
 }
 
-/** Survie : refuse les pactes et prend la menace moyenne, puis lance la vague. */
+/** Survie : répond à tout ce qui attend, au plus simple (dernier choix : gratuit et sans jet). */
+export function settleAll(state: GameState, world: World): GameState {
+  let s = state;
+  for (;;) {
+    const event = eventById(s.survival?.eventId ?? '');
+    if (event) s = apply(s, { type: 'chooseEvent', index: event.choices.length - 1 }, world);
+    else if (s.survival?.pactOffer?.length)
+      s = apply(s, { type: 'choosePact', index: null }, world);
+    else return s;
+  }
+}
+
+/** Survie : une sortie (vers `place`, ou la première destination), sans rien y prendre. */
+export function goOut(state: GameState, world: World, place?: number): GameState {
+  let s = settleAll(state, world);
+  const r = s.survival?.region;
+  if (r && outingDue(s))
+    s = apply(s, { type: 'travel', place: place ?? destinations(r)[0] ?? -1 }, world);
+  return settleAll(s, world);
+}
+
+/** Survie : refuse les pactes, sort si c'est dû, puis lance la vague. */
 export function launchWave(state: GameState, world: World): GameState {
   let s = state;
   if (s.survival?.relicOffer?.length) s = apply(s, { type: 'chooseRelic', index: 0 }, world);
-  const event = eventById(s.survival?.eventId ?? '');
-  // Dernier choix : toujours gratuit et sans jet.
-  if (event) s = apply(s, { type: 'chooseEvent', index: event.choices.length - 1 }, world);
-  if (s.survival?.pactOffer?.length) s = apply(s, { type: 'choosePact', index: null }, world);
-  if (s.survival?.threats?.length) s = apply(s, { type: 'chooseThreat', index: 1 }, world);
+  s = goOut(s, world);
   return apply(s, { type: 'nextWave' }, world);
 }

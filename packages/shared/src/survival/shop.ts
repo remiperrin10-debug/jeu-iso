@@ -34,6 +34,8 @@ import {
 } from './events.ts';
 import type { EffectLine, EventCheck, EventChoice, EventDef, EventEffects } from './events.ts';
 import { addScar, hasScar, scarDef } from './scars.ts';
+import { PROVISIONS_MAX, hasLegend, reveal } from './region.ts';
+import { growHeart } from './works.ts';
 import type { Scar } from './scars.ts';
 import { CHALLENGER_BANNED, challengerTemplates } from './challenger.ts';
 import { hasRelic, isChallenger, maxRelics, relicById, relicsLeft } from './relics.ts';
@@ -494,6 +496,8 @@ export function priceOf(s: GameState, e: ShopEntry): number {
   if (hasPact(s, 'solde') && e.kind === 'companion') k *= 2;
   if (hasScar(s, 'mauvais-renom')) k *= 1.25;
   if (hasScar(s, 'bon-renom')) k *= 0.8;
+  if (hasLegend(s, 'cassette')) k *= 0.8;
+  if (s.survival?.voucher && e.kind === 'companion') k *= 0.5;
   if (hasRelic(s, 'comptes')) k *= 0.8;
   // Des pièces d'or entières, sauf pour ce qui vaut moins d'une pièce.
   const unit = e.price >= 100 ? 100 : 10;
@@ -506,6 +510,7 @@ export function goldOf(s: GameState, wave: number): number {
   if (s.survival?.threat?.danger === 1) gold /= 2;
   if (hasPact(s, 'dette')) gold /= 2;
   if (hasTier(s, TIER.poor)) gold *= 0.75;
+  if (hasLegend(s, 'cassette')) gold *= 1.5;
   // Traces des événements : 15 po de plus ou de moins.
   gold += (hasScar(s, 'tribut') ? 1500 : 0) - (hasScar(s, 'dette') ? 1500 : 0);
   return Math.max(0, Math.round(gold / 100) * 100);
@@ -515,7 +520,7 @@ export function goldOf(s: GameState, wave: number): number {
 // Récompenses
 // ---------------------------------------------------------------------------------------------
 
-function pick<T>(ctx: Ctx, list: readonly T[]): T | undefined {
+export function pick<T>(ctx: Ctx, list: readonly T[]): T | undefined {
   if (list.length === 0) return undefined;
   return list[ctx.dice.die(list.length) - 1];
 }
@@ -673,7 +678,11 @@ function consumableReward(ctx: Ctx, wave: number, target: number): Reward {
     const qty = Math.max(2, Math.min(5, Math.floor(target / price)));
     return topUp(itemReward('consumable', id, qty), qty * price, target);
   }
-  // Parchemins tous différents, du plus haut rang utile à cette vague.
+  return scrollReward(ctx, wave, target);
+}
+
+/** Parchemins tous différents, du plus haut rang utile à cette vague. */
+function scrollReward(ctx: Ctx, wave: number, target: number): Reward {
   let left = SHOP.filter((e) => e.id.startsWith('parchemin-') && wave + 1 >= e.minWave);
   const price = Math.max(...left.map((e) => e.price));
   left = left.filter((e) => e.price === price);
@@ -1105,19 +1114,73 @@ function permanentRewards(s: GameState, wave: number): Reward[] {
 
 /** Un événement que cette run n'a pas encore vu, et ce qu'il peut donner (montré avant le choix). */
 export function rollEvent(ctx: Ctx): void {
+  prepareEvent(ctx, drawEvent(ctx));
+}
+
+/** Ouvre un événement et tire d'avance tout ce qu'il peut donner. */
+export function prepareEvent(ctx: Ctx, id: string | null): void {
   const run = ctx.s.survival;
   if (!run) return;
-  run.eventId = drawEvent(ctx);
-  const ends = (eventById(run.eventId ?? '')?.choices ?? []).flatMap((c) => [
+  run.eventId = id;
+  run.eventRoll = null;
+  const ends = (eventById(id ?? '')?.choices ?? []).flatMap((c) => [
     c.success,
     c.failure,
     c.crit,
     c.fumble,
   ]);
+  const gives = (fits: (o: EventEffects) => boolean): boolean => ends.some((o) => !!o && fits(o));
   run.eventGifts = {
-    ...(ends.some((o) => o?.relic) ? { relic: relicReward(ctx) ?? goldReward('relic', 80) } : {}),
-    ...(ends.some((o) => o?.permanent) ? { permanent: permanentGift(ctx) } : {}),
+    ...(gives((o) => !!o.relic) ? { relic: relicReward(ctx) ?? goldReward('relic', 80) } : {}),
+    ...(gives((o) => !!o.permanent) ? { permanent: permanentGift(ctx) } : {}),
+    ...(gives((o) => o.gift === 'rune') ? { rune: runeGift(ctx) } : {}),
+    ...(gives((o) => o.gift === 'scrolls')
+      ? { scrolls: scrollReward(ctx, run.wave, rewardWorth(run.wave, false)) }
+      : {}),
+    ...(gives((o) => o.gift === 0) ? { wares: rollWares(ctx, run.wave) } : {}),
   };
+}
+
+/** Une rune utile, la plus chère d'un tirage de deux ; sinon un autre objet qui dure. */
+function runeGift(ctx: Ctx): Reward {
+  const runes = permanentRewards(ctx.s, ctx.s.survival?.wave ?? 0).filter(
+    (r) => itemById(r.id).rune,
+  );
+  const [a, b] = [pick(ctx, runes), pick(ctx, runes)];
+  if (!a || !b) return permanentGift(ctx);
+  return itemById(a.id).price >= itemById(b.id).price ? a : b;
+}
+
+/** Remise du marchand ambulant. */
+export const WARE_DISCOUNT = 2 / 3;
+/** Une relique ne se vend nulle part ailleurs : 70 po. */
+export const RELIC_PRICE = 7000;
+
+/** Étal du marchand ambulant : une relique, un objet cher, un lot de potions ou de parchemins. */
+function rollWares(ctx: Ctx, wave: number): { reward: Reward; price: number }[] {
+  const off = (worth: number): number => Math.round((worth * WARE_DISCOUNT) / 100) * 100;
+  const relic = relicReward(ctx);
+  // Des raretés : ce que la boutique ne vendra que deux vagues plus tard, à portée de bourse.
+  const rare = permanentRewards(ctx.s, wave + 2).filter(
+    (r) => itemById(r.id).price <= (60 + 15 * wave) * 100,
+  );
+  const things: Reward[] = [];
+  while (things.length < (relic ? 1 : 2)) {
+    const seen = things.map((r) => r.id);
+    const dear = rare
+      .filter((r) => !seen.includes(r.id))
+      .sort((x, y) => itemById(y.id).price - itemById(x.id).price)
+      .slice(0, 6);
+    const r = pick(ctx, dear);
+    if (!r) break;
+    things.push(r);
+  }
+  const lot = consumableReward(ctx, wave, rewardWorth(wave, false));
+  return [
+    ...(relic ? [{ reward: relic, price: RELIC_PRICE }] : []),
+    ...things.map((reward) => ({ reward, price: off(itemById(reward.id).price * reward.qty) })),
+    { reward: lot, price: off(lot.worth ?? rewardWorth(wave, false)) },
+  ].slice(0, 3);
 }
 
 function permanentGift(ctx: Ctx): Reward {
@@ -1206,6 +1269,19 @@ export function chooseEvent(ctx: Ctx, intent: Extract<Intent, { type: 'chooseEve
   }
   if (choice.cost?.pieces && run.works)
     run.works = { ...run.works, points: run.works.points - choice.cost.pieces };
+  if (choice.cost?.keys && run.region) run.region.keys -= choice.cost.keys;
+  if (choice.cost?.provisions && run.region) run.region.provisions -= choice.cost.provisions;
+  const ware =
+    choice.cost?.ware === undefined ? undefined : run.eventGifts?.wares?.[choice.cost.ware];
+  if (ware) {
+    s.money -= ware.price;
+    ctx.events.push({ type: 'moneyChanged', delta: -ware.price });
+  }
+  if (choice.stay) {
+    applyOutcome(ctx, choice.success, run.heroId);
+    if (ware) ware.sold = true;
+    return;
+  }
   if (!choice.check || !who) {
     endEvent(ctx, event, choice);
     return;
@@ -1353,9 +1429,46 @@ function applyOutcome(
     const name = s.creatures.find((c) => c.id === scar?.heroId)?.name;
     tell(name ? { ...line, text: `${line.text} (${name})` } : line);
   }
+  const r = run.region;
+  if (o.gift !== undefined) {
+    const g =
+      typeof o.gift === 'number'
+        ? run.eventGifts?.wares?.[o.gift]?.reward
+        : run.eventGifts?.[o.gift];
+    if (g) give(g);
+  }
+  if (o.rest)
+    for (const c of s.creatures)
+      if (c.side === 'party' && !c.structure && !c.summon && !c.dead) c.hp = maxHpOf(ctx.world, c);
+  if (o.rest) got.push('Toute la défense a retrouvé ses PV.');
+  if (o.cure) {
+    run.scars = (run.scars ?? []).filter((x) => !x.heroId || scarDef(x.id).good);
+    got.push('Plus aucune séquelle chez vos héros.');
+  }
+  if (o.heartUp) {
+    if (growHeart(ctx)) got.push('+20 PV au maximum du cœur');
+    else give(goldReward('permanent', 15));
+  }
+  if (o.voucher) {
+    run.voucher = true;
+    got.push('Le prochain renfort acheté est à moitié prix.');
+  }
+  if (o.key && r) {
+    r.keys += o.key;
+    got.push('Une clé de caveau');
+  }
+  if (o.provisions && r) {
+    const before = r.provisions;
+    r.provisions = Math.max(0, Math.min(PROVISIONS_MAX, r.provisions + o.provisions));
+    got.push(`${signed(r.provisions - before)} provisions (${r.provisions} sur ${PROVISIONS_MAX})`);
+  }
+  if (o.reveal && r) {
+    reveal(r, r.at, o.reveal + 1);
+    got.push('La carte se dévoile autour de vous.');
+  }
   if (o.next) {
     run.eventNext = [...(run.eventNext ?? []).filter((id) => id !== o.next), o.next];
-    got.push('Cette histoire aura une suite, après la prochaine vague impaire.');
+    got.push('Cette histoire aura une suite, à la prochaine sortie.');
   }
   return { got, lost };
 }
@@ -1391,15 +1504,10 @@ export function cureScar(ctx: Ctx, intent: Extract<Intent, { type: 'cureScar' }>
 }
 
 /** Boss possibles : un toutes les cinq vagues ; après la 25e, ceux des vagues 20 et plus. */
-function bossesAt(wave: number): readonly BossDef[] {
+export function bossesAt(wave: number): readonly BossDef[] {
   if (wave % 5 !== 0) return [];
   const own = BOSSES.filter((b) => b.wave === wave);
   return own.length > 0 ? own : BOSSES.filter((b) => b.wave >= 20);
-}
-
-/** Boss tiré au hasard toutes les cinq vagues ; null aux autres. */
-export function rollBoss(ctx: Ctx, wave: number): string | null {
-  return pick(ctx, bossesAt(wave))?.id ?? null;
 }
 
 /** Engins d'une menace : un le plus souvent, deux parfois quand le danger est élevé. */
@@ -1417,36 +1525,36 @@ export function rollEngines(ctx: Ctx, wave: number, danger: Danger): EngineKind[
   return out;
 }
 
-/** Trois menaces de thèmes différents (faible, moyen, élevé), ou null avant le chef. */
-export function rollThreats(ctx: Ctx, wave: number): Threat[] | null {
-  if (wave === WAVE_COUNT) return null;
+/** Une menace de ce danger, surtout parmi `local` (les habitués de la contrée). */
+export function rollThreat(
+  ctx: Ctx,
+  wave: number,
+  danger: Danger,
+  local: readonly string[],
+): Threat | null {
   const last = ctx.s.survival?.threat?.themeId;
-  let left = THREAT_THEMES.filter((t) => themeFits(t, wave));
+  const all = THREAT_THEMES.filter((t) => themeFits(t, wave));
   // Pas deux fois de suite le même thème, s'il en reste assez.
-  if (left.length > 3) left = left.filter((t) => t.id !== last);
-  const out: Threat[] = [];
-  // Challenger : plus de menace prudente au choix.
-  for (const danger of isChallenger(ctx.s) ? ([2, 2, 3] as const) : ([1, 2, 3] as const)) {
-    const theme = pick(ctx, left);
-    if (!theme) break;
-    left = left.filter((t) => t.id !== theme.id);
-    const engines = theme.siege ? rollEngines(ctx, wave, danger) : [];
-    out.push({
-      themeId: theme.id,
-      danger,
-      ...(engines.length ? { engines } : {}),
-      // Danger moyen : une relique une fois sur cinq, sinon une petite prime.
-      bonus:
-        danger === 1
-          ? null
-          : danger === 3
-            ? rollGain(ctx, 3, wave)
-            : ((ctx.dice.die(5) === 1 ? relicReward(ctx) : null) ?? rollGain(ctx, 1, wave)),
-    });
-  }
-  return out.length > 0 ? out : null;
+  const fits = all.length > 3 ? all.filter((t) => t.id !== last) : all;
+  const near = fits.filter((t) => local.includes(t.id));
+  const theme = pick(ctx, near.length > 0 && ctx.dice.die(5) > 1 ? near : fits);
+  if (!theme) return null;
+  const engines = theme.siege ? rollEngines(ctx, wave, danger) : [];
+  return {
+    themeId: theme.id,
+    danger,
+    ...(engines.length ? { engines } : {}),
+    // Danger moyen : une relique une fois sur cinq, sinon une petite prime.
+    bonus:
+      danger === 1
+        ? null
+        : danger === 3
+          ? rollGain(ctx, 3, wave)
+          : ((ctx.dice.die(5) === 1 ? relicReward(ctx) : null) ?? rollGain(ctx, 1, wave)),
+  };
 }
 
+/** Runs commencées avant la carte de route : la menace déjà proposée se choisit encore. */
 export function chooseThreat(ctx: Ctx, intent: Extract<Intent, { type: 'chooseThreat' }>): void {
   const run = requirePrep(ctx);
   const t = run.threats?.[intent.index];
@@ -1609,6 +1717,7 @@ export function survivalBuy(ctx: Ctx, intent: Extract<Intent, { type: 'survivalB
     e.kind === 'item' && !itemById(e.id).permanent
       ? equipped(ctx.s).find((c) => c.id === intent.forId)
       : undefined;
+  if (e.kind === 'companion' && ctx.s.survival) delete ctx.s.survival.voucher;
   if (buyer) addItem(ctx, buyer, e.id, qty);
   else grant(ctx, e.kind, e.id, qty);
   log(

@@ -7,6 +7,7 @@ import type { Ctx } from '../combat/core.ts';
 import { NeedDecision, RuleError, log } from '../combat/core.ts';
 import { isHero } from '../combat/summons.ts';
 import { startNextWave, continueRun } from '../survival/run.ts';
+import { arrive, travel } from '../survival/outing.ts';
 import {
   chooseEvent,
   cureScar,
@@ -146,9 +147,29 @@ export function applyIntent(
     case 'continueRun':
       return applyWithCtx(state, world, (ctx) => continueRun(ctx), intent, answers);
     case 'chooseEvent':
-      return applyWithCtx(state, world, (ctx) => chooseEvent(ctx, intent), intent, answers);
+      return applyWithCtx(
+        state,
+        world,
+        (ctx) => {
+          chooseEvent(ctx, intent);
+          arrive(ctx);
+        },
+        intent,
+        answers,
+      );
+    case 'travel':
+      return applyWithCtx(state, world, (ctx) => travel(ctx, intent), intent, answers);
     case 'settleEvent':
-      return applyWithCtx(state, world, (ctx) => settleEvent(ctx, intent), intent, answers);
+      return applyWithCtx(
+        state,
+        world,
+        (ctx) => {
+          settleEvent(ctx, intent);
+          arrive(ctx);
+        },
+        intent,
+        answers,
+      );
     case 'cureScar':
       return applyWithCtx(state, world, (ctx) => cureScar(ctx, intent), intent, answers);
     case 'choosePact':

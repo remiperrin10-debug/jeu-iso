@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   PACTS,
-  PACT_WAVES,
   THREAT_THEMES,
   WAVE_COUNT,
   applyIntent,
@@ -16,7 +15,9 @@ import {
   goldOf,
   lightAt,
   pressureAt,
+  destinations,
   priceOf,
+  rollPacts,
   SHOP,
   threatDef,
   waveRepelled,
@@ -24,7 +25,7 @@ import {
   worldFor,
 } from '../src/index.ts';
 import type { GameState, SurvivalMapId } from '../src/index.ts';
-import { P, apply, creature, ctxOf } from './helpers/combat.ts';
+import { P, apply, creature, ctxOf, goOut, launchWave } from './helpers/combat.ts';
 
 const world = createWorld(buildTestMaps());
 const prepared = buildHeroTemplate(defaultHeroSpec(), 3).spellcasting?.defaultPrepared ?? [];
@@ -65,31 +66,28 @@ const withPact = (s: GameState, id: string): GameState => {
 };
 
 describe('prochaine menace', () => {
-  it('trois thèmes différents, du danger faible au danger élevé, à toutes les vagues', () => {
-    for (let w = 1; w < WAVE_COUNT - 1; w++) {
-      if (w === 4) continue; // vague 5 : un boss
+  it('chaque lieu en vue porte sa menace, sauf avant un boss', () => {
+    for (let w = 1; w < WAVE_COUNT; w++)
       for (const seed of [1, 2, 3]) {
-        const t = after(w, 'village', seed).survival!.threats!;
-        expect(t.map((x) => x.danger)).toEqual([1, 2, 3]);
-        expect(new Set(t.map((x) => x.themeId)).size).toBe(3);
-        expect(t[0]!.bonus).toBeNull();
-        expect(t[2]!.bonus).not.toBeNull();
+        const run = after(w, 'village', seed).survival!;
+        const open = run.region!.places.filter((p) => p.seen === 2 && !p.state);
+        expect(open.length).toBeGreaterThan(2);
+        expect(run.threats).toBeNull();
+        for (const p of open) {
+          expect(!!p.threat, `vague ${w}`).toBe(w !== 4 && w !== 9);
+          if (p.threat) expect(p.threat.danger).toBe(p.danger);
+          if (p.threat?.danger === 1) expect(p.threat.bonus).toBeNull();
+          if (p.threat?.danger === 3) expect(p.threat.bonus).not.toBeNull();
+        }
       }
-    }
   });
 
-  it('avant un boss : pas de choix', () => {
-    expect(after(4).survival!.threats).toBeNull();
-    expect(after(9).survival!.threats).toBeNull();
-  });
-
-  it('il faut choisir, puis la vague a la bonne composition', () => {
+  it('il faut sortir, puis la vague a la composition annoncée par le lieu', () => {
     let s = after(1);
     expect(applyIntent(s, { type: 'nextWave' }, world).ok).toBe(false);
-    s = apply(s, { type: 'chooseThreat', index: 0 }, world);
-    s = apply(s, { type: 'chooseThreat', index: 2 }, world);
-    const threat = s.survival!.threats![2]!;
-    s = apply(s, { type: 'nextWave' }, world);
+    const place = destinations(s.survival!.region!)[1]!;
+    const threat = s.survival!.region!.places[place]!.threat!;
+    s = apply(goOut(s, world, place), { type: 'nextWave' }, world);
     expect(s.survival!.threat).toEqual(threat);
     const def = threatDef(2, threat);
     const foes = s.creatures.filter((c) => c.side === 'enemy');
@@ -131,16 +129,16 @@ describe('prochaine menace', () => {
 });
 
 describe('pactes', () => {
-  it('proposés après les vagues 2, 4, 6 et 8 seulement ; on peut refuser', () => {
-    for (let w = 1; w < WAVE_COUNT; w++) {
-      const run = after(w).survival!;
-      expect(run.pactOffer?.length ?? 0).toBe(PACT_WAVES.includes(w) ? 3 : 0);
-    }
-    let s = apply(after(2), { type: 'chooseThreat', index: 0 }, world);
-    expect(applyIntent(s, { type: 'nextWave' }, world).ok).toBe(false);
-    s = apply(s, { type: 'choosePact', index: null }, world);
-    expect(s.survival!.pacts ?? []).toEqual([]);
-    expect(applyIntent(s, { type: 'nextWave' }, world).ok).toBe(true);
+  it('proposés à l’autel seulement ; il faut répondre, et l’on peut refuser', () => {
+    for (let w = 1; w < WAVE_COUNT; w++) expect(after(w).survival!.pactOffer ?? null).toBeNull();
+    const s = after(2);
+    s.survival!.pactOffer = rollPacts(ctxOf(worldFor(world, s), s, createRoller(1)));
+    expect(s.survival!.pactOffer).toHaveLength(3);
+    const place = destinations(s.survival!.region!)[0]!;
+    expect(applyIntent(s, { type: 'travel', place }, world).ok).toBe(false);
+    const t = apply(s, { type: 'choosePact', index: null }, world);
+    expect(t.survival!.pacts ?? []).toEqual([]);
+    expect(applyIntent(t, { type: 'travel', place }, world).ok).toBe(true);
   });
 
   it('le gain est immédiat, le pacte reste, et on ne le repropose pas', () => {
@@ -151,8 +149,11 @@ describe('pactes', () => {
     t.survival!.pacts = PACTS.slice(0, -2).map((p) => p.id);
     t.survival!.wave = 4;
     const ctx = ctxOf(worldFor(world, t), t, createRoller(2));
-    waveRepelled(ctx, 'vague-4');
-    expect(ctx.s.survival!.pactOffer!.map((o) => o.pactId).sort()).toEqual(
+    expect(
+      rollPacts(ctx)!
+        .map((o) => o.pactId)
+        .sort(),
+    ).toEqual(
       PACTS.slice(-2)
         .map((p) => p.id)
         .sort(),
@@ -183,8 +184,7 @@ describe('pactes', () => {
   it('ennemis plus rapides et endurcis à leur arrivée', () => {
     let s = withPact(after(2), 'fievre');
     s = withPact(s, 'endurcis');
-    s = apply(s, { type: 'chooseThreat', index: 1 }, world);
-    s = apply(s, { type: 'nextWave' }, world);
+    s = launchWave(s, world);
     // Un engin de siège n'est pas une créature : le pacte ne le change pas.
     const foes = s.creatures.filter(
       (x) => x.side === 'enemy' && !world.templates[x.templateId]?.engine,
@@ -197,9 +197,10 @@ describe('pactes', () => {
   });
 
   it('pas de brume dans la crypte', () => {
-    for (let seed = 1; seed < 30; seed++)
-      expect(after(4, 'crypte', seed).survival!.pactOffer!.map((o) => o.pactId)).not.toContain(
-        'brume',
-      );
+    for (let seed = 1; seed < 30; seed++) {
+      const s = after(4, 'crypte', seed);
+      const offer = rollPacts(ctxOf(worldFor(world, s), s, createRoller(seed)))!;
+      expect(offer.map((o) => o.pactId)).not.toContain('brume');
+    }
   });
 });

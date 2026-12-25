@@ -15,6 +15,7 @@ import { bossById } from '../data/bosses.ts';
 import { ELITE_IDS } from '../data/bestiary.ts';
 import { hasBoon, hasPact } from './relics.ts';
 import { hasScar } from './scars.ts';
+import { hasLegend } from './region.ts';
 import type { GameState, SurvivalState } from '../state/types.ts';
 import type { Reward } from './hero.ts';
 import { TIER, hasTier } from './tiers.ts';
@@ -367,14 +368,6 @@ export function chosenThreat(run: SurvivalState): Threat | null {
 // Pactes
 // ---------------------------------------------------------------------------------------------
 
-/** Vagues repoussées après lesquelles on propose des pactes. */
-export const PACT_WAVES: readonly number[] = [2, 4, 6, 8];
-
-/** Un pacte après chaque vague paire, mode sans fin compris. */
-export function isPactWave(wave: number): boolean {
-  return wave > 0 && wave % 2 === 0;
-}
-
 export interface PactDef {
   id: string;
   name: string;
@@ -574,7 +567,7 @@ export const PACTS: readonly PactDef[] = [
   {
     id: 'route',
     name: 'Route coupée',
-    curse: 'Plus aucun événement entre les vagues.',
+    curse: 'Plus aucun événement en chemin (les lieux, eux, restent).',
     weight: 1,
   },
 ];
@@ -641,7 +634,8 @@ export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
         (hasBoon(s, 'renforces') ? 1.25 : 1) *
         (hasBoon(s, 'affaiblis') ? 0.8 : 1) *
         (hasScar(s, 'traque') ? 1.1 : 1) *
-        (hasScar(s, 'guetteurs') ? 0.9 : 1),
+        (hasScar(s, 'guetteurs') ? 0.9 : 1) *
+        (hasLegend(s, 'cor') ? 0.8 : 1),
     ),
     sides: hasPact(s, 'encerclement') ? 4 : def.sides,
     ...(extra.length ? { extra } : {}),

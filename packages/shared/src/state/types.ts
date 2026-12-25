@@ -1,6 +1,7 @@
 import type { BoonId } from '../survival/relics.ts';
 import type { EventCheck, EventDegree } from '../survival/events.ts';
 import type { Scar } from '../survival/scars.ts';
+import type { LegendId, Region } from '../survival/region.ts';
 import type { PactOffer, Threat } from '../survival/threats.ts';
 import type { ArmorRunes, WeaponRunes } from '../data/runes.ts';
 import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts';
@@ -694,7 +695,14 @@ export interface SurvivalState {
   /** Événement en attente d'un choix, texte du dernier dénouement, événements déjà vus. */
   eventId?: string | null;
   /** Ce que l'événement peut donner, tiré d'avance pour être montré avant le choix. */
-  eventGifts?: { relic?: Reward; permanent?: Reward } | null;
+  eventGifts?: {
+    relic?: Reward;
+    permanent?: Reward;
+    rune?: Reward;
+    scrolls?: Reward;
+    /** Étal du marchand ambulant (prix en cuivre). */
+    wares?: { reward: Reward; price: number; sold?: boolean }[];
+  } | null;
   eventNote?: {
     title: string;
     text: string;
@@ -707,7 +715,7 @@ export interface SurvivalState {
   /** Jet raté que le héros peut encore relancer (1 point d'héroïsme) : le choix attend. */
   eventRoll?: { index: number; roll: EventRoll } | null;
   eventsSeen?: string[];
-  /** Suites en attente (ids d'événements) : la première passe à la prochaine vague impaire. */
+  /** Suites en attente (ids d'événements) : la première passe à la prochaine sortie. */
   eventNext?: string[];
   /** Traces de plusieurs vagues laissées par les événements (survival/scars.ts). */
   scars?: Scar[];
@@ -715,6 +723,12 @@ export interface SurvivalState {
   boons?: BoonId[];
   /** Étape C : boss annoncé pour la prochaine vague (null : pas de boss). */
   nextBoss?: string | null;
+  /** Carte de route : la région en cours (absente des runs d'avant le 25/12/2026). */
+  region?: Region;
+  /** Trésors légendaires réunis. */
+  legends?: LegendId[];
+  /** Le prochain renfort acheté est à moitié prix. */
+  voucher?: boolean;
   /** Côtés d'arrivée, tirés d'avance : tous dans l'ordre pour la prochaine vague, puis les siens. */
   nextSides?: string[];
   sides?: string[];
@@ -905,6 +919,8 @@ export type Intent =
   /** Survie : continuer après la victoire (mode sans fin). */
   | { type: 'continueRun' }
   /** Survie : répondre à l'événement en cours. */
+  /** Carte de route : sortir jusqu'à ce lieu. */
+  | { type: 'travel'; place: number }
   /** `heroId` : qui tente le jet (absent : le plus doué). */
   | { type: 'chooseEvent'; index: number; heroId?: string }
   /** Jet raté d'un événement : le relancer (1 point d'héroïsme) ou s'y tenir. */

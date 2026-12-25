@@ -144,6 +144,7 @@ export function intentCue(i: Intent): Cue | null {
       return { sound: 'relique', duck: true };
     case 'choosePact':
       return i.index === null ? null : { sound: 'pacte', duck: true };
+    case 'travel':
     case 'chooseEvent':
     case 'settleEvent':
       return { sound: 'ui-page' };

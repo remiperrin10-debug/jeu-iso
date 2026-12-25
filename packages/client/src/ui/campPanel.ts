@@ -9,7 +9,10 @@ import type {
   Intent,
   Reward,
   ShopEntry,
+  BossDef,
+  PactOffer,
   Scar,
+  Threat,
   SurvivalState,
   TollSource,
 } from '@jeu-iso/shared';
@@ -45,7 +48,11 @@ import {
   trainingPrice,
   workCount,
   aliveCompanions,
+  LANDS,
+  LEGENDS,
+  PLACES,
   bossById,
+  outingDue,
   carePrice,
   companionOfEntry,
   careHpPerGold,
@@ -53,7 +60,6 @@ import {
   cursedDef,
   damagedWorks,
   formatMoney,
-  isPactWave,
   isChallenger,
   maxHpOf,
   mendCost,
@@ -92,7 +98,7 @@ const REWARD_KIND: Readonly<Record<string, string>> = {
   relic: 'Relique',
 };
 
-type Step = 'reward' | 'pact' | 'threat' | 'prep';
+type Step = 'reward' | 'route' | 'prep';
 type Tab = 'care' | 'shop' | 'works';
 
 const TABS: readonly [Tab, string][] = [
@@ -120,6 +126,8 @@ export interface CampHost {
   setTool: (tool: MapTool | null) => void;
   /** Rouvrir la fenêtre de montée de niveau remise à plus tard. */
   levelUp: () => void;
+  /** Ouvrir la carte de route. */
+  openMap: () => void;
 }
 
 /** Image d'un article ou d'une récompense : objet, garde, renfort, relique ou or. */
@@ -152,6 +160,20 @@ export function rewardCard(
     h('b', {}, r.label),
     profile && companionOfEntry(r.id) ? statCard(companionOfEntry(r.id) ?? '', profile) : null,
     h('span', { class: 'desc' }, r.description),
+  );
+}
+
+/** Un pacte proposé à l'autel : son malus jusqu'à la fin de la run, contre un gain immédiat. */
+export function pactCard(o: PactOffer, onPick: () => void): HTMLElement {
+  const p = pactById(o.pactId);
+  return h(
+    'button',
+    { type: 'button', class: 'sv-reward sv-pact', onclick: onPick },
+    paint(`pacte-${o.pactId}`),
+    h('b', {}, p?.name ?? o.pactId),
+    h('span', { class: 'desc' }, p?.curse ?? ''),
+    h('span', { class: 'gain' }, `Vous gagnez : ${o.gain.label}`),
+    gainText(o.gain),
   );
 }
 
@@ -195,8 +217,6 @@ export class CampPanel {
   private shelf = 'Potions';
   private readonly qty = new Map<string, number>();
   private sell = 5;
-  /** Vague dont le boss annoncé a été lu. */
-  private bossRead = -1;
   private boonsOpen = false;
 
   constructor(session: Session, host: CampHost) {
@@ -259,11 +279,9 @@ export class CampPanel {
     body.append(
       ...(step === 'reward'
         ? this.rewardStep(run)
-        : step === 'pact'
-          ? this.pactStep(run)
-          : step === 'threat'
-            ? this.threatStep(s, run)
-            : this.prepStep(s, run)),
+        : step === 'route'
+          ? this.routeStep(s, run)
+          : this.prepStep(s, run)),
     );
     // Garder la position de lecture : le panneau est redessiné à chaque choix.
     const scroll = this.el.querySelector('.sv-camp-body')?.scrollTop ?? 0;
@@ -290,21 +308,13 @@ export class CampPanel {
   private stepsOf(run: SurvivalState): { id: Step; name: string; todo: boolean }[] {
     const prep = { id: 'prep' as const, name: 'Préparatifs', todo: false };
     if (run.wave === 0) return [prep];
-    const boss = bossById(run.nextBoss);
     return [
       { id: 'reward', name: 'Récompense', todo: !!run.offer?.length },
-      ...(run.works && (isPactWave(run.wave) || run.pactOffer?.length)
-        ? [{ id: 'pact' as const, name: 'Pacte', todo: !!run.pactOffer?.length }]
-        : []),
-      ...(run.threats?.length || boss
-        ? [
-            {
-              id: 'threat' as const,
-              name: boss ? 'Boss' : 'Menace',
-              todo: boss ? this.bossRead !== run.wave : !!run.threats?.length && !chosenThreat(run),
-            },
-          ]
-        : []),
+      ...(run.region
+        ? [{ id: 'route' as const, name: 'Route', todo: outingDue(this.session.state) }]
+        : run.threats?.length
+          ? [{ id: 'route' as const, name: 'Menace', todo: !chosenThreat(run) }]
+          : []),
       prep,
     ];
   }
@@ -365,44 +375,6 @@ export class CampPanel {
     ];
   }
 
-  /** Pactes proposés : un malus jusqu'à la fin de la run contre un gain immédiat. */
-  private pactStep(run: SurvivalState): HTMLElement[] {
-    if (!run.pactOffer?.length)
-      return [
-        h(
-          'p',
-          { class: 'gp-hint' },
-          run.pacts?.length ? 'Pactes en cours :' : 'Aucun pacte accepté.',
-        ),
-        ...this.pactList(run),
-      ];
-    return [
-      h('h3', {}, 'Un pacte ? Le malus dure toute la run'),
-      h(
-        'div',
-        { class: 'sv-rewards' },
-        ...run.pactOffer.map((o, i) => {
-          const p = pactById(o.pactId);
-          return h(
-            'button',
-            {
-              type: 'button',
-              class: 'sv-reward sv-pact',
-              onclick: () => this.decide({ type: 'choosePact', index: i }),
-            },
-            paint(`pacte-${o.pactId}`),
-            h('b', {}, p?.name ?? o.pactId),
-            h('span', { class: 'desc' }, p?.curse ?? ''),
-            h('span', { class: 'gain' }, `Vous gagnez : ${o.gain.label}`),
-            gainText(o.gain),
-          );
-        }),
-        button('Refuser les trois', () => this.decide({ type: 'choosePact', index: null })),
-      ),
-      ...this.pactList(run),
-    ];
-  }
-
   private pactList(run: SurvivalState): HTMLElement[] {
     if (!run.pacts?.length) return [];
     return [
@@ -422,88 +394,115 @@ export class CampPanel {
     ];
   }
 
-  /** Prochaine menace : trois vagues au choix, du danger faible au danger élevé, ou un boss. */
-  private threatStep(s: GameState, run: SurvivalState): HTMLElement[] {
-    const boss = bossById(run.nextBoss);
-    if (boss)
+  /** La sortie : à faire, ou faite (la vague qui en découle). */
+  private routeStep(s: GameState, run: SurvivalState): HTMLElement[] {
+    const r = run.region;
+    if (!r) return this.oldThreats(run);
+    const map = button(
+      outingDue(s) ? 'Ouvrir la carte de route' : 'Revoir la carte',
+      () => this.host.openMap(),
+      {
+        primary: outingDue(s),
+      },
+    );
+    if (outingDue(s))
       return [
-        h('h3', {}, `Vague ${run.wave + 1} : un boss arrive`),
+        h('h3', {}, 'Une sortie avant la prochaine vague'),
         h(
-          'div',
-          { class: 'sv-reward sv-threat sv-boss d3' },
-          portraitImg(boss.templateId),
-          h('b', {}, boss.name),
-          h('span', { class: 'desc' }, boss.summary),
-          boss.engines?.length
-            ? h(
-                'span',
-                { class: 'desc sv-siege' },
-                `Siège : ${boss.engines.map((e) => ENGINES[e].name).join(', ')}`,
-              )
-            : null,
-          isChallenger(s)
-            ? h('span', { class: 'desc' }, 'Il agit aussi entre vos tours, à chaque round.')
-            : null,
-          boss.zone
-            ? h(
-                'span',
-                { class: 'desc' },
-                `${boss.zone.name} : une zone rouge apparaît au sol ; vous avez un round pour en sortir.`,
-              )
-            : null,
-          run.wave + 1 !== WAVE_COUNT
-            ? h('span', { class: 'gain' }, 'Trésor : une relique à choisir parmi trois')
-            : null,
+          'p',
+          { class: 'gp-hint' },
+          'Le lieu que vous visiterez décide de la prochaine vague, de ce que vous y gagnerez, et si vous croiserez un pacte.',
         ),
-        button(
-          'Aux préparatifs',
-          () => {
-            this.bossRead = run.wave;
-            this.view = null;
-            this.redraw();
-          },
-          { primary: true },
-        ),
+        map,
       ];
-    if (!run.threats?.length) return [];
+    const place = r.places[r.at];
+    const boss = bossById(run.nextBoss);
+    const threat = chosenThreat(run);
     return [
-      h('h3', {}, `Vague ${run.wave + 1} : choisissez la menace`),
+      h('h3', {}, `Vague ${run.wave + 1}${boss ? ' : un boss arrive' : ''}`),
+      place && place.id !== 0
+        ? h(
+            'p',
+            { class: 'gp-sub' },
+            `Sortie : ${PLACES[place.kind].name}, ${LANDS[place.land].name}`,
+          )
+        : null,
+      boss ? this.bossCard(s, run, boss) : threat ? this.threatCard(s, run, threat) : null,
+      map,
+      button('Aux préparatifs', () => {
+        this.view = 'prep';
+        this.redraw();
+      }),
+    ].filter((x) => x !== null);
+  }
+
+  private bossCard(s: GameState, run: SurvivalState, boss: BossDef): HTMLElement {
+    return h(
+      'div',
+      { class: 'sv-reward sv-threat sv-boss d3' },
+      portraitImg(boss.templateId),
+      h('b', {}, boss.name),
+      h('span', { class: 'desc' }, boss.summary),
+      boss.engines?.length
+        ? h(
+            'span',
+            { class: 'desc sv-siege' },
+            `Siège : ${boss.engines.map((e) => ENGINES[e].name).join(', ')}`,
+          )
+        : null,
+      isChallenger(s)
+        ? h('span', { class: 'desc' }, 'Il agit aussi entre vos tours, à chaque round.')
+        : null,
+      boss.zone
+        ? h(
+            'span',
+            { class: 'desc' },
+            `${boss.zone.name} : une zone rouge apparaît au sol ; vous avez un round pour en sortir.`,
+          )
+        : null,
+      run.wave + 1 !== WAVE_COUNT
+        ? h('span', { class: 'gain' }, 'Trésor : une relique à choisir parmi trois')
+        : null,
+    );
+  }
+
+  /** La vague que la sortie a attirée. */
+  private threatCard(s: GameState, run: SurvivalState, t: Threat): HTMLElement {
+    const theme = themeById(t.themeId);
+    // Engins compris ceux d'un pacte (« Train de siège »).
+    const engines = cursedDef(s, run.wave + 1, threatDef(run.wave + 1, t)).engines ?? [];
+    return h(
+      'div',
+      { class: `sv-reward sv-threat sv-boss d${t.danger}` },
+      h('span', { class: 'it-icon face' }, portraitImg(THREAT_FACES[t.themeId] ?? '')),
+      h('span', { class: 'kind' }, paint(`danger-${t.danger}`), DANGER_NAMES[t.danger]),
+      h('b', {}, theme?.name ?? t.themeId),
+      h('span', { class: 'desc' }, theme?.foes ?? ''),
+      engines.length
+        ? h(
+            'span',
+            { class: 'desc sv-siege' },
+            `Siège : ${engines.map((e) => ENGINES[e].name).join(', ')}`,
+          )
+        : null,
       h(
-        'div',
-        { class: 'sv-rewards' },
-        ...run.threats.map((t, i) => {
-          const theme = themeById(t.themeId);
-          // Engins compris ceux d'un pacte (« Train de siège »).
-          const engines = cursedDef(s, run.wave + 1, threatDef(run.wave + 1, t)).engines ?? [];
-          return h(
-            'button',
-            {
-              type: 'button',
-              class: `sv-reward sv-threat d${t.danger}${run.nextThreat === i ? ' on' : ''}`,
-              onclick: () => this.decide({ type: 'chooseThreat', index: i }),
-            },
-            h('span', { class: 'it-icon face' }, portraitImg(THREAT_FACES[t.themeId] ?? '')),
-            h('span', { class: 'kind' }, paint(`danger-${t.danger}`), DANGER_NAMES[t.danger]),
-            h('b', {}, theme?.name ?? t.themeId),
-            h('span', { class: 'desc' }, theme?.foes ?? ''),
-            engines.length
-              ? h(
-                  'span',
-                  { class: 'desc sv-siege' },
-                  `Siège : ${engines.map((e) => ENGINES[e].name).join(', ')}`,
-                )
-              : null,
-            h(
-              'span',
-              { class: 'gain' },
-              t.bonus ? `Prime : ${t.bonus.label}` : 'Pas de prime, moitié moins d’or',
-            ),
-            t.bonus ? gainText(t.bonus) : null,
-          );
-        }),
+        'span',
+        { class: 'gain' },
+        t.bonus ? `Prime : ${t.bonus.label}` : 'Pas de prime, moitié moins d’or',
       ),
-      h('p', { class: 'gp-hint' }, 'Vous pouvez changer d’avis jusqu’au lancement de la vague.'),
-    ];
+      t.bonus ? gainText(t.bonus) : null,
+    );
+  }
+
+  /** Run commencée avant la carte de route : la menace se choisit encore dans une liste. */
+  private oldThreats(run: SurvivalState): HTMLElement[] {
+    return (run.threats ?? []).map((t, i) =>
+      button(
+        `${themeById(t.themeId)?.name ?? t.themeId} · ${DANGER_NAMES[t.danger].toLowerCase()}`,
+        () => this.decide({ type: 'chooseThreat', index: i }),
+        { primary: run.nextThreat === i },
+      ),
+    );
   }
 
   // ------------------------------------------------------------------------------------------
@@ -626,7 +625,8 @@ export class CampPanel {
       );
     const relics = run.relics ?? [];
     const pacts = run.pacts ?? [];
-    if (relics.length + pacts.length > 0) {
+    const legends = run.legends ?? [];
+    if (relics.length + pacts.length + legends.length > 0) {
       const box = h(
         'details',
         { class: 'sv-lasting', open: this.boonsOpen },
@@ -636,6 +636,7 @@ export class CampPanel {
           [
             relics.length ? `Reliques ${relics.length}/${maxRelics(s)}` : '',
             pacts.length ? `Pactes ${pacts.length}` : '',
+            legends.length ? 'Trésor légendaire' : '',
           ]
             .filter(Boolean)
             .join(' · '),
@@ -643,6 +644,14 @@ export class CampPanel {
         h(
           'ul',
           { class: 'sv-pacts' },
+          ...legends.map((id) =>
+            h(
+              'li',
+              {},
+              paint('relique-gemme'),
+              h('span', {}, h('b', {}, LEGENDS[id].name), ` : ${LEGENDS[id].effect}`),
+            ),
+          ),
           ...relics.map((id) => {
             const r = relicById(id);
             return h(

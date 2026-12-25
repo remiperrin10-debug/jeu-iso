@@ -380,12 +380,20 @@ export function reinforceHeart(ctx: Ctx): void {
   if (heartUpgrades(ctx.s) >= HEART_UPGRADE.most)
     fail('not_allowed', 'Le cœur est déjà renforcé au maximum.');
   pay(ctx, HEART_UPGRADE.cost);
+  growHeart(ctx);
+}
+
+/** +20 PV au maximum du cœur ; faux s'il est déjà renforcé cinq fois. */
+export function growHeart(ctx: Ctx): boolean {
+  const heart = ctx.s.creatures.find((c) => c.id === ctx.s.survival?.heartId);
+  if (!heart || heartUpgrades(ctx.s) >= HEART_UPGRADE.most) return false;
   heart.bonusHp = (heart.bonusHp ?? 0) + HEART_UPGRADE.hp;
   heart.hp = Math.min(
     repairedHp(ctx.s, 'heart', maxHpOf(ctx.world, heart)),
     heart.hp + HEART_UPGRADE.hp,
   );
   log(ctx, 'info', `${heart.name} renforcé : ${maxHpOf(ctx.world, heart)} PV au maximum.`);
+  return true;
 }
 
 /** L'ouvrage de cette case que l'on peut ferrer, ou pourquoi on ne peut pas. */

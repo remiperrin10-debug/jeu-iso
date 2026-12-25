@@ -1,10 +1,10 @@
 /**
- * Survie, étape B : les événements entre les vagues (après les vagues impaires). Un court texte et
+ * Survie, étape B : les événements entre les vagues (un par sortie, sur la carte de route). Un court texte et
  * deux à quatre choix. Beaucoup demandent un jet : le magicien ou un renfort tente sa chance, contre
  * le DD de son niveau (GM Core, « DCs by Level »), ajusté de −2 (facile), +2 (difficile) ou +5 (très
  * difficile). Le degré de réussite compte : certains choix ont un dénouement à part pour le critique
  * ou l'échec critique. Un dénouement peut laisser une trace de plusieurs vagues (scars.ts) ou
- * préparer une suite, qui arrive après la prochaine vague impaire. Les textes et les effets sont
+ * préparer une suite, qui arrive à la prochaine sortie. Les textes et les effets sont
  * inventés pour le jeu ; le principe (choix, chances affichées, conséquences) vient de Renowned
  * Explorers.
  *
@@ -22,13 +22,9 @@ import type { BoonId } from './relics.ts';
 import { scarDef, wavesLabel } from './scars.ts';
 import type { ScarId } from './scars.ts';
 import { MORE_EVENTS } from './events2.ts';
-
-export const EVENT_WAVES: readonly number[] = [1, 3, 5, 7, 9];
-
-/** Un événement après chaque vague impaire, mode sans fin compris. */
-export function isEventWave(wave: number): boolean {
-  return wave % 2 === 1;
-}
+import { PLACE_EVENTS } from './places.ts';
+import { heartUpgrades } from './works.ts';
+import { HEART_UPGRADE } from './works.ts';
 
 /** Ce qu'un événement peut demander. */
 export const CHECK_NAMES = {
@@ -69,8 +65,24 @@ export interface EventEffects {
   boons?: readonly BoonId[];
   /** Traces de plusieurs vagues, bonnes ou mauvaises. */
   scars?: readonly ScarId[];
-  /** Événement qui viendra après la prochaine vague impaire. */
+  /** Événement qui viendra à la prochaine sortie. */
   next?: string;
+  // --- Lieux de la carte de route ---
+  /** Clés de caveau. */
+  key?: number;
+  provisions?: number;
+  /** Dévoile la carte à ce nombre de pas. */
+  reveal?: number;
+  /** Toute la défense retrouve ses PV. */
+  rest?: boolean;
+  /** Toutes les séquelles des héros disparaissent. */
+  cure?: boolean;
+  /** Le prochain renfort acheté est à moitié prix. */
+  voucher?: boolean;
+  /** Le cœur gagne 20 PV au maximum. */
+  heartUp?: boolean;
+  /** Un cadeau tiré d'avance : une rune, un lot de parchemins, ou l'article n° … du marchand. */
+  gift?: 'rune' | 'scrolls' | 0 | 1 | 2;
 }
 
 export interface EventOutcome extends EventEffects {
@@ -79,7 +91,12 @@ export interface EventOutcome extends EventEffects {
 
 export interface EventChoice {
   label: string;
-  cost?: { gold?: number; pieces?: number };
+  /** `ware` : le prix de cet article du marchand. */
+  cost?: { gold?: number; pieces?: number; keys?: number; provisions?: number; ware?: 0 | 1 | 2 };
+  /** L'événement reste ouvert après ce choix (acheter, puis acheter encore). */
+  stay?: boolean;
+  /** Un vrai repos : impossible en Challenger. */
+  calm?: boolean;
   check?: EventCheck;
   /** Ajustement du DD (GM Core) : −2 facile, +2 difficile, +5 très difficile. */
   hard?: -2 | 2 | 5;
@@ -204,7 +221,20 @@ export function effectLines(o: EventEffects): EffectLine[] {
   if (o.guards) add(`${signed(o.guards)} garde${Math.abs(o.guards) > 1 ? 's' : ''}`, o.guards > 0);
   if (o.heroPoint) add('+1 point d’héroïsme', true);
   out.push(...(o.boons ?? []).map(boonLine), ...(o.scars ?? []).map(scarLine));
-  if (o.next) add('Aura une suite, après la prochaine vague impaire', null);
+  if (o.rest) add('Toute la défense retrouve ses PV', true);
+  if (o.cure) add('Efface toutes les séquelles des héros', true);
+  if (o.gift === 'rune') add('Une rune', true);
+  if (o.gift === 'scrolls') add('Des parchemins', true);
+  if (o.heartUp) add('+20 PV au maximum du cœur', true);
+  if (o.voucher) add('Le prochain renfort acheté est à moitié prix', true);
+  if (o.key) add('Une clé de caveau', true);
+  if (o.provisions)
+    add(
+      `${signed(o.provisions)} provision${Math.abs(o.provisions) > 1 ? 's' : ''}`,
+      o.provisions > 0,
+    );
+  if (o.reveal) add(`Dévoile la carte à ${o.reveal} pas`, true);
+  if (o.next) add('Aura une suite, à la prochaine sortie', null);
   return out;
 }
 
@@ -677,7 +707,7 @@ export function eventFits(s: GameState, e: EventDef, guards: number): boolean {
 }
 
 export function eventById(id: string): EventDef | undefined {
-  return EVENTS.find((e) => e.id === id);
+  return EVENTS.find((e) => e.id === id) ?? PLACE_EVENTS.find((e) => e.id === id);
 }
 
 /** DD du niveau (GM Core, « DCs by Level »), ajusté par le choix. */
@@ -690,5 +720,17 @@ export function eventChoiceProblem(s: GameState, c: EventChoice): string | null 
   if (c.cost?.gold && s.money < c.cost.gold * 100) return 'Pas assez d’or.';
   if (c.cost?.pieces && (s.survival?.works?.points ?? 0) < c.cost.pieces)
     return 'Pas assez de pièces de construction.';
+  const run = s.survival;
+  if (c.cost?.keys && (run?.region?.keys ?? 0) < c.cost.keys) return 'Il vous faut une clé.';
+  if (c.cost?.provisions && (run?.region?.provisions ?? 0) < c.cost.provisions)
+    return 'Pas assez de provisions.';
+  if (c.cost?.ware !== undefined) {
+    const ware = run?.eventGifts?.wares?.[c.cost.ware];
+    if (!ware || ware.sold) return 'Déjà vendu.';
+    if (s.money < ware.price) return 'Pas assez d’or.';
+  }
+  if (c.calm && run?.settings?.challenger) return 'En Challenger, on ne se repose pas.';
+  if (!c.check && c.success.heartUp && heartUpgrades(s) >= HEART_UPGRADE.most)
+    return 'Le cœur est déjà renforcé au maximum.';
   return null;
 }

@@ -18,7 +18,6 @@ import { weaponById } from '../data/items.ts';
 import { TIER, hasTier } from './tiers.ts';
 import { bossById } from '../data/bosses.ts';
 import { spellById } from '../data/spells.ts';
-import { isEventWave } from './events.ts';
 import { fearless, hasBoon, hasRelic, isChallenger } from './relics.ts';
 import { maxHpOf, restRecovery } from '../combat/conditions.ts';
 import { addEffect } from '../combat/effects.ts';
@@ -43,25 +42,15 @@ import {
   recoverBags,
   goldOf,
   grantReward,
-  rollBoss,
-  rollEvent,
-  rollPacts,
   rollRelicOffer,
   aliveCompanions,
   rollRewards,
-  rollThreats,
 } from './shop.ts';
-import {
-  chosenThreat,
-  cursedDef,
-  hasPact,
-  isPactWave,
-  leaderOf,
-  repairedHp,
-  threatDef,
-} from './threats.ts';
+import { chosenThreat, cursedDef, hasPact, leaderOf, repairedHp, threatDef } from './threats.ts';
 import { withRunDice } from './daily.ts';
 import { drawSides, planSides, sideName } from './sides.ts';
+import { outingDue, planOuting } from './outing.ts';
+import { hasLegend } from './region.ts';
 import { fieldOf } from './field.ts';
 import { WORK_POINTS_START, workPointsPerWave } from './works.ts';
 import { formatMoney } from '../data/equipment.ts';
@@ -155,6 +144,7 @@ export function startNextWave(ctx: Ctx): void {
   if (run.offer?.length) fail('not_allowed', 'Choisissez d’abord une récompense.');
   if (run.eventId) fail('not_allowed', 'Répondez d’abord à l’événement.');
   if (run.pactOffer?.length) fail('not_allowed', 'Acceptez ou refusez d’abord un pacte.');
+  if (outingDue(s)) fail('not_allowed', 'Faites d’abord une sortie (carte de route).');
   if (run.threats?.length && !chosenThreat(run))
     fail('not_allowed', 'Choisissez d’abord la prochaine menace.');
   if (s.dialogue) fail('not_allowed', 'Une conversation est en cours.');
@@ -217,6 +207,7 @@ export function startNextWave(ctx: Ctx): void {
     if (hasPact(s, 'endurcis')) c.tempHp += wave >= 7 ? 8 : 4;
     if (hasBoon(s, 'lents')) c.speedFeet = Math.max(5, c.speedFeet - 10);
     if ((hasBoon(s, 'effrayes') || hasRelic(s, 'masque')) && !fearless(s, c)) c.frightened = 1;
+    if (hasLegend(s, 'etendard') && !fearless(s, c)) c.frightened = 2;
     if (edge) c.edge = edge;
     if (i === leader) c.leader = true;
     if (hasPact(s, 'souffle') && i % 4 === 3) c.lastBreath = true;
@@ -319,16 +310,8 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
   delete run.toll;
   if (run.works) {
     run.works = { ...run.works, points: run.works.points + workPointsPerWave(s) };
-    // Deuxième version : la prochaine menace ; un pacte après une vague paire, un événement sinon.
-    withRunDice(ctx, `menaces ${run.wave}`, () => {
-      run.nextBoss = rollBoss(ctx, run.wave + 1);
-      run.threats = run.nextBoss ? null : rollThreats(ctx, run.wave + 1);
-      run.nextThreat = null;
-    });
-    withRunDice(ctx, `pactes ${run.wave}`, () => {
-      if (isPactWave(run.wave)) run.pactOffer = rollPacts(ctx);
-      if (isEventWave(run.wave) && !hasPact(s, 'route')) rollEvent(ctx);
-    });
+    // Carte de route : la sortie décidera de la menace, d'un pacte, d'un événement.
+    planOuting(ctx);
   }
   const next = LEVEL_UPS[run.wave];
   if (run.hero && next) run.pendingLevel = next;
@@ -377,6 +360,7 @@ function armDefenders(ctx: Ctx): void {
           1,
           c.hp - (hasBoon(s, 'fendu') ? 20 : 0) - (hasScar(s, 'fissure') ? 10 : 0),
         );
+      if (c.id === run.heartId && hasLegend(s, 'egide')) c.tempHp = Math.max(c.tempHp, 40);
       continue;
     }
     const hero = c.id === run.heroId;
@@ -385,11 +369,16 @@ function armDefenders(ctx: Ctx): void {
     if (hasPact(s, 'jambes')) c.speedFeet = Math.max(5, c.speedFeet - 5);
     if (c.npcAlly && hasRelic(s, 'lanterne'))
       c.edge = { label: 'lanterne des veilleurs', attack: 1, damage: 2 };
+    if (hasLegend(s, 'couronne')) {
+      c.tempHp = Math.max(c.tempHp, 10);
+      c.edge = { ...c.edge, label: c.edge?.label ?? 'couronne', attack: (c.edge?.attack ?? 0) + 1 };
+    }
+    if (hasLegend(s, 'calice')) c.heroPoints = Math.min(HERO_POINTS_MAX, heroPointsOf(c) + 2);
     if (c.npcAlly && hasScar(s, 'ferveur')) c.tempHp = Math.max(c.tempHp, 6);
     if (c.npcAlly && hasScar(s, 'moral')) c.frightened = Math.max(c.frightened, 1);
     armScars(ctx, c);
     if (!hero) continue;
-    if (hasRelic(s, 'cape')) c.edge = { label: 'cape d’ombre', ac: 1 };
+    if (hasRelic(s, 'cape')) c.edge = { ...c.edge, label: 'cape d’ombre', ac: 1 };
     if (hasRelic(s, 'de')) c.heroPoints = Math.min(HERO_POINTS_MAX, heroPointsOf(c) + 1);
     if (hasRelic(s, 'vent')) c.speedFeet += 10;
     if (hasRelic(s, 'gemme') && c.spellcasting) c.spellcasting.focusPoints += 1;

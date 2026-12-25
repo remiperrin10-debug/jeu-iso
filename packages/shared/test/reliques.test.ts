@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   BOONS,
   EVENTS,
-  EVENT_WAVES,
   MAX_RELICS,
   RELICS,
   SCARS,
@@ -18,6 +17,7 @@ import {
   createWorld,
   cursedDef,
   defaultHeroSpec,
+  destinations,
   eventChance,
   eventChoiceProblem,
   eventEnds,
@@ -69,13 +69,15 @@ function fight(relics: string[]): { ctx: Ctx; hero: string; foe: string } {
 }
 
 describe('événements', () => {
-  it('après les vagues impaires seulement, et il faut répondre avant la vague', () => {
-    for (let w = 1; w < 10; w++)
-      expect(!!repelled(w).survival!.eventId, `vague ${w}`).toBe(EVENT_WAVES.includes(w));
-    let s = apply(repelled(1), { type: 'chooseReward', index: 0 }, world);
-    s = apply(s, { type: 'chooseThreat', index: 0 }, world);
-    const blocked = applyIntent(s, { type: 'nextWave' }, world);
-    expect(blocked.ok).toBe(false);
+  it('un par sortie, à toutes les vagues, et il faut répondre avant la vague', () => {
+    for (let w = 1; w < 10; w++) {
+      const s = repelled(w);
+      expect(s.survival!.eventId ?? null, `vague ${w}`).toBeNull();
+      const t = apply(s, { type: 'travel', place: destinations(s.survival!.region!)[0]! }, world);
+      expect(EVENTS.map((e) => e.id)).toContain(t.survival!.eventId);
+    }
+    const s = apply(repelled(1), { type: 'chooseReward', index: 0 }, world);
+    expect(applyIntent(s, { type: 'nextWave' }, world).ok).toBe(false);
     expect(launchWave(s, world).survival!.phase).toBe('fight');
   });
 
@@ -212,7 +214,7 @@ describe('événements', () => {
     expect(tested).toBeGreaterThan(5);
   });
 
-  it('la suite d’un choix passe avant le hasard, à la prochaine vague impaire', () => {
+  it('la suite d’un choix passe avant le hasard, à la prochaine sortie', () => {
     const s = repelled(3, 8);
     s.survival!.eventNext = ['echeance'];
     const ctx = ctxOf(world, s, createRoller(4));
