@@ -90,9 +90,54 @@ def wall(worn=False):
     )
 
 
+def cradle():
+    return (
+        '<path d="M8 86 L66 57 L124 86 L66 115 Z" fill="#5d5952" stroke="#1a1916" stroke-width="2"/>'
+        '<path d="M20 84 L66 61 L112 84 L66 107 Z" fill="#2b2925"/>'
+        '<path d="M14 80 l0 14 l10 5 l0 -14 Z M108 85 l0 14 l10 -5 l0 -14 Z" fill="url(#w)" stroke="#140b06" stroke-width="1.6"/>'
+    )
+
+
+def ball(gone=False):
+    defs = (
+        f'<defs>{WOOD}{IRON}<radialGradient id="b" cx=".36" cy=".28" r=".85"><stop offset="0" stop-color="#b9b3a6"/>'
+        '<stop offset=".45" stop-color="#7d786e"/><stop offset="1" stop-color="#24221f"/></radialGradient></defs>'
+    )
+    stone = '' if gone else (
+        '<ellipse cx="66" cy="92" rx="38" ry="15" fill="#000" opacity=".5"/>'
+        '<circle cx="66" cy="50" r="46" fill="url(#b)" stroke="#151412" stroke-width="2.4"/>'
+        '<path d="M22 40 Q66 66 110 40 M22 58 Q66 84 110 58" fill="none" stroke="#23211d" stroke-width="2.6"/>'
+        '<path d="M34 47 l6 6 l7 -4 l6 7 l7 -3 l6 5 l7 -5 l7 3 l6 -7 l7 3 l6 -6" fill="none" stroke="#c2a15a" stroke-width="2.6"/>'
+        '<path d="M44 20 l9 9 l-4 8 M88 78 l-8 -6 l3 -9" fill="none" stroke="#2a2723" stroke-width="2"/>'
+    )
+    return 132, 118, f'{defs}{cradle()}{stone}'
+
+
+def lone_ball():
+    _, _, body = ball()
+    head, rest = body.split('</defs>')
+    return 100, 100, f'{head}</defs><g transform="translate(-16 0)">{rest[rest.index("<circle"):]}</g>'
+
+
+def winch(gone=False):
+    rope = '' if gone else (
+        '<rect x="30" y="38" width="38" height="20" rx="4" fill="#a58a5a" stroke="#2a1d0e" stroke-width="1.6"/>'
+        + ''.join(f'<path d="M{34+i*6} 38 v20" stroke="#5d4a2a" stroke-width="1.6"/>' for i in range(6))
+        + '<path d="M49 38 L92 0" stroke="#a58a5a" stroke-width="3.4"/>'
+    )
+    return 98, 116, (
+        f'<defs>{WOOD}{IRON}</defs>'
+        '<path d="M16 108 L30 26 L38 26 L32 108 Z M66 108 L60 26 L68 26 L82 108 Z" fill="url(#w)" stroke="#140b06" stroke-width="1.8"/>'
+        '<rect x="10" y="102" width="78" height="9" rx="3" fill="url(#w)" stroke="#140b06" stroke-width="1.6"/>'
+        '<rect x="22" y="43" width="54" height="10" rx="4" fill="url(#w)" stroke="#140b06" stroke-width="1.6"/>'
+        f'{rope}<circle cx="80" cy="48" r="15" fill="none" stroke="#0e0e10" stroke-width="7"/><circle cx="80" cy="48" r="15" fill="none" stroke="#6b6d75" stroke-width="4"/>'
+        '<path d="M80 33 V63 M65 48 H95" stroke="#6b6d75" stroke-width="3.4"/>'
+    )
+
+
 def main():
     rng = np.random.default_rng(3)
-    for name, make in (('fosse', pit), ('baril', barrel), ('etendard', standard), ('mur', wall), ('mur-abime', lambda: wall(True))):
+    for name, make in (('fosse', pit), ('baril', barrel), ('etendard', standard), ('mur', wall), ('mur-abime', lambda: wall(True)), ('boule', ball), ('boule-seule', lone_ball), ('boule-partie', lambda: ball(True)), ('treuil', winch), ('treuil-lache', lambda: winch(True))):
         w, h, body = make()
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w*Z}" height="{h*Z}">{body}</svg>'
         png = subprocess.run(['rsvg-convert'], input=svg.encode(), capture_output=True, check=True).stdout

@@ -25,6 +25,7 @@ import {
   challengerTier,
   isChallenger,
   maxHpOf,
+  passageNote,
   sideName,
   SECOND_HALF,
   WAVE_COUNT,
@@ -346,6 +347,7 @@ export class SurvivalPanel {
       const due = outingDue(s);
       const undecided = due || (!!run.threats?.length && !chosen);
       const def = cursedDef(s, n, runWaveDef(run));
+      const passage = passageNote(s);
       const wait = this.busy
         ? 'Attendez la fin des animations.'
         : run.oathOffer?.length
@@ -377,6 +379,7 @@ export class SurvivalPanel {
               : `Vague ${n} : choisissez la prochaine menace dans l’Intendance.`
             : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''} · ${LIST.format((arrivalSides(s) ?? []).map((x) => sideName(s, this.session.world, x))) || `${def.sides} côté${def.sides > 1 ? 's' : ''}`}.${n === 1 ? ' Placez-vous et préparez vos sorts (C : fiche).' : ''}${omenById(run.omen?.chosen) ? ` Ismérie a prédit : ${omenById(run.omen?.chosen)?.fact}` : ''}`,
         ),
+        ...(passage ? [h('span', { class: 'gp-sub sv-passage' }, passage)] : []),
         button('Voir la carte', () => this.game.events.emit('show-map')),
         ...(run.region
           ? [

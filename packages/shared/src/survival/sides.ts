@@ -11,10 +11,16 @@ import { chosenThreat, cursedDef, runWaveDef } from './threats.ts';
 
 /** Ordre des côtés d'arrivée de cette vague, tiré au hasard, sans doublon. */
 export function drawSides(ctx: Ctx, wave: number): string[] {
-  const left = [...WAVE_SPAWNS] as string[];
+  const hidden = survivalMapOf(ctx.s).passage;
+  const left = WAVE_SPAWNS.filter((x) => x !== hidden?.spawn || wave >= hidden.wave) as string[];
   const out: string[] = [];
   return withRunDice(ctx, `côtés ${wave}`, () => {
     while (left.length > 0) out.push(...left.splice(ctx.dice.die(left.length) - 1, 1));
+    // Le passage qui vient de céder sert tout de suite, mais pas seul.
+    if (hidden && wave === hidden.wave) {
+      out.splice(out.indexOf(hidden.spawn), 1);
+      out.splice(1, 0, hidden.spawn);
+    }
     return out;
   });
 }

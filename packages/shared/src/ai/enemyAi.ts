@@ -16,6 +16,8 @@ import {
   isEngine,
   ladderInReach,
 } from '../combat/siege.ts';
+import { leverHits, leverInReach, leverOf, leverReady } from '../combat/levers.ts';
+import { isInert } from '../data/templates.ts';
 import { inOmen } from '../combat/bosses.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { WEAPONS, weaponById } from '../data/items.ts';
@@ -1199,7 +1201,10 @@ function leaveBallista(s: GameState, me: Creature): boolean {
 function enginePost(s: GameState, me: Creature): string | null {
   if (ballistaInReach(s, me)) return 'à la baliste';
   const cauldron = cauldronInReach(s, me);
-  return cauldron && cauldronFull(cauldron) ? 'au chaudron' : null;
+  if (cauldron && cauldronFull(cauldron)) return 'au chaudron';
+  const work = leverInReach(s, me);
+  const lever = work && leverReady(work) ? leverOf(s, work) : undefined;
+  return lever ? `près de ${lever.the}` : null;
 }
 
 /** Garde : servir une baliste (tirer, recharger), ou aller à celle que personne ne sert. */
@@ -1211,6 +1216,8 @@ function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | nul
   );
   const oil = planOil(s, world, me, foes);
   if (oil) return oil;
+  const lever = planLever(s, me, foes);
+  if (lever) return lever;
   if (foes.some((x) => inMeleeReach(world, me, x))) return null;
   const b = ballistaInReach(s, me);
   if (b) {
@@ -1298,6 +1305,23 @@ function planOil(
         note: `${me.name} verse l’huile bouillante.`,
       }
     : null;
+}
+
+/** Garde à côté d'un mécanisme : le déclencher sur un tiers de la vague (deux ou trois ennemis), ou un gros. */
+function planLever(s: GameState, me: Creature, foes: readonly Creature[]): PlannedIntent | null {
+  const work = leverInReach(s, me);
+  const lever = work && leverOf(s, work);
+  if (!work || !lever || !leverReady(work) || (s.combat?.actionsLeft ?? 0) < 2) return null;
+  const hit = leverHits(s, lever);
+  const enough = Math.min(3, Math.max(2, Math.ceil(foes.length / 3)));
+  if (hit.some((x) => x.side !== 'enemy')) return null;
+  if (hit.length < enough && !hit.some((x) => x.hp >= 25)) return null;
+  return {
+    type: 'pullLever',
+    creatureId: me.id,
+    leverId: work.id,
+    note: `${me.name} actionne ${lever.the}.`,
+  };
 }
 
 /** Défenseur mené par l'ordinateur : renverser l'échelle voisine. */
@@ -1425,10 +1449,10 @@ function planUsual(s: GameState, world: World): PlannedIntent {
       !c.dead &&
       !c.unconscious &&
       c.hp > 0 &&
-      // Un brasero ou un pont coupé n'est pas une cible.
+      // Un brasero, un pont coupé ou un mécanisme n'est pas une cible.
       c.structure !== 'brazier' &&
       c.structure !== 'barrel' &&
-      c.structure !== 'gap',
+      !isInert(c.structure),
   );
   // Lot 8, étape 2 : l'IA ne vise que ce qu'elle détecte (vue, ou ouïe : case connue).
   // Lot 12 : une porte ouverte n'est pas un obstacle ; fermée, on l'ouvre (planDoor) ou, sans

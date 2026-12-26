@@ -5,6 +5,12 @@ import {
   ballistaLoaded,
   cauldronFull,
   cauldronInReach,
+  leverCells,
+  leverHits,
+  leverInReach,
+  leverOf,
+  leverReady,
+  knowsWhere,
   OIL_DC,
   OIL_DICE,
   OIL_RANGE,
@@ -482,7 +488,9 @@ export class CombatHud extends Phaser.Scene {
     // Grisk lance plus qu'il ne frappe : ses dagues et son ombre d'abord.
     const { thrownReturns, ragingThrower } = templateOf(this.session.world, me).abilities;
     const thrown =
-      thrownReturns || ragingThrower ? actions.filter((b) => /^(Lancer|Prendre)/.test(b.label)) : [];
+      thrownReturns || ragingThrower
+        ? actions.filter((b) => /^(Lancer|Prendre)/.test(b.label))
+        : [];
     const hit = strikes.slice(0, 1);
     const front = thrown.length ? [...thrown, ...craft, ...hit] : [...hit, ...craft];
     const lead = front.slice(0, FIRST_COMMON);
@@ -1557,6 +1565,30 @@ export class CombatHud extends Phaser.Scene {
         () => this.setMode({ kind: 'oil', cauldronId: cauldron.id }),
         `Interagir (2 actions). ${OIL_DICE}d6 de feu sur 4 cases à ${OIL_RANGE} ft, par-dessus les portes. Réflexes de base DD ${OIL_DC}. Brûle aussi vos alliés. Une fois par vague.`,
       );
+    // Mécanisme de la carte (boule de pierre, lustre) : ses cases s'allument au survol.
+    const work = summoned ? undefined : leverInReach(this.state, me);
+    const lever = work && leverOf(this.state, work);
+    if (work && lever) {
+      const why =
+        noHands ??
+        (leverReady(work) ? undefined : 'Déjà servi : remonté après la vague') ??
+        twoActions;
+      const seen = leverHits(this.state, lever).filter(
+        (c) => c.side === 'party' || knowsWhere(detectionOf(this.state, world, me, c)),
+      );
+      const foes = seen.filter((c) => c.side === 'enemy').length;
+      const friends = seen.filter((c) => c.side === 'party').map((c) => c.name);
+      const { count, sides, type } = lever.dice;
+      list.push({
+        tab: 'actions',
+        label: `${lever.action} ◆◆`,
+        enabled: !why,
+        ...(why ? { why } : {}),
+        tip: `${lever.action}\nInteragir (2 actions), une fois par vague\nTouchés maintenant : ${foes} ennemi${foes > 1 ? 's' : ''} en vue${friends.length ? `, et ${friends.join(', ')} (allié !)` : ''}\n${count}d${sides} ${type === 'fire' ? 'de feu' : 'contondants'}, Réflexes de base DD ${lever.dc}${lever.prone ? ' ; à terre sur un échec' : ''}`,
+        run: () => this.act({ type: 'pullLever', creatureId: me.id, leverId: work.id }),
+        hover: (over) => this.game.events.emit('mark-cells', over ? leverCells(lever) : null),
+      });
+    }
     const broken = summoned ? [] : repairsInReach(this.state, world, me);
     if (broken.length > 0) {
       const pieces = this.state.survival?.works?.points ?? 0;
@@ -2530,6 +2562,7 @@ export class CombatHud extends Phaser.Scene {
       .setInteractive({ useHandCursor: b.enabled });
     zone.on('pointerdown', () => this.press(i));
     zone.on('pointerover', () => {
+      b.hover?.(true);
       if (usable) edge(0xffe9ae, 2.5);
       const head = b.tip?.startsWith(name) ? undefined : b.label;
       const lines = [head, b.tip, b.why ? `Impossible : ${b.why}` : undefined].filter(Boolean);
@@ -2537,6 +2570,7 @@ export class CombatHud extends Phaser.Scene {
       this.tooltip.setVisible(true).setText(lines.join('\n'));
     });
     zone.on('pointerout', () => {
+      b.hover?.(false);
       edge(calm, popped ? 3 : 1.5);
       this.tipHeld = false;
       this.tooltip.setVisible(false);

@@ -189,9 +189,17 @@
 .hb-wide .hb-card span {
   font-size: 14px;
 }
+.hb-wide .hb-maps {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 1250px) {
+  .hb-wide .hb-maps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .hb-wide .hb-map {
   display: grid;
-  grid-template-columns: 118px minmax(0, 1fr);
+  grid-template-columns: 92px minmax(0, 1fr);
   column-gap: 10px;
   align-content: center;
 }
@@ -2558,4 +2566,18 @@
 }
 .hp-soul > b {
   color: #f0d79a;
+}
+/* Carte recommandée pour débuter, et passage muré annoncé. */
+.hb-gentle {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border: 1px solid #6f8f4e;
+  border-radius: 9px;
+  color: #b9d68c;
+  font-size: 11px;
+  font-style: normal;
+  white-space: nowrap;
+}
+.sv-passage {
+  color: #f0b46a;
 }

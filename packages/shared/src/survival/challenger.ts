@@ -13,6 +13,7 @@ import type { Ctx } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { fail, log } from '../combat/core.ts';
 import { COMPANION_IDS, COMPANION_LEVELS, companionTemplateId } from '../data/pregens.ts';
+import { isInert } from '../data/templates.ts';
 import type { CreatureTemplate, StructureKind } from '../data/templates.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
@@ -116,7 +117,7 @@ export function damagedWorks(s: GameState, world: World): Creature[] {
     .filter(
       (c) =>
         !!c.structure &&
-        c.structure !== 'gap' &&
+        !isInert(c.structure) &&
         (c.dead || !!fallenGate(s, c) || c.hp < fullHp(s, world, c)),
     )
     .sort(

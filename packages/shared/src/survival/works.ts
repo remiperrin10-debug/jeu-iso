@@ -193,7 +193,8 @@ export function heartReachable(s: GameState, index: MapIndex, extra: readonly Po
         c.structure === 'cauldron' ||
         c.structure === 'barrel' ||
         c.structure === 'standard' ||
-        c.structure === 'gap')
+        c.structure === 'gap' ||
+        c.structure === 'lever')
     )
       solid.add(index.keyOf(c.pos));
   for (const p of extra) solid.add(index.keyOf(p));

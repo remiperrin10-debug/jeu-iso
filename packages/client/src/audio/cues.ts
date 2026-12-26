@@ -171,6 +171,8 @@ export function intentCue(i: Intent): Cue | null {
       return { sound: 'baliste' };
     case 'pourOil':
       return { sound: 'huile' };
+    case 'pullLever':
+      return { sound: 'ouvrage-detruit' };
     case 'raiseShield':
       return { sound: 'bouclier', volume: 0.6 };
     case 'wield':

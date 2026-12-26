@@ -96,6 +96,7 @@ const MAP_NAMES: Record<string, string> = {
   village: 'Village',
   ponts: 'Ponts',
   crypte: 'Crypte',
+  escalier: 'Escalier',
 };
 
 /** « Victoire : 10 vagues », « Victoire, puis vague 14 », « Vague 6 — … ». */
@@ -513,7 +514,7 @@ export class Lobby {
           h(
             'p',
             { class: 'hint' },
-            'Choisis ton héros, puis ta carte (fortin, village, ponts ou crypte). Fortifie-la et tiens contre 10 vagues d’ennemis de plus en plus forts, avec un boss à la 5e et à la 10e. Presque rien ne soigne et la mort est définitive. Chaque victoire ouvre un autre héros et un palier plus dur. Sauvegarde automatique, sans retour en arrière.',
+            'Choisis ton héros, puis ta carte (cinq, dont une pour débuter). Fortifie-la et tiens contre 10 vagues d’ennemis de plus en plus forts, avec un boss à la 5e et à la 10e. Presque rien ne soigne et la mort est définitive. Chaque victoire ouvre un autre héros et un palier plus dur. Sauvegarde automatique, sans retour en arrière.',
           ),
           h(
             'button',

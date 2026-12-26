@@ -344,7 +344,7 @@ export class HeroSetupForm {
   private readonly foot = h('div', { class: 'gp-foot hb-foot' });
   private error = '';
   private field: FieldChoice = {
-    mapId: 'fortin',
+    mapId: 'escalier',
     settings: { light: 'night', fog: false, ruined: false },
   };
 
@@ -411,7 +411,7 @@ export class HeroSetupForm {
           },
         },
         h('img', { src: `/images/cartes/${id}.webp`, alt: '', loading: 'lazy' }),
-        h('b', {}, m.name),
+        h('b', {}, m.name, m.gentle ? h('i', { class: 'hb-gentle' }, 'Pour débuter') : null),
         h('span', {}, m.summary),
       );
     });

@@ -61,6 +61,7 @@ import {
 } from './shop.ts';
 import { chosenThreat, cursedDef, hasPact, leaderOf, repairedHp, threatDef } from './threats.ts';
 import { withRunDice } from './daily.ts';
+import { openPassage } from './passage.ts';
 import { drawSides, planSides, sideName } from './sides.ts';
 import { outingDue, planOuting } from './outing.ts';
 import { PLACES, hasLegend } from './region.ts';
@@ -174,6 +175,7 @@ export function startNextWave(ctx: Ctx): void {
   const def = cursedDef(s, wave, threatDef(wave, threat, run.nextBoss));
   const partyLevel = templateOf(ctx.world, hero).level;
   // Étape 4 : composition au niveau de départ du magicien (les vagues ne suivent pas ses niveaux).
+  openPassage(ctx, wave);
   const engines = def.engines ?? [];
   const roster = [
     ...withRunDice(ctx, `vague ${wave}`, () =>
@@ -583,6 +585,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   s.traps = (s.traps ?? []).map((t) => (t.spent ? { ...t, spent: false } : t));
   // Ponts coupés : retendus.
   s.creatures = s.creatures.filter((c) => c.structure !== 'gap');
+  openPassage(ctx, run.wave + 1);
   // Portes doublées d'une herse : la porte revient, la grille remonte. En Challenger, rien n'est
   // réparé tout seul (survival/challenger.ts).
   const challenger = isChallenger(s);

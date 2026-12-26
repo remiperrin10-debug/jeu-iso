@@ -1,5 +1,5 @@
 /**
- * Cartes du mode survie : le fortin (fortMap.ts), le village, les ponts et la crypte.
+ * Cartes du mode survie : le fortin (fortMap.ts), le village, les ponts, la crypte et l'escalier.
  *
  * Chaque carte a une fiche (SurvivalMap) : zone à défendre, cœur, postes des gardes, pièges de
  * départ, ponts qu'on peut couper. Le reste du mode (vagues, intendant, IA) lit cette fiche.
@@ -21,7 +21,7 @@ import { FORT_CALTROPS, FORT_GUARDS, FORT_HEART, insideFort, withinFortWalls } f
 
 type XY = readonly [number, number];
 
-export const SURVIVAL_MAP_IDS = ['fortin', 'village', 'ponts', 'crypte'] as const;
+export const SURVIVAL_MAP_IDS = ['escalier', 'fortin', 'village', 'ponts', 'crypte'] as const;
 export type SurvivalMapId = (typeof SURVIVAL_MAP_IDS)[number];
 
 /** Pont qu'un défenseur peut couper (ses cases sont sur la couche 1). */
@@ -29,6 +29,35 @@ export interface CuttableBridge {
   id: string;
   name: string;
   cells: readonly XY[];
+}
+
+/**
+ * Mécanisme de la carte, déclenché une fois par vague par un défenseur voisin (2 actions) : ses
+ * cases sont fixes, amis et ennemis y sont touchés (combat/levers.ts).
+ */
+export interface MapLever {
+  /** Identifiant de l'ouvrage posé sur la carte. */
+  id: string;
+  /** « Pousser la boule ». */
+  action: string;
+  /** « la boule de pierre ». */
+  the: string;
+  /** Ce qui s'abat : « Boule de pierre ». */
+  name: string;
+  cells: readonly XY[];
+  dice: { count: number; sides: number; type: 'bludgeoning' | 'fire' };
+  /** DD de Réflexes. */
+  dc: number;
+  /** Jet raté : à terre. */
+  prone: boolean;
+}
+
+/** Passage muré : l'arrivée `spawn` ne sert qu'à partir de la vague `wave` (survival/passage.ts). */
+export interface HiddenPassage {
+  spawn: string;
+  wave: number;
+  /** « à l’ouest du grand palier ». */
+  where: string;
 }
 
 export interface SurvivalMap {
@@ -51,6 +80,10 @@ export interface SurvivalMap {
   guards: readonly XY[];
   caltrops: readonly XY[];
   bridges: readonly CuttableBridge[];
+  levers?: readonly MapLever[];
+  passage?: HiddenPassage;
+  /** Recommandée pour débuter : plus facile à défendre. */
+  gentle?: boolean;
   /**
    * Pression de l'ennemi (étape E) : multiplie le budget d'XP des vagues, à plein à partir de la 7e.
    * Réglée par simulation pour que l'ordinateur gagne 4 à 8 % des runs en danger moyen, sur chaque
@@ -69,7 +102,68 @@ const box =
   (p: { x: number; y: number }): boolean =>
     p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
 
+/** Le trône, le grand palier et ses deux balcons. */
+const onHeights = (p: { x: number; y: number }): boolean =>
+  box(11, 3, 24, 9)(p) ||
+  box(16, 10, 19, 11)(p) ||
+  box(9, 12, 26, 14)(p) ||
+  box(9, 15, 10, 20)(p) ||
+  box(25, 15, 26, 20)(p);
+
 export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
+  escalier: {
+    id: 'escalier',
+    name: 'L’Escalier des Rois',
+    summary: 'Un grand escalier qui se resserre, sous vos balcons. Un mur cède à la vague 6.',
+    heartName: 'Cœur du trône',
+    the: 'le trône',
+    of: 'du trône',
+    held: 'Le trône a tenu !',
+    fallen: 'Le trône est tombé',
+    ground: 0,
+    outdoor: false,
+    heart: [17, 5],
+    guards: [
+      [18, 13],
+      [25, 19],
+      [10, 19],
+    ],
+    caltrops: [
+      [15, 17],
+      [20, 17],
+      [16, 24],
+      [19, 24],
+    ],
+    // Plus bas que les autres : carte des débuts (décision du 26/12/2026).
+    pressure: 1.2,
+    bridges: [],
+    levers: [
+      {
+        id: 'boule',
+        action: 'Pousser la boule',
+        the: 'la boule de pierre',
+        name: 'Boule de pierre',
+        cells: rect(15, 15, 20, 27),
+        dice: { count: 4, sides: 6, type: 'bludgeoning' },
+        dc: 18,
+        prone: true,
+      },
+      {
+        id: 'lustre',
+        action: 'Lâcher le lustre',
+        the: 'le lustre',
+        name: 'Lustre de fer',
+        cells: rect(15, 19, 20, 22),
+        dice: { count: 4, sides: 6, type: 'fire' },
+        dc: 18,
+        prone: false,
+      },
+    ],
+    passage: { spawn: 'vague-d', wave: 6, where: 'à l’ouest du grand palier' },
+    gentle: true,
+    inside: onHeights,
+    walls: (p) => box(8, 2, 27, 14)(p) || box(8, 15, 11, 21)(p) || box(24, 15, 27, 21)(p),
+  },
   fortin: {
     id: 'fortin',
     name: 'Le fortin',
@@ -670,6 +764,137 @@ export function buildCrypte(): MapDef {
       [30, 6],
       [30, 29],
       [5, 29],
+    ],
+  );
+  return finalizeDraft(d);
+}
+
+// ---------------------------------------------------------------------------------------------
+// L'Escalier des Rois
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Forteresse naine sous la montagne. Du bas (sud) vers le haut (nord) : la salle basse (0), une
+ * volée large de 14 cases, le premier palier (10 ft), une volée de 8 cases sous deux balcons, le
+ * grand palier (20 ft), quatre cases de marches, la porte et la salle du trône (25 ft). Les marches
+ * sont en terrain difficile. À l'ouest, une galerie murée rejoint le grand palier.
+ */
+export function buildEscalier(): MapDef {
+  const d = createDraft('escalier', SIZE, SIZE);
+  d.ambient = 'dark';
+  d.indoor = true;
+  patchRect(d, 0, 0, SIZE - 1, SIZE - 1, { z: 7, walkable: false, decor: 'rock' });
+  const dig = (z: number, x0: number, y0: number, x1: number, y1: number): void =>
+    patchRect(d, x0, y0, x1, y1, { z, walkable: true, decor: 'stone' });
+  const steps = (z: number, x0: number, y0: number, x1: number, y1: number): void =>
+    patchRect(d, x0, y0, x1, y1, {
+      z,
+      walkable: true,
+      decor: 'stone',
+      stairs: true,
+      terrain: 'difficult',
+    });
+  const wall = (z: number, x0: number, y0: number, x1: number, y1: number): void =>
+    patchRect(d, x0, y0, x1, y1, { z, walkable: false, decor: 'stone' });
+
+  dig(0, 2, 27, 33, 33);
+  steps(1, 11, 25, 24, 26);
+  steps(2, 11, 23, 24, 24);
+  dig(2, 12, 19, 23, 22);
+  steps(3, 14, 17, 21, 18);
+  steps(4, 14, 15, 21, 16);
+  dig(4, 9, 12, 26, 14);
+  dig(4, 9, 15, 10, 20);
+  dig(4, 25, 15, 26, 20);
+  steps(5, 16, 11, 19, 11);
+  dig(5, 17, 10, 18, 10);
+  dig(5, 11, 3, 24, 9);
+  // Galerie de l'ouest, éboulée par endroits.
+  dig(4, 2, 7, 6, 16);
+  dig(4, 7, 12, 8, 13);
+  patchRect(d, 5, 10, 6, 11, { terrain: 'difficult', decor: 'ruin' });
+  patchRect(d, 3, 14, 5, 14, { terrain: 'difficult', decor: 'ruin' });
+
+  // Roche : deux niveaux au-dessus de la salle la plus proche (elle ne cache que ce qu'il faut).
+  const open = d.ground.filter((c) => c?.walkable === true);
+  for (const c of d.ground) {
+    if (!c || c.walkable) continue;
+    let near = Infinity;
+    let z = 0;
+    for (const o of open) {
+      if (!o) continue;
+      const far = Math.max(Math.abs(o.x - c.x), Math.abs(o.y - c.y));
+      if (far < near || (far === near && o.z > z)) [near, z] = [far, o.z];
+    }
+    c.z = Math.min(7, z + 2);
+  }
+  // Limons de l'escalier et parapets des balcons (5 ft : on tire par-dessus).
+  wall(4, 12, 15, 13, 18);
+  wall(4, 22, 15, 23, 18);
+  wall(5, 11, 15, 11, 21);
+  wall(5, 24, 15, 24, 21);
+  wall(5, 9, 21, 10, 21);
+  wall(5, 25, 21, 26, 21);
+  // Salle du trône : deux fenêtres de part et d'autre de la porte, estrade, piliers.
+  for (const x of [16, 19])
+    cell(d, x, 10, { z: 7, walkable: false, decor: 'stone', opening: 'window' });
+  works(d, 'porte-trone', 'porte', [
+    [17, 10],
+    [18, 10],
+  ]);
+  cell(d, 17, 5, { z: 6, stairs: true });
+  for (const [x, y] of [
+    [14, 5],
+    [21, 5],
+    [14, 8],
+    [21, 8],
+  ] as const)
+    wall(7, x, y, x, y);
+  // Salle basse : une double rangée de colonnes brisées.
+  for (const [x, y, z] of [
+    [8, 29, 2],
+    [8, 32, 1],
+    [13, 30, 1],
+    [22, 30, 2],
+    [27, 29, 1],
+    [27, 32, 2],
+  ] as const)
+    wall(z, x, y, x, y);
+  patchRect(d, 4, 28, 6, 28, { terrain: 'difficult', decor: 'ruin' });
+  patchRect(d, 29, 28, 31, 28, { terrain: 'difficult', decor: 'ruin' });
+
+  works(d, 'barricade', 'barricade', [
+    [14, 14],
+    [15, 14],
+    [20, 14],
+    [21, 14],
+  ]);
+  addEnemy(d, 'boule', 'boule-pierre', 'fortin', 17, 14);
+  addEnemy(d, 'lustre', 'treuil-lustre', 'fortin', 26, 20);
+  works(d, 'mur-perce', 'passage', [
+    [8, 12],
+    [8, 13],
+  ]);
+
+  brazier(d, 5, 'trone-1', 12, 4);
+  brazier(d, 5, 'trone-2', 23, 4);
+  brazier(d, 4, 'palier-1', 12, 12);
+  brazier(d, 4, 'palier-2', 23, 12);
+  brazier(d, 2, 'marches-1', 12, 22);
+  brazier(d, 2, 'marches-2', 23, 22);
+  brazier(d, 0, 'bas-1', 10, 28);
+  brazier(d, 0, 'bas-2', 25, 28);
+  addLight(d, 'lampe-lustre', 17, 20, 20);
+  addLight(d, 'lampe-galerie', 4, 9, 10);
+  defenders(
+    d,
+    'escalier',
+    [17, 13],
+    [
+      [3, 30],
+      [18, 32],
+      [32, 30],
+      [4, 11],
     ],
   );
   return finalizeDraft(d);

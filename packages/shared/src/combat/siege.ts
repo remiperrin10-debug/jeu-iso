@@ -15,6 +15,7 @@
  * Un engin ennemi sans plus aucun ennemi pour le servir est abandonné : il ne prolonge pas la vague.
  * Chiffres inspirés des armes de siège du GM Core, simplifiés pour une seule case : hypothèses.
  */
+import { isInert } from '../data/templates.ts';
 import { bearerOf } from './heroPowers3.ts';
 import { d20For } from './heroPowers2.ts';
 import { DEGREE_LABELS, degreeChances, degreeOf } from '../rules/checks.ts';
@@ -182,7 +183,7 @@ function boulder(ctx: Ctx, engine: Creature, cells: readonly { x: number; y: num
       !c.dead &&
       c.id !== engine.id &&
       c.structure !== 'heart' &&
-      c.structure !== 'gap' &&
+      !isInert(c.structure) &&
       cells.some((k) => k.x === c.pos.x && k.y === c.pos.y) &&
       !sheltered(ctx, c),
   );
@@ -550,7 +551,7 @@ export function repairsInReach(s: GameState, world: World, c: Creature): Creatur
     .filter(
       (x) =>
         !!x.structure &&
-        x.structure !== 'gap' &&
+        !isInert(x.structure) &&
         !x.dead &&
         at(x).mapId === c.mapId &&
         distanceFeet(at(x).pos, c.pos) <= 5 &&

@@ -56,8 +56,17 @@ const neighbours = (index: MapIndex, c: Cell): (Cell | undefined)[] => [
   index.cellAt(c.x - 1, c.y, 0),
 ];
 
+/** L'Escalier des Rois : salle basse froide, marches de grès, plus chaudes en montant, trône doré. */
+function stairTint(cell: Cell, tint: number): number {
+  if (!cell.walkable || cell.decor === 'ruin') return tint;
+  if (cell.y <= 10 && cell.x >= 11) return 0xffdc9c;
+  if (cell.stairs) return cell.z % 2 ? 0xe4dac8 : 0xc6bba8;
+  return cell.x <= 8 && cell.y <= 16 ? 0xa3b4c6 : cell.z === 0 ? 0xa9b7ca : 0xf0e8da;
+}
+
 /** Crypte : la grande salle, les caveaux et les couloirs n'ont pas la même couleur de dalles. */
 function roomTint(mapId: string, cell: Cell, m: Material): Material {
+  if (mapId === 'escalier') return { ...m, tint: stairTint(cell, m.tint) };
   if (mapId !== 'crypte' || !cell.walkable || SURVIVAL_MAPS.crypte.walls(cell)) return { ...m };
   const vault = (cell.x <= 9 || cell.x >= 26) && (cell.y <= 9 || cell.y >= 26);
   return { ...m, tint: vault ? 0xa3b4c6 : 0xc9a87c };

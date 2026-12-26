@@ -80,7 +80,7 @@ describe('boss', () => {
   });
 
   for (const def of BOSSES)
-    for (const map of ['fortin', 'village', 'ponts', 'crypte'] as const)
+    for (const map of ['fortin', 'village', 'ponts', 'crypte', 'escalier'] as const)
       it(`${def.id} sur ${map} : il arrive avec sa garde, change de phase une fois`, () => {
         const ctx = facing(def.id, map);
         const found = livingBoss(ctx.s)!;

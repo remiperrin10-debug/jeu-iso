@@ -46,6 +46,8 @@ const STRUCTURE_HEIGHT: Readonly<Record<StructureKind, number>> = {
   barrel: 1,
   standard: 1,
   stoneWall: 3,
+  lever: 1,
+  seal: 3,
 };
 
 function structure(
@@ -253,6 +255,31 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     ),
     structureHeight: 1,
   },
+  structure(
+    'porte-trone',
+    'door',
+    'Porte du trône',
+    9,
+    36,
+    'Porte du trône (fer : Solidité 9, 36 PV) : Interagir pour l’ouvrir ou la fermer',
+  ),
+  structure(
+    'boule-pierre',
+    'lever',
+    'Boule de pierre',
+    7,
+    1,
+    'Un défenseur voisin la pousse dans l’escalier (2 actions), une fois par vague',
+  ),
+  structure(
+    'treuil-lustre',
+    'lever',
+    'Treuil du lustre',
+    7,
+    1,
+    'Un défenseur voisin lâche le lustre sur le premier palier (2 actions), une fois par vague',
+  ),
+  structure('mur-perce', 'seal', 'Mur fissuré', 7, 1, 'Passage muré : il s’effondre à la vague 6'),
   structure('pont-coupe', 'gap', 'Pont coupé', 0, 1, 'Pont coupé : infranchissable à pied'),
   // Lot 8, étape 3 : petite porte dérobée côté ouest.
   structure('poterne', 'gate', 'Poterne', 5, 20, 'Poterne (porte de bois : Solidité 5, 20 PV)'),

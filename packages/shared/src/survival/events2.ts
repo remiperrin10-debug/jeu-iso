@@ -1074,6 +1074,106 @@ export const MORE_EVENTS: readonly EventDef[] = [
   },
   // Propres à une carte.
   {
+    id: 'trone-vide',
+    mapId: 'escalier',
+    title: 'Le siège est tiède',
+    text: 'Personne ne s’est assis sur le trône depuis quatre cents ans. La poussière dit autre chose : elle s’arrête à deux mains de chaque accoudoir.',
+    choices: [
+      {
+        label: 'S’y asseoir',
+        check: 'will',
+        crit: {
+          text: 'Il vous juge, et il se souvient d’avoir été juste. Vous vous relevez plus lourd, et mieux tenu.',
+          relic: true,
+          scars: ['inspire'],
+        },
+        success: {
+          text: 'Une voix compte vos ennemis à votre place. Elle n’en oublie aucun.',
+          heroPoint: true,
+          scars: ['inspire'],
+        },
+        failure: {
+          text: 'Il vous juge. Vous passez la nuit à chercher ce que vous auriez dû répondre.',
+          scars: ['cauchemars'],
+        },
+      },
+      {
+        label: 'Desceller les gemmes du dossier',
+        check: 'crafting',
+        success: { text: 'Six grenats. Le septième vous regarde partir.', gold: 45 },
+        failure: { text: 'La septième gemme était un verrou.', scars: ['epuise'] },
+      },
+      {
+        label: 'L’épousseter et reculer',
+        success: { text: 'Le lendemain, la poussière est revenue. Sauf à deux endroits.' },
+      },
+    ],
+  },
+  {
+    id: 'marche-gravee',
+    mapId: 'escalier',
+    title: 'La marche au nom gratté',
+    text: 'Chaque marche porte le nom du roi qui l’a payée. Sur une seule, le nom a été gratté, puis réécrit, puis gratté encore.',
+    choices: [
+      {
+        label: 'Déchiffrer ce qui reste',
+        check: 'society',
+        success: {
+          text: 'Le roi a triché sur le mortier. Les pierres de cette volée se démontent à la main.',
+          pieces: 14,
+        },
+        failure: {
+          text: 'Vous lisez le nom à voix haute. La marche bouge, et votre cheville avec.',
+          scars: ['cheville'],
+        },
+      },
+      {
+        label: 'Graisser les marches',
+        cost: { gold: 10 },
+        success: { text: 'Les rois monteraient à genoux. Les autres aussi.', boons: ['lents'] },
+      },
+      {
+        label: 'Passer par-dessus',
+        success: { text: 'Vous l’enjambez. Tout le monde l’a toujours enjambée.' },
+      },
+    ],
+  },
+  {
+    id: 'forge-froide',
+    mapId: 'escalier',
+    title: 'La forge qui n’est pas froide',
+    text: 'Sous le balcon de l’est, une forge éteinte depuis des siècles. Quelqu’un a laissé des tenailles sur l’enclume, et l’enclume est chaude.',
+    choices: [
+      {
+        label: 'Remettre le feu',
+        check: 'crafting',
+        crit: {
+          text: 'Le marteau connaît le travail. Vous ne faites que le suivre.',
+          permanent: true,
+          pieces: 6,
+        },
+        success: {
+          text: 'Des ferrures, des clous longs comme la main, et de quoi en refaire.',
+          pieces: 12,
+        },
+        failure: { text: 'Le feu prend d’un coup, et vous avec.', scars: ['epuise'] },
+      },
+      {
+        label: 'Laisser une offrande sur l’enclume',
+        cost: { gold: 20 },
+        success: {
+          text: 'Au matin, l’or a disparu. À la place, un travail soigné.',
+          caltrops: 5,
+          heroPoint: true,
+        },
+      },
+      {
+        label: 'Rendre les tenailles',
+        success: { text: 'Vous les posez au bord du noir. Quelqu’un dit merci, poliment.' },
+      },
+    ],
+  },
+  {
     id: 'archives',
     mapId: 'fortin',
     title: 'Les archives du fortin',

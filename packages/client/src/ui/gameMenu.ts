@@ -142,6 +142,20 @@ const SURVIVAL: readonly (readonly [string, string])[] = [
 ];
 
 const BY_MAP: Partial<Record<SurvivalMapId, readonly (readonly [string, string])[]>> = {
+  escalier: [
+    [
+      'Le grand escalier',
+      'Les marches sont en terrain difficile : l’ennemi y avance deux fois moins vite. Des balcons, on tire sur tout l’escalier.',
+    ],
+    [
+      'Boule de pierre et lustre',
+      'Un défenseur voisin les déclenche en 2 actions, une fois par vague chacun. Survolez le bouton : les cases touchées s’allument, alliés compris. Un garde posté à côté s’en sert tout seul.',
+    ],
+    [
+      'Le passage muré',
+      'À l’ouest du grand palier, un mur sonne creux. Il cède quand la vague 5 est repoussée : dès la vague 6, l’ennemi passe aussi par là.',
+    ],
+  ],
   crypte: [
     [
       'Portes',

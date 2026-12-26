@@ -20,6 +20,7 @@ export const MAP_FILES = [
   'village',
   'ponts',
   'crypte',
+  'escalier',
 ] as const;
 
 export function loadWorld(dir = MAPS_DIR): World {

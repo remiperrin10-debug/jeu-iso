@@ -21,6 +21,7 @@ import {
   repairProblem,
   repairWork,
 } from './siege.ts';
+import { checkLever, pullLever } from './levers.ts';
 import { cutBridgeProblem, dropBridge } from './chasm.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
 import { endOwnSanctuary, sanctuaryBlocks } from './spells10.ts';
@@ -1485,6 +1486,14 @@ function dispatchCombatIntent(
       const b = checkOil(ctx, c, intent);
       spend(ctx, 2);
       if (tryReactiveStrikes(ctx, c, 'renverse le chaudron')) pourOil(ctx, c, b, intent.point);
+      return settle(ctx);
+    }
+    case 'pullLever': {
+      const c = requireActive(ctx, intent.creatureId, 2);
+      notProne(c);
+      const { work, lever } = checkLever(ctx, c, intent.leverId);
+      spend(ctx, 2);
+      if (tryReactiveStrikes(ctx, c, `actionne ${lever.the}`)) pullLever(ctx, c, work, lever);
       return settle(ctx);
     }
     case 'repairWork': {

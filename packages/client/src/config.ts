@@ -8,6 +8,7 @@ export const MAP_FILES = [
   'village',
   'ponts',
   'crypte',
+  'escalier',
 ] as const;
 export const START_MAP = 'exterieur';
 export const START_SPAWN = 'depart';
@@ -20,6 +21,7 @@ export const MAP_LABELS: Readonly<Record<string, string>> = {
   village: 'Le village assiégé (mode survie)',
   ponts: 'Les trois ponts (mode survie)',
   crypte: 'La crypte (mode survie)',
+  escalier: 'L’Escalier des Rois (mode survie)',
 };
 
 /** Durée d'un pas animé, en millisecondes. */

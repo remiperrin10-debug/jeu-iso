@@ -663,7 +663,7 @@ export type GuardSpec = 'bouclier' | 'hallebarde' | 'archer';
 /** Ordre d'un garde : tenir son poste, servir la baliste, charger. */
 export type GuardOrder = 'hold' | 'crew' | 'charge';
 
-export type TollSource = 'pit' | 'caltrops' | 'barrel' | 'oil' | 'ballista';
+export type TollSource = 'pit' | 'caltrops' | 'barrel' | 'oil' | 'ballista' | 'lever';
 
 /** Le jet d'un événement. */
 export interface EventRoll {
@@ -1039,6 +1039,8 @@ export type Intent =
   | { type: 'reloadBallista'; creatureId: string; ballistaId: string }
   /** Verser l'huile bouillante du chaudron voisin sur quatre cases (2 actions). */
   | { type: 'pourOil'; creatureId: string; cauldronId: string; point: Pos }
+  /** Déclencher le mécanisme voisin (boule de pierre, lustre), une fois par vague (2 actions). */
+  | { type: 'pullLever'; creatureId: string; leverId: string }
   /** Réparer le cœur ou un ouvrage voisin pendant la vague (2 actions, des pièces). */
   | { type: 'repairWork'; creatureId: string; workId: string }
   /** Lot 7, étape 3 (survie) : garder une des récompenses proposées après la vague. */

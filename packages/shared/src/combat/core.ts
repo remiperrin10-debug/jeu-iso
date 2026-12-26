@@ -63,6 +63,7 @@ import {
 import { hasEffect } from './flags.ts';
 import { basicSaveFactor } from './spells.ts';
 import { levelDc } from './spells11.ts';
+import { isInert } from '../data/templates.ts';
 import type { AttackProfile, CreatureTemplate } from '../data/templates.ts';
 import { facingFromStep } from '../grid/directions.ts';
 import {
@@ -672,7 +673,11 @@ export function evaluateStrike(
   // Lot 3 : on peut frapper un allié (rien ne l'interdit dans les règles), mais pas soi-même.
   if (target.id === attacker.id) deny('invalid_target', 'On ne se frappe pas soi-même.');
   // Lot 12 : une porte ouverte ne gêne personne : on ne la frappe pas.
-  if (target.structure === 'gap') deny('invalid_target', 'Il n’y a plus rien à frapper.');
+  if (isInert(target.structure))
+    deny(
+      'invalid_target',
+      target.structure === 'gap' ? 'Il n’y a plus rien à frapper.' : 'Rien à frapper ici.',
+    );
   if (target.structure === 'door' && target.doorOpen)
     deny('invalid_target', 'La porte est ouverte : il suffit de passer.');
   if (opts.thrown && (!base.thrown || !usesHands(world, attacker)))
@@ -2232,7 +2237,7 @@ function explode(ctx: Ctx, barrel: Creature): void {
   ctx.quietDamage = true;
   for (const c of hit) {
     // Une explosion en chaîne a pu l'emporter.
-    if (c.dead || !s.creatures.includes(c)) continue;
+    if (c.dead || !s.creatures.includes(c) || isInert(c.structure)) continue;
     if (c.structure) {
       applyDamage(ctx, c, roll.total, false, 0, 'fire');
       continue;

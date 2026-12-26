@@ -23,6 +23,8 @@ export interface EnemyRoute {
   breach: Pos[];
 }
 
+const FIXED = ['gap', 'lever', 'seal'] as const;
+
 /** Ce qui arrête l'ennemi, essai après essai : d'abord tout contourner, puis forcer. */
 const STOPS: readonly (readonly StructureKind[])[] = [
   // Une porte fermée se contourne ; quand toutes le sont, l'ennemi ouvre celle qui l'arrange.
@@ -36,11 +38,21 @@ const STOPS: readonly (readonly StructureKind[])[] = [
     'cauldron',
     'barrel',
     'standard',
-    'gap',
+    ...FIXED,
   ],
-  ['gate', 'barricade', 'palisade', 'brazier', 'ballista', 'cauldron', 'barrel', 'standard', 'gap'],
-  ['palisade', 'brazier', 'ballista', 'cauldron', 'barrel', 'standard', 'gap'],
-  ['brazier', 'ballista', 'cauldron', 'barrel', 'standard', 'gap'],
+  [
+    'gate',
+    'barricade',
+    'palisade',
+    'brazier',
+    'ballista',
+    'cauldron',
+    'barrel',
+    'standard',
+    ...FIXED,
+  ],
+  ['palisade', 'brazier', 'ballista', 'cauldron', 'barrel', 'standard', ...FIXED],
+  ['brazier', 'ballista', 'cauldron', 'barrel', 'standard', ...FIXED],
 ];
 
 /** Ennemis d'un même côté pris en compte : chacun part de sa case, donc peut-être par ailleurs. */

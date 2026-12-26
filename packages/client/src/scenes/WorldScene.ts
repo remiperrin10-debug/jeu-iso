@@ -49,6 +49,7 @@ import {
   GRAB_EDGE_DC,
   arrivalSides,
   pushPath,
+  leverOf,
   sideName,
   CLIMB_LABELS,
   LORE_LABELS,
@@ -1297,6 +1298,40 @@ export class WorldScene extends Phaser.Scene {
   // -------------------------------------------------------------------------
   // Survol de la carte
 
+  /** La boule de pierre dévale ses cases, de marche en marche, et s'éloigne dans la salle basse. */
+  private rollBall(from: Creature | undefined, cells: readonly Pos[]): void {
+    if (!from) return;
+    const end = Math.max(...cells.map((p) => p.y));
+    const path = Array.from({ length: end - from.pos.y + 1 }, (_, i) => {
+      const y = from.pos.y + i;
+      const z = this.index.cellAt(from.pos.x, y, 0)?.z ?? 0;
+      return { ...gridToScreen(from.pos.x, y, z), depth: depthOf(from.pos.x, y, z, true) };
+    });
+    const start = path[0];
+    const ball = start ? addDecor(this, 'boule-seule', start.x, start.y) : null;
+    if (!ball) return;
+    const turn = { at: 0 };
+    this.tweens.add({
+      targets: turn,
+      at: path.length - 1,
+      duration: 950,
+      ease: 'Quad.easeIn',
+      onUpdate: () => {
+        const i = Math.min(path.length - 2, Math.floor(turn.at));
+        const a = path[i];
+        const b = path[i + 1];
+        if (!a || !b) return;
+        const k = turn.at - i;
+        ball.setPosition(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k - 20);
+        ball.setDepth(b.depth + 7).setAngle(-turn.at * 75);
+      },
+      onComplete: () => {
+        this.fx.puff({ x: ball.x, y: ball.y, depth: ball.depth }, 1.6);
+        ball.destroy();
+      },
+    });
+  }
+
   /** Première run sur cette carte : la caméra en montre les points clés. */
   private offerTour(): void {
     const s = this.session.state;
@@ -1331,7 +1366,22 @@ export class WorldScene extends Phaser.Scene {
       }),
       ...(map.bridges.length > 0 && !next
         ? []
-        : sides.map(([k, p]) => at(p.x, p.y, 0, `Arrivée ${sideName(s, this.session.world, k)}`))),
+        : sides.map(([k, p]) =>
+            at(
+              p.x,
+              p.y,
+              0,
+              k === map.passage?.spawn && s.survival!.wave + 1 < map.passage.wave
+                ? `Galerie murée : elle s’ouvrira à la vague ${map.passage.wave}`
+                : `Arrivée ${sideName(s, this.session.world, k)}`,
+            ),
+          )),
+      ...s.creatures.flatMap((c) => {
+        const lever = leverOf(s, c);
+        return lever
+          ? [at(c.pos.x, c.pos.y, c.pos.layer, `${lever.action} : 2 actions, une fois par vague`)]
+          : [];
+      }),
       bearerOf(s)
         ? at(
             ...heartCell(s, map.heart),
@@ -1828,7 +1878,12 @@ export class WorldScene extends Phaser.Scene {
         this.cameras.main.shake(300, 0.007);
         this.syncAll();
         const own =
-          e.name === 'Huile bouillante' ? 'huile' : e.name === 'Tir de catapulte' ? 'rocher' : null;
+          e.name === 'Huile bouillante'
+            ? 'huile'
+            : e.name === 'Tir de catapulte' || e.name === 'Boule de pierre'
+              ? 'rocher'
+              : null;
+        if (e.name === 'Boule de pierre') this.rollBall(this.creature(e.creatureId), e.cells);
         if (own) this.say({ sound: own }, cells[0]);
         if (cells.length === 0) return next(200);
         const wait = this.fx.cast({

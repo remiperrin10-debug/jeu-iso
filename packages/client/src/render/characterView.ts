@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { Creature, Facing, MapIndex, Pos, StructureKind } from '@jeu-iso/shared';
 import type { StateMark } from './states.ts';
 import { stateMarks } from './states.ts';
-import { DIRECTIONS, depthOf, gridToScreen, mapViewMode } from '@jeu-iso/shared';
+import { DIRECTIONS, depthOf, gridToScreen, leverReady, mapViewMode } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
 import { decorById, figureById, figureOf, borrowedTint, tokenOf } from './art.ts';
 import type { Figure } from './art.ts';
@@ -139,7 +139,7 @@ function drawStructure(
     }
     return;
   }
-  if (kind === 'barricade' || kind === 'ballista' || kind === 'cauldron') {
+  if (kind === 'barricade' || kind === 'ballista' || kind === 'cauldron' || kind === 'lever') {
     const c = worn ? 0x4a3a28 : 0x66503a;
     prism(g, -4, 3, 0.55, 14, c);
     prism(g, 8, -2, 0.35, 22, c);
@@ -164,6 +164,8 @@ function structureImage(
   worn: boolean,
   dead: boolean,
   open: boolean,
+  /** Mécanisme déjà déclenché. */
+  used: boolean,
 ): string {
   if (kind === 'door') return dead ? 'porte-brisee' : open ? 'porte-ouverte' : 'porte-fermee';
   if (dead) return 'debris';
@@ -174,6 +176,15 @@ function structureImage(
   if (kind === 'stoneWall') return worn ? 'mur-abime' : 'mur';
   if (templateId === 'herse') return 'herse';
   if (kind === 'gate') return 'porte';
+  if (kind === 'seal') return 'mur-abime';
+  if (kind === 'lever')
+    return templateId === 'boule-pierre'
+      ? used
+        ? 'boule-partie'
+        : 'boule'
+      : used
+        ? 'treuil-lache'
+        : 'treuil';
   if (kind === 'barricade') return worn ? 'barricade-abimee' : 'barricade';
   return worn ? 'palissade-abimee' : 'palissade';
 }
@@ -654,11 +665,12 @@ export class CharacterView {
    */
   private syncStructure(c: Creature, hpMax: number, inCombat: boolean): void {
     const ratio = Math.max(0, Math.min(1, c.hp / Math.max(1, hpMax)));
-    const look = `${c.templateId}${c.dead ? 'x' : ratio <= 0.5 ? 'w' : 'ok'}${this.structure === 'heart' ? Math.ceil(ratio * 4) : ''}${c.doorOpen ? 'o' : ''}`;
+    const used = this.structure === 'lever' && !leverReady(c);
+    const look = `${c.templateId}${c.dead ? 'x' : ratio <= 0.5 ? 'w' : 'ok'}${this.structure === 'heart' ? Math.ceil(ratio * 4) : ''}${c.doorOpen ? 'o' : ''}${used ? 'u' : ''}`;
     if (look !== this.structureLook && this.structureGfx && this.structure) {
       this.structureLook = look;
       drawStructure(this.structureGfx, this.structure, ratio, c.dead, !!c.doorOpen);
-      this.paintWork(c.templateId, ratio <= 0.5, c.dead, !!c.doorOpen);
+      this.paintWork(c.templateId, ratio <= 0.5, c.dead, !!c.doorOpen, used);
       if (this.heart) {
         // La pierre de garde rougit quand elle faiblit ; détruite, il reste les débris.
         this.heart
@@ -683,9 +695,11 @@ export class CharacterView {
           ? ''
           : 'Détruit'
         : inCombat && c.unloaded?.length
-          ? c.structure === 'cauldron'
-            ? 'Vide'
-            : 'À recharger'
+          ? c.structure === 'lever'
+            ? 'Déjà servi'
+            : c.structure === 'cauldron'
+              ? 'Vide'
+              : 'À recharger'
           : this.note,
     );
     this.gone = false;
@@ -693,7 +707,13 @@ export class CharacterView {
   }
 
   /** Image peinte de l'ouvrage (le dessin simple reste en secours si l'image manque). */
-  private paintWork(templateId: string, worn: boolean, dead: boolean, open: boolean): void {
+  private paintWork(
+    templateId: string,
+    worn: boolean,
+    dead: boolean,
+    open: boolean,
+    used: boolean,
+  ): void {
     if (!this.work || !this.structure) return;
     if (this.structure === 'gap' || (this.structure === 'brazier' && !dead)) {
       this.work.setVisible(false);
@@ -703,7 +723,10 @@ export class CharacterView {
     const d =
       this.structure === 'heart' && !dead
         ? null
-        : decorById(this.work.scene, structureImage(this.structure, templateId, worn, dead, open));
+        : decorById(
+            this.work.scene,
+            structureImage(this.structure, templateId, worn, dead, open, used),
+          );
     this.work.setVisible(!!d);
     this.workTop = d && !dead && !open ? d.top : 0;
     if (!d) return;

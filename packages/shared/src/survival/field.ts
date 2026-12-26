@@ -2,6 +2,7 @@
 import { cleanTier } from './tiers.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail } from '../combat/core.ts';
+import { isInert } from '../data/templates.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import { SURVIVAL_MAPS, isSurvivalMap } from '../maps/survivalMaps.ts';
 import type { SurvivalMapId } from '../maps/survivalMaps.ts';
@@ -34,7 +35,8 @@ export function fieldOf(
   for (const e of index.def.enemies) {
     const t = world.templates[e.templateId];
     if (!t) throw new Error(`Profil inconnu : ${e.templateId}`);
-    if (t.structure && t.structure !== 'heart' && settings?.ruined && missing(works++)) continue;
+    const work = t.structure && t.structure !== 'heart' && !isInert(t.structure);
+    if (work && settings?.ruined && missing(works++)) continue;
     // Une poterne ou une porte de maison garde son nom.
     const name = t.structure
       ? t.structure === 'heart'

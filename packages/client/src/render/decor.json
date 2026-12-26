@@ -29,6 +29,24 @@
     "scale": 0.3851,
     "top": 43.5
   },
+  "boule": {
+    "originX": 0.5,
+    "originY": 0.73,
+    "scale": 0.42,
+    "top": 36
+  },
+  "boule-partie": {
+    "originX": 0.5,
+    "originY": 0.73,
+    "scale": 0.42,
+    "top": 10
+  },
+  "boule-seule": {
+    "originX": 0.5,
+    "originY": 0.5,
+    "scale": 0.42,
+    "top": 20
+  },
   "caisses": {
     "originX": 0.5,
     "originY": 0.7653,
@@ -178,5 +196,17 @@
     "originY": 0.9866,
     "scale": 0.3824,
     "top": 55.4
+  },
+  "treuil": {
+    "originX": 0.5,
+    "originY": 0.9,
+    "scale": 0.42,
+    "top": 44
+  },
+  "treuil-lache": {
+    "originX": 0.5,
+    "originY": 0.9,
+    "scale": 0.42,
+    "top": 36
   }
 }

@@ -228,7 +228,16 @@ export type StructureKind =
   | 'cauldron'
   | 'barrel'
   | 'standard'
-  | 'stoneWall';
+  | 'stoneWall'
+  /** Mécanisme de la carte (boule de pierre, lustre). */
+  | 'lever'
+  /** Passage muré : s'effondre à sa vague. */
+  | 'seal';
+
+/** Ni cible ni ouvrage à réparer : pont coupé, mécanisme, passage muré. */
+export function isInert(kind: StructureKind | undefined): boolean {
+  return kind === 'gap' || kind === 'lever' || kind === 'seal';
+}
 
 /** Lot 7 : souffle d'un diablotin élémentaire (Monster Core p. 146-147). */
 export interface BreathAbility {

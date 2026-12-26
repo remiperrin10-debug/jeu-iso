@@ -143,10 +143,10 @@ describe('engins ennemis', () => {
   });
 
   it('bélier : loin, il avance vers un ouvrage', () => {
-    for (const map of ['fortin', 'village', 'ponts', 'crypte'] as const) {
+    for (const map of ['fortin', 'village', 'ponts', 'crypte', 'escalier'] as const) {
       const at = world.maps[map]!.def.spawns['vague-a']!;
       const ctx = siege([{ id: 'ram', templateId: 'belier', pos: at }, GOBLIN], 'ram', start(map));
-      if (map === 'crypte')
+      if (map === 'crypte' || map === 'escalier')
         for (const c of ctx.s.creatures) if (c.structure === 'door') c.doorOpen = false;
       const { did } = turn(ctx.s);
       expect(did[0], map).toBe('stride');
