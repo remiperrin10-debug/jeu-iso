@@ -133,7 +133,8 @@ describe('pièce de maître', () => {
     const kept = apply(s, { type: 'keepPrize', keep: true }, world);
     const id = kept.survival!.prize!.id;
     expect(repel(kept, 11).survival!.prize).toMatchObject({ id });
-    const seen = new Set<string>();
+    // Le genre déjà tiré ne ressort pas : il compte comme vu.
+    const seen = new Set<string>([s.survival!.prize!.kind]);
     for (let i = 1; i < 60; i++) {
       const t = structuredClone(s);
       t.survival!.wave = 15;

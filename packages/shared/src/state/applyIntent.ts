@@ -1,3 +1,4 @@
+import { drillGuard } from '../survival/drill.ts';
 import { pickSoul } from '../combat/heroPowers3.ts';
 import { chooseOmen } from '../survival/omens.ts';
 import { mendWork } from '../survival/challenger.ts';
@@ -179,6 +180,8 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => rerollMarket(ctx), intent, answers);
     case 'orderGuard':
       return applyWithCtx(state, world, (ctx) => orderGuard(ctx, intent), intent, answers);
+    case 'drillGuard':
+      return applyWithCtx(state, world, (ctx) => drillGuard(ctx, intent), intent, answers);
     case 'placeGuard':
       return applyWithCtx(state, world, (ctx) => placeGuard(ctx, intent), intent, answers);
     case 'trainCompanion':

@@ -23,6 +23,7 @@ export function preloadSkin(scene: Phaser.Scene): void {
   for (const id of ICONS) scene.load.image(`ico-${id}`, `images/icones/${id}.webp`);
   // L'arc des gobelins et squelettes archers, au-dessus de leur pion.
   scene.load.image('ico-arc', 'images/objets/shortbow.webp');
+  scene.load.image('ico-hallebarde', 'images/objets/spear.webp');
   // Potions et élixirs, dans la barre d'actions.
   for (const i of Object.values(ITEMS))
     if (i.heal || i.drink) scene.load.image(`ico-${i.id}`, itemIconUrl(i.id));

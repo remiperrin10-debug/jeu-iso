@@ -154,6 +154,8 @@ export function intentCue(i: Intent): Cue | null {
       return { sound: 'ui-livre' };
     case 'buildWork':
       return { sound: 'construire' };
+    case 'drillGuard':
+      return { sound: 'niveau', volume: 0.7 };
     case 'orderGuard':
       return { sound: 'piege', volume: 0.7 };
     case 'removeWork':

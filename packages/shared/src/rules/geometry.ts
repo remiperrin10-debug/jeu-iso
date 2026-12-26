@@ -55,6 +55,16 @@ export function inMeleeReach(world: World, a: Creature, b: Creature): boolean {
   return Math.abs(zOf(world, a) - zOf(world, b)) <= 1;
 }
 
+/**
+ * Allonge de 10 ft : deux cases dans toutes les directions (Player Core p. 421 : la 2e diagonale
+ * compte), et deux niveaux de hauteur. La ligne de vue se vérifie à part (evaluateStrike).
+ */
+export function inLongReach(world: World, a: Creature, b: Creature): boolean {
+  if (a.mapId !== b.mapId) return false;
+  const far = Math.max(Math.abs(a.pos.x - b.pos.x), Math.abs(a.pos.y - b.pos.y));
+  return far >= 1 && far <= 2 && Math.abs(zOf(world, a) - zOf(world, b)) <= 2;
+}
+
 export function hasMeleeAttack(world: World, c: Creature): boolean {
   return attacksOf(world, c).some((a) => weaponById(a.weaponId).kind === 'melee');
 }

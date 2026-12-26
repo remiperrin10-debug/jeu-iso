@@ -64,6 +64,11 @@ import {
   workCost,
   guardWarning,
   guardsIn,
+  GUARD_SPECS,
+  GUARD_SPEC_IDS,
+  drillPrice,
+  drillProblem,
+  isPlainGuard,
   isChallenger,
   maxHpOf,
   mendCost,
@@ -972,6 +977,39 @@ export class CampPanel {
     return el;
   }
 
+  /** Garde dont on choisit le métier. */
+  private pupil: string | null = null;
+
+  /** Les trois métiers, leur effet et leur prix. */
+  private drillRow(s: GameState, c: Creature): HTMLElement {
+    const why = drillProblem(s, c.id);
+    return h(
+      'span',
+      { class: 'sv-crafts' },
+      ...GUARD_SPEC_IDS.map((spec) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'sv-craft',
+            disabled: !!why,
+            onclick: () => {
+              this.pupil = null;
+              this.host.act({ type: 'drillGuard', guardId: c.id, spec });
+            },
+          },
+          h('b', {}, GUARD_SPECS[spec].name),
+          h('span', {}, GUARD_SPECS[spec].text),
+        ),
+      ),
+      h(
+        'i',
+        {},
+        `${formatMoney(drillPrice(s))}, au choix. Chaque formation coûte 10 po de plus que la précédente, et meurt avec le garde.${why ? ` ${why}` : ''}`,
+      ),
+    );
+  }
+
   /** Garnison : les PV de chaque garde, son ordre pour la vague, et son poste. */
   private guardsTab(s: GameState): HTMLElement[] {
     const guards = guardsOf(s);
@@ -1025,14 +1063,30 @@ export class CampPanel {
         h(
           'div',
           { class: 'sv-guard' },
-          portraitImg('garde-fortin'),
+          portraitImg(c.templateId.replace(/-\d+$/, '')),
           h(
             'span',
             { class: 'who' },
             h('b', {}, c.name),
             h('i', {}, `${c.hp}/${maxHpOf(this.session.world, c)} PV`),
           ),
+          isPlainGuard(c)
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  class: `gp-btn sv-drill${this.pupil === c.id ? ' on' : ''}`,
+                  title: 'Lui apprendre un métier : porte-bouclier, hallebardier ou archer',
+                  onclick: () => {
+                    this.pupil = this.pupil === c.id ? null : c.id;
+                    this.redraw();
+                  },
+                },
+                'Former',
+              )
+            : null,
           orders(c.id, c.guardOrder),
+          this.pupil === c.id && isPlainGuard(c) ? this.drillRow(s, c) : null,
         ),
       ),
       h(

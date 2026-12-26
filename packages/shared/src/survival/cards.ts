@@ -6,6 +6,7 @@
  * Ici : les données et le tirage. Ce que donne une carte est appliqué par shop.ts (giveOne) ; les
  * améliorations et les reliques mineures sont lues là où elles agissent (`hasUpgrade`, `hasMinor`).
  */
+import { expertFits } from './drill.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { spellById } from '../data/spells.ts';
@@ -469,7 +470,7 @@ const FAMILIES: readonly { family: CardFamily; weight: number }[] = [
 /** Trois cartes de trois familles différentes. */
 export function drawCards(ctx: Ctx, wave: number, forced?: Reward): Reward[] {
   const s = ctx.s;
-  const full = aliveGuards(s) >= maxGuards(s);
+  const full = aliveGuards(s) >= maxGuards(s) && !expertFits(s);
   let left = FAMILIES.map((f) => ({
     ...f,
     // Garnison pleine : la famille des recrues ne donnerait que de l'or.

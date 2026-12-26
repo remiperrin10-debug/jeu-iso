@@ -13,6 +13,16 @@
  * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
+import {
+  DRILL_FROM,
+  GUARD_SPECS,
+  anyExpert,
+  expertFits,
+  expertReward,
+  giveExpert,
+  isPlainGuard,
+  specOfReward,
+} from './drill.ts';
 import { soulTemplates, takeHeart } from '../combat/heroPowers3.ts';
 import { fillHand } from '../combat/heroPowers2.ts';
 import { freeLaw, offerOmen, pardon } from './omens.ts';
@@ -879,6 +889,11 @@ export function objectReward(ctx: Ctx, wave: number, target: number): Reward {
 
 /** Carte « Recrues » : des gardes, l'entraînement d'un renfort en retard, ou des pièces. */
 export function recruitReward(ctx: Ctx, wave: number, target: number): Reward {
+  // Une fois sur deux, dès la vague 2 : une seule recrue, mais déjà formée.
+  if (wave >= DRILL_FROM && expertFits(ctx.s) && ctx.dice.die(2) === 1) {
+    const r = expertReward(ctx.s, anyExpert(ctx));
+    return topUp(r, r.worth ?? 0, target);
+  }
   return reinforcementReward(ctx.s, wave, target, undefined);
 }
 
@@ -1007,7 +1022,7 @@ function outfit(s: GameState, g: Creature): void {
 }
 
 /** Un garde de plus, à son poste s'il est libre, sinon dans la cour près du cœur. */
-function recruitGuard(ctx: Ctx): void {
+export function recruitGuard(ctx: Ctx): Creature {
   const s = ctx.s;
   const t = ctx.world.templates[GUARD_TEMPLATE];
   const index = ctx.world.maps[survivalMapOf(s).id];
@@ -1028,6 +1043,7 @@ function recruitGuard(ctx: Ctx): void {
   outfit(s, g);
   s.creatures.push(g);
   log(ctx, 'info', `${g.name} rejoint la défense ${survivalMapOf(s).of}.`);
+  return g;
 }
 
 /**
@@ -1207,6 +1223,8 @@ function giveOne(ctx: Ctx, id: string, qty: number): void {
   }
   if (id === 'pouvoir') return;
   if (run && giveCard(ctx, run, id)) return;
+  const expert = specOfReward(id);
+  if (expert) return giveExpert(ctx, expert);
   const pupil = trainingOfEntry(id);
   if (pupil) {
     const c = traineesOf(ctx.s).find((x) => x.companion === pupil);
@@ -1697,8 +1715,21 @@ function applyOutcome(
   if (o.relic) give(run.eventGifts?.relic ?? relicReward(ctx) ?? goldReward('relic', 80));
   if (o.permanent) give(run.eventGifts?.permanent ?? permanentGift(ctx));
   if (o.guards && o.guards > 0) give(guardReward(o.guards));
+  if (o.expert) {
+    const spec = o.expert === 'hasard' ? anyExpert(ctx) : o.expert;
+    const money = s.money;
+    grantReward(ctx, expertReward(s, spec), 'Événement');
+    got.push(
+      s.money > money
+        ? `Garnison pleine : +${formatMoney(s.money - money)}`
+        : `${GUARD_SPECS[spec].name} : ${GUARD_SPECS[spec].text}`,
+    );
+  }
   for (let i = 0; i < -(o.guards ?? 0); i++) {
-    const gone = s.creatures.filter((c) => c.npcAlly && !c.dead).at(-1);
+    // Un garde ordinaire d'abord.
+    const gone =
+      s.creatures.filter(isPlainGuard).at(-1) ??
+      s.creatures.filter((c) => c.npcAlly && !c.dead).at(-1);
     if (!gone) break;
     s.creatures = s.creatures.filter((c) => c.id !== gone.id);
     lost.push(`${gone.name} est perdu`);

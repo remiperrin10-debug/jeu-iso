@@ -101,6 +101,8 @@ export interface Abilities {
   hungryWinds?: { dc: number; range: number; weaponId: string };
   /** Archer : tire avant tout, et s'écarte de qui le serre ; au contact, il n'a que ses poings. */
   archer?: boolean;
+  /** Porte-bouclier : réaction, +2 à la CA d'un allié voisin attaqué. */
+  guardParry?: boolean;
   /** Lot 12 : Chant gobelin (chantre de guerre, 1 action). */
   goblinSong?: boolean;
   reactiveStrike?: boolean;

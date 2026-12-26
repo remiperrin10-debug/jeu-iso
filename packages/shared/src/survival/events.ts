@@ -13,7 +13,8 @@
 import { degreeOf } from '../rules/checks.ts';
 import type { Degree } from '../rules/checks.ts';
 import { levelDc } from '../combat/spells11.ts';
-import type { GameState } from '../state/types.ts';
+import type { GameState, GuardSpec } from '../state/types.ts';
+import { GUARD_SPECS } from './drill.ts';
 import type { SurvivalMapId } from '../maps/survivalMaps.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { itemById } from '../data/equipment.ts';
@@ -64,6 +65,8 @@ export interface EventEffects {
   item?: { id: string; qty: number };
   /** Gardes gagnés (positif) ou perdus (négatif). */
   guards?: number;
+  /** Un garde déjà formé (« hasard » : l'un des trois métiers). */
+  expert?: GuardSpec | 'hasard';
   heroPoint?: boolean;
   boons?: readonly BoonId[];
   /** Traces de plusieurs vagues, bonnes ou mauvaises. */
@@ -237,6 +240,13 @@ export function effectLines(o: EventEffects): EffectLine[] {
   if (o.item) add(`${o.item.qty} × ${itemById(o.item.id).name}`, true);
   if (o.caltrops) add(`+${o.caltrops} chausse-trappes à poser`, true);
   if (o.guards) add(`${signed(o.guards)} garde${Math.abs(o.guards) > 1 ? 's' : ''}`, o.guards > 0);
+  if (o.expert)
+    add(
+      o.expert === 'hasard'
+        ? 'Un garde spécialisé, au hasard'
+        : `Un garde formé : ${GUARD_SPECS[o.expert].name.toLowerCase()}`,
+      true,
+    );
   if (o.heroPoint) add('+1 point d’héroïsme', true);
   out.push(...(o.boons ?? []).map(boonLine), ...(o.scars ?? []).map(scarLine));
   if (o.rest) add('Toute la défense retrouve ses PV', true);

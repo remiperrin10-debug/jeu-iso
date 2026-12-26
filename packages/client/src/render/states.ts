@@ -1,3 +1,4 @@
+import { GUARD_SPECS, specOf } from '@jeu-iso/shared';
 import type { Creature, TimedEffect } from '@jeu-iso/shared';
 import { SPELLSHAPES } from '@jeu-iso/shared';
 
@@ -109,6 +110,14 @@ export function stateMarks(c: Creature): StateMark[] {
   // Un gobelin a une lame ou un arc : on doit le savoir d'un coup d'œil.
   if (c.side === 'enemy' && /-archer(-|$)/.test(c.templateId))
     out.unshift({ label: 'Archer : tire de loin', icon: 'arc', bad: false, role: true });
+  const craft = specOf(c);
+  if (craft)
+    out.unshift({
+      label: GUARD_SPECS[craft].name,
+      icon: craft === 'archer' ? 'arc' : craft,
+      bad: false,
+      role: true,
+    });
   // Challenger : à qui en veut cet ennemi.
   if (c.side === 'enemy' && c.role)
     out.unshift(

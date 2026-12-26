@@ -1,6 +1,12 @@
 /** Images des articles, des récompenses et des cartes de vague. */
 import type { Reward } from '@jeu-iso/shared';
-import { companionOfEntry, relicById, trainingOfEntry } from '@jeu-iso/shared';
+import {
+  GUARD_SPECS,
+  companionOfEntry,
+  relicById,
+  specOfReward,
+  trainingOfEntry,
+} from '@jeu-iso/shared';
 import { itemIcon } from './bagPanel.ts';
 import { PERK_ICONS } from './campIcons.ts';
 import { h, portraitImg } from './dom.ts';
@@ -16,7 +22,13 @@ export function paint(name: string): HTMLElement {
 
 /** Image d'un article ou d'une récompense : objet, garde, renfort, relique ou or. */
 export function goodsIcon(id: string): HTMLElement | null {
-  const face = id === 'garde' ? 'garde-fortin' : (companionOfEntry(id) ?? trainingOfEntry(id));
+  const expert = specOfReward(id);
+  const face =
+    id === 'garde'
+      ? 'garde-fortin'
+      : expert
+        ? GUARD_SPECS[expert].templateId
+        : (companionOfEntry(id) ?? trainingOfEntry(id));
   if (face) return h('span', { class: 'it-icon face' }, portraitImg(face));
   if (relicById(id)) return paint(`relique-${id}`);
   if (id === 'or' || id === 'pieces') return paint(id);

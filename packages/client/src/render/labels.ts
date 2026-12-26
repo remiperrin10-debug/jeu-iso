@@ -17,6 +17,12 @@ const CODES: Readonly<Record<string, string>> = {
   catapulte: 'CT',
 };
 
+const GUARD_CODES: Readonly<Record<string, string>> = {
+  'garde-bouclier': 'Bo',
+  'garde-hallebarde': 'Ha',
+  'garde-archer': 'Ar',
+};
+
 /**
  * Étiquette d'une créature parmi les autres : deux espèces différentes peuvent donner le même code
  * (« T1 » pour deux trolls) ; la deuxième prend une lettre (« T1b »).
@@ -33,7 +39,7 @@ export function labelAmong(c: Creature, all: readonly Creature[]): string {
 
 export function shortLabel(c: Creature): string {
   const num = c.name.match(/(\d+)$/)?.[1] ?? '';
-  if (c.npcAlly) return `Ga${num}`;
+  if (c.npcAlly) return `${GUARD_CODES[c.templateId] ?? 'Ga'}${num}`;
   if (c.side === 'party' && !c.summon) return c.name.charAt(0).toUpperCase();
   const kind = c.templateId.replace(/-(elite|weak)$/, '');
   const elite = c.templateId.endsWith('-elite') ? '+' : '';

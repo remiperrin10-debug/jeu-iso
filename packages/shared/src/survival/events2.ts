@@ -7,6 +7,105 @@ import type { EventDef } from './events.ts';
 
 export const MORE_EVENTS: readonly EventDef[] = [
   {
+    id: 'maitre-d-armes',
+    image: 'champion',
+    needsGuard: true,
+    title: 'Le vieux qui regarde',
+    text: 'Un vieil homme observe vos gardes à l’exercice depuis une heure. Il n’a plus qu’un bras, et il compte leurs erreurs à voix basse.',
+    choices: [
+      {
+        label: 'Lui payer une leçon',
+        cost: { gold: 25 },
+        success: {
+          text: 'Il choisit le plus lent, lui sangle un bouclier et le frappe jusqu’au soir. Le lendemain, le plus lent ne recule plus.',
+          expert: 'bouclier',
+        },
+      },
+      {
+        label: 'Lui demander son dernier coup',
+        check: 'athletics',
+        crit: {
+          text: 'Vous le retenez du premier coup. Il en rit, puis il en pleure, puis il l’apprend à un garde.',
+          expert: 'hallebarde',
+          heroPoint: true,
+        },
+        success: {
+          text: 'Une hampe, trois pas, un demi-tour. Un garde l’a mieux retenu que vous.',
+          expert: 'hallebarde',
+        },
+        failure: { text: 'Vous l’avez reçu avant de l’avoir vu.', scars: ['cote'] },
+      },
+      {
+        label: 'Le laisser compter',
+        success: { text: 'À cent, il s’en va. Vos gardes en ont entendu une dizaine.' },
+      },
+    ],
+  },
+  {
+    id: 'braconniere',
+    image: 'eclaireurs',
+    outdoor: true,
+    title: 'La braconnière',
+    text: 'Elle sort du bois avec trois lièvres et une flèche qui n’est pas à elle. « Vos ennemis tirent mal. Je leur ai rendu les autres. »',
+    choices: [
+      {
+        label: 'L’engager',
+        cost: { gold: 30 },
+        success: {
+          text: 'Elle choisit la tour, y monte ses lièvres et ne redescend plus.',
+          expert: 'archer',
+        },
+      },
+      {
+        label: 'Parier contre elle, à cent pas',
+        check: 'perception',
+        hard: 2,
+        success: {
+          text: 'Votre flèche fend la sienne. Elle regarde la cible longtemps. « Je reste jusqu’à la revanche. »',
+          expert: 'archer',
+        },
+        failure: { text: 'La sienne fend la vôtre. Les paris sont les paris.', gold: -15 },
+      },
+      {
+        label: 'Lui acheter un lièvre',
+        success: { text: 'Elle vous en donne deux. Le troisième avait un nom.' },
+      },
+    ],
+  },
+  {
+    id: 'compagnie-dissoute',
+    image: 'des',
+    title: 'La compagnie dissoute',
+    text: 'Trois soldats jouent leur solde aux dés sur un tambour crevé. Leur capitaine est parti avec la caisse, le drapeau et leur cuisinier.',
+    choices: [
+      {
+        label: 'Racheter leur contrat',
+        cost: { gold: 35 },
+        success: {
+          text: 'Deux signent. Le troisième cherche encore le cuisinier.',
+          expert: 'hasard',
+          guards: 1,
+        },
+      },
+      {
+        label: 'Leur promettre la caisse du capitaine',
+        check: 'deception',
+        success: {
+          text: '« Elle est où ? » « Devant. » L’un d’eux prend sa hallebarde.',
+          expert: 'hallebarde',
+        },
+        failure: {
+          text: 'Leur capitaine disait la même chose, avec la même voix.',
+          scars: ['mauvais-renom'],
+        },
+      },
+      {
+        label: 'Jouer une partie',
+        success: { text: 'Vous gagnez le tambour. Vous le revendez.', gold: 10 },
+      },
+    ],
+  },
+  {
     id: 'puits',
     image: 'spectre',
     title: 'Le puits qui répond',

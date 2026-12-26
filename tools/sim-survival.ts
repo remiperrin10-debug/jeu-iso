@@ -13,6 +13,7 @@
  *                              [--pression 1.4]  (budget de la carte, pour le réglage)
  *                              [--danger 1|2|3] [--pactes]  (menace choisie ; accepter les pactes)
  *                              [--heros vesper|grisk|ost[:a|:b]]  (un héros et sa variante)
+ *                              [--gardes archer,bouclier]   (métiers appris aux gardes, dans l'ordre)
  *                              [--renforts maelys,torvald]  (ceux qu'il engage d'abord)
  *                              [--sans-renforts]   (lot 11 : ni achat ni récompense de renfort)
  *                              [--challenger]      (mode Challenger : il répare avec ses pièces)
@@ -46,11 +47,13 @@ import type {
   SurvivalMapId,
   SurvivalSettings,
   World,
+  GuardSpec,
 } from '../packages/shared/src/index.ts';
 import {
   omenDue,
   ARCANE_CANTRIPS,
   COMPANION_PRICE,
+  isPlainGuard,
   traineesOf,
   LEVEL_UPS,
   maxCompanions,
@@ -371,6 +374,7 @@ const CURSE_TASTE: readonly string[] = [
 /** Entre deux vagues : niveau, récompense, soins, achats, pièges. */
 /** Lot 11 : le joueur simulé engage-t-il des renforts (achats et récompenses) ? */
 let companionsAllowed = true;
+let drills: GuardSpec[] = [];
 /** Ordre d'achat des renforts ; « --renforts maelys,torvald » met ceux-là d'abord. */
 let crewOrder = ['isaure', 'kael', 'bram', 'elio', 'ysolde', 'lyra', 'sora', 'maelys', 'torvald'];
 /** Deuxième version : menace choisie (1 à 3), et premier pacte proposé accepté ou tous refusés. */
@@ -663,6 +667,19 @@ export function betweenWaves(s0: GameState, world: World): GameState {
           : null;
         if (etched) s = etched;
       }
+  // « --gardes archer,bouclier » : il forme ses gardes dans cet ordre, tant qu'il a de quoi.
+  for (let i = s.survival?.drilled ?? 0; drills.length > 0 && i < 12; i++) {
+    const plain = s.creatures.find(isPlainGuard);
+    const next = plain
+      ? tryApply(
+          s,
+          { type: 'drillGuard', guardId: plain.id, spec: drills[i % drills.length] ?? 'archer' },
+          world,
+        )
+      : null;
+    if (!next) break;
+    s = next;
+  }
   // Challenger : l'entraînement des renforts en retard.
   for (const c of traineesOf(s))
     s = tryApply(s, { type: 'trainCompanion', companionId: c.companion ?? '' }, world) ?? s;
@@ -890,6 +907,7 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
               pacts: process.argv.includes('--pactes'),
               companions: !process.argv.includes('--sans-renforts'),
               crew: arg('renforts') ?? '',
+              drills: arg('gardes') ?? '',
               endless: process.argv.includes('--sansfin'),
               from: Number(arg('depuis') ?? 10),
             },
@@ -923,11 +941,13 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
     pacts: boolean;
     companions: boolean;
     crew: string;
+    drills: string;
     endless: boolean;
     from: number;
   };
   applyBudgets(data.budgets);
   companionsAllowed = data.companions;
+  drills = data.drills.split(',').filter(Boolean) as GuardSpec[];
   crewOrder = [...new Set([...data.crew.split(',').filter(Boolean), ...crewOrder])];
   fromEndless = data.endless;
   endlessFrom = data.from;

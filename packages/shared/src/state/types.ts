@@ -657,6 +657,9 @@ export type WorkKind =
 
 /** Lot 7 : run du mode survie (défendre le fortin contre 10 vagues). */
 /** Ce qui blesse à la place des défenseurs, compté dans le bilan de la vague. */
+/** Métiers d'un garde (survival/drill.ts). */
+export type GuardSpec = 'bouclier' | 'hallebarde' | 'archer';
+
 /** Ordre d'un garde : tenir son poste, servir la baliste, charger. */
 export type GuardOrder = 'hold' | 'crew' | 'charge';
 
@@ -849,6 +852,8 @@ export interface SurvivalState {
   legends?: LegendId[];
   /** Le prochain renfort acheté est à moitié prix. */
   voucher?: boolean;
+  /** Formations de gardes déjà payées : chacune renchérit la suivante. */
+  drilled?: number;
   /** Côtés d'arrivée, tirés d'avance : tous dans l'ordre pour la prochaine vague, puis les siens. */
   nextSides?: string[];
   sides?: string[];
@@ -1073,6 +1078,8 @@ export type Intent =
   | { type: 'reinforceHeart' }
   | { type: 'plateWork'; pos: Pos }
   | { type: 'orderGuard'; guardId: string | null; order: GuardOrder | null }
+  /** Former un garde : porte-bouclier, hallebardier ou archer. */
+  | { type: 'drillGuard'; guardId: string; spec: GuardSpec }
   /** Poster un garde sur une case de l'enceinte, entre deux vagues. */
   | { type: 'placeGuard'; guardId: string; pos: Pos }
   /** Survie : changer des pièces de construction en or. */

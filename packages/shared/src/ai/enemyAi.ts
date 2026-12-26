@@ -34,6 +34,7 @@ import {
   canAct,
   coverBetween,
   distanceFeet,
+  inLongReach,
   inMeleeReach,
   isFlankedBy,
   mapOf,
@@ -370,6 +371,46 @@ function planArcher(
         weaponId: bow.weaponId,
         note: `${me.name} tire sur ${best.target.name} (${Math.round(hitChance(best.ev) * 100)} % de toucher).`,
       }
+    : null;
+}
+
+/** Hallebardier : il s'arrête dès que sa lame atteint la cible. */
+function stopShort(
+  s: GameState,
+  world: World,
+  me: Creature,
+  path: Pos[],
+  target: Creature,
+  weaponId: string,
+): Pos[] {
+  for (let i = 1; i < path.length - 1; i++) {
+    const at = path[i];
+    if (!at || occupant(s, me.mapId, at, me.id)) continue;
+    const there = withPos(s, me, at);
+    if (evaluateStrike(there.s, world, there.c, target, weaponId).possible)
+      return path.slice(0, i + 1);
+  }
+  return path;
+}
+
+/** Porte-bouclier : rejoindre le héros, puis rester à son contact tant que personne n'est à portée. */
+function planWard(
+  s: GameState,
+  world: World,
+  me: Creature,
+  targets: readonly Creature[],
+): PlannedIntent | null {
+  const hero = s.creatures.find((c) => c.id === s.survival?.heroId);
+  if (!hero || hero.dead || hero.mapId !== me.mapId) return null;
+  if (targets.some((x) => !x.structure && inMeleeReach(world, me, x))) return null;
+  if (inMeleeReach(world, me, hero)) {
+    // Un ennemi tout proche : il va le chercher, il reviendra.
+    if (targets.some((x) => !x.structure && dist(me.pos, x.pos) <= 15)) return null;
+    return { type: 'endTurn', creatureId: me.id, note: `${me.name} couvre ${hero.name}.` };
+  }
+  const path = planApproach(s, world, me, [hero], Infinity)?.strides[0];
+  return path
+    ? { type: 'stride', creatureId: me.id, path, note: `${me.name} rejoint ${hero.name}.` }
     : null;
 }
 
@@ -1579,10 +1620,18 @@ function planUsual(s: GameState, world: World): PlannedIntent {
     if (combat.attacksThisTurn > 0) return { ...end, note: `${me.name} encoche une flèche.` };
   }
 
+  // Porte-bouclier sans ordre : au côté du héros, il attend ce qui vient à lui.
+  if (t.abilities.guardParry && !me.guardOrder && s.survival) {
+    const ward = planWard(s, world, me, targets);
+    if (ward) return ward;
+  }
+
   // 1. Corps à corps immédiat.
+  // Hallebarde : à 10 ft, on frappe d'où l'on est.
+  const long = (melee ? (weaponById(melee.weaponId).reach ?? 5) : 5) >= 10;
   if (melee) {
     const options = targets
-      .filter((x) => inMeleeReach(world, me, x))
+      .filter((x) => inMeleeReach(world, me, x) || (long && inLongReach(world, me, x)))
       .map((x) => ({ target: x, ev: evaluateStrike(s, world, me, x, melee.weaponId) }))
       .filter((o) => o.ev.possible);
     if (options.length > 0) {
@@ -1643,7 +1692,7 @@ function planUsual(s: GameState, world: World): PlannedIntent {
       return {
         type: 'stride',
         creatureId: me.id,
-        path: first,
+        path: long ? stopShort(s, world, me, first, plan.target, melee.weaponId) : first,
         note: `${me.name} fonce vers ${plan.target.name}${plan.flank ? ' pour le prendre en tenaille' : ''}.`,
       };
     }

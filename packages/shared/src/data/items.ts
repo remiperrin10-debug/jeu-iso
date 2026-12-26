@@ -541,6 +541,16 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
     die: 6,
     damageType: 'piercing',
   }),
+  /** Hallebardier (garde spécialisé) : allonge 10 ft (Player Core p. 278). */
+  'guard-halberd': natural({
+    id: 'guard-halberd',
+    group: 'polearm',
+    name: 'Hallebarde',
+    die: 10,
+    damageType: 'piercing',
+    versatile: 'slashing',
+    reach: 10,
+  }),
   sling: natural({
     id: 'sling',
     group: 'sling',

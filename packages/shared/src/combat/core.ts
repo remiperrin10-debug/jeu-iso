@@ -93,6 +93,7 @@ import {
   coverBetween,
   creaturesOnMap,
   distanceFeet,
+  inLongReach,
   inMeleeReach,
   isFlankedBy,
   mapOf,
@@ -745,7 +746,14 @@ export function evaluateStrike(
 
   let cover: CoverResult = 'none';
   if (weapon.kind === 'melee') {
-    if (!inMeleeReach(world, attacker, target)) {
+    const near = inMeleeReach(world, attacker, target);
+    const long = !near && (weapon.reach ?? 5) >= 10 && inLongReach(world, attacker, target);
+    // À 10 ft : rien ne doit arrêter le coup, et ce qui est entre les deux abrite.
+    if (long) {
+      cover = coverBetween(s, world, attacker, target);
+      if (cover === 'blocked') deny('no_line_of_sight', `Un mur le sépare de ${target.name}.`);
+    }
+    if (!near && !long) {
       deny(
         'out_of_range',
         `${target.name} est hors d’allonge (case voisine, 1 niveau d’écart au plus).`,
@@ -2672,6 +2680,10 @@ export function performStrike(
     const deflected = tryMissileDeflection(ctx, attacker, target, weaponId, opts, natural, total);
     if (deflected) ({ degree, dc, dcParts } = deflected);
   }
+  if (isSuccess(degree) && !dodge && !opts.guess) {
+    const parried = tryGuardParry(ctx, attacker, target, weaponId, opts, natural, total, degree);
+    if (parried) ({ degree, dc, dcParts } = parried);
+  }
   // Lot 8, étape 2 : Frappe au hasard ratée : on ne sait pas s'il y avait quelqu'un.
   if (opts.guess && !isSuccess(degree)) {
     log(ctx, 'roll', `${attacker.name} frappe au hasard… et ne touche rien.`);
@@ -3027,6 +3039,49 @@ function tryMissileDeflection(
   return { degree: better, dc: ev.dc, dcParts: ev.dcParts };
 }
 
+/**
+ * Porte-bouclier (garde spécialisé) : au contact d'un allié touché, il lui donne +2 de circonstance
+ * à la CA. Mené par l'ordinateur : il ne pare que si cela change le résultat.
+ */
+function tryGuardParry(
+  ctx: Ctx,
+  attacker: Creature,
+  target: Creature,
+  weaponId: string,
+  opts: { reaction?: boolean; thrown?: boolean; penalty?: number },
+  natural: number,
+  total: number,
+  degree: Degree,
+): { degree: Degree; dc: number; dcParts: ModifierPart[] } | null {
+  const combat = ctx.s.combat;
+  if (!combat || target.structure) return null;
+  const ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, {
+    ...opts,
+    extraAc: { label: 'parade du porte-bouclier', value: 2 },
+  });
+  const better = degreeOf(total, ev.dc, natural);
+  if (better === degree) return null;
+  const guard = ctx.s.creatures.find(
+    (c) =>
+      c.id !== target.id &&
+      c.id !== attacker.id &&
+      c.side === target.side &&
+      !!templateOf(ctx.world, c).abilities.guardParry &&
+      !!combat.reactionAvailable[c.id] &&
+      canAct(c) &&
+      inMeleeReach(ctx.world, c, target),
+  );
+  if (!guard) return null;
+  combat.reactionAvailable[guard.id] = false;
+  ctx.events.push({ type: 'reaction', creatureId: guard.id, name: 'Parade' });
+  log(
+    ctx,
+    'reaction',
+    `${guard.name} pare pour ${target.name} (+2 CA) : ${isSuccess(better) ? 'le coup n’est plus critique' : 'l’attaque rate'}.`,
+  );
+  return { degree: better, dc: ev.dc, dcParts: ev.dcParts };
+}
+
 // ---------------------------------------------------------------------------
 // Réactions
 
@@ -3052,8 +3107,13 @@ export function reactiveStrikers(
       (r.reactions.reactiveStrike || (ignoreHeroSettings && r.side === 'party')) &&
       canAct(r) &&
       !!combat.reactionAvailable[r.id] &&
-      inMeleeReach(world, r, trigger) &&
-      attacksOf(world, r).some((a) => weaponById(a.weaponId).kind === 'melee')
+      attacksOf(world, r).some((a) => {
+        const w = weaponById(a.weaponId);
+        if (w.kind !== 'melee') return false;
+        if (inMeleeReach(world, r, trigger)) return true;
+        // Hallebarde : à 10 ft aussi, si rien n'arrête le coup.
+        return (w.reach ?? 5) >= 10 && evaluateStrike(s, world, r, trigger, a.weaponId).possible;
+      })
     );
   });
 }

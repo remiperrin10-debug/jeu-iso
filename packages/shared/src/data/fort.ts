@@ -82,6 +82,38 @@ function structure(
   };
 }
 
+/** Garde (NPC Core p. 110, créature 1), et ses trois métiers (survival/drill.ts). */
+function specialist(
+  id: string,
+  name: string,
+  summary: string,
+  x: Partial<CreatureTemplate>,
+): CreatureTemplate {
+  return {
+    id,
+    name,
+    level: 1,
+    side: 'party',
+    summary: `${name}, ${summary}`,
+    attributes: { str: 3, dex: 2, con: 2, int: 0, wis: 2, cha: -1 },
+    hpMax: 20,
+    ac: 16,
+    speedFeet: 25,
+    perception: 7,
+    fortitude: 7,
+    reflex: 5,
+    will: 5,
+    intimidation: 5,
+    athletics: 7,
+    attacks: [],
+    abilities: { reactiveStrike: true },
+    traits: ['humanoid', 'human'],
+    npcAlly: true,
+    survivalOnly: true,
+    ...x,
+  };
+}
+
 function guard(
   level: number,
   name: string,
@@ -268,6 +300,26 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     npcAlly: true,
     survivalOnly: true,
   },
+  specialist('garde-bouclier', 'Porte-bouclier', 'pare pour son voisin (+2 CA)', {
+    hpMax: 35,
+    ac: 18,
+    attacks: [{ weaponId: 'sap', bonus: 7, damageBonus: 3 }],
+    abilities: { reactiveStrike: true, guardParry: true },
+  }),
+  specialist('garde-hallebarde', 'Hallebardier', 'frappe à 10 ft', {
+    attacks: [
+      { weaponId: 'guard-halberd', bonus: 8, damageBonus: 4 },
+      { weaponId: 'fist', bonus: 6, damageBonus: 3 },
+    ],
+  }),
+  specialist('garde-archer', 'Archer', 'arc long, faible au contact', {
+    attributes: { str: 1, dex: 4, con: 2, int: 0, wis: 2, cha: -1 },
+    attacks: [
+      { weaponId: 'longbow', bonus: 8, damageBonus: 0 },
+      { weaponId: 'fist', bonus: 5, damageBonus: 1 },
+    ],
+    abilities: { archer: true },
+  }),
   // Gardes entraînés contre des pièces de construction (survie). Chiffres de créature 4 et 7 des
   // tables de « Building Creatures » (GM Core) ; l'équipement et les noms sont inventés.
   guard(4, 'Garde aguerri', { hp: 60, ac: 21, attack: 13, damage: 5, save: 11 }),

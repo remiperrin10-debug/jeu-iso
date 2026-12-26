@@ -346,8 +346,8 @@ export const PLACE_EVENTS: readonly EventDef[] = [
         label: 'Leur ordonner de lâcher leurs arcs',
         check: 'intimidation',
         success: {
-          text: 'Ils lâchent. Deux d’entre eux demandent même s’ils peuvent venir.',
-          guards: 2,
+          text: 'Ils lâchent. L’un d’eux demande même s’il peut venir. Avec son arc.',
+          expert: 'archer',
         },
         failure: { text: 'Le premier a ri. Les autres ont tiré.', scars: ['fievre'] },
       },

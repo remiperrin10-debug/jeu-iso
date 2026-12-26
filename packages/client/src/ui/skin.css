@@ -1566,6 +1566,51 @@
   font-size: 13px;
   color: #b9a988;
 }
+.sv-guard {
+  flex-wrap: wrap;
+}
+.sv-guard .sv-drill {
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.sv-guard .sv-drill.on {
+  border-color: #ffe9ae;
+  color: #ffe9ae;
+}
+.sv-crafts {
+  flex-basis: 100%;
+  display: grid;
+  gap: 6px;
+}
+.sv-craft {
+  display: block;
+  padding: 7px 10px;
+  border: 1px solid #6b5330;
+  background: rgba(20, 14, 9, 0.6);
+  color: #d9cbb0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.sv-craft b {
+  display: block;
+  color: #ffe9ae;
+}
+.sv-craft span {
+  font-size: 13px;
+}
+.sv-craft:hover:not(:disabled) {
+  border-color: #ffe9ae;
+}
+.sv-craft:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.sv-crafts i {
+  font-style: normal;
+  font-size: 13px;
+  color: #b9a988;
+}
 .sv-orders {
   display: flex;
   gap: 4px;

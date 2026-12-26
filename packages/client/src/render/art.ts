@@ -132,11 +132,17 @@ export function artId(c: Creature, ancestry?: string): string {
   return FIGURES[base] ? base : (BORROWED[base] ?? base);
 }
 
-/** Archers qui portent encore l'image d'un autre : on les teinte pour les distinguer. */
-export const needsArcherTint = (c: Creature): boolean => {
+/** Teintes de ceux qui portent encore l'image d'un autre, pour les distinguer. */
+const BORROWED_TINTS: readonly [RegExp, number][] = [
+  [/-archer$/, 0x9fd0ff],
+  [/^garde-bouclier$/, 0xffd27a],
+  [/^garde-hallebarde$/, 0xffa08c],
+];
+
+export function borrowedTint(c: Creature): number | null {
   const base = c.templateId.replace(/-(elite|weak)$/, '');
-  return /-archer$/.test(base) && !FIGURES[base];
-};
+  return FIGURES[base] ? null : (BORROWED_TINTS.find(([re]) => re.test(base))?.[1] ?? null);
+}
 
 /** Image d'un héros prétiré : la sienne si elle est peinte, sinon celle qu'il emprunte. */
 export const kitArt = (id: string): string =>
