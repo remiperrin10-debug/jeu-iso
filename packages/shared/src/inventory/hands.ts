@@ -62,7 +62,13 @@ export function attackFor(world: World, c: Creature, weaponId: string): AttackPr
   if (known) return known;
   const prof = t.weaponProficiency;
   if (!prof) return null;
-  return attackProfile(t.attributes, prof, weaponId, t.thiefRacket);
+  return attackProfile(
+    t.attributes,
+    prof,
+    weaponId,
+    t.thiefRacket,
+    !!t.abilities.strategicStrikeDice,
+  );
 }
 
 /**

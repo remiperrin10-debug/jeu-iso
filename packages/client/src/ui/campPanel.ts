@@ -84,6 +84,7 @@ import {
   ostRepair,
   spellById,
   traitById,
+  LAWS,
   variantDef,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
@@ -691,6 +692,14 @@ export class CampPanel {
       return t ? [row(PERK_ICONS[`heros-${id}`] ?? 'niveau', t.name, t.effect)] : [];
     });
     const lost = spec?.forgotten ?? [];
+    const laws = LAWS.flatMap((l) => {
+      const list = (spec?.laws ?? []).filter((x) => x.id === l.id);
+      return [true, false].flatMap((good) => {
+        const n = list.filter((x) => x.good === good).length;
+        const name = `${l.name}${good ? '' : ' (revers)'}${n > 1 ? ` ×${n}` : ''}`;
+        return n ? [row(PERK_ICONS[`loi-${l.id}`] ?? 'niveau', name, good ? l.good : l.bad)] : [];
+      });
+    });
     const box = h(
       'details',
       { class: 'sv-lasting', open: this.heroOpen },
@@ -702,6 +711,7 @@ export class CampPanel {
           traits.length ? `cartes ${traits.length}` : '',
           spec?.oaths?.length ? `serments ${spec.oaths.length}` : '',
           lost.length ? `sorts oubliés ${lost.length}` : '',
+          spec?.laws?.length ? `lois ${spec.laws.length}` : '',
         ]
           .filter(Boolean)
           .join(' · '),
@@ -717,7 +727,7 @@ export class CampPanel {
             `Oubliés : ${lost.map((id) => spellById(id).name).join(', ')}.`,
           )
         : null,
-      h('ul', { class: 'sv-pacts' }, ...oaths, ...traits),
+      h('ul', { class: 'sv-pacts' }, ...laws, ...oaths, ...traits),
     ) as HTMLDetailsElement;
     box.addEventListener('toggle', () => (this.heroOpen = box.open));
     return box;

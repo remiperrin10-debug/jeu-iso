@@ -47,6 +47,7 @@ import type {
   World,
 } from '../packages/shared/src/index.ts';
 import {
+  omenDue,
   ARCANE_CANTRIPS,
   COMPANION_PRICE,
   traineesOf,
@@ -229,6 +230,7 @@ function highLevelChoices(spec: HeroSpec, level: number): LevelUpChoices {
 }
 
 function levelUpChoices(spec: HeroSpec, level: number, own: readonly string[]): LevelUpChoices {
+  // Leurs sorts : ceux de la fiche (le moteur les remet quand la liste est vide).
   if (kitById(spec.kit)?.fighter) return { prepared: [], ...(own[0] ? { trait: own[0] } : {}) };
   if (level > 5 || spec.kit) return highLevelChoices(spec, level);
   const base: Omit<LevelUpChoices, 'prepared'> =
@@ -415,6 +417,29 @@ function takeOaths(s0: GameState, world: World): GameState {
     s = apply(s, { type: 'chooseOath', index: best }, world);
   }
   return s;
+}
+
+/** Ismérie : la prédiction qui se réalise le plus souvent pour un joueur prudent. */
+const OMEN_TASTE = [
+  'coeur-intact',
+  'tous-vivants',
+  'pierre-debout',
+  'longtemps',
+  'bourreau',
+  'intouchable',
+  'vite',
+  'une-chaise-vide',
+  'mains-propres',
+  'blessee',
+  'ruine',
+  'coeur-saigne',
+];
+
+function foretell(s: GameState, world: World): GameState {
+  if (!omenDue(s)) return s;
+  const offer = s.survival?.omen?.offer ?? [];
+  const best = OMEN_TASTE.map((id) => offer.indexOf(id)).find((i) => i >= 0) ?? 0;
+  return apply(s, { type: 'chooseOmen', index: best }, world);
 }
 
 /** Vesper : le grimoire refait sans les sorts oubliés. */
@@ -714,7 +739,7 @@ export function playRun(world: World, b: Build, seed: number, field?: Field): Ru
     if (!s.combat) {
       if (lastRound > 0) rounds.push(lastRound);
       lastRound = 0;
-      s = betweenWaves(s, world);
+      s = foretell(betweenWaves(s, world), world);
       s = apply(s, { type: 'nextWave' }, world);
       continue;
     }

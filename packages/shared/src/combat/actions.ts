@@ -2,6 +2,7 @@
  * Une fonction par intention de combat. Chacune valide, dépense ses actions et résout ses effets
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
+import { d20For, setHand, sew, sewCost } from './heroPowers2.ts';
 import { planNextAction } from '../ai/enemyAi.ts';
 import { isChallenger } from '../survival/relics.ts';
 import { TIER, hasTier } from '../survival/tiers.ts';
@@ -1038,7 +1039,7 @@ function demoralize(ctx: Ctx, intent: Extract<Intent, { type: 'demoralize' }>): 
   if (!passFlatCheck(ctx, c, target, aware)) return;
   const tc = templateOf(ctx.world, c);
   const tt = templateOf(ctx.world, target);
-  let natural = ctx.dice.die(20);
+  let natural = d20For(ctx, c, 'act');
   // Lot 10, étape 4 : masque de démon : +1 d'objet en Intimidation.
   const modifier = tc.intimidation + wornSkillBonus(c, 'intimidation') - c.frightened;
   const dc = 10 + tt.will - target.frightened;
@@ -1315,6 +1316,16 @@ function dispatchCombatIntent(
       spend(ctx, cost);
       return settle(ctx);
     }
+    case 'sew': {
+      const cost = sewCost(ctx.s);
+      const c = requireActive(ctx, intent.creatureId, cost);
+      sew(ctx, c, intent);
+      spend(ctx, cost);
+      return settle(ctx);
+    }
+    case 'hand':
+      requireActive(ctx, intent.creatureId, 0);
+      return setHand(ctx, intent);
     case 'raiseShield':
       return raiseShield(ctx, intent);
     case 'takeCover':

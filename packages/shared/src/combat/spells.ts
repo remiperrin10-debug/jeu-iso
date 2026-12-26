@@ -17,6 +17,8 @@ import {
 } from './spells11.ts';
 import { offerReroll } from './heroPoints.ts';
 import { forgottenDamage } from './heroPowers.ts';
+import { omenDamage } from '../survival/omens.ts';
+import { hasTrait } from '../survival/heroes.ts';
 import { detectionOf, knowsWhere } from '../vision/detection.ts';
 import type { SpellDef } from '../data/spells.ts';
 import type { CreatureTemplate } from '../data/templates.ts';
@@ -347,6 +349,7 @@ export function empowered(s: GameState, caster: Creature, spell: SpellDef): Spel
   const die = hasPact(s, 'encre') && each ? 1 : 0;
   const flat =
     forgottenDamage(s) +
+    omenDamage(s) +
     (hasRelic(s, 'avarice') ? Math.min(5, Math.floor(s.money / 4000)) : 0) +
     (hasMinor(s, 'dent') && spell.rank === 0 ? 2 : 0);
   if (die + flat === 0) return spell;
@@ -383,7 +386,9 @@ export function spellRangeOf(s: GameState, caster: Creature, spell: SpellDef): n
   const reach = caster.spellshape === 'reach' && spellHasRange(spell);
   if (spell.touch) return reach ? 30 : 0;
   const eagle =
-    caster.id === s.survival?.heroId && spellHasRange(spell) && hasRelic(s, 'faucon') ? 30 : 0;
+    caster.id === s.survival?.heroId && spellHasRange(spell)
+      ? (hasRelic(s, 'faucon') ? 30 : 0) + (hasTrait(s, 'voix') ? 30 : 0)
+      : 0;
   return spell.range + (reach ? 30 : 0) + eagle;
 }
 

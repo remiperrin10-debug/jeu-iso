@@ -98,6 +98,13 @@ import {
   hasTrait,
   shadeOf,
   shadeProblem,
+  degreeOf,
+  foreseen,
+  hasVariant,
+  sewProblem,
+  sewRange,
+  threadEnds,
+  threadLength,
   leapTargets,
   occupant,
   mapViewMode,
@@ -181,6 +188,8 @@ export type CombatMode =
   | { kind: 'step' }
   /** Grisk : la case où envoyer son ombre. */
   | { kind: 'shade' }
+  /** La Couturière : les ennemis déjà choisis pour ce fil. */
+  | { kind: 'sew'; picks: string[] }
   | { kind: 'demoralize' }
   /** Survie, étape D : tir de la baliste voisine. */
   | { kind: 'ballista'; ballistaId: string }
@@ -1171,6 +1180,40 @@ export class WorldScene extends Phaser.Scene {
   private duelKey = '';
   private duelIds: string[] = [];
   private duel: Phaser.GameObjects.Graphics | null = null;
+
+  /** Les fils de la Couturière, tendus entre les ennemis qu'ils tiennent. */
+  private drawThreads(): void {
+    const s = this.session.state;
+    const threads = s.combat?.threads ?? [];
+    if (threads.length === 0 && !this.seam) return;
+    const g = (this.seam ??= this.add.graphics().setDepth(1_850_000));
+    g.clear();
+    for (const ids of threads) {
+      const ends = ids.flatMap((id) => {
+        const v = this.views.get(id);
+        return v?.container.visible ? [{ x: v.feet.x, y: v.feet.y - 26 }] : [];
+      });
+      ends.slice(1).forEach((b, i) => {
+        const a = ends[i];
+        if (!a) return;
+        const sag = 10 + Math.hypot(b.x - a.x, b.y - a.y) * 0.08;
+        const curve = new Phaser.Curves.QuadraticBezier(
+          new Phaser.Math.Vector2(a.x, a.y),
+          new Phaser.Math.Vector2((a.x + b.x) / 2, (a.y + b.y) / 2 + sag),
+          new Phaser.Math.Vector2(b.x, b.y),
+        );
+        g.lineStyle(5, 0x140609, 0.65);
+        curve.draw(g, 24);
+        g.lineStyle(2.4, 0xd8445e, 1);
+        curve.draw(g, 24);
+      });
+      for (const e of ends) {
+        g.fillStyle(0x140609, 0.8).fillCircle(e.x, e.y, 5);
+        g.fillStyle(0xd8445e, 1).fillCircle(e.x, e.y, 3);
+      }
+    }
+  }
+  private seam: Phaser.GameObjects.Graphics | null = null;
 
   /** Les planches du pont se brisent et tombent dans la brume. */
   private breakBridge(id: string): void {
@@ -2583,6 +2626,9 @@ export class WorldScene extends Phaser.Scene {
         target && target.side === 'party'
           ? this.session.act({ type: 'battleMedicine', creatureId: me.id, targetId: target.id })
           : 'Choisissez un allié au contact.';
+    } else if (mode.kind === 'sew') {
+      err = this.aimSewing(me, mode.picks, target);
+      if (err === 'keep') return null;
     } else if (mode.kind === 'shade') {
       const to = cell ? { x: cell.x, y: cell.y, layer: cell.layer } : undefined;
       err = to
@@ -2850,6 +2896,36 @@ export class WorldScene extends Phaser.Scene {
       }
     }
     return this.session.act({ ...base, targetIds: picks });
+  }
+
+  /** Coudre : un premier ennemi, puis l'autre ; avec le Point double, un troisième s'il y en a un. */
+  private aimSewing(
+    me: Creature,
+    before: readonly string[],
+    target: Creature | undefined,
+  ): string | null {
+    const s = this.session.state;
+    const world = this.session.world;
+    if (!target) return 'Choisissez un ennemi.';
+    const send = (targetIds: string[]): string | null =>
+      this.session.act({ type: 'sew', creatureId: me.id, targetIds });
+    if (before.includes(target.id))
+      return before.length > 1 ? send([...before]) : 'Choisissez un autre ennemi.';
+    const why = sewProblem(s, world, me, target, before);
+    if (why) return why;
+    const picks = [...before, target.id];
+    const more =
+      picks.length < threadEnds(s) && s.creatures.some((c) => !sewProblem(s, world, me, c, picks));
+    if (picks.length >= 2 && !more) return send(picks);
+    if (!more) return `Personne d’autre à portée de fil autour de ${target.name}.`;
+    this.setMode({ kind: 'sew', picks });
+    if (picks.length >= 2)
+      this.game.events.emit(
+        'toast',
+        `Un troisième ennemi, ou recliquez sur ${target.name} pour coudre ces deux-là.`,
+        'info',
+      );
+    return 'keep';
   }
 
   /** Rang auquel ce mode lance le sort. */
@@ -3276,14 +3352,22 @@ export class WorldScene extends Phaser.Scene {
         `D’abord un test nu DD ${ev.flatDc} (${ev.awareness === 'concealed' ? 'masquée' : 'cachée'}) : ${pct((21 - ev.flatDc) / 20)}, sinon l’action est perdue`,
       );
     if (ev.from) lines.push('La dague part de l’ombre');
-    lines.push(
-      `Toucher ${pct(ev.chances.success + ev.chances.critSuccess)} · critique ${pct(ev.chances.critSuccess)}`,
-    );
+    // Décompte sait déjà : son dé et le résultat, au lieu des chances.
+    const die = foreseen(this.session.state, me);
+    if (die !== null) {
+      const total = die + ev.modifier;
+      lines.push(
+        `Dé joué : ${die} · total ${total} contre ${ev.dc} · ${DEGREE_LABELS[degreeOf(total, ev.dc, die)]}`,
+      );
+    } else
+      lines.push(
+        `Toucher ${pct(ev.chances.success + ev.chances.critSuccess)} · critique ${pct(ev.chances.critSuccess)}`,
+      );
     const num = (x: number): string => x.toFixed(1).replace('.', ',');
     lines.push(
       ev.against?.notes.length
         ? `Dégâts moyens : ${num(ev.against.total)} au lieu de ${num(ev.averageHit)} : ${ev.against.notes.join(', ')}`
-        : `Dégâts moyens : ${num(ev.averageHit)} (${num(ev.expectedDamage)} en tenant compte du toucher)`,
+        : `Dégâts moyens : ${num(ev.averageHit)}${die === null ? ` (${num(ev.expectedDamage)} en tenant compte du toucher)` : ''}`,
     );
     lines.push(
       `Jet : ${ev.modifierParts.map((p) => `${p.value >= 0 ? '+' : '−'}${Math.abs(p.value)} ${p.label}`).join(', ')}`,
@@ -3580,6 +3664,31 @@ export class WorldScene extends Phaser.Scene {
             ? `Touchés : ${seen.map((c) => `${c.name}${c.side === 'party' ? ' (allié !)' : ''}`).join(', ')}`
             : 'Personne de visible sur ces quatre cases',
         `${OIL_DICE}d6 de feu, Réflexes de base DD ${OIL_DC}. Une fois par vague.`,
+      ]);
+      return;
+    }
+    if (mode.kind === 'sew') {
+      this.preview.clear();
+      this.preview.showHover(cell, true);
+      const s = this.session.state;
+      const first = mode.picks.map((id) => this.creature(id)?.name ?? '').join(', ');
+      const why = target
+        ? mode.picks.includes(target.id) && mode.picks.length > 1
+          ? null
+          : sewProblem(s, this.session.world, me, target, mode.picks)
+        : null;
+      this.game.events.emit('hud-tooltip', [
+        !target
+          ? first
+            ? `Cousu à ${first} : choisissez l’autre bout`
+            : 'Choisissez un ennemi'
+          : first
+            ? `Coudre ${target.name} à ${first}`
+            : `Coudre ${target.name}…`,
+        why
+          ? `Impossible : ${why}`
+          : `Chacun perdra ${hasTrait(s, 'ame') ? 'tout ce que perd l’autre' : hasVariant(s, 'couturiere', 'a') ? 'un tiers de ce que perd l’autre' : 'la moitié de ce que perd l’autre'}`,
+        `Le fil casse au-delà de ${threadLength(s)} ft`,
       ]);
       return;
     }
@@ -3944,7 +4053,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** 1re cible déjà choisie (Arc électrique) : elle reste marquée pendant qu'on cherche la 2e. */
   private markPicks(): void {
-    const picks = this.mode.kind === 'spell' ? this.mode.picks : [];
+    const picks = this.mode.kind === 'spell' || this.mode.kind === 'sew' ? this.mode.picks : [];
     const cells = picks.flatMap((id) => this.creature(id)?.pos ?? []);
     this.picked.show(this.index, cells, PICK_COLOR, 0.9);
     this.fromHere.clear();
@@ -4035,6 +4144,8 @@ export class WorldScene extends Phaser.Scene {
         return said(evaluateRecall(s, world, me, c));
       case 'huntPrey':
         return preyProblem(s, world, me, c) ?? null;
+      case 'sew':
+        return m.picks.includes(c.id) ? null : sewProblem(s, world, me, c, m.picks);
       case 'demoralize':
         return distanceFeet(me.pos, c.pos) > 30 ? 'À plus de 30 ft' : null;
       default:
@@ -4063,6 +4174,7 @@ export class WorldScene extends Phaser.Scene {
       return inc > 0 ? { from: shade?.pos ?? me.pos, near: inc, far: Math.min(6, 3) * inc } : null;
     }
     if (mode.kind === 'shade') return same(me.pos, hasTrait(s, 'longue-nuit') ? 60 : SHADE_RANGE);
+    if (mode.kind === 'sew') return same(me.pos, sewRange(s));
     if (mode.kind === 'demoralize' || mode.kind === 'item') return same(me.pos, 30);
     if (mode.kind === 'maneuver' || mode.kind === 'feint' || mode.kind === 'battleMedicine')
       return same(me.pos, 5);
@@ -4348,6 +4460,7 @@ export class WorldScene extends Phaser.Scene {
     for (const v of this.views.values()) {
       v.setOccluded(isOccluded(this.mapView, v.feet, v.depth, v.gridPos.x, v.gridPos.y, works));
     }
+    this.drawThreads();
     this.veilFront();
     this.applyFog();
 

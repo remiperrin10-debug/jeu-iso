@@ -277,20 +277,23 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 
 ### Héros (survie)
 
-Trois héros prétirés, chacun avec un pouvoir hors règles et son prix. Vesper est ouverte dès le départ ; le boss de la vague 5 ouvre Grisk ; ensuite une victoire en ouvre un autre, et la dernière rend le magicien personnalisé.
+Six héros prétirés (Vesper, Grisk, Ost, la Couturière, Décompte, Ismérie), chacun avec un pouvoir hors règles et son prix. Vesper est ouverte dès le départ ; le boss de la vague 5 ouvre Grisk ; ensuite une victoire en ouvre un autre, et la dernière rend le magicien personnalisé.
 
 | Élément                                                                              | Où                                                                          |
 | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| Fiches, textes, cartes, serments, ouverture                                          | `packages/shared/src/survival/heroes.ts`                                    |
+| Fiches, textes, cartes, serments, ouverture                                          | `packages/shared/src/survival/heroes.ts`, `heroes2.ts`                      |
 | Pouvoirs en combat (retour, ombre, serments, Frappe de représailles)                 | `packages/shared/src/combat/heroPowers.ts`                                  |
+| Fil de la Couturière, main de dés de Décompte (`d20For`)                             | `packages/shared/src/combat/heroPowers2.ts`                                 |
+| Prédictions et lois d'Ismérie                                                        | `packages/shared/src/survival/omens.ts`, `laws.ts`                          |
+| Ce que le héros a en cours pendant la vague                                          | `packages/client/src/ui/heroStrip.ts`                                       |
 | Entre deux vagues (serment à choisir, réparation d'Ost, sorts à remplacer, question) | `packages/shared/src/survival/heroRun.ts`                                   |
-| Trois événements par héros                                                           | `packages/shared/src/survival/heroEvents.ts`                                |
+| Trois événements par héros                                                           | `packages/shared/src/survival/heroEvents.ts`, `heroEvents2.ts`              |
 | Écran de choix                                                                       | `packages/client/src/ui/heroPick.ts`                                        |
 | Ce qui est ouvert                                                                    | Navigateur (`ui/unlocks.ts`) et compte (`/api/heros`, table `hero_answers`) |
 
-Hypothèses : le harnois d'Ost ajoute toujours +3 aux Réflexes (Rempart ne vaut dans les règles que contre des dégâts) ; sa Frappe de représailles ne répond qu'aux Frappes, pas aux sorts ; les sorts d'école de Vesper ne s'oublient jamais. Les portraits et figurines sont empruntés à d'autres personnages en attendant les leurs.
+Hypothèses : le harnois d'Ost ajoute toujours +3 aux Réflexes (Rempart ne vaut dans les règles que contre des dégâts) ; sa Frappe de représailles ne répond qu'aux Frappes, pas aux sorts ; les sorts d'école de Vesper ne s'oublient jamais ; la Frappe stratégique de Décompte vaut pour sa première Frappe du tour, sans l'action Concevoir un stratagème ; ses dés ne servent ni à l'initiative, ni aux tests nus, ni aux événements ; la Couturière n'a pas de familier ni de maléfice, et Ismérie n'a pas de malédiction d'oracle : leur pouvoir en tient lieu. Les portraits et figurines sont empruntés à d'autres personnages en attendant les leurs.
 
-Mesures au fortin, joué par l'ordinateur (48 runs par case, danger moyen ; `--heros vesper|grisk|ost[:a|:b]`) : Vesper 2 %, Grisk 17 %, Ost 10 % de victoires en mode normal ; en Challenger, Grisk 0 % et Ost 2 %. Les variantes et les autres cartes n'ont pas été mesurées.
+Mesures au fortin, joué par l'ordinateur (48 runs par case, danger moyen ; `--heros vesper|grisk|ost|couturiere|decompte|ismerie[:a|:b]`) : Vesper 2 %, Grisk 17 %, Ost 10 % de victoires en mode normal ; en Challenger, Grisk 0 % et Ost 2 %. La Couturière 10 %, Décompte 17 %, Ismérie 8 % en mode normal ; 0 % pour les trois en Challenger. Les variantes et les autres cartes n'ont pas été mesurées.
 
 ### Menaces et pactes (survie, étape A)
 

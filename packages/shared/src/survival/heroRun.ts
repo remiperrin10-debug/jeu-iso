@@ -9,7 +9,9 @@ import { fail, log, templateOf } from '../combat/core.ts';
 import { spellById } from '../data/spells.ts';
 import { preparableSpells } from '../state/initialState.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
+import { fillHand } from '../combat/heroPowers2.ts';
 import { withRunDice } from './daily.ts';
+import { pardon } from './omens.ts';
 import {
   OATHS,
   OST_HP_PER_PIECE,
@@ -126,13 +128,15 @@ export function gainTrait(ctx: Ctx, id: string): boolean {
   if (!run?.hero || !t || hasTrait(ctx.s, id)) return false;
   run.hero = { ...run.hero, traits: [...(run.hero.traits ?? []), id] };
   if (id === 'autre') recallSpells(ctx, 3);
+  if (id === 'amnistie') pardon(ctx);
   if (id === 'grave') run.oathDue = (run.oathDue ?? 0) + 1;
   grown(ctx);
+  fillHand(ctx);
   offerOath(ctx);
   return true;
 }
 
-/** Montée de niveau d'un combattant : trois de ses cartes, une à garder. */
+/** Montée de niveau d'un héros à sa propre fiche : trois de ses cartes, une à garder. */
 export function drawLevelTraits(ctx: Ctx): void {
   const s = ctx.s;
   const run = s.survival;

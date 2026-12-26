@@ -5,6 +5,14 @@
  * l'état reçu n'est jamais modifié.
  */
 import {
+  afterCount,
+  d20For,
+  misledDie,
+  pullThread,
+  strategicDice,
+  threadOf,
+} from './heroPowers2.ts';
+import {
   comeBack,
   guardFalls,
   hurtShade,
@@ -109,6 +117,8 @@ export interface Ctx {
   pierceEnergy?: number;
   /** Lot 11 : Contre-représentation déjà jouée pour l'effet en cours de résolution. */
   counterPerformance?: { bardId: string; natural: number; total: number };
+  /** Un fil de la Couturière tire : il ne se tire pas lui-même. */
+  pulling?: boolean;
 }
 
 export interface Decisions {
@@ -325,6 +335,7 @@ export function offGuardReasons(
   // Lot 9, étape 4 : confus.
   if (isConfused(target)) out.push('confus');
   if (shadeBehind(s, attacker, target)) out.push('l’ombre dans son dos');
+  if (hasTrait(s, 'patron') && threadOf(s, target.id)) out.push('patron de papier');
   if (hasEffect(target, 'paralyzed')) out.push('paralysé');
   // Lot 8, étape 3 : en pleine escalade (sans Vitesse d'escalade).
   if (climbingOffGuard(world, target)) out.push('escalade');
@@ -989,8 +1000,12 @@ export function rollCheck(
   const modifier = sum(parts);
   // Lot 10 : l'Assistance divine sert à ce jet.
   consumeGuidance(ctx, c, parts);
+  const saving = Object.values(SAVE_LABELS).includes(parts[0]?.label ?? '');
   const once = (): { natural: number; total: number; degree: Degree } => {
-    const natural = ctx.dice.die(20);
+    const natural =
+      saving || ctx.s.combat?.activeId === c.id
+        ? d20For(ctx, c, saving ? 'save' : 'act')
+        : ctx.dice.die(20);
     const total = natural + modifier;
     let degree = degreeOf(total, dc, natural);
     if (
@@ -1218,6 +1233,8 @@ function damageParts(
       label: 'attaque sournoise',
     });
   }
+  const strategic = strategicDice(s, world, attacker, target, weapon);
+  if (strategic > 0) dice.push({ count: strategic, sides: 6, label: 'frappe stratégique' });
   // Lot 7 : Cri de guerre : +1 de statut aux dégâts (pas avec la Bénédiction, qui n'en donne pas).
   if (battleCryActive(s, attacker)) flat.push({ value: 1, label: 'cri de guerre' });
   // Lot 11 : Hymne de courage : +1 de statut aux dégâts (sans cumul avec le Cri de guerre).
@@ -1831,10 +1848,12 @@ export function endMinionActivation(ctx: Ctx): void {
 export function applyDamage(ctx: Ctx, target: Creature, ...rest: DamageArgs): void {
   const pool = target.dead ? 0 : target.hp + target.tempHp;
   const lived = !target.dead && target.hp > 0;
+  const life = target.hp;
   hurt(ctx, target, ...rest);
   if (target.id === ctx.s.survival?.heroId) syncShade(ctx);
   if (ctx.s.survival && pool > 0)
     recordHit(ctx, target, Math.max(0, pool - target.hp - target.tempHp), lived);
+  if (ctx.s.combat?.threads?.length) pullThread(ctx, target, life - target.hp);
 }
 
 type DamageArgs = [
@@ -1854,6 +1873,10 @@ function recordHit(ctx: Ctx, target: Creature, dealt: number, lived: boolean): v
   const tally = run.tally ?? { heartLost: 0, guardsLost: 0, mageKills: 0, rounds: 0 };
   if (target.id === run.heartId) run.tally = { ...tally, heartLost: tally.heartLost + dealt };
   else if (target.npcAlly && down) run.tally = { ...tally, guardsLost: tally.guardsLost + 1 };
+  else if (target.id === run.heroId)
+    run.tally = { ...tally, heroHurt: (tally.heroHurt ?? 0) + dealt };
+  else if (target.structure && target.side === 'party' && down)
+    run.tally = { ...tally, broken: (tally.broken ?? 0) + 1 };
   if (target.side !== 'enemy' || target.structure || dealt <= 0) return;
   const find = (id: string | undefined): Creature | undefined =>
     s.creatures.find((c) => c.id === id);
@@ -2547,7 +2570,9 @@ export function performStrike(
   const dodge = tryNimbleDodge(ctx, target, attacker, { without: ev.dc, with: dodged.dc });
   if (dodge)
     ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, { ...opts, extraAc: dodge });
-  let natural = sure ? sureStrikeRoll(ctx, attacker) : ctx.dice.die(20);
+  let natural = sure
+    ? sureStrikeRoll(ctx, attacker)
+    : (misledDie(ctx, attacker, target) ?? d20For(ctx, attacker, 'act'));
   let total = natural + ev.modifier;
   let degree = degreeOf(total, ev.dc, natural);
   consumeGuidance(ctx, attacker, ev.modifierParts);
@@ -2677,6 +2702,7 @@ export function performStrike(
   if (!opts.reaction) noteWeaponUse(ctx, attacker, weaponId, isSuccess(degree));
   if (!opts.reaction) countAttack(ctx, attacker, target);
   else attacker.cover = 'none';
+  afterCount(ctx, attacker, target, natural, isSuccess(degree), degree === 'critSuccess');
   // Tranchant (barbare 6) et Coup de poignard opportun (roublard 8).
   if (isSuccess(degree) && ev.weapon.kind === 'melee' && !target.structure) {
     if (target.dead || target.unconscious || !ctx.s.creatures.includes(target))

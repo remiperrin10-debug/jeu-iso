@@ -13,6 +13,8 @@
  * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
+import { fillHand } from '../combat/heroPowers2.ts';
+import { freeLaw, offerOmen, pardon } from './omens.ts';
 import { planSides } from './sides.ts';
 import { CHALLENGER_TIERS, TIER, challengerTier, hasTier } from './tiers.ts';
 import { BOSSES } from '../data/bosses.ts';
@@ -78,6 +80,7 @@ import { moveToMap } from './field.ts';
 import {
   heroCasts,
   hasKit,
+  hasTrait,
   hasVariant,
   kitById,
   kitOf,
@@ -1480,7 +1483,12 @@ export function eventHeroes(
   check: EventCheck,
 ): { hero: Creature; bonus: number }[] {
   return equipped(s)
-    .map((hero) => ({ hero, bonus: eventBonus(world, hero, check) }))
+    .map((hero) => ({
+      hero,
+      bonus:
+        eventBonus(world, hero, check) +
+        (hero.id === s.survival?.heroId && hasTrait(s, 'temoin') ? 3 : 0),
+    }))
     .sort((a, b) => b.bonus - a.bonus);
 }
 
@@ -1703,6 +1711,15 @@ function applyOutcome(
     run.oathDue = (run.oathDue ?? 0) + 1;
     offerOath(ctx);
     got.push('Un serment à choisir');
+  }
+  if (o.law) {
+    const line = freeLaw(ctx);
+    if (line) got.push(line);
+    else give(goldReward('permanent', 30));
+  }
+  if (o.pardon) {
+    if (pardon(ctx)) got.push('Son dernier revers est effacé.');
+    else give(goldReward('permanent', 25));
   }
   if (o.recall && run.hero) {
     const back = recallSpells(ctx, o.recall);
@@ -2117,9 +2134,16 @@ function cleanSpec(x: HeroSpec): HeroSpec {
   };
 }
 
+/** Lanceur spontané : rien à préparer. Héros sans choix de sorts : ceux de sa fiche. */
+function ownPrepared(t: ReturnType<typeof buildHeroTemplate>, prepared: unknown): unknown {
+  const sc = t.spellcasting;
+  if (sc?.spontaneous) return [];
+  return Array.isArray(prepared) && prepared.length > 0 ? prepared : (sc?.defaultPrepared ?? []);
+}
+
 function checkPrepared(t: ReturnType<typeof buildHeroTemplate>, prepared: unknown): string[] {
   const sc = t.spellcasting;
-  if (!sc) return [];
+  if (!sc || sc.spontaneous) return [];
   const layout = slotLayout(sc);
   if (!Array.isArray(prepared) || prepared.length !== layout.length)
     fail('not_allowed', `Préparez ${layout.length} sorts.`);
@@ -2174,7 +2198,7 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
   const problem = heroSpecProblem(spec, 3);
   if (problem) fail('not_allowed', problem);
   const t = buildHeroTemplate(spec, 3);
-  const prepared = checkPrepared(t, intent.prepared);
+  const prepared = checkPrepared(t, spec.kit ? ownPrepared(t, intent.prepared) : intent.prepared);
   // Défi du jour : la carte, les réglages et le pacte viennent de la date.
   const daily = run.daily ? dailyChallenge(run.daily) : null;
   if (daily) {
@@ -2226,6 +2250,9 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
     else if (aliveGuards(s) < maxGuards(s)) recruitGuard(ctx);
     offerOath(ctx);
   }
+  if (hasVariant(s, 'decompte', 'a')) hero.noFate = true;
+  fillHand(ctx);
+  offerOmen(ctx);
   withRunDice(ctx, 'étal 0', () => openMarket(ctx));
   const anc = ANCESTRIES[spec.ancestry];
   const kit = kitOf(s);
@@ -2261,12 +2288,14 @@ export function levelUp(ctx: Ctx, intent: Extract<Intent, { type: 'levelUp' }>):
   if (base.extraSpells) spec.extraSpells = base.extraSpells;
   if (base.traits) spec.traits = base.traits;
   if (base.oaths) spec.oaths = base.oaths;
+  if (base.laws) spec.laws = base.laws;
+  if (base.lies) spec.lies = base.lies;
   if (base.forgotten?.length && keepsForgotten(ctx.s)) spec.forgotten = base.forgotten;
   const own = run.levelTraits ?? [];
   if (own.length > 0 && !own.includes(c.trait ?? ''))
     fail('not_allowed', 'Choisissez une carte parmi les trois.');
   const t = buildHeroTemplate(spec, level);
-  const prepared = checkPrepared(t, c.prepared);
+  const prepared = checkPrepared(t, spec.kit ? ownPrepared(t, c.prepared) : c.prepared);
   run.hero = spec;
   run.level = level;
   run.pendingLevel = null;

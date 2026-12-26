@@ -203,6 +203,8 @@ export interface Creature {
   };
   /** Blocage rapide : réaction de plus déjà dépensée depuis le début de son tour. */
   quickBlockSpent?: boolean;
+  /** Décompte, « Le compte exact » : ni gagne ni dépense de point d'héroïsme. */
+  noFate?: boolean;
   /** Couleur choisie par le joueur (#rrggbb), pour le pion et la fiche. */
   color?: string;
 }
@@ -496,6 +498,10 @@ export interface CombatState {
   actionsLeft: number;
   /** Grisk a déjà déplacé son ombre ce tour-ci. */
   shadeMoved?: boolean;
+  /** La Couturière : ses fils, chacun avec les ennemis qu'il tient. */
+  threads?: string[][];
+  /** Décompte : round où un ennemi a déjà joué son plus mauvais dé. */
+  misled?: number;
   /** Pas elfique : le prochain pas est gratuit pour cette créature. */
   freeStep?: string | null;
   attacksThisTurn: number;
@@ -727,6 +733,18 @@ export interface SurvivalState {
   roseUp?: boolean;
   returns?: number;
   spared?: boolean;
+  /** La Couturière : le premier fil de la vague est déjà cousu. */
+  sewn?: boolean;
+  /** Décompte : sa main, le dé qu'il a choisi, et ses rejets de main de la vague. */
+  hand?: number[];
+  handPick?: number;
+  handThrows?: number;
+  /** Ismérie : prédictions de la prochaine vague (ou de celle en cours). */
+  omen?: { offer: string[]; chosen: string | null; silent?: boolean; redrawn?: boolean };
+  /** Ce que la dernière prédiction a donné ; juste (Rumeur, Silence) ; Parjure déjà servi. */
+  omenNote?: { text: string; right: boolean; lines: string[] };
+  omenRight?: boolean;
+  perjured?: boolean;
   /** Vesper : sa prochaine action de plus (Dernier mot). */
   lastWord?: boolean;
   /** Réponse à la question du héros, après la victoire. */
@@ -753,6 +771,9 @@ export interface SurvivalState {
     guardsLost: number;
     mageKills: number;
     rounds: number;
+    /** PV perdus par le héros ; ouvrages détruits (prédictions d'Ismérie). */
+    heroHurt?: number;
+    broken?: number;
     by?: RunStats['by'];
   };
   /** Toute la run, pour l'écran de fin. */
@@ -1042,6 +1063,12 @@ export type Intent =
   /** Lot 7, étape 3 (survie) : poser un piège ou une barricade du stock sur une case. */
   /** Grisk : envoyer son ombre sur une case, ou échanger sa place avec elle (`swap`). */
   | { type: 'shade'; creatureId: string; to?: Pos; swap?: boolean }
+  /** La Couturière : coudre ensemble deux ennemis (trois avec le Point double). */
+  | { type: 'sew'; creatureId: string; targetIds: string[] }
+  /** Décompte : choisir le dé qui sortira (`pick`), ou rejeter toute la main (`anew`). */
+  | { type: 'hand'; creatureId: string; pick?: number; anew?: boolean }
+  /** Ismérie : sa prédiction ; se taire (`silent`) ; en relire d'autres (`redraw`). */
+  | { type: 'chooseOmen'; index?: number; silent?: boolean; redraw?: boolean }
   /** Ost : le réparer entre deux vagues, avec ce nombre de pièces. */
   | { type: 'mendHero'; qty: number }
   /** Ost : choisir le serment que laisse un garde mort. */

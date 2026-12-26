@@ -6,7 +6,7 @@
  * Ce fichier ne dépend que des types : les règles de combat (combat/core.ts) le lisent.
  */
 import type { Creature, GameState } from '../state/types.ts';
-import { hasKit, heroCasts } from './heroes.ts';
+import { hasKit, heroCasts, heroIsMage } from './heroes.ts';
 
 export const MAX_RELICS = 4;
 
@@ -266,7 +266,10 @@ export function relicsLeft(s: GameState): RelicDef[] {
       !hasRelic(s, r.id) &&
       !(isChallenger(s) && HEALING_RELICS.includes(r.id)) &&
       !(SPELL_RELICS.includes(r.id) && !heroCasts(s)) &&
-      !(r.id === 'crane' && hasKit(s, 'ost')),
+      !(r.id === 'crane' && hasKit(s, 'ost')) &&
+      // Ni point de focalisation, ni convocation dans ces fiches-là.
+      !(r.id === 'gemme' && !heroIsMage(s)) &&
+      !(['bombe', 'sceau'].includes(r.id) && hasKit(s, 'ismerie')),
   );
 }
 

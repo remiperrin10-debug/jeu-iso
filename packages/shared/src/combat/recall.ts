@@ -12,6 +12,7 @@
  * qu'en mode Challenger : dé caché, et faiblesse inventée qui a l'air vraie jusqu'à ce qu'on
  * l'essaie. Ailleurs, le jet est montré et un échec critique ne dit rien.
  */
+import { d20For } from './heroPowers2.ts';
 import { bossById } from '../data/bosses.ts';
 import { DAMAGE_TYPE_LABELS } from '../data/spells.ts';
 import type { CreatureTemplate, Skills } from '../data/templates.ts';
@@ -175,7 +176,7 @@ export function recallKnowledge(ctx: Ctx, intent: Extract<Intent, { type: 'recal
   let degree: Degree;
   if (secret) {
     consumeGuidance(ctx, c, ev.parts);
-    const natural = ctx.dice.die(20);
+    const natural = d20For(ctx, c, 'act');
     const total = natural + ev.parts.reduce((a, p) => a + p.value, 0);
     degree = degreeOf(total, ev.dc, natural);
     log(ctx, 'roll', `${c.name} — Se souvenir : ${target.name} : jet secret contre DD ${ev.dc}.`);

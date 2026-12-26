@@ -14,7 +14,7 @@ import { formatMoney } from '../data/equipment.ts';
 import { withRunDice } from './daily.ts';
 import { FEATS, SCHOOLS, maxSpellRank } from './hero.ts';
 import type { Reward } from './hero.ts';
-import { heroCasts, kitOf, traitsLeft } from './heroes.ts';
+import { heroCasts, heroIsMage, kitOf, traitsLeft } from './heroes.ts';
 import { hasMinor, hasUpgrade, isChallenger } from './relics.ts';
 import {
   aliveGuards,
@@ -344,7 +344,7 @@ function drawCard(ctx: Ctx, family: CardFamily, rarity: Rarity, wave: number): R
       return x ? perkCard('heros', x.id, x.name, x.effect, x.rarity, wave) : null;
     }
     case 'sort': {
-      if (!hero || !heroCasts(s)) return null;
+      if (!hero || !heroIsMage(s)) return null;
       const known = hero.extraSpells ?? [];
       const x = ofRarity(
         ctx,
@@ -369,7 +369,7 @@ function drawCard(ctx: Ctx, family: CardFamily, rarity: Rarity, wave: number): R
       return perkCard('sort', x.id, spell.name, `${how} ${spell.summary}`, x.rarity, wave);
     }
     case 'don': {
-      if (!hero || !heroCasts(s)) return null;
+      if (!hero || !heroIsMage(s)) return null;
       const extra = hero.extraFeats ?? [];
       const have = [...hero.classFeats, ...hero.ancestryFeats, ...hero.generalFeats, ...extra];
       const top = level + (rarity === 3 ? 2 : 0);

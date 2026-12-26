@@ -19,7 +19,7 @@ export const HERO_POINTS_MAX = 3;
 
 /** Les héros joués par les joueurs (pas les gardes, les créatures convoquées ni les ouvrages). */
 export function heroPointsEligible(c: Creature): boolean {
-  return c.side === 'party' && !c.summon && !c.npcAlly && !c.structure;
+  return c.side === 'party' && !c.noFate && !c.summon && !c.npcAlly && !c.structure;
 }
 
 /** Points d'héroïsme d'un héros (1 tant qu'il n'en a jamais dépensé ni gagné). */

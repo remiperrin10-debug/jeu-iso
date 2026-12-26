@@ -24,7 +24,16 @@ import {
   rerollPrice,
 } from '@jeu-iso/shared';
 import type { Danger, World } from '@jeu-iso/shared';
-import { countOath, kitOf, oathById } from '@jeu-iso/shared';
+import {
+  countOath,
+  hasVariant,
+  kitOf,
+  lawById,
+  oathById,
+  omenById,
+  omenRedraw,
+} from '@jeu-iso/shared';
+import type { LawDef, LawId } from '@jeu-iso/shared';
 import type { VariantId } from '@jeu-iso/shared';
 import { kitArt } from '../render/art.ts';
 import { PERK_ICONS } from './campIcons.ts';
@@ -87,6 +96,13 @@ export function waveReport(run: SurvivalState, next: () => void): HTMLElement[] 
       h('p', { class: 'story' }, lost.join(' ')),
       run.contractNote
         ? h('p', { class: /tenu/.test(run.contractNote) ? 'gain' : 'loss' }, run.contractNote)
+        : null,
+      run.omenNote
+        ? h(
+            'p',
+            { class: run.omenNote.right ? 'gain' : 'loss' },
+            `« ${run.omenNote.text} » ${run.omenNote.right ? 'C’était vrai.' : 'C’était faux.'} ${run.omenNote.lines.join(' ')}`,
+          )
         : null,
       h('h3', {}, 'Butin'),
       h(
@@ -192,6 +208,71 @@ export function oathWindow(run: SurvivalState, take: (index: number) => void): H
             h('b', {}, o?.name ?? id),
             h('span', { class: 'desc' }, o?.effect ?? ''),
           );
+        }),
+      ),
+    ),
+  ];
+}
+
+/** Ismérie : la prédiction de la prochaine vague, et ce qu'elle écrira. */
+export function omenWindow(
+  s: GameState,
+  act: { take: (index: number) => void; silent: () => void; redraw: () => void; later: () => void },
+): HTMLElement[] {
+  const run = s.survival;
+  const law = (id: LawId): { have: string; def: LawDef | undefined } => {
+    const written = (run?.hero?.laws ?? []).filter((l) => l.id === id);
+    const good = written.filter((l) => l.good).length;
+    const bad = written.length - good;
+    return {
+      def: lawById(id),
+      have: [good ? `loi ×${good}` : '', bad ? `revers ×${bad}` : ''].filter(Boolean).join(', '),
+    };
+  };
+  return [
+    head('Que prédit Ismérie ?', `Vague ${(run?.wave ?? 0) + 1}`),
+    h(
+      'div',
+      { class: 'gp-body' },
+      h(
+        'p',
+        { class: 'story' },
+        'Juste, la prédiction devient une loi jusqu’à la fin de la run. Fausse, c’est son revers qui s’écrit.',
+      ),
+      h(
+        'div',
+        { class: 'rw-cards omens' },
+        ...(run?.omen?.offer ?? []).flatMap((id, i) => {
+          const o = omenById(id);
+          if (!o) return [];
+          const { def, have } = law(o.law);
+          return [
+            h(
+              'button',
+              { type: 'button', class: 'rw-card omen', onclick: () => act.take(i) },
+              h('span', { class: 'kind' }, h('i', {}, def?.name ?? ''), h('em', {}, have)),
+              h('span', { class: 'pic' }, paint(PERK_ICONS[`loi-${o.law}`] ?? 'relique-verbe')),
+              h('b', {}, `« ${o.text} »`),
+              h('span', { class: 'desc' }, o.fact),
+              h('span', { class: 'gain' }, `Juste : ${def?.good ?? ''}.`),
+              h('span', { class: 'loss' }, `Fausse : ${def?.bad ?? ''}.`),
+            ),
+          ];
+        }),
+      ),
+      h(
+        'div',
+        { class: 'rw-foot' },
+        omenRedraw(s)
+          ? button('Relire', act.redraw, {
+              title: 'Relecture : trois autres prédictions, une fois par vague.',
+            })
+          : null,
+        hasVariant(s, 'ismerie', 'b')
+          ? button('Se taire', act.silent, { title: 'La muette : aucune loi, aucun revers.' })
+          : null,
+        button('Plus tard', act.later, {
+          title: 'La vague ne part pas tant qu’elle n’a pas parlé.',
         }),
       ),
     ),

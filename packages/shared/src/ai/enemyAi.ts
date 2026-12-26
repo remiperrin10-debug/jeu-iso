@@ -59,6 +59,7 @@ import { isConfused } from '../combat/flags.ts';
 import { coneColumns } from '../rules/areas.ts';
 import { distanceFeet as dist } from '../rules/geometry.ts';
 import { hasKit } from '../survival/heroes.ts';
+import { maxThreads, sewCost, sewProblem, threadEnds, throwsLeft } from '../combat/heroPowers2.ts';
 import { shadeIsFree, shadeProblem } from '../combat/heroPowers.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { detectionOf, flatCheckChance, knowsWhere } from '../vision/detection.ts';
@@ -814,6 +815,41 @@ function planShadow(s: GameState, world: World, me: Creature): PlannedIntent | n
     : null;
 }
 
+/** La Couturière jouée par l'ordinateur (simulations) : un fil entre deux ennemis proches et solides. */
+function planSewing(s: GameState, world: World, me: Creature): PlannedIntent | null {
+  const left = s.combat?.actionsLeft ?? 0;
+  const cost = sewCost(s);
+  if (!hasKit(s, 'couturiere') || !canAct(me) || left < cost || (cost > 0 && left < 3)) return null;
+  if ((s.combat?.threads ?? []).length >= maxThreads(s)) return null;
+  const foes = s.creatures.filter((c) => !sewProblem(s, world, me, c));
+  const pairs = foes.flatMap((a, i) =>
+    foes
+      .slice(i + 1)
+      .filter((b) => dist(a.pos, b.pos) <= 10 && !sewProblem(s, world, me, b, [a.id]))
+      .map((b) => ({ ids: [a.id, b.id], hp: Math.min(a.hp, b.hp) + (a.hp + b.hp) / 4 })),
+  );
+  const best = pairs.sort((x, y) => y.hp - x.hp)[0];
+  if (!best) return null;
+  if (threadEnds(s) > 2) {
+    const third = foes.find((c) => !sewProblem(s, world, me, c, best.ids));
+    if (third) best.ids.push(third.id);
+  }
+  return {
+    type: 'sew',
+    creatureId: me.id,
+    targetIds: best.ids,
+    note: `${me.name} coud deux ennemis ensemble.`,
+  };
+}
+
+/** Décompte joué par l'ordinateur (simulations) : une main neuve quand la sienne ne vaut rien. */
+function planDice(s: GameState, me: Creature): PlannedIntent | null {
+  if (!canAct(me) || throwsLeft(s) < 1 || (s.combat?.actionsLeft ?? 0) < 2) return null;
+  return Math.max(...(s.survival?.hand ?? [20])) >= 10
+    ? null
+    : { type: 'hand', creatureId: me.id, anew: true, note: `${me.name} rejette ses dés.` };
+}
+
 /** Prochaine intention du combattant actif. */
 export function planNextAction(s: GameState, world: World): PlannedIntent {
   // L'état a pu changer depuis la dernière décision, même si c'est le même objet.
@@ -826,6 +862,9 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   }
   const dagger = me && me.id === s.survival?.heroId ? planShadow(s, world, me) : null;
   if (dagger) return dagger;
+  const own =
+    me && me.id === s.survival?.heroId ? (planSewing(s, world, me) ?? planDice(s, me)) : null;
+  if (own) return own;
   const usual = planUsual(s, world);
   // Un servant reste à sa baliste, ou à son chaudron plein, tant que personne n'est entré.
   const engine =

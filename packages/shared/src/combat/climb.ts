@@ -19,6 +19,7 @@
  * (il faut des mains libres) ; on considère que les autres rangent leur arme le temps de monter
  * (hypothèse : pas d'action pour libérer les mains).
  */
+import { d20For } from './heroPowers2.ts';
 import { wornSkillBonus } from '../data/worn.ts';
 import { CELL_FEET } from '../constants.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
@@ -197,7 +198,7 @@ export function climbAction(ctx: Ctx, c: Creature, to: Pos): void {
     climb.progressFeet += climbStep(c, true);
     log(ctx, 'info', `${c.name} monte à l’échelle.`);
   } else {
-    const natural = ctx.dice.die(20);
+    const natural = d20For(ctx, c, 'act');
     const mod = athleticsOf(ctx.world, c);
     const total = natural + mod;
     const degree = degreeOf(total, option.dc, natural);

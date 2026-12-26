@@ -1,3 +1,4 @@
+import { chooseOmen } from '../survival/omens.ts';
 import { mendWork } from '../survival/challenger.ts';
 import {
   buildWork,
@@ -157,6 +158,8 @@ export function applyIntent(
       );
     case 'chooseOath':
       return applyWithCtx(state, world, (ctx) => chooseOath(ctx, intent), intent, answers);
+    case 'chooseOmen':
+      return applyWithCtx(state, world, (ctx) => chooseOmen(ctx, intent), intent, answers);
     case 'mendHero':
       return applyWithCtx(state, world, (ctx) => mendHero(ctx, intent), intent, answers);
     case 'answerHero':

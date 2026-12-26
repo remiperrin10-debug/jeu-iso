@@ -18,6 +18,7 @@
  * Hypothèse : les jets sont visibles du joueur (le MJ les ferait en secret) ; on sait donc si son
  * personnage est caché.
  */
+import { d20For } from './heroPowers2.ts';
 import { perceptionBonus, perceptionStatusPenalty } from './conditions.ts';
 import { hasEffect } from './flags.ts';
 import { degreeOf } from '../rules/checks.ts';
@@ -63,8 +64,8 @@ export function observersOf(ctx: Pick<Ctx, 's'>, c: Creature): Creature[] {
 }
 
 /** Un d20 + modificateur, comparé à plusieurs DD. */
-function rollAgainst(ctx: Ctx, modifier: number): { natural: number; total: number } {
-  const natural = ctx.dice.die(20);
+function rollAgainst(ctx: Ctx, c: Creature, modifier: number): { natural: number; total: number } {
+  const natural = d20For(ctx, c, 'act');
   return { natural, total: natural + modifier };
 }
 
@@ -83,7 +84,7 @@ export function hide(ctx: Ctx, c: Creature): void {
   if (eligible.length === 0)
     fail('not_allowed', 'Pour se cacher, il faut un abri ou être masqué (pénombre, hors de vue).');
   const mod = stealthModifier(ctx.world, c);
-  const r = rollAgainst(ctx, mod);
+  const r = rollAgainst(ctx, c, mod);
   let won = 0;
   for (const o of eligible) {
     const before = detectionOf(ctx.s, ctx.world, o, c);
@@ -112,7 +113,7 @@ export function hide(ctx: Ctx, c: Creature): void {
  */
 export function sneakResolve(ctx: Ctx, c: Creature, before: Map<string, string>): void {
   const mod = stealthModifier(ctx.world, c);
-  const r = rollAgainst(ctx, mod);
+  const r = rollAgainst(ctx, c, mod);
   const count = { undetected: 0, hidden: 0, seen: 0 };
   for (const o of observersOf(ctx, c)) {
     const start = before.get(o.id);
@@ -178,7 +179,7 @@ export function seek(ctx: Ctx, c: Creature, intent: Extract<Intent, { type: 'see
   const t = templateOf(ctx.world, c);
   // Lot 9, étape 4 : aveuglé, fasciné : malus de statut à la Perception.
   const mod = t.perception - perceptionStatusPenalty(c) + perceptionBonus(c);
-  const r = rollAgainst(ctx, mod);
+  const r = rollAgainst(ctx, c, mod);
   const results: string[] = [];
   for (const o of ctx.s.creatures) {
     if (o.side === c.side || o.mapId !== c.mapId || o.dead || o.structure) continue;

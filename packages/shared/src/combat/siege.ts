@@ -15,6 +15,7 @@
  * Un engin ennemi sans plus aucun ennemi pour le servir est abandonné : il ne prolonge pas la vague.
  * Chiffres inspirés des armes de siège du GM Core, simplifiés pour une seule case : hypothèses.
  */
+import { d20For } from './heroPowers2.ts';
 import { DEGREE_LABELS, degreeChances, degreeOf } from '../rules/checks.ts';
 import type { DegreeChances } from '../rules/checks.ts';
 import { burstRadiusColumns } from '../rules/areas.ts';
@@ -363,7 +364,7 @@ export function fireBallista(ctx: Ctx, c: Creature, b: Creature, target: Creatur
   b.unloaded = hasUpgrade(ctx.s, 'cliquet') ? [] : [EMPTY];
   const ev = evaluateBallista(ctx.s, ctx.world, c, b, target);
   if (!passFlatCheck(ctx, c, target, detectionOf(ctx.s, ctx.world, c, target))) return;
-  const natural = ctx.dice.die(20);
+  const natural = d20For(ctx, c, 'act');
   const total = natural + ev.modifier;
   const degree = degreeOf(total, ev.dc, natural);
   ctx.events.push({

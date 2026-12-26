@@ -69,6 +69,9 @@ export * from './combat/monsters12.ts';
 export * from './survival/hero.ts';
 export * from './survival/heroes.ts';
 export * from './survival/heroRun.ts';
+export * from './survival/laws.ts';
+export * from './survival/omens.ts';
+export * from './combat/heroPowers2.ts';
 export { HERO_EVENTS } from './survival/heroEvents.ts';
 export {
   forgottenDamage,

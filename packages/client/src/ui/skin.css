@@ -2180,41 +2180,38 @@
 /* Choix du héros. */
 .hp-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 10px;
 }
 .hp-card {
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  grid-template-rows: 1fr 1fr;
-  column-gap: 12px;
-  min-height: 104px;
-  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 6px 9px;
   background: linear-gradient(rgba(58, 43, 24, 0.9), rgba(20, 14, 9, 0.95));
   border: 2px solid #6b5330;
   color: #e9dcc0;
   font: inherit;
-  text-align: left;
+  text-align: center;
   cursor: pointer;
 }
 .hp-card .gp-portrait {
-  grid-row: span 2;
-  width: 92px;
-  height: 92px;
+  width: 100%;
+  height: 104px;
   object-fit: cover;
   object-position: 50% 14%;
 }
 .hp-card b {
-  align-self: end;
   font:
-    700 20px Cinzel,
+    700 16px Cinzel,
     Georgia,
     serif;
   color: #f6e6c3;
 }
 .hp-card span {
   font-size: 15px;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 .hp-card.on {
   border-color: #e2b857;
@@ -2380,5 +2377,77 @@
   font-size: 17px;
 }
 .hp-question .hb-pick span {
+  font-size: 15px;
+}
+
+/* Ce que le héros a en cours pendant la vague : dés de Décompte, prédiction, fils. */
+.hs {
+  position: fixed;
+  left: 8px;
+  bottom: var(--sur-barres, 224px);
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: min(560px, 60vw);
+  padding: 7px 12px;
+  background: linear-gradient(rgba(46, 34, 20, 0.95), rgba(18, 13, 8, 0.96));
+  border: 1px solid #8a6a34;
+  color: #e9dcc0;
+  font-family: 'Texte Jeu', Arial, sans-serif;
+  font-size: 16px;
+}
+.hs.hidden {
+  display: none;
+}
+.hs-label {
+  color: #b9a988;
+}
+.hs-die {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  clip-path: polygon(50% 0, 100% 27%, 100% 73%, 50% 100%, 0 73%, 0 27%);
+  border: 0;
+  background: #6b5a3c;
+  color: #fff3d6;
+  font: inherit;
+  font-size: 19px;
+  font-weight: bold;
+  cursor: pointer;
+}
+.hs-die:disabled {
+  cursor: default;
+  color: #fff3d6;
+}
+.hs-die.worst {
+  background: #8c3527;
+}
+.hs-die.next {
+  background: #e0b04a;
+  color: #1d1407;
+}
+.hs-die:not(:disabled):hover {
+  filter: brightness(1.2);
+}
+.hs-status.open {
+  color: #e8c069;
+}
+.hs-status.kept {
+  color: #9fd67a;
+}
+.hs-status.broken {
+  color: #f08a70;
+}
+.rw-card.omen {
+  --rar: #d9834a;
+}
+.rw-card.omen .gain {
+  color: #a9d98a;
+  font-size: 15px;
+}
+.rw-card.omen .loss {
+  color: #f0967e;
   font-size: 15px;
 }

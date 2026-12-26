@@ -23,6 +23,8 @@ import { spellById } from '../data/spells.ts';
 import type { CardFamily, Rarity } from './cards.ts';
 import { countOath, kitById } from './heroes.ts';
 import type { KitDef, KitId, VariantId } from './heroes.ts';
+import { lawValue } from './laws.ts';
+import type { Law } from './laws.ts';
 
 export type AncestryId = 'elf' | 'human' | 'goblin' | 'orc';
 export type SchoolId = 'battle' | 'boundary' | 'protean';
@@ -554,6 +556,9 @@ export interface HeroSpec {
   traits?: string[];
   oaths?: string[];
   forgotten?: string[];
+  /** Ismérie : lois écrites, et mensonges payés (variante « La muette »). */
+  laws?: Law[];
+  lies?: number;
   /** Cartes de vague : dons et sorts reçus en plus de ceux du niveau. */
   extraFeats?: string[];
   extraSpells?: string[];
@@ -569,7 +574,7 @@ export interface LevelUpChoices {
   innateCantrip?: string;
   /** Don général de plus (Formation générale prise au niveau 5). */
   generalFeat?: string;
-  /** Combattant (Grisk, Ost) : la carte de héros choisie parmi celles tirées. */
+  /** Héros à sa propre fiche (tous sauf Vesper) : la carte de héros choisie parmi celles tirées. */
   trait?: string;
   /** Sorts préparés dans les nouveaux emplacements (ordre de slotLayout). */
   prepared: string[];
@@ -676,22 +681,26 @@ function marked(spec: HeroSpec, kit: KitDef, t: CreatureTemplate): CreatureTempl
   const has = (id: string): boolean => !!spec.traits?.includes(id);
   const oath = (id: string): number => countOath(spec, id);
   const lost = (spec.forgotten ?? []).length;
-  const save = oath('veille');
+  const save = oath('veille') + lawValue(spec, 'volonte');
+  const verb = lawValue(spec, 'verbe');
   return {
     ...t,
     summary: `${kit.title.charAt(0).toUpperCase()}${kit.title.slice(1)} (${kit.role})`,
     hpMax:
       t.hpMax +
       8 * oath('fer') +
+      lawValue(spec, 'chair') -
+      6 * (spec.lies ?? 0) +
       (has('plaques') ? 12 : 0) +
       (has('place-nette') ? Math.min(30, 3 * lost) : 0),
-    ac: t.ac + oath('mur'),
+    ac: t.ac + oath('mur') + lawValue(spec, 'peau'),
     speedFeet:
       t.speedFeet +
       5 * oath('pas') +
+      lawValue(spec, 'jambes') +
       (has('marche') ? 10 : 0) -
       (kit.id === 'grisk' && spec.variant === 'b' ? 10 : 0),
-    perception: t.perception + 2 * save,
+    perception: t.perception + 2 * oath('veille'),
     fortitude: t.fortitude + save,
     // Rempart (Bulwark, harnois) : +3 au lieu de la Dextérité contre des dégâts. Hypothèse : toujours.
     reflex: t.reflex + save + (kit.id === 'ost' ? Math.max(0, 3 - (t.attributes?.dex ?? 0)) : 0),
@@ -700,6 +709,15 @@ function marked(spec: HeroSpec, kit: KitDef, t: CreatureTemplate): CreatureTempl
       ...t.abilities,
       ...(has('poche') ? { thrownReach: 20 } : {}),
     },
+    ...(verb && t.spellcasting
+      ? {
+          spellcasting: {
+            ...t.spellcasting,
+            attack: t.spellcasting.attack + verb,
+            dc: t.spellcasting.dc + verb,
+          },
+        }
+      : {}),
     ...(kit.id === 'ost' ? { immunities: ['poison', 'bleed'] } : {}),
   };
 }

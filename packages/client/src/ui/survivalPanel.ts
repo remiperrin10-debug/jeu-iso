@@ -57,6 +57,8 @@ import {
   chosenThreat,
   cursedDef,
   runWaveDef,
+  omenById,
+  omenDue,
 } from '@jeu-iso/shared';
 import { sound } from '../audio/engine.ts';
 import { artId, heroLook } from '../render/art.ts';
@@ -69,6 +71,7 @@ import {
   heroQuestion,
   legendScreen,
   oathWindow,
+  omenWindow,
   rewardWindow,
   runStory,
   swapWindow,
@@ -372,7 +375,7 @@ export class SurvivalPanel {
             ? due
               ? `Vague ${n} : votre route décidera de l’ennemi.`
               : `Vague ${n} : choisissez la prochaine menace dans l’Intendance.`
-            : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''} · ${LIST.format((arrivalSides(s) ?? []).map((x) => sideName(s, this.session.world, x))) || `${def.sides} côté${def.sides > 1 ? 's' : ''}`}.${n === 1 ? ' Placez-vous et préparez vos sorts (C : fiche).' : ''}`,
+            : `Prochaine : ${def.name}${run.nextBoss ? ' (boss)' : n === WAVE_COUNT ? ' (le chef)' : chosen ? ` (${DANGER_NAMES[chosen.danger].toLowerCase()})` : ''} · ${LIST.format((arrivalSides(s) ?? []).map((x) => sideName(s, this.session.world, x))) || `${def.sides} côté${def.sides > 1 ? 's' : ''}`}.${n === 1 ? ' Placez-vous et préparez vos sorts (C : fiche).' : ''}${omenById(run.omen?.chosen) ? ` Ismérie a prédit : ${omenById(run.omen?.chosen)?.fact}` : ''}`,
         ),
         button('Voir la carte', () => this.game.events.emit('show-map')),
         ...(run.region
@@ -385,7 +388,10 @@ export class SurvivalPanel {
               }),
             ]
           : []),
-        button(`Lancer la vague ${n}`, () => this.launch(), { primary: true, disabled: wait }),
+        button(omenDue(s) ? 'Faire prédire Ismérie' : `Lancer la vague ${n}`, () => this.launch(), {
+          primary: true,
+          disabled: wait,
+        }),
       );
     }
     // Fin de run : la fenêtre se ferme pour voir la carte, les choix restent dans le bandeau.
@@ -676,6 +682,22 @@ export class SurvivalPanel {
           this.act({ type: 'chooseCurse', index });
         }),
       );
+    if (this.omenOpen && !omenDue(s)) this.omenOpen = false;
+    if (this.omenOpen)
+      return show(`prediction|${s.rev}`, 'cards', () =>
+        omenWindow(s, {
+          take: (index) => {
+            sound.play('evenement', { duck: true });
+            this.act({ type: 'chooseOmen', index });
+          },
+          silent: () => void this.act({ type: 'chooseOmen', silent: true }),
+          redraw: () => void this.act({ type: 'chooseOmen', redraw: true }),
+          later: () => {
+            this.omenOpen = false;
+            this.refresh();
+          },
+        }),
+      );
     if (!run.offer?.length || this.cardsLater === run.wave) return false;
     return show(`cartes|${s.rev}`, 'cards', () =>
       rewardWindow(s, this.session.world, run, {
@@ -689,6 +711,8 @@ export class SurvivalPanel {
     );
   }
   private reportSeen = -1;
+  /** Fenêtre des prédictions d'Ismérie, ouverte par « Lancer la vague ». */
+  private omenOpen = false;
   /** « Plus tard » : la vague dont on a remis les cartes à plus tard. */
   private cardsLater = -1;
   /** Relique voulue, au maximum : on choisit celle qui part. */
@@ -1072,6 +1096,11 @@ export class SurvivalPanel {
 
   private launch(): void {
     this.setTool(null);
+    if (omenDue(this.session.state)) {
+      this.omenOpen = true;
+      this.refresh();
+      return;
+    }
     const r = this.session.dispatch([{ type: 'nextWave' }]);
     if (r.rejected[0]) this.game.events.emit('toast', r.rejected[0], 'error');
   }

@@ -88,6 +88,9 @@ export interface EventEffects {
   trait?: boolean;
   oath?: boolean;
   recall?: number;
+  /** Ismérie : une loi juste au hasard ; son dernier revers effacé. */
+  law?: boolean;
+  pardon?: boolean;
   /** Un cadeau tiré d'avance : une rune, un lot de parchemins, ou l'article n° … du marchand. */
   gift?: 'rune' | 'scrolls' | 0 | 1 | 2;
 }
@@ -220,6 +223,8 @@ export function effectLines(o: EventEffects): EffectLine[] {
   if (o.relic) add('Une relique', true);
   if (o.trait) add('Une carte de héros, au hasard', true);
   if (o.oath) add('Un serment au choix', true);
+  if (o.law) add('Une loi juste, au hasard', true);
+  if (o.pardon) add('Son dernier revers effacé', true);
   if (o.recall)
     add(o.recall > 1 ? `${o.recall} sorts oubliés retrouvés` : 'Un sort oublié retrouvé', true);
   if (o.permanent) add('Un objet permanent', true);

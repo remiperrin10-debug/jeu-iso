@@ -13,6 +13,8 @@
  * Défaite : le cœur du fortin est détruit, le magicien meurt, ou plus personne ne peut se battre.
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
+import { fillHand } from '../combat/heroPowers2.ts';
+import { lawIncome, lawsAtDawn, lawsOnFoe, offerOmen, omenDue, settleOmen } from './omens.ts';
 import { bossOpening } from '../combat/bosses.ts';
 import { weaponById } from '../data/items.ts';
 import { TIER, hasTier } from './tiers.ts';
@@ -153,6 +155,7 @@ export function startNextWave(ctx: Ctx): void {
   if (run.phase !== 'prep') fail('not_allowed', 'La run est terminée.');
   if (run.pendingLevel) fail('not_allowed', `Montez d’abord au niveau ${run.pendingLevel}.`);
   if (run.oathOffer?.length) fail('not_allowed', 'Choisissez d’abord le serment qu’Ost reçoit.');
+  if (omenDue(s)) fail('not_allowed', 'Ismérie doit d’abord prédire quelque chose.');
   if (run.curseOffer?.length) fail('not_allowed', 'Choisissez d’abord une malédiction.');
   if (run.relicOffer?.length) fail('not_allowed', 'Choisissez d’abord la relique du boss.');
   if (run.offer?.length) fail('not_allowed', 'Choisissez d’abord une récompense.');
@@ -224,6 +227,7 @@ export function startNextWave(ctx: Ctx): void {
     if ((hasBoon(s, 'effrayes') || hasRelic(s, 'masque')) && !fearless(s, c)) c.frightened = 1;
     if (hasLegend(s, 'etendard') && !fearless(s, c)) c.frightened = 2;
     if (edge) c.edge = edge;
+    lawsOnFoe(s, c);
     if (i === leader) c.leader = true;
     if (hasPact(s, 'souffle') && i % 4 === 3) c.lastBreath = true;
     s.creatures.push(c);
@@ -311,6 +315,8 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
   ctx.events.push({ type: 'moneyChanged', delta: gold });
   delete run.offerRolls;
   settleContract(ctx);
+  withRunDice(ctx, `loi ${run.wave}`, () => settleOmen(ctx));
+  lawIncome(ctx);
   if (hasPact(s, 'legion'))
     grantReward(
       ctx,
@@ -363,6 +369,7 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
   if (run.hero && next) run.pendingLevel = next;
   drawLevelTraits(ctx);
   offerOath(ctx);
+  offerOmen(ctx);
 }
 
 /** Après une victoire : la deuxième moitié, puis le mode sans fin. La victoire reste acquise. */
@@ -420,6 +427,10 @@ function armDefenders(ctx: Ctx): void {
   run.returns = 0;
   run.fallen = 0;
   run.spared = false;
+  delete run.sewn;
+  delete run.handThrows;
+  delete run.handPick;
+  fillHand(ctx);
   run.roseUp = false;
   delete run.lastWord;
   const ranks = countOath(run.hero, 'rang');
@@ -495,6 +506,7 @@ function armDefenders(ctx: Ctx): void {
     }
     if (hasBoon(s, 'fatigue')) c.fatigued = true;
   }
+  lawsAtDawn(ctx);
 }
 
 /** Traces laissées par les événements sur ce héros : elles reprennent à chaque vague. */

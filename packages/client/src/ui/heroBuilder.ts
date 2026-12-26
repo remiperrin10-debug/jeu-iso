@@ -62,7 +62,8 @@ function statBlock(t: CreatureTemplate | null, before?: CreatureTemplate | null)
       h('b', {}, up ? `${was} → ${now}` : now),
     );
   };
-  const slots = (x: SpellcastingProfile): string => x.slotsByRank.map((n) => `${n}+1`).join(' · ');
+  const slots = (x: SpellcastingProfile): string =>
+    x.slotsByRank.map((n) => (x.curriculum ? `${n}+1` : `${n}`)).join(' · ');
   return h(
     'div',
     { class: 'hb-stats' },
@@ -86,7 +87,13 @@ function statBlock(t: CreatureTemplate | null, before?: CreatureTemplate | null)
           old ? `${signed(old.attack)} / ${old.dc}` : undefined,
         )
       : null,
-    sc ? cell('Emplacements par rang (+1 : école)', slots(sc), old ? slots(old) : undefined) : null,
+    sc
+      ? cell(
+          sc.curriculum ? 'Emplacements par rang (+1 : école)' : 'Emplacements par rang',
+          slots(sc),
+          old ? slots(old) : undefined,
+        )
+      : null,
   );
 }
 
@@ -842,6 +849,18 @@ export function carryPrepared(
   });
 }
 
+/** Sorts qu'un lanceur spontané connaît en plus à ce niveau. */
+function newSpells(
+  t: NonNullable<ReturnType<typeof tryTemplate>>,
+  before: ReturnType<typeof tryTemplate>,
+): string {
+  const known = before?.spellcasting?.repertoire ?? [];
+  const news = (t.spellcasting?.repertoire ?? []).filter((id) => !known.includes(id));
+  return news.length
+    ? `Nouveaux sorts : ${news.map((id) => spellById(id).name).join(', ')}.`
+    : 'Un emplacement de sort de plus.';
+}
+
 /** Ce que chaque niveau apporte (Player Core, magicien). */
 const LEVEL_GAINS: Readonly<Record<number, string>> = {
   4: 'Niveau 4 : un emplacement de rang 2 de plus et un don de magicien.',
@@ -927,6 +946,15 @@ export class LevelUpForm {
                   return [chip];
                 }),
               ),
+            )
+          : null,
+        t?.spellcasting
+          ? h(
+              'p',
+              { class: 'gp-hint' },
+              t.spellcasting.spontaneous
+                ? newSpells(t, before)
+                : 'Ses nouveaux emplacements sont déjà remplis. Le Grimoire permet d’en changer les sorts.',
             )
           : null,
       ),

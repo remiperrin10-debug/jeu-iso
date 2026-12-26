@@ -42,6 +42,11 @@ import {
   energyWithArticle,
   summonsOf,
   hasKit,
+  maxThreads,
+  sewCost,
+  sewRange,
+  threadEnds,
+  threadLength,
   hasVariant,
   shadeIsFree,
   shadeOf,
@@ -119,7 +124,7 @@ const COMMON: readonly RegExp[] = [
   /^Retarder/,
 ];
 const CLASS_ACTIONS =
-  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre|Ombre|Échanger)/;
+  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre|Ombre|Échanger|Coudre)/;
 const FIRST_COMMON = 3;
 /** Temps pour confirmer une fin de tour avec des actions en réserve. */
 const END_ASK_MS = 4000;
@@ -1251,6 +1256,17 @@ export class CombatHud extends Phaser.Scene {
           'Il prend la place de son ombre, et elle la sienne.',
         );
     }
+    if (me.id === this.state.survival?.heroId && hasKit(this.state, 'couturiere')) {
+      const free = sewCost(this.state) === 0;
+      const n = threadEnds(this.state);
+      add(
+        'actions',
+        `Coudre${free ? '' : ' ◆'}`,
+        free ? undefined : noAction,
+        () => this.setMode({ kind: 'sew', picks: [] }),
+        `Coudre ensemble ${n > 2 ? 'deux ou trois' : 'deux'} ennemis à ${sewRange(this.state)} ft : ce que l’un perd, l’autre en perd sa part. S’ils s’éloignent de plus de ${threadLength(this.state)} ft, le fil casse.${free ? ' Le premier fil de la vague ne coûte pas d’action.' : ''}${(this.state.combat?.threads ?? []).length >= maxThreads(this.state) ? ' L’ancien fil sera coupé.' : ''}`,
+      );
+    }
     // Lot 5 : prendre en main une autre arme du sac (Interagir, 1 action).
     for (const s of me.inventory) {
       const item = s.itemId;
@@ -1770,6 +1786,10 @@ export class CombatHud extends Phaser.Scene {
         return 'Retarder : cliquez la créature après laquelle jouer, sur la carte ou dans la barre d’initiative (Échap pour annuler)';
       case 'huntPrey':
         return 'Chasser une proie : cliquez sur une créature (Échap pour annuler)';
+      case 'sew':
+        return this.mode.picks.length === 0
+          ? 'Coudre : cliquez sur le premier ennemi (Échap pour annuler)'
+          : 'Coudre : cliquez sur l’ennemi à lui coudre (Échap pour annuler)';
       case 'shade':
         return 'Ombre : cliquez sur une case libre en vue (Échap pour annuler)';
       case 'leap':

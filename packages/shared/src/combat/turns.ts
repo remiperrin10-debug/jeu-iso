@@ -6,6 +6,7 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { fillHand, tidyThreads } from './heroPowers2.ts';
 import { dreadTouch, endDread, inDread } from './feats24.ts';
 import { savesAtTurnEnd } from './spells24.ts';
 import { ZONE_NAMES, zonesAtTurnEnd, zonesAtTurnStart } from './zones.ts';
@@ -266,6 +267,13 @@ export function startTurn(ctx: Ctx, id: string): void {
       log(ctx, 'info', `Dernier mot : ${c.name} a une action de plus.`);
     }
     if (combat.round === 1 && hasTrait(ctx.s, 'devant')) combat.actionsLeft += 1;
+  }
+  if (id === ctx.s.survival?.heroId && canAct(c) && hasTrait(ctx.s, 'somme')) {
+    const hand = fillHand(ctx);
+    if (new Set(hand).size < hand.length) {
+      combat.actionsLeft += 1;
+      log(ctx, 'info', `Somme nulle : deux dés égaux, ${c.name} a une action de plus.`);
+    }
   }
   // Relique « Sablier fendu » : une action de plus au premier round.
   if (combat.round === 1 && id === ctx.s.survival?.heroId && hasRelic(ctx.s, 'sablier')) {
@@ -542,6 +550,7 @@ export function delayTurn(ctx: Ctx, intent: Extract<Intent, { type: 'delay' }>):
 export function settle(ctx: Ctx): void {
   // Boss passé sous la moitié de ses PV : la seconde phase part au coup même.
   if (ctx.s.combat && !ctx.s.combat.outcome) bossPhase(ctx);
+  tidyThreads(ctx);
   for (let guard = 0; guard < 100; guard++) {
     if (checkOutcome(ctx)) return;
     const combat = ctx.s.combat;

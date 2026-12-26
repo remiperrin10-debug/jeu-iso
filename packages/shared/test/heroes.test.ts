@@ -424,11 +424,11 @@ describe('cartes, niveaux et question', () => {
     expect(openKits({ fifth: true, wins: 0 })).toEqual(['vesper', 'grisk']);
     expect(openKits({ fifth: true, wins: 1 })).toEqual(['vesper', 'grisk', 'ost']);
     expect(openKits({ fifth: true, wins: 9 })).toEqual(KIT_IDS);
-    expect(customOpen({ fifth: true, wins: 1 })).toBe(false);
-    expect(customOpen({ fifth: true, wins: 2 })).toBe(true);
+    expect(customOpen({ fifth: true, wins: KITS.length - 2 })).toBe(false);
+    expect(customOpen({ fifth: true, wins: KITS.length - 1 })).toBe(true);
     expect(unlockHint('grisk', { fifth: false, wins: 0 })).toMatch('vague 5');
     expect(unlockHint('ost', { fifth: true, wins: 0 })).toMatch('Encore une victoire');
-    expect(unlockHint('custom', { fifth: true, wins: 0 })).toMatch('2 victoires');
+    expect(unlockHint('custom', { fifth: true, wins: 0 })).toMatch(`${KITS.length - 1} victoires`);
     expect(traitById('rivets')?.name).toBe('Rivets neufs');
     expect(kitById('personne')).toBeUndefined();
   });

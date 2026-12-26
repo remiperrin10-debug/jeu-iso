@@ -10,8 +10,10 @@
 import type { PregenSpec } from '../data/pregens.ts';
 import type { GameState } from '../state/types.ts';
 import type { HeroSpec } from './hero.ts';
+import { COUTURIERE, DECOMPTE, ISMERIE } from './heroes2.ts';
+import { coded, plainSpec } from './kitTools.ts';
 
-export type KitId = 'vesper' | 'grisk' | 'ost';
+export type KitId = 'vesper' | 'grisk' | 'ost' | 'couturiere' | 'decompte' | 'ismerie';
 export type VariantId = 'a' | 'b';
 
 /** Carte propre à un héros. */
@@ -49,7 +51,7 @@ export interface KitDef {
   /** Images provisoires, en attendant les siennes. */
   art: string;
   spec: HeroSpec;
-  /** Fiche de combattant ; absente : magicien (hero.ts). */
+  /** Sa propre fiche (toute classe autre que magicien) ; absente : magicien (hero.ts). */
   fighter?: PregenSpec;
 }
 
@@ -86,27 +88,6 @@ export const oathById = (id: string): OathDef | undefined => OATHS.find((x) => x
 export const OST_HP_PER_PIECE = 6;
 /** Avec la carte « Rivets neufs ». */
 export const OST_HP_RIVETS = 10;
-
-const plainSpec = (name: string, color: string, kit: KitId): HeroSpec => ({
-  name,
-  color,
-  kit,
-  // Champs du magicien, sans effet pour un combattant.
-  ancestry: 'human',
-  school: 'battle',
-  ancestryFeats: [],
-  classFeats: [],
-  generalFeats: [],
-  cantrips: [],
-  curriculumCantrip: '',
-  weapon: '',
-});
-
-const coded = (name: string, source: string): { name: string; source: string; coded: true } => ({
-  name,
-  source,
-  coded: true,
-});
 
 const VESPER: KitDef = {
   id: 'vesper',
@@ -575,7 +556,7 @@ const OST: KitDef = {
 };
 
 /** Dans l'ordre où ils s'ouvrent. */
-export const KITS: readonly KitDef[] = [VESPER, GRISK, OST];
+export const KITS: readonly KitDef[] = [VESPER, GRISK, OST, COUTURIERE, DECOMPTE, ISMERIE];
 export const KIT_IDS: readonly KitId[] = KITS.map((k) => k.id);
 
 export const kitById = (id: string | undefined): KitDef | undefined =>
@@ -620,7 +601,13 @@ export const countOath = (spec: HeroSpec | undefined, id: string): number =>
   (spec?.oaths ?? []).filter((x) => x === id).length;
 
 /** Le héros lance-t-il des sorts (magicien personnalisé compris) ? */
-export const heroCasts = (s: GameState): boolean => !kitOf(s)?.fighter;
+export const heroCasts = (s: GameState): boolean => {
+  const own = kitOf(s)?.fighter;
+  return !own || !!own.spellcasting;
+};
+
+/** Magicien (personnalisé, ou Vesper) : dons et sorts s'apprennent par les cartes. */
+export const heroIsMage = (s: GameState): boolean => !kitOf(s)?.fighter;
 
 export const traitById = (id: string): TraitDef | undefined =>
   KITS.flatMap((k) => k.traits).find((t) => t.id === id);
@@ -630,7 +617,9 @@ export function traitsLeft(s: GameState): TraitDef[] {
   const k = kitOf(s);
   return (k?.traits ?? []).filter(
     (t) =>
-      !hasTrait(s, t.id) && !(t.id === 'autre' && (s.survival?.hero?.forgotten ?? []).length === 0),
+      !hasTrait(s, t.id) &&
+      !(t.id === 'autre' && (s.survival?.hero?.forgotten ?? []).length === 0) &&
+      !(t.id === 'amnistie' && !(s.survival?.hero?.laws ?? []).some((l) => !l.good)),
   );
 }
 

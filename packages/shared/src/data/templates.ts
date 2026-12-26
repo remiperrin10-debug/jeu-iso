@@ -110,6 +110,11 @@ export interface Abilities {
   huntPrey?: boolean;
   precisionEdge?: boolean;
   sneakAttackDice?: number;
+  /**
+   * Enquêteur : Frappe stratégique (dés de précision), et l'Intelligence à l'attaque quand elle est
+   * meilleure que la Dextérité (arme à distance, agile ou de finesse).
+   */
+  strategicStrikeDice?: number;
   /** Lot 7 : taille du dé d'attaque sournoise (6 par défaut ; 4 pour le kobold guerrier). */
   sneakAttackDie?: number;
   /** Lot 7 : attaque sournoise d'une créature (Monster Core) : avec n'importe quelle arme. */

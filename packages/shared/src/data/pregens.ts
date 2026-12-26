@@ -143,9 +143,13 @@ export function attackProfile(
   proficiency: WeaponProficiency,
   weaponId: string,
   thiefRacket = false,
+  /** Enquêteur : l'Intelligence vaut la Dextérité (arme à distance, agile ou de finesse). */
+  cunning = false,
 ): AttackProfile {
   const w = weaponById(weaponId);
-  const attackAttr = w.kind === 'ranged' ? a.dex : w.finesse ? Math.max(a.str, a.dex) : a.str;
+  const dex = cunning ? Math.max(a.dex, a.int) : a.dex;
+  const attackAttr =
+    w.kind === 'ranged' ? dex : w.finesse || (cunning && w.agile) ? Math.max(a.str, dex) : a.str;
   const damageBonus = w.kind === 'ranged' ? 0 : thiefRacket && w.finesse ? a.dex : a.str;
   return { weaponId, bonus: attackAttr + proficiency[w.category], damageBonus };
 }
@@ -168,7 +172,13 @@ export function buildPregen(base: PregenSpec, level = 1): CreatureTemplate {
   };
   const attacks = spec.weapons.map((weaponId) => {
     weaponById(weaponId);
-    return attackProfile(a, weaponProficiency, weaponId, spec.thiefRacket);
+    return attackProfile(
+      a,
+      weaponProficiency,
+      weaponId,
+      spec.thiefRacket,
+      !!spec.abilities.strategicStrikeDice,
+    );
   });
   return {
     id: spec.id,
