@@ -2,6 +2,7 @@
  * Une fonction par intention de combat. Chacune valide, dépense ses actions et résout ses effets
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
+import { heartbeat, pickSoul } from './heroPowers3.ts';
 import { d20For, setHand, sew, sewCost } from './heroPowers2.ts';
 import { planNextAction } from '../ai/enemyAi.ts';
 import { isChallenger } from '../survival/relics.ts';
@@ -1323,6 +1324,17 @@ function dispatchCombatIntent(
       spend(ctx, cost);
       return settle(ctx);
     }
+    case 'heartbeat': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      heartbeat(ctx, c);
+      spend(ctx, 1);
+      return settle(ctx);
+    }
+    case 'soul':
+      requireActive(ctx, intent.creatureId, 1);
+      pickSoul(ctx, intent);
+      spend(ctx, 1);
+      return settle(ctx);
     case 'hand':
       requireActive(ctx, intent.creatureId, 0);
       return setHand(ctx, intent);

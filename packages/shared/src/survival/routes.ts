@@ -3,6 +3,7 @@
  * recalculés à chaque ouvrage : les portes s'ouvrent ; s'il n'y a pas d'autre passage, l'ennemi force
  * la porte extérieure ou la barricade, puis, faute de mieux, la palissade.
  */
+import { heartCell } from '../combat/heroPowers3.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { DIRECTIONS } from '../grid/directions.ts';
@@ -54,9 +55,10 @@ export function enemyRoutes(s: GameState, world: World): EnemyRoute[] {
   if (!index || sides.length === 0) return [];
   // Recalculé seulement quand un ouvrage ou une arrivée change.
   const works = s.creatures.filter((c) => c.structure && c.mapId === map.id && !c.dead);
-  const key = `${map.id}|${sides.join()}|${works.map((c) => `${c.structure}${c.doorOpen ? 'o' : ''}${index.keyOf(c.pos)}`).join()}`;
+  const heart = heartCell(s, map.heart);
+  const key = `${map.id}|${heart.join()}|${sides.join()}|${works.map((c) => `${c.structure}${c.doorOpen ? 'o' : ''}${index.keyOf(c.pos)}`).join()}`;
   if (memo?.key === key) return memo.routes;
-  const routes = sides.flatMap((side) => sideRoutes(s, index, side, map.heart));
+  const routes = sides.flatMap((side) => sideRoutes(s, index, side, heart));
   memo = { key, routes };
   return routes;
 }

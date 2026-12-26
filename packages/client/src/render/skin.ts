@@ -130,6 +130,8 @@ const BY_LABEL: readonly [RegExp, string][] = [
   [/^Sauter/, 'sauter'],
   [/^Ombre/, 'relique-cape'],
   [/^Coudre/, 'web'],
+  [/^Battement/, 'relique-pierre'],
+  [/^Passer la main/, 'relique-masque'],
   [/^Échanger/, 'translocate'],
   [/^Charge/, 'charger'],
   [/^Lever le bouclier/, 'bouclier'],

@@ -11,9 +11,11 @@ import type { PregenSpec } from '../data/pregens.ts';
 import type { GameState } from '../state/types.ts';
 import type { HeroSpec } from './hero.ts';
 import { COUTURIERE, DECOMPTE, ISMERIE } from './heroes2.ts';
+import { CENDRE, LOCATAIRE } from './heroes3.ts';
 import { coded, plainSpec } from './kitTools.ts';
 
-export type KitId = 'vesper' | 'grisk' | 'ost' | 'couturiere' | 'decompte' | 'ismerie';
+export type KitId =
+  'vesper' | 'grisk' | 'ost' | 'couturiere' | 'decompte' | 'ismerie' | 'cendre' | 'locataire';
 export type VariantId = 'a' | 'b';
 
 /** Carte propre à un héros. */
@@ -53,6 +55,8 @@ export interface KitDef {
   spec: HeroSpec;
   /** Sa propre fiche (toute classe autre que magicien) ; absente : magicien (hero.ts). */
   fighter?: PregenSpec;
+  /** Le Locataire : la fiche de chacune de ses âmes ; `fighter` est celle d'entre deux vagues. */
+  souls?: readonly PregenSpec[];
 }
 
 /** Serments d'Ost : ce qu'un garde mort lui laisse. `most` : combien de fois au plus. */
@@ -556,7 +560,16 @@ const OST: KitDef = {
 };
 
 /** Dans l'ordre où ils s'ouvrent. */
-export const KITS: readonly KitDef[] = [VESPER, GRISK, OST, COUTURIERE, DECOMPTE, ISMERIE];
+export const KITS: readonly KitDef[] = [
+  VESPER,
+  GRISK,
+  OST,
+  COUTURIERE,
+  DECOMPTE,
+  ISMERIE,
+  CENDRE,
+  LOCATAIRE,
+];
 export const KIT_IDS: readonly KitId[] = KITS.map((k) => k.id);
 
 export const kitById = (id: string | undefined): KitDef | undefined =>

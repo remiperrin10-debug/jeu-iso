@@ -4,7 +4,7 @@
  */
 import type Phaser from 'phaser';
 import type { Pos } from '@jeu-iso/shared';
-import { arrivalSides, enemyRoutes, survivalMapOf } from '@jeu-iso/shared';
+import { arrivalSides, enemyRoutes, survivalMapOf, bearerOf, heartCell } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 import { h } from './dom.ts';
 
@@ -140,7 +140,8 @@ export class MapPlan {
       const at = map.def.spawns[side];
       if (at) dot(at, '#ff5a3c', 4);
     }
-    dot({ x: site.heart[0], y: site.heart[1] }, HEART, 4);
+    const [hx, hy] = heartCell(s, site.heart);
+    dot({ x: hx, y: hy }, HEART, bearerOf(s) ? 5 : 4);
     for (const c of s.creatures)
       if (c.mapId === s.mapId && !c.dead && !c.structure && c.side === 'party')
         dot(c.pos, c.npcAlly ? '#8fb0dd' : '#ffe066', c.npcAlly ? 2.2 : 3);

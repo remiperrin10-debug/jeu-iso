@@ -85,6 +85,11 @@ import {
   spellById,
   traitById,
   LAWS,
+  SOUL_GIFTS,
+  SOUL_IDS,
+  nextSoul,
+  soulName,
+  soulOf,
   variantDef,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
@@ -592,6 +597,7 @@ export class CampPanel {
       );
     const kit = kitOf(s);
     if (kit) out.push(this.heroLines(s, run, kit));
+    if (soulOf(s) !== null) out.push(this.firstSoul(s, run));
     const contract = run.contract ? contractById(run.contract.id) : undefined;
     if (contract && run.contract)
       out.push(
@@ -733,6 +739,25 @@ export class CampPanel {
     return box;
   }
   private heroOpen = false;
+
+  /** Le Locataire, Trousseau de clés : l'âme qui jouera le premier round. */
+  private firstSoul(s: GameState, run: SurvivalState): HTMLElement {
+    const next = nextSoul(s);
+    return h(
+      'div',
+      { class: 'sv-souls' },
+      h('span', {}, 'Premier round :'),
+      ...SOUL_IDS.map((to) => {
+        const b = button(
+          soulName(to),
+          () => this.host.act({ type: 'soul', creatureId: run.heroId, to }),
+          { title: `Cadeau d’arrivée : ${SOUL_GIFTS[to] ?? ''}` },
+        );
+        b.classList.toggle('on', next === to);
+        return b;
+      }),
+    );
+  }
 
   /** Ost ne se soigne pas : il se répare, avec des pièces. */
   private repairRow(s: GameState): HTMLElement[] {

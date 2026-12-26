@@ -559,6 +559,8 @@ export interface HeroSpec {
   /** Ismérie : lois écrites, et mensonges payés (variante « La muette »). */
   laws?: Law[];
   lies?: number;
+  /** Le Locataire : l'âme qui tient le corps. */
+  soul?: 0 | 1 | 2;
   /** Cartes de vague : dons et sorts reçus en plus de ceux du niveau. */
   extraFeats?: string[];
   extraSpells?: string[];
@@ -692,13 +694,16 @@ function marked(spec: HeroSpec, kit: KitDef, t: CreatureTemplate): CreatureTempl
       lawValue(spec, 'chair') -
       6 * (spec.lies ?? 0) +
       (has('plaques') ? 12 : 0) +
+      (has('cotes') ? 10 : 0) +
       (has('place-nette') ? Math.min(30, 3 * lost) : 0),
-    ac: t.ac + oath('mur') + lawValue(spec, 'peau'),
+    ac: t.ac + (has('mitoyen') ? 1 : 0) + oath('mur') + lawValue(spec, 'peau'),
     speedFeet:
       t.speedFeet +
       5 * oath('pas') +
       lawValue(spec, 'jambes') +
-      (has('marche') ? 10 : 0) -
+      (has('marche') ? 10 : 0) +
+      (has('fievre-coeur') ? 10 : 0) +
+      (has('lucarne') && spec.soul === 2 ? 15 : 0) -
       (kit.id === 'grisk' && spec.variant === 'b' ? 10 : 0),
     perception: t.perception + 2 * oath('veille'),
     fortitude: t.fortitude + save,
@@ -708,6 +713,7 @@ function marked(spec: HeroSpec, kit: KitDef, t: CreatureTemplate): CreatureTempl
     abilities: {
       ...t.abilities,
       ...(has('poche') ? { thrownReach: 20 } : {}),
+      ...(kit.id === 'cendre' ? { lure: 2 } : {}),
     },
     ...(verb && t.spellcasting
       ? {
@@ -725,9 +731,10 @@ function marked(spec: HeroSpec, kit: KitDef, t: CreatureTemplate): CreatureTempl
 /** Profil du héros (niveau 3 à 10) d'après les choix du joueur. */
 export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTemplate {
   const kit = kitById(spec.kit);
-  if (kit?.fighter)
+  const own = kit?.souls?.[spec.soul ?? 1] ?? kit?.fighter;
+  if (kit && own)
     return {
-      ...marked(spec, kit, buildPregen({ ...kit.fighter, id: HERO_TEMPLATE_ID }, level)),
+      ...marked(spec, kit, buildPregen({ ...own, id: HERO_TEMPLATE_ID }, level)),
       survivalOnly: true,
     };
   const t = buildMage(spec, level);

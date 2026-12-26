@@ -15,6 +15,7 @@
  * Un engin ennemi sans plus aucun ennemi pour le servir est abandonné : il ne prolonge pas la vague.
  * Chiffres inspirés des armes de siège du GM Core, simplifiés pour une seule case : hypothèses.
  */
+import { bearerOf } from './heroPowers3.ts';
 import { d20For } from './heroPowers2.ts';
 import { DEGREE_LABELS, degreeChances, degreeOf } from '../rules/checks.ts';
 import type { DegreeChances } from '../rules/checks.ts';
@@ -542,14 +543,17 @@ export const REPAIR_HP = 15;
 /** Ouvrages abîmés à portée de main, le cœur d'abord. */
 export function repairsInReach(s: GameState, world: World, c: Creature): Creature[] {
   if (!s.survival?.works) return [];
+  // Le cœur que porte Cendre se répare sur elle.
+  const bearer = bearerOf(s);
+  const at = (x: Creature): Creature => (bearer && x.id === s.survival?.heartId ? bearer : x);
   return s.creatures
     .filter(
       (x) =>
         !!x.structure &&
         x.structure !== 'gap' &&
         !x.dead &&
-        x.mapId === c.mapId &&
-        distanceFeet(x.pos, c.pos) <= 5 &&
+        at(x).mapId === c.mapId &&
+        distanceFeet(at(x).pos, c.pos) <= 5 &&
         x.hp < repairedHp(s, x.structure, maxHpOf(world, x)),
     )
     .sort((a, b) => Number(b.structure === 'heart') - Number(a.structure === 'heart'));

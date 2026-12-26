@@ -104,6 +104,26 @@ export const PERK_ICONS: Readonly<Record<string, string>> = {
   'loi-pieces': 'relique-macon',
   'loi-fleau': 'pacte-fievre',
   'loi-compagnie': 'pacte-legion',
+  'heros-tison': 'fireball',
+  'heros-fievre-coeur': 'relique-bottes',
+  'heros-cotes': 'pacte-chair',
+  'heros-escarbilles': 'dizzyingColors',
+  'heros-onde-large': 'relique-onde',
+  'heros-attisee': 'relique-braise',
+  'heros-coup-de-sang': 'pousser',
+  'heros-transfusion': 'vampiricFeast',
+  'heros-deux-battements': 'accelerer',
+  'heros-dernier-battement': 'relique-pierre',
+  'heros-clefs': 'porte',
+  'heros-couperet': 'pacte-lames',
+  'heros-clause': 'parchemin',
+  'heros-lucarne': 'relique-vent',
+  'heros-mitoyen': 'relique-macon',
+  'heros-etat-des-lieux': 'soigner',
+  'heros-insomnie': 'pacte-nuit',
+  'heros-tapage': 'relique-cloche',
+  'heros-quatrieme': 'relique-masque',
+  'heros-fete': 'bless',
   'serment-mur': 'relique-macon',
   'serment-lame': 'frapper',
   'serment-fer': 'pacte-coeur',
@@ -126,6 +146,9 @@ export const PERK_ICONS: Readonly<Record<string, string>> = {
   'contrat-mage': 'relique-grimoire',
   'contrat-horde': 'pacte-horde',
 };
+
+/** Le Locataire : Gourde, Maître Sourcil, Mouche. */
+export const SOUL_ICONS: readonly string[] = ['rage', 'relique-grimoire', 'furtif'];
 
 /** Portrait de la créature qui mène chaque menace. */
 export const THREAT_FACES: Readonly<Record<string, string>> = {

@@ -3,6 +3,7 @@
  * Elle décide une action à la fois (planNextAction), pour s'adapter aux réactions.
  * Elle sert aux ennemis, et aussi au groupe dans les combats simulés des tests.
  */
+import { beatCost, beatProblem, beatTargets, bearerOf } from '../combat/heroPowers3.ts';
 import {
   ballistaInReach,
   ballistaLoaded,
@@ -842,6 +843,18 @@ function planSewing(s: GameState, world: World, me: Creature): PlannedIntent | n
   };
 }
 
+/** Cendre jouée par l'ordinateur (simulations) : le cœur bat dès qu'il touche assez de monde. */
+function planBeat(s: GameState, world: World, me: Creature): PlannedIntent | null {
+  const left = s.combat?.actionsLeft ?? 0;
+  if (bearerOf(s)?.id !== me.id || left < 1 || !canAct(me) || beatProblem(s)) return null;
+  const heart = s.creatures.find((c) => c.id === s.survival?.heartId);
+  if (!heart || heart.hp < 20 + beatCost(s)) return null;
+  const n = beatTargets(s, world).length;
+  return n >= 2 || (n === 1 && left === 1)
+    ? { type: 'heartbeat', creatureId: me.id, note: `Le cœur de ${me.name} bat.` }
+    : null;
+}
+
 /** Décompte joué par l'ordinateur (simulations) : une main neuve quand la sienne ne vaut rien. */
 function planDice(s: GameState, me: Creature): PlannedIntent | null {
   if (!canAct(me) || throwsLeft(s) < 1 || (s.combat?.actionsLeft ?? 0) < 2) return null;
@@ -863,7 +876,9 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   const dagger = me && me.id === s.survival?.heroId ? planShadow(s, world, me) : null;
   if (dagger) return dagger;
   const own =
-    me && me.id === s.survival?.heroId ? (planSewing(s, world, me) ?? planDice(s, me)) : null;
+    me && me.id === s.survival?.heroId
+      ? (planBeat(s, world, me) ?? planSewing(s, world, me) ?? planDice(s, me))
+      : null;
   if (own) return own;
   const usual = planUsual(s, world);
   // Un servant reste à sa baliste, ou à son chaudron plein, tant que personne n'est entré.
@@ -1135,6 +1150,19 @@ function huntersFoes(
   all: readonly Creature[],
 ): Creature[] {
   const foes = all.filter((c) => !c.structure || c.structure === 'heart');
+  // Cendre porte le cœur : c'est elle que l'on poursuit, et personne d'autre, tant qu'on le peut.
+  const bearer = me.side === 'enemy' ? foes.find((c) => c.id === bearerOf(s)?.id) : undefined;
+  if (bearer) {
+    const shoots =
+      !!templateOf(world, me).spellcasting ||
+      attacksOf(world, me).some((a) => weaponById(a.weaponId).kind === 'ranged');
+    if (
+      inMeleeReach(world, me, bearer) ||
+      (shoots && sees(s, world, me, bearer) > 0) ||
+      planApproach(s, world, me, [bearer], Infinity)
+    )
+      return [bearer];
+  }
   if (me.role !== 'hunter') return foes;
   const bodies = foes.filter((c) => !c.structure);
   if (bodies.length === 0) return foes;
@@ -1160,6 +1188,26 @@ function huntersFoes(
 export const MARCH_ROUND = 3;
 const MARCH_FEET = 30;
 
+/** Le cœur s'entend battre : dès le premier round, on marche sur celle qui le porte. */
+function chaseHeart(
+  s: GameState,
+  world: World,
+  me: Creature,
+  bearer: Creature,
+): PlannedIntent | null {
+  if (bearer.dead || me.prone || me.restraint || immobilizedByEffect(me) || me.climb) return null;
+  if (inMeleeReach(world, me, bearer)) return null;
+  const attacks = attacksOf(world, me).map((a) => weaponById(a.weaponId));
+  if (!attacks.some((w) => w.kind === 'melee')) return null;
+  // Un tireur ou un lanceur de sorts qui l'a en vue s'arrête et tire.
+  const shoots = !!templateOf(world, me).spellcasting || attacks.some((w) => w.kind === 'ranged');
+  if (shoots && sees(s, world, me, bearer) > 0) return null;
+  const first = planApproach(s, world, me, [bearer], Infinity)?.strides[0];
+  return first
+    ? { type: 'stride', creatureId: me.id, path: first, note: `${me.name} suit le bruit du cœur.` }
+    : null;
+}
+
 function heartMarch(
   s: GameState,
   world: World,
@@ -1168,6 +1216,8 @@ function heartMarch(
 ): PlannedIntent | null {
   const combat = s.combat;
   if (!s.survival || !combat || me.side !== 'enemy') return null;
+  const bearer = bearerOf(s);
+  if (bearer) return chaseHeart(s, world, me, bearer);
   if (me.role === 'hunter' && !me.exposed) return null;
   // Un briseur (Challenger) n'attend pas : il va au cœur dès le premier round.
   if (me.role !== 'breaker' && !me.exposed && combat.round < MARCH_ROUND) return null;

@@ -500,6 +500,9 @@ export interface CombatState {
   shadeMoved?: boolean;
   /** La Couturière : ses fils, chacun avec les ennemis qu'il tient. */
   threads?: string[][];
+  /** Cendre : combien de fois le cœur a battu ce tour ; le Locataire a passé la main ce tour. */
+  beats?: number;
+  soulMoved?: boolean;
   /** Décompte : round où un ennemi a déjà joué son plus mauvais dé. */
   misled?: number;
   /** Pas elfique : le prochain pas est gratuit pour cette créature. */
@@ -739,6 +742,20 @@ export interface SurvivalState {
   hand?: number[];
   handPick?: number;
   handThrows?: number;
+  /** Cendre : son Dernier battement a servi. */
+  lastBeat?: boolean;
+  /**
+   * Le Locataire : l'âme du premier round, le round où la dernière a pris la suite, celle qu'un
+   * critique a réveillée (elle reste), les Frappes de Mouche qui prennent au dépourvu, les sorts et
+   * les armes en main de ceux qui dorment, le quatrième locataire déjà venu.
+   */
+  soulFirst?: 0 | 1 | 2;
+  soulRound?: number;
+  soulStay?: boolean;
+  soulEdge?: number;
+  soulSpells?: SpellcastingState | null;
+  soulHeld?: Partial<Record<number, string[]>>;
+  fourth?: boolean;
   /** Ismérie : prédictions de la prochaine vague (ou de celle en cours). */
   omen?: { offer: string[]; chosen: string | null; silent?: boolean; redrawn?: boolean };
   /** Ce que la dernière prédiction a donné ; juste (Rumeur, Silence) ; Parjure déjà servi. */
@@ -1065,6 +1082,10 @@ export type Intent =
   | { type: 'shade'; creatureId: string; to?: Pos; swap?: boolean }
   /** La Couturière : coudre ensemble deux ennemis (trois avec le Point double). */
   | { type: 'sew'; creatureId: string; targetIds: string[] }
+  /** Cendre : faire battre le cœur (1 action). */
+  | { type: 'heartbeat'; creatureId: string }
+  /** Le Locataire : l'âme du premier round (avant la vague) ; passer la main (Colocation). */
+  | { type: 'soul'; creatureId: string; to: 0 | 1 | 2 }
   /** Décompte : choisir le dé qui sortira (`pick`), ou rejeter toute la main (`anew`). */
   | { type: 'hand'; creatureId: string; pick?: number; anew?: boolean }
   /** Ismérie : sa prédiction ; se taire (`silent`) ; en relire d'autres (`redraw`). */

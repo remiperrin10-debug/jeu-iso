@@ -13,6 +13,7 @@
  * Défaite : le cœur du fortin est détruit, le magicien meurt, ou plus personne ne peut se battre.
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
+import { bearerOf, soulHome } from '../combat/heroPowers3.ts';
 import { fillHand } from '../combat/heroPowers2.ts';
 import { lawIncome, lawsAtDawn, lawsOnFoe, offerOmen, omenDue, settleOmen } from './omens.ts';
 import { bossOpening } from '../combat/bosses.ts';
@@ -428,6 +429,8 @@ function armDefenders(ctx: Ctx): void {
   run.fallen = 0;
   run.spared = false;
   delete run.sewn;
+  delete run.lastBeat;
+  delete run.fourth;
   delete run.handThrows;
   delete run.handPick;
   fillHand(ctx);
@@ -448,6 +451,7 @@ function armDefenders(ctx: Ctx): void {
             (hasScar(s, 'fissure') ? 10 : 0) -
             10 * curseCount(s, 'lezarde'),
         );
+      if (c.id === run.heartId && bearerOf(s)) c.tempHp = Math.max(c.tempHp, 10);
       if (c.id === run.heartId && hasUpgrade(s, 'dome')) c.tempHp = Math.max(c.tempHp, 40);
       if (c.id === run.heartId && hasLegend(s, 'egide')) c.tempHp = Math.max(c.tempHp, 40);
       continue;
@@ -570,6 +574,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   if (!run) return;
   const fallen = s.creatures.filter((c) => c.side === 'enemy' && c.group === group);
   countKills(ctx, fallen);
+  soulHome(ctx);
   chronicle(ctx);
   s.creatures = s.creatures.filter((c) => !(c.side === 'enemy' && c.group === group));
   // Fosses à pieux : couvertes de nouveau.

@@ -101,6 +101,9 @@ import {
   degreeOf,
   foreseen,
   hasVariant,
+  CARRIED_MAP,
+  bearerOf,
+  heartCell,
   sewProblem,
   sewRange,
   threadEnds,
@@ -1044,7 +1047,10 @@ export class WorldScene extends Phaser.Scene {
     const run = this.session.state.survival;
     const tidy = !!run && !this.session.state.combat && run.phase !== 'fight';
     const ids = new Set(
-      this.session.state.creatures.filter((c) => !tidy || c.structure || !c.dead).map((c) => c.id),
+      this.session.state.creatures
+        // Le cœur que Cendre a ramassé n'est plus sur son socle.
+        .filter((c) => c.mapId !== CARRIED_MAP && (!tidy || c.structure || !c.dead))
+        .map((c) => c.id),
     );
     for (const [id, v] of this.views) {
       if (ids.has(id)) continue;
@@ -1215,6 +1221,26 @@ export class WorldScene extends Phaser.Scene {
   }
   private seam: Phaser.GameObjects.Graphics | null = null;
 
+  /** Cendre : la lueur du cœur, dans sa poitrine ; plus il est abîmé, plus il bat vite. */
+  private drawEmber(now: number): void {
+    const s = this.session.state;
+    const id = bearerOf(s)?.id;
+    const v = id ? this.views.get(id) : undefined;
+    if (!v && !this.ember) return;
+    const g = (this.ember ??= this.add.graphics().setBlendMode(Phaser.BlendModes.ADD));
+    g.clear();
+    const heart = this.creature(s.survival?.heartId ?? '');
+    if (!v?.container.visible || !heart || heart.dead) return;
+    const left = heart.hp / Math.max(1, maxHpOf(this.session.world, heart));
+    const beat = Math.pow(Math.abs(Math.sin(now / (260 + 420 * left))), 3);
+    g.setDepth(v.depth + 1);
+    const at = { x: v.feet.x, y: v.feet.y - 42 };
+    g.fillStyle(0xff4a1c, 0.1 + 0.1 * beat).fillCircle(at.x, at.y, 17 + 6 * beat);
+    g.fillStyle(0xff7a30, 0.22 + 0.2 * beat).fillCircle(at.x, at.y, 9 + 3 * beat);
+    g.fillStyle(0xffd08a, 0.5 + 0.4 * beat).fillCircle(at.x, at.y, 3.5 + 1.5 * beat);
+  }
+  private ember: Phaser.GameObjects.Graphics | null = null;
+
   /** Les planches du pont se brisent et tombent dans la brume. */
   private breakBridge(id: string): void {
     const b = survivalMapOf(this.session.state).bridges.find((x) => x.id === id);
@@ -1260,7 +1286,7 @@ export class WorldScene extends Phaser.Scene {
       const p = map.def.spawns[side];
       return p ? [{ x: p.x, y: p.y, name: sideName(s, this.session.world, side) }] : [];
     });
-    this.arrivals.show(map, at, survivalMapOf(s).heart);
+    this.arrivals.show(map, at, heartCell(s, survivalMapOf(s).heart));
   }
 
   // -------------------------------------------------------------------------
@@ -1301,7 +1327,13 @@ export class WorldScene extends Phaser.Scene {
       ...(map.bridges.length > 0 && !next
         ? []
         : sides.map(([k, p]) => at(p.x, p.y, 0, `Arrivée ${sideName(s, this.session.world, k)}`))),
-      at(map.heart[0], map.heart[1], 0, `${map.heartName} : s’il tombe, la run est perdue`),
+      bearerOf(s)
+        ? at(
+            ...heartCell(s, map.heart),
+            0,
+            'Cendre porte le cœur : si l’un des deux tombe, la run est perdue',
+          )
+        : at(map.heart[0], map.heart[1], 0, `${map.heartName} : s’il tombe, la run est perdue`),
     ];
     this.tourStep();
   }
@@ -4461,6 +4493,7 @@ export class WorldScene extends Phaser.Scene {
       v.setOccluded(isOccluded(this.mapView, v.feet, v.depth, v.gridPos.x, v.gridPos.y, works));
     }
     this.drawThreads();
+    this.drawEmber(this.time.now);
     this.veilFront();
     this.applyFog();
 

@@ -13,6 +13,7 @@
  * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
+import { soulTemplates, takeHeart } from '../combat/heroPowers3.ts';
 import { fillHand } from '../combat/heroPowers2.ts';
 import { freeLaw, offerOmen, pardon } from './omens.ts';
 import { planSides } from './sides.ts';
@@ -1486,8 +1487,13 @@ export function eventHeroes(
     .map((hero) => ({
       hero,
       bonus:
-        eventBonus(world, hero, check) +
-        (hero.id === s.survival?.heroId && hasTrait(s, 'temoin') ? 3 : 0),
+        Math.max(
+          eventBonus(world, hero, check),
+          // Le Locataire répond avec la meilleure de ses trois âmes.
+          ...(hero.id === s.survival?.heroId ? soulTemplates(s) : []).map((t) =>
+            eventBonus({ ...world, templates: { ...world.templates, [t.id]: t } }, hero, check),
+          ),
+        ) + (hero.id === s.survival?.heroId && hasTrait(s, 'temoin') ? 3 : 0),
     }))
     .sort((a, b) => b.bonus - a.bonus);
 }
@@ -2250,6 +2256,7 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
     else if (aliveGuards(s) < maxGuards(s)) recruitGuard(ctx);
     offerOath(ctx);
   }
+  takeHeart(ctx);
   if (hasVariant(s, 'decompte', 'a')) hero.noFate = true;
   fillHand(ctx);
   offerOmen(ctx);
@@ -2290,6 +2297,7 @@ export function levelUp(ctx: Ctx, intent: Extract<Intent, { type: 'levelUp' }>):
   if (base.oaths) spec.oaths = base.oaths;
   if (base.laws) spec.laws = base.laws;
   if (base.lies) spec.lies = base.lies;
+  if (base.soul !== undefined) spec.soul = base.soul;
   if (base.forgotten?.length && keepsForgotten(ctx.s)) spec.forgotten = base.forgotten;
   const own = run.levelTraits ?? [];
   if (own.length > 0 && !own.includes(c.trait ?? ''))

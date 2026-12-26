@@ -125,7 +125,16 @@ export function heroSheet(
       line('Pouvoir.', 'power', k.power),
       line('Prix.', 'price', k.price),
       line(`${k.relic.name}.`, 'relic', k.relic.effect),
-      stats(buildHeroTemplate(spec, 3)),
+      ...(k.souls
+        ? k.souls.map((x, soul) =>
+            h(
+              'div',
+              { class: 'hp-soul' },
+              h('b', {}, `${x.name}, ${x.summary.toLowerCase()}`),
+              stats(buildHeroTemplate({ ...spec, soul: soul as 0 | 1 | 2 }, 3)),
+            ),
+          )
+        : [stats(buildHeroTemplate(spec, 3))]),
     ),
     h(
       'div',

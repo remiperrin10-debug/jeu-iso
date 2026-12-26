@@ -277,23 +277,24 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 
 ### Héros (survie)
 
-Six héros prétirés (Vesper, Grisk, Ost, la Couturière, Décompte, Ismérie), chacun avec un pouvoir hors règles et son prix. Vesper est ouverte dès le départ ; le boss de la vague 5 ouvre Grisk ; ensuite une victoire en ouvre un autre, et la dernière rend le magicien personnalisé.
+Huit héros prétirés (Vesper, Grisk, Ost, la Couturière, Décompte, Ismérie, Cendre, le Locataire), chacun avec un pouvoir hors règles et son prix. Vesper est ouverte dès le départ ; le boss de la vague 5 ouvre Grisk ; ensuite une victoire en ouvre un autre, et la dernière rend le magicien personnalisé.
 
-| Élément                                                                              | Où                                                                          |
-| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| Fiches, textes, cartes, serments, ouverture                                          | `packages/shared/src/survival/heroes.ts`, `heroes2.ts`                      |
-| Pouvoirs en combat (retour, ombre, serments, Frappe de représailles)                 | `packages/shared/src/combat/heroPowers.ts`                                  |
-| Fil de la Couturière, main de dés de Décompte (`d20For`)                             | `packages/shared/src/combat/heroPowers2.ts`                                 |
-| Prédictions et lois d'Ismérie                                                        | `packages/shared/src/survival/omens.ts`, `laws.ts`                          |
-| Ce que le héros a en cours pendant la vague                                          | `packages/client/src/ui/heroStrip.ts`                                       |
-| Entre deux vagues (serment à choisir, réparation d'Ost, sorts à remplacer, question) | `packages/shared/src/survival/heroRun.ts`                                   |
-| Trois événements par héros                                                           | `packages/shared/src/survival/heroEvents.ts`, `heroEvents2.ts`              |
-| Écran de choix                                                                       | `packages/client/src/ui/heroPick.ts`                                        |
-| Ce qui est ouvert                                                                    | Navigateur (`ui/unlocks.ts`) et compte (`/api/heros`, table `hero_answers`) |
+| Élément                                                                              | Où                                                                               |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Fiches, textes, cartes, serments, ouverture                                          | `packages/shared/src/survival/heroes.ts`, `heroes2.ts`, `heroes3.ts`             |
+| Pouvoirs en combat (retour, ombre, serments, Frappe de représailles)                 | `packages/shared/src/combat/heroPowers.ts`                                       |
+| Fil de la Couturière, main de dés de Décompte (`d20For`)                             | `packages/shared/src/combat/heroPowers2.ts`                                      |
+| Cœur porté par Cendre, âmes du Locataire                                             | `packages/shared/src/combat/heroPowers3.ts`                                      |
+| Prédictions et lois d'Ismérie                                                        | `packages/shared/src/survival/omens.ts`, `laws.ts`                               |
+| Ce que le héros a en cours pendant la vague                                          | `packages/client/src/ui/heroStrip.ts`                                            |
+| Entre deux vagues (serment à choisir, réparation d'Ost, sorts à remplacer, question) | `packages/shared/src/survival/heroRun.ts`                                        |
+| Trois événements par héros                                                           | `packages/shared/src/survival/heroEvents.ts`, `heroEvents2.ts`, `heroEvents3.ts` |
+| Écran de choix                                                                       | `packages/client/src/ui/heroPick.ts`                                             |
+| Ce qui est ouvert                                                                    | Navigateur (`ui/unlocks.ts`) et compte (`/api/heros`, table `hero_answers`)      |
 
-Hypothèses : le harnois d'Ost ajoute toujours +3 aux Réflexes (Rempart ne vaut dans les règles que contre des dégâts) ; sa Frappe de représailles ne répond qu'aux Frappes, pas aux sorts ; les sorts d'école de Vesper ne s'oublient jamais ; la Frappe stratégique de Décompte vaut pour sa première Frappe du tour, sans l'action Concevoir un stratagème ; ses dés ne servent ni à l'initiative, ni aux tests nus, ni aux événements ; la Couturière n'a pas de familier ni de maléfice, et Ismérie n'a pas de malédiction d'oracle : leur pouvoir en tient lieu. Les portraits et figurines sont empruntés à d'autres personnages en attendant les leurs.
+Hypothèses : le harnois d'Ost ajoute toujours +3 aux Réflexes (Rempart ne vaut dans les règles que contre des dégâts) ; sa Frappe de représailles ne répond qu'aux Frappes, pas aux sorts ; les sorts d'école de Vesper ne s'oublient jamais ; la Frappe stratégique de Décompte vaut pour sa première Frappe du tour, sans l'action Concevoir un stratagème ; ses dés ne servent ni à l'initiative, ni aux tests nus, ni aux événements ; la Couturière n'a pas de familier ni de maléfice, et Ismérie n'a pas de malédiction d'oracle : leur pouvoir en tient lieu. Le cœur que porte Cendre reste dans l'état de la partie, sur une carte à part (`CARRIED_MAP`) : il garde ses PV mais n'est plus une cible, et sa Solidité ne compte plus. Les trois âmes du Locataire partagent les PV du corps (8 par niveau, armure légère) quelle que soit leur classe ; aux événements, il répond avec la meilleure des trois. Les portraits et figurines sont empruntés à d'autres personnages en attendant les leurs.
 
-Mesures au fortin, joué par l'ordinateur (48 runs par case, danger moyen ; `--heros vesper|grisk|ost|couturiere|decompte|ismerie[:a|:b]`) : Vesper 2 %, Grisk 17 %, Ost 10 % de victoires en mode normal ; en Challenger, Grisk 0 % et Ost 2 %. La Couturière 10 %, Décompte 17 %, Ismérie 8 % en mode normal ; 0 % pour les trois en Challenger. Les variantes et les autres cartes n'ont pas été mesurées.
+Mesures au fortin, joué par l'ordinateur (48 runs par case, danger moyen ; `--heros vesper|grisk|ost|couturiere|decompte|ismerie|cendre|locataire[:a|:b]`) : Vesper 2 %, Grisk 17 %, Ost 10 % de victoires en mode normal ; en Challenger, Grisk 0 % et Ost 2 %. La Couturière 10 %, Décompte 17 %, Ismérie 8 % en mode normal ; 0 % pour les trois en Challenger. Cendre 46 %, le Locataire 17 % en mode normal ; 0 % pour les deux en Challenger. Cendre est trop forte en mode normal, où le cœur se répare tout seul entre les vagues : laissé ainsi, ce mode doit être masqué. Les variantes et les autres cartes n'ont pas été mesurées.
 
 ### Menaces et pactes (survie, étape A)
 

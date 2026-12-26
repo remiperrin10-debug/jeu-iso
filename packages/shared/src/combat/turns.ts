@@ -6,6 +6,7 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { soulTurn } from './heroPowers3.ts';
 import { fillHand, tidyThreads } from './heroPowers2.ts';
 import { dreadTouch, endDread, inDread } from './feats24.ts';
 import { savesAtTurnEnd } from './spells24.ts';
@@ -268,6 +269,8 @@ export function startTurn(ctx: Ctx, id: string): void {
     }
     if (combat.round === 1 && hasTrait(ctx.s, 'devant')) combat.actionsLeft += 1;
   }
+  delete combat.beats;
+  soulTurn(ctx, c);
   if (id === ctx.s.survival?.heroId && canAct(c) && hasTrait(ctx.s, 'somme')) {
     const hand = fillHand(ctx);
     if (new Set(hand).size < hand.length) {

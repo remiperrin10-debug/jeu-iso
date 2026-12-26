@@ -5,6 +5,7 @@
  */
 import type { EventDef } from './events.ts';
 import { HERO_EVENTS_2 } from './heroEvents2.ts';
+import { HERO_EVENTS_3 } from './heroEvents3.ts';
 
 export const HERO_EVENTS: readonly EventDef[] = [
   // --- Vesper ---
@@ -286,4 +287,5 @@ export const HERO_EVENTS: readonly EventDef[] = [
     ],
   },
   ...HERO_EVENTS_2,
+  ...HERO_EVENTS_3,
 ];

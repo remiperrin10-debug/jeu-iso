@@ -42,6 +42,14 @@ import {
   energyWithArticle,
   summonsOf,
   hasKit,
+  SOUL_IDS,
+  beatCost,
+  beatDice,
+  beatProblem,
+  beatRange,
+  beatTargets,
+  soulName,
+  soulOf,
   maxThreads,
   sewCost,
   sewRange,
@@ -80,6 +88,7 @@ import { UI_BAR_HEIGHT, characterColor } from '../config.ts';
 import { statusText } from '../render/states.ts';
 import { FONT_TEXT, FONT_TITLE, SkinPanel, buttonBack, iconKey } from '../render/skin.ts';
 import { labelAmong } from '../render/labels.ts';
+import { SOUL_ICONS } from '../ui/campIcons.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
 import { SummonPicker } from '../ui/summonPicker.ts';
 import { HudTip } from '../ui/hudTip.ts';
@@ -124,7 +133,7 @@ const COMMON: readonly RegExp[] = [
   /^Retarder/,
 ];
 const CLASS_ACTIONS =
-  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre|Ombre|Échanger|Coudre)/;
+  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre|Ombre|Échanger|Coudre|Battement|Passer la main)/;
 const FIRST_COMMON = 3;
 /** Temps pour confirmer une fin de tour avec des actions en réserve. */
 const END_ASK_MS = 4000;
@@ -1256,6 +1265,36 @@ export class CombatHud extends Phaser.Scene {
           'Il prend la place de son ombre, et elle la sienne.',
         );
     }
+    if (me.id === this.state.survival?.heroId && hasKit(this.state, 'cendre')) {
+      const n = beatTargets(this.state, world).length;
+      const cost = beatCost(this.state);
+      add(
+        'actions',
+        'Battement ◆',
+        noAction ?? beatProblem(this.state) ?? (n === 0 ? 'Aucun ennemi à portée' : undefined),
+        () => this.act({ type: 'heartbeat', creatureId: me.id }),
+        `Le cœur bat : ${beatDice(this.state)}d6 de feu à tous les ennemis à ${beatRange(this.state)} ft (Réflexes de base DD ${t.spellcasting?.dc ?? 10}).${cost ? ` Coûte ${cost} PV au cœur.` : ''} Maintenant : ${n === 0 ? 'personne' : `${n} ennemi${n > 1 ? 's' : ''}`}.`,
+      );
+    }
+    if (me.id === this.state.survival?.heroId && hasVariant(this.state, 'locataire', 'a')) {
+      const now = soulOf(this.state);
+      add(
+        'actions',
+        'Passer la main ◆',
+        noAction ?? (this.state.combat?.soulMoved ? 'Déjà fait ce tour-ci' : undefined),
+        () =>
+          this.openPopover(
+            'À qui passer la main ?',
+            SOUL_IDS.filter((id) => id !== now).map((id) => ({
+              label: soulName(id),
+              icon: SOUL_ICONS[id] ?? 'niveau',
+              enabled: true,
+              run: () => this.act({ type: 'soul', creatureId: me.id, to: id }),
+            })),
+          ),
+        'Une autre âme prend le corps tout de suite, avec sa classe et ses armes. Une fois par tour.',
+      );
+    }
     if (me.id === this.state.survival?.heroId && hasKit(this.state, 'couturiere')) {
       const free = sewCost(this.state) === 0;
       const n = threadEnds(this.state);
@@ -1857,6 +1896,7 @@ export class CombatHud extends Phaser.Scene {
 
     this.barHeight = 0;
     const hudRects: { x: number; y: number; w: number; h: number }[] = [];
+    let menuOpen = false;
     if (combat && combat.activeId !== this.lastActiveId) {
       this.lastActiveId = combat.activeId;
       this.popover = null;
@@ -1911,8 +1951,11 @@ export class CombatHud extends Phaser.Scene {
       if (this.popover && me && this.mode.kind === 'auto') {
         const r = this.drawPopover(this.popover, barY, width);
         hudRects.push(r);
+        menuOpen = true;
       }
     }
+    // Le bandeau du héros (ui/heroStrip.ts) laisse la place au petit menu.
+    this.game.events.emit('hud-popover', menuOpen);
     this.registry.set('hudRects', hudRects);
     this.registry.set('hudBarHeight', this.barHeight);
 
@@ -2153,16 +2196,19 @@ export class CombatHud extends Phaser.Scene {
     combat: NonNullable<GameState['combat']>,
   ): Phaser.GameObjects.GameObject[] {
     const pips = this.add.graphics();
-    for (let i = 0; i < 3; i++) {
-      const cx = 22 + i * 22;
+    // Quatre ou cinq actions (Maître Sourcil, Sablier fendu…) : des losanges plus serrés.
+    const shown = Math.max(3, Math.min(5, combat.actionsLeft));
+    const size = shown > 4 ? 6 : shown > 3 ? 7 : 8;
+    for (let i = 0; i < shown; i++) {
+      const cx = shown > 3 ? 13 + (i * 60) / (shown - 1) : 22 + i * 22;
       const cy = 18;
       pips.fillStyle(i < combat.actionsLeft ? 0xe2b857 : 0x6b5330, 1);
       pips.fillPoints(
         [
-          { x: cx, y: cy - 8 },
-          { x: cx + 8, y: cy },
-          { x: cx, y: cy + 8 },
-          { x: cx - 8, y: cy },
+          { x: cx, y: cy - size },
+          { x: cx + size, y: cy },
+          { x: cx, y: cy + size },
+          { x: cx - size, y: cy },
         ],
         true,
       );

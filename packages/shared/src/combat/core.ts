@@ -5,6 +5,16 @@
  * l'état reçu n'est jamais modifié.
  */
 import {
+  CARRIED_MAP,
+  bearerOf,
+  caughtOut,
+  feedHeart,
+  fourthTenant,
+  shareWithHeart,
+  soulDamage,
+  startledAwake,
+} from './heroPowers3.ts';
+import {
   afterCount,
   d20For,
   misledDie,
@@ -194,7 +204,9 @@ export function fail(reason: RejectReason, message: string): never {
   throw new RuleError(reason, message);
 }
 
-export function log(ctx: Ctx, kind: LogEntry['kind'], text: string): void {
+export function log(ctx: Ctx, kind: LogEntry['kind'], said: string): void {
+  // « de Le Locataire » s'écrit « du Locataire ».
+  const text = said.replace(/\bde Le Locataire/g, 'du Locataire').replace(/\bà Le Loc/g, 'au Loc');
   ctx.s.log.push({ kind, text });
   if (ctx.s.log.length > LOG_LIMIT) ctx.s.log.splice(0, ctx.s.log.length - LOG_LIMIT);
 }
@@ -335,6 +347,7 @@ export function offGuardReasons(
   // Lot 9, étape 4 : confus.
   if (isConfused(target)) out.push('confus');
   if (shadeBehind(s, attacker, target)) out.push('l’ombre dans son dos');
+  if (caughtOut(s, attacker)) out.push('arrivée de Mouche');
   if (hasTrait(s, 'patron') && threadOf(s, target.id)) out.push('patron de papier');
   if (hasEffect(target, 'paralyzed')) out.push('paralysé');
   // Lot 8, étape 3 : en pleine escalade (sans Vitesse d'escalade).
@@ -493,6 +506,8 @@ export function defenseParts(
   const parts: ModifierPart[] = [{ label: 'CA', value: templateOf(world, target).ac }];
   const circ = circumstanceAc(world, target, cover, extra);
   if (circ) parts.push(circ);
+  const lure = templateOf(world, target).abilities.lure ?? 0;
+  if (lure > 0) parts.push({ label: 'le cœur les attire', value: -lure });
   if (offGuard.length > 0)
     parts.push({ label: `pris au dépourvu (${offGuard.join(', ')})`, value: -2 });
   const st = statusPenalty(target, true, true, false, true);
@@ -1207,6 +1222,8 @@ function damageParts(
     if (blade > 0) flat.push({ value: blade, label: 'serment' });
     const dead = hasTrait(s, 'vengeance') ? Math.min(3, run.fallen ?? 0) : 0;
     if (dead > 0) dice.push({ count: dead, sides: 4, label: 'ils sont tous là' });
+    const cleaver = weapon.kind === 'melee' ? soulDamage(s, false) : 0;
+    if (cleaver > 0) flat.push({ value: cleaver, label: 'le couperet' });
     if (weapon.kind === 'ranged' && hasTrait(s, 'deux-mains')) {
       const near = throwerOf(s, world, attacker, target, weapon);
       if (near.shade) dice.push({ count: 1, sides: 4, label: 'deux mains gauches' });
@@ -1854,6 +1871,7 @@ export function applyDamage(ctx: Ctx, target: Creature, ...rest: DamageArgs): vo
   if (ctx.s.survival && pool > 0)
     recordHit(ctx, target, Math.max(0, pool - target.hp - target.tempHp), lived);
   if (ctx.s.combat?.threads?.length) pullThread(ctx, target, life - target.hp);
+  if (rest[1] && lived && !target.dead) startledAwake(ctx, target);
 }
 
 type DamageArgs = [
@@ -1889,6 +1907,7 @@ function recordHit(ctx: Ctx, target: Creature, dealt: number, lived: boolean): v
       : by.npcAlly
         ? ['gardes', 'Gardes']
         : [by.id, by.name];
+  if (down && key === run.heroId) feedHeart(ctx);
   if (down && key === run.heroId)
     run.tally = { ...(run.tally ?? tally), mageKills: (run.tally ?? tally).mageKills + 1 };
   const now = run.tally ?? tally;
@@ -1943,8 +1962,10 @@ function hurt(
     log(ctx, 'damage', 'Sapeurs : +3 dégâts.');
     amount += SAPPER_DAMAGE;
   }
+  // Le cœur que porte Cendre n'a plus son socle : sa Solidité ne compte pas.
+  const bare = target.mapId === CARRIED_MAP;
   const hardness =
-    (templateOf(ctx.world, target).hardness ?? 0) +
+    (bare ? 0 : (templateOf(ctx.world, target).hardness ?? 0)) +
     (target.plated ? 3 : 0) +
     (target.structure && hasRelic(ctx.s, 'macon') ? 2 : 0) +
     (['gate', 'door', 'palisade', 'barricade'].includes(target.structure ?? '') &&
@@ -1956,6 +1977,7 @@ function hurt(
     log(ctx, 'damage', `Solidité ${hardness} de ${target.name} : ${amount} → ${after}.`);
     amount = after;
   }
+  amount = shareWithHeart(ctx, target, amount);
   const shielded = Math.min(target.tempHp, Math.max(0, amount));
   ctx.events.push({
     type: 'damage',
@@ -2011,6 +2033,7 @@ function hurt(
     log(ctx, 'reaction', `Larme de phénix : ${target.name} reste debout à 1 PV.`);
   }
   if (target.hp === 0 && target.id === run?.heroId && comeBack(ctx, target)) return;
+  if (target.hp === 0 && fourthTenant(ctx, target)) return;
   // Un boss ne meurt pas avant sa seconde phase : elle se déclenche juste après (combat/bosses.ts).
   if (target.hp === 0 && run?.boss?.creatureId === target.id && !run.boss.enraged) {
     target.hp = 1;
@@ -2098,7 +2121,11 @@ function relicBacklash(ctx: Ctx, target: Creature, hurt: number): void {
   if (target.id === s.survival?.heroId && hurt > 0 && hasRelic(s, 'miroir')) {
     log(ctx, 'damage', `Miroir fêlé : ${by.name} subit 4 dégâts de force.`);
     applyDamage(ctx, by, 4, false, 0, 'force');
-  } else if (target.structure === 'heart' && hurt > 0 && hasRelic(s, 'epines')) {
+  } else if (
+    (target.structure === 'heart' || bearerOf(s)?.id === target.id) &&
+    hurt > 0 &&
+    hasRelic(s, 'epines')
+  ) {
     log(ctx, 'damage', `Cœur d’épines : ${by.name} subit 8 dégâts de force.`);
     applyDamage(ctx, by, 8, false, 0, 'force');
   } else if (
@@ -2702,6 +2729,8 @@ export function performStrike(
   if (!opts.reaction) noteWeaponUse(ctx, attacker, weaponId, isSuccess(degree));
   if (!opts.reaction) countAttack(ctx, attacker, target);
   else attacker.cover = 'none';
+  if (!opts.reaction && attacker.id === ctx.s.survival?.heroId && ctx.s.survival.soulEdge)
+    ctx.s.survival.soulEdge -= 1;
   afterCount(ctx, attacker, target, natural, isSuccess(degree), degree === 'critSuccess');
   // Tranchant (barbare 6) et Coup de poignard opportun (roublard 8).
   if (isSuccess(degree) && ev.weapon.kind === 'melee' && !target.structure) {

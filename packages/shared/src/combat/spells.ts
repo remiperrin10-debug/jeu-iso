@@ -3,6 +3,7 @@
  * choix des cibles et des zones, jets d'attaque de sort, jets de sauvegarde, soins.
  * resolveSpell() sert à la fois à la résolution, à l'aperçu de l'interface et à l'IA.
  */
+import { soulDamage, stoked } from './heroPowers3.ts';
 import { bespell, communalHealing, explosiveArrival, sustainDread } from './feats24.ts';
 import { fearless, hasMinor, hasPact, hasRelic } from '../survival/relics.ts';
 import { applyLot10Spell, dispelTargetAt, heldWeaponOf, tryCounterspell } from './spells10.ts';
@@ -350,6 +351,8 @@ export function empowered(s: GameState, caster: Creature, spell: SpellDef): Spel
   const flat =
     forgottenDamage(s) +
     omenDamage(s) +
+    soulDamage(s, true) +
+    stoked(s, spell.damage.type === 'fire') +
     (hasRelic(s, 'avarice') ? Math.min(5, Math.floor(s.money / 4000)) : 0) +
     (hasMinor(s, 'dent') && spell.rank === 0 ? 2 : 0);
   if (die + flat === 0) return spell;

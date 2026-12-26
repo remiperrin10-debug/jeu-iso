@@ -2398,8 +2398,12 @@
   font-family: 'Texte Jeu', Arial, sans-serif;
   font-size: 16px;
 }
+.hs.covered,
 .hs.hidden {
   display: none;
+}
+.hs-omen {
+  color: #e9dcc0;
 }
 .hs-label {
   color: #b9a988;
@@ -2450,4 +2454,63 @@
 .rw-card.omen .loss {
   color: #f0967e;
   font-size: 15px;
+}
+
+/* Le Locataire : les trois âmes, pendant la vague et avant. */
+.hs-soul {
+  display: grid;
+  grid-template-columns: 38px auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 3px 10px 3px 3px;
+  border: 1px solid #5d4a2c;
+  opacity: 0.6;
+}
+.hs-soul .it-icon {
+  grid-row: span 2;
+  width: 38px;
+  height: 38px;
+}
+.hs-soul .it-icon img {
+  width: 100%;
+  height: 100%;
+}
+.hs-soul b {
+  align-self: end;
+  line-height: 1.1;
+}
+.hs-soul small {
+  align-self: start;
+  min-height: 15px;
+  font-size: 14px;
+  line-height: 1.1;
+  color: #c9b88f;
+}
+.hs-soul.next {
+  opacity: 0.9;
+  border-style: dashed;
+  border-color: #b38b45;
+}
+.hs-soul.now {
+  opacity: 1;
+  border: 1px solid #ffe066;
+  background: rgba(120, 90, 30, 0.35);
+}
+.sv-souls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.sv-souls .gp-btn.on {
+  border-color: #ffe9ae;
+  background: #4a3416;
+  color: #ffe9ae;
+}
+.hp-soul {
+  margin-top: 8px;
+}
+.hp-soul > b {
+  color: #f0d79a;
 }

@@ -1,3 +1,4 @@
+import { pickSoul } from '../combat/heroPowers3.ts';
 import { chooseOmen } from '../survival/omens.ts';
 import { mendWork } from '../survival/challenger.ts';
 import {
@@ -158,6 +159,10 @@ export function applyIntent(
       );
     case 'chooseOath':
       return applyWithCtx(state, world, (ctx) => chooseOath(ctx, intent), intent, answers);
+    case 'soul':
+      return state.combat
+        ? applyCombat(state, intent, world, answers)
+        : applyWithCtx(state, world, (ctx) => pickSoul(ctx, intent), intent, answers);
     case 'chooseOmen':
       return applyWithCtx(state, world, (ctx) => chooseOmen(ctx, intent), intent, answers);
     case 'mendHero':

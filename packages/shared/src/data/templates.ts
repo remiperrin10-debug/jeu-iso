@@ -115,6 +115,8 @@ export interface Abilities {
    * meilleure que la Dextérité (arme à distance, agile ou de finesse).
    */
   strategicStrikeDice?: number;
+  /** Cendre : le cœur s'entend, on a ce bonus à l'attaque contre elle. */
+  lure?: number;
   /** Lot 7 : taille du dé d'attaque sournoise (6 par défaut ; 4 pour le kobold guerrier). */
   sneakAttackDie?: number;
   /** Lot 7 : attaque sournoise d'une créature (Monster Core) : avec n'importe quelle arme. */

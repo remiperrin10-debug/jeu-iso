@@ -5,6 +5,16 @@
 import type Phaser from 'phaser';
 import type { GameState } from '@jeu-iso/shared';
 import {
+  SOUL_GIFTS,
+  SOUL_IDS,
+  beatCost,
+  beatDice,
+  beatProblem,
+  beatRange,
+  beatTargets,
+  nextSoul,
+  soulName,
+  soulOf,
   dieAt,
   distanceFeet,
   hasKit,
@@ -15,7 +25,9 @@ import {
   throwsLeft,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
+import { SOUL_ICONS } from './campIcons.ts';
 import { button, h } from './dom.ts';
+import { paint } from './goods.ts';
 
 const STATUS = { open: 'Tient encore', kept: 'Réalisée', broken: 'C’est faux' } as const;
 
@@ -24,6 +36,8 @@ export class HeroStrip {
   private readonly session: Session;
   private readonly game: Phaser.Game;
   private busy = false;
+  /** Un petit menu de la barre est ouvert au même endroit. */
+  private covered = false;
 
   constructor(session: Session, game: Phaser.Game) {
     this.session = session;
@@ -35,10 +49,16 @@ export class HeroStrip {
       this.busy = b;
       this.refresh();
     });
+    game.events.on('hud-popover', (open: boolean) => {
+      if (open === this.covered) return;
+      this.covered = open;
+      this.refresh();
+    });
     this.refresh();
   }
 
   private refresh(): void {
+    this.el.classList.toggle('covered', this.covered);
     if (this.busy) return;
     const s = this.session.state;
     const body = s.combat && !s.combat.outcome ? this.lines(s) : [];
@@ -50,6 +70,8 @@ export class HeroStrip {
     if (hasKit(s, 'decompte')) return this.hand(s);
     if (hasKit(s, 'ismerie')) return this.omen(s);
     if (hasKit(s, 'couturiere')) return this.threads(s);
+    if (hasKit(s, 'cendre')) return this.beat(s);
+    if (hasKit(s, 'locataire')) return this.souls(s);
     return [];
   }
 
@@ -90,6 +112,63 @@ export class HeroStrip {
         title: 'Boulier du juge : toute sa main repart, une autre arrive. Sans action.',
         disabled: left < 1 ? 'Déjà servi cette vague.' : mine ? false : 'Pendant son tour.',
       }),
+    ];
+  }
+
+  /** Cendre : ce que ferait un battement maintenant. */
+  private beat(s: GameState): HTMLElement[] {
+    const problem = beatProblem(s);
+    const n = beatTargets(s, this.session.world).length;
+    const cost = beatCost(s);
+    return [
+      h('span', { class: 'hs-label' }, 'Battement'),
+      h(
+        'span',
+        {
+          class: 'hs-omen',
+          title: 'Le cœur prend en entier chaque coup qu’elle reçoit.',
+        },
+        `${beatDice(s)}d6 de feu à ${beatRange(s)} ft${cost ? `, ${cost} PV du cœur` : ''}`,
+      ),
+      h(
+        'b',
+        { class: `hs-status ${problem ? 'broken' : n > 0 ? 'kept' : 'open'}` },
+        problem ?? (n === 0 ? 'Personne à portée' : `${n} ennemi${n > 1 ? 's' : ''} à portée`),
+      ),
+    ];
+  }
+
+  /** Le Locataire : qui tient le corps, et qui vient ensuite. */
+  private souls(s: GameState): HTMLElement[] {
+    const now = soulOf(s);
+    const next = nextSoul(s);
+    const started = s.survival?.soulRound !== undefined;
+    return [
+      ...SOUL_IDS.map((id) =>
+        h(
+          'span',
+          {
+            class: `hs-soul${started && id === now ? ' now' : ''}${id === next ? ' next' : ''}`,
+            title: `${soulName(id)}. Cadeau d’arrivée : ${SOUL_GIFTS[id] ?? ''}`,
+          },
+          paint(SOUL_ICONS[id] ?? 'niveau'),
+          h('b', {}, soulName(id)),
+          h(
+            'small',
+            {},
+            started && id === now
+              ? id === next
+                ? 'reste au prochain round'
+                : 'tient le corps'
+              : id === next
+                ? started
+                  ? 'prochain round'
+                  : 'premier round'
+                : '',
+          ),
+        ),
+      ),
+      ...(next === null ? [h('span', { class: 'hs-label' }, 'Suite au hasard')] : []),
     ];
   }
 
