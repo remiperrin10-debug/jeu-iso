@@ -747,7 +747,7 @@ export class CampPanel {
           `${hero.hp}/${max} PV`,
         ),
         mend('Réparer · 1 pièce', 1),
-        pieces > 1 ? mend(`${pieces} pièces`, pieces) : null,
+        pieces > 1 ? mend(`Tout · ${pieces} pièces`, pieces) : null,
       ),
       h(
         'p',

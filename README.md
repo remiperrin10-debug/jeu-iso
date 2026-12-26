@@ -290,6 +290,8 @@ Trois héros prétirés, chacun avec un pouvoir hors règles et son prix. Vesper
 
 Hypothèses : le harnois d'Ost ajoute toujours +3 aux Réflexes (Rempart ne vaut dans les règles que contre des dégâts) ; sa Frappe de représailles ne répond qu'aux Frappes, pas aux sorts ; les sorts d'école de Vesper ne s'oublient jamais. Les portraits et figurines sont empruntés à d'autres personnages en attendant les leurs.
 
+Mesures au fortin, joué par l'ordinateur (48 runs par case, danger moyen ; `--heros vesper|grisk|ost[:a|:b]`) : Vesper 2 %, Grisk 17 %, Ost 10 % de victoires en mode normal ; en Challenger, Grisk 0 % et Ost 2 %. Les variantes et les autres cartes n'ont pas été mesurées.
+
 ### Menaces et pactes (survie, étape A)
 
 Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/src/survival/threats.ts`.
