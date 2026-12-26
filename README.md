@@ -442,15 +442,15 @@ Règles : `packages/shared/src/combat/siege.ts`. Chiffres simplifiés pour une s
 
 ### Renforts du mode survie, barde et ensorceleur (lot 11)
 
-| Action                       | Commande                                                                                                                                                                     |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Action                       | Commande                                                                                                                                                                                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Engager un renfort           | Intendance, « Boutique », rubrique Renforts : Kael, Lyra, Bram, Sora, Isaure, Elio (barde), Ysolde (ensorceleuse), Maëlys (archère), Torvald (lanceur), Aldis (championne), Aubin (moine), Orme (druide), Zélie (alchimiste), 80 po ; deux au plus |
-| Renfort en récompense        | Après les vagues 5 et 8, la récompense « Renfort » propose un de ces personnages (sinon des gardes)                                                                          |
-| Jouer un renfort             | Comme un héros : clic sur son pion ou son portrait ; il agit à son tour d'initiative                                                                                         |
-| Sorts spontanés              | Onglet « Sorts » : le rang se choisit dans le petit menu ; la fiche (C) montre les emplacements libres par rang et le répertoire (★ = sort emblématique)                     |
-| Hymne de courage (Elio)      | « Hymne de courage ◆ » : +1 aux attaques, aux dégâts et contre la terreur des alliés à 60 ft ; « … · persistante » : Composition persistante                                 |
-| Contre-représentation (Elio) | Fenêtre de réaction quand un allié à 60 ft résiste à un effet auditif ou visuel ; fiche (C) : « Contre-représentation automatique »                                          |
-| Volée de griffes (Ysolde)    | Onglet « Sorts », « Volée de griffes ◆◆ », clic sur deux ennemis à 10 ft l'un de l'autre (ou deux fois le même)                                                              |
+| Renfort en récompense        | Après les vagues 5 et 8, la récompense « Renfort » propose un de ces personnages (sinon des gardes)                                                                                                                                                |
+| Jouer un renfort             | Comme un héros : clic sur son pion ou son portrait ; il agit à son tour d'initiative                                                                                                                                                               |
+| Sorts spontanés              | Onglet « Sorts » : le rang se choisit dans le petit menu ; la fiche (C) montre les emplacements libres par rang et le répertoire (★ = sort emblématique)                                                                                           |
+| Hymne de courage (Elio)      | « Hymne de courage ◆ » : +1 aux attaques, aux dégâts et contre la terreur des alliés à 60 ft ; « … · persistante » : Composition persistante                                                                                                       |
+| Contre-représentation (Elio) | Fenêtre de réaction quand un allié à 60 ft résiste à un effet auditif ou visuel ; fiche (C) : « Contre-représentation automatique »                                                                                                                |
+| Volée de griffes (Ysolde)    | Onglet « Sorts », « Volée de griffes ◆◆ », clic sur deux ennemis à 10 ft l'un de l'autre (ou deux fois le même)                                                                                                                                    |
 
 ### Sauvegardes (lot 6)
 
