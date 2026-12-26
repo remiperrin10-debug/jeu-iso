@@ -7,7 +7,7 @@
  * dégâts, les chausse-trappes sont trop abîmées : la case redevient sûre.
  *
  * Hypothèses : le piège vaut pour tout le monde (alliés compris) ; le déplacement continue après le
- * test ; l'IA ne contourne pas les chausse-trappes.
+ * test ; les ennemis ne contournent pas les pièges, les gardes si (26/12/2026).
  */
 import { wornSkillBonus } from '../data/worn.ts';
 import type { Pos } from '../grid/types.ts';

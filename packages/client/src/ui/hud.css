@@ -16,7 +16,8 @@
     sans-serif;
   pointer-events: none;
 }
-.hud-tip.hidden {
+.hud-tip.hidden,
+.asking .hud-tip {
   display: none;
 }
 .hud-tip b {

@@ -70,7 +70,7 @@ import { UI_BAR_HEIGHT, characterColor } from '../config.ts';
 import { statusText } from '../render/states.ts';
 import { fourStatsText } from '../ui/statCard.ts';
 import { FONT_TEXT, FONT_TITLE, SkinPanel, buttonBack, iconKey } from '../render/skin.ts';
-import { shortLabel } from '../render/labels.ts';
+import { labelAmong } from '../render/labels.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
 import { HudTip } from '../ui/hudTip.ts';
 import { JournalPanel } from '../ui/journalPanel.ts';
@@ -198,6 +198,8 @@ export class CombatHud extends Phaser.Scene {
   /** Place des portraits dessinés : un survol ne survit pas à la carte qui disparaît. */
   private tileW = TILE_W;
   private cardRects = new Map<string, { x: number; w: number }>();
+  /** En visée : pourquoi chaque créature ne peut pas être visée. */
+  private vetoes = new Map<string, string>();
   /** Un bouton ou une carte « ? » montre son infobulle. */
   private tipHeld = false;
   /** Barre d'initiative figée pendant notre tour : rien ne glisse sous la souris. */
@@ -267,9 +269,17 @@ export class CombatHud extends Phaser.Scene {
       this.refresh();
     });
     const onBusy = (b: boolean): void => {
+      const was = this.busy;
       this.busy = b;
       this.refresh();
+      if (was && !b) this.playQueued();
     };
+    const onVetoes = (v: Map<string, string> | null): void => {
+      if (!v && this.vetoes.size === 0) return;
+      this.vetoes = v ?? new Map();
+      this.refresh();
+    };
+    this.game.events.on('aim-vetoes', onVetoes);
     const onTooltip = (lines: string[] | null): void => {
       const all = [...(this.card ? [this.card.text] : []), ...(lines ?? [])];
       this.tooltip.setVisible(all.length > 0).setText(all.join('\n'));
@@ -285,6 +295,7 @@ export class CombatHud extends Phaser.Scene {
     this.game.events.on('fog-hidden', onFog);
     const onModeSync = (mode: CombatMode): void => {
       this.popover = null;
+      if (mode.kind === 'auto' && this.mode.kind !== 'auto') this.dropCard();
       this.mode = mode;
       this.refresh();
     };
@@ -301,6 +312,7 @@ export class CombatHud extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, this.refresh, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribe();
+      this.game.events.off('aim-vetoes', onVetoes);
       this.game.events.off('combat-busy', onBusy);
       this.game.events.off('hud-tooltip', onTooltip);
       this.game.events.off('banner', onBanner);
@@ -350,6 +362,7 @@ export class CombatHud extends Phaser.Scene {
   }
 
   private setMode(mode: CombatMode): void {
+    if (mode.kind === 'auto' && this.mode.kind !== 'auto') this.dropCard();
     this.mode = mode;
     this.popover = null;
     this.game.events.emit('combat-mode', mode);
@@ -366,6 +379,12 @@ export class CombatHud extends Phaser.Scene {
     if (this.mode.kind === 'auto') return false;
     this.setMode({ kind: 'auto' });
     return true;
+  }
+
+  /** La visée s'arrête : le portrait qui servait à viser ne retient plus l'infobulle. */
+  private dropCard(): void {
+    this.card = null;
+    this.tooltip.setVisible(false).setText('');
   }
 
   private setTab(tab: Tab): void {
@@ -518,8 +537,30 @@ export class CombatHud extends Phaser.Scene {
     this.act({ type: 'endTurn', creatureId: me.id });
   }
 
+  /**
+   * Touche tapée pendant une animation : la dernière est gardée, et jouée à la fin si c'est encore
+   * le tour du même héros et si le même bouton est là.
+   */
+  private queued: { id: string; label: string; i: number } | null = null;
+
+  private playQueued(): void {
+    const q = this.queued;
+    this.queued = null;
+    if (!q || !this.state.combat || this.state.pendingReaction) return;
+    if (this.state.combat.activeId !== q.id || !this.activeMember()) return;
+    const same = this.buttons[q.i]?.label === q.label ? q.i : -1;
+    const i = same >= 0 ? same : this.buttons.findIndex((b) => b.label === q.label);
+    if (i >= 0) this.press(i);
+  }
+
   private press(i: number): void {
-    if (!this.state.combat || this.busy) return;
+    if (!this.state.combat) return;
+    if (this.busy) {
+      const me = this.activeMember();
+      const b = this.popover ? undefined : this.buttons[i];
+      if (me && b?.label) this.queued = { id: me.id, label: b.label, i };
+      return;
+    }
     // Petit menu ouvert : les touches choisissent dans le menu.
     const b = this.popover ? this.popover.items[i] : this.buttons[i];
     if (!this.popover) this.pressedX = this.buttonX[i] ?? BUTTONS_X;
@@ -1904,12 +1945,16 @@ export class CombatHud extends Phaser.Scene {
         this.initiative.add([box, q]);
         return;
       }
+      // En visée : le portrait d'un allié est cerné de vert, celui qu'on ne peut pas viser est éteint.
+      const aiming = this.mode.kind !== 'auto' && !!this.activeMember();
+      const veto = aiming ? this.vetoes.get(id) : undefined;
+      const friend = aiming && c.side === 'party' && id !== combat.activeId;
       const color = c.side === 'enemy' ? 0x5a1f1c : 0x2b2018;
       if (!c.dead) this.cardRects.set(id, { x, w: cardW });
       const box = this.add
         .rectangle(x, 0, cardW, h, color, 0.95)
         .setOrigin(0, 0)
-        .setStrokeStyle(active ? 3 : 1, active ? 0xffe9ae : 0x6b5330);
+        .setStrokeStyle(active || friend ? 3 : 1, active ? 0xffe9ae : friend ? 0x5fd66a : 0x6b5330);
       // Habillage : portrait peint, texte sur un bandeau sombre en bas de la carte.
       const art = portraitOf(this, c, this.state.survival?.hero?.ancestry);
       const face = art ? [addPortrait(this, art, x + 1, 1, cardW - 2, h - 36)] : [];
@@ -1918,7 +1963,10 @@ export class CombatHud extends Phaser.Scene {
         .rectangle(x + 1, h - 37, cardW - 2, 36, 0x15100c, 0.72)
         .setOrigin(0, 0);
       // Même étiquette que sous la figurine : seule si la carte est étroite, sinon dans un coin.
-      const short = c.side === 'party' && !c.npcAlly && !c.summon ? c.name : shortLabel(c);
+      const short =
+        c.side === 'party' && !c.npcAlly && !c.summon
+          ? c.name
+          : labelAmong(c, this.state.creatures);
       const name = this.add
         .text(x + cardW / 2, h - 35, cardW < 70 ? short : fitName(c.name, cardW), {
           ...FONT,
@@ -1982,10 +2030,12 @@ export class CombatHud extends Phaser.Scene {
       box.on('pointerover', () =>
         this.hoverCard({
           id: c.id,
-          text: `${c.name} — initiative ${combat.initiative[id] ?? '?'}${c.tempHp ? ` · +${c.tempHp} PV temporaires` : ''}${statusText(c) ? `\n${statusText(c)}` : ''}\nClic : viser, ou centrer la vue · Clic droit : fiche`,
+          text: `${veto ? `Hors d’atteinte : ${veto}\n` : ''}${friend && !veto ? 'Allié\n' : ''}${c.name} — initiative ${combat.initiative[id] ?? '?'}${c.tempHp ? ` · +${c.tempHp} PV temporaires` : ''}${statusText(c) ? `\n${statusText(c)}` : ''}\nClic : viser, ou centrer la vue · Clic droit : fiche`,
         }),
       );
       box.on('pointerout', () => this.hoverCard(null));
+      if (veto) for (const f of face) f.setTint(0x4a4a4a);
+      if (veto) for (const o of [...face, ...tag, name, hp, bar]) o.setAlpha(0.5);
       if (delayed) for (const o of [...face, ...tag, name, hp, bar]) o.setAlpha(0.55);
       this.initiative.add([box, ...face, ...tag, strip, name, hp, bar]);
     });

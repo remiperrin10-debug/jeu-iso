@@ -31,6 +31,8 @@ import {
   PLACE_EVENTS,
   destinations,
   outingDue,
+  guardWarning,
+  guardsIn,
   formatMoney,
   bossById,
   livingBoss,
@@ -58,7 +60,7 @@ import type { Session } from '../session.ts';
 import { CampPanel, rewardCard, pactCard } from './campPanel.ts';
 import { RegionPanel } from './regionPanel.ts';
 import { MapPlan } from './mapPlan.ts';
-import { button, h, portraitImg } from './gamePanels.ts';
+import { button, h, portraitImg, warned } from './dom.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { degreeClass, fateWheel, rollDegree } from './fateWheel.ts';
 import { HeroSetupForm, LevelUpForm, lastStart } from './heroBuilder.ts';
@@ -152,6 +154,8 @@ export class SurvivalPanel {
   private readonly plan: MapPlan;
   private readonly route: RegionPanel;
   private readonly modal: HTMLElement;
+  /** Bloque la carte derrière une fenêtre qui attend une décision. */
+  private readonly veil = h('div', { class: 'sv-veil hidden' });
   /** Événement entre deux vagues, puis son dénouement. */
   private readonly event: HTMLElement;
   private eventKey = '';
@@ -191,9 +195,17 @@ export class SurvivalPanel {
       closed: () => this.refresh(),
     });
     this.modal = h('div', { class: 'hb-backdrop hidden' });
+    // Le voile suit les fenêtres : il est là tant que l'une d'elles est ouverte.
+    const veil = new MutationObserver(() => {
+      const open = [this.event, this.end].some((e) => !e.classList.contains('hidden'));
+      this.veil.classList.toggle('hidden', !open);
+    });
     this.event = h('div', { class: 'gp-panel sv-event hidden' });
+    for (const e of [this.event, this.end])
+      veil.observe(e, { attributes: true, attributeFilter: ['class'] });
     this.plan = new MapPlan(session, game);
     document.body.append(
+      this.veil,
       this.plan.el,
       this.heartFlash,
       this.bar,
@@ -276,16 +288,19 @@ export class SurvivalPanel {
     const boss = alive
       ? ` · Boss ${alive.boss.hp}${alive.boss.tempHp ? ` +${alive.boss.tempHp}` : ''}/${maxHpOf(this.session.world, alive.boss)} PV`
       : '';
+    // La roue tourne encore : la bourse et l'Intendance ne disent rien avant elle.
+    const hush = this.spinning(run);
     // Refonte du HUD : en combat, une ligne courte.
-    this.info.replaceChildren(
-      h('b', {}, wave),
-      mode,
-      s.combat ? `${boss} · Cœur ` : ` · ${survivalMapOf(s).heartName} : `,
-      this.heartBar,
-      s.combat
-        ? ''
-        : ` · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
-    );
+    if (!hush)
+      this.info.replaceChildren(
+        h('b', {}, wave),
+        mode,
+        s.combat ? `${boss} · Cœur ` : ` · ${survivalMapOf(s).heartName} : `,
+        this.heartBar,
+        s.combat
+          ? ''
+          : ` · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
+      );
     this.drawHeart();
     this.next.replaceChildren();
     const prep = run.phase === 'prep' && !s.combat;
@@ -346,11 +361,19 @@ export class SurvivalPanel {
       this.setTool(null);
     if (!prep || (this.tool === 'trap' && (run.stock?.caltrops ?? 0) === 0)) this.setTool(null);
     this.plan.refresh(prep);
-    this.camp.refresh(s, prep);
+    if (!hush || !prep) this.camp.refresh(s, prep);
     this.refreshLevelUp(s, prep);
     this.refreshEvent(s, prep);
     this.refreshRoute(s, prep);
     this.showEnd(s);
+  }
+
+  /** Un jet d'événement dont la roue n'a pas fini de tourner. */
+  private spinning(run: SurvivalState): boolean {
+    const note = run.phase === 'prep' ? run.eventNote : null;
+    if (!note?.roll || note.roll.kept) return false;
+    const key = `${run.wave}|${note.title}`;
+    return this.spun !== key && this.noteClosed !== key;
   }
 
   /** De quoi pousser jusqu'à un second lieu avant la vague ? */
@@ -674,7 +697,13 @@ export class SurvivalPanel {
         h(
           'div',
           { class: 'sv-rewards sv-altar' },
-          ...offers.map((o, i) => pactCard(o, () => this.act({ type: 'choosePact', index: i }))),
+          ...offers.map((o, i) =>
+            pactCard(
+              o,
+              () => this.act({ type: 'choosePact', index: i }),
+              guardWarning(this.session.state, guardsIn(o.gain)),
+            ),
+          ),
         ),
         button('Refuser les trois', () => this.act({ type: 'choosePact', index: null })),
       ),
@@ -764,8 +793,17 @@ export class SurvivalPanel {
       h('b', {}, ware?.reward.label ?? c.label),
       price ? h('span', { class: 'cost' }, price) : null,
     );
+    // Des recrues que la garnison ne peut pas loger : on le dit avant, et le premier clic insiste.
+    const recruits = Math.max(
+      0,
+      ...[c.success, c.failure, c.crit, c.fumble].map((o) => o?.guards ?? 0),
+      guardsIn(ware?.reward),
+    );
+    const w = warned(why ? null : guardWarning(s, recruits));
     const act = (heroId?: string): void => {
-      this.act({ type: 'chooseEvent', index, ...(heroId ? { heroId } : {}) });
+      w.ask(() => {
+        this.act({ type: 'chooseEvent', index, ...(heroId ? { heroId } : {}) });
+      })();
     };
     if (!c.check)
       return h(
@@ -774,6 +812,7 @@ export class SurvivalPanel {
         head,
         ware ? h('span', { class: 'fx' }, ware.reward.description) : effectList(c.success),
         ...(ware ? [] : giftLines(run, c)),
+        w.note,
         h(
           'div',
           { class: 'who' },
@@ -812,6 +851,7 @@ export class SurvivalPanel {
       head,
       ...ends.map((e) => e.row),
       ...giftLines(run, c),
+      w.note,
       h(
         'div',
         { class: 'who', onmouseleave: () => show(best) },
@@ -908,7 +948,11 @@ export class SurvivalPanel {
         h(
           'span',
           { class: 'gp-title' },
-          won || run.victory ? survivalMapOf(s).held : survivalMapOf(s).fallen,
+          won
+            ? survivalMapOf(s).held
+            : run.victory
+              ? `Mode sans fin : tombé à la vague ${run.wave}`
+              : survivalMapOf(s).fallen,
         ),
       ),
       h(

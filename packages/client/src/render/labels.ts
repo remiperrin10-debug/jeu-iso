@@ -13,6 +13,20 @@ const CODES: Readonly<Record<string, string>> = {
   catapulte: 'CT',
 };
 
+/**
+ * Étiquette d'une créature parmi les autres : deux espèces différentes peuvent donner le même code
+ * (« T1 » pour deux trolls) ; la deuxième prend une lettre (« T1b »).
+ */
+export function labelAmong(c: Creature, all: readonly Creature[]): string {
+  const base = shortLabel(c);
+  if (c.side !== 'enemy' || c.structure) return base;
+  const twins = all.filter(
+    (x) => x.side === 'enemy' && !x.structure && x.mapId === c.mapId && shortLabel(x) === base,
+  );
+  const i = twins.findIndex((x) => x.id === c.id);
+  return i > 0 ? `${base}${'bcdefghij'[i - 1] ?? ''}` : base;
+}
+
 export function shortLabel(c: Creature): string {
   const num = c.name.match(/(\d+)$/)?.[1] ?? '';
   if (c.npcAlly) return `Ga${num}`;

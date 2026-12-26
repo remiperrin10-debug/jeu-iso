@@ -50,6 +50,7 @@ export class ReactionPrompt {
     if (!p) {
       this.key = '';
       this.el.classList.add('hidden');
+      document.body.classList.remove('asking');
       window.clearInterval(this.timer);
       this.timer = 0;
       return;
@@ -142,6 +143,8 @@ export class ReactionPrompt {
     }
     this.el.replaceChildren(...children.filter((c): c is HTMLElement => !!c));
     this.el.classList.remove('hidden');
+    // L'infobulle se tait pendant une question : elle couvrait les réponses.
+    document.body.classList.add('asking');
   }
 
   private tick(): void {

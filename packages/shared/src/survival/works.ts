@@ -324,7 +324,8 @@ export function removeWork(ctx: Ctx, intent: Extract<Intent, { type: 'removeWork
 // Améliorations (inventions du jeu)
 // ---------------------------------------------------------------------------------------------
 
-export const HEART_UPGRADE = { cost: 6, hp: 20, most: 5 } as const;
+/** Renforcer le cœur : +20 PV au maximum, mais 3 PV rendus seulement (décision du 26/12/2026). */
+export const HEART_UPGRADE = { cost: 6, hp: 20, heal: 3, most: 5 } as const;
 export const PLATE = { cost: 2, hp: 20, hardness: 3 } as const;
 /** Combien de ces ouvrages sont debout, et combien au plus (null : pas de limite propre). */
 export function workCount(s: GameState, kind: WorkKind): { have: number; most: number } | null {
@@ -383,14 +384,14 @@ export function reinforceHeart(ctx: Ctx): void {
   growHeart(ctx);
 }
 
-/** +20 PV au maximum du cœur ; faux s'il est déjà renforcé cinq fois. */
+/** +20 PV au maximum du cœur (et 3 rendus) ; faux s'il est déjà renforcé cinq fois. */
 export function growHeart(ctx: Ctx): boolean {
   const heart = ctx.s.creatures.find((c) => c.id === ctx.s.survival?.heartId);
   if (!heart || heartUpgrades(ctx.s) >= HEART_UPGRADE.most) return false;
   heart.bonusHp = (heart.bonusHp ?? 0) + HEART_UPGRADE.hp;
   heart.hp = Math.min(
     repairedHp(ctx.s, 'heart', maxHpOf(ctx.world, heart)),
-    heart.hp + HEART_UPGRADE.hp,
+    heart.hp + HEART_UPGRADE.heal,
   );
   log(ctx, 'info', `${heart.name} renforcé : ${maxHpOf(ctx.world, heart)} PV au maximum.`);
   return true;

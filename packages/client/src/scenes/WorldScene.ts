@@ -151,7 +151,7 @@ import type { GamePanels } from '../ui/gamePanels.ts';
 import { FONT_TEXT } from '../render/skin.ts';
 import { Arrivals } from '../render/arrivals.ts';
 import { Routes } from '../render/routes.ts';
-import { shortLabel } from '../render/labels.ts';
+import { labelAmong } from '../render/labels.ts';
 import { chasmMist } from '../render/mist.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
 import { settings } from '../settings.ts';
@@ -303,6 +303,11 @@ const MANEUVER_HINTS: Readonly<Record<ManeuverKind, string>> = {
   disarm:
     'Réussite : −2 avec son arme · critique : il la lâche · échec critique : vous êtes pris au dépourvu',
 };
+
+/** Curseur de visée sur un allié : une croix verte, au lieu du viseur ordinaire. */
+const FRIEND_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><g fill="none" stroke="#102010" stroke-width="5"><circle cx="16" cy="16" r="10"/><path d="M16 1v9M16 22v9M1 16h9M22 16h9"/></g><g fill="none" stroke="#6fe07a" stroke-width="2.4"><circle cx="16" cy="16" r="10"/><path d="M16 1v9M16 22v9M1 16h9M22 16h9"/></g></svg>',
+)}") 16 16, crosshair`;
 
 export class WorldScene extends Phaser.Scene {
   private session!: Session;
@@ -493,6 +498,8 @@ export class WorldScene extends Phaser.Scene {
       this.onStateChange(state, events, meta),
     );
     const onMode = (mode: CombatMode): void => {
+      // La visée s'arrête : le portrait survolé pour viser est oublié.
+      if (mode.kind === 'auto' && this.mode.kind !== 'auto') this.card = null;
       this.mode = mode;
       this.armed = null;
       this.hoverKey = '';
@@ -553,6 +560,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Change le mode de clic et prévient la barre d'actions. */
   private setMode(mode: CombatMode): void {
+    if (mode.kind === 'auto' && this.mode.kind !== 'auto') this.card = null;
     this.mode = mode;
     this.hoverKey = '';
     this.rangeKey = '#';
@@ -569,9 +577,62 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Refonte du HUD : curseur de visée tant qu'une action attend sa cible. */
-  private aimCursor(): void {
-    this.input.setDefaultCursor(this.mode.kind === 'auto' ? 'default' : 'crosshair');
+  private aimCursor(friend = false): void {
+    const look = this.mode.kind === 'auto' ? 'default' : friend ? FRIEND_CURSOR : 'crosshair';
+    if (look === this.cursorLook) return;
+    this.cursorLook = look;
+    this.input.setDefaultCursor(look);
   }
+  private cursorLook = '';
+
+  /** L'action choisie dans la barre ferait-elle du mal à sa cible ? */
+  private harmful(): boolean {
+    const m = this.mode;
+    if (m.kind === 'spell') {
+      if (m.spellId === 'heal') return false;
+      const spell = spellForm(spellById(m.spellId), m.actions);
+      return !!spell.damage || !!spell.attack || !!spell.save;
+    }
+    if (m.kind === 'item') return m.itemId === 'masque-demon';
+    return ['strike', 'demoralize', 'ballista', 'maneuver', 'feint', 'suddenCharge'].includes(
+      m.kind,
+    );
+  }
+
+  /** Cette créature est-elle un allié que l'action en cours blesserait ? */
+  private wouldHurtFriend(me: Creature, c: Creature | undefined): c is Creature {
+    return (
+      !!c &&
+      c.side === me.side &&
+      c.structure !== 'barrel' &&
+      c.structure !== 'brazier' &&
+      this.harmful() &&
+      this.aimsAt(me, c)
+    );
+  }
+
+  /**
+   * Attaquer un allié reste possible, au second clic. Vrai : c'était le premier, rien ne part. Les
+   * projectiles suivants du même sort sur le même allié ne redemandent pas.
+   */
+  private askFriend(me: Creature, c: Creature | undefined): boolean {
+    if (!this.wouldHurtFriend(me, c)) {
+      this.friendAsk = '';
+      return false;
+    }
+    const m = this.mode;
+    const key = `${this.session.state.rev}|${m.kind}|${m.kind === 'spell' ? m.spellId : ''}|${c.id}`;
+    if (this.friendAsk === key) return false;
+    this.friendAsk = key;
+    sound.play('ui-refus');
+    this.game.events.emit(
+      'toast',
+      `${c.name} est un allié. Recliquez sur lui pour l’attaquer quand même.`,
+      'warn',
+    );
+    return true;
+  }
+  private friendAsk = '';
 
   /** Hauteur occupée en bas de l'écran (portraits et barre d'actions du combat). */
   private hudBottom(): number {
@@ -617,7 +678,8 @@ export class WorldScene extends Phaser.Scene {
   private labelOf(c: Creature): string {
     // Lot 7 : ouvrages sans lettre.
     if (c.structure) return '';
-    return c.id === this.session.state.survival?.boss?.creatureId ? 'BOSS' : shortLabel(c);
+    const s = this.session.state;
+    return c.id === s.survival?.boss?.creatureId ? 'BOSS' : labelAmong(c, s.creatures);
   }
 
   /** (Re)construit l'affichage de la carte courante et place les pions sans animation. */
@@ -900,6 +962,26 @@ export class WorldScene extends Phaser.Scene {
     for (const c of state.creatures) {
       if (c.mapId !== state.mapId || c.dead || this.views.has(c.id)) continue;
       this.views.set(c.id, this.newView(c, this.index));
+    }
+  }
+
+  /** Nouveaux venus entre deux vagues : ils apparaissent en fondu, et la caméra va au renfort. */
+  private welcome(): void {
+    const known = new Set(this.views.keys());
+    this.addMissingViews();
+    const s = this.session.state;
+    let n = 0;
+    for (const [id, v] of this.views) {
+      if (known.has(id)) continue;
+      const c = this.creature(id);
+      if (!c) continue;
+      v.sync(c, maxHpOf(this.session.world, c), !!s.combat);
+      if (c.structure || c.side !== 'party') continue;
+      v.appear(n * 180);
+      if (n === 0) sound.play('bienfait', { volume: 0.7 });
+      if (c.companion) this.lookAt(v.feet.x, v.feet.y, true);
+      this.float(c, c.companion ? `${c.name} vous rejoint` : 'Une recrue', '#cfe7a8', 15);
+      n++;
     }
   }
 
@@ -1217,9 +1299,10 @@ export class WorldScene extends Phaser.Scene {
       events.length === 0 &&
       this.displayedMapId === this.session.state.mapId
     ) {
-      this.addMissingViews();
       this.syncAll();
     }
+    // Une recrue, un renfort : sur la carte tout de suite, sans attendre la prochaine action.
+    if (run?.phase === 'prep') this.welcome();
     if (run?.phase === 'prep' && run.wave === 0) this.offerTour();
     this.queue.push(...events);
     if (!this.playing) this.playNext();
@@ -1982,6 +2065,7 @@ export class WorldScene extends Phaser.Scene {
     const me = this.activePartyMember();
     const cell = this.index.cellAtPos(c.pos);
     if (me && !this.busy && this.aimsAt(me, c)) {
+      if (this.askFriend(me, c)) return;
       const err = this.combatClick(me, c, cell);
       if (err) this.game.events.emit('toast', err);
       return;
@@ -2318,6 +2402,7 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const strikes = this.aimsAt(me, target);
+    if (this.askFriend(me, target)) return;
     this.shiftClick = shift;
     const err = this.combatClick(me, target, aimed);
     this.shiftClick = false;
@@ -2863,8 +2948,12 @@ export class WorldScene extends Phaser.Scene {
       } else if (!area && target) cells = [target.pos];
       return { lines, cells, ok: false };
     }
+    // Une zone ne trahit pas ce que l'équipe ne perçoit pas ; ce qu'elle entend reste sans nom.
+    const heard = (t: Creature): boolean => area && t.side !== me.side && !this.shownCreature(t);
+    const targets = r.targets.filter((t) => !heard(t) || this.awarenessOf(t) === 'hidden');
+    const nameOf = (t: Creature): string => (heard(t) ? 'Une créature cachée' : t.name);
     // Un sort qui vise (et non une zone) demande le test nu, comme une Frappe.
-    const lines = [head, ...(area ? [] : this.flatLines(me, r.targets))];
+    const lines = [head, ...(area ? [] : this.flatLines(me, targets))];
     if (this.snapped && area) lines.push('Au plus près de la souris : la zone dessinée.');
     const firstPick = !barrage && mode.picks[0] ? this.creature(mode.picks[0]) : undefined;
     if (firstPick && target && firstPick.id !== target.id)
@@ -2926,11 +3015,15 @@ export class WorldScene extends Phaser.Scene {
     }
     if (spell.save) {
       // Les alliés d'abord, et tous : on ne découvre pas après coup qu'on a brûlé un garde.
-      const allies = r.targets.filter((t) => t.side === me.side);
-      const foes = r.targets.filter((t) => t.side !== me.side);
+      const allies = targets.filter((t) => t.side === me.side);
+      const foes = targets.filter((t) => t.side !== me.side);
       const room = Math.max(3, 8 - allies.length);
       const shown = [...allies, ...foes.slice(0, room)];
       for (const t of shown) {
+        if (heard(t)) {
+          lines.push(`  ${nameOf(t)}`);
+          continue;
+        }
         const cover =
           spell.save === 'reflex' && (spell.targeting === 'cone' || spell.targeting === 'burst')
             ? areaCoverBonus(t, coverBetween(s, world, me, t))
@@ -2950,19 +3043,21 @@ export class WorldScene extends Phaser.Scene {
           `  ${t.name}${t.side === me.side ? ' (ALLIÉ)' : ''} : ${pct(ch.failure + ch.critFailure)} de rater${hurt > 0 ? `, ${num(hurt)} dégâts en moyenne` : ''}${cover ? `, abri +${cover}` : ''}${defense(t)}`,
         );
       }
-      const more = r.targets.length - shown.length;
+      const more = targets.length - shown.length;
       if (more > 0)
         lines.push(`  … et ${more} autre${more > 1 ? 's' : ''} ennemi${more > 1 ? 's' : ''}`);
     } else if (area && spell.targeting !== 'wall' && spell.id !== 'translocate') {
-      const names = r.targets.map(
-        (t) => `${t.name}${t.side !== me.side && spell.id === 'heal' ? ' (ennemi !)' : ''}`,
+      const names = targets.map(
+        (t) => `${nameOf(t)}${t.side !== me.side && spell.id === 'heal' ? ' (ennemi !)' : ''}`,
       );
-      lines.push(names.length > 0 ? `Touche : ${names.join(', ')}` : 'Personne dans la zone');
+      lines.push(
+        names.length > 0 ? `Touche : ${names.join(', ')}` : 'Personne de visible dans la zone',
+      );
     }
     if (spell.targeting === 'wall') {
       lines.push(`Mur de ${r.cells.length} cases`, 'R : tourner le mur');
-    } else if (area && r.targets.length === 0 && !['grease', 'translocate'].includes(spell.id))
-      lines.push('Aucune créature dans la zone.');
+    } else if (area && targets.length === 0 && !['grease', 'translocate'].includes(spell.id))
+      lines.push('Aucune créature visible dans la zone.');
     lines.push('Clic : lancer · Échap : annuler');
     const friendly =
       r.targets.some((t) => t.side === me.side) && !!spell.damage && spell.id !== 'heal';
@@ -3104,7 +3199,12 @@ export class WorldScene extends Phaser.Scene {
     const lines = [
       `${thrown ? 'Lancer sur' : 'Frapper'} ${hidden ? 'la créature cachée' : target.name} — ${ev.weapon.name}`,
     ];
-    if (spotter) lines.push(`Vu par ${spotter.name}, pas par ${me.name}`);
+    if (spotter)
+      lines.push(
+        spotter.name === me.name
+          ? `Vu par un autre ${me.name}, pas par celui-ci`
+          : `Vu par ${spotter.name}, pas par ${me.name}`,
+      );
     if (!ev.possible) return [...lines, `Impossible : ${ev.reason ?? ''}`];
     // Lot 8, étape 2 : test nu avant le jet d'attaque.
     if (ev.flatDc > 0)
@@ -3176,6 +3276,7 @@ export class WorldScene extends Phaser.Scene {
     if (!this.tool || state.combat || !(this.tool in WORKS)) this.updateGhost(undefined, true);
     const me = this.activePartyMember();
     const aimed = !!card || (!!me && !this.busy && !!state.combat && this.aimsAt(me, target));
+    this.aimCursor(!!me && !this.busy && !!state.combat && this.wouldHurtFriend(me, target));
     this.preview.showTarget(
       aimed && target ? this.index.cellAtPos(target.pos) : undefined,
       target?.side === 'enemy',
@@ -3775,18 +3876,85 @@ export class WorldScene extends Phaser.Scene {
     this.reachKey = key;
     this.reach.clear();
     this.reachFar.clear();
+    this.game.events.emit('aim-vetoes', key && me ? this.vetoes(me) : null);
     const r = key && me ? this.aimRange(me) : null;
     if (!r || !me) return;
+    const s = this.session.state;
+    const world = this.session.world;
+    const eye = this.index.cellAtPos(r.from)?.z ?? 0;
+    // Au contact, l'allonge suffit ; à distance, une case derrière un mur n'est pas à portée.
+    const open = (c: Cell): boolean =>
+      r.far <= 5 ||
+      samePos(c, r.from) ||
+      coverOnLine(s, world, this.index.def.id, r.from, eye, c, c.z, []) !== 'blocked';
     const near: Cell[] = [];
     const far: Cell[] = [];
     for (const c of this.index.def.cells) {
       if (!c.walkable) continue;
       const d = distanceFeet(r.from, c);
+      if (d > r.far || !open(c)) continue;
       if (d <= r.near) near.push(c);
       else if (d <= r.far) far.push(c);
     }
     this.reach.show(this.index, near, REACH_COLOR, 0.3);
     this.reachFar.show(this.index, far, REACH_FAR_COLOR, 0.2);
+  }
+
+  /** Pourquoi l'action en cours ne peut pas viser chaque créature (absente : elle le peut). */
+  private vetoes(me: Creature): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const c of this.session.state.creatures) {
+      if (c.dead || c.mapId !== me.mapId || (c.id === me.id && this.harmful())) continue;
+      const why = this.vetoOf(me, c);
+      if (why) out.set(c.id, why);
+    }
+    return out;
+  }
+
+  private vetoOf(me: Creature, c: Creature): string | null {
+    const m = this.mode;
+    const s = this.session.state;
+    const world = this.session.world;
+    const said = (ev: { possible: boolean; reason?: string | undefined }): string | null =>
+      ev.possible ? null : (ev.reason ?? 'Cible impossible');
+    switch (m.kind) {
+      case 'spell': {
+        const form = spellForm(spellById(m.spellId), m.actions);
+        if (this.isAreaSpell(m) || form.targeting === 'summon') return null;
+        const picks = m.picks.includes(c.id) ? m.picks : [...m.picks, c.id];
+        const r = resolveSpell(
+          s,
+          world,
+          me,
+          m.spellId,
+          m.actions,
+          picks,
+          undefined,
+          true,
+          m.rank,
+          !!m.itemId,
+        );
+        return r.ok ? null : (r.reason ?? 'Cible impossible');
+      }
+      case 'strike':
+        return said(evaluateStrike(s, world, me, c, m.weaponId, { thrown: !!m.thrown }));
+      case 'ballista': {
+        const b = this.creature(m.ballistaId);
+        return b ? said(evaluateBallista(s, world, me, b, c)) : null;
+      }
+      case 'maneuver':
+        return said(evaluateManeuver(s, world, me, m.maneuver, c));
+      case 'feint':
+        return said(evaluateFeint(s, world, me, c));
+      case 'recall':
+        return said(evaluateRecall(s, world, me, c));
+      case 'huntPrey':
+        return preyProblem(s, world, me, c) ?? null;
+      case 'demoralize':
+        return distanceFeet(me.pos, c.pos) > 30 ? 'À plus de 30 ft' : null;
+      default:
+        return null;
+    }
   }
 
   private aimRange(me: Creature): { from: Pos; near: number; far: number } | null {

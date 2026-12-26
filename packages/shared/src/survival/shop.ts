@@ -105,6 +105,31 @@ export function maxGuards(s: GameState): number {
   return hasPact(s, 'desertion') ? 3 : MAX_GUARDS;
 }
 
+/** Or donné pour chaque recrue qui ne trouve pas de place. */
+export const GUARD_REFUND = 10;
+
+/** Ce que deviennent `qty` recrues : celles qui entrent, et celles que la garnison ne peut loger. */
+export function guardRoom(s: GameState, qty: number): { join: number; over: number } {
+  const join = Math.max(0, Math.min(qty, maxGuards(s) - aliveGuards(s)));
+  return { join, over: qty - join };
+}
+
+/** Avertissement avant de recruter au-delà du maximum, ou null si tout le monde a sa place. */
+export function guardWarning(s: GameState, qty: number): string | null {
+  const { join, over } = guardRoom(s, qty);
+  if (qty <= 0 || over === 0) return null;
+  const now = `Garnison ${aliveGuards(s)}/${maxGuards(s)}`;
+  return join === 0
+    ? `${now} : pleine. Pas de recrue, mais ${GUARD_REFUND * over} po à la place.`
+    : `${now} : place pour ${join === 1 ? 'une seule recrue' : `${join} recrues`} sur ${qty}. ${GUARD_REFUND * over} po pour ${over === 1 ? 'l’autre' : 'les autres'}.`;
+}
+
+/** Gardes compris dans une récompense. */
+export function guardsIn(r: Reward | null | undefined): number {
+  if (!r) return 0;
+  return [r, ...(r.more ?? [])].reduce((n, x) => n + (x.id === 'garde' ? x.qty : 0), 0);
+}
+
 /** En vente ou en récompense dans cette run ? Le mode Challenger écarte le prêtre et les soins. */
 export function offered(s: GameState, id: string): boolean {
   return !(isChallenger(s) && CHALLENGER_BANNED.includes(id));
@@ -908,7 +933,16 @@ function grant(
     return;
   }
   if (kind === 'guard') {
-    for (let i = 0; i < qty; i++) recruitGuard(ctx);
+    const { join, over } = guardRoom(ctx.s, qty);
+    for (let i = 0; i < join; i++) recruitGuard(ctx);
+    if (over > 0) {
+      grant(ctx, 'gold', 'or', GUARD_REFUND * 100 * over);
+      log(
+        ctx,
+        'info',
+        `Garnison pleine (${maxGuards(ctx.s)}) : ${GUARD_REFUND * over} po à la place de ${over === 1 ? 'la recrue' : `${over} recrues`}.`,
+      );
+    }
     return;
   }
   if (kind === 'companion') {
@@ -986,14 +1020,12 @@ function giveOne(ctx: Ctx, id: string, qty: number): void {
 }
 
 /**
- * Gain promis plus tôt (prime d'une menace, gain d'un pacte). S'il n'a plus d'objet (garnison
- * pleine, objet acheté entre-temps), de l'or à la place.
+ * Gain promis plus tôt (prime d'une menace, gain d'un pacte). S'il n'a plus d'objet (acheté
+ * entre-temps), de l'or à la place ; les recrues de trop aussi deviennent de l'or.
  */
 export function grantReward(ctx: Ctx, r: Reward, why: string): void {
   const s = ctx.s;
-  const stale =
-    (r.id === 'garde' && aliveGuards(s) + r.qty > maxGuards(s)) ||
-    (r.kind === 'permanent' && r.id !== 'or' && owns(s, r.id));
+  const stale = r.kind === 'permanent' && r.id !== 'or' && owns(s, r.id);
   // Relique déjà gagnée entre-temps, ou maximum atteint : une autre, ou de l'or.
   if (r.kind === 'relic' && r.id !== 'or') {
     const full = (s.survival?.relics ?? []).length >= maxRelics(s);
@@ -1002,7 +1034,7 @@ export function grantReward(ctx: Ctx, r: Reward, why: string): void {
       return;
     }
   }
-  const given = stale ? goldReward(r.kind, r.id === 'garde' ? 10 * r.qty : 30) : r;
+  const given = stale ? goldReward(r.kind, 30) : r;
   giveReward(ctx, given);
   log(ctx, 'info', `${why} : ${given.label}.`);
 }
@@ -1372,10 +1404,20 @@ function applyOutcome(
   const give = (r: Reward): void => {
     const relics = run.relics?.length ?? 0;
     const money = s.money;
+    const guards = aliveGuards(s);
     grantReward(ctx, r, 'Événement');
     // Ce qui a vraiment été donné (de l'or remplace un gain devenu impossible).
     const relic = (run.relics?.length ?? 0) > relics ? run.relics?.at(-1) : undefined;
     const def = relic ? relicById(relic) : undefined;
+    const joined = aliveGuards(s) - guards;
+    if (joined > 0)
+      got.push(`${joined > 1 ? `${joined} recrues rejoignent` : 'Une recrue rejoint'} la garnison`);
+    const missed = guardsIn(r) - joined;
+    if (missed > 0)
+      lost.push(
+        `Garnison pleine : ${missed > 1 ? `${missed} recrues repartent` : 'une recrue repart'}`,
+      );
+    if (joined > 0 && s.money === money) return;
     got.push(
       def
         ? `Relique « ${def.name} » : ${def.effect}`

@@ -23,6 +23,28 @@ export function portraitImg(id: string): HTMLElement | null {
   return src ? h('img', { class: 'gp-portrait', src, alt: '' }) : null;
 }
 
+/**
+ * Un choix qui ne donnera pas ce qu'il promet : `note` est l'avertissement à afficher tout de suite ;
+ * `ask` arrête le premier clic (il insiste) et laisse passer le second.
+ */
+export function warned(warn: string | null | undefined): {
+  note: HTMLElement | null;
+  ask: (act: () => void) => () => void;
+} {
+  if (!warn) return { note: null, ask: (act) => act };
+  const note = h('span', { class: 'sv-warn', role: 'alert' }, warn);
+  let asked = false;
+  return {
+    note,
+    ask: (act) => () => {
+      if (asked) return act();
+      asked = true;
+      note.classList.add('ask');
+      note.textContent = `${warn} Recliquez pour le prendre quand même.`;
+    },
+  };
+}
+
 export function button(
   label: string,
   onClick: () => void,

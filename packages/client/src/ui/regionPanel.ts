@@ -19,12 +19,14 @@ import {
   themeById,
   threatDef,
   travelCosts,
+  guardWarning,
+  guardsIn,
 } from '@jeu-iso/shared';
 import type { GameState, PlaceKind, Region, RegionPlace, SurvivalState } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 import { sound } from '../audio/engine.ts';
 import { THREAT_FACES } from './campIcons.ts';
-import { button, h, portraitImg } from './dom.ts';
+import { button, h, portraitImg, warned } from './dom.ts';
 
 /** Icône peinte de chaque sorte de lieu (public/images/icones). */
 const PLACE_ICONS: Readonly<Record<PlaceKind, string>> = {
@@ -517,6 +519,7 @@ export class RegionPanel {
           t.bonus ? `Prime : ${t.bonus.label}` : 'Pas de prime, moitié moins d’or',
         ),
         t.bonus?.kind === 'relic' ? h('span', { class: 'desc' }, t.bonus.description) : null,
+        warned(guardWarning(s, guardsIn(t.bonus))).note,
       ),
     );
   }

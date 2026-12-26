@@ -1388,3 +1388,30 @@
 .vb .gp-btn.hidden {
   display: none;
 }
+
+/* Voile : une fenêtre qui attend une décision bloque la carte derrière elle. */
+.sv-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  background: rgba(5, 8, 12, 0.35);
+}
+.sv-veil.hidden {
+  display: none;
+}
+
+/* Garnison pleine : l'avertissement est là avant le clic, et le premier clic ne fait qu'insister. */
+.sv-warn {
+  display: block;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border: 1px solid #c8742c;
+  background: rgba(90, 44, 12, 0.55);
+  color: #ffce9a;
+  font-size: 13px;
+}
+.sv-warn.ask {
+  border-color: #ffb45e;
+  background: #7a3d12;
+  color: #fff3df;
+}

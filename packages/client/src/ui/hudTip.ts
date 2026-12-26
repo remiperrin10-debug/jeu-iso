@@ -1,6 +1,7 @@
 /**
  * Infobulle du jeu, en HTML pour passer au-dessus des panneaux. Elle se range en bas à droite, à
- * gauche du panneau qui occupe ce coin (Intendance, journal) et au-dessus du petit menu d'un sort.
+ * gauche du panneau qui occupe ce coin (Intendance, journal) et au-dessus du petit menu d'un sort ;
+ * quand la souris vise par là, elle passe en bas à gauche.
  */
 import { h } from './gamePanels.ts';
 
@@ -21,8 +22,35 @@ export class HudTip {
   private on = false;
   text = '';
 
+  /** Rangée à gauche : la souris (ou ce qu'elle vise) était dans le coin habituel. */
+  private left = false;
+  private mouse = { x: 0, y: 0 };
+
   constructor() {
     document.body.append(this.el);
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        this.mouse = { x: e.clientX, y: e.clientY };
+        this.dodge();
+      },
+      { passive: true },
+    );
+  }
+
+  /** La souris approche : passer dans l'autre coin, pour ne rien cacher de ce qu'on vise. */
+  private dodge(): void {
+    if (!this.visible) return;
+    const r = this.el.getBoundingClientRect();
+    const near = 90;
+    const over =
+      this.mouse.x > r.left - near &&
+      this.mouse.x < r.right + near &&
+      this.mouse.y > r.top - near &&
+      this.mouse.y < r.bottom + near;
+    if (!over) return;
+    this.left = !this.left;
+    this.layout();
   }
 
   get visible(): boolean {
@@ -61,7 +89,10 @@ export class HudTip {
     const right = [...document.querySelectorAll('.sv-camp, .jp')]
       .filter((p) => !p.classList.contains('hidden'))
       .reduce((x, p) => Math.min(x, p.getBoundingClientRect().left), window.innerWidth);
-    this.el.style.right = `${window.innerWidth - right + MARGIN}px`;
+    this.el.style.left = '0px';
+    const width = this.el.offsetWidth;
+    const x = this.left ? MARGIN : right - MARGIN - width;
+    this.el.style.left = `${Math.max(MARGIN, x)}px`;
     this.el.style.bottom = `${this.bottom}px`;
     const me = this.el.getBoundingClientRect();
     const hit = this.avoid.find(

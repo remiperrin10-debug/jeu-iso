@@ -60,6 +60,7 @@ import { coneColumns } from '../rules/areas.ts';
 import { distanceFeet as dist } from '../rules/geometry.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { detectionOf, flatCheckChance, knowsWhere } from '../vision/detection.ts';
+import { trapAt } from '../combat/traps.ts';
 import { CLIMB_DC, athleticsOf, canClimb, climbOptions } from '../combat/climb.ts';
 
 /** L'IA ne frappe que si la chance de toucher atteint ce seuil (10 %). */
@@ -107,6 +108,9 @@ function treeOf(
     const k = index.keyOf(c.pos);
     if (!taken.has(k)) taken.set(k, blocksMovement(s, me, c.pos, flying));
   }
+  if (avoidsTraps(me, flying))
+    for (const t of s.traps ?? [])
+      if (t.mapId === me.mapId && trapAt(s, me.mapId, t.pos)) taken.set(index.keyOf(t.pos), true);
   const tree = shortestPathTree(index, me.pos, {
     isBlocked: (c) => taken.get(index.keyOf(c)) === true,
     startParity: parity,
@@ -115,6 +119,14 @@ function treeOf(
   });
   trees.set(key, tree);
   return tree;
+}
+
+/** Les gardes (et tout défenseur mené par l'ordinateur) contournent les pièges de leur camp. */
+const avoidsTraps = (me: Creature, flying: boolean): boolean => me.side === 'party' && !flying;
+
+/** Cette case porte-t-elle un piège que ce défenseur évite ? */
+function shunned(s: GameState, world: World, me: Creature, cell: Pos): boolean {
+  return avoidsTraps(me, flies(world, me)) && !!trapAt(s, me.mapId, cell);
 }
 
 function isEnemyCellFor(s: GameState, mover: Creature, cell: Pos, flying = false): boolean {
@@ -332,7 +344,8 @@ export function flankingStep(s: GameState, world: World, c: Creature): Pos | nul
       if (
         !isValidStep(index, from, cell) ||
         cell.terrain !== 'normal' ||
-        occupant(s, c.mapId, cell, c.id)
+        occupant(s, c.mapId, cell, c.id) ||
+        shunned(s, world, c, cell)
       )
         continue;
       const moved = withPos(s, c, cell);
@@ -586,7 +599,8 @@ function planLookout(
   const combat = s.combat;
   const parity = combat?.diagonalParity ?? 0;
   const tree = shortestPathTree(index, me.pos, {
-    isBlocked: (c) => isEnemyCellFor(s, me, c) || !survivalMapOf(s).inside(c),
+    isBlocked: (c) =>
+      isEnemyCellFor(s, me, c) || !survivalMapOf(s).inside(c) || shunned(s, world, me, c),
     startParity: parity,
   });
   let best: { cell: Cell; d: number; cost: number } | null = null;

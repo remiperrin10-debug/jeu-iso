@@ -60,6 +60,8 @@ import {
   cursedDef,
   damagedWorks,
   formatMoney,
+  guardWarning,
+  guardsIn,
   isChallenger,
   maxHpOf,
   mendCost,
@@ -77,7 +79,7 @@ import {
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 import { itemIcon } from './bagPanel.ts';
-import { button, h, portraitImg } from './dom.ts';
+import { button, h, portraitImg, warned } from './dom.ts';
 import type { MapTool } from './survivalPanel.ts';
 import { statCard } from './statCard.ts';
 import { THREAT_FACES, WORK_ICONS } from './campIcons.ts';
@@ -146,10 +148,13 @@ export function rewardCard(
   onPick: () => void,
   /** Renfort : son profil, pour ses quatre chiffres. */
   profile?: CreatureTemplate,
+  /** Avertissement (garnison pleine) : visible, et confirmé par un second clic. */
+  warn?: string | null,
 ): HTMLElement {
+  const w = warned(warn);
   return h(
     'button',
-    { type: 'button', class: `sv-reward ${r.kind}`, onclick: onPick },
+    { type: 'button', class: `sv-reward ${r.kind}`, onclick: w.ask(onPick) },
     goodsIcon(r.id),
     h(
       'span',
@@ -160,20 +165,23 @@ export function rewardCard(
     h('b', {}, r.label),
     profile && companionOfEntry(r.id) ? statCard(companionOfEntry(r.id) ?? '', profile) : null,
     h('span', { class: 'desc' }, r.description),
+    w.note,
   );
 }
 
 /** Un pacte proposé à l'autel : son malus jusqu'à la fin de la run, contre un gain immédiat. */
-export function pactCard(o: PactOffer, onPick: () => void): HTMLElement {
+export function pactCard(o: PactOffer, onPick: () => void, warn?: string | null): HTMLElement {
+  const w = warned(warn);
   const p = pactById(o.pactId);
   return h(
     'button',
-    { type: 'button', class: 'sv-reward sv-pact', onclick: onPick },
+    { type: 'button', class: 'sv-reward sv-pact', onclick: w.ask(onPick) },
     paint(`pacte-${o.pactId}`),
     h('b', {}, p?.name ?? o.pactId),
     h('span', { class: 'desc' }, p?.curse ?? ''),
     h('span', { class: 'gain' }, `Vous gagnez : ${o.gain.label}`),
     gainText(o.gain),
+    w.note,
   );
 }
 
@@ -364,6 +372,7 @@ export class CampPanel {
             r,
             () => this.decide({ type: 'chooseReward', index: i }),
             this.recruit(this.session.state, companionOfEntry(r.id) ?? ''),
+            guardWarning(this.session.state, guardsIn(r)),
           ),
         ),
       ),
@@ -491,6 +500,7 @@ export class CampPanel {
         t.bonus ? `Prime : ${t.bonus.label}` : 'Pas de prime, moitié moins d’or',
       ),
       t.bonus ? gainText(t.bonus) : null,
+      warned(guardWarning(s, guardsIn(t.bonus))).note,
     );
   }
 
@@ -975,7 +985,7 @@ export class CampPanel {
       h('h3', {}, 'Améliorer'),
       row(
         'Renforcer le cœur',
-        `+${HEART_UPGRADE.hp} PV · ${done}/${HEART_UPGRADE.most}`,
+        `+${HEART_UPGRADE.hp} PV au maximum, ${HEART_UPGRADE.heal} rendus · ${done}/${HEART_UPGRADE.most}`,
         button(`${HEART_UPGRADE.cost} pièces`, () => this.host.act({ type: 'reinforceHeart' }), {
           disabled:
             done >= HEART_UPGRADE.most

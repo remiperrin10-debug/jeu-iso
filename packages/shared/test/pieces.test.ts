@@ -136,7 +136,7 @@ describe('améliorer', () => {
     for (let i = 0; i < HEART_UPGRADE.most; i++) s = apply(s, { type: 'reinforceHeart' }, world);
     const heart = creature(s, s.survival!.heartId);
     expect(maxHpOf(world, heart)).toBe(max + 100);
-    expect(heart.hp).toBe(max + 100);
+    expect(heart.hp).toBe(max + HEART_UPGRADE.most * HEART_UPGRADE.heal);
     expect(points(s)).toBe(40 - 30);
     expect(refused(s, { type: 'reinforceHeart' })).toMatch(/maximum/);
   });
