@@ -105,7 +105,7 @@ const tierText = (s: GameState): string =>
 const LIST = new Intl.ListFormat('fr', { type: 'conjunction' });
 
 /** Outil de pose sur la carte, entre les vagues (événement « trap-mode »). */
-export type MapTool = 'trap' | 'remove' | 'mend' | 'plate' | 'guard' | WorkKind;
+export type MapTool = 'remove' | 'mend' | 'plate' | 'guard' | WorkKind;
 
 export interface SurvivalLinks {
   /** Nouvelle run (sur le compte) ; absent hors ligne. */
@@ -359,7 +359,7 @@ export class SurvivalPanel {
       );
     if (this.tool === 'mend' && damagedWorks(s, this.session.world).length === 0)
       this.setTool(null);
-    if (!prep || (this.tool === 'trap' && (run.stock?.caltrops ?? 0) === 0)) this.setTool(null);
+    if (!prep) this.setTool(null);
     this.plan.refresh(prep);
     if (!hush || !prep) this.camp.refresh(s, prep);
     this.refreshLevelUp(s, prep);

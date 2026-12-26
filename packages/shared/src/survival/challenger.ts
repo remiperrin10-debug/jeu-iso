@@ -19,7 +19,7 @@ import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import { forgetVision } from '../vision/view.ts';
 import { isChallenger } from './relics.ts';
 import { repairedHp } from './threats.ts';
-import { WORKS, heartReachable } from './works.ts';
+import { WORKS, heartReachable, workCost } from './works.ts';
 
 /** Le renfort que le mode retire : il ne sait que soigner. */
 export const CHALLENGER_BANNED: readonly string[] = ['renfort-isaure', 'gants-guerisseur'];
@@ -143,7 +143,7 @@ export function mendCost(s: GameState, world: World, c: Creature): number {
   const built = s.survival?.works?.placed.includes(c.id)
     ? Object.values(WORKS).find((w) => w.template === c.templateId)
     : undefined;
-  return c.dead && built ? Math.max(pieces, built.cost) : pieces;
+  return c.dead && built ? Math.max(pieces, workCost(s, built.kind)) : pieces;
 }
 
 /** Ce que l'on paie maintenant : tout, ou une partie si l'ouvrage tient encore debout. */

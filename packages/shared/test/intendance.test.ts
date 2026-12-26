@@ -163,17 +163,20 @@ describe('n° 32 : trois récompenses de valeur proche', () => {
 });
 
 describe('n° 19 et 31 : achats par lots, pièces vendues', () => {
-  it('douze chausse-trappes en un achat, et plus de gardes en vente', () => {
+  it('des potions par lots, ni gardes ni chausse-trappes en vente', () => {
     const s = { ...survivalRun(world, 'ponts'), money: 10000 };
-    const a = apply(s, { type: 'survivalBuy', itemId: 'chausse-trappes', qty: 12 }, world);
-    expect(a.survival!.stock!.caltrops).toBe(12);
-    expect(a.money).toBe(10000 - 12 * 30);
+    const a = apply(s, { type: 'survivalBuy', itemId: 'potion-soins-mineure', qty: 12 }, world);
+    expect(a.money).toBe(10000 - 12 * itemById('potion-soins-mineure').price);
+    expect(refusal(s, { type: 'survivalBuy', itemId: 'chausse-trappes' })).toMatch(/inconnu/);
     expect(refusal(s, { type: 'survivalBuy', itemId: 'garde' })).toMatch(/inconnu/);
     expect(refusal(s, { type: 'survivalBuy', itemId: 'rune-frappe', qty: 2 })).not.toBe('');
     for (const qty of [0, -3, 1.5, Number.NaN])
-      expect(refusal(s, { type: 'survivalBuy', itemId: 'chausse-trappes', qty })).not.toBe('');
+      expect(refusal(s, { type: 'survivalBuy', itemId: 'potion-soins-mineure', qty })).not.toBe('');
     expect(
-      refusal({ ...s, money: 100 }, { type: 'survivalBuy', itemId: 'chausse-trappes', qty: 12 }),
+      refusal(
+        { ...s, money: 100 },
+        { type: 'survivalBuy', itemId: 'potion-soins-mineure', qty: 12 },
+      ),
     ).toMatch(/or/);
   });
 

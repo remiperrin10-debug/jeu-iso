@@ -587,6 +587,10 @@ export function pressureAt(s: GameState, wave: number): number {
   return 1 + (p - 1) * Math.min(1, (wave - 1) / 6);
 }
 
+/** Challenger : les vagues entre les boss sont un quart plus grosses (décision du 26/12/2026). */
+const FILLER_WAVES: readonly number[] = [2, 3, 4, 7, 8, 9];
+const FILLER_CROWD = 1.25;
+
 /** Vague à partir de laquelle l'ennemi peut amener des engins de siège. */
 export const SIEGE_FROM = 3;
 
@@ -630,6 +634,7 @@ export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
         pressureAt(s, wave) *
         (hasPact(s, 'horde') ? 1.2 : 1) *
         (hasTier(s, 1) ? CHALLENGER_CROWD : 1) *
+        (hasTier(s, 1) && FILLER_WAVES.includes(wave) ? FILLER_CROWD : 1) *
         (hasTier(s, TIER.crowd) ? 1.15 : 1) *
         (hasBoon(s, 'renforces') ? 1.25 : 1) *
         (hasBoon(s, 'affaiblis') ? 0.8 : 1) *

@@ -410,6 +410,23 @@ export function endTurn(ctx: Ctx, between?: (ended: Creature) => void): void {
   settle(ctx);
 }
 
+/** Survie : le dernier ennemi debout est repéré, et fonce sur le cœur : plus de cache-cache. */
+function exposeLast(ctx: Ctx): void {
+  const s = ctx.s;
+  if (!s.survival || s.survival.phase !== 'fight') return;
+  const left = s.creatures.filter(
+    (c) =>
+      c.side === 'enemy' && !c.dead && c.hp > 0 && !c.structure && !templateOf(ctx.world, c).engine,
+  );
+  const [last] = left;
+  if (left.length !== 1 || !last || last.exposed) return;
+  last.exposed = true;
+  delete last.stealth;
+  forgetVision(s);
+  ctx.events.push({ type: 'lastFoe', creatureId: last.id });
+  log(ctx, 'info', `Il n’en reste qu’un : ${last.name} est repéré, et fonce sur le cœur.`);
+}
+
 function advance(ctx: Ctx, turnEnded = true): void {
   const combat = ctx.s.combat;
   if (!combat || combat.order.length === 0) return;
@@ -422,6 +439,7 @@ function advance(ctx: Ctx, turnEnded = true): void {
   }
   bossPhase(ctx);
   abandonEngines(ctx);
+  exposeLast(ctx);
   let next = combat.order.indexOf(ended);
   // Les morts restent dans l'ordre (pour l'affichage du journal) mais n'ont plus de tour.
   for (let step = 0; step <= combat.order.length; step++) {

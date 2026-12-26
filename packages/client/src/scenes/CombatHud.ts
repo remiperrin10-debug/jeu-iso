@@ -63,6 +63,7 @@ import {
   withinReach,
   usesHands,
   maxHpOf,
+  BAR_COST,
   canOpenDoors,
   samePos,
 } from '@jeu-iso/shared';
@@ -1382,6 +1383,22 @@ export class CombatHud extends Phaser.Scene {
         'Interagir (1 action, manipulation : peut provoquer une Frappe réactive). Fermée, la porte arrête le passage, la vue et les tirs ; l’ennemi peut l’ouvrir ou la briser (Solidité 5, 20 PV).',
       );
     }
+    // Porte fermée à côté : la barrer (1 action, 1 pièce) pour que l'ennemi doive la briser.
+    if (door && !door.doorOpen && this.state.survival?.works)
+      add(
+        'actions',
+        'Barrer la porte',
+        noAction ??
+          (door.barred
+            ? 'Déjà barrée'
+            : !canOpenDoors(world, me)
+              ? 'Il faut des mains'
+              : (this.state.survival.works.points ?? 0) < BAR_COST
+                ? 'Pas assez de pièces de construction'
+                : undefined),
+        () => this.act({ type: 'barDoor', creatureId: me.id, doorId: door.id }),
+        '1 action et 1 pièce de construction. L’ennemi ne peut plus l’ouvrir : il doit la briser (Solidité 5, 20 PV). Vous, vous l’ouvrez comme avant.',
+      );
     // Étape D : baliste voisine (tirer, recharger) et échelle à renverser.
     const ballista = summoned ? undefined : ballistaInReach(this.state, me);
     if (ballista) {

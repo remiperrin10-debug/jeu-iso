@@ -469,17 +469,18 @@ describe('entre deux vagues', () => {
     return ctx.s;
   }
 
-  it('intendant : chausse-trappes posées d’un clic, habits +1', () => {
+  it('construction : chausse-trappes offertes puis payées ; intendant : habits +1', () => {
     const s = configured();
-    const c = apply(s, { type: 'survivalBuy', itemId: 'chausse-trappes' }, world);
-    expect(c.survival?.stock?.caltrops).toBe(1);
+    const c = structuredClone(s);
+    c.survival!.stock = { caltrops: 1 };
+    const pieces = c.survival!.works!.points;
     const traps = c.traps?.length ?? 0;
-    const placed = apply(c, { type: 'placeTrap', kind: 'caltrops', pos: P(12, 12) }, world);
-    expect(placed.traps).toHaveLength(traps + 1);
-    expect(placed.survival?.stock?.caltrops).toBe(0);
-    expect(
-      applyIntent(placed, { type: 'placeTrap', kind: 'caltrops', pos: P(12, 13) }, world).ok,
-    ).toBe(false);
+    const lay = (x: GameState, y: number): GameState =>
+      apply(x, { type: 'buildWork', kind: 'caltrops', pos: P(14, y) }, world);
+    const gift = lay(c, 14);
+    expect(gift.traps).toHaveLength(traps + 1);
+    expect(gift.survival).toMatchObject({ stock: { caltrops: 0 }, works: { points: pieces } });
+    expect(lay(gift, 15).survival!.works!.points).toBe(pieces - 1);
     // Lot 10, étape 3 : la rune de puissance d'armure +1 (40 po) se grave depuis le sac.
     const poor = applyIntent(
       { ...s, money: 0 },

@@ -97,7 +97,6 @@ export const GUARD_TEMPLATE = 'garde-fortin';
  * l'obtient en récompense, par un événement, une prime ou un pacte).
  */
 export const GUARD_PRICE = 1000;
-export const CALTROPS_PRICE = 30;
 export const MAX_GUARDS = 6;
 
 /** Gardes au plus (pacte « Désertion » : trois). */
@@ -164,13 +163,13 @@ export function waveGold(wave: number): number {
 
 export interface ShopEntry {
   id: string;
-  kind: 'item' | 'caltrops' | 'companion';
+  kind: 'item' | 'companion';
   name: string;
   description: string;
   price: number;
   /** Proposé à partir de cette vague repoussée. */
   minWave: number;
-  category: 'consumable' | 'reinforcement' | 'permanent' | 'trap' | 'weapon';
+  category: 'consumable' | 'reinforcement' | 'permanent' | 'weapon';
 }
 
 const itemEntry = (id: string, minWave: number): ShopEntry => {
@@ -272,8 +271,9 @@ export const SHOP: readonly ShopEntry[] = [
   itemEntry('rune-electrique', 4),
   itemEntry('rune-tonnerre', 4),
   itemEntry('rune-corrosive', 4),
-  itemEntry('rune-puissance-arme-2', 6),
-  itemEntry('rune-puissance-armure-2', 6),
+  // Objets de niveau 10 et 11 : pas avant la vague 10 (décision du 26/12/2026).
+  itemEntry('rune-puissance-arme-2', 10),
+  itemEntry('rune-puissance-armure-2', 10),
   itemEntry('potion-soins-moderee', 3),
   itemEntry('potion-invisibilite', 3),
   itemEntry('elixir-vie-mineur', 0),
@@ -296,16 +296,6 @@ export const SHOP: readonly ShopEntry[] = [
   },
   // Lot 11 : les renforts (deux au plus en même temps).
   ...COMPANION_IDS.map(companionEntry),
-  {
-    id: 'chausse-trappes',
-    kind: 'caltrops',
-    name: 'Chausse-trappes',
-    description:
-      'À poser d’un clic dans la cour ou devant les murs : Acrobaties DD 14, sinon 1d4 perforants, saignement 1 et −5 ft (Player Core p. 287).',
-    price: CALTROPS_PRICE,
-    minWave: 0,
-    category: 'trap',
-  },
 ];
 
 /** Case du cœur à défendre. */
@@ -444,13 +434,16 @@ export function levelOfCompanion(c: Creature): number {
   return Number(/-(\d+)$/.exec(c.templateId)?.[1] ?? COMPANION_LEVELS[0]);
 }
 
-/** Niveau que les renforts ne dépassent pas : celui du magicien, montée en attente comprise. */
-function companionCap(s: GameState): number {
+/**
+ * Niveau que les renforts ne dépassent pas en Challenger : un de moins que le magicien, montée en
+ * attente comprise (décision du 26/12/2026 : le magicien reste le premier rôle).
+ */
+export function companionCap(s: GameState): number {
   const run = s.survival;
-  return Math.max(run?.level ?? 3, run?.pendingLevel ?? 0);
+  return Math.max(COMPANION_LEVELS[0], Math.max(run?.level ?? 3, run?.pendingLevel ?? 0) - 1);
 }
 
-/** Challenger : renforts en vie qui n'ont pas encore le niveau du magicien, le plus en retard d'abord. */
+/** Challenger : renforts en vie qui peuvent encore gagner un niveau, le plus en retard d'abord. */
 export function traineesOf(s: GameState): Creature[] {
   if (!isChallenger(s)) return [];
   return aliveCompanions(s)
@@ -477,7 +470,7 @@ export function trainCompanion(
   requirePrep(ctx);
   const s = ctx.s;
   const c = traineesOf(s).find((x) => x.companion === intent.companionId);
-  if (!c) fail('not_allowed', 'Ce renfort a déjà le niveau du magicien.');
+  if (!c) fail('not_allowed', 'Un renfort reste un niveau sous le magicien.');
   const price = trainingPrice(s, levelOfCompanion(c) + 1);
   if (s.money < price) fail('not_allowed', `Pas assez d’or : il faut ${formatMoney(price)}.`);
   s.money -= price;
@@ -1739,7 +1732,7 @@ export function choosePact(ctx: Ctx, intent: Extract<Intent, { type: 'choosePact
 export function maxQty(s: GameState, e: ShopEntry): number {
   if (e.kind === 'item' && itemById(e.id).rune)
     return Math.max(1, runeUsers(s, e.id).length - inBags(s, e.id));
-  return e.category === 'consumable' || e.category === 'trap' ? 20 : 1;
+  return e.category === 'consumable' ? 20 : 1;
 }
 
 export function survivalBuy(ctx: Ctx, intent: Extract<Intent, { type: 'survivalBuy' }>): void {
@@ -1832,44 +1825,6 @@ export function sellPieces(ctx: Ctx, intent: Extract<Intent, { type: 'sellPieces
   ctx.s.money += qty * PIECE_PRICE;
   ctx.events.push({ type: 'moneyChanged', delta: qty * PIECE_PRICE });
   log(ctx, 'info', `${qty} pièces de construction vendues (${formatMoney(qty * PIECE_PRICE)}).`);
-}
-
-export function placeTrap(ctx: Ctx, intent: Extract<Intent, { type: 'placeTrap' }>): void {
-  const run = requirePrep(ctx);
-  const s = ctx.s;
-  if (intent.kind !== 'caltrops') fail('not_allowed', 'Piège inconnu.');
-  if ((run.stock?.caltrops ?? 0) < 1) fail('not_allowed', 'Plus de chausse-trappes à poser.');
-  if ((s.traps ?? []).length >= MAX_TRAPS) fail('not_allowed', `${MAX_TRAPS} pièges au plus.`);
-  const index = ctx.world.maps[survivalMapOf(s).id];
-  const p = intent.pos;
-  const cell = index?.cellsAt(p.x, p.y)[0];
-  if (!cell || !cell.walkable || cell.layer !== 0)
-    fail('invalid_target', 'On pose les chausse-trappes sur le sol praticable.');
-  if (
-    s.creatures.some(
-      (c) => c.mapId === survivalMapOf(s).id && !c.dead && c.pos.x === p.x && c.pos.y === p.y,
-    )
-  )
-    fail('destination_occupied', 'La case est occupée.');
-  if (
-    (s.traps ?? []).some(
-      (t) => t.mapId === survivalMapOf(s).id && t.pos.x === p.x && t.pos.y === p.y,
-    )
-  )
-    fail('destination_occupied', 'Il y a déjà un piège ici.');
-  let n = 1;
-  while ((s.traps ?? []).some((t) => t.id === `piege-${n}`)) n++;
-  s.traps = [
-    ...(s.traps ?? []),
-    {
-      id: `piege-${n}`,
-      kind: 'caltrops',
-      mapId: survivalMapOf(s).id,
-      pos: { x: p.x, y: p.y, layer: 0 },
-    },
-  ];
-  run.stock = { caltrops: (run.stock?.caltrops ?? 0) - 1 };
-  log(ctx, 'info', 'Chausse-trappes posées.');
 }
 
 /** Copie propre d'une fiche envoyée par le client (seulement les champs connus). */

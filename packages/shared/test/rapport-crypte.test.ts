@@ -248,7 +248,8 @@ describe('équilibre', () => {
 
   it('ajout : en Challenger, un renfort arrive au niveau 3 et ne monte qu’en payant', () => {
     let s = rich();
-    s.survival!.level = 5;
+    // Un renfort reste un niveau sous le magicien (26/12/2026).
+    s.survival!.level = 6;
     s = apply(s, { type: 'survivalBuy', itemId: 'renfort-kael' }, world);
     const kael = (t: GameState): Creature => t.creatures.find((c) => c.companion === 'kael')!;
     expect(levelOfCompanion(kael(s))).toBe(3);
@@ -259,7 +260,7 @@ describe('équilibre', () => {
     expect(kael(s).hp).toBeGreaterThan(before.hp);
     expect(before.money - s.money).toBe(3000);
     s = apply(s, { type: 'trainCompanion', companionId: 'kael' }, world);
-    // Jamais au-dessus du magicien.
+    // Jamais au niveau du magicien.
     const more = applyIntent(s, { type: 'trainCompanion', companionId: 'kael' }, world);
     expect(more.ok).toBe(false);
     // Mode normal : il arrive au niveau du magicien.
@@ -271,7 +272,7 @@ describe('équilibre', () => {
 
   it('ajout : la récompense « Entraînement » donne un niveau sans payer', () => {
     let s = apply(rich(), { type: 'survivalBuy', itemId: 'renfort-bram' }, world);
-    s.survival!.level = 4;
+    s.survival!.level = 5;
     const offer = rollRewards(live(s), 3);
     expect(offer[1]!.id).toBe('entrainement-bram');
     s.survival!.offer = offer;

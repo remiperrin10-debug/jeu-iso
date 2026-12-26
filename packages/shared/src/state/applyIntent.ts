@@ -1,6 +1,13 @@
 import { mendWork } from '../survival/challenger.ts';
-import { buildWork, plateWork, placeGuard, reinforceHeart, removeWork } from '../survival/works.ts';
-import { applyCombatIntent, doorAction } from '../combat/actions.ts';
+import {
+  buildWork,
+  orderGuard,
+  plateWork,
+  placeGuard,
+  reinforceHeart,
+  removeWork,
+} from '../survival/works.ts';
+import { applyCombatIntent, barDoor, doorAction } from '../combat/actions.ts';
 import { applyDialogueIntent, closeDialogueIfStale } from '../dialogue/engine.ts';
 import { applyItemIntent } from '../inventory/actions.ts';
 import type { Ctx } from '../combat/core.ts';
@@ -19,7 +26,6 @@ import {
   chooseThreat,
   configureHero,
   levelUp,
-  placeTrap,
   sellPieces,
   trainCompanion,
   survivalBuy,
@@ -136,6 +142,8 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => reinforceHeart(ctx), intent, answers);
     case 'plateWork':
       return applyWithCtx(state, world, (ctx) => plateWork(ctx, intent), intent, answers);
+    case 'orderGuard':
+      return applyWithCtx(state, world, (ctx) => orderGuard(ctx, intent), intent, answers);
     case 'placeGuard':
       return applyWithCtx(state, world, (ctx) => placeGuard(ctx, intent), intent, answers);
     case 'trainCompanion':
@@ -176,8 +184,6 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => choosePact(ctx, intent), intent, answers);
     case 'survivalBuy':
       return applyWithCtx(state, world, (ctx) => survivalBuy(ctx, intent), intent, answers);
-    case 'placeTrap':
-      return applyWithCtx(state, world, (ctx) => placeTrap(ctx, intent), intent, answers);
     case 'buildWork':
       return applyWithCtx(state, world, (ctx) => buildWork(ctx, intent), intent, answers);
     case 'removeWork':
@@ -189,6 +195,10 @@ export function applyIntent(
       return state.combat
         ? applyCombat(state, intent, world, answers)
         : applyWithCtx(state, world, (ctx) => doorAction(ctx, intent), intent, answers);
+    case 'barDoor':
+      return state.combat
+        ? applyCombat(state, intent, world, answers)
+        : applyWithCtx(state, world, (ctx) => barDoor(ctx, intent), intent, answers);
     default:
       return applyCombat(state, intent, world, answers);
   }

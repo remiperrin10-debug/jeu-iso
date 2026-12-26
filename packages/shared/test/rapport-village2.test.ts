@@ -2,41 +2,47 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_GUARDS,
+  SHOP,
   applyIntent,
   buildHeroTemplate,
   buildTestMaps,
+  companionCap,
   companionTemplateId,
   createSurvivalState,
   createWorld,
+  cursedDef,
   defaultHeroSpec,
+  detectionOf,
   grantReward,
   guardRoom,
   guardWarning,
   guardsIn,
+  maxBallistas,
   maxHpOf,
   planNextAction,
   survivalMapOf,
+  workCost,
   worldFor,
 } from '../src/index.ts';
-import type { Ctx, GameState, Reward } from '../src/index.ts';
+import type { Ctx, GameState, Reward, WaveDef } from '../src/index.ts';
 import { P, apply, ctxOf } from './helpers/combat.ts';
 import { constantRoller } from './helpers/survie.ts';
 
 const world = createWorld(buildTestMaps());
 
-function start(challenger = false): GameState {
+function start(challenger = false, mapId: 'fortin' | 'village' = 'fortin'): GameState {
   return apply(
     createSurvivalState(world, { seed: 5, setup: true }),
     {
       type: 'configureHero',
       spec: defaultHeroSpec(),
       prepared: buildHeroTemplate(defaultHeroSpec(), 3).spellcasting?.defaultPrepared ?? [],
-      mapId: 'fortin',
+      mapId,
       settings: {
         light: 'night',
         fog: false,
         ruined: false,
-        ...(challenger ? { challenger } : {}),
+        ...(challenger ? { challenger, tier: 1 as const } : {}),
       },
     },
     world,
@@ -142,5 +148,129 @@ describe('le cœur', () => {
     const t = apply(s, { type: 'reinforceHeart' }, world);
     expect(maxHpOf(world, heart(t))).toBe(max + 20);
     expect(heart(t).hp).toBe(53);
+  });
+});
+
+describe('équilibre du Challenger', () => {
+  it('un quart d’ennemis en plus aux vagues 2 à 4 et 7 à 9 seulement', () => {
+    const s = start(true);
+    const plain = start();
+    const def: WaveDef = { name: 'x', budget: 1000, pool: ['goblin-warrior'], sides: 1 };
+    const ratio = (n: number): number =>
+      cursedDef(s, n, def).budget / cursedDef(plain, n, def).budget;
+    expect(ratio(3) / ratio(5)).toBeCloseTo(1.25, 1);
+    expect(ratio(8) / ratio(6)).toBeCloseTo(1.25, 1);
+    expect(ratio(10)).toBeCloseTo(ratio(5), 1);
+  });
+
+  it('une baliste à 8 pièces, une seule avant la vague 5', () => {
+    const s = start(true);
+    expect(workCost(s, 'ballista')).toBe(8);
+    expect(workCost(start(), 'ballista')).toBe(5);
+    expect(maxBallistas(s)).toBe(1);
+    s.survival!.wave = 4;
+    expect(maxBallistas(s)).toBe(2);
+  });
+
+  it('un renfort reste un niveau sous le magicien ; pas de rune +2 avant la vague 10', () => {
+    const s = start(true);
+    s.survival!.level = 5;
+    expect(companionCap(s)).toBe(4);
+    s.survival!.level = 3;
+    expect(companionCap(s)).toBe(3);
+    for (const id of ['rune-puissance-arme-2', 'rune-puissance-armure-2'])
+      expect(SHOP.find((e) => e.id === id)!.minWave).toBe(10);
+  });
+});
+
+describe('le dernier ennemi', () => {
+  it('est repéré par la défense et marche sur le cœur', () => {
+    const s = apply(start(), { type: 'nextWave' }, world);
+    const [last, ...rest] = s.creatures.filter((c) => c.side === 'enemy');
+    for (const c of rest) c.dead = true;
+    s.creatures = s.creatures.filter((c) => !c.npcAlly);
+    const mage = s.creatures.find((c) => c.id === s.survival!.heroId)!;
+    s.combat = {
+      ...s.combat!,
+      order: [mage.id, last!.id],
+      activeId: mage.id,
+      actionsLeft: 3,
+      round: 1,
+    };
+    expect(['hidden', 'undetected']).toContain(detectionOf(s, worldFor(world, s), mage, last!));
+    const t = apply(s, { type: 'endTurn', creatureId: mage.id }, world);
+    const foe = t.creatures.find((c) => c.id === last!.id)!;
+    expect(foe.exposed).toBe(true);
+    expect(
+      detectionOf(
+        t,
+        worldFor(world, t),
+        t.creatures.find((c) => c.id === mage.id)!,
+        foe,
+      ),
+    ).toBe('observed');
+    expect(planNextAction(t, worldFor(world, t)).note).toMatch(/cœur|rapproche|palissade/);
+  });
+});
+
+describe('ordres des gardes', () => {
+  const field = (order: 'hold' | 'charge' | null): GameState => {
+    let s = start(false, 'village');
+    s = apply(s, { type: 'orderGuard', guardId: null, order }, world);
+    s = apply(s, { type: 'nextWave' }, world);
+    const guard = s.creatures.find((c) => c.npcAlly)!;
+    guard.templateId = companionTemplateId('bram', 3);
+    const foe = s.creatures.find((c) => c.side === 'enemy')!;
+    s.creatures = s.creatures.filter((c) => c.structure || [guard.id, foe.id].includes(c.id));
+    s.combat = { ...s.combat!, activeId: guard.id, actionsLeft: 3 };
+    foe.exposed = true;
+    return s;
+  };
+
+  it('tenir : il ne quitte pas son poste ; charger : il sort de l’enceinte', () => {
+    const hold = field('hold');
+    expect(planNextAction(hold, worldFor(world, hold)).type).not.toBe('stride');
+    const charge = field('charge');
+    expect(['stride', 'door', 'suddenCharge', 'rage']).toContain(
+      planNextAction(charge, worldFor(world, charge)).type,
+    );
+  });
+
+  it('se reprend en redonnant sa liberté ; refusé pendant une vague', () => {
+    let s = apply(start(), { type: 'orderGuard', guardId: null, order: 'crew' }, world);
+    expect(s.creatures.filter((c) => c.npcAlly).every((c) => c.guardOrder === 'crew')).toBe(true);
+    s = apply(s, { type: 'orderGuard', guardId: null, order: null }, world);
+    expect(s.creatures.some((c) => c.guardOrder)).toBe(false);
+    const fight = apply(s, { type: 'nextWave' }, world);
+    expect(applyIntent(fight, { type: 'orderGuard', guardId: null, order: 'hold' }, world).ok).toBe(
+      false,
+    );
+  });
+});
+
+describe('barrer une porte', () => {
+  it('coûte une pièce, arrête la main de l’ennemi, pas la nôtre', () => {
+    const s = start();
+    const mage = s.creatures.find((c) => c.id === s.survival!.heroId)!;
+    const doorId = 'porte-donjon';
+    const shut = apply(s, { type: 'door', creatureId: mage.id, doorId }, world);
+    const pieces = shut.survival!.works!.points;
+    const barred = apply(shut, { type: 'barDoor', creatureId: mage.id, doorId }, world);
+    const door = (x: GameState) => x.creatures.find((c) => c.id === doorId)!;
+    expect(door(barred).barred).toBe(true);
+    expect(barred.survival!.works!.points).toBe(pieces - 1);
+    expect(applyIntent(barred, { type: 'barDoor', creatureId: mage.id, doorId }, world).ok).toBe(
+      false,
+    );
+    const open = apply(barred, { type: 'door', creatureId: mage.id, doorId }, world);
+    expect(door(open)).toMatchObject({ doorOpen: true });
+    expect(door(open).barred).toBeUndefined();
+    const fight = apply(barred, { type: 'nextWave' }, world);
+    const foe = fight.creatures.find((c) => c.side === 'enemy')!;
+    foe.templateId = 'goblin-warrior';
+    foe.pos = { x: door(fight).pos.x, y: door(fight).pos.y + 1, layer: 0 };
+    fight.combat = { ...fight.combat!, activeId: foe.id, actionsLeft: 3 };
+    const r = applyIntent(fight, { type: 'door', creatureId: foe.id, doorId }, world);
+    expect(r.ok ? '' : r.message).toMatch(/barrée/);
   });
 });

@@ -70,6 +70,14 @@ export function detectionOf(
   // Hypothèse : les membres d'un même camp savent toujours où sont leurs alliés.
   if (observer.side === target.side) return 'observed';
   if (target.mapId !== observer.mapId) return 'undetected';
+  const a = perceived(s, world, observer, target);
+  // Survie : le dernier ennemi d'une vague est repéré par toute la défense.
+  return target.exposed && observer.side === 'party' && (a === 'hidden' || a === 'undetected')
+    ? 'observed'
+    : a;
+}
+
+function perceived(s: GameState, world: World, observer: Creature, target: Creature): Awareness {
   const seen = sees(s, world, observer, target);
   const own = target.stealth?.[observer.id];
   if (

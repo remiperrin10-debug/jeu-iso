@@ -19,8 +19,8 @@ import type { Cell, Pos } from '../grid/types.ts';
 import { samePos } from '../grid/mapIndex.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { newCreature } from '../state/initialState.ts';
-import type { Creature, GameState, Intent, WorkKind, World } from '../state/types.ts';
-import { hasRelic } from './relics.ts';
+import type { Creature, GameState, GuardOrder, Intent, WorkKind, World } from '../state/types.ts';
+import { hasRelic, isChallenger } from './relics.ts';
 import { MAX_TRAPS } from './shop.ts';
 import { hasScar } from './scars.ts';
 import { hasPact, repairedHp } from './threats.ts';
@@ -141,6 +141,20 @@ export function usefulWork(s: GameState, kind: WorkKind): boolean {
 }
 
 export const MAX_BALLISTAS = 2;
+/** Challenger : une baliste coûte plus cher, et une seule tient avant la vague 5. */
+const CHALLENGER_BALLISTA = { cost: 8, second: 5 } as const;
+
+export function maxBallistas(s: GameState): number {
+  const next = (s.survival?.wave ?? 0) + 1;
+  return isChallenger(s) && next < CHALLENGER_BALLISTA.second ? 1 : MAX_BALLISTAS;
+}
+
+/** Prix d'un ouvrage dans cette run. Les chausse-trappes reçues en cadeau se posent sans payer. */
+export function workCost(s: GameState, kind: WorkKind): number {
+  if (kind === 'ballista' && isChallenger(s)) return CHALLENGER_BALLISTA.cost;
+  if (kind === 'caltrops' && (s.survival?.stock?.caltrops ?? 0) > 0) return 0;
+  return WORKS[kind].cost;
+}
 export const MAX_CAULDRONS = 3;
 
 /** Porte extérieure de cette case, à doubler d'une herse. */
@@ -205,7 +219,7 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
   const def = WORKS[kind];
   if (!def) return 'Ouvrage inconnu.';
   if (kind === 'palisade' && !usefulWork(s, kind)) return 'Inutile sous terre.';
-  if (run.works.points < def.cost) return 'Pas assez de pièces de construction.';
+  if (run.works.points < workCost(s, kind)) return 'Pas assez de pièces de construction.';
   const map = survivalMapOf(s);
   const index = world.maps[map.id];
   if (kind === 'portcullis') {
@@ -220,8 +234,10 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
     return 'On bâtit sur le sol praticable.';
   const count = (structure: string): number =>
     s.creatures.filter((c) => c.structure === structure).length;
-  if (kind === 'ballista' && count('ballista') >= MAX_BALLISTAS)
-    return `${MAX_BALLISTAS} balistes au plus.`;
+  if (kind === 'ballista' && count('ballista') >= maxBallistas(s))
+    return maxBallistas(s) < MAX_BALLISTAS
+      ? `Une seule baliste avant la vague ${CHALLENGER_BALLISTA.second} en Challenger.`
+      : `${MAX_BALLISTAS} balistes au plus.`;
   if (kind === 'oil' && count('cauldron') >= MAX_CAULDRONS)
     return `${MAX_CAULDRONS} chaudrons au plus.`;
   if (s.creatures.some((c) => c.mapId === map.id && !c.dead && c.pos.x === p.x && c.pos.y === p.y))
@@ -249,6 +265,7 @@ export function buildWork(ctx: Ctx, intent: Extract<Intent, { type: 'buildWork' 
   const problem = workProblem(s, ctx.world, intent.kind, intent.pos);
   if (problem || !run?.works) fail('not_allowed', problem ?? 'Pas de construction.');
   const def = WORKS[intent.kind];
+  const cost = workCost(s, intent.kind);
   const mapId = survivalMapOf(s).id;
   const pos: Pos = { x: intent.pos.x, y: intent.pos.y, layer: intent.pos.layer };
   let n = 1;
@@ -257,11 +274,14 @@ export function buildWork(ctx: Ctx, intent: Extract<Intent, { type: 'buildWork' 
     const herse = { id: gate.id, templateId: gate.templateId, name: gate.name };
     run.works = { ...run.works, herses: [...(run.works.herses ?? []), herse] };
   } else if (!def.template) {
-    while ((s.traps ?? []).some((t) => t.id === `bati-${n}`)) n++;
+    // Un piège offert ne se reprend pas contre une pièce : il n'en a pas coûté.
+    const mark = cost === 0 ? 'offert' : 'bati';
+    if (cost === 0) run.stock = { caltrops: Math.max(0, (run.stock?.caltrops ?? 0) - 1) };
+    while ((s.traps ?? []).some((t) => t.id === `${mark}-${n}`)) n++;
     s.traps = [
       ...(s.traps ?? []),
       {
-        id: `bati-${n}`,
+        id: `${mark}-${n}`,
         kind: intent.kind === 'pit' || intent.kind === 'net' ? intent.kind : 'caltrops',
         mapId,
         pos,
@@ -274,7 +294,7 @@ export function buildWork(ctx: Ctx, intent: Extract<Intent, { type: 'buildWork' 
     s.creatures.push(newCreature(t, `bati-${n}`, def.name, mapId, pos, 'fortin'));
     run.works = { ...run.works, placed: [...run.works.placed, `bati-${n}`] };
   }
-  run.works = { ...run.works, points: run.works.points - def.cost };
+  run.works = { ...run.works, points: run.works.points - cost };
   forgetVision(s);
   log(ctx, 'info', `${def.name} : posé (${run.works.points} pièces de construction restantes).`);
 }
@@ -304,9 +324,10 @@ export function removeWork(ctx: Ctx, intent: Extract<Intent, { type: 'removeWork
   if (herse && gate && !c && !trap && gate.templateId !== herse.templateId)
     fail('not_allowed', 'Réparez d’abord cette porte.');
   // Challenger : un ouvrage abîmé ne rend qu'une partie de ses pièces.
+  const price = c?.structure === 'ballista' ? workCost(s, 'ballista') : def.cost;
   const max = c ? repairedHp(s, c.structure, maxHpOf(ctx.world, c)) : 1;
   const back =
-    c && (c.dead || c.hp < max) ? Math.floor((def.cost * (c.dead ? 0 : c.hp)) / max) : def.cost;
+    c && (c.dead || c.hp < max) ? Math.floor((price * (c.dead ? 0 : c.hp)) / max) : price;
   if (c) s.creatures = s.creatures.filter((x) => x.id !== c.id);
   else if (trap) s.traps = (s.traps ?? []).filter((t) => t.id !== trap.id);
   run.works = {
@@ -331,7 +352,7 @@ export const PLATE = { cost: 2, hp: 20, hardness: 3 } as const;
 export function workCount(s: GameState, kind: WorkKind): { have: number; most: number } | null {
   const count = (x: string): number =>
     s.creatures.filter((c) => c.structure === x && !c.dead).length;
-  if (kind === 'ballista') return { have: count('ballista'), most: MAX_BALLISTAS };
+  if (kind === 'ballista') return { have: count('ballista'), most: maxBallistas(s) };
   if (kind === 'oil') return { have: count('cauldron'), most: MAX_CAULDRONS };
   if (kind === 'pit' || kind === 'caltrops' || kind === 'net')
     return { have: (s.traps ?? []).length, most: MAX_TRAPS };
@@ -439,6 +460,31 @@ export function postProblem(s: GameState, world: World, guardId: string, p: Pos)
     return 'La case est occupée.';
   return null;
 }
+
+/** Donner un ordre à un garde (ou à tous) pour les vagues à venir ; null : à son idée. */
+export function orderGuard(ctx: Ctx, intent: Extract<Intent, { type: 'orderGuard' }>): void {
+  const s = ctx.s;
+  if (s.combat || s.survival?.phase !== 'prep')
+    fail('not_allowed', 'Les ordres se donnent entre les vagues.');
+  const order = intent.order;
+  if (order !== null && !GUARD_ORDERS[order]) fail('not_allowed', 'Ordre inconnu.');
+  const who = s.creatures.filter(
+    (c) => c.npcAlly && !c.dead && (intent.guardId === null || c.id === intent.guardId),
+  );
+  if (who.length === 0) fail('not_allowed', 'Garde inconnu.');
+  for (const c of who)
+    if (order) c.guardOrder = order;
+    else delete c.guardOrder;
+}
+
+export const GUARD_ORDERS: Readonly<Record<GuardOrder, { name: string; text: string }>> = {
+  hold: { name: 'Tenir', text: 'Ne quitte pas son poste : il frappe et tire de là.' },
+  crew: { name: 'Baliste', text: 'Va à une baliste et ne la lâche plus.' },
+  charge: { name: 'Charger', text: 'Va au contact de l’ennemi, même hors de l’enceinte.' },
+};
+
+/** Barrer une porte : une action (pendant une vague) et une pièce ; l'ennemi doit la briser. */
+export const BAR_COST = 1;
 
 /** Poster un garde : il y attend la vague, et y revient après. */
 export function placeGuard(ctx: Ctx, intent: Extract<Intent, { type: 'placeGuard' }>): void {

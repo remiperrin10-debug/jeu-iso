@@ -142,6 +142,12 @@ export interface Creature {
   structure?: StructureKind;
   /** Garde du fortin : allié mené par l'IA, que les joueurs ne contrôlent pas. */
   npcAlly?: boolean;
+  /** Garde : l'ordre reçu en préparation (absent : à son idée). */
+  guardOrder?: GuardOrder;
+  /** Porte barrée : l'ennemi ne l'ouvre pas, il doit la briser. */
+  barred?: boolean;
+  /** Dernier ennemi de la vague : repéré par toute la défense, il fonce sur le cœur. */
+  exposed?: boolean;
   /** Armes à recharger (arbalète, fronde) avant le prochain tir. */
   unloaded?: string[];
   /** Sous l'effet du Cri de guerre de cette créature (commandant orque). */
@@ -630,6 +636,9 @@ export type WorkKind =
 
 /** Lot 7 : run du mode survie (défendre le fortin contre 10 vagues). */
 /** Ce qui blesse à la place des défenseurs, compté dans le bilan de la vague. */
+/** Ordre d'un garde : tenir son poste, servir la baliste, charger. */
+export type GuardOrder = 'hold' | 'crew' | 'charge';
+
 export type TollSource = 'pit' | 'caltrops' | 'barrel' | 'oil' | 'ballista';
 
 /** Le jet d'un événement. */
@@ -880,6 +889,7 @@ export type Intent =
   | { type: 'goblinSong'; creatureId: string; targetIds: string[] }
   /** Lot 12 : ouvrir ou fermer une porte (Interagir, 1 action en combat, à côté de la porte). */
   | { type: 'door'; creatureId: string; doorId: string }
+  | { type: 'barDoor'; creatureId: string; doorId: string }
   /** Lot 8, étape 2 : Chercher (explosion de 15 ft centrée sur une case en vue). */
   | { type: 'seek'; creatureId: string; point: Pos }
   /** Lot 8, étape 2 : Se cacher (abri ou camouflage requis). */
@@ -940,6 +950,7 @@ export type Intent =
   /** Survie : renforcer le cœur, ferrer un ouvrage, entraîner un garde (des pièces). */
   | { type: 'reinforceHeart' }
   | { type: 'plateWork'; pos: Pos }
+  | { type: 'orderGuard'; guardId: string | null; order: GuardOrder | null }
   /** Poster un garde sur une case de l'enceinte, entre deux vagues. */
   | { type: 'placeGuard'; guardId: string; pos: Pos }
   /** Survie : changer des pièces de construction en or. */
@@ -947,7 +958,6 @@ export type Intent =
   /** Challenger : payer l'entraînement d'un renfort (un niveau, sans dépasser le magicien). */
   | { type: 'trainCompanion'; companionId: string }
   /** Lot 7, étape 3 (survie) : poser un piège ou une barricade du stock sur une case. */
-  | { type: 'placeTrap'; kind: 'caltrops' | 'barricade'; pos: Pos }
   /** Lot 7, étape 3 (survie) : monter de niveau (dons, sorts appris, sorts préparés). */
   | { type: 'levelUp'; choices: LevelUpChoices }
   | { type: 'stand'; creatureId: string }
@@ -1021,6 +1031,7 @@ export type GameEvent =
   | { type: 'roll'; creatureId: string; targetId?: string; detail: RollDetail }
   /** Lot 12 : une porte s'ouvre ou se ferme. */
   | { type: 'bridgeCut'; bridgeId: string; creatureId: string }
+  | { type: 'lastFoe'; creatureId: string }
   | { type: 'doorToggled'; doorId: string; open: boolean; creatureId: string }
   /** `absorbed` : part encaissée par les PV temporaires. */
   | {

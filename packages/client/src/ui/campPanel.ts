@@ -4,6 +4,8 @@
  * l'étape suivante ; on peut aussi aller voir les autres avant de choisir.
  */
 import type {
+  Creature,
+  GuardOrder,
   CreatureTemplate,
   GameState,
   Intent,
@@ -30,7 +32,6 @@ import {
   maxCompanions,
   hasTier,
   TIER,
-  MAX_TRAPS,
   MAX_WORKS,
   PIECE_PRICE,
   PLATE,
@@ -60,6 +61,9 @@ import {
   cursedDef,
   damagedWorks,
   formatMoney,
+  GUARD_ORDERS,
+  maxGuards,
+  workCost,
   guardWarning,
   guardsIn,
   isChallenger,
@@ -79,7 +83,7 @@ import {
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 import { itemIcon } from './bagPanel.ts';
-import { button, h, portraitImg, warned } from './dom.ts';
+import { button, h, portraitImg, priceTag, warned } from './dom.ts';
 import type { MapTool } from './survivalPanel.ts';
 import { statCard } from './statCard.ts';
 import { THREAT_FACES, WORK_ICONS } from './campIcons.ts';
@@ -101,12 +105,13 @@ const REWARD_KIND: Readonly<Record<string, string>> = {
 };
 
 type Step = 'reward' | 'route' | 'prep';
-type Tab = 'care' | 'shop' | 'works';
+type Tab = 'care' | 'shop' | 'works' | 'guards';
 
 const TABS: readonly [Tab, string][] = [
   ['care', 'Soins'],
   ['shop', 'Boutique'],
   ['works', 'Construction'],
+  ['guards', 'Garnison'],
 ];
 
 /** Rayons de la boutique. */
@@ -118,7 +123,6 @@ const SHELVES: readonly [string, (e: ShopEntry) => boolean][] = [
   ['Objets', (e) => e.category === 'permanent' && !/^(baguette|rune)-/.test(e.id)],
   ['Armes', (e) => e.category === 'weapon'],
   ['Renforts', (e) => e.category === 'reinforcement'],
-  ['Pièges', (e) => e.category === 'trap'],
 ];
 
 export interface CampHost {
@@ -211,6 +215,9 @@ const TOLL_NAMES: Readonly<Record<TollSource, string>> = {
   oil: 'huile bouillante',
   ballista: 'balistes',
 };
+
+/** Gardes en vie, dans l'ordre de leur numéro. */
+const guardsOf = (s: GameState): Creature[] => s.creatures.filter((c) => c.npcAlly && !c.dead);
 
 export class CampPanel {
   readonly el: HTMLElement;
@@ -541,7 +548,9 @@ export class CampPanel {
             ? `${name} (${wounded})`
             : id === 'works'
               ? `${name} (${run.works?.points ?? 0})`
-              : name,
+              : id === 'guards'
+                ? `${name} (${guardsOf(s).length}/${maxGuards(s)})`
+                : name,
         ),
       ),
     );
@@ -555,7 +564,9 @@ export class CampPanel {
         ? this.careTab(s)
         : this.tab === 'works' && run.works
           ? this.worksTab(s, run, run.works)
-          : this.shopTab(s, run)),
+          : this.tab === 'guards'
+            ? this.guardsTab(s)
+            : this.shopTab(s, run)),
     ];
   }
 
@@ -851,7 +862,7 @@ export class CampPanel {
               'p',
               { class: 'gp-hint' },
               isChallenger(s)
-                ? 'Mode Challenger : un renfort est joué par vous. Il arrive au niveau 3 ; les suivants se paient ici ou se gagnent en récompense, sans dépasser le magicien. Il meurt à 0 PV et ne revient pas.'
+                ? 'Mode Challenger : un renfort est joué par vous. Il arrive au niveau 3 ; les suivants se paient ici ou se gagnent en récompense, et il reste un niveau sous le magicien. Il meurt à 0 PV et ne revient pas.'
                 : 'Un renfort est joué par vous, au niveau du magicien ; à terre à la fin d’une vague, il se relève à 1 PV ; mort, il ne revient pas.',
             ),
           ]
@@ -1048,6 +1059,89 @@ export class CampPanel {
     return el;
   }
 
+  /** Garnison : les PV de chaque garde, son ordre pour la vague, et son poste. */
+  private guardsTab(s: GameState): HTMLElement[] {
+    const guards = guardsOf(s);
+    if (guards.length === 0)
+      return [
+        h(
+          'p',
+          { class: 'gp-hint' },
+          'Aucun garde. Des recrues se gagnent en récompense, dans les événements et les primes.',
+        ),
+      ];
+    const orders = (id: string | null, now: GuardOrder | null | undefined): HTMLElement =>
+      h(
+        'span',
+        { class: 'sv-orders' },
+        ...(Object.keys(GUARD_ORDERS) as GuardOrder[]).map((o) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              class: `gp-btn${now === o ? ' on' : ''}`,
+              title: GUARD_ORDERS[o].text,
+              onclick: () =>
+                void this.host.act({
+                  type: 'orderGuard',
+                  guardId: id,
+                  // Recliquer sur l'ordre donné : il reprend sa liberté.
+                  order: now === o ? null : o,
+                }),
+            },
+            GUARD_ORDERS[o].name,
+          ),
+        ),
+      );
+    const same = guards.every((c) => c.guardOrder === guards[0]?.guardOrder)
+      ? guards[0]?.guardOrder
+      : null;
+    const tool = this.host.tool();
+    return [
+      ...(guards.length > 1
+        ? [
+            h(
+              'div',
+              { class: 'sv-guard all' },
+              h('span', { class: 'who' }, h('b', {}, 'Tous')),
+              orders(null, same),
+            ),
+          ]
+        : []),
+      ...guards.map((c) =>
+        h(
+          'div',
+          { class: 'sv-guard' },
+          portraitImg('garde-fortin'),
+          h(
+            'span',
+            { class: 'who' },
+            h('b', {}, c.name),
+            h('i', {}, `${c.hp}/${maxHpOf(this.session.world, c)} PV`),
+          ),
+          orders(c.id, c.guardOrder),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'sv-traps' },
+        h('span', {}, 'Choisir leur poste'),
+        tool === 'guard'
+          ? button('Terminer', () => this.host.setTool(null), { primary: true })
+          : button('Poster sur la carte', () => this.host.setTool('guard'), {
+              title: 'Un clic sur le garde, un clic sur la case. Il y revient après chaque vague.',
+            }),
+      ),
+      h(
+        'p',
+        { class: 'gp-hint' },
+        tool === 'guard'
+          ? 'Cliquez sur un garde, puis sur la case de son poste (Échap : terminer).'
+          : 'Tenir : il ne quitte pas son poste. Baliste : il va la servir et y reste. Charger : il va au contact, même dehors. Sans ordre, il décide seul. Un garde contourne toujours vos pièges.',
+      ),
+    ];
+  }
+
   /** Challenger : ce que la vague a abîmé, par genre, et son prix en pièces. */
   private mendRows(s: GameState, points: number): HTMLElement[] {
     if (!isChallenger(s)) return [];
@@ -1141,6 +1235,8 @@ export class CampPanel {
       .filter((w) => (w.kind !== 'portcullis' || gates) && usefulWork(s, w.kind))
       .map((w) => {
         const count = workCount(s, w.kind);
+        const cost = workCost(s, w.kind);
+        const gift = w.kind === 'caltrops' ? (run.stock?.caltrops ?? 0) : 0;
         const full = !!count && count.have >= count.most;
         return h(
           'button',
@@ -1148,7 +1244,7 @@ export class CampPanel {
             type: 'button',
             class: `sv-work${tool === w.kind ? ' on' : ''}`,
             title: w.text,
-            disabled: works.points < w.cost || full,
+            disabled: works.points < cost || full,
             onclick: () => this.host.setTool(tool === w.kind ? null : w.kind),
           },
           paint(WORK_ICONS[w.kind]),
@@ -1156,7 +1252,7 @@ export class CampPanel {
           h(
             'span',
             { class: 'cost' },
-            `${w.cost} pièce${w.cost > 1 ? 's' : ''}`,
+            gift > 0 ? `${gift} offerte${gift > 1 ? 's' : ''}` : priceTag(cost),
             count
               ? h('i', { class: full ? 'full' : '' }, `${count.have}/${count.most} posés`)
               : null,
@@ -1164,16 +1260,9 @@ export class CampPanel {
         );
       });
     const chosen =
-      tool &&
-      tool !== 'trap' &&
-      tool !== 'remove' &&
-      tool !== 'mend' &&
-      tool !== 'plate' &&
-      tool !== 'guard'
+      tool && tool !== 'remove' && tool !== 'mend' && tool !== 'plate' && tool !== 'guard'
         ? WORKS[tool]
         : null;
-    const stock = run.stock?.caltrops ?? 0;
-    const placed = (s.traps ?? []).length;
     const sell = Math.min(this.sell, works.points);
     const more = (n: number): void => {
       this.sell = Math.max(1, Math.min(works.points, sell + n));
@@ -1194,13 +1283,11 @@ export class CampPanel {
               ? 'Cliquez sur une porte, une palissade, une barricade ou un engin (Échap : terminer).'
               : tool === 'guard'
                 ? 'Cliquez sur un garde, puis sur la case de son poste (Échap : terminer).'
-                : tool === 'trap'
-                  ? 'Cliquez sur des cases libres du sol (Échap : terminer). Les chausse-trappes blessent aussi vos alliés !'
-                  : chosen
-                    ? `${chosen.text} ${tool === 'portcullis' ? 'Cliquez sur une porte.' : 'Cliquez sur des cases libres.'} Échap : terminer.`
-                    : isChallenger(s)
-                      ? 'Pendant une vague, 2 actions : 2 pièces rendent 15 PV à un ouvrage voisin ; pour le cœur, 1 pièce par PV.'
-                      : 'Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin.',
+                : chosen
+                  ? `${chosen.text} ${tool === 'portcullis' ? 'Cliquez sur une porte.' : 'Cliquez sur des cases libres.'} Échap : terminer.`
+                  : isChallenger(s)
+                    ? 'Pendant une vague, 2 actions : 2 pièces rendent 15 PV à un ouvrage voisin ; pour le cœur, 1 pièce par PV.'
+                    : 'Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin.',
       ),
       h(
         'div',
@@ -1221,33 +1308,6 @@ export class CampPanel {
                   : 'Rien à reprendre.',
             }),
       ),
-      h(
-        'div',
-        { class: 'sv-traps' },
-        h('span', {}, `Chausse-trappes à poser : ${stock} · posées : ${placed}/${MAX_TRAPS}`),
-        stock > 0
-          ? tool === 'trap'
-            ? button('Terminer', () => this.host.setTool(null), { primary: true })
-            : button('Poser sur la carte', () => this.host.setTool('trap'), {
-                disabled: placed >= MAX_TRAPS ? `${MAX_TRAPS} pièges au plus.` : false,
-              })
-          : null,
-      ),
-      ...(s.creatures.some((c) => c.npcAlly && !c.dead)
-        ? [
-            h(
-              'div',
-              { class: 'sv-traps' },
-              h('span', {}, 'Gardes : choisir leur poste'),
-              tool === 'guard'
-                ? button('Terminer', () => this.host.setTool(null), { primary: true })
-                : button('Poster les gardes', () => this.host.setTool('guard'), {
-                    title:
-                      'Un clic sur le garde, un clic sur la case. Il y revient après chaque vague.',
-                  }),
-            ),
-          ]
-        : []),
       ...this.upgradeRows(s, works.points),
       ...(works.points > 0
         ? [

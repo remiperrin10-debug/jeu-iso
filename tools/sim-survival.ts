@@ -469,13 +469,19 @@ export function betweenWaves(s0: GameState, world: World): GameState {
       s = next;
     }
   }
+  // Quelques chausse-trappes (une pièce chacune) là où l'ennemi passe.
+  for (const [x, y] of TRAP_SPOTS) {
+    if ((s.traps ?? []).length >= Math.min(MAX_TRAPS, 8)) break;
+    if ((s.survival?.works?.points ?? 0) < 6) break;
+    s = tryApply(s, { type: 'buildWork', kind: 'caltrops', pos: { x, y, layer: 0 } }, world) ?? s;
+  }
   // Les deux balistes sont posées : le reste des pièces se vend.
   const spare = s.survival?.works?.points ?? 0;
   if (spare > 0 && s.creatures.filter((c) => c.structure === 'ballista').length >= 2)
     s = tryApply(s, { type: 'sellPieces', qty: spare }, world) ?? s;
   // Lot 11 : un renfort (prêtre, puis guerrier, puis barbare…) dès qu'on a 80 po de côté, deux
   // au plus. Achats ensuite : rune d'armure +1 dès que possible (lot 10 : 40 po, à graver), puis
-  // des gardes (jusqu'à 5), puis des chausse-trappes.
+  // des gardes (jusqu'à 5).
   for (const id of ['isaure', 'kael', 'bram', 'elio', 'ysolde', 'lyra', 'sora']) {
     if (!companionsAllowed) break;
     if (aliveCompanions(s).length >= maxCompanions(s) || s.money < COMPANION_PRICE) break;
@@ -535,16 +541,6 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   // Challenger : l'entraînement des renforts en retard.
   for (const c of traineesOf(s))
     s = tryApply(s, { type: 'trainCompanion', companionId: c.companion ?? '' }, world) ?? s;
-  for (const [x, y] of TRAP_SPOTS) {
-    if ((s.traps ?? []).length >= Math.min(MAX_TRAPS, 8)) break;
-    if ((s.traps ?? []).some((t) => t.pos.x === x && t.pos.y === y)) continue;
-    if ((s.survival?.stock?.caltrops ?? 0) < 1) {
-      const bought = tryApply(s, { type: 'survivalBuy', itemId: 'chausse-trappes' }, world);
-      if (!bought) break;
-      s = bought;
-    }
-    s = tryApply(s, { type: 'placeTrap', kind: 'caltrops', pos: { x, y, layer: 0 } }, world) ?? s;
-  }
   return s;
 }
 

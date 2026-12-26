@@ -1,6 +1,7 @@
 import type { MapTool } from '../ui/survivalPanel.ts';
 import {
   coverOnLine,
+  workCost,
   enemyRoutes,
   OIL_RANGE,
   postProblem,
@@ -151,6 +152,7 @@ import type { GamePanels } from '../ui/gamePanels.ts';
 import { FONT_TEXT } from '../render/skin.ts';
 import { Arrivals } from '../render/arrivals.ts';
 import { Routes } from '../render/routes.ts';
+import { priceTag } from '../ui/dom.ts';
 import { labelAmong } from '../render/labels.ts';
 import { chasmMist } from '../render/mist.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
@@ -1073,6 +1075,7 @@ export class WorldScene extends Phaser.Scene {
     for (const c of state.creatures) {
       const v = this.views.get(c.id);
       if (!v) continue;
+      if (c.structure === 'door') v.setNote(c.barred && !c.dead ? 'Barrée' : '');
       if (c.structure === 'gate')
         v.setNote(c.templateId !== 'herse' && doubled.some((h) => h.id === c.id) ? 'Herse' : '');
       v.sync(
@@ -1617,13 +1620,28 @@ export class WorldScene extends Phaser.Scene {
           14,
         );
         const boss = !!c && c.id === this.session.state.survival?.boss?.creatureId;
-        if (c && !this.skipFrom && (boss || (e.dead && isHero(c) && !c.summon))) {
+        const mourned = !!c && e.dead && isHero(c) && !c.summon;
+        // Même pendant des tours passés : on ne perd pas un héros sans le voir tomber.
+        if (this.skipFrom && mourned) this.skipFrom = null;
+        if (c && !this.skipFrom && (boss || mourned)) {
           this.solemn(c, boss);
           return next(900);
         }
         return next(400);
       }
       // Lot 7 : mode survie.
+      case 'lastFoe': {
+        const c = this.creature(e.creatureId);
+        this.awareness.clear();
+        this.syncAll();
+        this.game.events.emit('banner', 'Il n’en reste qu’un !');
+        const v = this.views.get(e.creatureId);
+        if (c && v && !this.skipFrom) {
+          this.lookAt(v.feet.x, v.feet.y, true);
+          this.float(c, 'Repéré : il fonce sur le cœur', '#ffb45e', 15);
+        }
+        return next(this.skipFrom ? 0 : 800);
+      }
       case 'waveStarted': {
         this.addMissingViews();
         this.syncAll();
@@ -2338,15 +2356,13 @@ export class WorldScene extends Phaser.Scene {
         return;
       }
       const err = this.session.act(
-        this.tool === 'trap'
-          ? { type: 'placeTrap', kind: 'caltrops', pos }
-          : this.tool === 'remove'
-            ? { type: 'removeWork', pos }
-            : this.tool === 'mend'
-              ? { type: 'mendWork', pos }
-              : this.tool === 'plate'
-                ? { type: 'plateWork', pos }
-                : { type: 'buildWork', kind: this.tool, pos },
+        this.tool === 'remove'
+          ? { type: 'removeWork', pos }
+          : this.tool === 'mend'
+            ? { type: 'mendWork', pos }
+            : this.tool === 'plate'
+              ? { type: 'plateWork', pos }
+              : { type: 'buildWork', kind: this.tool, pos },
       );
       if (err) this.game.events.emit('toast', err);
       return;
@@ -3318,7 +3334,7 @@ export class WorldScene extends Phaser.Scene {
       ]);
       return;
     }
-    if (!state.combat && this.tool && this.tool !== 'trap' && this.tool !== 'guard') {
+    if (!state.combat && this.tool && this.tool !== 'guard') {
       this.preview.clear();
       const lines: string[] = [];
       let ok: boolean;
@@ -3359,24 +3375,13 @@ export class WorldScene extends Phaser.Scene {
           : 'Hors du sol.';
         ok = !why;
         lines.push(
-          `${def.name} (${def.cost} pièce${def.cost > 1 ? 's' : ''}) : ${def.text}`,
+          `${def.name} (${priceTag(workCost(state, def.kind))}) : ${def.text}`,
           why ?? 'Clic : construire ici',
         );
       }
       this.preview.showHover(cell, ok);
       this.updateGhost(cell, ok);
       this.game.events.emit('hud-tooltip', [...lines, 'Échap : terminer']);
-      return;
-    }
-
-    if (!state.combat && this.tool) {
-      this.preview.clear();
-      const free = !!cell && cell.walkable && cell.layer === 0 && !target;
-      this.preview.showHover(cell, free);
-      this.game.events.emit('hud-tooltip', [
-        'Chausse-trappes : Acrobaties DD 14, sinon 1d4 perforants, saignement 1 et −5 ft.',
-        free ? 'Clic : poser ici · Échap : terminer' : 'Case impossible (occupée ou hors du sol).',
-      ]);
       return;
     }
 
@@ -4188,7 +4193,7 @@ export class WorldScene extends Phaser.Scene {
     if (v) this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
     this.game.events.emit(
       'banner',
-      boss ? `Boss vaincu : ${c.name.split(',')[0]}` : `${c.name} : mort au combat`,
+      boss ? `Boss vaincu : ${c.name.split(',')[0]}` : `${c.name} est tombé`,
     );
     sound.play(boss ? 'critique' : 'heros-tombe', { duck: true });
     this.cameras.main.shake(260, 0.006);

@@ -556,7 +556,14 @@ export class CharacterView {
     const from = -Math.PI / 2;
     g.lineStyle(3, 0x3a3128, 1).strokeCircle(0, 0, TOKEN_R + 1.8);
     // L'arc dit les PV par sa longueur, et le camp par sa couleur : rouge pour l'ennemi.
-    const hue = this.side === 'enemy' ? 0xf0483a : temp ? 0x6fb6ff : t.color === GUARD_COLOR ? 0x9fc4ee : 0x55d463;
+    const hue =
+      this.side === 'enemy'
+        ? 0xf0483a
+        : temp
+          ? 0x6fb6ff
+          : t.color === GUARD_COLOR
+            ? 0x9fc4ee
+            : 0x55d463;
     g.lineStyle(3.4, hue, 1);
     g.beginPath();
     g.arc(0, 0, TOKEN_R + 1.8, from, from + Math.PI * 2 * x, false);

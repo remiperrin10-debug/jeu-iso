@@ -26,6 +26,7 @@ import {
   intentTargets,
   quickenedQualifies,
 } from './conditions.ts';
+import { BAR_COST } from '../survival/works.ts';
 import { fearless, ignoresTerrain } from '../survival/relics.ts';
 import { offerReroll } from './heroPoints.ts';
 import { WEAPONS, weaponById } from '../data/items.ts';
@@ -203,14 +204,47 @@ export function doorAction(ctx: Ctx, intent: Extract<Intent, { type: 'door' }>):
   const closing = !!door.doorOpen;
   if (closing && occupant(s, door.mapId, door.pos, door.id))
     fail('not_allowed', 'Quelqu’un se tient dans l’embrasure : la porte ne se ferme pas.');
+  if (!closing && door.barred && c.side === 'enemy')
+    fail('not_allowed', 'La porte est barrée de l’intérieur : il faut la briser.');
   if (s.combat) {
     spend(ctx, 1);
     if (!tryReactiveStrikes(ctx, c, closing ? 'ferme une porte' : 'ouvre une porte')) return;
   }
   door.doorOpen = !closing;
+  delete door.barred;
   forgetVision(s);
   ctx.events.push({ type: 'doorToggled', doorId: door.id, open: !closing, creatureId: c.id });
   log(ctx, 'info', `${c.name} ${closing ? 'ferme' : 'ouvre'} la porte (${door.name}).`);
+}
+
+/**
+ * Barrer une porte fermée (invention du jeu) : une action pendant une vague, et une pièce de
+ * construction. Elle ne s'ouvre plus que de notre côté ; l'ennemi doit la briser.
+ */
+export function barDoor(ctx: Ctx, intent: Extract<Intent, { type: 'barDoor' }>): void {
+  const s = ctx.s;
+  const door = s.creatures.find((x) => x.id === intent.doorId && x.structure === 'door');
+  if (!door || door.dead) fail('invalid_target', 'Porte introuvable.');
+  const works = s.survival?.works;
+  if (!works) fail('not_allowed', 'Rien pour la barrer.');
+  const c = s.combat ? requireActive(ctx, intent.creatureId, 1) : getCreature(s, intent.creatureId);
+  if (c.side !== 'party' || !canAct(c)) fail('not_allowed', `${c.name} ne peut pas agir.`);
+  if (door.doorOpen) fail('not_allowed', 'Fermez d’abord la porte.');
+  if (door.barred) fail('not_allowed', 'Elle est déjà barrée.');
+  if (works.points < BAR_COST) fail('not_allowed', 'Pas assez de pièces de construction.');
+  if (s.combat) {
+    const near = Math.max(Math.abs(c.pos.x - door.pos.x), Math.abs(c.pos.y - door.pos.y)) === 1;
+    if (c.mapId !== door.mapId || !near)
+      fail('out_of_range', 'Il faut se tenir à côté de la porte.');
+    if (!canOpenDoors(ctx.world, c)) fail('not_allowed', `${c.name} n’a pas de mains libres.`);
+    spend(ctx, 1);
+    if (!tryReactiveStrikes(ctx, c, 'barre une porte')) return;
+  }
+  if (s.survival?.works)
+    s.survival.works = { ...s.survival.works, points: s.survival.works.points - BAR_COST };
+  door.barred = true;
+  ctx.events.push({ type: 'doorToggled', doorId: door.id, open: false, creatureId: c.id });
+  log(ctx, 'info', `${c.name} barre la porte (${door.name}) : l’ennemi devra la briser.`);
 }
 
 /** Lot 12 : coût d'un déplacement : un volant ignore le terrain difficile du sol. */
@@ -1342,6 +1376,8 @@ function dispatchCombatIntent(
     case 'pickUp':
       pickUp(ctx, intent);
       return settle(ctx);
+    case 'barDoor':
+      return barDoor(ctx, intent);
     case 'door':
       doorAction(ctx, intent);
       return settle(ctx);

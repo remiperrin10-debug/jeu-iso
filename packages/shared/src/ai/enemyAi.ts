@@ -145,7 +145,13 @@ function planDoor(s: GameState, world: World, me: Creature): PlannedIntent | nul
   const combat = s.combat;
   if (!combat || !canOpenDoors(world, me)) return null;
   const doors = s.creatures.filter(
-    (c) => c.structure === 'door' && !c.dead && !c.doorOpen && c.mapId === me.mapId,
+    (c) =>
+      c.structure === 'door' &&
+      !c.dead &&
+      !c.doorOpen &&
+      c.mapId === me.mapId &&
+      // Barrée : seuls ses défenseurs l'ouvrent.
+      !(c.barred && me.side === 'enemy'),
   );
   if (doors.length === 0) return null;
   // Plusieurs portes : d'abord celle qui rapproche le plus d'un adversaire.
@@ -768,9 +774,20 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
     me?.npcAlly && s.survival && usual.type === 'stride' && !leaveBallista(s, me)
       ? enginePost(s, me)
       : null;
+  // Ordre « tenir » (ou « baliste », une fois arrivé) : il ne quitte pas sa place.
+  const held =
+    !engine &&
+    !!me?.npcAlly &&
+    !!s.survival &&
+    (me.guardOrder === 'hold' || (me.guardOrder === 'crew' && !!ballistaInReach(s, me))) &&
+    (usual.type === 'stride' || usual.type === 'suddenCharge');
   const plan: PlannedIntent =
-    me && engine
-      ? { type: 'endTurn', creatureId: me.id, note: `${me.name} reste ${engine}.` }
+    me && (engine || held)
+      ? {
+          type: 'endTurn',
+          creatureId: me.id,
+          note: `${me.name} ${engine ? `reste ${engine}` : 'tient son poste'}.`,
+        }
       : usual;
   // Zone annoncée par un boss : un défenseur mené par l'ordinateur en sort avec sa dernière action.
   if (me?.side === 'party' && (plan.type === 'endTurn' || s.combat?.actionsLeft === 1)) {
@@ -938,15 +955,20 @@ function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | nul
         }
       : null;
   }
-  if (leaveBallista(s, me)) return null;
+  const crewed = me.guardOrder === 'crew';
+  if (me.guardOrder === 'hold' || me.guardOrder === 'charge') return null;
+  if (!crewed && leaveBallista(s, me)) return null;
   // Une baliste sans servant, à deux déplacements au plus : le garde le plus proche y va.
   for (const free of s.creatures) {
     if (free.structure !== 'ballista' || free.dead || free.mapId !== me.mapId) continue;
-    const crew = s.creatures.filter((c) => c.npcAlly && !c.dead && c.hp > 0);
-    if (crew.some((c) => dist(c.pos, free.pos) <= 5)) continue;
+    const all = s.creatures.filter((c) => c.npcAlly && !c.dead && c.hp > 0);
+    if (all.some((c) => dist(c.pos, free.pos) <= 5)) continue;
+    // Ceux qui en ont reçu l'ordre d'abord, puis ceux qui n'en ont pas.
+    const told = all.filter((c) => c.guardOrder === 'crew' && !ballistaInReach(s, c));
+    const crew = told.length > 0 ? told : all.filter((c) => !c.guardOrder);
     const closest = [...crew].sort((x, y) => dist(x.pos, free.pos) - dist(y.pos, free.pos))[0];
     if (closest?.id !== me.id) continue;
-    const path = planApproach(s, world, me, [free], 4)?.strides[0];
+    const path = planApproach(s, world, me, [free], crewed ? Infinity : 4)?.strides[0];
     if (path)
       return { type: 'stride', creatureId: me.id, path, note: `${me.name} court à la baliste.` };
   }
@@ -1048,14 +1070,17 @@ function heartMarch(
   known: readonly Creature[],
 ): PlannedIntent | null {
   const combat = s.combat;
-  if (!s.survival || !combat || me.side !== 'enemy' || me.role === 'hunter') return null;
+  if (!s.survival || !combat || me.side !== 'enemy') return null;
+  if (me.role === 'hunter' && !me.exposed) return null;
   // Un briseur (Challenger) n'attend pas : il va au cœur dès le premier round.
-  if (me.role !== 'breaker' && combat.round < MARCH_ROUND) return null;
+  if (me.role !== 'breaker' && !me.exposed && combat.round < MARCH_ROUND) return null;
   if (me.prone || me.restraint || immobilizedByEffect(me) || me.climb) return null;
   const heart = s.creatures.find((c) => c.id === s.survival?.heartId && !c.dead);
   if (!heart || inMeleeReach(world, me, heart)) return null;
   if (!attacksOf(world, me).some((a) => weaponById(a.weaponId).kind === 'melee')) return null;
-  if (known.some((c) => !c.structure && dist(me.pos, c.pos) <= MARCH_FEET)) return null;
+  // Le dernier ennemi ne se laisse distraire que par qui le tient au contact.
+  const bother = me.exposed ? 5 : MARCH_FEET;
+  if (known.some((c) => !c.structure && dist(me.pos, c.pos) <= bother)) return null;
   const first = planApproach(s, world, me, [heart], Infinity)?.strides[0];
   return first
     ? { type: 'stride', creatureId: me.id, path: first, note: `${me.name} marche sur le cœur.` }
@@ -1113,7 +1138,10 @@ function planUsual(s: GameState, world: World): PlannedIntent {
   // Lot 7 (survie) : un garde tient le fortin : il ne sort pas de la cour pour aller au contact
   // (il tire à l'arbalète sur ce qui est dehors).
   // Étape 4 : le magicien du mode survie joué par l'ordinateur (simulations) tient aussi le fortin.
-  const holdFort = !!s.survival && (!!me.npcAlly || me.id === s.survival.heroId) && !isSortie(s);
+  const holdFort =
+    !!s.survival &&
+    ((!!me.npcAlly && me.guardOrder !== 'charge') || me.id === s.survival.heroId) &&
+    !isSortie(s);
   // Lot 8, étape 3 : pour forcer le passage, on vise d'abord ce que ses coups entament (la
   // Solidité de la palissade arrête les petites armes).
   // Lot 12 : adversaires hors d'atteinte derrière une porte fermée : aller l'ouvrir.
