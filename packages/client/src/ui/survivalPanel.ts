@@ -25,7 +25,9 @@ import {
   isChallenger,
   maxHpOf,
   sideName,
+  SECOND_HALF,
   WAVE_COUNT,
+  factorText,
   EVENTS,
   PLACE_EVENTS,
   destinations,
@@ -61,7 +63,14 @@ import type { Session } from '../session.ts';
 import { CampPanel, rewardCard, pactCard } from './campPanel.ts';
 import { RegionPanel } from './regionPanel.ts';
 import { MapPlan } from './mapPlan.ts';
-import { legendScreen, rewardWindow, runStory, swapWindow, waveReport } from './runWindows.ts';
+import {
+  curseWindow,
+  legendScreen,
+  rewardWindow,
+  runStory,
+  swapWindow,
+  waveReport,
+} from './runWindows.ts';
 import { ShopPanel } from './shopPanel.ts';
 import { button, h, portraitImg, warned } from './dom.ts';
 import { ESCAPE, onEscape } from './escape.ts';
@@ -282,7 +291,7 @@ export class SurvivalPanel {
         : run.phase === 'lost'
           ? `Run finie à la ${waveLabel(run.wave).toLowerCase()}`
           : run.phase === 'won'
-            ? `Les ${WAVE_COUNT} vagues sont repoussées !`
+            ? `Les ${run.triumph ? SECOND_HALF : WAVE_COUNT} vagues sont repoussées !`
             : run.wave === 0
               ? `Survie — ${WAVE_COUNT} vagues à repousser`
               : `${waveLabel(run.wave)} repoussée`;
@@ -317,7 +326,7 @@ export class SurvivalPanel {
         this.heartBar,
         s.combat
           ? ''
-          : ` · Ennemis vaincus : ${run.kills} · XP : ${run.xp}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
+          : ` · Ennemis vaincus : ${run.kills} · Score : ${run.xp}${run.curses?.length ? ` (${factorText(run)})` : ''}${run.level ? ` · Niveau ${run.level}` : ''} · ${formatMoney(s.money)}`,
       );
     this.drawHeart();
     this.next.replaceChildren();
@@ -330,21 +339,23 @@ export class SurvivalPanel {
       const def = cursedDef(s, n, runWaveDef(run));
       const wait = this.busy
         ? 'Attendez la fin des animations.'
-        : run.pendingLevel
-          ? `Montez d’abord au niveau ${run.pendingLevel} (panneau Intendance).`
-          : run.relicOffer?.length
-            ? 'Choisissez d’abord la relique du boss.'
-            : run.offer?.length
-              ? 'Choisissez d’abord une récompense (panneau Intendance).'
-              : run.eventId
-                ? 'Répondez d’abord à l’événement.'
-                : run.pactOffer?.length
-                  ? 'Acceptez ou refusez d’abord un pacte.'
-                  : due
-                    ? 'Faites d’abord une sortie (carte de route).'
-                    : undecided
-                      ? 'Choisissez d’abord la prochaine menace (panneau Intendance).'
-                      : false;
+        : run.curseOffer?.length
+          ? 'Choisissez d’abord une malédiction.'
+          : run.pendingLevel
+            ? `Montez d’abord au niveau ${run.pendingLevel} (panneau Intendance).`
+            : run.relicOffer?.length
+              ? 'Choisissez d’abord la relique du boss.'
+              : run.offer?.length
+                ? 'Choisissez d’abord une récompense (panneau Intendance).'
+                : run.eventId
+                  ? 'Répondez d’abord à l’événement.'
+                  : run.pactOffer?.length
+                    ? 'Acceptez ou refusez d’abord un pacte.'
+                    : due
+                      ? 'Faites d’abord une sortie (carte de route).'
+                      : undecided
+                        ? 'Choisissez d’abord la prochaine menace (panneau Intendance).'
+                        : false;
       this.next.append(
         h(
           'span',
@@ -413,6 +424,7 @@ export class SurvivalPanel {
       this.reportSeen === run.wave &&
       !run.offer?.length &&
       !run.relicOffer?.length &&
+      !run.curseOffer?.length &&
       !run.eventId &&
       !run.pactOffer?.length &&
       (!run.pendingLevel || this.levelLater === run.pendingLevel);
@@ -626,7 +638,15 @@ export class SurvivalPanel {
         }),
       );
     this.reportSeen = run.wave;
-    if (run.relicOffer?.length || !run.offer?.length || this.cardsLater === run.wave) return false;
+    if (run.relicOffer?.length) return false;
+    if (run.curseOffer?.length)
+      return show(`malediction|${run.wave}`, 'cards', () =>
+        curseWindow(s, run, (index) => {
+          sound.play('evenement', { duck: true });
+          this.act({ type: 'chooseCurse', index });
+        }),
+      );
+    if (!run.offer?.length || this.cardsLater === run.wave) return false;
     return show(`cartes|${s.rev}`, 'cards', () =>
       rewardWindow(s, this.session.world, run, {
         take: (index) => void this.act({ type: 'chooseReward', index }),
@@ -1087,9 +1107,11 @@ export class SurvivalPanel {
           'span',
           { class: 'gp-title' },
           won
-            ? survivalMapOf(s).held
+            ? run.triumph
+              ? `Triomphe ! ${survivalMapOf(s).held}`
+              : survivalMapOf(s).held
             : run.victory
-              ? `Mode sans fin : tombé à la vague ${run.wave}`
+              ? `${run.triumph ? 'Mode sans fin' : 'Deuxième moitié'} : tombé à la vague ${run.wave}`
               : survivalMapOf(s).fallen,
         ),
       ),
@@ -1102,10 +1124,14 @@ export class SurvivalPanel {
             'p',
             {},
             won
-              ? `Les ${WAVE_COUNT} vagues sont repoussées et ${bossById(run.boss?.id)?.name ?? 'le chef de guerre'} est vaincu.`
-              : `${run.lostReason ?? 'Défaite.'} ${run.victory ? `Votre victoire reste acquise. Mode sans fin : vague ${run.wave}.` : `Vague atteinte : ${run.wave}/${WAVE_COUNT}.`}`,
+              ? `Les ${run.triumph ? SECOND_HALF : WAVE_COUNT} vagues sont repoussées et ${bossById(run.boss?.id)?.name ?? 'le chef de guerre'} est vaincu.`
+              : `${run.lostReason ?? 'Défaite.'} ${run.victory ? `${run.triumph ? 'Votre triomphe reste acquis' : 'Votre victoire reste acquise'}. Vague atteinte : ${run.wave}.` : `Vague atteinte : ${run.wave}/${WAVE_COUNT}.`}`,
           ),
-          h('p', {}, `Ennemis vaincus : ${run.kills} · XP gagnés : ${run.xp}.`),
+          h(
+            'p',
+            {},
+            `Ennemis vaincus : ${run.kills} · Score : ${run.xp}${run.curses?.length ? ` (malédictions ${factorText(run)})` : ''}.`,
+          ),
           newTier
             ? h('p', { class: 'rw-tier' }, `Palier ${newTier} du Challenger débloqué !`)
             : null,
@@ -1116,7 +1142,9 @@ export class SurvivalPanel {
           'p',
           { class: 'gp-hint' },
           won
-            ? 'Vous pouvez vous arrêter là, ou continuer en mode sans fin : la victoire reste acquise, et chaque vague tenue améliore votre score.'
+            ? run.triumph
+              ? 'Vous pouvez vous arrêter là, ou continuer en mode sans fin : le triomphe reste acquis, et chaque vague tenue améliore votre score.'
+              : `Vous pouvez vous arrêter là. Ou jouer la deuxième moitié, jusqu’à la vague ${SECOND_HALF} : une malédiction à prendre après chaque vague, un score qu’elle multiplie, une pièce de maître à la boutique. La victoire reste acquise.`
             : 'Pas de retour en arrière en mode survie : cette run est terminée.',
         ),
         h(
@@ -1124,7 +1152,7 @@ export class SurvivalPanel {
           { class: 'sv-run-buttons' },
           won && run.works
             ? button(
-                'Continuer (mode sans fin)',
+                run.triumph ? 'Continuer (mode sans fin)' : 'Jouer la deuxième moitié',
                 () => {
                   this.end.classList.add('hidden');
                   this.act({ type: 'continueRun' });

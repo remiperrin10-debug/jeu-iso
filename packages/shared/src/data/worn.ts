@@ -2,7 +2,8 @@
  * Lot 10, étape 4 : objets portés (GM Core, Remaster, licence ORC, « Worn Items » p. 285-293).
  *
  *  - Défense : bracelets de déviation des projectiles (niveau 3, 52 po, p. 286).
- *  - Mobilité : bottes de bond (niveau 7, 340 po, p. 286), bracelet de vitesse (Bracelet of
+ *  - Mobilité : bottes de bond (niveau 7, 340 po, et supérieures, niveau 14, 4 250 po, p. 286),
+ *    sandales ailées (Winged Sandals, niveau 10, 850 po, p. 297), bracelet de vitesse (Bracelet of
  *    Dashing, niveau 3, 58 po, p. 286).
  *  - Soutien et soins : gants du guérisseur (niveau 4, 80 po, p. 290).
  *  - Compétences : ceinture de levage (Athlétisme, niveau 4, 80 po, p. 292), masque de démon
@@ -65,6 +66,27 @@ export const WORN: Readonly<Record<string, WornDef>> = Object.fromEntries([
     source: 'GM Core p. 286',
     speed: 5,
     summary: '+5 ft de bonus d’objet à la Vitesse.',
+  }),
+  W({
+    id: 'bottes-bond-superieures',
+    name: 'Bottes de bond supérieures',
+    category: 'mobility',
+    level: 14,
+    priceGp: 4250,
+    source: 'GM Core p. 286',
+    speed: 10,
+    summary: '+10 ft de bonus d’objet à la Vitesse.',
+  }),
+  W({
+    id: 'sandales-ailees',
+    name: 'Sandales ailées',
+    category: 'mobility',
+    level: 10,
+    priceGp: 850,
+    source: 'GM Core p. 297',
+    activation: { actions: 2, label: 'S’envoler (sandales ailées)' },
+    summary:
+      'Activation (2 actions), une fois par combat : vous volez pendant 10 minutes, par-dessus les murs et le relief.',
   }),
   W({
     id: 'bracelet-vitesse',

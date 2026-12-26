@@ -13,7 +13,7 @@ import { matchMaker } from '@colyseus/core';
 import type { PublicUser } from './accounts.ts';
 import { context, ROOT } from './context.ts';
 import type { GameState } from '@jeu-iso/shared';
-import { WAVE_COUNT, cleanTier, upgradeState } from '@jeu-iso/shared';
+import { SECOND_HALF, WAVE_COUNT, cleanTier, upgradeState } from '@jeu-iso/shared';
 import type { PartieData } from './game.ts';
 import { newPartieData, newSurvivalData } from './game.ts';
 import type { NewScore, PartieMode, PartieRow } from './store.ts';
@@ -141,13 +141,15 @@ function scoreOf(code: string, user: PublicUser, state: GameState): NewScore | n
     Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : null;
   const wave = int(run.wave, won && run.endless ? 200 : WAVE_COUNT);
   const kills = int(run.kills, won ? 5000 : 500);
-  const xp = int(run.xp, won ? 200000 : 20000);
+  const xp = int(run.xp, won ? 5_000_000 : 20000);
   if (wave === null || kills === null || xp === null || wave < 1) return null;
   if (won && wave < WAVE_COUNT) return null;
   // Un seul tableau pour toutes les cartes : le nom de la carte suit le score (colonne « hero »).
   const map = isSurvivalMap(String(run.mapId)) ? String(run.mapId) : 'fortin';
   const extra = {
     map,
+    // La vague 20 repoussée : seconde victoire.
+    ...(won && run.triumph === true && wave >= SECOND_HALF ? { triumph: true } : {}),
     ...(isDailyDate(run.daily)
       ? { daily: run.daily }
       : run.settings?.challenger === true
@@ -505,6 +507,7 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
           map: (r.hero as { map?: string } | null)?.map ?? 'fortin',
           daily: (r.hero as { daily?: string } | null)?.daily ?? null,
           tier: tierOf(r),
+          triumph: (r.hero as { triumph?: boolean } | null)?.triumph === true,
           mine: r.userId === me,
         };
       });

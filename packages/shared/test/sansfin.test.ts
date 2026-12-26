@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BOSSES,
   MAX_RELICS,
+  SECOND_HALF,
   SURVIVAL_MAPS,
   SURVIVAL_MAP_IDS,
   WAVE_COUNT,
@@ -52,6 +53,7 @@ function repel(s: GameState, wave = s.survival!.wave, seed = 3): GameState {
 const ready = (s: GameState): GameState => {
   let t = s;
   t = { ...t, survival: { ...t.survival!, pendingLevel: null } };
+  if (t.survival!.curseOffer?.length) t = apply(t, { type: 'chooseCurse', index: 0 }, world);
   if (t.survival!.offer?.length) t = apply(t, { type: 'chooseReward', index: 0 }, world);
   return t;
 };
@@ -92,14 +94,23 @@ describe('mode sans fin', () => {
         expect(s.survival!.wave).toBe(w);
         expect(s.creatures.filter((c) => c.side === 'enemy').length).toBeGreaterThan(0);
         s = repel(s, w, w);
+        // La vague 20 est une seconde victoire : on continue encore.
+        expect(s.survival!.phase).toBe(w === SECOND_HALF ? 'won' : 'prep');
+        if (w === SECOND_HALF) {
+          expect(s.survival!.triumph).toBe(true);
+          s = apply(s, { type: 'continueRun' }, world);
+        }
       }
+      // Une par vague de la 11e à la 29e ; celle de la 30e attend.
+      expect(s.survival!.curses).toHaveLength(19);
       expect(bosses).toEqual([15, 20, 25, 30]);
       const t = { themeId: 'orques', danger: 2 as const, bonus: null };
       expect(threatDef(20, t).budget).toBeGreaterThan(threatDef(12, t).budget);
       expect(threatDef(20, null, BOSSES[0]!.id).budget).toBeGreaterThan(BOSSES[0]!.budget);
       expect(maxRelics(s)).toBeGreaterThan(MAX_RELICS);
       expect(waveLabel(10)).toBe('Vague 10/10');
-      expect(waveLabel(12)).toBe('Vague 12 (sans fin)');
+      expect(waveLabel(12)).toBe('Vague 12/20');
+      expect(waveLabel(23)).toBe('Vague 23 (sans fin)');
     },
   );
 });

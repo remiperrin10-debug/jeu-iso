@@ -1564,7 +1564,7 @@ export class CombatHud extends Phaser.Scene {
         `${w.activation.label} ${'◆'.repeat(cost)}`,
         why,
         () =>
-          w.id === 'bracelet-vitesse'
+          w.id === 'bracelet-vitesse' || w.id === 'sandales-ailees'
             ? this.act({ type: 'activateItem', creatureId: me.id, itemId: w.id })
             : this.setMode({ kind: 'item', itemId: w.id }),
         `${w.name} — ${w.summary}`,

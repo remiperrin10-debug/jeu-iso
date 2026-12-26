@@ -868,8 +868,8 @@ function activateItem(ctx: Ctx, intent: Extract<Intent, { type: 'activateItem' }
   c.itemUses = [...(c.itemUses ?? []), w.id];
   log(ctx, 'info', `${c.name} active ${w.name}.`);
   // Gants et masque : actions de manipulation (Frappe réactive possible).
-  if (w.id !== 'bracelet-vitesse' && !tryReactiveStrikes(ctx, c, `active ${w.name} à son contact`))
-    return;
+  const quiet = w.id === 'bracelet-vitesse' || w.id === 'sandales-ailees';
+  if (!quiet && !tryReactiveStrikes(ctx, c, `active ${w.name} à son contact`)) return;
   if (w.id === 'bracelet-vitesse') {
     addEffect(ctx, c, {
       kind: 'speed',
@@ -878,6 +878,17 @@ function activateItem(ctx: Ctx, intent: Extract<Intent, { type: 'activateItem' }
       sourceId: c.id,
       endsRound: round + 10,
     });
+    return;
+  }
+  if (w.id === 'sandales-ailees') {
+    addEffect(ctx, c, {
+      kind: 'flying',
+      value: 1,
+      label: 'Vole',
+      sourceId: c.id,
+      endsRound: round + 100,
+    });
+    log(ctx, 'info', `${c.name} s’élève : il passe au-dessus des murs et du relief.`);
     return;
   }
   if (w.id === 'gants-guerisseur' && target) {

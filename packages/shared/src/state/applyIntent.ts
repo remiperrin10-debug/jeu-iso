@@ -15,6 +15,7 @@ import { NeedDecision, RuleError, log } from '../combat/core.ts';
 import { isHero } from '../combat/summons.ts';
 import { rerollOffer } from '../survival/cards.ts';
 import { startNextWave, continueRun } from '../survival/run.ts';
+import { buyPrize, chooseCurse, keepPrize } from '../survival/second.ts';
 import { arrive, travel } from '../survival/outing.ts';
 import {
   chooseEvent,
@@ -153,6 +154,12 @@ export function applyIntent(
         intent,
         answers,
       );
+    case 'chooseCurse':
+      return applyWithCtx(state, world, (ctx) => chooseCurse(ctx, intent), intent, answers);
+    case 'buyPrize':
+      return applyWithCtx(state, world, (ctx) => buyPrize(ctx, intent), intent, answers);
+    case 'keepPrize':
+      return applyWithCtx(state, world, (ctx) => keepPrize(ctx, intent), intent, answers);
     case 'rerollMarket':
       return applyWithCtx(state, world, (ctx) => rerollMarket(ctx), intent, answers);
     case 'orderGuard':

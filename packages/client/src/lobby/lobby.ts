@@ -29,6 +29,8 @@ interface ScoreLine {
   pseudo: string;
   wave: number;
   won: boolean;
+  /** La vague 20 repoussée. */
+  triumph?: boolean;
   reason: string | null;
   kills: number;
   xp: number;
@@ -99,7 +101,11 @@ function resultOf(s: ScoreLine): HTMLElement {
     return h(
       'b',
       { class: 'won' },
-      s.wave > 10 ? `Victoire, puis vague ${s.wave}` : 'Victoire : 10 vagues',
+      s.triumph
+        ? `Triomphe : 20 vagues${s.wave > 20 ? `, puis vague ${s.wave}` : ''}`
+        : s.wave > 10
+          ? `Victoire, puis vague ${s.wave}`
+          : 'Victoire : 10 vagues',
     );
   return h('span', {}, h('b', {}, `Vague ${s.wave}`), s.reason ? ` — ${s.reason}` : '');
 }
@@ -666,7 +672,7 @@ export class Lobby {
             h('th', {}, 'Carte'),
             h('th', {}, 'Résultat'),
             h('th', { class: 'num' }, 'Ennemis'),
-            h('th', { class: 'num' }, 'XP'),
+            h('th', { class: 'num' }, 'Score'),
           ),
         ),
         h(
@@ -679,7 +685,7 @@ export class Lobby {
               h('td', { class: 'rank' }, `${s.rank}`),
               h('td', {}, s.pseudo),
               h('td', {}, MAP_NAMES[s.map ?? 'fortin'] ?? s.map ?? ''),
-              h('td', {}, `${s.tier ? `Palier ${s.tier} · ` : ''}${resultOf(s)}`),
+              h('td', {}, s.tier ? `Palier ${s.tier} · ` : '', resultOf(s)),
               h('td', { class: 'num' }, plural(s.kills, 'ennemi')),
               h('td', { class: 'num' }, `${s.xp}`),
             ),
@@ -689,7 +695,7 @@ export class Lobby {
       h(
         'p',
         { class: 'hint' },
-        'Classement : la vague atteinte (une victoire d’abord), puis l’XP gagnée, toutes cartes confondues. Les runs d’essai sans compte n’y entrent pas.',
+        'Classement : les victoires d’abord, par score (l’XP gagnée, multipliée par les malédictions) ; puis les défaites, par vague atteinte. Toutes cartes confondues. Les runs d’essai sans compte n’y entrent pas.',
       ),
     );
   }
@@ -790,7 +796,7 @@ export class Lobby {
       ? run.phase === 'lost'
         ? `Perdue à la vague ${run.wave}`
         : run.phase === 'won'
-          ? 'Gagnée : 10 vagues repoussées (mode sans fin possible)'
+          ? `Gagnée : ${run.wave} vagues repoussées (la suite reste jouable)`
           : run.phase === 'fight'
             ? `${waveLabel(run.wave)} en cours`
             : run.phase === 'setup'

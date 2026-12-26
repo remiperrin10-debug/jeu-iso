@@ -11,6 +11,9 @@ import {
   RARITY_NAMES,
   companionOfEntry,
   companionTemplateId,
+  curseById,
+  curseCount,
+  factorText,
   formatMoney,
   guardWarning,
   guardsIn,
@@ -21,6 +24,7 @@ import {
   rerollPrice,
 } from '@jeu-iso/shared';
 import type { Danger, World } from '@jeu-iso/shared';
+import { PERK_ICONS } from './campIcons.ts';
 import { cardIcon, goodsIcon, paint } from './goods.ts';
 import { button, h, warned } from './dom.ts';
 import { statCard } from './statCard.ts';
@@ -161,6 +165,47 @@ export function rewardWindow(
   ];
 }
 
+/** Deuxième moitié : une malédiction à prendre parmi trois ; elle reste, et le score grimpe. */
+export function curseWindow(
+  s: GameState,
+  run: SurvivalState,
+  take: (index: number) => void,
+): HTMLElement[] {
+  return [
+    head('Choisissez une malédiction', `Vague ${run.wave} · score ${factorText(run)}`),
+    h(
+      'div',
+      { class: 'gp-body' },
+      h(
+        'p',
+        { class: 'gp-hint' },
+        'Elle dure jusqu’à la fin de la run et se cumule avec les autres. Votre score grandit avec elle.',
+      ),
+      h(
+        'div',
+        { class: 'rw-cards' },
+        ...(run.curseOffer ?? []).map((id, i) => {
+          const c = curseById(id);
+          const have = curseCount(s, id);
+          return h(
+            'button',
+            { type: 'button', class: 'rw-card curse', onclick: () => take(i) },
+            h(
+              'span',
+              { class: 'kind' },
+              h('i', {}, have ? `Déjà ${have} fois` : 'Malédiction'),
+              h('em', {}, `Score +${c?.score ?? 0} %`),
+            ),
+            h('span', { class: 'pic' }, paint(PERK_ICONS[`malediction-${id}`] ?? '')),
+            h('b', {}, c?.name ?? id),
+            h('span', { class: 'desc' }, c?.effect ?? ''),
+          );
+        }),
+      ),
+    ),
+  ];
+}
+
 /** Au maximum de reliques : laquelle rendre pour prendre celle-ci. */
 export function swapWindow(
   run: SurvivalState,
@@ -281,6 +326,18 @@ export function runStory(run: SurvivalState): HTMLElement[] {
           icon(`relique-${id}`, relicById(id)?.name ?? id, relicById(id)?.effect ?? ''),
         ),
       ]),
+      list(
+        `Malédictions, score ${factorText(run)}`,
+        [...new Set(run.curses ?? [])].map((id) => {
+          const n = (run.curses ?? []).filter((x) => x === id).length;
+          const c = curseById(id);
+          return icon(
+            PERK_ICONS[`malediction-${id}`] ?? '',
+            `${c?.name ?? id}${n > 1 ? ` ×${n}` : ''}`,
+            c?.effect ?? '',
+          );
+        }),
+      ),
       list(
         'Pactes',
         (run.pacts ?? []).map((id) =>

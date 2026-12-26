@@ -18,7 +18,7 @@ import { weaponById } from '../data/items.ts';
 import { TIER, hasTier } from './tiers.ts';
 import { bossById } from '../data/bosses.ts';
 import { spellById } from '../data/spells.ts';
-import { fearless, hasBoon, hasMinor, hasRelic, isChallenger } from './relics.ts';
+import { fearless, hasBoon, hasMinor, hasRelic, hasUpgrade, isChallenger } from './relics.ts';
 import { maxHpOf, restRecovery } from '../combat/conditions.ts';
 import { addEffect } from '../combat/effects.ts';
 import { ageScars, hasScar, scarDef, scarsOf } from './scars.ts';
@@ -35,7 +35,15 @@ import { canAct } from '../rules/geometry.ts';
 import { cellsByDistance } from '../state/formation.ts';
 import { FORT_MAP, createInitialState, newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
-import { WAVE_COUNT, WAVE_REFERENCE_LEVEL, creatureXp, waveLabel, waveRoster } from './waves.ts';
+import { curseCount, isTriumph, rollCurses, rollPrize, scoreFactor } from './second.ts';
+import {
+  SECOND_HALF,
+  WAVE_COUNT,
+  WAVE_REFERENCE_LEVEL,
+  creatureXp,
+  waveLabel,
+  waveRoster,
+} from './waves.ts';
 import {
   LEVEL_UPS,
   dropWaveLoot,
@@ -142,6 +150,7 @@ export function startNextWave(ctx: Ctx): void {
   if (run.phase === 'setup') fail('not_allowed', 'Créez d’abord votre magicien.');
   if (run.phase !== 'prep') fail('not_allowed', 'La run est terminée.');
   if (run.pendingLevel) fail('not_allowed', `Montez d’abord au niveau ${run.pendingLevel}.`);
+  if (run.curseOffer?.length) fail('not_allowed', 'Choisissez d’abord une malédiction.');
   if (run.relicOffer?.length) fail('not_allowed', 'Choisissez d’abord la relique du boss.');
   if (run.offer?.length) fail('not_allowed', 'Choisissez d’abord une récompense.');
   if (run.eventId) fail('not_allowed', 'Répondez d’abord à l’événement.');
@@ -203,8 +212,9 @@ export function startNextWave(ctx: Ctx): void {
       spawned.push(c);
       return;
     }
-    // Mode sans fin : 3 PV temporaires de plus par vague au-delà de la 10e.
-    if (wave > WAVE_COUNT) c.tempHp = 3 * (wave - WAVE_COUNT);
+    // Deuxième moitié : 3 PV temporaires de plus par vague au-delà de la 10e.
+    if (wave > WAVE_COUNT) c.tempHp = 3 * (wave - WAVE_COUNT) + 5 * curseCount(s, 'sang');
+    c.speedFeet += 5 * curseCount(s, 'hate');
     if (hasPact(s, 'fievre')) c.speedFeet += 10;
     if (hasPact(s, 'endurcis')) c.tempHp += wave >= 7 ? 8 : 4;
     if (hasBoon(s, 'lents')) c.speedFeet = Math.max(5, c.speedFeet - 10);
@@ -216,6 +226,15 @@ export function startNextWave(ctx: Ctx): void {
     s.creatures.push(c);
     spawned.push(c);
   });
+  // Malédiction « Colosse » : le plus fort de la vague.
+  const giants = curseCount(s, 'colosse');
+  if (giants > 0) {
+    const level = (c: Creature): number => templateOf(ctx.world, c).level;
+    const top = spawned
+      .filter((c) => !templateOf(ctx.world, c).engine)
+      .sort((a, b) => level(b) - level(a))[0];
+    if (top) top.tempHp += 40 * giants;
+  }
   const first = spawned[0];
   if (!first) fail('not_allowed', 'Impossible de placer les ennemis de la vague.');
   run.wave = wave;
@@ -295,6 +314,12 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
       { kind: 'reinforcement', id: 'garde', qty: 2, label: 'Deux recrues', description: '' },
       'Légion des perdus',
     );
+  if (hasUpgrade(s, 'caserne'))
+    grantReward(
+      ctx,
+      { kind: 'reinforcement', id: 'garde', qty: 1, label: 'Une recrue', description: '' },
+      'Caserne de pierre',
+    );
   withRunDice(ctx, `fin ${run.wave}`, () => {
     // Bonus de la menace repoussée, avant de tirer la suite.
     if (run.boss) run.relicOffer = rollRelicOffer(ctx);
@@ -306,6 +331,8 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
     dropWaveLoot(ctx, run.wave, fallen);
   });
   withRunDice(ctx, `étal ${run.wave}`, () => openMarket(ctx));
+  withRunDice(ctx, `pièce de maître ${run.wave}`, () => rollPrize(ctx));
+  withRunDice(ctx, `malédiction ${run.wave}`, () => rollCurses(ctx));
   planSides(ctx);
   const bags = recoverBags(ctx);
   const mage = s.creatures.find((c) => c.id === run.heroId);
@@ -333,7 +360,7 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
   if (run.hero && next) run.pendingLevel = next;
 }
 
-/** Après la victoire : mode sans fin. La victoire reste acquise. */
+/** Après une victoire : la deuxième moitié, puis le mode sans fin. La victoire reste acquise. */
 export function continueRun(ctx: Ctx): void {
   const run = ctx.s.survival;
   if (!run || run.phase !== 'won' || !run.works)
@@ -342,7 +369,13 @@ export function continueRun(ctx: Ctx): void {
   run.endless = true;
   run.phase = 'prep';
   spoils(ctx, [], goldOf(ctx.s, run.wave));
-  log(ctx, 'turn', 'Mode sans fin : les vagues reprennent, toujours plus fortes.');
+  log(
+    ctx,
+    'turn',
+    run.triumph
+      ? 'Mode sans fin : les vagues reprennent, toujours plus fortes.'
+      : `Deuxième moitié : les vagues ${WAVE_COUNT + 1} à ${SECOND_HALF} arrivent.`,
+  );
 }
 
 /** Pactes qui renforcent chaque ennemi de la vague. */
@@ -350,15 +383,26 @@ function enemyEdge(s: GameState): Creature['edge'] {
   const attack =
     Number(hasPact(s, 'oeil')) +
     Number(hasTier(s, TIER.fierce)) +
-    Number(hasScar(s, 'malediction'));
+    Number(hasScar(s, 'malediction')) +
+    curseCount(s, 'instinct');
+  const ac = Number(hasPact(s, 'ecailles')) + curseCount(s, 'cuir');
+  const save = Number(hasPact(s, 'voiles')) + curseCount(s, 'plomb');
+  const damage = (hasPact(s, 'talion') ? 3 : 0) + 2 * curseCount(s, 'griffes');
   const edge = {
     ...(attack ? { attack } : {}),
-    ...(hasPact(s, 'ecailles') ? { ac: 1 } : {}),
-    ...(hasPact(s, 'voiles') ? { save: 1 } : {}),
-    ...(hasPact(s, 'talion') ? { damage: 3 } : {}),
+    ...(ac ? { ac } : {}),
+    ...(save ? { save } : {}),
+    ...(damage ? { damage } : {}),
   };
   return Object.keys(edge).length
-    ? { label: hasTier(s, TIER.fierce) ? 'acharné' : 'pacte', ...edge }
+    ? {
+        label: s.survival?.curses?.length
+          ? 'malédiction'
+          : hasTier(s, TIER.fierce)
+            ? 'acharné'
+            : 'pacte',
+        ...edge,
+      }
     : undefined;
 }
 
@@ -377,8 +421,12 @@ function armDefenders(ctx: Ctx): void {
       if (c.id === run.heartId)
         c.hp = Math.max(
           1,
-          c.hp - (hasBoon(s, 'fendu') ? 20 : 0) - (hasScar(s, 'fissure') ? 10 : 0),
+          c.hp -
+            (hasBoon(s, 'fendu') ? 20 : 0) -
+            (hasScar(s, 'fissure') ? 10 : 0) -
+            10 * curseCount(s, 'lezarde'),
         );
+      if (c.id === run.heartId && hasUpgrade(s, 'dome')) c.tempHp = Math.max(c.tempHp, 40);
       if (c.id === run.heartId && hasLegend(s, 'egide')) c.tempHp = Math.max(c.tempHp, 40);
       continue;
     }
@@ -387,6 +435,8 @@ function armDefenders(ctx: Ctx): void {
       c.edge = { ...c.edge, label: c.edge?.label ?? 'talion', damage: (c.edge?.damage ?? 0) + 4 };
     if (c.npcAlly && hasMinor(s, 'corde')) c.tempHp = Math.max(c.tempHp, 6);
     if (!c.npcAlly && hasMinor(s, 'bouton')) c.tempHp = Math.max(c.tempHp, 4);
+    if (!c.npcAlly && hasUpgrade(s, 'autel')) c.tempHp = Math.max(c.tempHp, 12);
+    if (!c.npcAlly) c.hp = Math.max(1, c.hp - 5 * curseCount(s, 'veille'));
     if (!c.npcAlly && hasMinor(s, 'semelles')) c.speedFeet += 5;
     // Les PV temporaires ne se cumulent pas : on garde les plus nombreux.
     if (hasBoon(s, 'benis') || (!hero && hasRelic(s, 'banniere'))) c.tempHp = Math.max(c.tempHp, 8);
@@ -475,7 +525,9 @@ function countKills(ctx: Ctx, fallen: readonly Creature[]): void {
   const hero = ctx.s.creatures.find((c) => c.id === run.heroId);
   const partyLevel = hero ? templateOf(ctx.world, hero).level : 1;
   run.kills += fallen.length;
-  run.xp += fallen.reduce((n, c) => n + creatureXp(templateOf(ctx.world, c).level, partyLevel), 0);
+  const xp = fallen.reduce((n, c) => n + creatureXp(templateOf(ctx.world, c).level, partyLevel), 0);
+  // Les malédictions multiplient le score.
+  run.xp += Math.round(xp * scoreFactor(run));
 }
 
 /**
@@ -541,10 +593,12 @@ export function waveRepelled(ctx: Ctx, group: string): void {
       c.spellcasting.focusPoints = t.spellcasting?.focus?.points ?? 0;
     }
   }
-  const won = run.wave >= WAVE_COUNT && !run.endless;
+  const triumph = isTriumph(run);
+  const won = triumph || (run.wave >= WAVE_COUNT && !run.endless);
   const gold = goldOf(s, run.wave) + (hasRelic(s, 'passeur') ? fallen.length * 100 : 0);
   run.phase = won ? 'won' : 'prep';
   if (won) run.victory = true;
+  if (triumph) run.triumph = true;
   else spoils(ctx, fallen, gold);
   ageScars(s);
   // Lot 9 : un point d'héroïsme par vague repoussée.
@@ -554,7 +608,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     ctx,
     'turn',
     won
-      ? `${bossById(run.boss?.id)?.name ?? 'Le chef de guerre'} : vaincu ! Les ${WAVE_COUNT} vagues sont repoussées ! (${run.kills} ennemis, ${run.xp} XP)`
+      ? `${bossById(run.boss?.id)?.name ?? 'Le chef de guerre'} : vaincu ! Les ${triumph ? SECOND_HALF : WAVE_COUNT} vagues sont repoussées ! (${run.kills} ennemis, ${run.xp} XP)`
       : `Vague ${run.wave} repoussée ! ${challenger ? 'Challenger : ni soins ni réparations' : 'Chacun récupère la moitié de ses PV perdus ; les ouvrages sont réparés'} ; +${formatMoney(gold)}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
   );
 }

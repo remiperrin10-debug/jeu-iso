@@ -1522,6 +1522,60 @@
 .sh-goods h3 {
   margin: 12px 0 8px;
 }
+.sh-prize {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 9px 14px 9px 9px;
+  background: linear-gradient(100deg, rgba(96, 62, 18, 0.85), rgba(26, 17, 9, 0.9));
+  border: 1px solid #c79a49;
+  color: #e9dcc0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sh-prize:hover,
+.sh-prize.on {
+  border-color: #ffe9ae;
+  box-shadow: 0 0 0 1px #ffe9ae;
+}
+.sh-prize.off {
+  opacity: 0.75;
+}
+.sh-prize .it-icon,
+.sh-prize .it-icon img {
+  width: 74px;
+  height: 74px;
+}
+.sh-prize i,
+.sh-prize b,
+.sh-prize .desc {
+  display: block;
+}
+.sh-prize i {
+  font-style: normal;
+  font-size: 14px;
+  color: #f3d68c;
+}
+.sh-prize b {
+  font-size: 20px;
+  line-height: 1.2;
+}
+.sh-prize .desc {
+  font-size: 15px;
+  color: #d9ccb0;
+}
+.sh-prize .cost {
+  font-size: 19px;
+  color: #f3d68c;
+}
+.sh-swap {
+  display: grid;
+  gap: 8px;
+}
 .sh-row {
   display: flex;
   align-items: center;
@@ -1755,6 +1809,10 @@
 }
 .rw-card.r3 {
   --rar: #d08bff;
+}
+.rw-card.curse {
+  --rar: #c0503a;
+  background: linear-gradient(rgba(74, 24, 18, 0.9), rgba(20, 10, 8, 0.95));
 }
 .rw-card:hover {
   transform: translateY(-5px);

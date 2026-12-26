@@ -3,7 +3,7 @@
  * les renforts (toujours là) et l'étal du jour (tiré à chaque vague, un article en promotion) ; à
  * droite, l'article choisi, à qui il sert, et le bouton pour l'acheter.
  */
-import type { CreatureTemplate, GameState, Intent, ShopEntry } from '@jeu-iso/shared';
+import type { CreatureTemplate, GameState, Intent, Prize, ShopEntry } from '@jeu-iso/shared';
 import {
   SHOP,
   aliveCompanions,
@@ -19,6 +19,10 @@ import {
   offered,
   onSale,
   priceOf,
+  prizePrice,
+  prizeSwaps,
+  prizeText,
+  relicById,
   rerollPrice,
   runeProblem,
   runeUsers,
@@ -29,7 +33,8 @@ import {
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
 import { sound } from '../audio/engine.ts';
-import { goodsIcon } from './goods.ts';
+import { PERK_ICONS } from './campIcons.ts';
+import { goodsIcon, paint } from './goods.ts';
 import { button, h, portraitImg } from './dom.ts';
 import { statCard } from './statCard.ts';
 
@@ -39,7 +44,7 @@ export interface ShopHost {
 }
 
 /** Ce que l'on regarde : un article, ou l'entraînement d'un renfort. */
-type Pick = { kind: 'entry'; id: string } | { kind: 'train'; id: string };
+type Pick = { kind: 'entry' | 'train' | 'prize'; id: string };
 
 export class ShopPanel {
   readonly el: HTMLElement;
@@ -50,6 +55,8 @@ export class ShopPanel {
   private qty = 1;
   private buyer: string | null = null;
   private key = '';
+  /** Pièce de maître : on choisit la relique à rendre. */
+  private swapping = false;
 
   constructor(session: Session, host: ShopHost) {
     this.session = session;
@@ -125,6 +132,7 @@ export class ShopPanel {
         h(
           'div',
           { class: 'sh-goods' },
+          this.prizeRow(s),
           h(
             'div',
             { class: 'sh-row' },
@@ -169,6 +177,7 @@ export class ShopPanel {
     if (this.pick?.id !== pick.id) sound.play('ui-clic');
     this.pick = pick;
     this.qty = 1;
+    this.swapping = false;
     this.redraw();
   }
 
@@ -188,6 +197,104 @@ export class ShopPanel {
       h('b', {}, e.name.replace(/^Parchemin (de |d’|du )/, '')),
       h('span', { class: 'cost' }, formatMoney(priceOf(s, e))),
     );
+  }
+
+  /** La pièce de maître de la vague : un seul article, cher, en tête de la boutique. */
+  private prizeRow(s: GameState): HTMLElement | null {
+    const p = s.survival?.prize;
+    if (!p) return null;
+    const { name, text } = prizeText(p);
+    const price = prizePrice(s, p);
+    const on = this.pick?.kind === 'prize';
+    return h(
+      'button',
+      {
+        type: 'button',
+        class: `sh-prize${on ? ' on' : ''}${s.money < price ? ' off' : ''}`,
+        onclick: () => this.choose({ kind: 'prize', id: p.id }),
+      },
+      prizeIcon(p),
+      h(
+        'span',
+        {},
+        h('i', {}, p.kept ? 'Pièce de maître, mise de côté' : 'Pièce de maître'),
+        h('b', {}, name),
+        h('span', { class: 'desc' }, text),
+      ),
+      h('span', { class: 'cost' }, formatMoney(price)),
+    );
+  }
+
+  private prizeDetail(s: GameState): (HTMLElement | null)[] {
+    const run = s.survival;
+    const p = run?.prize;
+    if (!run || !p) return [h('p', { class: 'gp-hint' }, 'Choisissez un article.')];
+    const { name, text } = prizeText(p);
+    const price = prizePrice(s, p);
+    const poor = s.money < price ? 'Pas assez d’or.' : false;
+    const item = p.kind === 'item';
+    const buy = (drop?: string): void => {
+      this.swapping = false;
+      this.pick = null;
+      this.host.act({
+        type: 'buyPrize',
+        ...(item ? { forId: this.buyerOf(s) } : {}),
+        ...(drop ? { drop } : {}),
+      });
+    };
+    if (this.swapping && prizeSwaps(s, p) && !poor)
+      return [
+        h('h3', {}, `${name}, contre quelle relique ?`),
+        h(
+          'div',
+          { class: 'sh-swap' },
+          ...(run.relics ?? []).map((id) =>
+            h(
+              'button',
+              { type: 'button', class: 'sv-reward relic', onclick: () => buy(id) },
+              goodsIcon(id),
+              h('b', {}, relicById(id)?.name ?? id),
+              h('span', { class: 'desc' }, relicById(id)?.effect ?? ''),
+            ),
+          ),
+        ),
+        button('Garder les miennes', () => {
+          this.swapping = false;
+          this.redraw();
+        }),
+      ];
+    const serves = item ? servesWhom(s, this.session.world, p.id) : null;
+    return [
+      h('div', { class: 'sh-pic' }, prizeIcon(p)),
+      h('h3', {}, name),
+      h('p', { class: 'desc' }, text),
+      serves
+        ? h(
+            'p',
+            { class: serves.length ? 'serves' : 'note' },
+            serves.length ? `Sert à ${serves.join(', ')}` : 'Ne sert à aucun de vos héros',
+          )
+        : null,
+      ...(item ? this.buyers(s) : []),
+      button(
+        `${prizeSwaps(s, p) ? 'Échanger une relique' : 'Acheter'} · ${formatMoney(price)}`,
+        () => {
+          if (!prizeSwaps(s, p)) return buy();
+          this.swapping = true;
+          this.redraw();
+        },
+        { primary: true, disabled: poor },
+      ),
+      button(
+        p.kept ? 'Ne plus la mettre de côté' : 'Mettre de côté',
+        () => void this.host.act({ type: 'keepPrize', keep: !p.kept }),
+        {
+          title:
+            'Une seule pièce de maître par vague. Mise de côté, elle sera encore là après la prochaine.',
+        },
+      ),
+      poor ? h('p', { class: 'note' }, poor) : null,
+    ];
   }
 
   private trainTile(s: GameState, id: string): HTMLElement {
@@ -218,6 +325,7 @@ export class ShopPanel {
         ? `Un renfort est joué par vous. Il arrive au niveau 3 et reste un niveau sous le magicien (${companionCap(s)} au plus pour l’instant). Il meurt à 0 PV.`
         : 'Un renfort est joué par vous, au niveau du magicien.',
     );
+    if (this.pick?.kind === 'prize') return this.prizeDetail(s);
     if (this.pick?.kind === 'train') return [...this.trainDetail(s, this.pick.id), hint];
     const e = SHOP.find((x) => x.id === this.pick?.id);
     if (!e || !onSale(s, e)) return [h('p', { class: 'gp-hint' }, 'Choisissez un article.')];
@@ -333,6 +441,12 @@ export class ShopPanel {
       ),
     ];
   }
+}
+
+function prizeIcon(p: Prize): HTMLElement | null {
+  if (p.kind === 'crew') return paint('relique-banniere');
+  if (p.kind === 'work') return paint(PERK_ICONS[`ouvrage-${p.id}`] ?? '');
+  return goodsIcon(p.id);
 }
 
 /** Le profil avec les runes que ce renfort porte déjà : puissance, frappe, armure. */

@@ -69,12 +69,16 @@ export interface ScoreRow extends NewScore {
   createdAt: string;
 }
 
-/** Ordre du tableau : victoire, palier (Challenger), vague atteinte, XP ; à égalité, la plus ancienne d'abord. */
+/**
+ * Ordre du tableau : victoire, palier (Challenger), puis le score. Après une victoire, le score est
+ * l'XP, que les malédictions multiplient ; avant, la vague atteinte puis l'XP. À égalité, la plus
+ * ancienne run d'abord.
+ */
 export function compareScores(a: ScoreRow, b: ScoreRow): number {
   return (
     Number(b.won) - Number(a.won) ||
     tierOf(b) - tierOf(a) ||
-    b.wave - a.wave ||
+    waveRank(b) - waveRank(a) ||
     b.xp - a.xp ||
     a.createdAt.localeCompare(b.createdAt) ||
     a.id - b.id
@@ -85,8 +89,11 @@ export function compareScores(a: ScoreRow, b: ScoreRow): number {
 export function better(a: Pick<NewScore, 'won' | 'wave' | 'xp' | 'hero'>, b: typeof a): boolean {
   if (a.won !== b.won) return a.won;
   if (tierOf(a) !== tierOf(b)) return tierOf(a) > tierOf(b);
-  return a.wave !== b.wave ? a.wave > b.wave : a.xp > b.xp;
+  return waveRank(a) !== waveRank(b) ? waveRank(a) > waveRank(b) : a.xp > b.xp;
 }
+
+/** La vague ne départage que les défaites : une victoire se juge à son XP. */
+const waveRank = (x: Pick<NewScore, 'won' | 'wave'>): number => (x.won ? 0 : x.wave);
 
 /** Palier Challenger d'un score : 1 pour les runs d'avant les paliers, 0 hors du mode. */
 export function tierOf(x: Pick<NewScore, 'hero'>): number {
@@ -156,6 +163,8 @@ export interface Store {
 
 /** Run en mode Challenger, en SQL (faux pour les scores plus anciens). */
 const CHALLENGER_SQL = `(coalesce(hero->>'challenger', 'false') = 'true')`;
+/** La vague, qui ne départage que les défaites. */
+const WAVE_SQL = `(CASE WHEN won THEN 0 ELSE wave END)`;
 /** Palier d'un score, en SQL (0 hors du mode Challenger, 1 avant les paliers). */
 const TIER_SQL = `(CASE WHEN ${CHALLENGER_SQL} THEN coalesce((hero->>'tier')::int, 1) ELSE 0 END)`;
 
@@ -636,7 +645,7 @@ export class SqlStore implements Store {
   async listDaily(date: string, limit: number): Promise<ScoreRow[]> {
     const r = await this.db.query(
       `SELECT DISTINCT ON (user_id, pseudo) * FROM jeu_iso.scores WHERE hero->>'daily' = $1
-       ORDER BY user_id, pseudo, won DESC, wave DESC, xp DESC, created_at ASC`,
+       ORDER BY user_id, pseudo, won DESC, ${WAVE_SQL} DESC, xp DESC, created_at ASC`,
       [date],
     );
     return bestPerPlayer(r.rows.map(toScore)).slice(0, limit);
@@ -644,7 +653,7 @@ export class SqlStore implements Store {
   async listScores(limit: number, challenger = false): Promise<ScoreRow[]> {
     const r = await this.db.query(
       `SELECT * FROM jeu_iso.scores WHERE ${CHALLENGER_SQL} = $2
-       ORDER BY won DESC, ${TIER_SQL} DESC, wave DESC, xp DESC, created_at ASC, id ASC LIMIT $1`,
+       ORDER BY won DESC, ${TIER_SQL} DESC, ${WAVE_SQL} DESC, xp DESC, created_at ASC, id ASC LIMIT $1`,
       [limit, challenger],
     );
     return r.rows.map(toScore);
@@ -666,8 +675,14 @@ export class SqlStore implements Store {
          (SELECT count(*) FROM jeu_iso.scores WHERE ${CHALLENGER_SQL} = $4) AS total,
          (SELECT count(*) FROM jeu_iso.scores
            WHERE ${CHALLENGER_SQL} = $4
-             AND (won::int, ${TIER_SQL}, wave, xp) > ($1::int, $5::int, $2::int, $3::int)) AS better`,
-      [score.won ? 1 : 0, score.wave, score.xp, isChallengerScore(score), tierOf(score)],
+             AND (won::int, ${TIER_SQL}, ${WAVE_SQL}, xp) > ($1::int, $5::int, $2::int, $3::int)) AS better`,
+      [
+        score.won ? 1 : 0,
+        score.won ? 0 : score.wave,
+        score.xp,
+        isChallengerScore(score),
+        tierOf(score),
+      ],
     );
     return {
       score,

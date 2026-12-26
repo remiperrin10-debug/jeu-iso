@@ -2,18 +2,23 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  CONTRACTS,
   createWorld,
+  CURSES,
   EVENTS,
   ITEMS,
+  MASTERWORKS,
+  MINORS,
   PACTS,
   RELICS,
   SPELLS,
   THREAT_THEMES,
+  UPGRADES,
   WORKS,
   type WorkKind,
 } from '@jeu-iso/shared';
 import { itemIconUrl, itemSpellUrl } from '../src/render/itemArt.ts';
-import { THREAT_FACES, WORK_ICONS } from '../src/ui/campIcons.ts';
+import { PERK_ICONS, THREAT_FACES, WORK_ICONS } from '../src/ui/campIcons.ts';
 import figurines from '../src/render/figurines.json' with { type: 'json' };
 import icones from '../src/render/icones.json' with { type: 'json' };
 import portraits from '../src/render/portraits.json' with { type: 'json' };
@@ -36,7 +41,15 @@ describe('images peintes', () => {
       ...PACTS.map((p) => `pacte-${p.id}`),
       ...(Object.keys(WORKS) as WorkKind[]).map((k) => WORK_ICONS[k]),
       ...icones,
+      ...Object.values(PERK_ICONS),
     ];
+    const perks = [
+      ...[...UPGRADES, ...MASTERWORKS].map((x) => `ouvrage-${x.id}`),
+      ...MINORS.map((x) => `mineure-${x.id}`),
+      ...CONTRACTS.map((x) => `contrat-${x.id}`),
+      ...CURSES.map((x) => `malediction-${x.id}`),
+    ];
+    expect(perks.filter((id) => !PERK_ICONS[id])).toEqual([]);
     expect(missing(names.map((n) => `images/icones/${n}.webp`))).toEqual([]);
     // Sans quoi la barre d'actions montre un coffre à la place du sort.
     expect(Object.keys(SPELLS).filter((id) => !icones.includes(id))).toEqual([]);

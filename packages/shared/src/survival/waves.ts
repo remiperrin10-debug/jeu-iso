@@ -46,10 +46,14 @@ export interface WaveDef {
 }
 
 export const WAVE_COUNT = 10;
+/** Dernière vague de la deuxième moitié : une seconde victoire ; après elle, le mode sans fin. */
+export const SECOND_HALF = 20;
 
-/** « Vague 4/10 », puis « Vague 12 (sans fin) ». */
+/** « Vague 4/10 », « Vague 14/20 », puis « Vague 23 (sans fin) ». */
 export function waveLabel(wave: number): string {
-  return wave > WAVE_COUNT ? `Vague ${wave} (sans fin)` : `Vague ${wave}/${WAVE_COUNT}`;
+  return wave > SECOND_HALF
+    ? `Vague ${wave} (sans fin)`
+    : `Vague ${wave}/${wave > WAVE_COUNT ? SECOND_HALF : WAVE_COUNT}`;
 }
 /**
  * Lot 7, étape 4 : niveau de référence du budget d'XP des vagues : celui du magicien au départ.

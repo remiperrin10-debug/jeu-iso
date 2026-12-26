@@ -20,7 +20,8 @@ import { samePos } from '../grid/mapIndex.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, GuardOrder, Intent, WorkKind, World } from '../state/types.ts';
-import { hasMinor, hasRelic, isChallenger } from './relics.ts';
+import { hasMinor, hasRelic, hasUpgrade, isChallenger } from './relics.ts';
+import { curseCount } from './second.ts';
 import { MAX_TRAPS } from './shop.ts';
 import { hasScar } from './scars.ts';
 import { hasPact, repairedHp } from './threats.ts';
@@ -34,7 +35,9 @@ export function workPointsPerWave(s: GameState): number {
   const n =
     WORK_POINTS_PER_WAVE +
     (hasRelic(s, 'enclume') ? 2 : 0) +
-    (hasMinor(s, 'equerre') ? 1 : 0) -
+    (hasMinor(s, 'equerre') ? 1 : 0) +
+    (hasUpgrade(s, 'forge') ? 5 : 0) -
+    2 * curseCount(s, 'rouille') -
     (hasPact(s, 'outils') ? 2 : 0) +
     (hasScar(s, 'filon') ? 3 : 0) -
     (hasScar(s, 'voleur') ? 2 : 0);
@@ -147,7 +150,8 @@ const CHALLENGER_BALLISTA = { cost: 8, second: 5 } as const;
 
 export function maxBallistas(s: GameState): number {
   const next = (s.survival?.wave ?? 0) + 1;
-  return isChallenger(s) && next < CHALLENGER_BALLISTA.second ? 1 : MAX_BALLISTAS;
+  const most = isChallenger(s) && next < CHALLENGER_BALLISTA.second ? 1 : MAX_BALLISTAS;
+  return most + (hasUpgrade(s, 'arbaletes') ? 1 : 0);
 }
 
 /** Prix d'un ouvrage dans cette run. Les chausse-trappes reçues en cadeau se posent sans payer. */
@@ -238,7 +242,7 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
   if (kind === 'ballista' && count('ballista') >= maxBallistas(s))
     return maxBallistas(s) < MAX_BALLISTAS
       ? `Une seule baliste avant la vague ${CHALLENGER_BALLISTA.second} en Challenger.`
-      : `${MAX_BALLISTAS} balistes au plus.`;
+      : `${maxBallistas(s)} balistes au plus.`;
   if (kind === 'oil' && count('cauldron') >= MAX_CAULDRONS)
     return `${MAX_CAULDRONS} chaudrons au plus.`;
   if (s.creatures.some((c) => c.mapId === map.id && !c.dead && c.pos.x === p.x && c.pos.y === p.y))

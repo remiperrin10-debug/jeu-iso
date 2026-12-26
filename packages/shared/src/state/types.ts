@@ -1,5 +1,6 @@
 import type { BoonId } from '../survival/relics.ts';
 import type { EventCheck, EventDegree } from '../survival/events.ts';
+import type { Prize } from '../survival/second.ts';
 import type { Scar } from '../survival/scars.ts';
 import type { LegendId, Region } from '../survival/region.ts';
 import type { PactOffer, Threat } from '../survival/threats.ts';
@@ -691,8 +692,16 @@ export interface SurvivalState {
   daily?: string;
   /** Les 10 vagues ont été repoussées (reste vrai si l'on continue et que l'on tombe). */
   victory?: boolean;
-  /** Mode sans fin : on a continué après la victoire. */
+  /** On a continué après la victoire : deuxième moitié (vagues 11 à 20), puis mode sans fin. */
   endless?: boolean;
+  /** La vague 20 a été repoussée : seconde victoire. */
+  triumph?: boolean;
+  /** Malédictions prises (une même peut revenir), et les trois au choix, ou null. */
+  curses?: string[];
+  curseOffer?: string[] | null;
+  /** La pièce de maître du moment, et la place de renfort achetée. */
+  prize?: Prize | null;
+  extraCrew?: number;
   /** Vague en cours (combat) ou dernière vague repoussée (préparation) ; 0 avant la première. */
   wave: number;
   /**
@@ -975,6 +984,9 @@ export type Intent =
   | { type: 'chooseRelic'; index: number; drop?: string }
   | { type: 'rerollOffer' }
   | { type: 'rerollMarket' }
+  | { type: 'chooseCurse'; index: number }
+  | { type: 'buyPrize'; forId?: string; drop?: string }
+  | { type: 'keepPrize'; keep: boolean }
   /** Survie : choisir la prochaine menace (on peut changer d'avis avant de lancer la vague). */
   | { type: 'chooseThreat'; index: number }
   /** Survie : continuer après la victoire (mode sans fin). */

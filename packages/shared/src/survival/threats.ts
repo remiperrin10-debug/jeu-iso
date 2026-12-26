@@ -19,7 +19,8 @@ import { hasLegend } from './region.ts';
 import type { GameState, SurvivalState } from '../state/types.ts';
 import type { Reward } from './hero.ts';
 import { TIER, hasTier } from './tiers.ts';
-import { ENGINES, waveDef } from './waves.ts';
+import { curseCount } from './second.ts';
+import { ENGINES, SECOND_HALF, waveDef } from './waves.ts';
 import type { EngineKind, WaveDef } from './waves.ts';
 
 export { hasPact } from './relics.ts';
@@ -293,16 +294,21 @@ export const THREAT_THEMES: readonly ThreatTheme[] = [
 /** Budget d'XP d'une vague de poids 1 (vagues 1 à 10 ; hors thème, celui de waves.ts). */
 const BASE_BUDGET: readonly number[] = [50, 70, 80, 100, 120, 125, 130, 140, 150, 140];
 
-/** Croissance du budget par vague, au-delà de la 10e. */
+/**
+ * Croissance du budget par vague au-delà de la 10e, cumulée : 7 % jusqu'à la 20e (les malédictions
+ * font le reste), 10 % ensuite.
+ */
+const SECOND_GROWTH = 1.07;
 const ENDLESS_GROWTH = 1.1;
-/** Budget de base ; au-delà de la 10e vague (mode sans fin), 10 % de plus à chaque vague, cumulés. */
+/** Budget de base ; au-delà de la 10e vague, il grossit à chaque vague. */
 function baseBudget(wave: number): number {
   const last = BASE_BUDGET[BASE_BUDGET.length - 1] ?? 140;
   return wave <= BASE_BUDGET.length ? (BASE_BUDGET[wave - 1] ?? last) : last * endlessGrowth(wave);
 }
 
 function endlessGrowth(wave: number): number {
-  return ENDLESS_GROWTH ** Math.max(0, wave - BASE_BUDGET.length);
+  const over = Math.max(0, wave - SECOND_HALF);
+  return SECOND_GROWTH ** Math.max(0, wave - over - BASE_BUDGET.length) * ENDLESS_GROWTH ** over;
 }
 
 /** Ce thème peut-il venir à cette vague ? Ceux des dernières vagues restent jusqu'à la 14e. */
@@ -674,6 +680,7 @@ export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
       def.budget *
         pressureAt(s, wave) *
         (hasPact(s, 'horde') ? 1.2 : 1) *
+        1.1 ** curseCount(s, 'nuee') *
         (hasTier(s, 1) ? CHALLENGER_CROWD : 1) *
         (hasTier(s, 1) && FILLER_WAVES.includes(wave) ? FILLER_CROWD : 1) *
         (hasTier(s, TIER.crowd) ? 1.15 : 1) *

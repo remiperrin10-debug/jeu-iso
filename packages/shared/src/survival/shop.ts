@@ -63,7 +63,7 @@ import { wornById } from '../data/worn.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log, signed, templateOf } from '../combat/core.ts';
-import { formatMoney, itemById } from '../data/equipment.ts';
+import { ITEMS, formatMoney, itemById } from '../data/equipment.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
@@ -72,6 +72,7 @@ import { newCreature, preparableSpells, prepareSlots, slotLayout } from '../stat
 import type { Creature, EventRoll, GameState, Intent, ItemStack } from '../state/types.ts';
 import { worldFor } from '../state/world.ts';
 import { dailyChallenge, withRunDice } from './daily.ts';
+import { curseCount } from './second.ts';
 import { contractById, drawCards, minorById, rerollPrice, upgradeById } from './cards.ts';
 import { moveToMap } from './field.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from './hero.ts';
@@ -111,7 +112,8 @@ export const MAX_GUARDS = 6;
 
 /** Gardes au plus (pacte « Désertion » : trois). */
 export function maxGuards(s: GameState): number {
-  return hasPact(s, 'desertion') ? 3 : hasPact(s, 'legion') ? 10 : MAX_GUARDS;
+  const most = hasPact(s, 'desertion') ? 3 : hasPact(s, 'legion') ? 10 : MAX_GUARDS;
+  return most + (hasUpgrade(s, 'caserne') ? 3 : 0);
 }
 
 /** Or donné pour chaque recrue qui ne trouve pas de place. */
@@ -151,7 +153,8 @@ export const MAX_COMPANIONS = 2;
 
 /** Renforts au plus en même temps (palier « Seuls au monde » : un). */
 export function maxCompanions(s: GameState): number {
-  return hasPact(s, 'ermite') ? 0 : hasTier(s, TIER.alone) ? 1 : MAX_COMPANIONS;
+  if (hasPact(s, 'ermite')) return 0;
+  return (hasTier(s, TIER.alone) ? 1 : MAX_COMPANIONS) + (s.survival?.extraCrew ?? 0);
 }
 /** Lot 11 : vagues après lesquelles la récompense « renfort » propose un personnage. */
 export const COMPANION_REWARD_WAVES: readonly number[] = [5, 8];
@@ -519,16 +522,22 @@ export function shopProblem(s: GameState, e: ShopEntry, qty = 1): string | null 
   return null;
 }
 
+/** Remises et hausses sur toute la boutique : pactes, renommée, reliques. */
+export function haggle(s: GameState): number {
+  return (
+    (hasPact(s, 'marche-noir') ? 1.5 : 1) *
+    (hasScar(s, 'mauvais-renom') ? 1.25 : 1) *
+    (hasScar(s, 'bon-renom') ? 0.8 : 1) *
+    (hasLegend(s, 'cassette') ? 0.8 : 1) *
+    (hasRelic(s, 'comptes') ? 0.8 : 1)
+  );
+}
+
 /** Prix du moment : pactes « Marché noir » et « Solde doublée », relique « Livre de comptes ». */
 export function priceOf(s: GameState, e: ShopEntry): number {
-  let k = 1;
-  if (hasPact(s, 'marche-noir')) k *= 1.5;
+  let k = haggle(s);
   if (hasPact(s, 'solde') && e.kind === 'companion') k *= 2;
-  if (hasScar(s, 'mauvais-renom')) k *= 1.25;
-  if (hasScar(s, 'bon-renom')) k *= 0.8;
-  if (hasLegend(s, 'cassette')) k *= 0.8;
   if (s.survival?.voucher && e.kind === 'companion') k *= 0.5;
-  if (hasRelic(s, 'comptes')) k *= 0.8;
   if (s.survival?.market?.promo === e.id) k *= PROMO;
   // Des pièces d'or entières, sauf pour ce qui vaut moins d'une pièce.
   const unit = e.price >= 100 ? 100 : 10;
@@ -542,6 +551,7 @@ export function goldOf(s: GameState, wave: number): number {
   if (hasPact(s, 'dette')) gold /= 2;
   if (hasTier(s, TIER.poor)) gold *= 0.75;
   if (hasLegend(s, 'cassette')) gold *= 1.5;
+  gold *= 1 - 0.15 * curseCount(s, 'coffre');
   // Traces des événements : 15 po de plus ou de moins.
   if (hasMinor(s, 'gousset')) gold += 1000;
   gold += (hasScar(s, 'tribut') ? 1500 : 0) - (hasScar(s, 'dette') ? 1500 : 0);
@@ -669,7 +679,7 @@ function carries(c: Creature, rune: RuneDef): boolean {
     return rune.kind === 'potency'
       ? a.potency === (rune.value ?? 1)
       : rune.kind === 'resilient'
-        ? a.resilient >= 1
+        ? a.resilient === (rune.value ?? 1)
         : a.property.includes(rune.id);
   }
   return Object.keys(c.runes?.weapons ?? {}).some((id) => {
@@ -677,7 +687,7 @@ function carries(c: Creature, rune: RuneDef): boolean {
     return rune.kind === 'potency'
       ? w.potency === (rune.value ?? 1)
       : rune.kind === 'striking'
-        ? w.striking >= 1
+        ? w.striking === (rune.value ?? 1)
         : w.property.includes(rune.id);
   });
 }
@@ -1074,6 +1084,13 @@ export function chooseReward(ctx: Ctx, intent: Extract<Intent, { type: 'chooseRe
   log(ctx, 'info', `Récompense choisie : ${r.label}.`);
 }
 
+/** Donner un article acheté : dans le sac du héros choisi, ou au magicien. */
+export function deliver(ctx: Ctx, r: Reward, forId: string | undefined): void {
+  const buyer = equipped(ctx.s).find((c) => c.id === forId);
+  if (r.kind !== 'relic' && buyer && ITEMS[r.id]) addItem(ctx, buyer, r.id, r.qty);
+  else giveReward(ctx, r);
+}
+
 function giveReward(ctx: Ctx, r: Reward): void {
   const run = ctx.s.survival;
   if (r.prize && run) {
@@ -1231,17 +1248,22 @@ export function rollRelicOffer(ctx: Ctx): Reward[] {
   return out.length === 0 ? [RELIC_GOLD] : full ? [...out, RELIC_GOLD] : out;
 }
 
+/** Au maximum de reliques : rendre celle-ci pour en prendre une autre. */
+export function tradeRelic(ctx: Ctx, drop: string | undefined): void {
+  const run = requirePrep(ctx);
+  const old = relicById(drop ?? '');
+  if (!old || !hasRelic(ctx.s, old.id))
+    fail('not_allowed', 'Choisissez la relique que vous rendez en échange.');
+  run.relics = (run.relics ?? []).filter((id) => id !== old.id);
+  log(ctx, 'info', `Vous rendez « ${old.name} ».`);
+}
+
 export function chooseRelic(ctx: Ctx, intent: Extract<Intent, { type: 'chooseRelic' }>): void {
   const run = requirePrep(ctx);
   const r = run.relicOffer?.[intent.index];
   if (!r) fail('not_allowed', 'Aucune relique à choisir.');
-  if (relicById(r.id) && (run.relics ?? []).length >= maxRelics(ctx.s)) {
-    const old = relicById(intent.drop ?? '');
-    if (!old || !hasRelic(ctx.s, old.id))
-      fail('not_allowed', 'Choisissez la relique que vous rendez en échange.');
-    run.relics = (run.relics ?? []).filter((id) => id !== old.id);
-    log(ctx, 'info', `Vous rendez « ${old.name} ».`);
-  }
+  if (relicById(r.id) && (run.relics ?? []).length >= maxRelics(ctx.s))
+    tradeRelic(ctx, intent.drop);
   run.relicOffer = null;
   const why = run.relicWhy ?? 'Trésor du boss';
   delete run.relicWhy;

@@ -283,7 +283,7 @@ function etchRune(ctx: Ctx, intent: Extract<Intent, { type: 'etchRune' }>): void
     const cur = weaponRunesOf(c, weaponId);
     const next = {
       potency: rune.kind === 'potency' ? (rune.value ?? 1) : cur.potency,
-      striking: rune.kind === 'striking' ? 1 : cur.striking,
+      striking: rune.kind === 'striking' ? (rune.value ?? 1) : cur.striking,
       property: rune.kind === 'property' ? [...cur.property, rune.id] : [...cur.property],
     };
     runes.weapons[weaponId] = next;
@@ -296,7 +296,7 @@ function etchRune(ctx: Ctx, intent: Extract<Intent, { type: 'etchRune' }>): void
     const cur = armorRunesOf(c);
     runes.armor = {
       potency: rune.kind === 'potency' ? (rune.value ?? 1) : cur.potency,
-      resilient: rune.kind === 'resilient' ? 1 : cur.resilient,
+      resilient: rune.kind === 'resilient' ? (rune.value ?? 1) : cur.resilient,
       property:
         rune.kind === 'property'
           ? [...cur.property, energy ? `${rune.id}:${energy}` : rune.id]

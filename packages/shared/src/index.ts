@@ -68,6 +68,7 @@ export * from './combat/monsters12.ts';
 export * from './survival/hero.ts';
 export * from './survival/shop.ts';
 export * from './survival/cards.ts';
+export * from './survival/second.ts';
 export * from './survival/threats.ts';
 export * from './survival/relics.ts';
 export * from './survival/daily.ts';

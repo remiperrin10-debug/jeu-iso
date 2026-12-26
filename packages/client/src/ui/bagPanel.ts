@@ -38,14 +38,26 @@ import { button, h, portraitImg } from './dom.ts';
 import { weaponFigures } from './weaponText.ts';
 
 /** Emplacements d'objets portés, autour de la figurine. */
-const WORN_SLOTS: readonly { item: string; label: string; side: 'left' | 'right' }[] = [
+const WORN_SLOTS: readonly {
+  item: string;
+  /** D'autres objets pour le même emplacement : le premier possédé s'y montre. */
+  or?: readonly string[];
+  label: string;
+  side: 'left' | 'right';
+}[] = [
   { item: 'masque-demon', label: 'Visage', side: 'left' },
   { item: 'ceinture-levage', label: 'Taille', side: 'left' },
-  { item: 'bottes-bond', label: 'Pieds', side: 'left' },
+  {
+    item: 'bottes-bond',
+    or: ['sandales-ailees', 'bottes-bond-superieures'],
+    label: 'Pieds',
+    side: 'left',
+  },
   { item: 'bracelets-deviation', label: 'Bras', side: 'right' },
   { item: 'bracelet-vitesse', label: 'Poignet', side: 'right' },
   { item: 'gants-guerisseur', label: 'Gants', side: 'right' },
 ];
+
 /** Cases de la grille : deux rangées au moins. */
 const GRID = 22;
 const COLUMNS = 11;
@@ -384,12 +396,14 @@ export class BagPanel {
     const has = new Map(hero.inventory.map((x) => [x.itemId, x.qty]));
     const armor = hero.inventory.find((x) => itemById(x.itemId).kind === 'armor')?.itemId;
     const shield = t.shieldId;
+    const worn = (x: (typeof WORN_SLOTS)[number]): string =>
+      [x.item, ...(x.or ?? [])].find((id) => has.has(id)) ?? x.item;
     // Ce qui est autour de la figurine n'est plus dans la grille (sauf un deuxième exemplaire).
     const shown = [
       ...hero.held,
       ...(armor ? [armor] : []),
       ...(shield ? [shield] : []),
-      ...WORN_SLOTS.map((x) => x.item).filter((id) => has.has(id)),
+      ...WORN_SLOTS.map(worn).filter((id) => has.has(id)),
     ];
     const grid = hero.inventory
       .map((x) => ({ id: x.itemId, qty: x.qty - (shown.includes(x.itemId) ? 1 : 0) }))
@@ -405,8 +419,8 @@ export class BagPanel {
       WORN_SLOTS.filter((x) => x.side === which).map((x) =>
         this.slot(
           x.label,
-          `worn:${x.item}`,
-          has.has(x.item) ? this.item(hero, x.item, 1, picked) : null,
+          `worn:${worn(x)}`,
+          has.has(worn(x)) ? this.item(hero, worn(x), 1, picked) : null,
         ),
       );
     const figure = figureUrl(this.art(hero));

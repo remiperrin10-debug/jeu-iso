@@ -8,6 +8,12 @@ import { itemById } from '@jeu-iso/shared';
 const SAME: Readonly<Record<string, string>> = {
   'habits-explorateur-1': 'images/objets/clothing.webp',
   'rune-arme-1': 'images/objets/rune-puissance-arme-1.webp',
+  // Pièces de maître (26/12/2026), en attendant leur peinture.
+  'potion-soins-superieure': 'images/objets/potion-soins-moderee.webp',
+  'rune-frappe-superieure': 'images/objets/rune-frappe.webp',
+  'rune-resilience-superieure': 'images/objets/rune-resilience.webp',
+  'bottes-bond-superieures': 'images/objets/bottes-bond.webp',
+  'sandales-ailees': 'images/objets/bottes-bond.webp',
 };
 
 export function itemIconUrl(itemId: string): string {

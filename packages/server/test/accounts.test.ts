@@ -232,6 +232,10 @@ describe.each(STORES)('comptes et parties — %s', (_name, make) => {
     expect(await add('AAAA', a.user, 14, 1900)).toBe(true);
     expect(await add('AAAA', a.user, 12, 1500)).toBe(false);
     expect((await store.scoreOf('AAAA'))?.score).toMatchObject({ wave: 14, xp: 1900, won: true });
+    // Après une victoire, le score (multiplié par les malédictions) passe avant la vague.
+    await add('EEEE', b.user, 12, 2600);
+    expect((await store.listScores(5)).map((x) => x.code)).toEqual(['EEEE', 'AAAA']);
+    expect(await store.scoreOf('AAAA')).toMatchObject({ rank: 2 });
     // Défi : le meilleur essai de chaque joueur, pour cette date.
     const day = '2026-12-22';
     await add('BBBB', a.user, 4, 200, day);

@@ -35,6 +35,10 @@ import {
   PLATE,
   SHOP,
   WAVE_COUNT,
+  curseById,
+  curseCount,
+  factorText,
+  prizeText,
   WORKS,
   usefulWork,
   levelOfCompanion,
@@ -330,6 +334,31 @@ export class CampPanel {
     ];
   }
 
+  /** Malédictions prises, une ligne par nom, avec le multiplicateur du score. */
+  private curseList(s: GameState, run: SurvivalState): HTMLElement | null {
+    const ids = [...new Set(run.curses ?? [])];
+    if (ids.length === 0) return null;
+    return h(
+      'ul',
+      { class: 'sv-pacts' },
+      ...ids.map((id) => {
+        const n = curseCount(s, id);
+        const c = curseById(id);
+        return h(
+          'li',
+          {},
+          paint(PERK_ICONS[`malediction-${id}`] ?? ''),
+          h(
+            'span',
+            {},
+            h('b', {}, `${c?.name ?? id}${n > 1 ? ` ×${n}` : ''}`),
+            ` : ${c?.effect ?? ''}`,
+          ),
+        );
+      }),
+    );
+  }
+
   private pactList(run: SurvivalState): HTMLElement[] {
     if (!run.pacts?.length) return [];
     return [
@@ -522,6 +551,8 @@ export class CampPanel {
   private shopLine(s: GameState): string {
     const market = s.survival?.market;
     if (!market) return 'Potions, runes, renforts';
+    const prize = s.survival?.prize;
+    if (prize) return `Pièce de maître : ${prizeText(prize).name}`;
     const promo = SHOP.find((e) => e.id === market.promo);
     return promo && !shopProblem({ ...s, money: 1e9 }, promo)
       ? `Six articles du jour. En promotion : ${promo.name}`
@@ -594,7 +625,8 @@ export class CampPanel {
       ),
     ];
     const pacts = run.pacts ?? [];
-    if (good.length + mixed.length + pacts.length === 0) return out;
+    const curses = run.curses?.length ?? 0;
+    if (good.length + mixed.length + pacts.length + curses === 0) return out;
     const relics = (run.relics ?? []).length;
     const others = (run.minors ?? []).length + (run.upgrades ?? []).length;
     const box = h(
@@ -608,6 +640,7 @@ export class CampPanel {
           relics ? `Reliques ${relics}/${maxRelics(s)}` : '',
           others ? `Améliorations ${others}` : '',
           pacts.length ? `Pactes ${pacts.length}` : '',
+          curses ? `Malédictions ${curses} (score ${factorText(run)})` : '',
           mixed.length ? `Effets passagers ${mixed.length}` : '',
         ]
           .filter(Boolean)
@@ -616,6 +649,7 @@ export class CampPanel {
       mixed.length ? h('ul', { class: 'sv-pacts sv-boons' }, ...mixed) : null,
       good.length ? h('ul', { class: 'sv-pacts' }, ...good) : null,
       ...this.pactList(run),
+      this.curseList(s, run),
     ) as HTMLDetailsElement;
     box.addEventListener('toggle', () => (this.boonsOpen = box.open));
     out.push(box);

@@ -111,6 +111,40 @@ export const UPGRADES: readonly Perk[] = [
   },
 ];
 
+/** Ouvrages uniques, vendus une fois chacun comme pièce de maître (survival/second.ts). */
+export const MASTERWORKS: readonly Perk[] = [
+  {
+    id: 'dome',
+    name: 'Dôme de garde',
+    effect: 'Le cœur commence chaque vague avec 40 PV temporaires.',
+    rarity: 3,
+  },
+  {
+    id: 'arbaletes',
+    name: 'Batterie d’arbalètes',
+    effect: 'Une baliste de plus, et chacune fait 1d8 de plus.',
+    rarity: 3,
+  },
+  {
+    id: 'caserne',
+    name: 'Caserne de pierre',
+    effect: 'Trois gardes de plus au maximum, et une recrue après chaque vague.',
+    rarity: 3,
+  },
+  {
+    id: 'forge',
+    name: 'Haut fourneau',
+    effect: '5 pièces de construction de plus par vague.',
+    rarity: 3,
+  },
+  {
+    id: 'autel',
+    name: 'Autel des veilleurs',
+    effect: 'Vos héros commencent chaque vague avec 12 PV temporaires.',
+    rarity: 3,
+  },
+];
+
 /** Reliques mineures : petites, sans limite de nombre. */
 export const MINORS: readonly Perk[] = [
   {
@@ -227,7 +261,8 @@ export const CONTRACTS: readonly ContractDef[] = [
   },
 ];
 
-export const upgradeById = (id: string): Perk | undefined => UPGRADES.find((x) => x.id === id);
+export const upgradeById = (id: string): Perk | undefined =>
+  UPGRADES.find((x) => x.id === id) ?? MASTERWORKS.find((x) => x.id === id);
 export const minorById = (id: string): Perk | undefined => MINORS.find((x) => x.id === id);
 export const contractById = (id: string): ContractDef | undefined =>
   CONTRACTS.find((x) => x.id === id);

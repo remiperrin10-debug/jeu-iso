@@ -385,7 +385,7 @@ export function fireBallista(ctx: Ctx, c: Creature, b: Creature, target: Creatur
     degree,
   );
   if (degree !== 'success' && degree !== 'critSuccess') return;
-  const count = hasUpgrade(ctx.s, 'carreaux') ? 4 : 3;
+  const count = 3 + Number(hasUpgrade(ctx.s, 'carreaux')) + Number(hasUpgrade(ctx.s, 'arbaletes'));
   const rolls = ctx.dice.dice(count, 8);
   const crit = degree === 'critSuccess';
   const base = rolls.reduce((a, x) => a + x, 0) + 4;

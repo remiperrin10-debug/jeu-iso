@@ -170,6 +170,14 @@ const OTHERS: ItemDef[] = [
   ...scroll('parchemin-vol', 'Parchemin de Vol', 'fly', 4),
   ...scroll('parchemin-mur-pierre', 'Parchemin de Mur de pierre', 'wallOfStone', 5),
   ...scroll('parchemin-blizzard', 'Parchemin de Blizzard hurlant', 'howlingBlizzard', 5),
+  // 26/12/2026 : pièces de maître (deuxième moitié de la survie).
+  ...wand('baguette-boule-de-feu', 'Baguette de Boule de feu', 'fireball', 3),
+  ...wand('baguette-rapidite', 'Baguette de Rapidité', 'haste', 3),
+  ...wand('baguette-lenteur', 'Baguette de Lenteur', 'slow', 3),
+  ...wand('baguette-mur-feu', 'Baguette de Mur de feu', 'wallOfFire', 4),
+  ...wand('baguette-vol', 'Baguette de Vol', 'fly', 4),
+  ...wand('baguette-mur-pierre', 'Baguette de Mur de pierre', 'wallOfStone', 5),
+  ...wand('baguette-blizzard', 'Baguette de Blizzard hurlant', 'howlingBlizzard', 5),
   ...wand('baguette-tonnerre', 'Baguette de Coup de tonnerre', 'thunderstrike', 1),
   ...wand('baguette-arme-runique', 'Baguette d’Arme runique', 'runicWeapon', 1),
   ...wand('baguette-flou', 'Baguette de Flou', 'blur', 2),
@@ -189,6 +197,15 @@ const OTHERS: ItemDef[] = [
     description:
       'Rend 3d8+10 PV (niveau 6, GM Core). En combat : 2 actions (la sortir, la boire ou la faire boire).',
     heal: { dice: 3, die: 8, bonus: 10 },
+  },
+  {
+    id: 'potion-soins-superieure',
+    name: 'Potion de soins supérieure',
+    kind: 'consumable',
+    price: gamePrice(12, 400),
+    description:
+      'Rend 6d8+20 PV (niveau 12, GM Core p. 259). En combat : 2 actions (la sortir, la boire ou la faire boire).',
+    heal: { dice: 6, die: 8, bonus: 20 },
   },
   {
     id: 'potion-invisibilite',
@@ -296,7 +313,11 @@ function scroll(id: string, name: string, spellId: string, rank: number): ItemDe
 
 /** Lot 7, étape 3 : baguette (le sort une fois par jour ; ici : une fois par vague). */
 function wand(id: string, name: string, spellId: string, rank: number): ItemDef[] {
-  const price = { 1: 6000, 2: 16000 }[rank] ?? 0;
+  // GM Core p. 282 : rangs 3 à 5 (niveaux 7, 9, 11), 360, 700 et 1 400 po.
+  const price =
+    { 1: 6000, 2: 16000, 3: gamePrice(7, 360), 4: gamePrice(9, 700), 5: gamePrice(11, 1400) }[
+      rank
+    ] ?? 0;
   return [
     {
       id,

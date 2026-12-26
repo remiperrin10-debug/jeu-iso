@@ -11,6 +11,9 @@
  * (niveau 7, 340 po). D'armure (p. 226-227) : ombre (niveau 5, 55 po), glissante (niveau 5,
  * 45 po), résistance aux énergies (niveau 8, 420 po).
  *
+ * Runes supérieures (deuxième moitié de la survie) : frappe supérieure (niveau 12, 1 065 po, p. 236),
+ * résilience supérieure (niveau 14, 3 440 po, p. 226).
+ *
  * Prix du jeu (choix du lot 10) : le prix officiel jusqu'au niveau d'objet 4, le quart au-delà.
  */
 import type { Creature } from '../state/types.ts';
@@ -39,9 +42,9 @@ export interface RuneDef {
   energyChoice?: boolean;
 }
 
-/** Prix du jeu en pièces de cuivre : officiel jusqu'au niveau 4, le quart au-delà. */
+/** Prix du jeu en cuivre : officiel jusqu'au niveau 4, le quart au-delà, le dixième dès le 13. */
 export function gamePrice(level: number, priceGp: number): number {
-  return Math.round((level <= 4 ? priceGp : priceGp / 4) * 100);
+  return Math.round((level <= 4 ? priceGp : priceGp / (level >= 13 ? 10 : 4)) * 100);
 }
 
 const R = (r: RuneDef): [string, RuneDef] => [r.id, r];
@@ -81,6 +84,17 @@ export const RUNES: Readonly<Record<string, RuneDef>> = Object.fromEntries([
     source: 'GM Core p. 236',
   }),
   R({
+    id: 'rune-frappe-superieure',
+    name: 'Rune de frappe supérieure',
+    slot: 'weapon',
+    kind: 'striking',
+    value: 2,
+    level: 12,
+    priceGp: 1065,
+    summary: 'Deux dés de dégâts d’arme de plus, au lieu d’un.',
+    source: 'GM Core p. 236',
+  }),
+  R({
     id: 'rune-puissance-armure-1',
     name: 'Rune de puissance d’armure +1',
     slot: 'armor',
@@ -111,6 +125,17 @@ export const RUNES: Readonly<Record<string, RuneDef>> = Object.fromEntries([
     level: 8,
     priceGp: 340,
     summary: '+1 d’objet aux jets de sauvegarde.',
+    source: 'GM Core p. 226',
+  }),
+  R({
+    id: 'rune-resilience-superieure',
+    name: 'Rune de résilience supérieure',
+    slot: 'armor',
+    kind: 'resilient',
+    value: 2,
+    level: 14,
+    priceGp: 3440,
+    summary: '+2 d’objet aux jets de sauvegarde, au lieu de +1.',
     source: 'GM Core p. 226',
   }),
   // Propriété d'arme
@@ -287,7 +312,7 @@ export function armorEnergyResistances(c: Creature): string[] {
 export function weaponRunesLabel(r: WeaponRunes): string {
   const parts: string[] = [];
   if (r.potency) parts.push(`+${r.potency}`);
-  if (r.striking) parts.push('de frappe');
+  if (r.striking) parts.push(r.striking > 1 ? 'de frappe supérieure' : 'de frappe');
   for (const p of r.property) parts.push(RUNES[p]?.name.replace(/^Rune (de |d’)?/, '') ?? p);
   return parts.join(' ');
 }
@@ -296,7 +321,7 @@ export function weaponRunesLabel(r: WeaponRunes): string {
 export function armorRunesLabel(r: ArmorRunes): string {
   const parts: string[] = [];
   if (r.potency) parts.push(`+${r.potency}`);
-  if (r.resilient) parts.push('de résilience');
+  if (r.resilient) parts.push(r.resilient > 1 ? 'de résilience supérieure' : 'de résilience');
   for (const p of r.property) {
     const [id, energy] = p.split(':');
     const name = RUNES[id ?? '']?.name.replace(/^Rune (de |d’)?/, '') ?? p;
@@ -317,7 +342,7 @@ export function etchProblem(c: Creature, rune: RuneDef, weaponId?: string): stri
     const cur = weaponRunesOf(c, weaponId);
     if (rune.kind === 'potency' && cur.potency >= (rune.value ?? 1))
       return `${w.name} a déjà une rune de puissance +${cur.potency}.`;
-    if (rune.kind === 'striking' && cur.striking >= 1)
+    if (rune.kind === 'striking' && cur.striking >= (rune.value ?? 1))
       return `${w.name} a déjà une rune de frappe.`;
     if (rune.kind === 'property') {
       if (cur.property.includes(rune.id)) return `${w.name} porte déjà cette rune.`;
@@ -334,7 +359,7 @@ export function etchProblem(c: Creature, rune: RuneDef, weaponId?: string): stri
   const cur = armorRunesOf(c);
   if (rune.kind === 'potency' && cur.potency >= (rune.value ?? 1))
     return `L’armure a déjà une rune de puissance +${cur.potency}.`;
-  if (rune.kind === 'resilient' && cur.resilient >= 1)
+  if (rune.kind === 'resilient' && cur.resilient >= (rune.value ?? 1))
     return 'L’armure a déjà une rune de résilience.';
   if (rune.kind === 'property') {
     if (!rune.energyChoice && cur.property.includes(rune.id))
