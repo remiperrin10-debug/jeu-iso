@@ -203,6 +203,9 @@ export interface Creature {
   };
   /** Blocage rapide : réaction de plus déjà dépensée depuis le début de son tour. */
   quickBlockSpent?: boolean;
+  /** Alchimiste : bombes à formule qui restent (absent : toutes) ; round de la bombe collante. */
+  doses?: number;
+  stickyRound?: number;
   /** Décompte, « Le compte exact » : ni gagne ni dépense de point d'héroïsme. */
   noFate?: boolean;
   /** Couleur choisie par le joueur (#rrggbb), pour le pion et la fiche. */
@@ -266,7 +269,11 @@ export interface TimedEffect {
     | 'songImmune'
     | 'stenchImmune'
     // 26/12/2026 : Posture à bout portant.
-    | 'pointBlank';
+    | 'pointBlank'
+    // Posture du tigre (moine).
+    | 'tigerStance'
+    // Boucliers spirituels (championne, combat/spirits.ts) : valeur = nombre de d4.
+    | 'spiritShields';
   /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
   value: number;
   /** Nom de l'effet, pour la fiche et le journal. */
@@ -938,6 +945,9 @@ export type Intent =
     }
   | { type: 'strikeCell'; creatureId: string; weaponId: string; cell: Pos }
   | { type: 'raiseShield'; creatureId: string }
+  /** Moine : deux Frappes à mains nues (1 action) ; Entaille du tigre (2 actions). */
+  | { type: 'flurryOfBlows'; creatureId: string; targetId: string }
+  | { type: 'tigerSlash'; creatureId: string; targetId: string }
   | { type: 'takeCover'; creatureId: string }
   | { type: 'demoralize'; creatureId: string; targetId: string }
   | { type: 'rage'; creatureId: string }
@@ -1111,7 +1121,15 @@ export type Intent =
   | { type: 'levelUp'; choices: LevelUpChoices }
   | { type: 'stand'; creatureId: string }
   | { type: 'leap'; creatureId: string; to: Pos }
-  | { type: 'suddenCharge'; creatureId: string; path: Pos[]; targetId: string; weaponId: string }
+  | {
+      type: 'suddenCharge';
+      creatureId: string;
+      path: Pos[];
+      targetId: string;
+      weaponId: string;
+      /** Avancée défensive (champion) : bouclier levé, une seule action Marcher. */
+      shield?: true;
+    }
   | { type: 'huntedShot'; creatureId: string; weaponId: string }
   /** Double ou Triple tir : une cible par tir. */
   | { type: 'multishot'; creatureId: string; weaponId: string; targetIds: string[] }

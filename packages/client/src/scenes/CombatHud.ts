@@ -6,6 +6,11 @@ import {
   cauldronFull,
   cauldronInReach,
   leverCells,
+  asHeld,
+  bombText,
+  dosesLeft,
+  flurryBlocked,
+  slashBlocked,
   leverHits,
   leverInReach,
   leverOf,
@@ -146,7 +151,7 @@ const COMMON: readonly RegExp[] = [
   /^Retarder/,
 ];
 const CLASS_ACTIONS =
-  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Posture|Double tir|Triple tir|Médecine de guerre|Ombre|Échanger|Coudre|Battement|Passer la main)/;
+  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Posture|Déluge de coups|Entaille du tigre|Avancée défensive|Double tir|Triple tir|Médecine de guerre|Ombre|Échanger|Coudre|Battement|Passer la main)/;
 const FIRST_COMMON = 3;
 /** Temps pour confirmer une fin de tour avec des actions en réserve. */
 const END_ASK_MS = 4000;
@@ -485,10 +490,10 @@ export class CombatHud extends Phaser.Scene {
     const strikes = actions.filter((b) => b.label.startsWith('Frapper'));
     const craft = actions.filter((b) => CLASS_ACTIONS.test(b.label));
     const common = COMMON.flatMap((re) => actions.filter((b) => re.test(b.label)).slice(0, 1));
-    // Grisk lance plus qu'il ne frappe : ses dagues et son ombre d'abord.
-    const { thrownReturns, ragingThrower } = templateOf(this.session.world, me).abilities;
+    // Grisk lance plus qu'il ne frappe : ses dagues et son ombre d'abord ; Zélie, ses bombes.
+    const { thrownReturns, ragingThrower, bombs } = templateOf(this.session.world, me).abilities;
     const thrown =
-      thrownReturns || ragingThrower
+      thrownReturns || ragingThrower || bombs
         ? actions.filter((b) => /^(Lancer|Prendre)/.test(b.label))
         : [];
     const hit = strikes.slice(0, 1);
@@ -1237,12 +1242,12 @@ export class CombatHud extends Phaser.Scene {
     }
     const attacks = attacksOf(world, me);
     for (const a of attacks) {
-      const w = weaponById(a.weaponId);
+      const w = asHeld(me, weaponById(a.weaponId));
       // Lot 7 : la morsure d'un zombi ne vise qu'une créature qu'il empoigne.
       const grabbing = this.state.creatures.some((x) => x.restraint?.by === me.id);
       add(
         'actions',
-        `${w.thrown && w.kind === 'ranged' ? 'Lancer' : 'Frapper'} : ${w.name}`,
+        `${w.bomb || (w.thrown && w.kind === 'ranged') ? 'Lancer' : 'Frapper'} : ${w.name}${w.bomb && w.bomb !== 'vial' ? ` (${dosesLeft(world, me)})` : ''}`,
         noAction ??
           (needsReload(me, a.weaponId) && left < 2
             ? 'Il faut la recharger : 2 actions en tout'
@@ -1255,7 +1260,9 @@ export class CombatHud extends Phaser.Scene {
           ? 'Recharge (1 action), puis tire (1 action).'
           : w.thrown && w.kind === 'ranged' && !comesBack(world, me, a.weaponId)
             ? 'Tombe près de la cible. On ramasse tout à la fin du combat.'
-            : undefined,
+            : w.bomb
+              ? `Préparer et lancer, 1 action, 20 ft. ${bombText(t, a)}.${w.bomb === 'vial' ? ' Ne coûte pas de bombe.' : ` Bombes restantes : ${dosesLeft(world, me)}.`}`
+              : undefined,
       );
       if (needsReload(me, a.weaponId))
         add(
@@ -1463,6 +1470,33 @@ export class CombatHud extends Phaser.Scene {
         'Deux actions Marcher, puis une Frappe au corps à corps.',
       );
     }
+    if (t.abilities.defensiveAdvance && melee)
+      add(
+        'actions',
+        'Avancée défensive ◆◆',
+        (left < 2 ? 'Il faut 2 actions' : undefined) ??
+          prone ??
+          (me.shieldBroken ? 'Bouclier brisé' : undefined) ??
+          (combat?.flourishUsed ? 'Une seule action de déluge par tour' : undefined),
+        () => this.setMode({ kind: 'suddenCharge', weaponId: melee.weaponId, shield: true }),
+        'Lever le bouclier, Marcher, puis une Frappe au corps à corps.',
+      );
+    if (t.abilities.flurryOfBlows)
+      add(
+        'actions',
+        'Déluge de coups ◆',
+        noAction ?? flurryBlocked(this.state, world, me) ?? undefined,
+        () => this.setMode({ kind: 'strike', weaponId: 'bandelettes', art: 'flurry' }),
+        `Deux Frappes à mains nues sur la même cible, une fois par tour. Si elle tombe au premier coup, le second va à un voisin.${t.abilities.stunningBlows ? ` S’il la blesse : Vigueur DD ${t.classDc ?? 10}, ou étourdie 1.` : ''}`,
+      );
+    if (t.abilities.tigerSlash)
+      add(
+        'actions',
+        'Entaille du tigre ◆◆',
+        (left < 2 ? 'Il faut 2 actions' : undefined) ?? slashBlocked(world, me) ?? undefined,
+        () => this.setMode({ kind: 'strike', weaponId: 'bandelettes', art: 'slash' }),
+        'Une Frappe avec deux dés de plus ; touchée, la cible est repoussée de 5 ft.',
+      );
     if (t.shieldId) {
       add(
         'actions',
@@ -1711,6 +1745,14 @@ export class CombatHud extends Phaser.Scene {
         () => this.act({ type: 'stance', creatureId: me.id }),
         'Posture à bout portant, jusqu’à la fin du combat : +2 dégâts dans le premier facteur de portée ; avec un arc long, plus de malus de salve.',
       );
+    if (t.abilities.tigerStance && !inStance(me))
+      add(
+        'actions',
+        'Posture du tigre ◆',
+        noAction ?? stanceProblem(world, me) ?? undefined,
+        () => this.act({ type: 'stance', creatureId: me.id }),
+        'Jusqu’à la fin du combat : griffes 1d8 tranchant (au lieu de poings 1d6), saignement 1d4 au critique, et deux pas pour une action.',
+      );
     for (const n of [2, 3] as const) {
       if (!ranged || (n === 2 ? !t.abilities.doubleShot : !t.abilities.tripleShot)) continue;
       const why =
@@ -1882,6 +1924,10 @@ export class CombatHud extends Phaser.Scene {
       case 'breath':
         return 'Souffle : visez une direction (cône de 15 ft, alliés compris ; Échap pour annuler)';
       case 'strike':
+        if (this.mode.art)
+          return `${this.mode.art === 'flurry' ? 'Déluge de coups' : 'Entaille du tigre'} : cliquez sur un ennemi au contact (Échap pour annuler)`;
+        if (weaponById(this.mode.weaponId).bomb)
+          return `${weaponById(this.mode.weaponId).name} : cliquez sur une créature (Échap pour annuler)`;
         return this.mode.thrown
           ? `Lancer (${weaponById(this.mode.weaponId).name}) : cliquez sur une créature (Échap pour annuler)`
           : `Frapper avec ${weaponById(this.mode.weaponId).name} : cliquez sur une créature (alliés compris) ou une case vide (Échap pour annuler)`;
@@ -1920,6 +1966,8 @@ export class CombatHud extends Phaser.Scene {
       case 'leap':
         return 'Sauter : cliquez sur une case en surbrillance (Échap pour annuler)';
       case 'suddenCharge':
+        if (this.mode.shield)
+          return 'Avancée défensive : cliquez sur un ennemi à une action Marcher ou moins (Échap pour annuler)';
         return 'Charge soudaine : cliquez sur un ennemi à deux actions Marcher ou moins (Échap pour annuler)';
       case 'battleMedicine':
         return 'Médecine de guerre : cliquez sur un allié au contact, ou sur vous (Échap pour annuler)';

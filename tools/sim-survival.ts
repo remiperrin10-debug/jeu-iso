@@ -376,7 +376,21 @@ const CURSE_TASTE: readonly string[] = [
 let companionsAllowed = true;
 let drills: GuardSpec[] = [];
 /** Ordre d'achat des renforts ; « --renforts maelys,torvald » met ceux-là d'abord. */
-let crewOrder = ['isaure', 'kael', 'bram', 'elio', 'ysolde', 'lyra', 'sora', 'maelys', 'torvald'];
+let crewOrder = [
+  'isaure',
+  'kael',
+  'bram',
+  'elio',
+  'ysolde',
+  'lyra',
+  'sora',
+  'maelys',
+  'torvald',
+  'aldis',
+  'aubin',
+  'orme',
+  'zelie',
+];
 /** Deuxième version : menace choisie (1 à 3), et premier pacte proposé accepté ou tous refusés. */
 export let dangerChosen = 2;
 export const setDanger = (d: number): void => {

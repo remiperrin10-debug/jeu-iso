@@ -42,7 +42,7 @@ export interface ItemDef {
 }
 
 const fromWeapons: ItemDef[] = Object.values(WEAPONS)
-  .filter((w) => w.category !== 'unarmed')
+  .filter((w) => w.category !== 'unarmed' || w.id === 'bandelettes')
   .map((w) => ({
     id: w.id,
     name: w.name,
@@ -73,7 +73,7 @@ const fromWeapons: ItemDef[] = Object.values(WEAPONS)
         javelin: 10,
         hatchet: 40,
       }[w.id] ?? 0,
-    description: `Arme ${w.category === 'simple' ? 'simple' : 'de guerre'}, ${w.kind === 'melee' ? 'de corps à corps' : 'à distance'}, 1d${w.die}${w.hands === 2 ? ', à deux mains' : w.hands === '1+' ? ', deux mains pour tirer' : ''}${weaponTraitsText(w).length ? ` ; ${weaponTraitsText(w).join(', ')}` : ''}${w.group ? ` ; groupe ${WEAPON_GROUP_LABELS[w.group]}` : ''}.`,
+    description: `Arme ${w.category === 'unarmed' ? 'naturelle' : w.category === 'simple' ? 'simple' : 'de guerre'}, ${w.kind === 'melee' ? 'de corps à corps' : 'à distance'}, 1d${w.die}${w.hands === 2 ? ', à deux mains' : w.hands === '1+' ? ', deux mains pour tirer' : ''}${weaponTraitsText(w).length ? ` ; ${weaponTraitsText(w).join(', ')}` : ''}${w.group ? ` ; groupe ${WEAPON_GROUP_LABELS[w.group]}` : ''}.`,
   }));
 
 const fromArmors: ItemDef[] = Object.values(ARMORS).map((a) => ({

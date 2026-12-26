@@ -21,7 +21,9 @@ import {
   repairProblem,
   repairWork,
 } from './siege.ts';
+import { hasEffect } from './flags.ts';
 import { checkLever, pullLever } from './levers.ts';
+import { flurryOfBlows, tigerSlash } from './monk.ts';
 import { cutBridgeProblem, dropBridge } from './chasm.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
 import { endOwnSanctuary, sanctuaryBlocks } from './spells10.ts';
@@ -556,13 +558,17 @@ function suddenCharge(ctx: Ctx, intent: Extract<Intent, { type: 'suddenCharge' }
   const c = requireActive(ctx, intent.creatureId, 2);
   const combat = ctx.s.combat;
   if (!combat) return;
-  if (!templateOf(ctx.world, c).abilities.suddenCharge)
-    fail('not_allowed', `${c.name} ne connaît pas Charge soudaine.`);
+  const t0 = templateOf(ctx.world, c);
+  const guard = !!intent.shield;
+  const name = guard ? 'Avancée défensive' : 'Charge soudaine';
+  if (guard ? !t0.abilities.defensiveAdvance : !t0.abilities.suddenCharge)
+    fail('not_allowed', `${c.name} ne connaît pas ${name}.`);
+  if (guard && c.shieldBroken) fail('not_allowed', 'Le bouclier est brisé.');
   if (combat.flourishUsed) fail('not_allowed', 'Une seule action de déluge par tour.');
   notProne(c);
   const weapon = weaponById(intent.weaponId);
   if (weapon.kind !== 'melee')
-    fail('not_allowed', 'Charge soudaine se termine par une Frappe au corps à corps.');
+    fail('not_allowed', `${name} se termine par une Frappe au corps à corps.`);
   const target = requireEnemyTarget(ctx, c, intent.targetId);
   const cells = pathCells(ctx, c, intent.path);
   const strides = splitStrides(
@@ -572,13 +578,20 @@ function suddenCharge(ctx: Ctx, intent: Extract<Intent, { type: 'suddenCharge' }
     (cell) => !!occupant(ctx.s, c.mapId, cell, c.id),
     flies(ctx.world, c),
   );
-  if (!strides || strides.length > 2)
-    fail('too_far', `Trop loin pour deux actions Marcher (Vitesse ${c.speedFeet} ft).`);
+  if (!strides || strides.length > (guard ? 1 : 2))
+    fail(
+      'too_far',
+      `Trop loin pour ${guard ? 'une action' : 'deux actions'} Marcher (Vitesse ${c.speedFeet} ft).`,
+    );
   const cost = moveCost(ctx, c, cells, combat.diagonalParity);
   spend(ctx, 2);
   combat.flourishUsed = true;
   combat.diagonalParity = cost.parity;
-  log(ctx, 'info', `${c.name} utilise Charge soudaine.`);
+  log(ctx, 'info', `${c.name} utilise ${name}.`);
+  if (guard && !c.shieldRaised) {
+    c.shieldRaised = true;
+    ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Bouclier levé' });
+  }
   const ok = moveAlong(ctx, c, cells, `charge (${cost.feet} ft)`);
   const t = getCreature(ctx.s, target.id);
   if (ok && !t.dead && inMeleeReach(ctx.world, c, t)) performStrike(ctx, c, t, intent.weaponId);
@@ -705,7 +718,11 @@ function step(ctx: Ctx, intent: Extract<Intent, { type: 'step' }>): void {
     fail('invalid_step', 'On ne peut pas faire un pas en terrain difficile.');
   if (occupant(ctx.s, c.mapId, to, c.id)) fail('destination_occupied', 'La case est occupée.');
   if (!free) spend(ctx, 1);
-  if (combat) combat.freeStep = !free && templateOf(ctx.world, c).abilities.elfStep ? c.id : null;
+  if (combat)
+    combat.freeStep =
+      !free && (templateOf(ctx.world, c).abilities.elfStep || hasEffect(c, 'tigerStance'))
+        ? c.id
+        : null;
   const start = toPos(c.pos);
   face(c, to);
   c.pos = toPos(to);
@@ -1373,6 +1390,12 @@ function dispatchCombatIntent(
       return leap(ctx, intent);
     case 'suddenCharge':
       return suddenCharge(ctx, intent);
+    case 'flurryOfBlows':
+      flurryOfBlows(ctx, requireActive(ctx, intent.creatureId, 1), intent.targetId);
+      return settle(ctx);
+    case 'tigerSlash':
+      tigerSlash(ctx, requireActive(ctx, intent.creatureId, 2), intent.targetId);
+      return settle(ctx);
     case 'huntedShot':
       return huntedShot(ctx, intent);
     case 'multishot':

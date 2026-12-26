@@ -13,6 +13,7 @@
  *    lancé depuis un emplacement.
  */
 import { endDread, shiftForm, startDread } from './feats24.ts';
+import { raiseSpirits } from './spirits.ts';
 import type { SpellDef } from '../data/spells.ts';
 import { heightenSteps, spellDamageAt } from '../data/spells.ts';
 import { isSuccess } from '../rules/checks.ts';
@@ -164,6 +165,9 @@ export function applyLot11Spell(
         for (const e of [...(c.effects ?? [])])
           if (e.kind === 'anthem' && e.sourceId === caster.id) dropEffect(ctx, c, e);
       startDread(ctx, caster, spell, extra.anthemRounds ?? 1);
+      return true;
+    case 'spiritShields':
+      raiseSpirits(ctx, caster, rank);
       return true;
     case 'spiralOfHorrors':
       startDread(ctx, caster, spell, 10);

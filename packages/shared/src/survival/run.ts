@@ -626,6 +626,8 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     delete c.quickenedUsed;
     delete c.dread;
     delete c.quickBlockSpent;
+    delete c.doses;
+    delete c.stickyRound;
     if (c.spellcasting) {
       c.spellcasting.slots = c.spellcasting.slots.map((x) => ({ ...x, used: false }));
       c.spellcasting.bondUsed = false;

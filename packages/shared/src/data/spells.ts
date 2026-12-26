@@ -96,7 +96,11 @@ export type SpellId =
   | 'energyAbsorption'
   | 'spiralOfHorrors'
   | 'shiftingForm'
-  | 'flurryOfClaws';
+  | 'flurryOfClaws'
+  // 26/12/2026 : sorts de focalisation du champion et du druide de l'orage.
+  | 'layOnHands'
+  | 'tempestSurge'
+  | 'spiritShields';
 
 /** Lot 10 : les quatre traditions de la magie (Player Core p. 298). */
 export type Tradition = 'arcane' | 'divine' | 'occult' | 'primal';
@@ -1479,6 +1483,58 @@ export const SPELLS: Readonly<Record<SpellId, SpellDef>> = {
     heighten: { every: 1, dice: 1 },
     summary:
       'Sort de lignage draconique (focalisation), 30 ft, deux créatures à 10 ft l’une de l’autre : une attaque de sort contre chacune (comptent pour deux attaques) ; touché : 1d8 tranchant + 1d4 force, double au critique. +1d8 et +1d4 par rang. Player Core 2 p. 263.',
+  },
+  layOnHands: {
+    id: 'layOnHands',
+    traditions: [],
+    name: 'Imposition des mains',
+    rank: 1,
+    actions: [1],
+    targeting: 'ally',
+    range: 0,
+    touch: true,
+    livingOnly: true,
+    focus: true,
+    concentrate: false,
+    manipulate: true,
+    durationRounds: 1,
+    heighten: { every: 1, flat: 6 },
+    damage: { count: 0, sides: 6, flat: 6, type: 'vitality' },
+    summary:
+      'Sort de dévotion (focalisation), contact, 1 action : 6 PV, +6 par rang ; un autre que vous gagne aussi +2 de statut à la CA pendant 1 round. Player Core 2 p. 255.',
+  },
+  spiritShields: {
+    id: 'spiritShields',
+    traditions: [],
+    name: 'Boucliers spirituels',
+    rank: 1,
+    actions: [1],
+    targeting: 'self',
+    range: 0,
+    focus: true,
+    concentrate: true,
+    manipulate: false,
+    durationRounds: 1,
+    summary:
+      'Sort de dévotion (focalisation), 1 action : lève aussi son bouclier. Jusqu’à son prochain tour, ses alliés à 15 ft gagnent +1 de statut à la CA, et chaque ennemi qui en frappe un subit 1d4 dégâts d’esprit, même s’il rate (+1d4 tous les 2 rangs). Player Core 2 p. 255.',
+  },
+  tempestSurge: {
+    id: 'tempestSurge',
+    traditions: [],
+    name: 'Déferlante de tempête',
+    rank: 1,
+    actions: [2],
+    targeting: 'enemy',
+    range: 30,
+    focus: true,
+    concentrate: true,
+    manipulate: true,
+    save: 'reflex',
+    basicSave: true,
+    damage: { count: 1, sides: 12, type: 'electricity' },
+    heighten: { every: 1, dice: 1 },
+    summary:
+      'Sort de l’ordre de l’orage (focalisation), 30 ft : 1d12 électricité par rang, Réflexes basique ; échec : maladroit 2 pendant 1 round. Player Core p. 382.',
   },
 };
 

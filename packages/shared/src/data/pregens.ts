@@ -17,6 +17,7 @@ import type {
   WeaponProficiency,
 } from './templates.ts';
 import { ARMORS, SHIELDS, weaponById } from './items.ts';
+import { LOT_A_SPECS } from './pregensLotA.ts';
 import { RANGED_SPECS } from './pregensRanged.ts';
 
 export type Rank = 'untrained' | 'trained' | 'expert' | 'master';
@@ -45,6 +46,7 @@ export interface LevelStep {
   /** Bonus de Vitesse ajouté (Pas furieux, Pied léger). */
   speedBonus?: number;
   toughness?: boolean;
+  shieldId?: string;
   spellcasting?: Partial<Omit<SpellcastingProfile, 'attack' | 'dc'>>;
 }
 
@@ -118,6 +120,7 @@ export function specAtLevel(spec: PregenSpec, level: number): PregenSpec {
       ...(st.feats ? { feats: [...(out.feats ?? []), ...st.feats] } : {}),
       ...(st.speedBonus ? { speedBonus: (out.speedBonus ?? 0) + st.speedBonus } : {}),
       ...(st.toughness ? { toughness: true } : {}),
+      ...(st.shieldId ? { shieldId: st.shieldId } : {}),
       ...(st.spellcasting && out.spellcasting
         ? { spellcasting: { ...out.spellcasting, ...st.spellcasting } }
         : {}),
@@ -167,6 +170,17 @@ export function attackProfile(
   return { weaponId, bonus: attackAttr + proficiency[w.category], damageBonus };
 }
 
+/** Bombe au niveau de qui la prépare : modérée (3 ; fiole 4), puis supérieure (11 ; fiole 12). */
+function bombProfile(attack: AttackProfile, level: number): AttackProfile {
+  const kind = weaponById(attack.weaponId).bomb;
+  if (!kind) return attack;
+  const late = kind === 'vial' ? 1 : 0;
+  const tier = level >= 11 + late ? 2 : level >= 3 + late ? 1 : 0;
+  return tier === 0
+    ? attack
+    : { ...attack, bonus: attack.bonus + tier, potency: tier, striking: tier };
+}
+
 export function buildPregen(base: PregenSpec, level = 1): CreatureTemplate {
   const spec = specAtLevel(base, level);
   const skills = skillsAt(spec, level);
@@ -185,12 +199,15 @@ export function buildPregen(base: PregenSpec, level = 1): CreatureTemplate {
   };
   const attacks = spec.weapons.map((weaponId) => {
     weaponById(weaponId);
-    return attackProfile(
-      a,
-      weaponProficiency,
-      weaponId,
-      spec.thiefRacket,
-      !!spec.abilities.strategicStrikeDice,
+    return bombProfile(
+      attackProfile(
+        a,
+        weaponProficiency,
+        weaponId,
+        spec.thiefRacket,
+        !!spec.abilities.strategicStrikeDice,
+      ),
+      level,
     );
   });
   return {
@@ -206,7 +223,8 @@ export function buildPregen(base: PregenSpec, level = 1): CreatureTemplate {
     speedFeet: spec.ancestry.speed + (spec.speedBonus ?? 0) - speedPenalty,
     perception: a.wis + r(spec.ranks.perception),
     fortitude: a.con + r(spec.ranks.fortitude),
-    reflex: a.dex + r(spec.ranks.reflex),
+    // Rempart (harnois, Player Core p. 273) : +3 au lieu de la Dextérité.
+    reflex: (spec.armorId === 'fullPlate' ? Math.max(3, a.dex) : a.dex) + r(spec.ranks.reflex),
     will: a.wis + r(spec.ranks.will),
     intimidation: a.cha + r(spec.ranks.intimidation),
     // Lot 9, étape 3 : DD de classe : 10 + attribut clé + maîtrise (expert au niveau 9 pour certains).
@@ -1621,11 +1639,17 @@ export const COMPANION_IDS = [
   'ysolde',
   'maelys',
   'torvald',
+  'aldis',
+  'aubin',
+  'orme',
+  'zelie',
 ] as const;
 export const COMPANION_LEVELS = [3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 export function companionSpec(id: string): PregenSpec {
-  const spec = [...PREGEN_SPECS, ...COMPANION_ONLY_SPECS, ...RANGED_SPECS].find((x) => x.id === id);
+  const spec = [...PREGEN_SPECS, ...COMPANION_ONLY_SPECS, ...RANGED_SPECS, ...LOT_A_SPECS].find(
+    (x) => x.id === id,
+  );
   if (!spec || !(COMPANION_IDS as readonly string[]).includes(id))
     throw new Error(`Renfort inconnu : ${id}`);
   return spec;

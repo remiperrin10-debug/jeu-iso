@@ -34,7 +34,7 @@ export const RETURNING = 'rune-retour';
 export const STANCE_LABEL = 'Posture à bout portant';
 
 export const inStance = (c: Creature): boolean =>
-  (c.effects ?? []).some((e) => e.kind === 'pointBlank');
+  (c.effects ?? []).some((e) => e.kind === 'pointBlank' || e.kind === 'tigerStance');
 
 /** L'arme lancée revient-elle dans la main (dagues de Grisk, rune de retour) ? */
 export function comesBack(world: World, c: Creature, weaponId: string): boolean {
@@ -111,8 +111,10 @@ export function multishot(
 }
 
 export function stanceProblem(world: World, c: Creature): string | null {
-  if (!templateOf(world, c).abilities.pointBlank) return 'Il ne connaît pas cette posture.';
+  const a = templateOf(world, c).abilities;
+  if (!a.pointBlank && !a.tigerStance) return 'Il ne connaît pas cette posture.';
   if (inStance(c)) return 'Déjà dans cette posture';
+  if (a.tigerStance) return null;
   return attacksOf(world, c).some((a) => weaponById(a.weaponId).kind === 'ranged')
     ? null
     : 'Il faut une arme à distance en main';
@@ -122,6 +124,11 @@ export function stanceProblem(world: World, c: Creature): string | null {
 export function takeStance(ctx: Ctx, c: Creature): void {
   const why = stanceProblem(ctx.world, c);
   if (why) fail('not_allowed', why);
+  if (templateOf(ctx.world, c).abilities.tigerStance) {
+    addEffect(ctx, c, { kind: 'tigerStance', value: 0, label: 'Posture du tigre' });
+    log(ctx, 'info', `${c.name} prend la Posture du tigre.`);
+    return;
+  }
   addEffect(ctx, c, { kind: 'pointBlank', value: 0, label: STANCE_LABEL });
   log(ctx, 'info', `${c.name} se met en posture à bout portant.`);
 }

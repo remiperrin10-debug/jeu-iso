@@ -93,6 +93,10 @@ import {
   degreeChances,
   distanceFeet,
   evaluateSpellAttack,
+  SLASH_DICE,
+  attackFor,
+  bombText,
+  splashed,
   evaluateStrike,
   findPath,
   inMeleeReach,
@@ -188,10 +192,19 @@ import {
 } from '../audio/cues.ts';
 import { sound } from '../audio/engine.ts';
 
+/** Sorts qui rendent des PV : viser un allié ne demande pas confirmation. */
+const heals = (id: string): boolean => id === 'heal' || id === 'layOnHands';
+
 /** Mode de clic en combat, choisi depuis la barre d'actions. */
 export type CombatMode =
   | { kind: 'auto' }
-  | { kind: 'strike'; weaponId: string; thrown?: boolean }
+  | {
+      kind: 'strike';
+      weaponId: string;
+      thrown?: boolean;
+      /** Moine : Déluge de coups, Entaille du tigre. */
+      art?: 'flurry' | 'slash';
+    }
   | { kind: 'step' }
   /** Grisk : la case où envoyer son ombre. */
   | { kind: 'shade' }
@@ -213,7 +226,7 @@ export type CombatMode =
   | { kind: 'delay' }
   | { kind: 'huntPrey' }
   | { kind: 'leap' }
-  | { kind: 'suddenCharge'; weaponId: string }
+  | { kind: 'suddenCharge'; weaponId: string; shield?: true }
   | { kind: 'battleMedicine' }
   /** Lot 10, étape 4 : objet porté à activer sur une cible (gants, masque). */
   | { kind: 'item'; itemId: string }
@@ -615,7 +628,7 @@ export class WorldScene extends Phaser.Scene {
   private harmful(): boolean {
     const m = this.mode;
     if (m.kind === 'spell') {
-      if (m.spellId === 'heal') return false;
+      if (heals(m.spellId)) return false;
       const spell = spellForm(spellById(m.spellId), m.actions);
       return !!spell.damage || !!spell.attack || !!spell.save;
     }
@@ -2200,7 +2213,7 @@ export class WorldScene extends Phaser.Scene {
     let helps = m.kind === 'battleMedicine' || (m.kind === 'item' && m.itemId !== 'masque-demon');
     if (m.kind === 'spell') {
       const spell = spellForm(spellById(m.spellId), m.actions);
-      helps = spell.id === 'heal' || (!spell.damage && !spell.attack && !spell.save);
+      helps = heals(spell.id) || (!spell.damage && !spell.attack && !spell.save);
     }
     // Une porte ne passe jamais devant qui se tient dans son embrasure.
     if (c.structure === 'door' || c.structure === 'gate') return 2;
@@ -2755,7 +2768,8 @@ export class WorldScene extends Phaser.Scene {
     } else if (target && this.isOffensiveTarget(me, target)) {
       err = this.actOnEnemy(me, target);
     } else if (cell) {
-      if (mode.kind === 'step')
+      if (mode.kind === 'strike' && mode.art) err = 'Choisissez un ennemi au contact.';
+      else if (mode.kind === 'step')
         err = this.session.act({ type: 'step', creatureId: me.id, to: cell });
       else if (mode.kind === 'strike')
         err = this.session.act({
@@ -3250,6 +3264,10 @@ export class WorldScene extends Phaser.Scene {
       lines.push(
         `Rend 1d${sides}${mode.actions === 2 ? ' + 8' : ''} PV${mode.actions === 3 ? ' à toutes les créatures vivantes de la zone' : ''}`,
       );
+    } else if (spell.id === 'layOnHands') {
+      lines.push(
+        `Rend ${dmg?.flat ?? 6} PV${target?.id === me.id ? '' : ', et +2 à la CA pendant 1 round'}`,
+      );
     } else if (spell.save) {
       lines.push(
         `${SAVE_LABELS[spell.save]} contre DD ${r.dc}${spell.basicSave ? ` (basique) · ${dmgText}` : ''}`,
@@ -3292,7 +3310,7 @@ export class WorldScene extends Phaser.Scene {
         lines.push(`  … et ${more} autre${more > 1 ? 's' : ''} ennemi${more > 1 ? 's' : ''}`);
     } else if (area && spell.targeting !== 'wall' && spell.id !== 'translocate') {
       const names = targets.map(
-        (t) => `${nameOf(t)}${t.side !== me.side && spell.id === 'heal' ? ' (ennemi !)' : ''}`,
+        (t) => `${nameOf(t)}${t.side !== me.side && heals(spell.id) ? ' (ennemi !)' : ''}`,
       );
       lines.push(
         names.length > 0 ? `Touche : ${names.join(', ')}` : 'Personne de visible dans la zone',
@@ -3304,7 +3322,7 @@ export class WorldScene extends Phaser.Scene {
       lines.push('Aucune créature visible dans la zone.');
     lines.push('Clic : lancer · Échap : annuler');
     const friendly =
-      r.targets.some((t) => t.side === me.side) && !!spell.damage && spell.id !== 'heal';
+      r.targets.some((t) => t.side === me.side) && !!spell.damage && !heals(spell.id);
     return { lines, cells: r.cells, ok: !friendly };
   }
 
@@ -3378,6 +3396,13 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private actOnEnemy(me: Creature, target: Creature): string | null {
+    const art = this.mode.kind === 'strike' ? this.mode.art : undefined;
+    if (art)
+      return this.session.act({
+        type: art === 'flurry' ? 'flurryOfBlows' : 'tigerSlash',
+        creatureId: me.id,
+        targetId: target.id,
+      });
     const plan = this.walkAndStrike(me, target);
     if (plan) {
       const n = plan.strides.length + 1;
@@ -3400,14 +3425,17 @@ export class WorldScene extends Phaser.Scene {
       return null;
     }
     if (this.mode.kind === 'suddenCharge') {
-      const plan = this.session.planCharge(target.id);
-      if (!plan) return `${target.name} est trop loin pour une Charge soudaine.`;
+      const { shield } = this.mode;
+      const plan = this.session.planCharge(target.id, shield ? 1 : 2);
+      if (!plan)
+        return `${target.name} est trop loin pour une ${shield ? 'Avancée défensive' : 'Charge soudaine'}, ou déjà au contact.`;
       return this.session.act({
         type: 'suddenCharge',
         creatureId: me.id,
         path: plan.path,
         targetId: target.id,
         weaponId: this.mode.weaponId,
+        ...(shield ? { shield } : {}),
       });
     }
     if (this.mode.kind === 'ballista')
@@ -3450,11 +3478,13 @@ export class WorldScene extends Phaser.Scene {
   /** Texte d'infobulle d'une Frappe (C7). */
   private strikeTooltip(me: Creature, target: Creature, weaponId: string, penalty = 0): string[] {
     const thrown = this.throwsAt(me, target, weaponId);
+    const art = this.mode.kind === 'strike' ? this.mode.art : undefined;
     const known = defensesKnown(this.session.state, target);
     const ev = evaluateStrike(this.session.state, this.session.world, me, target, weaponId, {
       thrown,
       penalty,
       defenses: known,
+      ...(art === 'slash' ? { extraDice: SLASH_DICE } : {}),
     });
     const pct = (x: number): string => `${Math.round(x * 100)} %`;
     const spotter = this.spotterOf(target);
@@ -3498,6 +3528,14 @@ export class WorldScene extends Phaser.Scene {
     lines.push(
       `Défense ${ev.dc} : ${ev.dcParts.map((p, i) => (i === 0 ? `${p.label} ${p.value}` : `${p.value >= 0 ? '+' : '−'}${Math.abs(p.value)} ${p.label}`)).join(', ')}`,
     );
+    if (art === 'flurry') lines.push('Déluge de coups : deux Frappes comme celle-ci');
+    if (art === 'slash') lines.push('Entaille du tigre : touchée, la cible recule de 5 ft');
+    if (ev.weapon.bomb) {
+      const attack = attackFor(this.session.world, me, weaponId);
+      if (attack) lines.push(`En plus : ${bombText(templateOf(this.session.world, me), attack)}`);
+      const near = splashed(this.session.state, this.session.world, me, target).slice(1);
+      if (near.length > 0) lines.push(`Éclabousse aussi : ${near.map((c) => c.name).join(', ')}`);
+    }
     // Lot 9, étape 3 : polyvalent (type choisi) et effet critique spécialisé, s'il y a lieu.
     const type = bestDamageType(this.session.world, target, ev.weapon);
     if (known && type !== ev.weapon.damageType)
@@ -3909,11 +3947,12 @@ export class WorldScene extends Phaser.Scene {
       this.preview.clear();
       this.preview.showHover(cell, true);
       if (mode.kind === 'suddenCharge') {
-        const plan = this.session.planCharge(target.id);
+        const name = mode.shield ? 'Avancée défensive' : 'Charge soudaine';
+        const plan = this.session.planCharge(target.id, mode.shield ? 1 : 2);
         if (!plan) {
           this.preview.showHover(cell, false);
           this.game.events.emit('hud-tooltip', [
-            `Charge soudaine : ${target.name} est trop loin (2 actions Marcher)`,
+            `${name} : ${target.name} est trop loin (${mode.shield ? 'une action' : '2 actions'} Marcher), ou déjà au contact`,
           ]);
           return;
         }
@@ -3923,10 +3962,7 @@ export class WorldScene extends Phaser.Scene {
           target,
           mode.weaponId,
         );
-        this.game.events.emit('hud-tooltip', [
-          `Charge soudaine (${plan.costFeet} ft), puis :`,
-          ...lines,
-        ]);
+        this.game.events.emit('hud-tooltip', [`${name} (${plan.costFeet} ft), puis :`, ...lines]);
         return;
       }
       if (this.mode.kind === 'maneuver') {

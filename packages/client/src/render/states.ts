@@ -58,6 +58,8 @@ const EFFECTS: Readonly<Record<TimedEffect['kind'], readonly [icon: string, bad:
     songImmune: null,
     stenchImmune: null,
     pointBlank: ['arc', false],
+    tigerStance: ['flurryOfClaws', false],
+    spiritShields: ['spiritShields', false],
   };
 
 /** Signe de l'effet quand il dépend de sa valeur (−10 ft de Vitesse). */

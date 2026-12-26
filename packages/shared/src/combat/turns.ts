@@ -382,7 +382,7 @@ function endTurnEffects(ctx: Ctx, c: Creature): void {
     if (c.dead) break;
     const label = DAMAGE_TYPE_LABELS[p.type] ?? p.type;
     // Lot 7 : dés de dégâts persistants (1d4 feu), relancés à chaque tour.
-    const amount = p.dice ? rollDice(ctx, p.dice.count, p.dice.sides).total : p.amount;
+    const amount = p.dice ? rollDice(ctx, p.dice.count, p.dice.sides).total + p.amount : p.amount;
     log(ctx, 'damage', `${c.name} subit ${amount} dégât(s) de ${label} persistant(s).`);
     // Lot 9, étape 4 : pas une attaque ni un sort (le confus ne s'en remet pas).
     ctx.quietDamage = true;

@@ -371,7 +371,9 @@ export function etchProblem(c: Creature, rune: RuneDef, weaponId?: string): stri
   if (rune.slot === 'weapon') {
     if (!weaponId) return 'Choisissez l’arme.';
     const w = WEAPONS[weaponId];
-    if (!w || w.natural || w.category === 'unarmed') return 'Ce n’est pas une arme à graver.';
+    // Les bandelettes du moine portent les runes de ses mains (Handwraps of Mighty Blows).
+    if (!w || w.natural || (w.category === 'unarmed' && w.id !== 'bandelettes'))
+      return 'Ce n’est pas une arme à graver.';
     const cur = weaponRunesOf(c, weaponId);
     if (rune.kind === 'potency' && cur.potency >= (rune.value ?? 1))
       return `${w.name} a déjà une rune de puissance +${cur.potency}.`;

@@ -108,6 +108,10 @@ const CHARACTER_COLORS: Readonly<Record<string, number>> = {
   ysolde: 0x3cc8c8,
   maelys: 0xe08a3c,
   torvald: 0x8fb0c8,
+  aldis: 0xe8c86a,
+  aubin: 0xf07848,
+  orme: 0x7ac86a,
+  zelie: 0xb8e04a,
 };
 
 /** Lot 7, étape 3 : couleurs choisies par les joueurs (magicien du mode survie). */

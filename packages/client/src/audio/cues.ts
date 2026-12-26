@@ -29,7 +29,9 @@ const ALL_WEAPONS: readonly WeaponDef[] = [
 
 /** Arme d'un jet d'attaque : l'événement n'en donne que le nom. */
 export function weaponNamed(name: string): WeaponDef | undefined {
-  return ALL_WEAPONS.find((w) => w.name === name);
+  // Les mains du moine changent de nom avec sa posture.
+  const known = name === 'Griffes du tigre' ? 'Mains bandées' : name;
+  return ALL_WEAPONS.find((w) => w.name === known);
 }
 
 const has = (t: Body, trait: string): boolean => (t.traits ?? []).includes(trait);
@@ -42,6 +44,7 @@ export function swingCue(attacker: Body, weapon: WeaponDef | undefined, far: boo
   if (attacker.id === 'belier') return { sound: 'belier' };
   if (attacker.id === 'catapulte') return { sound: 'catapulte' };
   if (weapon?.name === 'Toile') return { sound: 'sort-nature', volume: 0.6 };
+  if (weapon?.bomb) return { sound: 'elan', rate: 1.2 };
   if (weapon?.kind === 'ranged') return { sound: 'arc' };
   if (far) return { sound: 'elan', rate: 1.1 };
   const heavy = weapon?.hands === 2 || (weapon?.die ?? 0) >= 10;
@@ -66,6 +69,18 @@ export function hitCues(
   const cues: Cue[] = [];
   if (t.structure === 'heart') cues.push({ sound: 'coeur-touche' });
   else if (o.by === 'catapulte') cues.push({ sound: 'rocher' });
+  else if (weapon?.bomb)
+    cues.push({
+      sound: (
+        {
+          fire: 'sort-feu',
+          electricity: 'sort-foudre',
+          cold: 'sort-glace',
+          vial: 'sort-nature',
+        } as const
+      )[weapon.bomb],
+      volume: 0.7,
+    });
   else if (t.structure) {
     // Le bélier a déjà fait son bruit au moment du jet.
     if (o.by !== 'belier') cues.push({ sound: 'bois' });

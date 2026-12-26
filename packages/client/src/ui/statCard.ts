@@ -13,6 +13,10 @@ const KEY_ABILITY: Readonly<Record<string, string>> = {
   elio: 'Hymne de courage : +1 à l’attaque et aux dégâts de tous',
   ysolde: 'Sorts de zone : Souffle de feu, puis Boule de feu',
   maelys: 'Posture à bout portant : +2 dégâts à 60 ft. Deux flèches d’un coup au niveau 4',
+  aldis: 'Un coup sur un allié à 15 ft : elle en retire 5 dégâts ou plus, et rend le coup',
+  aubin: 'Déluge de coups : deux attaques pour une action. Le plus rapide de tous',
+  orme: 'Déferlante de tempête et sorts d’orage, à l’abri d’un bouclier ; toute la liste primale',
+  zelie: 'Dix bombes par vague, puis des fioles sans fin. Même ratées, elles éclaboussent',
   torvald: 'Rage : ses javelots et ses lances font mal de loin comme de près',
 };
 

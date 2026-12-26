@@ -9,4 +9,8 @@ export const BORROWED: Readonly<Record<string, string>> = {
   'garde-archer': 'garde-fortin',
   maelys: 'lyra',
   torvald: 'bram',
+  aldis: 'kael',
+  aubin: 'magicien-human',
+  orme: 'aldric',
+  zelie: 'sora',
 };

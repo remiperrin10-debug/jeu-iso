@@ -150,7 +150,7 @@ describe('mode Challenger', () => {
         expect(['renfort-isaure', 'gants-guerisseur']).not.toContain(r.id);
   });
 
-  it('Lyra et Elio perdent leur soin, à tous les niveaux ; les autres ne changent pas', () => {
+  it('Lyra, Elio, Aldis et Orme perdent leur soin, à tous les niveaux ; les autres ne changent pas', () => {
     const w = worldFor(world, start());
     for (const id of COMPANION_IDS)
       for (const level of [3, 4, 5]) {
@@ -160,7 +160,7 @@ describe('mode Challenger', () => {
         expect(t.abilities.battleMedicine, id).toBeUndefined();
         expect(t.spellcasting?.repertoire ?? [], id).not.toContain('soothe');
         expect(t.spellcasting?.spontaneous?.signature ?? [], id).not.toContain('soothe');
-        if (id !== 'lyra' && id !== 'elio') expect(t).toBe(base);
+        if (!['lyra', 'elio', 'aldis', 'orme'].includes(id)) expect(t).toBe(base);
         else expect(t.hpMax).toBe(base.hpMax);
       }
     expect(world.templates['renfort-lyra-3']!.abilities.battleMedicine).toBe(true);

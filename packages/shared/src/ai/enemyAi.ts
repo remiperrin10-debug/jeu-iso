@@ -16,6 +16,7 @@ import {
   isEngine,
   ladderInReach,
 } from '../combat/siege.ts';
+import { bareHands, flurryBlocked } from '../combat/monk.ts';
 import { leverHits, leverInReach, leverOf, leverReady } from '../combat/levers.ts';
 import { isInert } from '../data/templates.ts';
 import { inOmen } from '../combat/bosses.ts';
@@ -449,6 +450,39 @@ function planVolley(
       note: `${me.name} tire deux flèches.`,
     };
   return null;
+}
+
+/** Moine : en posture dès qu'un ennemi approche, puis deux coups sur la cible la plus facile. */
+function planMonk(
+  s: GameState,
+  world: World,
+  me: Creature,
+  targets: readonly Creature[],
+): PlannedIntent | null {
+  const combat = s.combat;
+  const weaponId = bareHands(world, me);
+  if (!combat || !weaponId || me.prone) return null;
+  const foes = targets.filter((x) => !x.structure);
+  if (
+    templateOf(world, me).abilities.tigerStance &&
+    !stanceProblem(world, me) &&
+    combat.actionsLeft >= 2 &&
+    foes.some((x) => dist(me.pos, x.pos) <= me.speedFeet)
+  )
+    return { type: 'stance', creatureId: me.id, note: `${me.name} prend la Posture du tigre.` };
+  if (flurryBlocked(s, world, me)) return null;
+  const best = foes
+    .map((x) => ({ x, ev: evaluateStrike(s, world, me, x, weaponId) }))
+    .filter((o) => o.ev.possible)
+    .sort((a, b) => b.ev.expectedDamage - a.ev.expectedDamage)[0];
+  return best
+    ? {
+        type: 'flurryOfBlows',
+        creatureId: me.id,
+        targetId: best.x.id,
+        note: `${me.name} couvre ${best.x.name} de coups.`,
+      }
+    : null;
 }
 
 function planHurl(
@@ -1626,6 +1660,17 @@ function planUsual(s: GameState, world: World): PlannedIntent {
     if (hurl) return hurl;
   }
 
+  // Boucliers spirituels (championne) : avec sa dernière action, si un ennemi est près d'un allié.
+  if (combat.actionsLeft === 1 && canCast(world, me, 'spiritShields') && !me.shieldBroken) {
+    const near = (a: Creature, b: Creature, ft: number): boolean =>
+      a.mapId === b.mapId && dist(a.pos, b.pos) <= ft;
+    const kept = s.creatures.filter(
+      (c) => c.id !== me.id && c.side === me.side && !c.dead && !c.structure && near(c, me, 15),
+    );
+    if (targets.some((x) => !x.structure && kept.some((c) => near(c, x, 10))))
+      return castIntent(me, 'spiritShields', 1, `${me.name} couvre ses alliés.`);
+  }
+
   // 0 quinquies. Dernière action après deux attaques : lever son bouclier.
   if (
     combat.actionsLeft === 1 &&
@@ -1648,6 +1693,12 @@ function planUsual(s: GameState, world: World): PlannedIntent {
   if (t.abilities.guardParry && !me.guardOrder && s.survival) {
     const ward = planWard(s, world, me, targets);
     if (ward) return ward;
+  }
+
+  // Moine du groupe (simulations) : sa posture, puis le Déluge de coups.
+  if (t.abilities.flurryOfBlows) {
+    const blows = planMonk(s, world, me, targets);
+    if (blows) return blows;
   }
 
   // 1. Corps à corps immédiat.
@@ -1709,7 +1760,9 @@ function planUsual(s: GameState, world: World): PlannedIntent {
   }
 
   // 2. Se rapprocher pour frapper ce tour-ci (en gardant une action pour la Frappe).
-  if (melee && combat.actionsLeft >= 2 && !t.spellcasting) {
+  // La championne n'a qu'un sort de soin : elle va au contact comme une guerrière.
+  const caster = !!t.spellcasting?.cantrips.length;
+  if (melee && combat.actionsLeft >= 2 && !caster) {
     const plan = planApproach(s, world, me, approachTargets, combat.actionsLeft - 1, cellOk);
     const first = plan?.strides[0];
     if (plan && first) {
@@ -1756,7 +1809,7 @@ function planUsual(s: GameState, world: World): PlannedIntent {
   }
 
   // 4. Se rapprocher de la cible la plus proche (un lanceur s'arrête à portée de ses sorts).
-  if (t.spellcasting) {
+  if (caster) {
     // Lot 8 : seulement si une cible est en vue (sinon, il faut se rapprocher pour la voir).
     const inSight = targets.filter(
       (x) =>
@@ -1879,6 +1932,17 @@ function planSpell(
           targetIds: [h.id],
         });
     }
+  }
+  // Imposition des mains (champion) : au contact, un allié au sol ou sous la moitié de ses PV.
+  if (canCast(world, me, 'layOnHands')) {
+    const hurt = allies
+      .filter((c) => !c.structure && (c.hp === 0 || hpRatio(world, c) < 0.5))
+      .sort((a, b) => a.hp - b.hp || a.id.localeCompare(b.id))
+      .find((h) => resolveSpell(s, world, me, 'layOnHands', 1, [h.id]).ok);
+    if (hurt)
+      return castIntent(me, 'layOnHands', 1, `${me.name} soigne ${hurt.name} de ses mains.`, {
+        targetIds: [hurt.id],
+      });
   }
   // Lot 11 : Apaisement (barde) : un allié à 0 PV ou sous la moitié de ses PV, à 30 ft.
   if (left >= 2 && canCast(world, me, 'soothe')) {
@@ -2016,6 +2080,9 @@ function planSpell(
         (x) => big(x) && !(x.effects ?? []).some((e) => e.kind === 'sickened'),
       ) ??
       flurry() ??
+      tryOn('tempestSurge', () => true) ??
+      tryOn('acidGrip', big) ??
+      tryOn('thunderstrike', () => true) ??
       tryOn('forceBarrage', () => true) ??
       tryOn('spiderSting', () => true) ??
       tryOn('gougingClaw', () => true) ??

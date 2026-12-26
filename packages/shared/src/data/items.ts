@@ -5,7 +5,8 @@
  */
 
 /** Dégâts d'une arme : physiques, ou de feu (boule de flammes du géant de feu). */
-export type DamageType = 'slashing' | 'piercing' | 'bludgeoning' | 'fire';
+export type DamageType =
+  'slashing' | 'piercing' | 'bludgeoning' | 'fire' | 'electricity' | 'acid' | 'cold';
 
 /** Types de dégâts des sorts du lot 2b. */
 export type EnergyType =
@@ -58,6 +59,10 @@ export interface WeaponDef {
   // --- Lot 9, étape 3 : autres traits d'armes (Player Core p. 282-283) ---
   /** Polyvalent : un autre type de dégâts possible (le meilleur contre la cible est choisi). */
   versatile?: DamageType;
+  /** Autres types possibles (fiole instable de la bombardière). */
+  versatileAll?: readonly DamageType[];
+  /** Bombe d'alchimiste (combat/bombs.ts) : son effet, ou la fiole instable, sans dose. */
+  bomb?: 'fire' | 'electricity' | 'cold' | 'vial';
   /** À deux mains dX : tenue à deux mains, le dé de dégâts devient celui-ci. */
   twoHand?: 4 | 6 | 8 | 10 | 12;
   /** Lancer X : se lance (Frappe à distance, facteur de portée X ft, + Force aux dégâts). */
@@ -430,6 +435,18 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     finesse: true,
     category: 'unarmed',
   }),
+  /** Mains nues du moine : 1d8 tranchant dans la Posture du tigre, 1d6 contondant sinon. */
+  bandelettes: weapon({
+    id: 'bandelettes',
+    group: 'brawling',
+    name: 'Mains bandées',
+    kind: 'melee',
+    die: 8,
+    damageType: 'slashing',
+    agile: true,
+    finesse: true,
+    category: 'unarmed',
+  }),
   /** Griffes de la Forme changeante (magicien, Player Core p. 388). */
   shiftedClaws: weapon({
     id: 'shiftedClaws',
@@ -452,7 +469,34 @@ const natural = (
   w: Pick<WeaponDef, 'id' | 'name' | 'die' | 'damageType'> & Partial<WeaponDef>,
 ): WeaponDef => weapon({ kind: 'melee', category: 'unarmed', natural: true, ...w });
 
+/** Bombe d'alchimiste : se lance à 20 ft, sans Force aux dégâts. */
+const bomb = (
+  id: string,
+  name: string,
+  die: WeaponDef['die'],
+  damageType: DamageType,
+  kind: NonNullable<WeaponDef['bomb']>,
+  more: Partial<WeaponDef> = {},
+): WeaponDef =>
+  natural({
+    id,
+    name,
+    kind: 'ranged',
+    die,
+    damageType,
+    rangeIncrement: 20,
+    bomb: kind,
+    agile: false,
+    ...more,
+  });
+
 export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
+  'bombe-feu': bomb('bombe-feu', 'Feu grégeois', 8, 'fire', 'fire'),
+  'bombe-foudre': bomb('bombe-foudre', 'Flacon de foudre', 6, 'electricity', 'electricity'),
+  'bombe-givre': bomb('bombe-givre', 'Fiole de givre', 6, 'cold', 'cold'),
+  'fiole-instable': bomb('fiole-instable', 'Fiole instable', 6, 'acid', 'vial', {
+    versatileAll: ['cold', 'electricity', 'fire'],
+  }),
   'rat-jaws': natural({
     id: 'rat-jaws',
     name: 'Mâchoire',
@@ -905,6 +949,32 @@ export const SHIELDS: Readonly<Record<string, ShieldDef>> = {
     hardness: 5,
     hp: 20,
     brokenThreshold: 10,
+  },
+  // Bouclier béni (champion 3) : rune de renforcement mineure, inférieure au niveau 7, modérée au 10
+  // (GM Core p. 232), sur un bouclier en acier.
+  blessedShield: {
+    id: 'blessedShield',
+    name: 'Bouclier béni',
+    acBonus: 2,
+    hardness: 8,
+    hp: 64,
+    brokenThreshold: 32,
+  },
+  blessedShield7: {
+    id: 'blessedShield7',
+    name: 'Bouclier béni',
+    acBonus: 2,
+    hardness: 8,
+    hp: 72,
+    brokenThreshold: 36,
+  },
+  blessedShield10: {
+    id: 'blessedShield10',
+    name: 'Bouclier béni',
+    acBonus: 2,
+    hardness: 8,
+    hp: 84,
+    brokenThreshold: 42,
   },
 };
 

@@ -114,6 +114,9 @@ const SPECIAL: Readonly<Record<string, { theme?: ThemeName; style?: Style }>> = 
   enfeeble: { theme: 'shadow' },
   dizzyingColors: { theme: 'arcane' },
   thunderstrike: { style: 'sky' },
+  tempestSurge: { style: 'sky' },
+  layOnHands: { theme: 'holy' },
+  spiritShields: { theme: 'holy' },
   sanctuary: { theme: 'holy' },
   heroism: { theme: 'holy' },
   haste: { theme: 'electricity' },
@@ -148,13 +151,14 @@ const SPECIAL: Readonly<Record<string, { theme?: ThemeName; style?: Style }>> = 
 };
 
 /** Bienfaits qui rendent des PV : le son d'un soin, pas celui d'une bénédiction. */
-const HEALING = new Set(['heal', 'soothe', 'stabilize', 'healersBlessing']);
+const HEALING = new Set(['heal', 'layOnHands', 'soothe', 'stabilize', 'healersBlessing']);
 
 /** Force du tremblement de l'écran (0 : aucun). */
 const SHAKE: Readonly<Record<string, number>> = {
   fireball: 0.012,
   lightningBolt: 0.009,
   thunderstrike: 0.008,
+  tempestSurge: 0.006,
   noiseBlast: 0.009,
   breatheFire: 0.005,
   causticBlast: 0.003,

@@ -44,8 +44,10 @@ import {
 } from './conditions.ts';
 import { applyCritSpec, critSpecApplies } from './critSpec.ts';
 import { offerHeroicRecovery, offerReroll } from './heroPoints.ts';
+import { spiritBacklash, spiritGuard } from './spirits.ts';
+import { bombBurst, spendDose } from './bombs.ts';
 import { attackFor, attacksOf, handsUsed, strikeBlocker, usesHands } from '../inventory/hands.ts';
-import { SHIELDS, WEAPONS, weaponById } from '../data/items.ts';
+import { NATURAL_WEAPONS, SHIELDS, WEAPONS, weaponById } from '../data/items.ts';
 import type { WeaponDef } from '../data/items.ts';
 import type { SaveType } from '../data/spells.ts';
 import { DAMAGE_TYPE_LABELS, autoHeightenRank, heightenSteps, spellById } from '../data/spells.ts';
@@ -192,7 +194,8 @@ function alreadyDone(ctx: Ctx): string {
 }
 
 const isWeaponLabel = (label: string): boolean =>
-  Object.values(WEAPONS).some((w) => w.name === label) || label === 'Baliste';
+  [...Object.values(WEAPONS), ...Object.values(NATURAL_WEAPONS)].some((w) => w.name === label) ||
+  ['Baliste', 'Poings', 'Griffes du tigre'].includes(label);
 
 export class RuleError extends Error {
   readonly reason: RejectReason;
@@ -523,7 +526,10 @@ export function defenseParts(
   // Lot 11 : Peau écailleuse (magie du sang draconique) : +1 de statut, sans cumul avec fortifié.
   if (target.edge?.ac) parts.push({ label: target.edge.label, value: target.edge.ac });
   const bonus = statusBonusAll(target);
-  const scaly = hasEffect(target, 'scalyHide') ? { label: 'Peau écailleuse', value: 1 } : null;
+  const skin = (target.effects ?? [])
+    .filter((e) => e.kind === 'scalyHide')
+    .sort((a, b) => b.value - a.value)[0];
+  const scaly = skin ? { label: skin.label.replace(/ \(.*/, ''), value: skin.value } : null;
   if (bonus && (!scaly || bonus.value >= scaly.value)) parts.push(bonus);
   else if (scaly) parts.push(scaly);
   // Lot 10, étape 3 : rune de puissance d'armure gravée (en plus de ce que compte le profil).
@@ -534,6 +540,12 @@ export function defenseParts(
   const mystic = effectValue(target, 'itemAc') - Math.max(counted, etched);
   if (mystic > 0) parts.push({ label: 'armure mystique', value: mystic });
   return parts;
+}
+
+/** Boucliers spirituels : +1 de statut, sans cumul avec un autre bonus de statut. */
+function spiritAc(s: GameState, target: Creature, parts: ModifierPart[]): void {
+  if (statusBonusAll(target) || hasEffect(target, 'scalyHide') || !spiritGuard(s, target)) return;
+  parts.push({ label: 'Boucliers spirituels', value: 1 });
 }
 
 /** Modificateurs d'attaque communs : attaques multiples, effrayé, à terre, Bénédiction. */
@@ -623,6 +635,14 @@ export function sanctuaryBarred(attacker: Creature, target: Creature, round: num
   return !!eff && (eff.bars?.[attacker.id] ?? -1) >= round;
 }
 
+/** Les mains du moine : griffes dans la Posture du tigre, poings (1d6) en dehors. */
+export function asHeld(c: Creature, w: WeaponDef): WeaponDef {
+  if (w.id !== 'bandelettes') return w;
+  return hasEffect(c, 'tigerStance')
+    ? { ...w, name: 'Griffes du tigre' }
+    : { ...w, name: 'Poings', die: 6, damageType: 'bludgeoning' };
+}
+
 export function evaluateStrike(
   s: GameState,
   world: World,
@@ -638,11 +658,13 @@ export function evaluateStrike(
     thrown?: boolean;
     /** Malus d'un Double ou Triple tir. */
     penalty?: number;
+    /** Entaille du tigre : dés d'arme en plus. */
+    extraDice?: number;
     /** Aperçu : dégâts moyens après les défenses de la cible, quand le groupe les connaît. */
     defenses?: boolean;
   } = {},
 ): StrikeEvaluation {
-  const base = weaponById(weaponId);
+  const base = asHeld(attacker, weaponById(weaponId));
   // Lot 9, étape 3 : lancée, l'arme devient une arme à distance (facteur : son trait lancer).
   const weapon: WeaponDef = opts.thrown
     ? {
@@ -654,9 +676,10 @@ export function evaluateStrike(
   const tAtt = templateOf(world, attacker);
   // Grisk : la dague part de sa place ou de celle de son ombre.
   const origin = opts.thrown ? throwerOf(s, world, attacker, target, weapon) : attacker;
-  const attack = opts.thrown
+  const profile = opts.thrown
     ? thrownAttack(tAtt, attackOf(world, attacker, weaponId), base)
     : attackOf(world, attacker, weaponId);
+  const attack = opts.extraDice ? { ...profile, extraDice: opts.extraDice } : profile;
   let possible = true;
   let reason: string | undefined;
   let reasonCode: RejectReason | undefined;
@@ -790,6 +813,7 @@ export function evaluateStrike(
 
   const og = possible ? offGuardReasons(s, world, attacker, target, weapon.kind === 'melee') : [];
   const dcParts = defenseParts(world, target, cover, og, opts.extraAc ?? null);
+  spiritAc(s, target, dcParts);
   if (underCommand(s, target)) dcParts.push({ label: 'voix sans bouche', value: 1 });
   const modifier = sum(modifierParts);
   const dc = sum(dcParts);
@@ -882,6 +906,7 @@ export function evaluateSpellAttack(
   );
   const og = offGuardReasons(s, world, caster, target, false);
   const dcParts = defenseParts(world, target, cover, og, extraAc);
+  spiritAc(s, target, dcParts);
   const modifier = sum(modifierParts);
   const dc = sum(dcParts);
   return {
@@ -1185,13 +1210,14 @@ function weaponDieOf(world: World, c: Creature, weapon: WeaponDef, critical: boo
 
 /** Lot 9, étape 3 : polyvalent : le type qui fait le plus mal à la cible (résistances, faiblesses). */
 export function bestDamageType(world: World, target: Creature, weapon: WeaponDef): string {
-  if (!weapon.versatile) return weapon.damageType;
+  if (!weapon.versatile && !weapon.versatileAll) return weapon.damageType;
   const t = templateOf(world, target);
   const score = (type: string): number =>
     t.immunities?.includes(type)
       ? -1000
       : (t.weaknesses?.[type] ?? 0) - (t.resistances?.[type] ?? 0);
-  return score(weapon.versatile) > score(weapon.damageType) ? weapon.versatile : weapon.damageType;
+  const others = [...(weapon.versatile ? [weapon.versatile] : []), ...(weapon.versatileAll ?? [])];
+  return others.reduce<string>((best, x) => (score(x) > score(best) ? x : best), weapon.damageType);
 }
 
 /** Lot 9, étape 3 : noter une Frappe avec cette arme (puissante, revers). */
@@ -1239,9 +1265,9 @@ function damageParts(
   const die = weaponDieOf(world, attacker, weapon, critical);
   const dice: DamageParts['dice'] = [
     {
-      count: 1 + strikingOf(attacker, weapon.id, attack),
+      count: 1 + strikingOf(attacker, weapon.id, attack) + (attack.extraDice ?? 0),
       sides: die,
-      label: `${weapon.name}${mainType !== weapon.damageType ? ` (${PHYSICAL_LABEL[mainType] ?? mainType})` : ''}${critical && weapon.fatal ? ', fatal' : die !== weapon.die && !critical ? ', à deux mains' : ''}`,
+      label: `${weapon.name}${mainType !== weapon.damageType ? ` (${PHYSICAL_LABEL[mainType] ?? DAMAGE_LABEL[mainType] ?? mainType})` : ''}${critical && weapon.fatal ? ', fatal' : die !== weapon.die && !critical ? ', à deux mains' : ''}`,
     },
   ];
   const flat: DamageParts['flat'] = [];
@@ -2424,6 +2450,8 @@ export function tryShieldBlock(
   target: Creature,
   damage: number,
   physical: boolean,
+  /** Gardien au bouclier : l'allié que ce bouclier protège. */
+  ward?: Creature,
 ): number {
   const t = templateOf(ctx.world, target);
   const combat = ctx.s.combat;
@@ -2437,11 +2465,16 @@ export function tryShieldBlock(
     target.shieldRaised &&
     !target.shieldBroken &&
     physical &&
-    damage >= shield.hardness;
+    // Un petit coup ne vaut pas la réaction ; un bouclier très solide bloque quand même dès 5.
+    damage >= Math.min(5, shield.hardness);
   // Lot 7 : Solidité du sort Bouclier intensifiée (+5 tous les 2 rangs).
   const spellHardness = shieldSpellHardness(t);
   const spell =
-    !real && target.shieldSpell && damage >= spellHardness && !!combat.reactionAvailable[target.id];
+    !real &&
+    !ward &&
+    target.shieldSpell &&
+    damage >= spellHardness &&
+    !!combat.reactionAvailable[target.id];
   if (!real && !spell) return 0;
   const plus = target.id === ctx.s.survival?.heroId && hasTrait(ctx.s, 'ecu') ? 3 : 0;
   const hardness = real && shield ? shield.hardness + plus : spellHardness;
@@ -2451,7 +2484,7 @@ export function tryShieldBlock(
     title: real ? 'Blocage au bouclier' : 'Blocage (sort Bouclier)',
     text:
       real && shield
-        ? `${target.name} va subir ${damage} dégâts. Bloquer en évite ${Math.min(hardness, damage)} ; le bouclier perd ${Math.max(0, damage - hardness)} PV (il lui en reste ${target.shieldHp}/${shield.hp}).`
+        ? `${(ward ?? target).name} va subir ${damage} dégâts. ${ward ? `Le bouclier de ${target.name}` : 'Bloquer'} en évite ${Math.min(hardness, damage)} ; le bouclier perd ${Math.max(0, damage - hardness)} PV (il lui en reste ${target.shieldHp}/${shield.hp}).`
         : `${target.name} va subir ${damage} dégâts. Le sort Bouclier en évite ${Math.min(hardness, damage)}, puis prend fin.`,
     defaultYes: target.reactions.shieldBlock,
   });
@@ -2466,7 +2499,7 @@ export function tryShieldBlock(
     log(
       ctx,
       'reaction',
-      `${target.name} bloque avec son bouclier : ${blocked} dégâts évités (bouclier ${target.shieldHp}/${shield.hp} PV).`,
+      `${target.name} ${ward ? `couvre ${ward.name}` : 'bloque'} avec son bouclier : ${blocked} dégâts évités (bouclier ${target.shieldHp}/${shield.hp} PV).`,
     );
     if (target.shieldHp <= shield.brokenThreshold) {
       target.shieldBroken = true;
@@ -2487,6 +2520,39 @@ export function tryShieldBlock(
   return blocked;
 }
 
+/**
+ * Gardien au bouclier (champion 6) : bouclier levé, son Blocage protège un allié voisin d'une
+ * Frappe, au prix de sa propre réaction et des PV de son bouclier.
+ */
+function tryShieldWarden(ctx: Ctx, by: Creature, target: Creature, damage: number): number {
+  if (damage <= 0 || target.structure) return 0;
+  for (const c of ctx.s.creatures) {
+    if (c.id === target.id || c.id === by.id || c.side !== target.side || c.mapId !== target.mapId)
+      continue;
+    if (!templateOf(ctx.world, c).abilities.shieldWarden || !c.shieldRaised) continue;
+    if (distanceFeet(c.pos, target.pos) > 5) continue;
+    const blocked = tryShieldBlock(ctx, c, damage, true, target);
+    if (blocked > 0) return blocked;
+  }
+  return 0;
+}
+
+const NIMBLE: ModifierPart = { label: 'Esquive agile', value: 2 };
+const DEFLECT: ModifierPart = { label: 'Dévier un projectile', value: 4 };
+
+/** L'esquive possible contre cette Frappe : +4 contre un projectile pour le moine (niveau 4). */
+function dodgeOf(ctx: Ctx, target: Creature, ev: StrikeEvaluation): ModifierPart {
+  const w = ev.weapon;
+  const t = templateOf(ctx.world, target);
+  return t.abilities.deflectProjectile &&
+    w.kind === 'ranged' &&
+    ['piercing', 'slashing', 'bludgeoning'].includes(w.damageType) &&
+    !ev.offGuard &&
+    handsUsed(ctx.world, target) < 2
+    ? DEFLECT
+    : NIMBLE;
+}
+
 /** Esquive agile : +2 de circonstance à la CA contre l'attaque, au prix de la réaction. */
 export function tryNimbleDodge(
   ctx: Ctx,
@@ -2494,11 +2560,13 @@ export function tryNimbleDodge(
   by?: Creature,
   /** CA de la cible contre cette attaque, sans puis avec l'esquive (pour la question posée). */
   dc?: { without: number; with: number },
+  /** Dévier un projectile (moine), à la place de l'esquive. */
+  part: ModifierPart = NIMBLE,
 ): ModifierPart | null {
   const combat = ctx.s.combat;
   if (
     !combat ||
-    !templateOf(ctx.world, target).abilities.nimbleDodge ||
+    (part === NIMBLE && !templateOf(ctx.world, target).abilities.nimbleDodge) ||
     !combat.reactionAvailable[target.id] ||
     !canAct(target)
   ) {
@@ -2508,21 +2576,21 @@ export function tryNimbleDodge(
     creatureId: target.id,
     ...(by ? { otherId: by.id } : {}),
     reaction: 'nimbleDodge',
-    title: 'Esquive agile',
+    title: part.label,
     text: `${by ? `${by.name} attaque ${target.name}` : `${target.name} est attaqué`}. ${
       !dc
-        ? 'Esquiver donne +2 à la CA contre cette attaque (avant le jet).'
+        ? `${part.label} donne +${part.value} à la CA contre cette attaque (avant le jet).`
         : dc.with > dc.without
-          ? `Esquiver fait passer sa CA de ${dc.without} à ${dc.with} contre cette attaque (avant le jet).`
-          : 'Esquiver ne changerait rien ici : un abri ou un bouclier donne déjà un bonus de circonstance au moins égal (ils ne se cumulent pas).'
+          ? `${part.label} fait passer sa CA de ${dc.without} à ${dc.with} contre cette attaque (avant le jet).`
+          : 'Cela ne changerait rien ici : un abri ou un bouclier donne déjà un bonus de circonstance au moins égal (ils ne se cumulent pas).'
     }`,
     defaultYes: target.reactions.nimbleDodge,
   });
   if (!use) return null;
   combat.reactionAvailable[target.id] = false;
-  ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Esquive agile' });
-  log(ctx, 'reaction', `${target.name} utilise Esquive agile (+2 CA contre cette attaque).`);
-  return { label: 'Esquive agile', value: 2 };
+  ctx.events.push({ type: 'reaction', creatureId: target.id, name: part.label });
+  log(ctx, 'reaction', `${target.name} : ${part.label} (+${part.value} CA contre cette attaque).`);
+  return part;
 }
 
 export function logAttack(
@@ -2613,12 +2681,33 @@ export function performStrike(
   attacker: Creature,
   target: Creature,
   weaponId: string,
-  opts: { reaction?: boolean; guess?: boolean; thrown?: boolean; penalty?: number } = {},
-): void {
+  opts: StrikeOptions = {},
+): Degree | null {
+  const degree = resolveStrike(ctx, attacker, target, weaponId, opts);
+  spiritBacklash(ctx, attacker, target);
+  return degree;
+}
+
+interface StrikeOptions {
+  reaction?: boolean;
+  guess?: boolean;
+  thrown?: boolean;
+  penalty?: number;
+  extraDice?: number;
+}
+
+function resolveStrike(
+  ctx: Ctx,
+  attacker: Creature,
+  target: Creature,
+  weaponId: string,
+  opts: StrikeOptions,
+): Degree | null {
   ctx.hitter = attacker.id;
   let ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, opts);
   if (!ev.possible) fail(ev.reasonCode ?? 'not_allowed', ev.reason ?? 'Frappe impossible.');
   face(attacker, target.pos);
+  spendDose(ctx, attacker, ev.weapon);
   // Lot 10 : Frappe assurée : pas de test nu, deux jets d'attaque.
   const sure = !opts.reaction && hasEffect(attacker, 'sureStrike');
   // Lot 8, étape 2 : test nu contre une cible masquée (DD 5), cachée ou non détectée (DD 11).
@@ -2633,14 +2722,20 @@ export function performStrike(
     if (ev.weapon.reload && !(attacker.unloaded ?? []).includes(weaponId))
       attacker.unloaded = [...(attacker.unloaded ?? []), weaponId];
     ctx.events.push({ type: 'strikeMissed', creatureId: attacker.id, cell: { ...target.pos } });
-    return;
+    return null;
   }
   // Esquive agile : déclenchée quand la créature est ciblée, avant le jet.
   const dodged = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, {
     ...opts,
-    extraAc: { label: 'Esquive agile', value: 2 },
+    extraAc: dodgeOf(ctx, target, ev),
   });
-  const dodge = tryNimbleDodge(ctx, target, attacker, { without: ev.dc, with: dodged.dc });
+  const dodge = tryNimbleDodge(
+    ctx,
+    target,
+    attacker,
+    { without: ev.dc, with: dodged.dc },
+    dodgeOf(ctx, target, ev),
+  );
   if (dodge)
     ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, { ...opts, extraAc: dodge });
   let natural = sure
@@ -2694,8 +2789,9 @@ export function performStrike(
     log(ctx, 'roll', `${attacker.name} frappe au hasard… et ne touche rien.`);
     noteWeaponUse(ctx, attacker, weaponId, false);
     countAttack(ctx, attacker, target);
+    bombBurst(ctx, attacker, target, ev.weapon, ev.attack, degree);
     ctx.events.push({ type: 'strikeMissed', creatureId: attacker.id, cell: { ...target.pos } });
-    return;
+    return degree;
   }
   if (opts.guess && (ev.awareness === 'undetected' || ev.awareness === 'unnoticed')) {
     // Touchée : l'attaquant sait désormais où elle est.
@@ -2735,7 +2831,9 @@ export function performStrike(
       Object.entries(dmg.byType).reduce((t, [k, v]) => t + adjustDamage(ctx, target, v, k), 0),
     );
     const saved = tryRetribution(ctx, attacker, target, typed);
-    const blocked = saved.spared + tryShieldBlock(ctx, target, typed - saved.spared, true);
+    const own = tryShieldBlock(ctx, target, typed - saved.spared, true);
+    const blocked =
+      saved.spared + (own || tryShieldWarden(ctx, attacker, target, typed - saved.spared));
     const taken = typed - blocked;
     log(
       ctx,
@@ -2752,6 +2850,12 @@ export function performStrike(
       strikeRiders(ctx, attacker, t, ev);
       if (opts.thrown) daggerTricks(ctx, attacker, t, ev.offGuard, critical);
     }
+    // Griffes du tigre : saignement 1d4 sur un critique.
+    if (critical && t && !t.dead && !t.structure && taken > 0 && ev.weapon.id === 'bandelettes')
+      if (hasEffect(attacker, 'tigerStance') && !t.persistent.some((p) => p.type === 'bleed')) {
+        t.persistent.push({ amount: 0, type: 'bleed', dice: { count: 1, sides: 4 } });
+        log(ctx, 'info', `${t.name} saigne (1d4 persistant, griffes du tigre).`);
+      }
     // Lot 10, étape 3 : runes de propriété (saignement, vitalité, effets critiques).
     if (t && !t.dead) weaponRuneEffects(ctx, attacker, t, ev.weapon, critical, dmg.runeRolls);
     // Lot 12 : Battement d'ailes de la chauve-souris géante (réaction).
@@ -2782,6 +2886,7 @@ export function performStrike(
   if (!opts.reaction && attacker.id === ctx.s.survival?.heroId && ctx.s.survival.soulEdge)
     ctx.s.survival.soulEdge -= 1;
   afterCount(ctx, attacker, target, natural, isSuccess(degree), degree === 'critSuccess');
+  bombBurst(ctx, attacker, target, ev.weapon, ev.attack, degree);
   // Tranchant (barbare 6) et Coup de poignard opportun (roublard 8).
   if (isSuccess(degree) && ev.weapon.kind === 'melee' && !target.structure) {
     if (target.dead || target.unconscious || !ctx.s.creatures.includes(target))
@@ -2796,6 +2901,7 @@ export function performStrike(
   const effects = (ev.attack.effects ?? []).filter((e) => e === 'knockdown' || e === 'grab');
   if (combat && !opts.reaction && isSuccess(degree) && effects.length > 0)
     combat.lastStrike = { attackerId: attacker.id, targetId: target.id, effects };
+  return degree;
 }
 
 /** Résistance furieuse : les armes (pas les attaques naturelles), en rage. */

@@ -266,6 +266,21 @@ export function applyLot10Spell(
       log(ctx, 'info', `${first.name} est sous la protection d’un Sanctuaire.`);
       return;
     }
+    case 'layOnHands': {
+      if (!first || !dmg) return;
+      const amount = dmg.flat ?? 6;
+      heal(ctx, first, amount, spell.name);
+      log(ctx, 'info', `${caster.name} pose les mains sur ${first.name} : ${amount} PV.`);
+      if (first.id !== caster.id)
+        addEffect(ctx, first, {
+          kind: 'scalyHide',
+          value: 2,
+          label: 'Imposition des mains (+2 CA)',
+          sourceId: caster.id,
+          endsRound: round + 1,
+        });
+      return;
+    }
     case 'soothe': {
       if (!first || !dmg) return;
       const roll = rollDice(ctx, dmg.count, dmg.sides, dmg.flat ?? 0);

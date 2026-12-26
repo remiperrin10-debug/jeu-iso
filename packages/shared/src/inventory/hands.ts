@@ -87,6 +87,12 @@ export function attacksOf(world: World, c: Creature): AttackProfile[] {
     const a = attackFor(world, c, id);
     if (a && !list.some((x) => x.weaponId === id)) list.push(a);
   }
+  // Alchimiste : ses bombes, une main libre ; la fiole instable reste quand les doses sont finies.
+  if (t.abilities.bombs && handsUsed(world, c) < 2)
+    for (const a of t.attacks) {
+      const kind = weaponById(a.weaponId).bomb;
+      if (kind && (kind === 'vial' || (c.doses ?? t.abilities.bombs) > 0)) list.push(a);
+    }
   // Forme changeante (magicien) : deux griffes, mains prises ou non.
   if ((c.effects ?? []).some((e) => e.kind === 'claws')) {
     const claws = attackFor(world, c, 'shiftedClaws');

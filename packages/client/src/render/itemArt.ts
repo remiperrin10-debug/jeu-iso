@@ -22,6 +22,10 @@ const SAME: Readonly<Record<string, string>> = {
   javelin: 'images/objets/spear.webp',
   hatchet: 'images/objets/battleAxe.webp',
   'rune-retour': 'images/objets/rune-puissance-arme-1.webp',
+  blessedShield: 'images/objets/steelShield.webp',
+  blessedShield7: 'images/objets/steelShield.webp',
+  blessedShield10: 'images/objets/steelShield.webp',
+  bandelettes: 'images/objets/gants-guerisseur.webp',
   'bandouliere-lanceur': 'images/objets/ceinture-levage.webp',
 };
 

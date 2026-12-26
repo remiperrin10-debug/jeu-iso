@@ -332,6 +332,8 @@ export function spellDamageText(
   const spell = empowered(s, caster, spell0);
   const d = spellDamageAt(spell, rank);
   if (!d) return '';
+  // Imposition des mains : pas de dé, des PV rendus.
+  if (d.count === 0) return `rend ${d.flat ?? 0} PV`;
   const fire = d.type === 'fire';
   const burn =
     fire && templateOf(world, caster).abilities.burnIt ? Math.max(1, Math.floor(rank / 2)) : 0;
@@ -472,6 +474,9 @@ export function resolveSpell(
       );
     if (caster.shieldSpell) return no('not_allowed', 'Le Bouclier est déjà actif.');
   }
+
+  if (spellId === 'spiritShields' && (caster.shieldBroken || !templateOf(world, caster).shieldId))
+    return no('not_allowed', 'Il faut un bouclier en état.');
 
   // Lot 7 : les sorts visent des créatures : les ouvrages du fortin n'en sont pas (objets).
   const living = s.creatures.filter((c) => c.mapId === caster.mapId && !c.dead && !c.structure);
@@ -1187,6 +1192,7 @@ function applySpellEffect(
     case 'breatheFire':
     case 'fireball':
     case 'thunderstrike':
+    case 'tempestSurge':
     case 'lightningBolt': {
       const dmg = dmgAt;
       if (!dmg) return;
@@ -1241,6 +1247,19 @@ function applySpellEffect(
           });
         }
         const still = ctx.s.creatures.find((x) => x.id === t.id);
+        if (
+          spell.id === 'tempestSurge' &&
+          (degree === 'failure' || degree === 'critFailure') &&
+          still &&
+          !still.dead
+        )
+          addEffect(ctx, still, {
+            kind: 'clumsy',
+            value: 2,
+            label: 'Maladroit 2',
+            sourceId: caster.id,
+            endsRound: round + 1,
+          });
         if (spell.id === 'causticBlast' && degree === 'critFailure' && still && !still.dead) {
           // Lot 7 : intensifié (+2) : +1 acide persistant.
           const p = 1 + (spell.heighten?.persistent ?? 0) * steps;

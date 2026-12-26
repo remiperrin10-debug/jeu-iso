@@ -46,6 +46,8 @@ export interface AttackProfile {
   striking?: number;
   /** Dégâts persistants sur un coup réussi (flamme du géant de feu). */
   persistent?: { count: number; sides: number; type: string };
+  /** Dés d'arme en plus pour cette seule Frappe (Entaille du tigre). */
+  extraDice?: number;
 }
 
 export interface Abilities {
@@ -55,6 +57,20 @@ export interface Abilities {
   thrownReach?: number;
   /** Frappe de représailles (champion, Player Core 2 p. 92). */
   retributiveStrike?: boolean;
+  /** Champion : Avancée défensive (1), Gardien au bouclier (6). */
+  defensiveAdvance?: boolean;
+  shieldWarden?: boolean;
+  /** Moine (combat/monk.ts) : Déluge de coups, dons 1, 2, 4 et 6. */
+  flurryOfBlows?: boolean;
+  tigerStance?: boolean;
+  stunningBlows?: boolean;
+  deflectProjectile?: boolean;
+  tigerSlash?: boolean;
+  /** Alchimiste (combat/bombs.ts) : bombes à formule par vague ; éclaboussure, dons 8 et 10. */
+  bombs?: number;
+  splashInt?: boolean;
+  stickyBomb?: boolean;
+  expandedSplash?: boolean;
   // --- Niveaux 6 à 10 (24/12/2026) ---
   /** Spécialisation martiale (niveau 7) : dégâts en plus avec les armes maîtrisées. */
   weaponSpecialization?: number;

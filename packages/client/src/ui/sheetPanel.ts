@@ -415,12 +415,22 @@ export class SheetPanel {
     const toggles: { key: keyof ReactionSettings; label: string; has: boolean }[] = [
       { key: 'reactiveStrike', label: 'Frappe réactive', has: !!t.abilities.reactiveStrike },
       {
+        key: 'reactiveStrike',
+        label: 'Frappe de représailles',
+        has: !!t.abilities.retributiveStrike,
+      },
+      {
         key: 'shieldBlock',
         label: 'Blocage (bouclier ou sort Bouclier)',
         has: !!t.abilities.shieldBlock || !!t.spellcasting?.cantrips.includes('shield'),
       },
       { key: 'reactiveShield', label: 'Bouclier réactif', has: !!t.abilities.reactiveShield },
       { key: 'nimbleDodge', label: 'Esquive agile', has: !!t.abilities.nimbleDodge },
+      {
+        key: 'nimbleDodge',
+        label: 'Dévier un projectile',
+        has: !!t.abilities.deflectProjectile,
+      },
       {
         key: 'heroPoint',
         label: 'Proposer un point d’héroïsme après un jet raté',
