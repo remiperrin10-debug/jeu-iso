@@ -20,6 +20,7 @@
 import type { Attributes, CreatureTemplate, FeatInfo } from '../data/templates.ts';
 import { buildPregen } from '../data/pregens.ts';
 import { spellById } from '../data/spells.ts';
+import type { CardFamily, Rarity } from './cards.ts';
 
 export type AncestryId = 'elf' | 'human' | 'goblin' | 'orc';
 export type SchoolId = 'battle' | 'boundary' | 'protean';
@@ -544,6 +545,9 @@ export interface HeroSpec {
   weapon: string;
   /** Objets permanents gagnés ou achetés pendant la run (runes +1). */
   permanent?: string[];
+  /** Cartes de vague : dons et sorts reçus en plus de ceux du niveau. */
+  extraFeats?: string[];
+  extraSpells?: string[];
 }
 
 /** Choix d'une montée de niveau (niveau 4 : don de magicien ; niveau 5 : don d'ascendance). */
@@ -572,6 +576,11 @@ export interface Reward {
   more?: { id: string; qty: number }[];
   gold?: number;
   worth?: number;
+  /** Carte de vague : sa famille et sa rareté (survival/cards.ts). */
+  family?: CardFamily;
+  rarity?: Rarity;
+  /** Contrat : ce qu'il paie s'il est tenu. */
+  prize?: Reward;
 }
 
 export function slotsAtLevel(level: number): number[] {
@@ -655,14 +664,30 @@ const featNames = (ids: readonly string[]): FeatInfo[] =>
 export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTemplate {
   const anc = ANCESTRIES[spec.ancestry];
   const school = SCHOOLS[spec.school];
-  const feats = [...spec.ancestryFeats, ...spec.classFeats, ...spec.generalFeats];
+  const feats = [
+    ...spec.ancestryFeats,
+    ...spec.classFeats,
+    ...spec.generalFeats,
+    ...(spec.extraFeats ?? []),
+  ];
   const has = (id: string): boolean => feats.includes(id);
   const attributes = attributesAt(anc, level);
   const weaponFamiliar = !!HERO_WEAPONS[spec.weapon]?.feat;
   const maxRank = maxSpellRank(level);
   const curriculum = curriculumSpells(spec.school, maxRank);
-  const repertoire = spellbook(spec.school, level);
-  const cantrips = [spec.curriculumCantrip, ...spec.cantrips];
+  // Cartes « sort hors liste » : tours de magie, sorts à préparer, sorts de focalisation.
+  const foreign = (spec.extraSpells ?? []).filter((id) => spellById(id).rank <= maxRank);
+  const FOCUS = Object.values(SCHOOLS).map((x) => x.focusSpell);
+  const extraFocus = foreign.filter((id) => FOCUS.includes(id));
+  const repertoire = [
+    ...spellbook(spec.school, level),
+    ...foreign.filter((id) => spellById(id).rank > 0 && !extraFocus.includes(id)),
+  ];
+  const cantrips = [
+    spec.curriculumCantrip,
+    ...spec.cantrips,
+    ...foreign.filter((id) => spellById(id).rank === 0),
+  ];
   if (spec.innateCantrip) cantrips.push(spec.innateCantrip);
   const prepared = defaultPrepared(repertoire, curriculum, slotsAtLevel(level));
   const t = buildPregen(
@@ -739,8 +764,8 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
         slotsByRank: slotsAtLevel(level),
         curriculum: { spells: curriculum },
         focus: has('advanced-school-spell')
-          ? { points: 2, spells: [school.focusSpell, school.advancedSpell] }
-          : { points: 1, spells: [school.focusSpell] },
+          ? { points: 2, spells: [school.focusSpell, school.advancedSpell, ...extraFocus] }
+          : { points: extraFocus.length ? 2 : 1, spells: [school.focusSpell, ...extraFocus] },
         bondedItem: true,
         defaultPrepared: prepared,
       },

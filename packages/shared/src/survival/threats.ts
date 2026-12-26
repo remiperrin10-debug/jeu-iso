@@ -375,6 +375,8 @@ export interface PactDef {
   curse: string;
   /** 1 à 3 : plus le malus pèse, plus le gain est gros. */
   weight: Danger;
+  /** Pacte de pouvoir : ce qu'il donne jusqu'à la fin de la run, à la place d'un gain. */
+  power?: string;
 }
 
 export const PACTS: readonly PactDef[] = [
@@ -572,13 +574,52 @@ export const PACTS: readonly PactDef[] = [
   },
 ];
 
+/** 26/12/2026 : cinq pactes qui donnent un vrai pouvoir, contre un vrai prix. */
+export const POWER_PACTS: readonly PactDef[] = [
+  {
+    id: 'encre',
+    name: 'Encre de sang',
+    curse: 'Chaque sort lancé avec un emplacement coûte 3 PV au magicien.',
+    power: 'Les sorts offensifs du magicien font un dé de dégâts de plus.',
+    weight: 3,
+  },
+  {
+    id: 'legion',
+    name: 'Légion des perdus',
+    curse: 'Vos gardes ont 6 PV de moins.',
+    power: 'Dix gardes au lieu de six, et deux recrues après chaque vague.',
+    weight: 2,
+  },
+  {
+    id: 'ermite',
+    name: 'Vœu de l’ermite',
+    curse: 'Vos renforts s’en vont, et plus aucun ne viendra.',
+    power: 'Le magicien a une action de plus à chaque tour.',
+    weight: 3,
+  },
+  {
+    id: 'talion',
+    name: 'Loi du talion',
+    curse: 'Les coups des ennemis font 3 dégâts de plus.',
+    power: 'Les coups de vos défenseurs font 4 dégâts de plus.',
+    weight: 2,
+  },
+  {
+    id: 'paille',
+    name: 'Bâtisseur pressé',
+    curse: 'Les ouvrages que vous construisez n’ont que la moitié de leurs PV.',
+    power: 'Tout ce que vous construisez coûte moitié moins de pièces.',
+    weight: 2,
+  },
+];
+
 export interface PactOffer {
   pactId: string;
   gain: Reward;
 }
 
 export function pactById(id: string): PactDef | undefined {
-  return PACTS.find((p) => p.id === id);
+  return PACTS.find((p) => p.id === id) ?? POWER_PACTS.find((p) => p.id === id);
 }
 
 /** Pression de la carte : nulle à la 1re vague, entière à partir de la 7e. */
@@ -637,6 +678,7 @@ export function cursedDef(s: GameState, wave: number, def: WaveDef): WaveDef {
         (hasTier(s, 1) && FILLER_WAVES.includes(wave) ? FILLER_CROWD : 1) *
         (hasTier(s, TIER.crowd) ? 1.15 : 1) *
         (hasBoon(s, 'renforces') ? 1.25 : 1) *
+        (s.survival?.contract?.id === 'horde' ? 1.25 : 1) *
         (hasBoon(s, 'affaiblis') ? 0.8 : 1) *
         (hasScar(s, 'traque') ? 1.1 : 1) *
         (hasScar(s, 'guetteurs') ? 0.9 : 1) *

@@ -5,7 +5,7 @@
  * l'état reçu n'est jamais modifié.
  */
 import { absorbEnergy, cleave, opportuneBackstab } from './feats24.ts';
-import { fearless, hasPact, hasRelic, isChallenger } from '../survival/relics.ts';
+import { fearless, hasPact, hasRelic, hasUpgrade, isChallenger } from '../survival/relics.ts';
 import {
   confusionRecovery,
   deathThreshold,
@@ -90,6 +90,10 @@ export interface Ctx {
   decisions?: Decisions;
   /** Lot 9, étape 4 : dégâts qui ne viennent ni d'une attaque ni d'un sort (persistants). */
   quietDamage?: boolean;
+  /** Qui frappe (attribution des dégâts dans les chiffres de la run). */
+  hitter?: string;
+  /** Dégâts d'un piège ou d'un engin : ils comptent pour les ouvrages. */
+  tolling?: boolean;
   /** Énergie écrasante : résistances aux énergies ignorées par le sort en cours. */
   pierceEnergy?: number;
   /** Lot 11 : Contre-représentation déjà jouée pour l'effet en cours de résolution. */
@@ -1037,6 +1041,19 @@ export function rollCheck(
     r = once();
     emit();
   }
+  // Relique « Bague de stupeur » : échec critique contre un sort du magicien.
+  if (
+    r.degree === 'critFailure' &&
+    c.side === 'enemy' &&
+    opts.sourceId !== undefined &&
+    opts.sourceId === ctx.s.survival?.heroId &&
+    ctx.s.combat?.activeId === opts.sourceId &&
+    / contre /.test(opts.label) &&
+    hasRelic(ctx.s, 'stupeur')
+  ) {
+    c.stunned = Math.max(c.stunned ?? 0, 1);
+    log(ctx, 'info', `Bague de stupeur : ${c.name} perdra une action.`);
+  }
   return r.degree;
 }
 
@@ -1481,6 +1498,13 @@ function dropPortcullis(ctx: Ctx, gate: Creature): boolean {
 
 function die(ctx: Ctx, c: Creature): void {
   if (c.structure === 'gate' && dropPortcullis(ctx, c)) return;
+  if (c.npcAlly && !c.risen && hasRelic(ctx.s, 'linceul')) {
+    c.risen = true;
+    c.hp = Math.ceil(maxHpOf(ctx.world, c) / 2);
+    ctx.events.push({ type: 'reaction', creatureId: c.id, name: 'Linceul du veilleur' });
+    log(ctx, 'reaction', `Linceul du veilleur : ${c.name} se relève avec ${c.hp} PV.`);
+    return;
+  }
   c.dead = true;
   c.unconscious = true;
   c.asleep = false;
@@ -1767,7 +1791,69 @@ export function endMinionActivation(ctx: Ctx): void {
 }
 
 /** Applique des dégâts : PV temporaires d'abord, puis PV ; gère mourant, mort, réveil. */
-export function applyDamage(
+export function applyDamage(ctx: Ctx, target: Creature, ...rest: DamageArgs): void {
+  const pool = target.dead ? 0 : target.hp + target.tempHp;
+  const lived = !target.dead && target.hp > 0;
+  hurt(ctx, target, ...rest);
+  if (ctx.s.survival && pool > 0)
+    recordHit(ctx, target, Math.max(0, pool - target.hp - target.tempHp), lived);
+}
+
+type DamageArgs = [
+  amount: number,
+  critical: boolean,
+  blocked?: number,
+  type?: string,
+  nonlethal?: boolean,
+];
+
+/** Chiffres de la run (écran de fin) et de la vague (contrats). */
+function recordHit(ctx: Ctx, target: Creature, dealt: number, lived: boolean): void {
+  const s = ctx.s;
+  const run = s.survival;
+  if (!run || !s.combat) return;
+  const down = lived && (target.dead || target.hp <= 0);
+  const tally = run.tally ?? { heartLost: 0, guardsLost: 0, mageKills: 0, rounds: 0 };
+  if (target.id === run.heartId) run.tally = { ...tally, heartLost: tally.heartLost + dealt };
+  else if (target.npcAlly && down) run.tally = { ...tally, guardsLost: tally.guardsLost + 1 };
+  if (target.side !== 'enemy' || target.structure || dealt <= 0) return;
+  const find = (id: string | undefined): Creature | undefined =>
+    s.creatures.find((c) => c.id === id);
+  let by = [find(ctx.hitter), find(s.combat.activeId)].find((c) => c?.side === 'party');
+  if (by?.summon) by = find(by.summon.casterId) ?? by;
+  const [key, name] = ctx.tolling
+    ? ['ouvrages', 'Pièges et engins']
+    : !by
+      ? ['autres', 'Réactions et brûlures']
+      : by.npcAlly
+        ? ['gardes', 'Gardes']
+        : [by.id, by.name];
+  if (down && key === run.heroId)
+    run.tally = { ...(run.tally ?? tally), mageKills: (run.tally ?? tally).mageKills + 1 };
+  const now = run.tally ?? tally;
+  const mine = now.by?.[key] ?? { name, damage: 0, kills: 0 };
+  run.tally = {
+    ...now,
+    by: {
+      ...now.by,
+      [key]: { name, damage: mine.damage + dealt, kills: mine.kills + (down ? 1 : 0) },
+    },
+  };
+  const stats = run.stats ?? { by: {}, waves: [] };
+  const was = stats.by[key] ?? { name, damage: 0, kills: 0 };
+  run.stats = {
+    ...stats,
+    by: {
+      ...stats.by,
+      [key]: { name, damage: was.damage + dealt, kills: was.kills + (down ? 1 : 0) },
+    },
+    ...(dealt > (stats.best?.amount ?? 0)
+      ? { best: { name, amount: dealt, target: target.name, wave: run.wave } }
+      : {}),
+  };
+}
+
+function hurt(
   ctx: Ctx,
   target: Creature,
   amount0: number,
@@ -1799,7 +1885,11 @@ export function applyDamage(
   const hardness =
     (templateOf(ctx.world, target).hardness ?? 0) +
     (target.plated ? 3 : 0) +
-    (target.structure && hasRelic(ctx.s, 'macon') ? 2 : 0);
+    (target.structure && hasRelic(ctx.s, 'macon') ? 2 : 0) +
+    (['gate', 'door', 'palisade', 'barricade'].includes(target.structure ?? '') &&
+    hasUpgrade(ctx.s, 'madriers')
+      ? 3
+      : 0);
   if (hardness > 0 && amount > 0) {
     const after = Math.max(0, amount - hardness);
     log(ctx, 'damage', `Solidité ${hardness} de ${target.name} : ${amount} → ${after}.`);
@@ -1824,7 +1914,11 @@ export function applyDamage(
     const absorbed0 = Math.min(target.tempHp, amount);
     target.tempHp -= absorbed0;
     target.hp = Math.max(0, target.hp - (amount - absorbed0));
-    if (target.hp === 0) banishCreature(ctx, target, `${target.name} est renvoyé (0 PV).`);
+    if (target.hp === 0) {
+      banishCreature(ctx, target, `${target.name} est renvoyé (0 PV).`);
+      if (target.summon.casterId === ctx.s.survival?.heroId && hasRelic(ctx.s, 'bombe'))
+        burst(ctx, target);
+    }
     return;
   }
   if (!diesAtZero(target) && target.hp === 0) {
@@ -1840,6 +1934,7 @@ export function applyDamage(
   const absorbed = Math.min(target.tempHp, rest);
   target.tempHp -= absorbed;
   rest -= absorbed;
+  const before = target.hp;
   target.hp = Math.max(0, target.hp - rest);
   const run = ctx.s.survival;
   if (
@@ -1863,8 +1958,10 @@ export function applyDamage(
     target.hp = 1;
     log(ctx, 'reaction', `Dernier souffle : ${target.name} tient debout à 1 PV.`);
   }
+  const over = rest - before;
   if (run?.relics?.length && !ctx.quietDamage) relicBacklash(ctx, target, rest);
   if (target.hp === 0) {
+    if (over > 0 && target.side === 'enemy' && !target.structure) shockwave(ctx, target, over);
     // Lot 7, étape 3 : Férocité orque d'un héros (« pas tué sur le coup »).
     if (!diesAtZero(target) && !target.unconscious && tryFerocity(ctx, target)) return;
     if (!diesAtZero(target)) knockOut(ctx, target, critical);
@@ -1881,6 +1978,44 @@ export function applyDamage(
 }
 
 /** Reliques « Miroir fêlé » et « Ronces vivantes » : l'ennemi qui frappe au contact est blessé. */
+/** Relique « Cœur instable » : la créature convoquée explose. */
+function burst(ctx: Ctx, c: Creature): void {
+  const roll = rollDice(ctx, 3, 6);
+  log(ctx, 'damage', `Cœur instable : ${c.name} explose, ${roll.text} = ${roll.total} de feu.`);
+  ctx.events.push({
+    type: 'bossZone',
+    creatureId: c.id,
+    name: 'Cœur instable',
+    damage: 'fire',
+    cells: zoneAround(ctx, c),
+  });
+  for (const x of ctx.s.creatures.filter(
+    (y) => y.side === 'enemy' && !y.dead && y.mapId === c.mapId && distanceFeet(y.pos, c.pos) <= 10,
+  ))
+    applyDamage(ctx, x, roll.total, false, 0, 'fire');
+}
+
+/** Relique « Onde de choc » : les dégâts en trop d'un coup mortel du magicien passent au voisin. */
+function shockwave(ctx: Ctx, target: Creature, over: number): void {
+  const s = ctx.s;
+  if (s.combat?.activeId !== s.survival?.heroId || ctx.tolling || !hasRelic(s, 'onde')) return;
+  const next = s.creatures
+    .filter(
+      (x) =>
+        x.id !== target.id &&
+        x.side === 'enemy' &&
+        !x.dead &&
+        x.hp > 0 &&
+        !x.structure &&
+        x.mapId === target.mapId &&
+        distanceFeet(x.pos, target.pos) <= 15,
+    )
+    .sort((a, b) => distanceFeet(a.pos, target.pos) - distanceFeet(b.pos, target.pos))[0];
+  if (!next) return;
+  log(ctx, 'damage', `Onde de choc : ${over} dégâts passent à ${next.name}.`);
+  applyDamage(ctx, next, over, false, 0, 'force');
+}
+
 function relicBacklash(ctx: Ctx, target: Creature, hurt: number): void {
   const s = ctx.s;
   const by = s.creatures.find((c) => c.id === s.combat?.activeId);
@@ -1889,6 +2024,9 @@ function relicBacklash(ctx: Ctx, target: Creature, hurt: number): void {
   if (target.id === s.survival?.heroId && hurt > 0 && hasRelic(s, 'miroir')) {
     log(ctx, 'damage', `Miroir fêlé : ${by.name} subit 4 dégâts de force.`);
     applyDamage(ctx, by, 4, false, 0, 'force');
+  } else if (target.structure === 'heart' && hurt > 0 && hasRelic(s, 'epines')) {
+    log(ctx, 'damage', `Cœur d’épines : ${by.name} subit 8 dégâts de force.`);
+    applyDamage(ctx, by, 8, false, 0, 'force');
   } else if (
     (target.structure === 'barricade' ||
       target.structure === 'palisade' ||
@@ -1909,7 +2047,7 @@ function underStandard(s: GameState, c: Creature): boolean {
         x.structure === 'standard' &&
         !x.dead &&
         x.mapId === c.mapId &&
-        distanceFeet(x.pos, c.pos) <= 15,
+        distanceFeet(x.pos, c.pos) <= (hasUpgrade(s, 'etoffe') ? 30 : 15),
     )
   );
 }
@@ -1919,7 +2057,9 @@ export function countToll(ctx: Ctx, source: TollSource, target: Creature, hurt: 
   const run = ctx.s.survival;
   if (!run || target.side !== 'enemy' || target.dead) return hurt();
   const before = target.hp + target.tempHp;
+  ctx.tolling = true;
   hurt();
+  delete ctx.tolling;
   const was = run.toll?.[source] ?? { damage: 0, kills: 0 };
   run.toll = {
     ...run.toll,
@@ -1934,7 +2074,7 @@ export function countToll(ctx: Ctx, source: TollSource, target: Creature, hurt: 
 function explode(ctx: Ctx, barrel: Creature): void {
   const s = ctx.s;
   const level = s.survival?.level ?? 3;
-  const roll = rollDice(ctx, level, 6);
+  const roll = rollDice(ctx, level + (hasUpgrade(s, 'poudre') ? 3 : 0), 6);
   log(ctx, 'damage', `${barrel.name} explose : ${roll.text} = ${roll.total} de feu.`);
   const hit = s.creatures.filter(
     (c) => !c.dead && c.mapId === barrel.mapId && distanceFeet(c.pos, barrel.pos) <= 10,
@@ -2313,6 +2453,7 @@ export function performStrike(
   weaponId: string,
   opts: { reaction?: boolean; guess?: boolean; thrown?: boolean } = {},
 ): void {
+  ctx.hitter = attacker.id;
   let ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, opts);
   if (!ev.possible) fail(ev.reasonCode ?? 'not_allowed', ev.reason ?? 'Frappe impossible.');
   face(attacker, target.pos);

@@ -3,16 +3,21 @@ import { describe, expect, it } from 'vitest';
 import {
   MAX_GUARDS,
   SHOP,
+  THREAT_THEMES,
+  applyDamage,
   applyIntent,
   buildHeroTemplate,
   buildTestMaps,
+  castCost,
   companionCap,
   companionTemplateId,
+  createRoller,
   createSurvivalState,
   createWorld,
   cursedDef,
   defaultHeroSpec,
   detectionOf,
+  goldReward,
   grantReward,
   guardRoom,
   guardWarning,
@@ -20,11 +25,18 @@ import {
   maxBallistas,
   maxHpOf,
   planNextAction,
+  planOuting,
+  spellAverage,
+  spellById,
+  spellDamageText,
+  startTurn,
   survivalMapOf,
+  themeFits,
+  waveRepelled,
   workCost,
   worldFor,
 } from '../src/index.ts';
-import type { Ctx, GameState, Reward, WaveDef } from '../src/index.ts';
+import type { Creature, Ctx, GameState, Reward, WaveDef } from '../src/index.ts';
 import { P, apply, ctxOf } from './helpers/combat.ts';
 import { constantRoller } from './helpers/survie.ts';
 
@@ -272,5 +284,129 @@ describe('barrer une porte', () => {
     fight.combat = { ...fight.combat!, activeId: foe.id, actionsLeft: 3 };
     const r = applyIntent(fight, { type: 'door', creatureId: foe.id, doorId }, world);
     expect(r.ok ? '' : r.message).toMatch(/barrée/);
+  });
+});
+
+describe('reliques et pactes qui changent une règle', () => {
+  const fight = (
+    relics: string[],
+    pacts: string[] = [],
+  ): { ctx: Ctx; mage: Creature; foes: Creature[] } => {
+    const s = start();
+    s.survival!.relics = relics;
+    s.survival!.pacts = pacts;
+    const t = apply(s, { type: 'nextWave' }, world);
+    const ctx = live(t);
+    const mage = t.creatures.find((c) => c.id === t.survival!.heroId)!;
+    t.combat = { ...t.combat!, activeId: mage.id, actionsLeft: 3 };
+    const foes = t.creatures.filter((c) => c.side === 'enemy');
+    foes.forEach((c, i) => (c.pos = P(18 + i, 5)));
+    return { ctx, mage, foes };
+  };
+
+  it('Premier verbe : le premier sort du tour coûte une action de moins', () => {
+    const { ctx, mage } = fight(['verbe']);
+    startTurn(ctx, mage.id);
+    expect(castCost(ctx.world, mage, spellById('electricArc'), 2)).toBe(1);
+    delete mage.firstWord;
+    expect(castCost(ctx.world, mage, spellById('electricArc'), 2)).toBe(2);
+  });
+
+  it('Onde de choc : les dégâts en trop passent au voisin', () => {
+    const { ctx, foes } = fight(['onde']);
+    const [a, b] = foes as [Creature, Creature];
+    a.hp = 3;
+    b.hp = 30;
+    applyDamage(ctx, a, 13, false);
+    expect(a.dead).toBe(true);
+    expect(b.hp).toBe(20);
+  });
+
+  it('Linceul du veilleur : un garde se relève une fois', () => {
+    const { ctx } = fight(['linceul']);
+    const guard = ctx.s.creatures.find((c) => c.npcAlly)!;
+    applyDamage(ctx, guard, 100, false);
+    expect(guard).toMatchObject({ dead: false, hp: 10 });
+    applyDamage(ctx, guard, 100, false);
+    expect(guard.dead).toBe(true);
+  });
+
+  it('Couronne d’avarice et Encre de sang : visibles dans l’aperçu', () => {
+    const { ctx, mage } = fight(['avarice'], ['encre']);
+    ctx.s.money = 12_000;
+    const spell = spellById('fireball');
+    const none = fight([]);
+    const plain = spellAverage(none.ctx.s, none.ctx.world, none.mage, spell, 3);
+    expect(spellAverage(ctx.s, ctx.world, mage, spell, 3)).toBeCloseTo(plain + 3.5 + 3);
+    expect(spellDamageText(ctx.s, ctx.world, mage, spell, 3)).toMatch(/^7d6\+3/);
+  });
+
+  it('Vœu de l’ermite : une action de plus, et plus de renfort', () => {
+    const { ctx, mage } = fight([], ['ermite']);
+    startTurn(ctx, mage.id);
+    expect(ctx.s.combat!.actionsLeft).toBe(4);
+    const s = start();
+    s.survival!.pacts = ['ermite'];
+    s.money = 100_000;
+    const r = applyIntent(s, { type: 'survivalBuy', itemId: 'renfort-kael' }, world);
+    expect(r.ok ? '' : r.message).toMatch(/ermite/);
+  });
+
+  it('Légion des perdus : dix gardes, et deux recrues après chaque vague', () => {
+    const { ctx } = fight([], ['legion']);
+    expect(guardWarning(ctx.s, 5)).toBeNull();
+    const before = guards(ctx.s);
+    waveRepelled(ctx, 'vague-1');
+    expect(guards(ctx.s)).toBe(before + 2);
+  });
+
+  it('Bâtisseur pressé : moitié prix, moitié PV', () => {
+    const s = start();
+    s.survival!.pacts = ['paille'];
+    expect(workCost(s, 'ballista')).toBe(3);
+    expect(workCost(s, 'palisade')).toBe(1);
+  });
+
+  it('les chiffres de la run : dégâts par héros, meilleur coup, une ligne par vague', () => {
+    const { ctx, mage, foes } = fight([]);
+    applyDamage(ctx, foes[0]!, 4, false);
+    expect(ctx.s.survival!.stats!.by[mage.id]!.damage).toBe(4);
+    expect(ctx.s.survival!.stats!.best).toMatchObject({ amount: 4, name: mage.name });
+    const heart = ctx.s.creatures.find((c) => c.id === ctx.s.survival!.heartId)!;
+    applyDamage(ctx, heart, 9, false);
+    waveRepelled(ctx, 'vague-1');
+    expect(ctx.s.survival!.stats!.waves).toHaveLength(1);
+    expect(ctx.s.survival!.stats!.waves[0]!.heart).toBeGreaterThan(0);
+    expect(ctx.s.survival!.report!.by![mage.id]!.damage).toBe(4);
+  });
+
+  it('un contrat tenu paie, un contrat manqué non', () => {
+    for (const hurt of [false, true]) {
+      const { ctx } = fight([]);
+      const prize = goldReward('consumable', 100);
+      ctx.s.survival!.contract = { id: 'coeur', prize };
+      const heart = ctx.s.creatures.find((c) => c.id === ctx.s.survival!.heartId)!;
+      if (hurt) applyDamage(ctx, heart, 20, false);
+      const money = ctx.s.money;
+      waveRepelled(ctx, 'vague-1');
+      expect(ctx.s.money - money).toBe(1500 + (hurt ? 0 : 10_000));
+      expect(ctx.s.survival!.contract).toBeUndefined();
+    }
+  });
+});
+
+describe('carte de route', () => {
+  it('jamais deux fois la même vague parmi les lieux en vue', () => {
+    for (let seed = 1; seed < 15; seed++) {
+      const s = start();
+      s.survival!.wave = 1;
+      const ctx = { ...live(s), dice: createRoller(seed) };
+      planOuting(ctx);
+      const seen = s.survival!.region!.places.flatMap((p) => (p.threat ? [p.threat.themeId] : []));
+      expect(seen.length).toBeGreaterThan(2);
+      // Moins de thèmes que de lieux aux premières vagues : on épuise la liste avant de répéter.
+      const kinds = THREAT_THEMES.filter((t) => themeFits(t, 2)).length;
+      expect(new Set(seen).size).toBe(Math.min(seen.length, kinds));
+    }
   });
 });

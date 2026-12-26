@@ -218,15 +218,22 @@ describe('boss', () => {
     expect(r.state.survival!.relicOffer).toBeNull();
   });
 
-  it('déjà quatre reliques : le trésor du boss est de l’or', () => {
+  it('déjà quatre reliques : on en échange une, ou l’on prend l’or', () => {
     const ctx = facing('matriarche');
     ctx.s.combat = null;
     ctx.s.survival!.relics = ['braise', 'orage', 'crane', 'miroir'];
     const money = ctx.s.money;
     waveRepelled(ctx, 'vague-5');
-    expect(ctx.s.survival!.relicOffer).toHaveLength(1);
+    expect(ctx.s.survival!.relicOffer).toHaveLength(4);
     const wave = ctx.s.money - money;
-    const r = applyIntent(ctx.s, { type: 'chooseRelic', index: 0 }, world);
+    // Une relique contre une autre : il faut dire laquelle on rend.
+    expect(applyIntent(ctx.s, { type: 'chooseRelic', index: 0 }, world).ok).toBe(false);
+    const swap = applyIntent(ctx.s, { type: 'chooseRelic', index: 0, drop: 'crane' }, world);
+    if (!swap.ok) throw new Error(swap.message);
+    expect(swap.state.survival!.relics).toHaveLength(4);
+    expect(swap.state.survival!.relics).not.toContain('crane');
+    expect(swap.state.survival!.relics).toContain(ctx.s.survival!.relicOffer![0]!.id);
+    const r = applyIntent(ctx.s, { type: 'chooseRelic', index: 3 }, world);
     if (!r.ok) throw new Error(r.message);
     expect(r.state.money).toBe(money + wave + 8000);
     expect(r.state.survival!.relics).toHaveLength(4);

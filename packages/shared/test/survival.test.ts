@@ -180,15 +180,10 @@ describe('mode survie : la run', () => {
     // Étape 3 : les chausse-trappes ne reviennent plus seules ; 15 po et trois récompenses.
     expect(after.traps).toHaveLength(0);
     expect(after.money).toBe(s.money + 1500);
-    expect(after.survival?.offer?.map((r) => r.kind)).toEqual([
-      'consumable',
-      'reinforcement',
-      'permanent',
-    ]);
+    expect(after.survival?.offer).toHaveLength(3);
     // Il faut choisir une récompense avant la vague suivante.
     expect(applyIntent(after, { type: 'nextWave' }, world).ok).toBe(false);
-    const chosen = apply(after, { type: 'chooseReward', index: 1 }, world);
-    expect(chosen.creatures.filter((c) => c.npcAlly && !c.dead)).toHaveLength(4);
+    const chosen = apply(after, { type: 'chooseReward', index: 0 }, world);
     expect(apply(chosen, { type: 'nextWave' }, world).survival?.wave).toBe(2);
   });
 

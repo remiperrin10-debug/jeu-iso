@@ -12,6 +12,7 @@
 import { wornSkillBonus } from '../data/worn.ts';
 import type { Pos } from '../grid/types.ts';
 import { isSuccess } from '../rules/checks.ts';
+import { hasRelic, hasUpgrade } from '../survival/relics.ts';
 import { basicSaveFactor } from './spells.ts';
 import { levelDc } from './spells11.ts';
 import type { Creature, GameState, Trap } from '../state/types.ts';
@@ -104,10 +105,10 @@ export function triggerTrap(ctx: Ctx, c: Creature, trap: Trap): void {
     });
     return;
   }
-  const roll = rollDice(ctx, 1, 4);
+  const roll = rollDice(ctx, hasUpgrade(ctx.s, 'barbeles') ? 3 : 1, 4);
   const dealt = adjustDamage(ctx, c, roll.total, 'piercing');
   log(ctx, 'damage', `${c.name} marche sur des chausse-trappes : ${roll.text} = ${dealt} dégâts.`);
-  const spent = dealt > 0;
+  const spent = dealt > 0 && !hasRelic(ctx.s, 'ressort');
   if (spent) ctx.s.traps = (ctx.s.traps ?? []).filter((x) => x.id !== trap.id);
   ctx.events.push({
     type: 'trapTriggered',
@@ -137,7 +138,7 @@ function fallInPit(ctx: Ctx, c: Creature, trap: Trap): void {
     creatureId: c.id,
     spent: true,
   });
-  const roll = rollDice(ctx, level, 6);
+  const roll = rollDice(ctx, level + (hasUpgrade(ctx.s, 'fosses') ? 2 : 0), 6);
   const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex'), levelDc(level), {
     label: 'Réflexes (fosse à pieux)',
   });

@@ -4,7 +4,7 @@
  * resolveSpell() sert à la fois à la résolution, à l'aperçu de l'interface et à l'IA.
  */
 import { bespell, communalHealing, explosiveArrival, sustainDread } from './feats24.ts';
-import { fearless, hasRelic } from '../survival/relics.ts';
+import { fearless, hasMinor, hasPact, hasRelic } from '../survival/relics.ts';
 import { applyLot10Spell, dispelTargetAt, heldWeaponOf, tryCounterspell } from './spells10.ts';
 import type { SpellExtra } from './spells11.ts';
 import {
@@ -269,6 +269,8 @@ export function castCost(
   actions: number,
   rank?: number,
 ): number {
+  // Relique « Premier verbe » : le premier sort du tour coûte une action de moins.
+  if (c.firstWord && actions > 1) return Math.max(1, actions - 1);
   return c.spellshape === 'quicken' && quickenable(world, c, spell, rank ?? spell.rank)
     ? Math.max(1, actions - 1)
     : actions;
@@ -320,9 +322,10 @@ export function spellDamageText(
   s: GameState,
   world: World,
   caster: Creature,
-  spell: SpellDef,
+  spell0: SpellDef,
   rank: number,
 ): string {
+  const spell = empowered(s, caster, spell0);
   const d = spellDamageAt(spell, rank);
   if (!d) return '';
   const fire = d.type === 'fire';
@@ -332,14 +335,38 @@ export function spellDamageText(
   return `${d.count}d${d.sides}${d.flat ? `+${d.flat}` : ''}${burn ? ` +${burn} (Brûle-le !)` : ''}${ember ? ' +3 (Cœur de braise)' : ''} ${DAMAGE_TYPE_LABELS[d.type] ?? d.type}`;
 }
 
+/**
+ * Survie : ce que pactes et reliques ajoutent aux dégâts d'un sort du magicien (Encre de sang,
+ * Couronne d'avarice, Dent d'étincelle). Le même sort sert à l'aperçu et au lancer.
+ */
+export function empowered(s: GameState, caster: Creature, spell: SpellDef): SpellDef {
+  if (!spell.damage || caster.id !== s.survival?.heroId) return spell;
+  // Projectile magique : un bonus par projectile serait trop fort.
+  const each = spell.id !== 'forceBarrage';
+  const die = hasPact(s, 'encre') && each ? 1 : 0;
+  const flat =
+    (hasRelic(s, 'avarice') ? Math.min(5, Math.floor(s.money / 4000)) : 0) +
+    (hasMinor(s, 'dent') && spell.rank === 0 ? 2 : 0);
+  if (die + flat === 0) return spell;
+  return {
+    ...spell,
+    damage: {
+      ...spell.damage,
+      count: spell.damage.count + die,
+      flat: (spell.damage.flat ?? 0) + (each ? flat : Math.min(1, flat)),
+    },
+  };
+}
+
 /** Dégâts moyens d'un sort, bonus de don et de relique compris (aperçu). */
 export function spellAverage(
   s: GameState,
   world: World,
   caster: Creature,
-  spell: SpellDef,
+  spell0: SpellDef,
   rank: number,
 ): number {
+  const spell = empowered(s, caster, spell0);
   const d = spellDamageAt(spell, rank);
   if (!d) return 0;
   const fire = d.type === 'fire';
@@ -710,6 +737,20 @@ function spendResource(ctx: Ctx, c: Creature, spellId: string, rank: number): st
     ctx.events.push({ type: 'reaction', creatureId: c.id, name: 'Grimoire sans fin' });
     return 'Grimoire sans fin : emplacement conservé';
   }
+  // Relique « Métronome » : un sort préparé sur trois est gratuit.
+  if (
+    any.source === 'slot' &&
+    ctx.s.combat &&
+    run &&
+    c.id === run.heroId &&
+    hasRelic(ctx.s, 'metronome')
+  ) {
+    run.beat = (run.beat ?? 0) + 1;
+    if (run.beat % 3 === 0) {
+      ctx.events.push({ type: 'reaction', creatureId: c.id, name: 'Métronome' });
+      return 'Métronome : conservé';
+    }
+  }
   if (any.source === 'slot' && templateOf(ctx.world, c).spellcasting?.spontaneous) {
     // Lot 11 : lanceur spontané : un emplacement libre de ce rang.
     const slot = st.slots.find((x) => x.kind === 'normal' && !x.used && x.rank === rank);
@@ -835,7 +876,7 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
     !!intent.turned,
   );
   if (!r.ok) fail(r.reasonCode ?? 'not_allowed', r.reason ?? 'Sort impossible.');
-  const spell = r.spell;
+  const spell = empowered(ctx.s, caster, r.spell);
   if (spell.reaction) fail('not_allowed', `${spell.name} est une réaction.`);
   // Lot 7 : la créature convoquée doit être permise à ce rang (vérifié avant de rien dépenser).
   if (spell.summon && !summonChoices(spell, rank).some((t) => t.id === intent.summonId))
@@ -845,6 +886,26 @@ export function castSpell(ctx: Ctx, intent: Extract<Intent, { type: 'castSpell' 
   const resource = item ? spendItem(ctx, caster, item) : spendResource(ctx, caster, spell.id, rank);
   const cost = castCost(ctx.world, caster, spell, intent.actions, rank);
   combat.actionsLeft -= cost;
+  delete caster.firstWord;
+  // Pacte « Encre de sang » : chaque emplacement se paie en sang (jamais jusqu'à la mort).
+  if (
+    caster.id === ctx.s.survival?.heroId &&
+    /emplacement/.test(resource) &&
+    hasPact(ctx.s, 'encre')
+  ) {
+    const lost = Math.min(3, caster.hp - 1);
+    if (lost > 0) {
+      caster.hp -= lost;
+      ctx.events.push({
+        type: 'damage',
+        creatureId: caster.id,
+        amount: lost,
+        critical: false,
+        blocked: 0,
+      });
+      log(ctx, 'damage', `Encre de sang : ${caster.name} perd ${lost} PV.`);
+    }
+  }
   if (spell.composition) caster.compositionRound = combat.round;
   // Lot 7, étape 3 : la métamagie en attente est consommée par ce sort.
   const shape = caster.spellshape ?? null;

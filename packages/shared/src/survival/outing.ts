@@ -22,10 +22,18 @@ import {
   spreadFire,
   travelCosts,
 } from './region.ts';
-import type { LegendId, Region, RegionPlace } from './region.ts';
+import type { LegendId, PlaceKind, Region, RegionPlace } from './region.ts';
 import { UNKNOWN_IDS, placeEventId } from './places.ts';
-import { hasPact, isChallenger } from './relics.ts';
-import { bossesAt, pick, prepareEvent, rollEvent, rollPacts, rollThreat } from './shop.ts';
+import { hasPact, isChallenger, maxRelics } from './relics.ts';
+import {
+  bossesAt,
+  guardRoom,
+  pick,
+  prepareEvent,
+  rollEvent,
+  rollPacts,
+  rollThreat,
+} from './shop.ts';
 import { DANGER_NAMES, themeById } from './threats.ts';
 
 /** Une région neuve : à la première vague repoussée, puis toutes les dix vagues. */
@@ -89,7 +97,8 @@ function scout(ctx: Ctx, r: Region): void {
     if (p.seen === 2 && isOpen(p) && !p.threat)
       withRunDice(ctx, `menace ${wave} ${p.id}`, () => {
         const danger = isChallenger(ctx.s) && p.danger === 1 ? 2 : p.danger;
-        const threat = rollThreat(ctx, wave, danger, LAND_THEMES[p.land] ?? []);
+        const taken = r.places.flatMap((x) => (isOpen(x) && x.threat ? [x.threat.themeId] : []));
+        const threat = rollThreat(ctx, wave, danger, LAND_THEMES[p.land] ?? [], taken);
         if (threat) p.threat = threat;
       });
 }
@@ -174,6 +183,38 @@ export function arrive(ctx: Ctx): void {
     const id = p.kind === 'inconnu' ? pick(ctx, UNKNOWN_IDS) : placeEventId(p.kind);
     if (id) prepareEvent(ctx, id);
   });
+}
+
+/** Ce que l'on aura vraiment dans ce lieu, aujourd'hui, dans cette run. */
+export function placeGain(s: GameState, kind: PlaceKind): string {
+  const full = (s.survival?.relics ?? []).length >= maxRelics(s);
+  const swap = 'à échanger contre l’une des vôtres (ou 80 po)';
+  switch (kind) {
+    case 'campement':
+      return isChallenger(s)
+        ? 'Soigner les séquelles, ou veiller autour du feu. Pas de repos en Challenger.'
+        : PLACES.campement.gain;
+    case 'repaire':
+      return full
+        ? `Une relique ${swap}. Ses maîtres se joignent à la vague.`
+        : PLACES.repaire.gain;
+    case 'caveau':
+      return full
+        ? `60 po, et une relique ${swap}. Il faut une clé (ou beaucoup de force).`
+        : PLACES.caveau.gain;
+    case 'hameau': {
+      const { join } = guardRoom(s, 2);
+      return join === 0
+        ? 'Garnison pleine : 10 po par recrue. Un renfort à moitié prix, ou des vivres.'
+        : join === 1
+          ? 'Une seule recrue a sa place. Un renfort à moitié prix, ou des vivres.'
+          : PLACES.hameau.gain;
+    }
+    case 'autel':
+      return 'Un pacte au choix parmi trois, parfois un pacte de pouvoir ; on peut refuser.';
+    default:
+      return PLACES[kind].gain;
+  }
 }
 
 /** Une sortie est-elle encore due avant la prochaine vague ? */

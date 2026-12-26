@@ -296,13 +296,19 @@ describe('événements', () => {
 });
 
 describe('reliques', () => {
-  it(`${MAX_RELICS} au plus : au-delà, de l’or`, () => {
+  it(`${MAX_RELICS} au plus : au-delà, on échange ou l’on prend l’or`, () => {
     const s = repelled(1);
     s.survival!.relics = RELICS.slice(0, MAX_RELICS).map((r) => r.id);
     s.survival!.eventId = 'autel';
     const t = apply(s, { type: 'chooseEvent', index: 0 }, world);
     expect(t.survival!.relics).toHaveLength(MAX_RELICS);
-    expect(t.money).toBe(s.money + 8000);
+    expect(t.survival!.relicOffer).toHaveLength(2);
+    const gold = apply(t, { type: 'chooseRelic', index: 1 }, world);
+    expect(gold.money).toBe(t.money + 8000);
+    const drop = s.survival!.relics[0]!;
+    const swap = apply(t, { type: 'chooseRelic', index: 0, drop }, world);
+    expect(swap.survival!.relics).toHaveLength(MAX_RELICS);
+    expect(swap.survival!.relics).not.toContain(drop);
   });
 
   it('Cœur de braise : +3 dégâts de feu contre les ennemis', () => {

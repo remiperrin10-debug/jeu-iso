@@ -1,6 +1,10 @@
 /** Entre deux vagues et ouvrages : lot 5 des corrections du test joueur (n° 19, 31, 32 et 35). */
 import { describe, expect, it } from 'vitest';
 import {
+  FAMILY_NAMES,
+  SHOP,
+  onSale,
+  priceOf,
   CARE_HP_PER_GOLD,
   EVENTS,
   GUARD_PRICE,
@@ -16,7 +20,6 @@ import {
   itemById,
   maxHpOf,
   planNextAction,
-  rewardWorth,
   rollRewards,
   workProblem,
   worldFor,
@@ -92,7 +95,7 @@ describe('n° 35 : la moitié des PV perdus', () => {
   });
 });
 
-describe('n° 32 : trois récompenses de valeur proche', () => {
+describe('cartes de vague : trois familles, trois raretés', () => {
   const offers = (wave: number, seed: number): { s: GameState; offer: Reward[] } => {
     const s = structuredClone(survivalRun(world, 'ponts'));
     s.survival!.wave = wave;
@@ -101,25 +104,51 @@ describe('n° 32 : trois récompenses de valeur proche', () => {
     return { s, offer };
   };
 
-  it('aucune ne vaut plus d’une fois et demie une autre, à toutes les vagues', () => {
+  it('trois cartes de familles différentes, et toutes les familles sortent', () => {
+    const seen = new Set<string>();
+    const rare = new Set<number>();
     for (let wave = 1; wave <= 9; wave++)
       for (let seed = 1; seed <= 40; seed++) {
         const { offer } = offers(wave, seed);
-        const worth = offer.map((r) => r.worth ?? 0);
-        expect(Math.min(...worth)).toBeGreaterThan(rewardWorth(wave, false) * 0.8);
-        expect(Math.max(...worth) / Math.min(...worth)).toBeLessThanOrEqual(1.5);
+        expect(offer).toHaveLength(3);
+        expect(new Set(offer.map((r) => r.family)).size).toBe(3);
+        for (const r of offer) {
+          seen.add(r.family!);
+          rare.add(r.rarity!);
+        }
+      }
+    expect([...seen].sort()).toEqual(Object.keys(FAMILY_NAMES).sort());
+    expect([...rare].sort()).toEqual([1, 2, 3]);
+  });
+
+  it('chaque carte se prend sans erreur et fait ce qu’elle annonce', () => {
+    for (let wave = 1; wave <= 9; wave += 2)
+      for (let seed = 1; seed <= 40; seed++) {
+        const { s, offer } = offers(wave, seed);
+        offer.forEach((r, index) => {
+          const t = apply(s, { type: 'chooseReward', index }, world);
+          const run = t.survival!;
+          const what = r.id.slice(r.id.indexOf('-') + 1);
+          if (r.family === 'sort') expect(run.hero!.extraSpells).toContain(what);
+          if (r.family === 'don') expect(run.hero!.extraFeats).toContain(what);
+          if (r.family === 'ouvrage') expect(run.upgrades).toContain(what);
+          if (r.family === 'mineure') expect(run.minors).toContain(what);
+          if (r.family === 'contrat') expect(run.contract).toMatchObject({ id: what });
+          expect(t.money).toBe(s.money + (r.id === 'or' ? r.qty : (r.gold ?? 0)));
+        });
       }
   });
 
   it('une rune proposée se grave tout de suite', () => {
     let runes = 0;
     for (let wave = 1; wave <= 9; wave++)
-      for (let seed = 1; seed <= 40; seed++) {
+      for (let seed = 1; seed <= 60; seed++) {
         const { s, offer } = offers(wave, seed);
-        const r = offer[2]!;
-        if (r.id === 'or' || !itemById(r.id).rune) continue;
+        const index = offer.findIndex((x) => x.id.startsWith('rune-'));
+        const r = offer[index];
+        if (!r) continue;
         runes++;
-        const got = apply(s, { type: 'chooseReward', index: 2 }, world);
+        const got = apply(s, { type: 'chooseReward', index }, world);
         const hero = heroOf(got);
         const weaponId = hero.held.find((id) => id !== 'lanterne');
         const etched = applyIntent(
@@ -134,31 +163,44 @@ describe('n° 32 : trois récompenses de valeur proche', () => {
         );
         expect(etched.ok ? '' : `${r.label} : ${etched.message}`).toBe('');
       }
-    expect(runes).toBeGreaterThan(20);
+    expect(runes).toBeGreaterThan(10);
   });
 
-  it('un lot donne tout ce qu’il annonce', () => {
-    for (let seed = 1; seed <= 30; seed++) {
-      const { s, offer } = offers(4, seed);
-      const [lot, crew] = offer;
-      const a = apply(s, { type: 'chooseReward', index: 0 }, world);
-      expect(a.money).toBe(s.money + (lot!.gold ?? 0));
-      const count = (x: GameState, id: string) =>
-        heroOf(x).inventory.find((i) => i.itemId === id)?.qty ?? 0;
-      for (const x of [{ id: lot!.id, qty: lot!.qty }, ...(lot!.more ?? [])])
-        expect(count(a, x.id)).toBe(count(s, x.id) + x.qty);
-      const b = apply(s, { type: 'chooseReward', index: 1 }, world);
-      const guards = (x: GameState) => x.creatures.filter((c) => c.npcAlly && !c.dead).length;
-      expect(guards(b)).toBe(guards(s) + 2);
-      const pieces = crew!.more?.find((x) => x.id === 'pieces')?.qty ?? 0;
-      expect(pieces).toBeGreaterThan(0);
-      expect(b.survival!.works!.points).toBe(s.survival!.works!.points + pieces);
-    }
+  it('la relance coûte 10 po, puis le double, et change les cartes', () => {
+    const { s, offer } = offers(4, 3);
+    s.money = 5000;
+    const a = apply(s, { type: 'rerollOffer' }, world);
+    expect(a.money).toBe(4000);
+    expect(a.survival!.offer).not.toEqual(offer);
+    const b = apply(a, { type: 'rerollOffer' }, world);
+    expect(b.money).toBe(2000);
+    expect(refusal({ ...b, money: 100 }, { type: 'rerollOffer' })).toMatch(/or/);
   });
+});
 
-  it('le garde des réfugiés coûte à peine plus que sa valeur dans une récompense', () => {
+describe('prix d’un garde', () => {
+  it('les réfugiés à armer coûtent un peu plus que la valeur d’un garde', () => {
     const e = EVENTS.find((x) => x.id === 'refugies')!;
     expect(e.choices[0]!.cost!.gold! * 100).toBe(GUARD_PRICE + 500);
+  });
+});
+
+describe('l’étal : six articles tirés, un en promotion', () => {
+  it('soins et renforts toujours là ; le reste seulement s’il est à l’étal', () => {
+    const s = { ...survivalRun(world, 'ponts'), money: 100_000 };
+    const market = s.survival!.market!;
+    expect(market.ids).toHaveLength(6);
+    expect(market.ids).toContain(market.promo);
+    const entry = (id: string) => SHOP.find((e) => e.id === id)!;
+    const promo = entry(market.promo!);
+    expect(priceOf(s, promo)).toBeLessThan(promo.price * 0.65);
+    for (const id of ['potion-soins-mineure', 'elixir-vie-mineur', 'renfort-kael'])
+      expect(onSale(s, entry(id))).toBe(true);
+    const away = SHOP.find((e) => !onSale(s, e) && e.minWave === 0)!;
+    expect(refusal(s, { type: 'survivalBuy', itemId: away.id })).toMatch(/étal/);
+    const next = apply(s, { type: 'rerollMarket' }, world);
+    expect(next.money).toBe(99_000);
+    expect(next.survival!.market!.ids.some((id) => market.ids.includes(id))).toBe(false);
   });
 });
 

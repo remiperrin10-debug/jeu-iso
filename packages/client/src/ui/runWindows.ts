@@ -1,0 +1,296 @@
+/**
+ * Fenêtres de la run : le bilan d'une vague, les trois cartes de récompense, l'échange d'une
+ * relique, l'annonce du trésor légendaire et le récit de fin de run. Elles ne font que montrer
+ * l'état ; survivalPanel.ts décide laquelle s'ouvre.
+ */
+import type { GameState, LegendId, Reward, RunStats, SurvivalState } from '@jeu-iso/shared';
+import {
+  DANGER_NAMES,
+  FAMILY_NAMES,
+  LEGENDS,
+  RARITY_NAMES,
+  companionOfEntry,
+  companionTemplateId,
+  formatMoney,
+  guardWarning,
+  guardsIn,
+  isChallenger,
+  itemById,
+  pactById,
+  relicById,
+  rerollPrice,
+} from '@jeu-iso/shared';
+import type { Danger, World } from '@jeu-iso/shared';
+import { cardIcon, goodsIcon, paint } from './goods.ts';
+import { button, h, warned } from './dom.ts';
+import { statCard } from './statCard.ts';
+
+const head = (title: string, sub?: string): HTMLElement =>
+  h(
+    'div',
+    { class: 'gp-head' },
+    h('span', { class: 'gp-title' }, title),
+    sub ? h('span', { class: 'gp-sub' }, sub) : null,
+  );
+
+/** Tableau des dégâts : une barre par combattant, du plus fort au plus faible. */
+function damageTable(by: RunStats['by']): HTMLElement | null {
+  const rows = Object.values(by).sort((a, b) => b.damage - a.damage);
+  const top = rows[0]?.damage ?? 0;
+  if (top === 0) return null;
+  return h(
+    'div',
+    { class: 'rw-dmg' },
+    ...rows.map((x) =>
+      h(
+        'div',
+        {},
+        h('b', {}, x.name),
+        h(
+          'span',
+          { class: 'bar' },
+          h('i', { style: `width:${Math.max(2, Math.round((x.damage / top) * 100))}%` }),
+        ),
+        h('span', { class: 'n' }, `${x.damage}`),
+        h('span', { class: 'k' }, x.kills ? `${x.kills} abattu${x.kills > 1 ? 's' : ''}` : ''),
+      ),
+    ),
+  );
+}
+
+/** Le bilan d'une vague, seul à l'écran avant tout le reste. */
+export function waveReport(run: SurvivalState, next: () => void): HTMLElement[] {
+  const r = run.report;
+  if (!r) return [];
+  const chip = (icon: HTMLElement | null, text: string, title = ''): HTMLElement =>
+    h('span', { class: 'rw-chip', title }, icon, text);
+  const lost = [
+    r.heartLost ? `Le cœur a perdu ${r.heartLost} PV.` : 'Le cœur n’a pas été touché.',
+    r.guardsLost
+      ? `${r.guardsLost} garde${r.guardsLost > 1 ? 's' : ''} perdu${r.guardsLost > 1 ? 's' : ''}.`
+      : '',
+    r.bags.length ? `Sac récupéré : ${r.bags.join(', ')}.` : '',
+  ].filter(Boolean);
+  return [
+    head(`Vague ${r.wave} repoussée`),
+    h(
+      'div',
+      { class: 'gp-body rw-report' },
+      h('p', { class: 'story' }, lost.join(' ')),
+      run.contractNote
+        ? h('p', { class: /tenu/.test(run.contractNote) ? 'gain' : 'loss' }, run.contractNote)
+        : null,
+      h('h3', {}, 'Butin'),
+      h(
+        'div',
+        { class: 'rw-chips' },
+        chip(goodsIcon('or'), `+${formatMoney(r.gold)}`, 'Or gagné'),
+        r.pieces
+          ? chip(goodsIcon('pieces'), `+${r.pieces} pièces`, 'Pièces de construction')
+          : null,
+        ...r.loot.map((x) =>
+          chip(
+            goodsIcon(x.id),
+            `${itemById(x.id).name}${x.qty > 1 ? ` ×${x.qty}` : ''}`,
+            itemById(x.id).description,
+          ),
+        ),
+      ),
+      ...(r.by && Object.keys(r.by).length
+        ? [h('h3', {}, 'Dégâts de la vague'), damageTable(r.by)]
+        : []),
+      h('div', { class: 'rw-foot' }, button('Continuer', next, { primary: true })),
+    ),
+  ];
+}
+
+/** Une carte de vague : sa famille, sa rareté, ce qu'elle donne. */
+function waveCard(s: GameState, world: World, r: Reward, take: () => void): HTMLElement {
+  const w = warned(guardWarning(s, guardsIn(r)));
+  const recruit = companionOfEntry(r.id);
+  const level = isChallenger(s) ? 3 : (s.survival?.level ?? 3);
+  const profile = recruit ? world.templates[companionTemplateId(recruit, level)] : undefined;
+  return h(
+    'button',
+    { type: 'button', class: `rw-card r${r.rarity ?? 1}`, onclick: w.ask(take) },
+    h(
+      'span',
+      { class: 'kind' },
+      h('i', {}, r.family ? FAMILY_NAMES[r.family] : ''),
+      h('em', {}, RARITY_NAMES[r.rarity ?? 1]),
+    ),
+    h('span', { class: 'pic' }, cardIcon(r)),
+    h('b', {}, r.label),
+    recruit && profile ? statCard(recruit, profile) : null,
+    h('span', { class: 'desc' }, r.description),
+    w.note,
+  );
+}
+
+/** Trois cartes, une seule à garder ; ou payer pour en voir trois autres. */
+export function rewardWindow(
+  s: GameState,
+  world: World,
+  run: SurvivalState,
+  act: { take: (index: number) => void; reroll: () => void; later: () => void },
+): HTMLElement[] {
+  const price = rerollPrice(s, run.offerRolls ?? 0);
+  return [
+    head('Gardez une carte', `Vague ${run.wave}`),
+    h(
+      'div',
+      { class: 'gp-body' },
+      h(
+        'div',
+        { class: 'rw-cards' },
+        ...(run.offer ?? []).map((r, i) => waveCard(s, world, r, () => act.take(i))),
+      ),
+      h(
+        'div',
+        { class: 'rw-foot' },
+        button(`Trois autres cartes · ${formatMoney(price)}`, act.reroll, {
+          title: 'Chaque relance de la vague coûte le double de la précédente.',
+          disabled: s.money < price ? 'Pas assez d’or.' : false,
+        }),
+        h('span', { class: 'gp-money' }, formatMoney(s.money)),
+        button('Plus tard', act.later, {
+          title: 'La carte se choisit aussi depuis l’Intendance (étape Récompense).',
+        }),
+      ),
+    ),
+  ];
+}
+
+/** Au maximum de reliques : laquelle rendre pour prendre celle-ci. */
+export function swapWindow(
+  run: SurvivalState,
+  wanted: Reward,
+  act: { drop: (id: string) => void; back: () => void },
+): HTMLElement[] {
+  return [
+    head('Laquelle rendez-vous ?'),
+    h(
+      'div',
+      { class: 'gp-body' },
+      h(
+        'div',
+        { class: 'rw-swap' },
+        goodsIcon(wanted.id),
+        h('span', {}, h('b', {}, wanted.label), h('span', { class: 'desc' }, wanted.description)),
+      ),
+      h(
+        'p',
+        { class: 'gp-hint' },
+        'Vous portez le maximum de reliques. Choisissez celle qui part.',
+      ),
+      h(
+        'div',
+        { class: 'sv-relics' },
+        ...(run.relics ?? []).map((id) =>
+          h(
+            'button',
+            { type: 'button', class: 'sv-reward relic', onclick: () => act.drop(id) },
+            goodsIcon(id),
+            h('b', {}, relicById(id)?.name ?? id),
+            h('span', { class: 'desc' }, relicById(id)?.effect ?? ''),
+          ),
+        ),
+      ),
+      h('div', { class: 'rw-foot' }, button('Garder les miennes', act.back)),
+    ),
+  ];
+}
+
+/** Trésor légendaire réuni : plein écran. */
+export function legendScreen(id: LegendId, done: () => void): HTMLElement {
+  const el = h(
+    'div',
+    { class: 'rw-legend', role: 'alertdialog' },
+    h('span', { class: 'glow' }),
+    h('span', { class: 'pic' }, paint('relique-gemme')),
+    h('i', {}, 'Trésor légendaire'),
+    h('b', {}, LEGENDS[id].name),
+    h('p', {}, LEGENDS[id].effect),
+    button(
+      'Continuer',
+      () => {
+        el.remove();
+        done();
+      },
+      { primary: true },
+    ),
+  );
+  return el;
+}
+
+/** Le récit de la run : la route vague par vague, qui a frappé, le meilleur coup, ce qu'on portait. */
+export function runStory(run: SurvivalState): HTMLElement[] {
+  const st = run.stats;
+  const list = (title: string, items: (HTMLElement | null)[]): HTMLElement | null =>
+    items.length ? h('div', { class: 'rw-kept' }, h('h3', {}, title), ...items) : null;
+  const icon = (key: string, name: string, effect: string): HTMLElement =>
+    h('span', { class: 'rw-ico', title: `${name} : ${effect}` }, paint(key), h('i', {}, name));
+  return [
+    ...(st?.waves.length
+      ? [
+          h('h3', {}, 'La route'),
+          h(
+            'ol',
+            { class: 'rw-route' },
+            ...st.waves.map((w) =>
+              h(
+                'li',
+                {
+                  class: `${w.boss ? 'boss' : w.danger ? `d${w.danger}` : ''}${w.heart ? ' hurt' : ''}`,
+                  title: [
+                    w.place ? `Après : ${w.place}` : 'Depuis la base',
+                    w.danger ? DANGER_NAMES[w.danger as Danger] : '',
+                    w.heart ? `Cœur : −${w.heart} PV` : 'Cœur intact',
+                  ]
+                    .filter(Boolean)
+                    .join('\n'),
+                },
+                h('b', {}, String(w.wave)),
+                h('span', {}, w.name),
+                h('i', {}, w.heart ? `−${w.heart}` : ''),
+              ),
+            ),
+          ),
+        ]
+      : []),
+    ...(st && Object.keys(st.by).length
+      ? [h('h3', {}, 'Dégâts de la run'), damageTable(st.by)].filter((x) => x !== null)
+      : []),
+    ...(st?.best
+      ? [
+          h(
+            'p',
+            { class: 'rw-best' },
+            'Meilleur coup : ',
+            h('b', {}, `${st.best.amount} dégâts`),
+            `, ${st.best.name} sur ${st.best.target}, vague ${st.best.wave}.`,
+          ),
+        ]
+      : []),
+    ...[
+      list('Trésors et reliques', [
+        ...(run.legends ?? []).map((id) =>
+          icon('relique-gemme', LEGENDS[id].name, LEGENDS[id].effect),
+        ),
+        ...(run.relics ?? []).map((id) =>
+          icon(`relique-${id}`, relicById(id)?.name ?? id, relicById(id)?.effect ?? ''),
+        ),
+      ]),
+      list(
+        'Pactes',
+        (run.pacts ?? []).map((id) =>
+          icon(
+            `pacte-${id}`,
+            pactById(id)?.name ?? id,
+            [pactById(id)?.power, pactById(id)?.curse].filter(Boolean).join(' '),
+          ),
+        ),
+      ),
+    ].filter((x) => x !== null),
+  ];
+}

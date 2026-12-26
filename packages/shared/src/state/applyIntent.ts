@@ -13,6 +13,7 @@ import { applyItemIntent } from '../inventory/actions.ts';
 import type { Ctx } from '../combat/core.ts';
 import { NeedDecision, RuleError, log } from '../combat/core.ts';
 import { isHero } from '../combat/summons.ts';
+import { rerollOffer } from '../survival/cards.ts';
 import { startNextWave, continueRun } from '../survival/run.ts';
 import { arrive, travel } from '../survival/outing.ts';
 import {
@@ -20,6 +21,8 @@ import {
   cureScar,
   settleEvent,
   choosePact,
+  rerollMarket,
+  rollRewards,
   careFor,
   chooseRelic,
   chooseReward,
@@ -142,6 +145,16 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => reinforceHeart(ctx), intent, answers);
     case 'plateWork':
       return applyWithCtx(state, world, (ctx) => plateWork(ctx, intent), intent, answers);
+    case 'rerollOffer':
+      return applyWithCtx(
+        state,
+        world,
+        (ctx) => rerollOffer(ctx, (wave) => rollRewards(ctx, wave)),
+        intent,
+        answers,
+      );
+    case 'rerollMarket':
+      return applyWithCtx(state, world, (ctx) => rerollMarket(ctx), intent, answers);
     case 'orderGuard':
       return applyWithCtx(state, world, (ctx) => orderGuard(ctx, intent), intent, answers);
     case 'placeGuard':

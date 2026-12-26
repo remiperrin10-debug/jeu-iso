@@ -18,7 +18,7 @@ import { weaponById } from '../data/items.ts';
 import { TIER, hasTier } from './tiers.ts';
 import { bossById } from '../data/bosses.ts';
 import { spellById } from '../data/spells.ts';
-import { fearless, hasBoon, hasRelic, isChallenger } from './relics.ts';
+import { fearless, hasBoon, hasMinor, hasRelic, isChallenger } from './relics.ts';
 import { maxHpOf, restRecovery } from '../combat/conditions.ts';
 import { addEffect } from '../combat/effects.ts';
 import { ageScars, hasScar, scarDef, scarsOf } from './scars.ts';
@@ -44,13 +44,15 @@ import {
   grantReward,
   rollRelicOffer,
   aliveCompanions,
+  openMarket,
   rollRewards,
 } from './shop.ts';
 import { chosenThreat, cursedDef, hasPact, leaderOf, repairedHp, threatDef } from './threats.ts';
 import { withRunDice } from './daily.ts';
 import { drawSides, planSides, sideName } from './sides.ts';
 import { outingDue, planOuting } from './outing.ts';
-import { hasLegend } from './region.ts';
+import { PLACES, hasLegend } from './region.ts';
+import { settleContract } from './cards.ts';
 import { fieldOf } from './field.ts';
 import { WORK_POINTS_START, workPointsPerWave } from './works.ts';
 import { formatMoney } from '../data/equipment.ts';
@@ -237,6 +239,7 @@ export function startNextWave(ctx: Ctx): void {
   run.nextBoss = null;
   run.nextThreat = null;
   run.eventNote = null;
+  run.tally = { heartLost: 0, guardsLost: 0, mageKills: 0, rounds: 0 };
   armDefenders(ctx);
   const xp = spawned.reduce(
     (n, c) => n + creatureXp(templateOf(ctx.world, c).level, partyLevel),
@@ -284,6 +287,14 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
   // Étape 3 : or, récompense à choisir, montée de niveau.
   s.money += gold;
   ctx.events.push({ type: 'moneyChanged', delta: gold });
+  delete run.offerRolls;
+  settleContract(ctx);
+  if (hasPact(s, 'legion'))
+    grantReward(
+      ctx,
+      { kind: 'reinforcement', id: 'garde', qty: 2, label: 'Deux recrues', description: '' },
+      'Légion des perdus',
+    );
   withRunDice(ctx, `fin ${run.wave}`, () => {
     // Bonus de la menace repoussée, avant de tirer la suite.
     if (run.boss) run.relicOffer = rollRelicOffer(ctx);
@@ -294,6 +305,7 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
     // Lot 10, étape 4 : butin des ennemis (et coffre du chef après une élite).
     dropWaveLoot(ctx, run.wave, fallen);
   });
+  withRunDice(ctx, `étal ${run.wave}`, () => openMarket(ctx));
   planSides(ctx);
   const bags = recoverBags(ctx);
   const mage = s.creatures.find((c) => c.id === run.heroId);
@@ -306,6 +318,10 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
     }),
     bags,
     toll: run.toll ?? {},
+    by: run.tally?.by ?? {},
+    heartLost: run.tally?.heartLost ?? 0,
+    guardsLost: run.tally?.guardsLost ?? 0,
+    ...(run.works ? { pieces: workPointsPerWave(s) } : {}),
   };
   delete run.toll;
   if (run.works) {
@@ -339,6 +355,7 @@ function enemyEdge(s: GameState): Creature['edge'] {
     ...(attack ? { attack } : {}),
     ...(hasPact(s, 'ecailles') ? { ac: 1 } : {}),
     ...(hasPact(s, 'voiles') ? { save: 1 } : {}),
+    ...(hasPact(s, 'talion') ? { damage: 3 } : {}),
   };
   return Object.keys(edge).length
     ? { label: hasTier(s, TIER.fierce) ? 'acharné' : 'pacte', ...edge }
@@ -351,6 +368,8 @@ function armDefenders(ctx: Ctx): void {
   const run = s.survival;
   if (!run) return;
   run.phenixUsed = false;
+  run.beat = 0;
+  delete run.contractNote;
   run.grimoireUsed = false;
   for (const c of s.creatures) {
     if (c.side !== 'party' || c.dead) continue;
@@ -364,11 +383,22 @@ function armDefenders(ctx: Ctx): void {
       continue;
     }
     const hero = c.id === run.heroId;
+    if (hasPact(s, 'talion'))
+      c.edge = { ...c.edge, label: c.edge?.label ?? 'talion', damage: (c.edge?.damage ?? 0) + 4 };
+    if (c.npcAlly && hasMinor(s, 'corde')) c.tempHp = Math.max(c.tempHp, 6);
+    if (!c.npcAlly && hasMinor(s, 'bouton')) c.tempHp = Math.max(c.tempHp, 4);
+    if (!c.npcAlly && hasMinor(s, 'semelles')) c.speedFeet += 5;
     // Les PV temporaires ne se cumulent pas : on garde les plus nombreux.
     if (hasBoon(s, 'benis') || (!hero && hasRelic(s, 'banniere'))) c.tempHp = Math.max(c.tempHp, 8);
     if (hasPact(s, 'jambes')) c.speedFeet = Math.max(5, c.speedFeet - 5);
     if (c.npcAlly && hasRelic(s, 'lanterne'))
-      c.edge = { label: 'lanterne des veilleurs', attack: 1, damage: 2 };
+      c.edge = {
+        label: 'lanterne des veilleurs',
+        attack: 1,
+        damage: 2 + (hasPact(s, 'talion') ? 4 : 0),
+      };
+    if (c.npcAlly && hasMinor(s, 'sifflet'))
+      c.edge = { ...c.edge, label: c.edge?.label ?? 'sifflet', attack: (c.edge?.attack ?? 0) + 1 };
     if (hasLegend(s, 'couronne')) {
       c.tempHp = Math.max(c.tempHp, 10);
       c.edge = { ...c.edge, label: c.edge?.label ?? 'couronne', attack: (c.edge?.attack ?? 0) + 1 };
@@ -458,6 +488,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   if (!run) return;
   const fallen = s.creatures.filter((c) => c.side === 'enemy' && c.group === group);
   countKills(ctx, fallen);
+  chronicle(ctx);
   s.creatures = s.creatures.filter((c) => !(c.side === 'enemy' && c.group === group));
   // Fosses à pieux : couvertes de nouveau.
   s.traps = (s.traps ?? []).map((t) => (t.spent ? { ...t, spent: false } : t));
@@ -491,6 +522,8 @@ export function waveRepelled(ctx: Ctx, group: string): void {
     c.speedFeet = t.speedFeet;
     c.tempHp = 0;
     delete c.edge;
+    delete c.risen;
+    delete c.firstWord;
     c.unloaded = [];
     delete c.battleCryBy;
     // Étape 3 : « une fois par jour » : baguettes et Férocité orque reviennent.
@@ -568,6 +601,30 @@ function regroupInside(ctx: Ctx): void {
   }
 }
 
+/** Une ligne de plus au récit de la run : la vague, d'où elle venait, ce qu'elle a coûté au cœur. */
+function chronicle(ctx: Ctx): void {
+  const run = ctx.s.survival;
+  if (!run) return;
+  if (run.tally) run.tally = { ...run.tally, rounds: ctx.s.combat?.round ?? 0 };
+  const p = run.region?.places[run.region.at];
+  const boss = bossById(run.boss?.id);
+  const stats = run.stats ?? { by: {}, waves: [] };
+  run.stats = {
+    ...stats,
+    waves: [
+      ...stats.waves,
+      {
+        wave: run.wave,
+        name: boss?.name ?? threatDef(Math.max(1, run.wave), run.threat).name,
+        ...(p && p.id !== 0 ? { place: PLACES[p.kind].name } : {}),
+        ...(run.threat && !boss ? { danger: run.threat.danger } : {}),
+        ...(boss ? { boss: true } : {}),
+        heart: run.tally?.heartLost ?? 0,
+      },
+    ],
+  };
+}
+
 /** Raison de la défaite, ou null si la vague continue. */
 export function survivalLoss(s: GameState): string | null {
   const run = s.survival;
@@ -590,6 +647,7 @@ export function survivalLost(ctx: Ctx, reason: string): void {
   if (!run) return;
   run.phase = 'lost';
   run.lostReason = reason;
+  chronicle(ctx);
   // Les ennemis tombés pendant la vague perdue comptent aussi.
   countKills(
     ctx,

@@ -13,7 +13,7 @@ import { abandonEngines, catapultRound, wearWorks } from './siege.ts';
 import { bossPhase, bossRound } from './bosses.ts';
 import { maxHpOf } from './conditions.ts';
 import { heal } from './core.ts';
-import { hasPact, hasRelic, isChallenger } from '../survival/relics.ts';
+import { hasMinor, hasPact, hasRelic, isChallenger } from '../survival/relics.ts';
 import { stenchAtTurnStart } from './monsters12.ts';
 import {
   confusedTurn,
@@ -127,6 +127,7 @@ export function startCombat(ctx: Ctx, target: Creature): void {
       (stealth ? (t.skills?.stealth ?? 0) : t.perception) -
       (stealth ? c.frightened : perceptionStatusPenalty(c, true) - perceptionBonus(c)) +
       (t.abilities.incredibleInitiative ? 2 : 0) +
+      (c.id === ctx.s.survival?.heroId && hasMinor(ctx.s, 'plume') ? 2 : 0) +
       (c.side === 'enemy' && hasPact(s, 'avant-garde') ? 4 : 0);
     totals[c.id] = natural + modifier;
     ctx.events.push({
@@ -254,6 +255,10 @@ export function startTurn(ctx: Ctx, id: string): void {
   if (hasEffect(c, 'quickened') && canAct(c)) {
     combat.actionsLeft += 1;
     combat.quickenedLeft = 1;
+  }
+  if (id === ctx.s.survival?.heroId && canAct(c)) {
+    if (hasPact(ctx.s, 'ermite')) combat.actionsLeft += 1;
+    if (hasRelic(ctx.s, 'verbe')) c.firstWord = true;
   }
   // Relique « Sablier fendu » : une action de plus au premier round.
   if (combat.round === 1 && id === ctx.s.survival?.heroId && hasRelic(ctx.s, 'sablier')) {
@@ -410,6 +415,16 @@ export function endTurn(ctx: Ctx, between?: (ended: Creature) => void): void {
   settle(ctx);
 }
 
+/** Nouveau round : pièges réarmés (Ressort d'horloger), chaudrons remplis (Chaudron sans fond). */
+function windUp(ctx: Ctx): void {
+  const s = ctx.s;
+  if (!s.survival) return;
+  if (hasRelic(s, 'ressort'))
+    s.traps = (s.traps ?? []).map((t) => (t.spent ? { ...t, spent: false } : t));
+  if (hasRelic(s, 'fond'))
+    for (const c of s.creatures) if (c.structure === 'cauldron' && !c.dead) c.unloaded = [];
+}
+
 /** Survie : le dernier ennemi debout est repéré, et fonce sur le cœur : plus de cache-cache. */
 function exposeLast(ctx: Ctx): void {
   const s = ctx.s;
@@ -453,6 +468,7 @@ function advance(ctx: Ctx, turnEnded = true): void {
       bossRound(ctx);
       catapultRound(ctx);
       wearWorks(ctx);
+      windUp(ctx);
     }
     const id = combat.order[next] ?? '';
     const c = ctx.s.creatures.find((x) => x.id === id);

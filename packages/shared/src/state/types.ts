@@ -142,6 +142,10 @@ export interface Creature {
   structure?: StructureKind;
   /** Garde du fortin : allié mené par l'IA, que les joueurs ne contrôlent pas. */
   npcAlly?: boolean;
+  /** Relique « Linceul du veilleur » : ce garde s'est déjà relevé pendant la vague. */
+  risen?: boolean;
+  /** Relique « Premier verbe » : le prochain sort de ce tour coûte une action de moins. */
+  firstWord?: boolean;
   /** Garde : l'ordre reçu en préparation (absent : à son idée). */
   guardOrder?: GuardOrder;
   /** Porte barrée : l'ennemi ne l'ouvre pas, il doit la briser. */
@@ -656,6 +660,21 @@ export interface EventRoll {
   kept?: boolean;
 }
 
+/** Chiffres de toute la run : qui a frappé, le meilleur coup, les vagues traversées. */
+export interface RunStats {
+  /** Dégâts et ennemis abattus, par combattant (« gardes » et « ouvrages » regroupés). */
+  by: Record<string, { name: string; damage: number; kills: number }>;
+  best?: { name: string; amount: number; target: string; wave: number };
+  waves: {
+    wave: number;
+    name: string;
+    place?: string;
+    danger?: number;
+    boss?: boolean;
+    heart: number;
+  }[];
+}
+
 export interface SurvivalState {
   /** Carte de la run (absente des runs d'avant les nouvelles cartes : le fortin). */
   mapId?: SurvivalMapId;
@@ -690,8 +709,32 @@ export interface SurvivalState {
   pendingLevel?: number | null;
   /** Récompenses proposées après la vague (on en garde une), ou null. */
   offer?: Reward[] | null;
-  /** Boss vaincu : reliques proposées (on en garde une), ou null. */
+  /** Relances des cartes déjà payées pour cette vague. */
+  offerRolls?: number;
+  /** Étal du moment : les articles tirés, celui en promotion, les relances payées. */
+  market?: { ids: string[]; promo: string | null; rolls: number };
+  /** Améliorations d'ouvrages et reliques mineures (survival/cards.ts). */
+  upgrades?: string[];
+  minors?: string[];
+  /** Contrat à tenir pendant la prochaine vague, et ce qu'il a donné à la dernière. */
+  contract?: { id: string; prize: Reward };
+  contractNote?: string;
+  /** Ce que la vague en cours a coûté (contrats). */
+  tally?: {
+    heartLost: number;
+    guardsLost: number;
+    mageKills: number;
+    rounds: number;
+    by?: RunStats['by'];
+  };
+  /** Toute la run, pour l'écran de fin. */
+  stats?: RunStats;
+  /** Relique « Métronome » : sorts préparés lancés pendant la vague. */
+  beat?: number;
+  /** Boss vaincu (ou relique gagnée à quatre reliques) : ce qu'on propose, ou null. */
   relicOffer?: Reward[] | null;
+  /** D'où vient l'offre de reliques, quand ce n'est pas un boss. */
+  relicWhy?: string;
   /** Menaces proposées pour la prochaine vague (null : la vague d'origine), et celle choisie. */
   threats?: Threat[] | null;
   nextThreat?: number | null;
@@ -771,6 +814,11 @@ export interface SurvivalState {
     /** Renforts tombés dont le sac est revenu à l'intendance. */
     bags: string[];
     toll: Partial<Record<TollSource, { damage: number; kills: number }>>;
+    /** Dégâts de la vague par combattant, et ce qu'elle a coûté. */
+    by?: RunStats['by'];
+    heartLost?: number;
+    guardsLost?: number;
+    pieces?: number;
   };
   /** Pièges achetés, pas encore posés. */
   stock?: { caltrops: number };
@@ -923,7 +971,10 @@ export type Intent =
   /** Lot 7, étape 3 (survie) : garder une des récompenses proposées après la vague. */
   | { type: 'chooseReward'; index: number }
   /** Survie : garder une des reliques du boss vaincu. */
-  | { type: 'chooseRelic'; index: number }
+  /** `drop` : la relique que l'on rend pour prendre celle-ci, quand on en a le maximum. */
+  | { type: 'chooseRelic'; index: number; drop?: string }
+  | { type: 'rerollOffer' }
+  | { type: 'rerollMarket' }
   /** Survie : choisir la prochaine menace (on peut changer d'avis avant de lancer la vague). */
   | { type: 'chooseThreat'; index: number }
   /** Survie : continuer après la victoire (mode sans fin). */

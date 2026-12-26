@@ -21,7 +21,6 @@ import {
   survivalMapOf,
   arrivalSides,
   damagedWorks,
-  CHALLENGER_TIERS,
   challengerTier,
   isChallenger,
   maxHpOf,
@@ -33,6 +32,8 @@ import {
   outingDue,
   guardWarning,
   guardsIn,
+  CHALLENGER_TIERS,
+  maxRelics,
   formatMoney,
   bossById,
   livingBoss,
@@ -60,14 +61,20 @@ import type { Session } from '../session.ts';
 import { CampPanel, rewardCard, pactCard } from './campPanel.ts';
 import { RegionPanel } from './regionPanel.ts';
 import { MapPlan } from './mapPlan.ts';
+import { legendScreen, rewardWindow, runStory, swapWindow, waveReport } from './runWindows.ts';
+import { ShopPanel } from './shopPanel.ts';
 import { button, h, portraitImg, warned } from './dom.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { degreeClass, fateWheel, rollDegree } from './fateWheel.ts';
 import { HeroSetupForm, LevelUpForm, lastStart } from './heroBuilder.ts';
-import { winTier } from './tiers.ts';
+import { openTier, winTier } from './tiers.ts';
 
 /** Récit illustré : une scène peinte (public/images/evenements) à gauche du texte. */
-function tale(image: string | undefined, look: string, ...text: HTMLElement[]): HTMLElement {
+function tale(
+  image: string | undefined,
+  look: string,
+  ...text: (HTMLElement | null)[]
+): HTMLElement {
   if (!image) return h('div', {}, ...text);
   const src = image.includes('/') ? `images/${image}.webp` : `images/evenements/${image}.webp`;
   const img = h('img', { src, alt: '' });
@@ -153,6 +160,7 @@ export class SurvivalPanel {
   private readonly camp: CampPanel;
   private readonly plan: MapPlan;
   private readonly route: RegionPanel;
+  private readonly shop: ShopPanel;
   private readonly modal: HTMLElement;
   /** Bloque la carte derrière une fenêtre qui attend une décision. */
   private readonly veil = h('div', { class: 'sv-veil hidden' });
@@ -189,6 +197,15 @@ export class SurvivalPanel {
         this.refresh();
       },
       openMap: () => this.route.open(),
+      openShop: () => this.shop.open(),
+      openCards: () => {
+        this.cardsLater = -1;
+        this.refresh();
+      },
+    });
+    this.shop = new ShopPanel(session, {
+      act: (intent) => this.act(intent),
+      closed: () => this.refresh(),
     });
     this.route = new RegionPanel(session, {
       travel: (place) => this.act({ type: 'travel', place }),
@@ -213,6 +230,7 @@ export class SurvivalPanel {
       this.end,
       this.event,
       this.route.el,
+      this.shop.el,
       this.modal,
     );
     session.subscribe(() => this.refresh());
@@ -223,7 +241,7 @@ export class SurvivalPanel {
     });
     game.events.on('heart-hit', (amount: number) => this.heartHit(amount));
     game.events.on('map-tool', (tool: MapTool | null) => this.setTool(tool));
-    onEscape(ESCAPE.sheet, () => this.route.close());
+    onEscape(ESCAPE.sheet, () => this.shop.close() || this.route.close());
     onEscape(ESCAPE.tool, () => {
       const placing = !!this.tool;
       this.setTool(null);
@@ -362,6 +380,7 @@ export class SurvivalPanel {
     if (!prep) this.setTool(null);
     this.plan.refresh(prep);
     if (!hush || !prep) this.camp.refresh(s, prep);
+    this.shop.refresh(s, prep);
     this.refreshLevelUp(s, prep);
     this.refreshEvent(s, prep);
     this.refreshRoute(s, prep);
@@ -391,6 +410,7 @@ export class SurvivalPanel {
     const free =
       !this.busy &&
       !this.levelForm &&
+      this.reportSeen === run.wave &&
       !run.offer?.length &&
       !run.relicOffer?.length &&
       !run.eventId &&
@@ -524,9 +544,34 @@ export class SurvivalPanel {
   }
 
   /** Boss vaincu : son portrait, et une relique à garder parmi trois. */
-  private bossDown(run: SurvivalState, offer: readonly Reward[]): void {
+  private bossDown(s: GameState, run: SurvivalState, offer: readonly Reward[]): void {
     const boss = bossById(run.boss?.id);
     const relics = offer.some((r) => r.id !== 'or');
+    const full = (run.relics ?? []).length >= maxRelics(s);
+    const take = (r: Reward, index: number): void => {
+      // Au maximum : il faut d'abord dire laquelle on rend.
+      if (full && r.id !== 'or') {
+        this.swap = index;
+        this.refresh();
+      } else this.act({ type: 'chooseRelic', index });
+    };
+    // Une relique gagnée ailleurs (prime, événement), alors qu'on en a déjà le maximum.
+    if (run.relicWhy) {
+      this.event.replaceChildren(
+        h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, run.relicWhy)),
+        h(
+          'div',
+          { class: 'gp-body' },
+          h(
+            'p',
+            { class: 'story' },
+            'Vous portez déjà toutes les reliques que vous pouvez éveiller. Échangez l’une des vôtres, ou prenez l’or.',
+          ),
+          h('div', { class: 'sv-relics' }, ...offer.map((r, i) => rewardCard(r, () => take(r, i)))),
+        ),
+      );
+      return;
+    }
     this.event.replaceChildren(
       h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, 'Boss vaincu')),
       h(
@@ -543,32 +588,116 @@ export class SurvivalPanel {
             h(
               'p',
               { class: 'story' },
-              relics
-                ? 'Dans ses affaires, trois objets chargés de magie. Vous ne pourrez en éveiller qu’un.'
-                : 'Vous portez déjà toutes les reliques que vous pouvez éveiller. Il reste son or.',
+              !relics
+                ? 'Il reste son or.'
+                : full
+                  ? 'Dans ses affaires, trois objets chargés de magie. Vous portez déjà le maximum : échangez l’une de vos reliques, ou prenez l’or.'
+                  : 'Dans ses affaires, trois objets chargés de magie. Vous ne pourrez en éveiller qu’un.',
             ),
           ),
         ),
-        h(
-          'div',
-          { class: 'sv-relics' },
-          ...offer.map((r, i) => rewardCard(r, () => this.act({ type: 'chooseRelic', index: i }))),
-        ),
+        h('div', { class: 'sv-relics' }, ...offer.map((r, i) => rewardCard(r, () => take(r, i)))),
       ),
     );
   }
 
+  /** Bilan de la vague d'abord, puis les reliques d'un boss, puis les trois cartes. Vrai : affichée. */
+  private waveWindows(s: GameState, run: SurvivalState): boolean {
+    if (this.legend) {
+      this.event.classList.add('hidden');
+      return true;
+    }
+    const show = (key: string, look: string, draw: () => HTMLElement[]): boolean => {
+      this.event.classList.remove('boss');
+      this.event.classList.toggle('cards', look === 'cards');
+      if (key !== this.eventKey) {
+        this.eventKey = key;
+        this.event.replaceChildren(...draw());
+        this.event.classList.remove('hidden');
+      }
+      return true;
+    };
+    if (run.report?.wave === run.wave && this.reportSeen !== run.wave)
+      return show(`bilan|${run.wave}`, '', () =>
+        waveReport(run, () => {
+          this.reportSeen = run.wave;
+          this.eventKey = '-';
+          this.refresh();
+        }),
+      );
+    this.reportSeen = run.wave;
+    if (run.relicOffer?.length || !run.offer?.length || this.cardsLater === run.wave) return false;
+    return show(`cartes|${s.rev}`, 'cards', () =>
+      rewardWindow(s, this.session.world, run, {
+        take: (index) => void this.act({ type: 'chooseReward', index }),
+        reroll: () => void this.act({ type: 'rerollOffer' }),
+        later: () => {
+          this.cardsLater = run.wave;
+          this.refresh();
+        },
+      }),
+    );
+  }
+  private reportSeen = -1;
+  /** « Plus tard » : la vague dont on a remis les cartes à plus tard. */
+  private cardsLater = -1;
+  /** Relique voulue, au maximum : on choisit celle qui part. */
+  private swap: number | null = null;
+
+  private swapFor(run: SurvivalState, wanted: Reward, index: number): void {
+    this.event.replaceChildren(
+      ...swapWindow(run, wanted, {
+        drop: (drop) => {
+          this.swap = null;
+          this.act({ type: 'chooseRelic', index, drop });
+        },
+        back: () => {
+          this.swap = null;
+          this.refresh();
+        },
+      }),
+    );
+  }
+
+  /** Trois fragments réunis : l'annonce prend tout l'écran, une fois. */
+  private watchLegends(run: SurvivalState | null | undefined): void {
+    const have = run?.legends?.length ?? 0;
+    if (!run || this.legendsKnown === null || run.phase === 'setup') {
+      this.legendsKnown = run ? have : null;
+      return;
+    }
+    const got = run.legends?.[have - 1];
+    if (have <= this.legendsKnown || !got || this.busy) {
+      if (have < this.legendsKnown) this.legendsKnown = have;
+      return;
+    }
+    this.legendsKnown = have;
+    sound.play('bienfait', { duck: true });
+    this.legend = legendScreen(got, () => {
+      this.legend = null;
+      this.refresh();
+    });
+    document.body.append(this.legend);
+  }
+  private legendsKnown: number | null = null;
+  private legend: HTMLElement | null = null;
+
   /** Boss vaincu ; sinon l'événement : texte et choix, puis le dénouement jusqu'à « Continuer ». */
   private refreshEvent(s: GameState, prep: boolean): void {
     const run = s.survival;
-    const relics = prep && !this.busy ? run?.relicOffer : null;
+    this.watchLegends(run);
+    if (run && prep && !this.busy && this.waveWindows(s, run)) return;
+    this.event.classList.remove('cards');
+    const relics = prep && !this.busy && !this.legend ? run?.relicOffer : null;
     this.event.classList.toggle('boss', !!relics?.length);
     if (run && relics?.length) {
-      const key = `boss|${run.wave}`;
+      const key = `boss|${run.wave}|${relics.map((r) => r.id).join()}|${this.swap ?? ''}`;
       if (key === this.eventKey) return;
       this.eventKey = key;
       this.event.classList.remove('hidden');
-      this.bossDown(run, relics);
+      const wanted = this.swap === null ? undefined : relics[this.swap];
+      if (wanted) this.swapFor(run, wanted, this.swap ?? 0);
+      else this.bossDown(s, run, relics);
       return;
     }
     const note = prep ? run?.eventNote : null;
@@ -587,7 +716,10 @@ export class SurvivalPanel {
       return;
     }
     const wanted =
-      !this.busy && !this.levelForm && (event || (note && noteKey !== this.noteClosed));
+      !this.busy &&
+      !this.levelForm &&
+      !this.legend &&
+      (event || (note && noteKey !== this.noteClosed));
     if (!run || !wanted) {
       this.event.classList.add('hidden');
       this.eventKey = '';
@@ -671,7 +803,10 @@ export class SurvivalPanel {
         h(
           'div',
           { class: 'sv-choices' },
-          ...event.choices.map((c, i) => this.eventChoice(s, run, c, i)),
+          // Un choix que ce mode interdit toujours ne s'affiche pas.
+          ...event.choices.flatMap((c, i) =>
+            c.calm && isChallenger(s) ? [] : [this.eventChoice(s, run, c, i)],
+          ),
         ),
       ),
     );
@@ -921,7 +1056,10 @@ export class SurvivalPanel {
     this.shownEnd = key;
     const won = run.phase === 'won';
     const tier = challengerTier(s);
+    const best = openTier() - 1;
     if (won && tier > 0) winTier(tier);
+    // Un palier vaincu pour la première fois ouvre le suivant.
+    const newTier = won && tier > best && tier < CHALLENGER_TIERS.length ? tier + 1 : 0;
     // Étape 4 : place au tableau des scores (runs sur le compte seulement).
     const rankLine = h(
       'p',
@@ -968,8 +1106,12 @@ export class SurvivalPanel {
               : `${run.lostReason ?? 'Défaite.'} ${run.victory ? `Votre victoire reste acquise. Mode sans fin : vague ${run.wave}.` : `Vague atteinte : ${run.wave}/${WAVE_COUNT}.`}`,
           ),
           h('p', {}, `Ennemis vaincus : ${run.kills} · XP gagnés : ${run.xp}.`),
+          newTier
+            ? h('p', { class: 'rw-tier' }, `Palier ${newTier} du Challenger débloqué !`)
+            : null,
           rankLine,
         ),
+        ...runStory(run),
         h(
           'p',
           { class: 'gp-hint' },

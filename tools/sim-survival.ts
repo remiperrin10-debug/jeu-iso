@@ -30,6 +30,7 @@ import { writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import type {
+  CardFamily,
   AncestryId,
   GameState,
   HeroSpec,
@@ -384,24 +385,28 @@ export function betweenWaves(s0: GameState, world: World): GameState {
       const i = RELIC_TASTE.indexOf(id);
       return i < 0 ? RELIC_TASTE.length : i;
     };
-    const best = relics.reduce((a, r, i) => (rank(r.id) < rank(relics[a]?.id ?? '') ? i : a), 0);
+    // Au maximum de reliques, l'ordinateur ne fait pas d'échange : il prend l'or (dernier choix).
+    const gold = relics.findIndex((r) => r.id === 'or');
+    const best =
+      gold >= 0
+        ? gold
+        : relics.reduce((a, r, i) => (rank(r.id) < rank(relics[a]?.id ?? '') ? i : a), 0);
     s = apply(s, { type: 'chooseRelic', index: best }, world);
   }
   const guards = (): number => s.creatures.filter((c) => c.npcAlly && !c.dead).length;
   const offer = s.survival?.offer;
   if (offer?.length) {
-    const pref =
+    const pref: readonly CardFamily[] =
       guards() < 4
-        ? ['reinforcement', 'permanent', 'consumable']
-        : ['permanent', 'reinforcement', 'consumable'];
-    const pick = pref
-      .map((k) =>
-        offer.findIndex(
-          (r) =>
-            r.kind === k && r.id !== 'or' && (companionsAllowed || !r.id.startsWith('renfort-')),
-        ),
-      )
-      .find((i) => i >= 0);
+        ? ['recrues', 'mineure', 'ouvrage', 'objet', 'don', 'contrat', 'sort']
+        : ['mineure', 'ouvrage', 'objet', 'don', 'recrues', 'contrat', 'sort'];
+    const crew = companionsAllowed ? offer.findIndex((r) => r.id.startsWith('renfort-')) : -1;
+    const pick =
+      crew >= 0
+        ? crew
+        : pref
+            .map((k) => offer.findIndex((r) => r.family === k && !r.id.startsWith('renfort-')))
+            .find((i) => i >= 0);
     s = apply(s, { type: 'chooseReward', index: pick ?? 0 }, world);
   }
   // Carte de route : une sortie, puis tout ce qui attend en chemin et sur place.

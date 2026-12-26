@@ -1625,7 +1625,9 @@ export class WorldScene extends Phaser.Scene {
         if (this.skipFrom && mourned) this.skipFrom = null;
         if (c && !this.skipFrom && (boss || mourned)) {
           this.solemn(c, boss);
-          return next(900);
+          // Un boss tombé : deux secondes sans musique ni fenêtre, pour le voir mort.
+          if (boss) sound.hush(2.4);
+          return next(boss ? 2400 : 1100);
         }
         return next(400);
       }
@@ -4195,7 +4197,7 @@ export class WorldScene extends Phaser.Scene {
       'banner',
       boss ? `Boss vaincu : ${c.name.split(',')[0]}` : `${c.name} est tombé`,
     );
-    sound.play(boss ? 'critique' : 'heros-tombe', { duck: true });
+    sound.play(boss ? 'critique' : 'heros-tombe', { duck: !boss });
     this.cameras.main.shake(260, 0.006);
     this.setPace(SLOW);
     window.setTimeout(() => {

@@ -4,6 +4,7 @@
  * ce sont des actions de manipulation, qui provoquent la Frappe réactive. Hors combat, tout est
  * gratuit. Fouiller un coffre et commercer ne se font que hors combat.
  */
+import { hasMinor } from '../survival/relics.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { requireActive, spend } from '../combat/actions.ts';
 import type { Ctx } from '../combat/core.ts';
@@ -189,7 +190,7 @@ function useItem(ctx: Ctx, intent: Extract<Intent, { type: 'useItem' }>): void {
       ? `${c.name} boit ${item.name}${roll ? ` (${roll.text})` : ''}.`
       : `${c.name} fait boire ${item.name} à ${target.name}${roll ? ` (${roll.text})` : ''}.`,
   );
-  if (roll) heal(ctx, target, roll.total, item.name, 'potion');
+  if (roll) heal(ctx, target, roll.total + (hasMinor(ctx.s, 'fiole') ? 5 : 0), item.name, 'potion');
   if (item.drink && combat) drinkEffect(ctx, target, item.name, item.drink);
   settle(ctx);
 }

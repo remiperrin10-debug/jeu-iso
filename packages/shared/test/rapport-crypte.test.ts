@@ -7,7 +7,7 @@ import {
   levelOfCompanion,
   planNextAction,
   rollPacts,
-  rollRewards,
+  recruitReward,
   traineesOf,
   EVENTS,
   applyCombatIntent,
@@ -273,13 +273,13 @@ describe('équilibre', () => {
   it('ajout : la récompense « Entraînement » donne un niveau sans payer', () => {
     let s = apply(rich(), { type: 'survivalBuy', itemId: 'renfort-bram' }, world);
     s.survival!.level = 5;
-    const offer = rollRewards(live(s), 3);
-    expect(offer[1]!.id).toBe('entrainement-bram');
-    s.survival!.offer = offer;
+    const card = recruitReward(live(s), 3, 4000);
+    expect(card.id).toBe('entrainement-bram');
+    s.survival!.offer = [card];
     const money = s.money;
-    s = apply(s, { type: 'chooseReward', index: 1 }, world);
+    s = apply(s, { type: 'chooseReward', index: 0 }, world);
     expect(levelOfCompanion(s.creatures.find((c) => c.companion === 'bram')!)).toBe(4);
-    expect(s.money).toBe(money + (offer[1]!.gold ?? 0));
+    expect(s.money).toBe(money + (card.gold ?? 0));
   });
 
   it('ajout : les gardes ne sont plus en vente', () => {

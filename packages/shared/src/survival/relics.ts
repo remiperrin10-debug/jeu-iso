@@ -151,6 +151,61 @@ export const RELICS: readonly RelicDef[] = [
     name: 'Sceau d’appel',
     effect: 'Les créatures que le magicien convoque apparaissent avec 10 PV temporaires.',
   },
+  // 26/12/2026 : dix reliques qui changent une règle.
+  {
+    id: 'verbe',
+    name: 'Premier verbe',
+    effect: 'Le premier sort du magicien à chaque tour coûte une action de moins (une au moins).',
+  },
+  {
+    id: 'bombe',
+    name: 'Cœur instable',
+    effect:
+      'Une créature convoquée par le magicien qui tombe à 0 PV explose : 3d6 de feu à tous les ennemis à 10 ft.',
+  },
+  {
+    id: 'ressort',
+    name: 'Ressort d’horloger',
+    effect: 'Fosses et filets se réarment à chaque round, et vos chausse-trappes ne s’usent plus.',
+  },
+  {
+    id: 'onde',
+    name: 'Onde de choc',
+    effect:
+      'Quand le magicien tue un ennemi, les dégâts en trop frappent l’ennemi le plus proche à 15 ft.',
+  },
+  {
+    id: 'linceul',
+    name: 'Linceul du veilleur',
+    effect: 'Un garde tué se relève, une fois par vague, avec la moitié de ses PV.',
+  },
+  {
+    id: 'fond',
+    name: 'Chaudron sans fond',
+    effect: 'Vos chaudrons d’huile se remplissent à chaque round.',
+  },
+  {
+    id: 'stupeur',
+    name: 'Bague de stupeur',
+    effect:
+      'Un ennemi qui rate de façon critique sa sauvegarde contre un sort du magicien perd aussi une action à son tour.',
+  },
+  {
+    id: 'avarice',
+    name: 'Couronne d’avarice',
+    effect:
+      'Les sorts du magicien font 1 dégât de plus par tranche de 40 po dans la bourse (5 au plus).',
+  },
+  {
+    id: 'epines',
+    name: 'Cœur d’épines',
+    effect: 'Un ennemi qui blesse le cœur au contact subit 8 dégâts de force.',
+  },
+  {
+    id: 'metronome',
+    name: 'Métronome',
+    effect: 'Un sort préparé sur trois, à chaque vague, ne dépense pas son emplacement.',
+  },
   {
     id: 'bottes',
     name: 'Bottes de brume',
@@ -168,6 +223,16 @@ export function hasRelic(s: GameState, id: string): boolean {
 
 export function hasPact(s: GameState, id: string): boolean {
   return !!s.survival?.pacts?.includes(id);
+}
+
+/** Amélioration d'ouvrage gagnée (survival/cards.ts). */
+export function hasUpgrade(s: GameState, id: string): boolean {
+  return !!s.survival?.upgrades?.includes(id);
+}
+
+/** Relique mineure gagnée (survival/cards.ts). */
+export function hasMinor(s: GameState, id: string): boolean {
+  return !!s.survival?.minors?.includes(id);
 }
 
 /** Mode Challenger, choisi au lancement (survival/challenger.ts). */

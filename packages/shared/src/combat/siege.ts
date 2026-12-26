@@ -28,7 +28,7 @@ import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import { detectionOf, knowsWhere } from '../vision/detection.ts';
 import { fallDamageAndProne } from './climb.ts';
 import { maxHpOf } from './conditions.ts';
-import { isChallenger } from '../survival/relics.ts';
+import { hasUpgrade, isChallenger } from '../survival/relics.ts';
 import type { Ctx } from './core.ts';
 import {
   adjustDamage,
@@ -360,7 +360,7 @@ export function checkBallista(
 
 /** Le trait part : 3d8 + 4 perforants ; critique : dégâts doublés et cible repoussée de 10 ft. */
 export function fireBallista(ctx: Ctx, c: Creature, b: Creature, target: Creature): void {
-  b.unloaded = [EMPTY];
+  b.unloaded = hasUpgrade(ctx.s, 'cliquet') ? [] : [EMPTY];
   const ev = evaluateBallista(ctx.s, ctx.world, c, b, target);
   if (!passFlatCheck(ctx, c, target, detectionOf(ctx.s, ctx.world, c, target))) return;
   const natural = ctx.dice.die(20);
@@ -385,11 +385,16 @@ export function fireBallista(ctx: Ctx, c: Creature, b: Creature, target: Creatur
     degree,
   );
   if (degree !== 'success' && degree !== 'critSuccess') return;
-  const rolls = ctx.dice.dice(3, 8);
+  const count = hasUpgrade(ctx.s, 'carreaux') ? 4 : 3;
+  const rolls = ctx.dice.dice(count, 8);
   const crit = degree === 'critSuccess';
   const base = rolls.reduce((a, x) => a + x, 0) + 4;
   const amount = adjustDamage(ctx, target, crit ? base * 2 : base, 'piercing');
-  log(ctx, 'damage', `Baliste : 3d8 + 4 = ${base}${crit ? ' ×2' : ''} (${DEGREE_LABELS[degree]}).`);
+  log(
+    ctx,
+    'damage',
+    `Baliste : ${count}d8 + 4 = ${base}${crit ? ' ×2' : ''} (${DEGREE_LABELS[degree]}).`,
+  );
   countToll(ctx, 'ballista', target, () => applyDamage(ctx, target, amount, crit));
   const now = ctx.s.creatures.find((x) => x.id === target.id);
   if (crit && now && !now.dead && !now.structure) pushCreature(ctx, b, now, 10);
@@ -410,6 +415,7 @@ export function reloadBallista(ctx: Ctx, c: Creature, ballistaId: string): void 
 export const OIL_DC = 18;
 export const OIL_RANGE = 15;
 export const OIL_DICE = 4;
+const HALF = 'à-moitié';
 /** Marque « vidé » (champ `unloaded` du chaudron) : rempli de nouveau après la vague. */
 const POURED = 'huile';
 
@@ -494,7 +500,9 @@ export function checkOil(
 /** L'huile tombe : 4d6 de feu, Réflexes de base, amis et ennemis. */
 export function pourOil(ctx: Ctx, c: Creature, b: Creature, point: Pos): void {
   const { cells, hit } = evaluateOil(ctx.s, ctx.world, b, point);
-  b.unloaded = [POURED];
+  // Double fond : le premier versement ne vide que la moitié.
+  b.unloaded =
+    hasUpgrade(ctx.s, 'double-fond') && !(b.unloaded ?? []).includes(HALF) ? [HALF] : [POURED];
   ctx.events.push({
     type: 'bossZone',
     creatureId: b.id,

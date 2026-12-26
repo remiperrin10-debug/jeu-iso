@@ -20,7 +20,7 @@ import { samePos } from '../grid/mapIndex.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, GuardOrder, Intent, WorkKind, World } from '../state/types.ts';
-import { hasRelic, isChallenger } from './relics.ts';
+import { hasMinor, hasRelic, isChallenger } from './relics.ts';
 import { MAX_TRAPS } from './shop.ts';
 import { hasScar } from './scars.ts';
 import { hasPact, repairedHp } from './threats.ts';
@@ -33,7 +33,8 @@ export const MAX_WORKS = 24;
 export function workPointsPerWave(s: GameState): number {
   const n =
     WORK_POINTS_PER_WAVE +
-    (hasRelic(s, 'enclume') ? 2 : 0) -
+    (hasRelic(s, 'enclume') ? 2 : 0) +
+    (hasMinor(s, 'equerre') ? 1 : 0) -
     (hasPact(s, 'outils') ? 2 : 0) +
     (hasScar(s, 'filon') ? 3 : 0) -
     (hasScar(s, 'voleur') ? 2 : 0);
@@ -151,9 +152,9 @@ export function maxBallistas(s: GameState): number {
 
 /** Prix d'un ouvrage dans cette run. Les chausse-trappes reçues en cadeau se posent sans payer. */
 export function workCost(s: GameState, kind: WorkKind): number {
-  if (kind === 'ballista' && isChallenger(s)) return CHALLENGER_BALLISTA.cost;
   if (kind === 'caltrops' && (s.survival?.stock?.caltrops ?? 0) > 0) return 0;
-  return WORKS[kind].cost;
+  const cost = kind === 'ballista' && isChallenger(s) ? CHALLENGER_BALLISTA.cost : WORKS[kind].cost;
+  return hasPact(s, 'paille') ? Math.ceil(cost / 2) : cost;
 }
 export const MAX_CAULDRONS = 3;
 
@@ -291,7 +292,13 @@ export function buildWork(ctx: Ctx, intent: Extract<Intent, { type: 'buildWork' 
     const t = ctx.world.templates[def.template];
     if (!t) fail('not_allowed', 'Ouvrage introuvable.');
     while (s.creatures.some((c) => c.id === `bati-${n}`)) n++;
-    s.creatures.push(newCreature(t, `bati-${n}`, def.name, mapId, pos, 'fortin'));
+    const built = newCreature(t, `bati-${n}`, def.name, mapId, pos, 'fortin');
+    // Pacte « Bâtisseur pressé » : moitié prix, moitié moins solide.
+    if (hasPact(s, 'paille')) {
+      built.bonusHp = -Math.floor(t.hpMax / 2);
+      built.hp += built.bonusHp;
+    }
+    s.creatures.push(built);
     run.works = { ...run.works, placed: [...run.works.placed, `bati-${n}`] };
   }
   run.works = { ...run.works, points: run.works.points - cost };
@@ -324,7 +331,7 @@ export function removeWork(ctx: Ctx, intent: Extract<Intent, { type: 'removeWork
   if (herse && gate && !c && !trap && gate.templateId !== herse.templateId)
     fail('not_allowed', 'Réparez d’abord cette porte.');
   // Challenger : un ouvrage abîmé ne rend qu'une partie de ses pièces.
-  const price = c?.structure === 'ballista' ? workCost(s, 'ballista') : def.cost;
+  const price = trap || def.kind === 'caltrops' ? def.cost : workCost(s, def.kind);
   const max = c ? repairedHp(s, c.structure, maxHpOf(ctx.world, c)) : 1;
   const back =
     c && (c.dead || c.hp < max) ? Math.floor((price * (c.dead ? 0 : c.hp)) / max) : price;

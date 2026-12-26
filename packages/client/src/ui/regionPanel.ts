@@ -16,8 +16,10 @@ import {
   destinations,
   isOpen,
   landBoss,
+  placeGain,
   themeById,
   threatDef,
+  SECOND_LEG,
   travelCosts,
   guardWarning,
   guardsIn,
@@ -73,7 +75,12 @@ export class RegionPanel {
   readonly el: HTMLElement;
   private readonly session: Session;
   private readonly host: RegionHost;
-  private readonly side = h('div', { class: 'rg-side' });
+  private readonly info = h('div', { class: 'rg-info' });
+  /** Le bouton pour partir : toujours au même endroit, en bas. */
+  private readonly foot = h('div', { class: 'rg-foot' });
+  private readonly side = h('div', { class: 'rg-side' }, this.info, this.foot);
+  /** « Vague 5 : boss », une fois pour toute la carte. */
+  private readonly banner = h('div', { class: 'rg-banner hidden' });
   private readonly map = h('div', { class: 'rg-map' });
   /** Lieu choisi d'un clic ; le survol en montre un autre sans le perdre. */
   private picked: number | null = null;
@@ -95,7 +102,12 @@ export class RegionPanel {
           h('span', { class: 'gp-title' }, 'Carte de route'),
           button('Fermer', () => this.close()),
         ),
-        h('div', { class: 'rg-body' }, this.map, this.side),
+        h(
+          'div',
+          { class: 'rg-body' },
+          h('div', { class: 'rg-left' }, this.banner, this.map),
+          this.side,
+        ),
       ),
     );
     this.el.addEventListener('pointerdown', (e) => {
@@ -136,6 +148,12 @@ export class RegionPanel {
     if (key === this.key) return;
     this.key = key;
     this.draw(run.region, run);
+    const wave = run.wave + 1;
+    const boss = !!landBoss(run.region, 0, wave);
+    this.banner.classList.toggle('hidden', !boss);
+    this.banner.textContent = boss
+      ? `Vague ${wave} : boss. La contrée d’où vous revenez décide duquel.`
+      : '';
     this.show(this.picked);
   }
 
@@ -214,7 +232,7 @@ export class RegionPanel {
     // Les noms par-dessus tout : le pion ne les cache pas.
     for (const p of r.places)
       if (go.has(p.id) && p.seen === 2) {
-        const y = p.y + (landBoss(r, p.land, run.wave + 1) ? 47 : 43);
+        const y = p.y + (landBoss(r, p.land, run.wave + 1) ? 36 : 43);
         root.append(svg('text', { class: 'name', x: p.x, y }, PLACES[p.kind].name));
       }
     this.map.replaceChildren(root);
@@ -265,7 +283,6 @@ export class RegionPanel {
       if (open && !boss)
         for (let i = 0; i < danger; i++)
           g.append(svg('circle', { class: 'pip', cx: (i - (danger - 1) / 2) * 9, cy: 27, r: 3.4 }));
-      if (open && boss) g.append(svg('text', { class: 'boss', y: 32 }, 'boss'));
     } else if (p.seen === 1)
       g.append(svg('circle', { class: 'ring', r: 13 }), svg('text', { class: 'ask', y: 1 }, '?'));
     else g.append(svg('circle', { class: 'far', r: 4 }));
@@ -343,10 +360,12 @@ export class RegionPanel {
     const r = run?.region;
     if (!run || !r) return;
     const p = id === null ? undefined : r.places[id];
-    this.side.replaceChildren(
+    const place = p && p.id !== 0 ? p : null;
+    this.info.replaceChildren(
       this.stores(r, run),
-      ...(p && p.id !== 0 ? this.details(s, run, r, p) : this.legend(r, run)),
+      ...(place ? this.details(s, run, r, place) : this.legend(r, run)),
     );
+    this.foot.replaceChildren(...this.leaveRow(r, place));
   }
 
   private stores(r: Region, run: SurvivalState): HTMLElement {
@@ -425,7 +444,6 @@ export class RegionPanel {
     const known = p.seen === 2;
     const land = LANDS[p.land];
     const wave = run.wave + 1;
-    const cost = travelCosts(r).get(p.id);
     const out: (HTMLElement | null)[] = [
       h('h3', {}, known ? PLACES[p.kind].name : 'Dans la brume'),
       h('p', { class: 'gp-sub' }, land.name),
@@ -441,39 +459,46 @@ export class RegionPanel {
             : 'Déjà visité. On peut y repasser, pour une provision.',
         ),
       ];
-    out.push(h('p', { class: 'gain' }, known ? PLACES[p.kind].gain : RUMORS[PLACES[p.kind].rumor]));
+    out.push(
+      h('p', { class: 'gain' }, known ? placeGain(s, p.kind) : RUMORS[PLACES[p.kind].rumor]),
+    );
     if (p.extra && (known || p.extra === 'fragment'))
       out.push(h('p', { class: 'find' }, `Sur place : ${EXTRAS[p.extra].toLowerCase()}.`));
     if (p.doomed)
       out.push(h('p', { class: 'loss' }, 'L’ennemi y mettra le feu après la prochaine vague.'));
     if (known) out.push(this.menace(s, r, p, wave));
-    if (cost === undefined)
-      out.push(
-        h(
-          'p',
-          { class: 'gp-hint' },
-          r.legs >= 2 ? 'Sortie terminée.' : 'Aucun chemin connu n’y mène encore.',
-        ),
-      );
-    else {
-      const dear = cost > r.provisions;
-      out.push(
-        button(
-          cost ? `Y aller · ${cost} provision${cost > 1 ? 's' : ''}` : 'Y aller',
-          () => this.leave(p.id),
-          { primary: true, disabled: dear ? 'Pas assez de provisions.' : false },
-        ),
-      );
-      if (dear)
-        out.push(
-          h(
-            'p',
-            { class: 'loss' },
-            `Il vous manque ${cost - r.provisions} provision${cost - r.provisions > 1 ? 's' : ''}.`,
-          ),
-        );
-    }
     return out.filter((x) => x !== null);
+  }
+
+  /** Le bas du panneau : partir, ou ce qui l'empêche ; et ce que coûterait un second lieu. */
+  private leaveRow(r: Region, p: RegionPlace | null): HTMLElement[] {
+    const cost = p ? travelCosts(r).get(p.id) : undefined;
+    const why = !p
+      ? 'Choisissez un lieu sur la carte.'
+      : p.state
+        ? 'Lieu déjà vu.'
+        : cost === undefined
+          ? r.legs >= 2
+            ? 'Sortie terminée.'
+            : 'Trop loin : il faut d’abord visiter un lieu voisin.'
+          : cost > r.provisions
+            ? `Il vous manque ${cost - r.provisions} provision${cost - r.provisions > 1 ? 's' : ''}.`
+            : null;
+    const second =
+      r.legs === 0
+        ? `Second lieu, le même jour : ${SECOND_LEG} provisions par pas (vous en avez ${r.provisions}).`
+        : r.legs === 1
+          ? 'Second lieu : la vague deviendra la sienne.'
+          : '';
+    return [
+      button(
+        cost ? `Y aller · ${cost} provision${cost > 1 ? 's' : ''}` : 'Y aller',
+        () => (p ? this.leave(p.id) : undefined),
+        { primary: true, disabled: why ?? false },
+      ),
+      h('p', { class: why && p ? 'loss' : 'gp-hint' }, why ?? second),
+      ...(why && second ? [h('p', { class: 'gp-hint' }, second)] : []),
+    ];
   }
 
   /** La vague qui suivrait cette visite. */

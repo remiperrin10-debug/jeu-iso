@@ -10,13 +10,11 @@ import type {
   GameState,
   Intent,
   Reward,
-  ShopEntry,
   BossDef,
   PactOffer,
   Scar,
   Threat,
   SurvivalState,
-  TollSource,
 } from '@jeu-iso/shared';
 import {
   BOONS,
@@ -38,15 +36,8 @@ import {
   SHOP,
   WAVE_COUNT,
   WORKS,
-  itemById,
-  runeUsers,
-  servesWhom,
   usefulWork,
-  companionTemplateId,
   levelOfCompanion,
-  traineesOf,
-  trainingOfEntry,
-  trainingPrice,
   workCount,
   aliveCompanions,
   LANDS,
@@ -60,7 +51,10 @@ import {
   chosenThreat,
   cursedDef,
   damagedWorks,
+  contractById,
   formatMoney,
+  minorById,
+  upgradeById,
   GUARD_ORDERS,
   maxGuards,
   workCost,
@@ -69,33 +63,21 @@ import {
   isChallenger,
   maxHpOf,
   mendCost,
-  maxQty,
   maxRelics,
-  offered,
   pactById,
-  priceOf,
   relicById,
-  runeProblem,
   shopProblem,
   themeById,
   threatDef,
   woundedDefenders,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
-import { itemIcon } from './bagPanel.ts';
+import {} from './bagPanel.ts';
 import { button, h, portraitImg, priceTag, warned } from './dom.ts';
 import type { MapTool } from './survivalPanel.ts';
 import { statCard } from './statCard.ts';
-import { THREAT_FACES, WORK_ICONS } from './campIcons.ts';
-
-/** Icône peinte de l'interface (public/images/icones). */
-function paint(name: string): HTMLElement {
-  return h(
-    'span',
-    { class: 'it-icon paint' },
-    h('img', { src: `images/icones/${name}.webp`, alt: '' }),
-  );
-}
+import { PERK_ICONS, THREAT_FACES, WORK_ICONS } from './campIcons.ts';
+import { goodsIcon, paint } from './goods.ts';
 
 const REWARD_KIND: Readonly<Record<string, string>> = {
   consumable: 'Consommables',
@@ -105,24 +87,12 @@ const REWARD_KIND: Readonly<Record<string, string>> = {
 };
 
 type Step = 'reward' | 'route' | 'prep';
-type Tab = 'care' | 'shop' | 'works' | 'guards';
+type Tab = 'care' | 'works' | 'guards';
 
 const TABS: readonly [Tab, string][] = [
   ['care', 'Soins'],
-  ['shop', 'Boutique'],
   ['works', 'Construction'],
   ['guards', 'Garnison'],
-];
-
-/** Rayons de la boutique. */
-const SHELVES: readonly [string, (e: ShopEntry) => boolean][] = [
-  ['Potions', (e) => e.category === 'consumable' && !e.id.startsWith('parchemin-')],
-  ['Parchemins', (e) => e.id.startsWith('parchemin-')],
-  ['Baguettes', (e) => e.id.startsWith('baguette-')],
-  ['Runes', (e) => e.id.startsWith('rune-')],
-  ['Objets', (e) => e.category === 'permanent' && !/^(baguette|rune)-/.test(e.id)],
-  ['Armes', (e) => e.category === 'weapon'],
-  ['Renforts', (e) => e.category === 'reinforcement'],
 ];
 
 export interface CampHost {
@@ -132,18 +102,10 @@ export interface CampHost {
   setTool: (tool: MapTool | null) => void;
   /** Rouvrir la fenêtre de montée de niveau remise à plus tard. */
   levelUp: () => void;
-  /** Ouvrir la carte de route. */
+  /** Ouvrir la carte de route, la boutique, les trois cartes de récompense. */
   openMap: () => void;
-}
-
-/** Image d'un article ou d'une récompense : objet, garde, renfort, relique ou or. */
-function goodsIcon(id: string): HTMLElement | null {
-  const face = id === 'garde' ? 'garde-fortin' : (companionOfEntry(id) ?? trainingOfEntry(id));
-  if (face) return h('span', { class: 'it-icon face' }, portraitImg(face));
-  if (relicById(id)) return paint(`relique-${id}`);
-  if (id === 'or' || id === 'pieces') return paint(id);
-  if (id === 'chausse-trappes') return paint('ouvrage-chausse-trappes');
-  return itemIcon(id);
+  openShop: () => void;
+  openCards: () => void;
 }
 
 /** Carte d'une récompense, d'une relique… : genre, nom, texte, valeur. */
@@ -182,9 +144,11 @@ export function pactCard(o: PactOffer, onPick: () => void, warn?: string | null)
     { type: 'button', class: 'sv-reward sv-pact', onclick: w.ask(onPick) },
     paint(`pacte-${o.pactId}`),
     h('b', {}, p?.name ?? o.pactId),
-    h('span', { class: 'desc' }, p?.curse ?? ''),
-    h('span', { class: 'gain' }, `Vous gagnez : ${o.gain.label}`),
-    gainText(o.gain),
+    // Pacte de pouvoir : ce qu'il donne dure autant que son prix.
+    p?.power ? h('span', { class: 'gain' }, p.power) : null,
+    h('span', { class: 'desc' }, p?.power ? `En échange : ${p.curse}` : (p?.curse ?? '')),
+    p?.power ? null : h('span', { class: 'gain' }, `Vous gagnez : ${o.gain.label}`),
+    p?.power ? null : gainText(o.gain),
     w.note,
   );
 }
@@ -208,14 +172,6 @@ const WORK_NAMES: Readonly<Record<string, readonly [string, string]>> = {
   standard: ['Étendard', 'Étendards'],
 };
 
-const TOLL_NAMES: Readonly<Record<TollSource, string>> = {
-  pit: 'fosses',
-  caltrops: 'chausse-trappes',
-  barrel: 'barils',
-  oil: 'huile bouillante',
-  ballista: 'balistes',
-};
-
 /** Gardes en vie, dans l'ordre de leur numéro. */
 const guardsOf = (s: GameState): Creature[] => s.creatures.filter((c) => c.npcAlly && !c.dead);
 
@@ -229,8 +185,6 @@ export class CampPanel {
   /** Étape ouverte à la main (null : la première qui attend une décision). */
   private view: Step | null = null;
   private tab: Tab = 'works';
-  private shelf = 'Potions';
-  private readonly qty = new Map<string, number>();
   private sell = 5;
   private boonsOpen = false;
 
@@ -262,7 +216,7 @@ export class CampPanel {
       this.view = null;
       const hurt = woundedDefenders(s, this.session.world).length > 0;
       const broken = damagedWorks(s, this.session.world).length > 0;
-      this.tab = hurt ? 'care' : run.wave === 0 || broken ? 'works' : 'shop';
+      this.tab = hurt && !broken ? 'care' : 'works';
     }
     const key = `${s.rev}|${this.open}|${this.host.tool() ?? ''}|${this.view ?? ''}|${this.tab}`;
     if (key === this.key) return;
@@ -300,8 +254,8 @@ export class CampPanel {
     );
     // Garder la position de lecture : le panneau est redessiné à chaque choix.
     const scroll = this.el.querySelector('.sv-camp-body')?.scrollTop ?? 0;
-    const same = this.el.dataset['step'] === `${step}${this.tab}${this.shelf}`;
-    this.el.dataset['step'] = `${step}${this.tab}${this.shelf}`;
+    const same = this.el.dataset['step'] === `${step}${this.tab}`;
+    this.el.dataset['step'] = `${step}${this.tab}`;
     this.el.replaceChildren(head, ...(steps.length > 1 ? [this.stepBar(steps, step)] : []), body);
     body.scrollTop = same ? scroll : 0;
   }
@@ -370,24 +324,9 @@ export class CampPanel {
   private rewardStep(run: SurvivalState): HTMLElement[] {
     if (!run.offer?.length) return [h('p', { class: 'gp-hint' }, 'Récompense choisie.')];
     return [
-      h('h3', {}, `Vague ${run.wave} repoussée : gardez une récompense`),
-      h(
-        'div',
-        { class: 'sv-rewards' },
-        ...run.offer.map((r, i) =>
-          rewardCard(
-            r,
-            () => this.decide({ type: 'chooseReward', index: i }),
-            this.recruit(this.session.state, companionOfEntry(r.id) ?? ''),
-            guardWarning(this.session.state, guardsIn(r)),
-          ),
-        ),
-      ),
-      h(
-        'p',
-        { class: 'gp-hint' },
-        'Trois récompenses de valeur proche, toutes utilisables tout de suite.',
-      ),
+      h('h3', {}, `Vague ${run.wave} repoussée`),
+      h('p', { class: 'gp-hint' }, 'Trois cartes vous attendent : une seule à garder.'),
+      button('Voir les trois cartes', () => this.host.openCards(), { primary: true }),
     ];
   }
 
@@ -403,7 +342,12 @@ export class CampPanel {
             'li',
             {},
             paint(`pacte-${id}`),
-            h('span', {}, h('b', {}, p?.name ?? id), ` : ${p?.curse ?? ''}`),
+            h(
+              'span',
+              {},
+              h('b', {}, p?.name ?? id),
+              ` : ${[p?.power, p?.curse].filter(Boolean).join(' ')}`,
+            ),
           );
         }),
       ),
@@ -554,59 +498,37 @@ export class CampPanel {
         ),
       ),
     );
-    // Les onglets d'abord : ils restent à la même hauteur d'une vague à l'autre.
+    const shop = h(
+      'button',
+      { type: 'button', class: 'sv-shop', onclick: () => this.host.openShop() },
+      portraitImg('intendant'),
+      h('span', {}, h('b', {}, 'Boutique'), h('i', {}, this.shopLine(s))),
+    );
+    // La boutique et les onglets d'abord : ils ne bougent pas d'une vague à l'autre.
     return [
+      shop,
       tabs,
       ...this.levelRow(run),
-      ...this.report(run),
       ...this.summary(s, run),
       ...(this.tab === 'care'
         ? this.careTab(s)
         : this.tab === 'works' && run.works
           ? this.worksTab(s, run, run.works)
-          : this.tab === 'guards'
-            ? this.guardsTab(s)
-            : this.shopTab(s, run)),
+          : this.guardsTab(s)),
     ];
   }
 
-  /** Bilan de la vague : son butin en une ligne, puis ce que pièges et engins ont fait. */
-  private report(run: SurvivalState): HTMLElement[] {
-    const r = run.report;
-    if (!r || r.wave !== run.wave) return [];
-    const toll = (Object.keys(TOLL_NAMES) as TollSource[]).flatMap((k) => {
-      const x = r.toll[k];
-      return x
-        ? [
-            `${TOLL_NAMES[k]} ${x.damage}${x.kills ? ` (${x.kills} mort${x.kills > 1 ? 's' : ''})` : ''}`,
-          ]
-        : [];
-    });
-    return [
-      h(
-        'div',
-        { class: 'sv-loot' },
-        h('b', {}, `Butin de la vague ${r.wave}`),
-        h('span', { class: 'it', title: 'Or gagné' }, goodsIcon('or'), `+${formatMoney(r.gold)}`),
-        ...r.loot.map((x) =>
-          h(
-            'span',
-            { class: 'it', title: itemById(x.id).description },
-            goodsIcon(x.id),
-            `${itemById(x.id).name}${x.qty > 1 ? ` ×${x.qty}` : ''}`,
-          ),
-        ),
-      ),
-      ...(r.bags.length
-        ? [h('p', { class: 'gp-hint' }, `Sac récupéré : ${r.bags.join(', ')}.`)]
-        : []),
-      ...(toll.length
-        ? [h('p', { class: 'gp-hint' }, `Dégâts infligés : ${toll.join(' · ')}.`)]
-        : []),
-    ];
+  /** « Étal du jour : 6 articles · promotion : Rune de frappe ». */
+  private shopLine(s: GameState): string {
+    const market = s.survival?.market;
+    if (!market) return 'Potions, runes, renforts';
+    const promo = SHOP.find((e) => e.id === market.promo);
+    return promo && !shopProblem({ ...s, money: 1e9 }, promo)
+      ? `Six articles du jour. En promotion : ${promo.name}`
+      : 'Six articles du jour, soins et renforts';
   }
 
-  /** Le magicien, ses renforts, et les effets qui durent. */
+  /** Le magicien, ses renforts, et les effets qui durent : repliés, comptés, à ouvrir. */
   private summary(s: GameState, run: SurvivalState): HTMLElement[] {
     const out: HTMLElement[] = [];
     const nextLevel = Object.entries(LEVEL_UPS).find(([w]) => Number(w) > run.wave);
@@ -617,77 +539,86 @@ export class CampPanel {
           'p',
           { class: 'gp-hint' },
           [
-            `${run.hero.name}, niveau ${run.level ?? 3}${nextLevel ? ` (niveau ${nextLevel[1]} après la vague ${nextLevel[0]}${Number(nextLevel[0]) > WAVE_COUNT && !run.endless ? ', en mode sans fin' : ''})` : ''}`,
+            `${run.hero.name}, niveau ${run.level ?? 3}${nextLevel ? ` (${nextLevel[1]} après la vague ${nextLevel[0]})` : ''}`,
             allies.length
-              ? `Renforts ${allies.length}/${maxCompanions(s)} : ${allies.map((c) => (isChallenger(s) ? `${c.name} (niveau ${levelOfCompanion(c)})` : c.name)).join(', ')}${traineesOf(s).length ? ' ; entraînement possible, rayon Renforts' : ''}`
+              ? `Renforts ${allies.length}/${maxCompanions(s)} : ${allies.map((c) => (isChallenger(s) ? `${c.name} (niv. ${levelOfCompanion(c)})` : c.name)).join(', ')}`
               : '',
           ]
             .filter(Boolean)
             .join('. ') + '.',
         ),
       );
-    if (run.boons?.length)
+    const contract = run.contract ? contractById(run.contract.id) : undefined;
+    if (contract && run.contract)
       out.push(
         h(
-          'ul',
-          { class: 'sv-pacts sv-boons' },
-          ...run.boons.map((b) => h('li', { class: boonLine(b).good ? '' : 'bad' }, BOONS[b])),
+          'p',
+          { class: 'sv-contract' },
+          h('b', {}, contract.name),
+          ` ${contract.effect} Tenu : ${run.contract.prize.label}.`,
         ),
       );
-    if (run.scars?.length)
-      out.push(
-        h(
-          'ul',
-          { class: 'sv-pacts sv-boons' },
-          ...run.scars.map((x) =>
-            h('li', { class: scarDef(x.id).good ? '' : 'bad' }, this.scarText(s, x)),
-          ),
-        ),
+    const line = (icon: string | null, name: string, effect: string, kind = ''): HTMLElement =>
+      h(
+        'li',
+        { class: kind },
+        icon ? paint(icon) : null,
+        h('span', {}, name ? h('b', {}, name) : null, name ? ` : ${effect}` : effect),
       );
-    const relics = run.relics ?? [];
+    const good = [
+      ...(run.legends ?? []).map((id) =>
+        line('relique-gemme', LEGENDS[id].name, LEGENDS[id].effect),
+      ),
+      ...(run.relics ?? []).map((id) =>
+        line(`relique-${id}`, relicById(id)?.name ?? id, relicById(id)?.effect ?? ''),
+      ),
+      ...(run.minors ?? []).map((id) =>
+        line(
+          PERK_ICONS[`mineure-${id}`] ?? null,
+          minorById(id)?.name ?? id,
+          minorById(id)?.effect ?? '',
+        ),
+      ),
+      ...(run.upgrades ?? []).map((id) =>
+        line(
+          PERK_ICONS[`ouvrage-${id}`] ?? null,
+          upgradeById(id)?.name ?? id,
+          upgradeById(id)?.effect ?? '',
+        ),
+      ),
+    ];
+    const mixed = [
+      ...(run.boons ?? []).map((b) => line(null, '', BOONS[b], boonLine(b).good ? '' : 'bad')),
+      ...(run.scars ?? []).map((x) =>
+        line(null, '', this.scarText(s, x), scarDef(x.id).good ? '' : 'bad'),
+      ),
+    ];
     const pacts = run.pacts ?? [];
-    const legends = run.legends ?? [];
-    if (relics.length + pacts.length + legends.length > 0) {
-      const box = h(
-        'details',
-        { class: 'sv-lasting', open: this.boonsOpen },
-        h(
-          'summary',
-          {},
-          [
-            relics.length ? `Reliques ${relics.length}/${maxRelics(s)}` : '',
-            pacts.length ? `Pactes ${pacts.length}` : '',
-            legends.length ? 'Trésor légendaire' : '',
-          ]
-            .filter(Boolean)
-            .join(' · '),
-        ),
-        h(
-          'ul',
-          { class: 'sv-pacts' },
-          ...legends.map((id) =>
-            h(
-              'li',
-              {},
-              paint('relique-gemme'),
-              h('span', {}, h('b', {}, LEGENDS[id].name), ` : ${LEGENDS[id].effect}`),
-            ),
-          ),
-          ...relics.map((id) => {
-            const r = relicById(id);
-            return h(
-              'li',
-              {},
-              paint(`relique-${id}`),
-              h('span', {}, h('b', {}, r?.name ?? id), ` : ${r?.effect ?? ''}`),
-            );
-          }),
-        ),
-        ...this.pactList(run),
-      ) as HTMLDetailsElement;
-      box.addEventListener('toggle', () => (this.boonsOpen = box.open));
-      out.push(box);
-    }
+    if (good.length + mixed.length + pacts.length === 0) return out;
+    const relics = (run.relics ?? []).length;
+    const others = (run.minors ?? []).length + (run.upgrades ?? []).length;
+    const box = h(
+      'details',
+      { class: 'sv-lasting', open: this.boonsOpen },
+      h(
+        'summary',
+        {},
+        [
+          run.legends?.length ? 'Trésor légendaire' : '',
+          relics ? `Reliques ${relics}/${maxRelics(s)}` : '',
+          others ? `Améliorations ${others}` : '',
+          pacts.length ? `Pactes ${pacts.length}` : '',
+          mixed.length ? `Effets passagers ${mixed.length}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      ),
+      mixed.length ? h('ul', { class: 'sv-pacts sv-boons' }, ...mixed) : null,
+      good.length ? h('ul', { class: 'sv-pacts' }, ...good) : null,
+      ...this.pactList(run),
+    ) as HTMLDetailsElement;
+    box.addEventListener('toggle', () => (this.boonsOpen = box.open));
+    out.push(box);
     return out;
   }
 
@@ -786,197 +717,6 @@ export class CampPanel {
       rows.push(all);
     }
     return [...rows, ...this.scarRows(s), hint];
-  }
-
-  /** Pour qui l'on achète : le héros choisi ici, le magicien au départ. */
-  private buyerOf(s: GameState): string {
-    const team = [s.survival?.heroId ?? '', ...aliveCompanions(s).map((c) => c.id)];
-    return this.buyer && team.includes(this.buyer) ? this.buyer : (team[0] ?? '');
-  }
-  private buyer: string | null = null;
-
-  /** « Dans le sac de : Fenn, Kael, Bram ». */
-  private buyers(s: GameState): HTMLElement[] {
-    const allies = aliveCompanions(s);
-    if (allies.length === 0) return [];
-    const mage = s.creatures.find((c) => c.id === s.survival?.heroId);
-    const now = this.buyerOf(s);
-    return [
-      h(
-        'div',
-        { class: 'sv-buyers' },
-        h('span', {}, 'Dans le sac de'),
-        ...[...(mage ? [mage] : []), ...allies].map((c) =>
-          h(
-            'button',
-            {
-              type: 'button',
-              class: `sv-buyer${c.id === now ? ' on' : ''}`,
-              onclick: () => {
-                this.buyer = c.id;
-                this.redraw();
-              },
-            },
-            c.name,
-          ),
-        ),
-      ),
-    ];
-  }
-
-  /** Boutique : un rayon à la fois, du moins cher au plus cher, avec la quantité. */
-  private shopTab(s: GameState, run: SurvivalState): HTMLElement[] {
-    const open = SHELVES.map(([name, fits]) => ({
-      name,
-      list: SHOP.filter((e) => fits(e) && offered(s, e.id) && run.wave >= e.minWave).sort(
-        (a, b) => a.price - b.price,
-      ),
-    })).filter((x) => x.list.length > 0);
-    const shelf = open.find((x) => x.name === this.shelf) ?? open[0];
-    const shelves = h(
-      'div',
-      { class: 'sv-shelves' },
-      ...open.map((x) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            class: `sv-shelf${x === shelf ? ' on' : ''}`,
-            onclick: () => {
-              this.shelf = x.name;
-              this.redraw();
-            },
-          },
-          x.name,
-        ),
-      ),
-    );
-    return [
-      shelves,
-      ...(shelf?.list.some((e) => e.kind === 'item') ? this.buyers(s) : []),
-      ...(shelf?.name === 'Renforts' ? this.trainingRows(s) : []),
-      ...(shelf?.list ?? []).map((e) => this.shopRow(s, e)),
-      ...(shelf?.name === 'Renforts'
-        ? [
-            h(
-              'p',
-              { class: 'gp-hint' },
-              isChallenger(s)
-                ? 'Mode Challenger : un renfort est joué par vous. Il arrive au niveau 3 ; les suivants se paient ici ou se gagnent en récompense, et il reste un niveau sous le magicien. Il meurt à 0 PV et ne revient pas.'
-                : 'Un renfort est joué par vous, au niveau du magicien ; à terre à la fin d’une vague, il se relève à 1 PV ; mort, il ne revient pas.',
-            ),
-          ]
-        : []),
-    ];
-  }
-
-  /** Profil d'un renfort au niveau où il arriverait. */
-  private recruit(s: GameState, id: string): CreatureTemplate | undefined {
-    const level = isChallenger(s) ? 3 : (s.survival?.level ?? 3);
-    return this.session.world.templates[companionTemplateId(id, level)];
-  }
-
-  /** Challenger : payer un niveau à un renfort en retard sur le magicien. */
-  private trainingRows(s: GameState): HTMLElement[] {
-    return traineesOf(s).flatMap((c) => {
-      const id = c.companion ?? '';
-      const level = levelOfCompanion(c);
-      const templates = this.session.world.templates;
-      const now = templates[c.templateId];
-      const then = templates[companionTemplateId(id, level + 1)];
-      const price = trainingPrice(s, level + 1);
-      if (!now || !then) return [];
-      return [
-        h(
-          'div',
-          { class: `sv-item train${s.money < price ? ' off' : ''}` },
-          goodsIcon(`entrainement-${id}`),
-          h(
-            'div',
-            { class: 'what' },
-            h('b', {}, `Entraîner ${c.name} : niveau ${level} → ${level + 1}`),
-            statCard(id, now, then),
-          ),
-          h(
-            'div',
-            { class: 'buy' },
-            button(
-              `Payer · ${formatMoney(price)}`,
-              () => void this.host.act({ type: 'trainCompanion', companionId: id }),
-              { disabled: s.money < price ? 'Pas assez d’or.' : false },
-            ),
-          ),
-        ),
-      ];
-    });
-  }
-
-  private shopRow(s: GameState, e: ShopEntry): HTMLElement {
-    const recruit = companionOfEntry(e.id);
-    const profile = recruit ? this.recruit(s, recruit) : undefined;
-    const most = maxQty(s, e);
-    const qty = Math.min(this.qty.get(e.id) ?? 1, most);
-    const why = shopProblem(s, e, qty);
-    // Une rune de propriété se vend avant la rune de puissance qu'elle demande : le dire.
-    const users = e.id.startsWith('rune-') && !why ? runeUsers(s, e.id) : [];
-    const note =
-      users.length === 1 && users[0]?.id === s.survival?.heroId ? runeProblem(s, e.id) : null;
-    const serves = e.kind === 'item' && !why ? servesWhom(s, this.session.world, e.id) : null;
-    const set = (n: number): void => {
-      this.qty.set(e.id, Math.max(1, Math.min(most, n)));
-      this.redraw();
-    };
-    return h(
-      'div',
-      { class: `sv-item${why ? ' off' : ''}` },
-      goodsIcon(e.id),
-      h(
-        'div',
-        { class: 'what' },
-        h('b', {}, e.name),
-        profile && recruit
-          ? statCard(recruit, profile)
-          : h('span', { class: 'desc' }, e.description),
-        serves
-          ? h(
-              'span',
-              { class: serves.length ? 'serves' : 'note' },
-              serves.length ? `Sert à ${serves.join(', ')}` : 'Ne sert à aucun de vos héros',
-            )
-          : null,
-        note ? h('span', { class: 'note' }, `Pas encore utilisable. ${note}`) : null,
-      ),
-      h(
-        'div',
-        { class: 'buy' },
-        most > 1
-          ? h(
-              'span',
-              { class: 'sv-qty' },
-              button('−', () => set(qty - (qty > 5 ? 5 : 1)), {
-                disabled: qty <= 1 ? 'Un au moins' : false,
-              }),
-              h('b', {}, String(qty)),
-              button('+', () => set(qty < 5 ? qty + 1 : qty + 5), {
-                disabled: qty >= most ? `${most} au plus` : false,
-              }),
-            )
-          : null,
-        button(
-          `Acheter · ${formatMoney(priceOf(s, e) * qty)}`,
-          () => {
-            this.qty.delete(e.id);
-            this.host.act({
-              type: 'survivalBuy',
-              itemId: e.id,
-              ...(qty > 1 ? { qty } : {}),
-              ...(e.kind === 'item' ? { forId: this.buyerOf(s) } : {}),
-            });
-          },
-          { disabled: why ?? false },
-        ),
-      ),
-    );
   }
 
   /** Améliorer : le cœur et les ouvrages. */

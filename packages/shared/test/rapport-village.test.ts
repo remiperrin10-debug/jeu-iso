@@ -175,7 +175,7 @@ describe('Intendance (n° 29 à 32)', () => {
     for (let seed = 1; seed < 12; seed++) {
       const ctx = { ...live(s), dice: createRoller(seed) };
       for (const o of rollPacts(ctx) ?? []) {
-        if (o.gain.kind === 'relic') continue;
+        if (o.gain.kind === 'relic' || o.gain.id === 'pouvoir') continue;
         const weights = [1, 2, 3].map((w) => pactWorth(s, w as 1 | 2 | 3, 4));
         expect(weights.some((w) => Math.abs(w - (o.gain.worth ?? 0)) <= 500)).toBe(true);
       }
@@ -184,6 +184,7 @@ describe('Intendance (n° 29 à 32)', () => {
 
   it('une rune par héros : le magicien puis son renfort', () => {
     let s = start();
+    delete s.survival!.market;
     s.money = 100_000;
     s = buy(s, 'renfort-kael');
     const id = 'rune-puissance-arme-1';

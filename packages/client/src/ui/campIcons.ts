@@ -1,5 +1,33 @@
-/** Images de l'Intendance : visage de chaque menace, icône de chaque ouvrage. */
+/** Images de l'Intendance : visage de chaque menace, icône des ouvrages et des cartes. */
 import type { WorkKind } from '@jeu-iso/shared';
+
+/** Icône de chaque amélioration d'ouvrage, relique mineure et contrat (celles d'autres objets). */
+export const PERK_ICONS: Readonly<Record<string, string>> = {
+  'ouvrage-barbeles': 'ouvrage-chausse-trappes',
+  'ouvrage-fosses': 'ouvrage-fosse',
+  'ouvrage-poudre': 'ouvrage-baril',
+  'ouvrage-etoffe': 'ouvrage-etendard',
+  'ouvrage-madriers': 'ouvrage-palissade',
+  'ouvrage-carreaux': 'baliste-tir',
+  'ouvrage-cottes': 'bouclier',
+  'ouvrage-double-fond': 'ouvrage-chaudron',
+  'ouvrage-cliquet': 'recharger',
+  'mineure-fiole': 'infirmerie',
+  'mineure-plume': 'relique-vent',
+  'mineure-bouton': 'relique-passeur',
+  'mineure-corde': 'echelle',
+  'mineure-gousset': 'or',
+  'mineure-equerre': 'pieces',
+  'mineure-ardoise': 'relique-comptes',
+  'mineure-sifflet': 'relique-cloche',
+  'mineure-semelles': 'relique-bottes',
+  'mineure-dent': 'ignition',
+  'contrat-coeur': 'relique-pierre',
+  'contrat-garnison': 'relique-banniere',
+  'contrat-eclair': 'relique-sablier',
+  'contrat-mage': 'relique-grimoire',
+  'contrat-horde': 'pacte-horde',
+};
 
 /** Portrait de la créature qui mène chaque menace. */
 export const THREAT_FACES: Readonly<Record<string, string>> = {

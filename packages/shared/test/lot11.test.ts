@@ -347,7 +347,7 @@ describe('renforts du mode survie', () => {
   it('pas de personnage en récompense avant la vague 5', () => {
     const s = configured();
     const offer = (wave: number): string =>
-      rollRewards(ctxOf(worldFor(world, s), s, createRoller(wave)), wave)[1]!.id;
+      rollRewards(ctxOf(worldFor(world, s), s, createRoller(wave)), wave)[0]!.id;
     expect(offer(2)).not.toMatch(/^renfort-/);
     expect(offer(5)).toMatch(/^renfort-/);
     expect(offer(8)).toMatch(/^renfort-/);

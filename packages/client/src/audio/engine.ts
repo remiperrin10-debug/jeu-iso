@@ -230,6 +230,17 @@ class Sound {
     });
   }
 
+  /** Silence complet de la musique pendant `s` secondes (mort d'un boss). */
+  hush(s: number): void {
+    const g = this.duck?.gain;
+    const { ctx } = this;
+    if (!g || !ctx) return;
+    const at = ctx.currentTime;
+    g.cancelScheduledValues(at);
+    g.setTargetAtTime(0, at, 0.05);
+    g.setTargetAtTime(1, at + s, 0.8);
+  }
+
   /** Musique en retrait pendant `s` secondes. */
   private lower(at: number, s: number): void {
     const g = this.duck?.gain;
