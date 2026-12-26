@@ -1176,22 +1176,18 @@ function giveOne(ctx: Ctx, id: string, qty: number): void {
 export function grantReward(ctx: Ctx, r: Reward, why: string): void {
   const s = ctx.s;
   const stale = r.kind === 'permanent' && r.id !== 'or' && owns(s, r.id);
-  // Relique déjà gagnée entre-temps, ou maximum atteint : une autre, ou de l'or.
-  if (r.kind === 'relic' && r.id !== 'or') {
-    const run = s.survival;
-    // Maximum atteint : échanger l'une des vôtres, ou prendre l'or.
-    if (run && !hasRelic(s, r.id) && !run.relicOffer?.length && run.phase === 'prep') {
-      const full = (run.relics ?? []).length >= maxRelics(s);
-      if (full) {
-        run.relicOffer = [r, RELIC_GOLD];
-        run.relicWhy = why;
-        log(ctx, 'info', `${why} : ${r.label}, contre l’une de vos reliques.`);
-        return;
-      }
-    }
-    const full = (s.survival?.relics ?? []).length >= maxRelics(s);
-    if (full || hasRelic(s, r.id)) {
-      grantReward(ctx, relicReward(ctx) ?? goldReward('relic', 80), why);
+  // Relique déjà gagnée entre-temps : une autre. Maximum atteint : l'échanger contre l'une des
+  // vôtres, ou prendre l'or ; de l'or tout de suite si un échange attend déjà.
+  const run = s.survival;
+  if (r.kind === 'relic' && r.id !== 'or' && run) {
+    const full = (run.relics ?? []).length >= maxRelics(s);
+    if (full && (run.relicOffer?.length || run.phase !== 'prep'))
+      return grantReward(ctx, RELIC_GOLD, why);
+    if (hasRelic(s, r.id)) return grantReward(ctx, relicReward(ctx) ?? RELIC_GOLD, why);
+    if (full) {
+      run.relicOffer = [r, RELIC_GOLD];
+      run.relicWhy = why;
+      log(ctx, 'info', `${why} : ${r.label}, contre l’une de vos reliques.`);
       return;
     }
   }

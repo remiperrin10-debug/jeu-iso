@@ -69,10 +69,10 @@ import {
 } from '@jeu-iso/shared';
 import { UI_BAR_HEIGHT, characterColor } from '../config.ts';
 import { statusText } from '../render/states.ts';
-import { fourStatsText } from '../ui/statCard.ts';
 import { FONT_TEXT, FONT_TITLE, SkinPanel, buttonBack, iconKey } from '../render/skin.ts';
 import { labelAmong } from '../render/labels.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
+import { SummonPicker } from '../ui/summonPicker.ts';
 import { HudTip } from '../ui/hudTip.ts';
 import { JournalPanel } from '../ui/journalPanel.ts';
 import { SheetPanel } from '../ui/sheetPanel.ts';
@@ -542,6 +542,7 @@ export class CombatHud extends Phaser.Scene {
    * Touche tapée pendant une animation : la dernière est gardée, et jouée à la fin si c'est encore
    * le tour du même héros et si le même bouton est là.
    */
+  private readonly summons = new SummonPicker();
   private queued: { id: string; label: string; i: number } | null = null;
 
   private playQueued(): void {
@@ -580,7 +581,7 @@ export class CombatHud extends Phaser.Scene {
   ): string | undefined {
     const world = this.session.world;
     const left = this.state.combat?.actionsLeft ?? 0;
-    const av = spellAvailability(world, me, spellId);
+    const av = spellAvailability(world, me, spellId, rank);
     if (!av.source) return av.reason ?? 'Sort indisponible';
     const cost = castCost(world, me, spellById(spellId), actions, rank);
     if (left < cost) return `Il faut ${cost} action${cost > 1 ? 's' : ''}`;
@@ -689,14 +690,28 @@ export class CombatHud extends Phaser.Scene {
   ): void {
     const spell = spellById(spellId);
     const rank = extra.rank ?? spell.rank;
-    if (spell.summon || spell.energyChoice || spell.formChoice) {
+    if (spell.summon) {
+      // Les plus fortes d'abord ; neuf au plus (touches 1 à 9).
+      this.summons.open(
+        spell.name,
+        [...summonChoices(spell, rank)].sort((a, b) => b.level - a.level).slice(0, 9),
+        (summonId) =>
+          this.setMode({
+            kind: 'spell',
+            spellId,
+            actions: spell.actions[0] ?? 3,
+            picks: [],
+            rank,
+            summonId,
+            ...(extra.itemId ? { itemId: extra.itemId } : {}),
+          }),
+      );
+      return;
+    }
+    if (spell.energyChoice || spell.formChoice) {
       this.openPopover(
-        spell.energyChoice
-          ? `${spell.name} : quelle énergie ?`
-          : spell.formChoice
-            ? `${spell.name} : quelle forme ?`
-            : `${spell.name} : quelle créature ?`,
-        this.summonItems(me, { spellId, rank, ...(extra.itemId ? { itemId: extra.itemId } : {}) }),
+        spell.energyChoice ? `${spell.name} : quelle énergie ?` : `${spell.name} : quelle forme ?`,
+        this.formItems(me, { spellId, rank, ...(extra.itemId ? { itemId: extra.itemId } : {}) }),
       );
       return;
     }
@@ -726,7 +741,7 @@ export class CombatHud extends Phaser.Scene {
             ? ` · rang ${rank}`
             : '';
         out.push({
-          label: `${'◆'.repeat(actions)}${this.actionsHint(id, actions)}${rankText}${this.spellResource(me, id, slotSpell ? rank : undefined)}`,
+          label: `${'◆'.repeat(actions)}${this.actionsHint(id, actions)}${rankText}${spell.composition && ab.lingeringComposition ? ' · 1 round' : ''}${this.spellResource(me, id, slotSpell ? rank : undefined)}`,
           enabled: !why,
           ...(why ? { why } : {}),
           tip: this.spellDetails(me, id, rank),
@@ -764,21 +779,41 @@ export class CombatHud extends Phaser.Scene {
     variants: ActionButton[],
     tab: Tab,
     icon: string,
+    /** Compositions : un clic rejoue la dernière version choisie sous cette clé. */
+    again?: string,
   ): ActionButton {
     const ok = variants.filter((v) => v.enabled);
     const why = ok.length === 0 ? variants[0]?.why : undefined;
+    const last = again === undefined ? undefined : variants[this.lastVariant.get(again) ?? -1];
+    const replay = last?.enabled ? last : undefined;
+    const kept = variants.map((v, i) => ({
+      ...v,
+      run: () => {
+        if (again !== undefined) this.lastVariant.set(again, i);
+        v.run();
+      },
+    }));
     return {
       tab,
       label,
       icon,
       enabled: ok.length > 0,
       ...(why ? { why } : {}),
-      tip,
+      tip:
+        replay && ok.length > 1
+          ? `${tip}\nClic : comme la dernière fois (${replay.label.replace(/^[◆◇]+( · )?/, '') || 'simple'}). Maj + clic : choisir.`
+          : tip,
       run: () => {
         if (ok.length === 1 && ok[0]) ok[0].run();
-        else this.openPopover(title, variants);
+        else if (replay && !this.shiftHeld()) replay.run();
+        else this.openPopover(title, kept);
       },
     };
+  }
+  private readonly lastVariant = new Map<string, number>();
+
+  private shiftHeld(): boolean {
+    return (this.input.activePointer.event as MouseEvent | undefined)?.shiftKey === true;
   }
 
   /** Points libres et dépensés, en pastilles (●●○). */
@@ -940,7 +975,13 @@ export class CombatHud extends Phaser.Scene {
         const left = slots.filter(
           (x) => x.spellId === id && x.rank === page.rank && !x.used,
         ).length;
-        const count = page.rank !== undefined && !sc.spontaneous ? ` ×${left}` : '';
+        // Dépensé, mais l'objet lié peut encore le relancer : on le dit, au lieu de « ×0 ».
+        const bond =
+          left === 0 &&
+          page.rank !== undefined &&
+          spellAvailability(this.session.world, me, id, page.rank).source === 'bond';
+        const count =
+          page.rank === undefined || sc.spontaneous ? '' : bond ? ' (objet lié)' : ` ×${left}`;
         const star = sc.spontaneous?.signature.includes(id) ? ' ★' : '';
         list.push({
           ...this.choiceButton(
@@ -950,6 +991,7 @@ export class CombatHud extends Phaser.Scene {
             this.spellVariants(me, id, page.rank),
             'spells',
             id,
+            spell.composition ? `${me.id}|${id}` : undefined,
           ),
           page: page.id,
         });
@@ -983,7 +1025,7 @@ export class CombatHud extends Phaser.Scene {
       });
       list.push(
         this.choiceButton(
-          `${def.wand ? 'Baguette' : 'Parchemin'} : ${spell.name}${def.scroll && stack.qty > 1 ? ` ×${stack.qty}` : ''}`,
+          `${def.wand ? 'Baguette' : 'Parchemin'} : ${spell.name} ${'◆'.repeat(spell.actions[0] ?? 2)}${def.scroll && stack.qty > 1 ? ` ×${stack.qty}` : ''}`,
           `${def.name}`,
           `${def.name} — ${this.spellDetails(me, spell.id, src.rank)}\n${spell.summary}`,
           variants,
@@ -1028,8 +1070,8 @@ export class CombatHud extends Phaser.Scene {
     });
   }
 
-  /** Lot 7 : choix de la créature convoquée (2 ou 3 par sort et par rang, Monster Core). */
-  private summonItems(
+  /** Sorts qui demandent un choix avant de partir : l'énergie, ou la forme. */
+  private formItems(
     me: Creature,
     m: { spellId: string; rank: number; itemId?: string },
   ): ActionButton[] {
@@ -1071,41 +1113,6 @@ export class CombatHud extends Phaser.Scene {
             energy: f.id,
           }),
       }));
-    // Les plus fortes d'abord ; neuf au plus (touches 1 à 9).
-    const choices = [...summonChoices(spell, m.rank)].sort((a, b) => b.level - a.level);
-    for (const t of choices.slice(0, 9)) {
-      const attacks = t.attacks
-        .map((a) => {
-          const w = weaponById(a.weaponId);
-          return `${w.name} +${a.bonus}${a.noDamage ? '' : ` (1d${w.die}${a.damageBonus ? (a.damageBonus > 0 ? `+${a.damageBonus}` : a.damageBonus) : ''})`}`;
-        })
-        .join(', ');
-      const extra = [
-        t.abilities.breath ? `${t.abilities.breath.name} (cône, 2 actions)` : '',
-        t.abilities.permanentlySlowed ? 'lent : 1 action' : '',
-        t.attacks.some((a) => a.effects?.includes('knockdown')) ? 'renversement' : '',
-        t.attacks.some((a) => a.effects?.includes('grab')) ? 'empoignade' : '',
-        t.attacks.some((a) => a.afflictionId) ? 'venin' : '',
-        t.abilities.packAttackDie ? 'attaque en meute' : '',
-      ]
-        .filter(Boolean)
-        .join(', ');
-      list.push({
-        label: `${t.name} (niv. ${t.level}) · ${fourStatsText(t)}`,
-        enabled: true,
-        tip: `${t.summary}\nPV ${t.hpMax} · CA ${t.ac} · ${t.speedFeet} ft\n${attacks}${extra ? `\n${extra}` : ''}\nSource : ${t.summon?.source ?? 'Monster Core'}`,
-        run: () =>
-          this.setMode({
-            kind: 'spell',
-            spellId: m.spellId,
-            actions: spell.actions[0] ?? 3,
-            picks: [],
-            rank: m.rank,
-            summonId: t.id,
-            ...(m.itemId ? { itemId: m.itemId } : {}),
-          }),
-      });
-    }
     return list;
   }
 
@@ -1406,7 +1413,7 @@ export class CombatHud extends Phaser.Scene {
       if (ballistaLoaded(ballista))
         add(
           'actions',
-          'Tirer à la baliste',
+          'Tirer à la baliste ◆◆',
           noAction ??
             hands ??
             ((combat?.actionsLeft ?? 0) < 2 ? '2 actions nécessaires' : undefined),
@@ -2296,11 +2303,12 @@ export class CombatHud extends Phaser.Scene {
     const popped = this.popover !== null && Math.abs(this.popover.x - x) < 1;
     const cx = x + this.tileW / 2;
     const left = cx - ICON / 2;
-    const cost = b.label.match(/◆+/)?.[0].length ?? 0;
-    const count = b.label.match(/×(\d+)/)?.[1];
+    const cost = b.label.match(/◆+/)?.[0].length ?? (ONE_ACTION.test(b.label) ? 1 : 0);
+    const stock = b.label.match(/×\d+/)?.[0];
+    const count = stock ?? (b.label.includes('(objet lié)') ? 'lié' : undefined);
     const name = b.label
       .replace(/\s*◆+/g, '')
-      .replace(/\s*×\d+/, '')
+      .replace(/\s*(×\d+|\(objet lié\))/, '')
       .replace(/\s*(▸|\(I\))/g, '')
       .trim();
     const icon = this.add
@@ -2344,7 +2352,7 @@ export class CombatHud extends Phaser.Scene {
     if (count)
       out.push(
         this.add
-          .text(left + ICON - 1, TILE_Y + ICON + 1, `×${count}`, {
+          .text(left + ICON - 1, TILE_Y + ICON + 1, count, {
             ...small,
             fontSize: '13px',
             color: '#f3d68c',
@@ -2547,6 +2555,10 @@ export class CombatHud extends Phaser.Scene {
     this.refresh();
   }
 }
+
+/** Actions à une action dont l'étiquette ne porte pas de losange : la tuile le dessine quand même. */
+const ONE_ACTION =
+  /^(Se relever|Frapper|Lancer|Marcher|Être furtif|Se cacher|Chercher|Se souvenir|Sauter|Escalader|Lever le bouclier|Se mettre à l’abri|(Ouvrir|Fermer|Barrer) la porte|Recharger|Renverser l’échelle|Démoraliser|Ramasser|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre|Maintenir)/;
 
 /** Couleur d'un personnage éclaircie, pour rester lisible sur le bois sombre. */
 function nameColor(id: string): string {

@@ -124,6 +124,7 @@ function spellPicks(
         {
           type: 'button',
           class: `hb-spell${on(id) ? ' on' : ''}`,
+          title: sp.summary,
           onclick: () => onPick(id),
         },
         spellImage(id),
@@ -393,7 +394,7 @@ export class HeroSetupForm {
     const fog = outdoor && settings.fog;
     return h(
       'div',
-      { class: 'hb-field' },
+      { class: 'hb-field hb-where' },
       h('label', { class: 'hb-label' }, 'Carte'),
       h('div', { class: 'hb-maps' }, ...cards),
       h(
@@ -419,25 +420,36 @@ export class HeroSetupForm {
         ),
       ),
       h(
-        'label',
-        { class: `hb-challenger${settings.challenger ? ' on' : ''}` },
-        h('input', {
-          type: 'checkbox',
-          checked: !!settings.challenger,
-          onchange: () => set({ challenger: !settings.challenger }),
-        }),
-        h('b', {}, 'Mode Challenger'),
-        h('span', {}, 'Presque rien ne soigne, et la mort est définitive. Classement à part.'),
+        'p',
+        { class: 'hb-road' },
+        'Dix vagues à repousser. Entre deux, une carte de route : un lieu à visiter, un événement en chemin, et l’ennemi que ce lieu attire.',
       ),
-      this.tierPicker(settings, set),
-      // Toujours là : cocher la case ne fait pas descendre la fiche sous la souris.
       h(
-        'ul',
-        { class: `hb-rules${settings.challenger ? '' : ' off'}` },
-        ...CHALLENGER_RULES.map((r) => h('li', {}, r)),
+        'div',
+        { class: `hb-challenger${settings.challenger ? ' on' : ''}` },
+        h(
+          'label',
+          {},
+          h('input', {
+            type: 'checkbox',
+            checked: !!settings.challenger,
+            onchange: () => set({ challenger: !settings.challenger }),
+          }),
+          h('b', {}, 'Mode Challenger'),
+          h('span', {}, 'Presque rien ne soigne, et la mort est définitive. Classement à part.'),
+        ),
+        button(this.rulesOpen ? 'Masquer les règles' : 'Lire les règles', () => {
+          this.rulesOpen = !this.rulesOpen;
+          this.render();
+        }),
+        this.tierPicker(settings, set),
+        this.rulesOpen
+          ? h('ul', { class: 'hb-rules' }, ...CHALLENGER_RULES.map((r) => h('li', {}, r)))
+          : null,
       ),
     );
   }
+  private rulesOpen = false;
 
   /** Paliers : ceux que les victoires ont ouverts, et la règle que chacun ajoute. */
   private tierPicker(
@@ -469,16 +481,25 @@ export class HeroSetupForm {
         ),
         h('b', {}, CHALLENGER_TIERS[tier - 1]?.name ?? ''),
       ),
-      h(
-        'span',
-        {},
-        tier > 1
-          ? CHALLENGER_TIERS.slice(1, tier)
+      tier > 1
+        ? h(
+            'span',
+            {},
+            CHALLENGER_TIERS.slice(1, tier)
               .map((t) => t.rule)
-              .join(' ')
-          : 'Repousser les dix vagues ouvre le palier suivant : chacun ajoute une règle.',
-      ),
+              .join(' '),
+          )
+        : null,
     );
+  }
+
+  /** Dons et arme : les groupes se partagent les lignes selon leur nombre de choix. */
+  private feats(...groups: (HTMLElement | null)[]): HTMLElement {
+    for (const g of groups) {
+      const n = g?.querySelectorAll('.hb-pick').length ?? 0;
+      g?.style.setProperty('--n', String(n));
+    }
+    return h('div', { class: 'hb-feats' }, ...groups);
   }
 
   /** Nom et couleur : sans redessiner la page (le clic suivant tomberait à côté). */
@@ -581,13 +602,15 @@ export class HeroSetupForm {
       ),
       h(
         'div',
-        { class: 'gp-body hb-body' },
+        { class: 'gp-body hb-body hb-wide' },
         this.mapSection(),
         h(
           'div',
-          { class: 'hb-col' },
-          field(
-            'Nom et couleur',
+          { class: 'hb-who' },
+          h(
+            'div',
+            { class: 'hb-field' },
+            h('label', { class: 'hb-label' }, 'Magicien'),
             h(
               'div',
               { class: 'hb-row' },
@@ -595,20 +618,34 @@ export class HeroSetupForm {
                 class: 'hb-name',
                 type: 'text',
                 maxlength: '24',
+                title: 'Nom',
                 value: s.name,
                 oninput: (e: Event) => this.retouch({ name: (e.target as HTMLInputElement).value }),
               }),
               h('input', {
                 type: 'color',
+                title: 'Couleur',
                 value: s.color,
                 oninput: (e: Event) =>
                   this.retouch({ color: (e.target as HTMLInputElement).value }),
               }),
             ),
+            statBlock(t),
           ),
-          field('Ascendance', h('div', { class: 'hb-cards' }, ...ancestryCards)),
+          field('Ascendance', h('div', { class: 'hb-cards four' }, ...ancestryCards)),
           field(
-            'Don d’ascendance (niveau 1)',
+            'École de magie',
+            h('div', { class: 'hb-cards three' }, ...schoolCards),
+            h(
+              'div',
+              { class: 'hb-help' },
+              `Programme : ${curriculum.join(', ')}. Sort d’école : ${spellById(school.focusSpell).name}.`,
+            ),
+          ),
+        ),
+        this.feats(
+          field(
+            'Don d’ascendance',
             pickCards(
               ANCESTRIES[s.ancestry].feats
                 .filter((id) => (FEATS[id]?.level ?? 1) <= 1)
@@ -617,52 +654,9 @@ export class HeroSetupForm {
               (v) => this.update({ ancestryFeats: [v, ...s.ancestryFeats.slice(1)] }),
             ),
           ),
-          s.innateCantrip !== undefined
-            ? field(
-                'Magie d’un autre monde : tour de magie inné',
-                spellPicks(
-                  ARCANE_CANTRIPS.filter((id) => id !== s.curriculumCantrip),
-                  (id) => id === s.innateCantrip,
-                  (v) =>
-                    this.update({
-                      innateCantrip: v,
-                      cantrips: s.cantrips.filter((x) => x !== v),
-                    }),
-                ),
-              )
-            : null,
-          field('École de magie', h('div', { class: 'hb-cards' }, ...schoolCards)),
-          h(
-            'div',
-            { class: 'hb-help' },
-            `Programme : ${curriculum.join(', ')}. Sort d’école : ${spellById(school.focusSpell).name}. Absents du jeu : ${school.notCoded}.`,
-          ),
-          field(
-            'Don général (niveau 3)',
-            pickCards(general.map(featOption), s.generalFeats[0] ?? '', (v) => setGeneral(0, v)),
-          ),
-          gt
-            ? field(
-                'Formation générale : don général',
-                pickCards(
-                  general.filter((id) => id !== s.generalFeats[0]).map(featOption),
-                  s.generalFeats[1] ?? '',
-                  (v) => setGeneral(1, v),
-                ),
-              )
-            : null,
           field(
             'Arme',
             pickCards(weapons, s.weapon, (v) => this.update({ weapon: v })),
-          ),
-        ),
-        h(
-          'div',
-          { class: 'hb-col' },
-          field('Profil', statBlock(t)),
-          field(
-            'Don de magicien (niveau 2)',
-            pickCards(classL2.map(featOption), s.classFeats[0] ?? '', (v) => setClass(0, v)),
           ),
           na
             ? field(
@@ -675,20 +669,57 @@ export class HeroSetupForm {
               )
             : null,
           field(
-            'Tour de magie du programme',
-            spellPicks(
-              school.cantrips,
-              (id) => id === s.curriculumCantrip,
-              (v) =>
-                this.update({ curriculumCantrip: v, cantrips: s.cantrips.filter((x) => x !== v) }),
-            ),
+            'Don de magicien',
+            pickCards(classL2.map(featOption), s.classFeats[0] ?? '', (v) => setClass(0, v)),
           ),
-          cantripPicker(s, (list) => {
-            this.spec = { ...s, cantrips: list };
-            this.error = '';
-            this.render();
-          }),
+          field(
+            'Don général',
+            pickCards(general.map(featOption), s.generalFeats[0] ?? '', (v) => setGeneral(0, v)),
+          ),
+          gt
+            ? field(
+                'Formation générale : don général',
+                pickCards(
+                  general.filter((id) => id !== s.generalFeats[0]).map(featOption),
+                  s.generalFeats[1] ?? '',
+                  (v) => setGeneral(1, v),
+                ),
+              )
+            : null,
         ),
+        s.innateCantrip !== undefined
+          ? field(
+              'Magie d’un autre monde : tour de magie inné',
+              spellPicks(
+                ARCANE_CANTRIPS.filter((id) => id !== s.curriculumCantrip),
+                (id) => id === s.innateCantrip,
+                (v) =>
+                  this.update({
+                    innateCantrip: v,
+                    cantrips: s.cantrips.filter((x) => x !== v),
+                  }),
+              ),
+            )
+          : null,
+        school.cantrips.length > 1
+          ? field(
+              'Tour de magie du programme',
+              spellPicks(
+                school.cantrips,
+                (id) => id === s.curriculumCantrip,
+                (v) =>
+                  this.update({
+                    curriculumCantrip: v,
+                    cantrips: s.cantrips.filter((x) => x !== v),
+                  }),
+              ),
+            )
+          : null,
+        cantripPicker(s, (list) => {
+          this.spec = { ...s, cantrips: list };
+          this.error = '';
+          this.render();
+        }),
         t?.spellcasting
           ? field(
               'Grimoire (sorts préparés, repris à chaque repos entre deux vagues)',
@@ -954,14 +985,13 @@ export class LevelUpForm {
       ),
       h(
         'div',
-        { class: 'gp-body hb-body' },
-        h(
-          'div',
-          { class: 'hb-col' },
+        { class: 'gp-body hb-body hb-wide' },
+        field(
+          `Niveau ${this.level - 1} → ${this.level}`,
           h('p', { class: 'hb-help' }, gains),
-          field(`Niveau ${this.level - 1} → ${this.level}`, statBlock(t, before)),
+          statBlock(t, before),
         ),
-        h('div', { class: 'hb-col' }, ...rows),
+        ...rows,
         t?.spellcasting
           ? field(
               'Grimoire (sorts préparés)',

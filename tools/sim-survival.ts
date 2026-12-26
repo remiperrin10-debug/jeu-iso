@@ -51,6 +51,9 @@ import {
   maxCompanions,
   aliveCompanions,
   MAX_TRAPS,
+  maxBallistas,
+  prizeSwaps,
+  workCost,
   SCHOOLS,
   WAVES,
   applyIntent,
@@ -323,6 +326,33 @@ const RELIC_TASTE: readonly string[] = [
   'faucon',
   'bottes',
   'sceau',
+  // Ajoutées le 26/12/2026.
+  'linceul',
+  'verbe',
+  'onde',
+  'epines',
+  'metronome',
+  'ressort',
+  'avarice',
+  'stupeur',
+  'bombe',
+  'fond',
+];
+
+/** Malédictions, de la plus légère à la plus lourde pour une équipe qui reste dans la cour. */
+const CURSE_TASTE: readonly string[] = [
+  'hate',
+  'coffre',
+  'rouille',
+  'veille',
+  'lezarde',
+  'colosse',
+  'sang',
+  'plomb',
+  'nuee',
+  'griffes',
+  'cuir',
+  'instinct',
 ];
 
 /** Entre deux vagues : niveau, récompense, soins, achats, pièges. */
@@ -364,21 +394,9 @@ function whereTo(r: Region): number {
   return destinations(r).sort((a, b) => score(a) - score(b))[0] ?? 0;
 }
 
-export function betweenWaves(s0: GameState, world: World): GameState {
-  // Lot 12 : le joueur simulé ferme la porte du donjon avant chaque vague (elle reste comme on
-  // l'a laissée d'une vague à l'autre ; les ennemis qui ont des mains la rouvrent).
-  s0 = {
-    ...s0,
-    creatures: s0.creatures.map((c) =>
-      c.structure === 'door' && c.doorOpen ? { ...c, doorOpen: false } : c,
-    ),
-  };
+/** Boss vaincu, ou relique gagnée au maximum : la plus utile à un joueur qui reste dans la cour. */
+function takeRelic(s0: GameState, world: World): GameState {
   let s = s0;
-  const run = s.survival;
-  if (!run) return s;
-  if (run.pendingLevel && run.hero)
-    s = apply(s, { type: 'levelUp', choices: levelUpChoices(run.hero, run.pendingLevel) }, world);
-  // Boss vaincu : la relique la plus utile à un joueur qui reste dans la cour.
   const relics = s.survival?.relicOffer;
   if (relics?.length) {
     const rank = (id: string): number => {
@@ -393,6 +411,34 @@ export function betweenWaves(s0: GameState, world: World): GameState {
         : relics.reduce((a, r, i) => (rank(r.id) < rank(relics[a]?.id ?? '') ? i : a), 0);
     s = apply(s, { type: 'chooseRelic', index: best }, world);
   }
+  return s;
+}
+
+export function betweenWaves(s0: GameState, world: World): GameState {
+  // Lot 12 : le joueur simulé ferme la porte du donjon avant chaque vague (elle reste comme on
+  // l'a laissée d'une vague à l'autre ; les ennemis qui ont des mains la rouvrent).
+  s0 = {
+    ...s0,
+    creatures: s0.creatures.map((c) =>
+      c.structure === 'door' && c.doorOpen ? { ...c, doorOpen: false } : c,
+    ),
+  };
+  let s = s0;
+  const run = s.survival;
+  if (!run) return s;
+  if (run.pendingLevel && run.hero)
+    s = apply(s, { type: 'levelUp', choices: levelUpChoices(run.hero, run.pendingLevel) }, world);
+  s = takeRelic(s, world);
+  // Deuxième moitié : la malédiction la moins gênante, et la pièce de maître si elle tient dans la bourse.
+  const curses = s.survival?.curseOffer;
+  if (curses?.length) {
+    const rank = (id: string): number => CURSE_TASTE.indexOf(id);
+    const index = curses.reduce((a, id, i) => (rank(id) < rank(curses[a] ?? '') ? i : a), 0);
+    s = apply(s, { type: 'chooseCurse', index }, world);
+  }
+  const prize = s.survival?.prize;
+  if (prize && prize.kind !== 'item' && !prizeSwaps(s, prize))
+    s = tryApply(s, { type: 'buyPrize' }, world) ?? s;
   const guards = (): number => s.creatures.filter((c) => c.npcAlly && !c.dead).length;
   const offer = s.survival?.offer;
   if (offer?.length) {
@@ -428,6 +474,7 @@ export function betweenWaves(s0: GameState, world: World): GameState {
       s = apply(s, { type: 'choosePact', index: pactsAccepted ? 0 : null }, world);
     else break;
   }
+  s = takeRelic(s, world);
   // Mode Challenger : le cœur jusqu'à la moitié (une pièce par PV), les ouvrages, puis le cœur.
   const mendHeart = (upTo: number): void => {
     for (;;) {
@@ -442,7 +489,7 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   s = tryApply(s, { type: 'mendWork' }, world) ?? s;
   mendHeart(Infinity);
   // Étape D : une baliste dès qu'on a les pièces, à côté d'un garde.
-  if ((s.survival?.works?.points ?? 0) >= 5) {
+  if ((s.survival?.works?.points ?? 0) >= workCost(s, 'ballista')) {
     const map = survivalMapOf(s);
     spot: for (const [gx, gy] of map.guards)
       for (const [dx, dy] of [
@@ -482,7 +529,7 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   }
   // Les deux balistes sont posées : le reste des pièces se vend.
   const spare = s.survival?.works?.points ?? 0;
-  if (spare > 0 && s.creatures.filter((c) => c.structure === 'ballista').length >= 2)
+  if (spare > 0 && s.creatures.filter((c) => c.structure === 'ballista').length >= maxBallistas(s))
     s = tryApply(s, { type: 'sellPieces', qty: spare }, world) ?? s;
   // Lot 11 : un renfort (prêtre, puis guerrier, puis barbare…) dès qu'on a 80 po de côté, deux
   // au plus. Achats ensuite : rune d'armure +1 dès que possible (lot 10 : 40 po, à graver), puis
@@ -578,6 +625,7 @@ function endlessStart(s0: GameState, world: World): GameState {
   s.money = 30000 + (endlessFrom - 10) * 8000;
   run.wave = endlessFrom;
   run.phase = 'won';
+  if (endlessFrom >= 20) Object.assign(run, { endless: true, triumph: true });
   if (run.works) run.works.points = 20 + (endlessFrom - 10) * 4;
   return apply(s, { type: 'continueRun' }, world);
 }

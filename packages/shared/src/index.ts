@@ -49,6 +49,7 @@ export * from './net/messages.ts';
 export * from './data/equipment.ts';
 export * from './inventory/hands.ts';
 export * from './inventory/bag.ts';
+export * from './inventory/share.ts';
 export * from './inventory/actions.ts';
 export * from './inventory/loot.ts';
 export * from './story/progress.ts';

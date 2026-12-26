@@ -26,6 +26,7 @@ import {
   runeById,
   templateOf,
   weaponRunesLabel,
+  potionShares,
   weaponRunesOf,
   wieldBlocker,
   wornById,
@@ -68,7 +69,8 @@ interface BagAction {
   /** Emplacements (data-drop) qui déclenchent l'action. */
   drop: readonly string[];
   why: string | null;
-  run: () => void;
+  /** `all` : toute la pile (touche Maj), quand cela a un sens. */
+  run: (all?: boolean) => void;
   /** Allié qui reçoit l'objet : un portrait au lieu d'un bouton. */
   mate?: Creature;
   /** Un choix à faire d'abord (énergie d'une rune de résistance). */
@@ -104,6 +106,12 @@ export function itemIcon(itemId: string): HTMLElement {
     h('img', { src: itemIconUrl(itemId), alt: '', draggable: 'false' }),
     spell ? h('img', { class: 'spell', src: spell, alt: '', draggable: 'false' }) : null,
   );
+}
+
+/** Exemplaires que l'on peut donner d'un coup : toute la pile, sauf celui qu'on a en main. */
+function spare(c: Creature, itemId: string): number {
+  const n = c.inventory.find((i) => i.itemId === itemId)?.qty ?? 1;
+  return Math.max(1, n - (c.held.includes(itemId) ? 1 : 0));
 }
 
 export class BagPanel {
@@ -299,8 +307,15 @@ export class BagPanel {
           drop: [`hero:${m.id}`],
           why:
             blocked ?? near(m) ?? (combat && !canAct(m) ? `${m.name} ne peut rien prendre.` : null),
-          run: () =>
-            this.act({ type: 'giveItem', creatureId: hero.id, itemId, qty: 1, targetId: m.id }),
+          // Maj : toute la pile (hors combat ; en combat, un objet par action).
+          run: (all) =>
+            this.act({
+              type: 'giveItem',
+              creatureId: hero.id,
+              itemId,
+              qty: all && !combat ? spare(hero, itemId) : 1,
+              targetId: m.id,
+            }),
           mate: m,
         });
     return out;
@@ -375,7 +390,7 @@ export class BagPanel {
     const t = this.target(e);
     this.cancelDrag();
     if (t?.action.why) this.toast(t.action.why);
-    else t?.action.run();
+    else t?.action.run(e.shiftKey);
     this.refresh();
   }
 
@@ -431,6 +446,7 @@ export class BagPanel {
         { class: 'gp-head' },
         h('span', { class: 'gp-title' }, `Sac de ${hero.name}`),
         this.party(hero),
+        this.shareButton(),
         button('✕', () => this.shut(), { title: 'Fermer (Échap)' }),
       ),
       h(
@@ -481,9 +497,33 @@ export class BagPanel {
           this.blocker(hero) ??
             (fighting
               ? 'En combat : prendre, ranger ou donner ◆, boire ◆◆.'
-              : 'Glissez un objet sur une main, un portrait, une arme (rune) ou la figurine (potion).'),
+              : 'Glissez un objet sur une main, un portrait (Maj : toute la pile), une arme (rune) ou la figurine (potion).'),
         ),
       ),
+    );
+  }
+
+  /** Hors combat : partager les potions de soins entre les héros. */
+  private shareButton(): HTMLElement | null {
+    const team = this.heroes().filter((c) => !c.dead);
+    if (this.state.combat || team.length < 2) return null;
+    const gifts = potionShares(this.world, team);
+    return button(
+      'Répartir les potions',
+      () => {
+        for (const g of gifts) {
+          const err = this.session.act(g);
+          if (err) {
+            this.toast(err);
+            break;
+          }
+        }
+        this.refresh();
+      },
+      {
+        title: 'Chacun sa part de potions et d’élixirs, le plus blessé servi d’abord.',
+        disabled: gifts.length ? false : 'Rien à répartir.',
+      },
     );
   }
 
@@ -640,7 +680,7 @@ export class BagPanel {
         'div',
         { class: 'bag-acts' },
         ...others.map((a) =>
-          a.options ? this.select(a) : button(a.label, a.run, { disabled: a.why ?? false }),
+          a.options ? this.select(a) : button(a.label, () => a.run(), { disabled: a.why ?? false }),
         ),
       ),
       mates.length > 0
@@ -654,9 +694,9 @@ export class BagPanel {
                 {
                   type: 'button',
                   class: 'bag-face small',
-                  title: a.why ?? a.label,
+                  title: a.why ?? `${a.label} (Maj : toute la pile)`,
                   disabled: !!a.why,
-                  onclick: a.run,
+                  onclick: (e: Event) => a.run((e as MouseEvent).shiftKey),
                 },
                 a.mate ? (portraitImg(this.art(a.mate)) ?? a.mate.name.charAt(0)) : null,
               ),

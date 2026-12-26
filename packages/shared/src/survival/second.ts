@@ -125,7 +125,7 @@ export function scoreFactor(run: SurvivalState): number {
 
 /** « ×1,45 ». */
 export const factorText = (run: SurvivalState): string =>
-  `×${scoreFactor(run).toFixed(2).replace('.', ',').replace(/0$/, '')}`;
+  `×${scoreFactor(run).toFixed(2).replace('.', ',').replace(/,?0+$/, '')}`;
 
 /** Trois malédictions au choix, différentes, après une vague de la deuxième moitié. */
 export function rollCurses(ctx: Ctx): void {

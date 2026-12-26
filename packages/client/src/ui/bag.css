@@ -4,6 +4,8 @@
   top: 58px;
   width: min(860px, calc(100vw - 24px));
   max-height: calc(100vh - 150px);
+  /* Toujours devant, même ouvert depuis la boutique. */
+  z-index: 45;
   user-select: none;
 }
 .bag .gp-head {
@@ -13,8 +15,8 @@
 .bag .fs-rune {
   color: #ffb36b;
 }
-.bag .gp-head > .gp-btn {
-  margin-left: auto;
+.bag .bag-party {
+  margin-right: auto;
 }
 .bag-body {
   display: grid;

@@ -22,10 +22,12 @@ import {
   guardRoom,
   guardWarning,
   guardsIn,
+  itemById,
   maxBallistas,
   maxHpOf,
   planNextAction,
   planOuting,
+  potionShares,
   spellAverage,
   spellById,
   spellDamageText,
@@ -408,5 +410,54 @@ describe('carte de route', () => {
       const kinds = THREAT_THEMES.filter((t) => themeFits(t, 2)).length;
       expect(new Set(seen).size).toBe(Math.min(seen.length, kinds));
     }
+  });
+});
+
+describe('reliques au maximum', () => {
+  it('deux reliques gagnées d’affilée : un échange, puis de l’or, sans boucler', () => {
+    const s = start();
+    s.survival!.relics = ['orage', 'crane', 'miroir', 'ronces'];
+    const ctx = live(s);
+    const relic = (id: string): Reward => ({
+      kind: 'relic',
+      id,
+      qty: 1,
+      label: id,
+      description: '',
+    });
+    grantReward(ctx, relic('orage'), 'Essai');
+    expect(ctx.s.survival!.relicOffer).toHaveLength(2);
+    const money = ctx.s.money;
+    grantReward(ctx, relic('phenix'), 'Essai');
+    expect(ctx.s.money - money).toBe(8000);
+    expect(ctx.s.survival!.relics).toHaveLength(4);
+  });
+});
+
+describe('répartir les potions', () => {
+  it('chacun sa part, le plus blessé servi d’abord, rien ne se perd', () => {
+    const s = start();
+    s.money = 100_000;
+    let t = apply(s, { type: 'survivalBuy', itemId: 'renfort-kael' }, world);
+    t = apply(t, { type: 'survivalBuy', itemId: 'potion-soins-mineure', qty: 5 }, world);
+    const w = worldFor(world, t);
+    const heroes = (x: GameState): Creature[] =>
+      x.creatures.filter((c) => c.id === x.survival!.heroId || c.companion);
+    const count = (c: Creature, id: string): number =>
+      c.inventory.find((i) => i.itemId === id)?.qty ?? 0;
+    const total = (x: GameState): number =>
+      heroes(x).reduce((n, c) => n + count(c, 'potion-soins-mineure'), 0);
+    heroes(t).find((c) => c.companion === 'kael')!.hp = 5;
+    const all = total(t);
+    let u = t;
+    for (const g of potionShares(w, heroes(t))) u = apply(u, g, world);
+    expect(total(u)).toBe(all);
+    const [mage, kael] = [heroes(u)[0]!, heroes(u).find((c) => c.companion === 'kael')!];
+    const heal = (c: Creature): number =>
+      c.inventory.reduce((n, i) => n + (itemById(i.itemId).heal ? i.qty : 0), 0);
+    expect(heal(kael) - heal(mage)).toBeGreaterThanOrEqual(0);
+    expect(heal(kael) - heal(mage)).toBeLessThanOrEqual(1);
+    expect(potionShares(w, heroes(u))).toEqual([]);
+    expect(potionShares(w, [mage])).toEqual([]);
   });
 });

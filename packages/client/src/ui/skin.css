@@ -144,6 +144,84 @@
 .hb-body > .hb-field {
   grid-column: 1 / -1;
 }
+/* La création sur un écran et demi : une seule page qui défile, aucune liste coupée. */
+.hb-panel {
+  width: min(1560px, 100%);
+}
+.hb-wide {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.hb-wide .hb-picks,
+.hb-wide .hb-spells {
+  max-height: none;
+  overflow: visible;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+}
+.hb-feats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+}
+.hb-feats > .hb-field {
+  flex: var(--n, 1) 1 calc(var(--n, 1) * 196px);
+  max-width: 100%;
+}
+.hb-wide .hb-feats .hb-picks {
+  grid-template-columns: repeat(auto-fit, minmax(184px, 1fr));
+}
+.hb-wide .hb-spells {
+  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
+}
+.hb-wide .hb-spell small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.hb-wide .hb-cards .gp-portrait {
+  height: 84px;
+}
+.hb-wide .hb-pick span,
+.hb-wide .hb-spell small,
+.hb-wide .hb-card span {
+  font-size: 14px;
+}
+.hb-wide .hb-map {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  column-gap: 10px;
+  align-content: center;
+}
+.hb-wide .hb-map img {
+  grid-row: span 2;
+  aspect-ratio: 4 / 3;
+}
+.hb-wide .hb-map b {
+  align-self: end;
+}
+.hb-who {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.15fr) minmax(0, 1.15fr);
+  gap: 22px;
+}
+.hb-cards.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.hb-cards.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.hb-road {
+  margin: 2px 0;
+  color: #d9c9a6;
+}
+@media (max-width: 1100px) {
+  .hb-who {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .hb-maps {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -706,9 +784,19 @@
 .hb-challenger b {
   color: #ffcf9a;
 }
+.hb-challenger > label {
+  display: contents;
+  cursor: pointer;
+}
+.hb-challenger > .gp-btn {
+  order: 2;
+  margin-left: auto;
+}
+.hb-challenger > .hb-rules {
+  order: 3;
+}
 .hb-tiers {
-  min-height: 62px;
-  margin-top: 8px;
+  order: 1;
   font-size: 15px;
   line-height: 1.4;
   color: #d9c9a6;
@@ -730,11 +818,9 @@
   margin-left: 8px;
   color: #ffcf9a;
 }
-.hb-rules.off {
-  opacity: 0.45;
-}
 .hb-rules {
-  margin: 6px 0 0;
+  flex-basis: 100%;
+  margin: 2px 0 0;
   padding-left: 20px;
   font-size: 15px;
   line-height: 1.45;
@@ -1984,6 +2070,7 @@
   font-size: 20px;
 }
 .rw-kept {
+  margin-bottom: 12px;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -2023,4 +2110,69 @@
 .sh-side > .gp-btn {
   padding: 9px;
   font-size: 17px;
+}
+
+/* Convocation : une carte par créature. */
+.sm-back {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 8, 12, 0.45);
+}
+.sm-back.hidden {
+  display: none;
+}
+.sm-panel {
+  position: relative;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+}
+.sm-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.sm-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 196px;
+  padding: 12px 10px;
+  background: linear-gradient(rgba(58, 43, 24, 0.9), rgba(20, 14, 9, 0.95));
+  border: 1px solid #6b5330;
+  color: #e9dcc0;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.sm-card:hover {
+  border-color: #ffe9ae;
+}
+.sm-card .key {
+  position: absolute;
+  top: 6px;
+  left: 9px;
+  font-style: normal;
+  color: #b9a988;
+}
+.sm-card .pic .gp-portrait {
+  width: 92px;
+  height: 92px;
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+.sm-card .name {
+  font-size: 17px;
+  line-height: 1.2;
+}
+.sm-card .lvl,
+.sm-card .traits {
+  font-size: 14px;
+  color: #d9ccb0;
 }

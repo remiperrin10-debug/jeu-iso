@@ -5,7 +5,7 @@
 const closers: { rank: number; close: () => boolean }[] = [];
 
 /** Rangs, du premier fermé au dernier. */
-export const ESCAPE = { menu: 0, sheet: 1, bag: 2, saves: 3, tool: 4, aim: 5, open: 9 } as const;
+export const ESCAPE = { menu: 0, bag: 1, sheet: 2, saves: 3, tool: 4, aim: 5, open: 9 } as const;
 
 /** `close` renvoie true si elle avait quelque chose à fermer. */
 export function onEscape(rank: number, close: () => boolean): void {
