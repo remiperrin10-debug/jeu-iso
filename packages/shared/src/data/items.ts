@@ -811,6 +811,16 @@ export const ARMORS: Readonly<Record<string, ArmorDef>> = {
     strength: 3,
     speedPenalty: 5,
   },
+  // Player Core p. 273 (héros « Ost »); Rempart (Bulwark) : voir hero.ts.
+  fullPlate: {
+    id: 'fullPlate',
+    name: 'Harnois',
+    category: 'heavy',
+    acBonus: 6,
+    dexCap: 0,
+    strength: 4,
+    speedPenalty: 10,
+  },
 };
 
 export const SHIELDS: Readonly<Record<string, ShieldDef>> = {

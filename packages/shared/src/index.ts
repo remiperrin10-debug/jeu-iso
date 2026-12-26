@@ -67,6 +67,17 @@ export * from './combat/traps.ts';
 export * from './combat/effects.ts';
 export * from './combat/monsters12.ts';
 export * from './survival/hero.ts';
+export * from './survival/heroes.ts';
+export * from './survival/heroRun.ts';
+export { HERO_EVENTS } from './survival/heroEvents.ts';
+export {
+  forgottenDamage,
+  returnsLeft,
+  SHADE_RANGE,
+  shadeIsFree,
+  shadeOf,
+  shadeProblem,
+} from './combat/heroPowers.ts';
 export * from './survival/shop.ts';
 export * from './survival/cards.ts';
 export * from './survival/second.ts';

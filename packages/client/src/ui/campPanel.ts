@@ -75,8 +75,18 @@ import {
   threatDef,
   woundedDefenders,
 } from '@jeu-iso/shared';
+import type { KitDef } from '@jeu-iso/shared';
+import {
+  OATHS,
+  countOath,
+  kitOf,
+  ostHpPerPiece,
+  ostRepair,
+  spellById,
+  traitById,
+  variantDef,
+} from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
-import {} from './bagPanel.ts';
 import { button, h, portraitImg, priceTag, warned } from './dom.ts';
 import type { MapTool } from './survivalPanel.ts';
 import { statCard } from './statCard.ts';
@@ -579,6 +589,8 @@ export class CampPanel {
             .join('. ') + '.',
         ),
       );
+    const kit = kitOf(s);
+    if (kit) out.push(this.heroLines(s, run, kit));
     const contract = run.contract ? contractById(run.contract.id) : undefined;
     if (contract && run.contract)
       out.push(
@@ -656,6 +668,95 @@ export class CampPanel {
     return out;
   }
 
+  /** Le héros : son pouvoir et son prix, et ce que la run lui a donné. */
+  private heroLines(s: GameState, run: SurvivalState, kit: KitDef): HTMLElement {
+    const spec = run.hero;
+    const v = variantDef(kit, spec?.variant);
+    const row = (icon: string, name: string, effect: string): HTMLElement =>
+      h('li', {}, paint(icon), h('span', {}, h('b', {}, name), ` : ${effect}`));
+    const oaths = OATHS.flatMap((o) => {
+      const n = countOath(spec, o.id);
+      return n
+        ? [
+            row(
+              PERK_ICONS[`serment-${o.id}`] ?? 'bouclier',
+              `${o.name}${n > 1 ? ` ×${n}` : ''}`,
+              o.effect,
+            ),
+          ]
+        : [];
+    });
+    const traits = (spec?.traits ?? []).flatMap((id) => {
+      const t = traitById(id);
+      return t ? [row(PERK_ICONS[`heros-${id}`] ?? 'niveau', t.name, t.effect)] : [];
+    });
+    const lost = spec?.forgotten ?? [];
+    const box = h(
+      'details',
+      { class: 'sv-lasting', open: this.heroOpen },
+      h(
+        'summary',
+        {},
+        [
+          `${kit.name}, ${kit.title}`,
+          traits.length ? `cartes ${traits.length}` : '',
+          spec?.oaths?.length ? `serments ${spec.oaths.length}` : '',
+          lost.length ? `sorts oubliés ${lost.length}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      ),
+      h('p', { class: 'hp-line power' }, h('b', {}, 'Pouvoir.'), ` ${kit.power}`),
+      h('p', { class: 'hp-line price' }, h('b', {}, 'Prix.'), ` ${kit.price}`),
+      v ? h('p', { class: 'hp-line relic' }, h('b', {}, `${v.name}.`), ` ${v.effect}`) : null,
+      h('p', { class: 'hp-line relic' }, h('b', {}, `${kit.relic.name}.`), ` ${kit.relic.effect}`),
+      lost.length
+        ? h(
+            'p',
+            { class: 'gp-hint' },
+            `Oubliés : ${lost.map((id) => spellById(id).name).join(', ')}.`,
+          )
+        : null,
+      h('ul', { class: 'sv-pacts' }, ...oaths, ...traits),
+    ) as HTMLDetailsElement;
+    box.addEventListener('toggle', () => (this.heroOpen = box.open));
+    return box;
+  }
+  private heroOpen = false;
+
+  /** Ost ne se soigne pas : il se répare, avec des pièces. */
+  private repairRow(s: GameState): HTMLElement[] {
+    const { missing, pieces } = ostRepair(s, this.session.world);
+    const hero = s.creatures.find((c) => c.id === s.survival?.heroId);
+    if (!hero || missing === 0) return [];
+    const max = hero.hp + missing;
+    const each = ostHpPerPiece(s);
+    const mend = (label: string, qty: number): HTMLElement =>
+      button(label, () => this.host.act({ type: 'mendHero', qty }), {
+        disabled: pieces < 1 ? 'Pas assez de pièces de construction.' : false,
+      });
+    return [
+      h(
+        'div',
+        { class: 'sv-care' },
+        h('b', {}, hero.name),
+        h(
+          'span',
+          { class: `hp ${hero.hp / max > 0.5 ? 'fine' : hero.hp / max > 0.25 ? 'hurt' : ''}` },
+          h('i', { style: `width:${Math.round((hero.hp / max) * 100)}%` }),
+          `${hero.hp}/${max} PV`,
+        ),
+        mend('Réparer · 1 pièce', 1),
+        pieces > 1 ? mend(`${pieces} pièces`, pieces) : null,
+      ),
+      h(
+        'p',
+        { class: 'gp-hint' },
+        `Aucun soin n’agit sur lui : ${each} PV par pièce de construction.`,
+      ),
+    ];
+  }
+
   /** « Kael — Cheville foulée : −10 ft de Vitesse (encore 2 vagues) ». */
   private scarText(s: GameState, x: Scar): string {
     const d = scarDef(x.id);
@@ -700,9 +801,12 @@ export class CampPanel {
         ? 'Mode Challenger : une vague repoussée ne rend aucun PV. Il reste l’infirmerie (1 po par PV, ou pour 3 PV d’un garde), les potions et les élixirs de vie.'
         : `Une vague repoussée rend la moitié des PV perdus. L’infirmerie rend le reste : 1 po pour ${careHpPerGold(s)} PV. Potions et sorts marchent aussi.`,
     );
+    const repair = this.repairRow(s);
     if (wounded.length === 0)
       return [
-        h('p', { class: 'sv-ok' }, 'Tout le monde a ses PV au maximum.'),
+        ...(repair.length
+          ? repair
+          : [h('p', { class: 'sv-ok' }, 'Tout le monde a ses PV au maximum.')]),
         ...this.scarRows(s),
         hint,
       ];
@@ -750,7 +854,7 @@ export class CampPanel {
       all.classList.add('all');
       rows.push(all);
     }
-    return [...rows, ...this.scarRows(s), hint];
+    return [...repair, ...rows, ...this.scarRows(s), hint];
   }
 
   /** Améliorer : le cœur et les ouvrages. */
@@ -1044,6 +1148,7 @@ export class CampPanel {
     };
     return [
       h('h3', {}, `${works.points} pièce${works.points > 1 ? 's' : ''} de construction`),
+      ...this.repairRow(s),
       ...this.mendRows(s, works.points),
       h('div', { class: 'sv-works' }, ...cards),
       h(

@@ -9,7 +9,12 @@ import type { Creature, Intent, World } from '../state/types.ts';
 type Gift = Extract<Intent, { type: 'giveItem' }>;
 
 /** Les dons à faire pour que chacun ait sa part ; vide : c'est déjà réparti. */
-export function potionShares(world: World, heroes: readonly Creature[]): Gift[] {
+export function potionShares(
+  world: World,
+  heroes: readonly Creature[],
+  /** Ceux qu'aucun soin ne touche (Ost) : ils donnent les leurs, sans rien recevoir. */
+  useless: (id: string) => boolean = () => false,
+): Gift[] {
   const team = heroes.filter((c) => !c.dead);
   if (team.length < 2) return [];
   const power = (id: string): number => {
@@ -18,7 +23,8 @@ export function potionShares(world: World, heroes: readonly Creature[]): Gift[] 
   };
   const health = (c: Creature): number => c.hp / Math.max(1, maxHpOf(world, c));
   // Le plus blessé d'abord ; à santé égale, l'ordre de l'équipe.
-  const order = [...team].sort((a, b) => health(a) - health(b));
+  const order = team.filter((c) => !useless(c.id)).sort((a, b) => health(a) - health(b));
+  if (order.length === 0) return [];
   const pool = team
     .flatMap((c) => c.inventory.filter((i) => power(i.itemId) > 0))
     .reduce((m, i) => m.set(i.itemId, (m.get(i.itemId) ?? 0) + i.qty), new Map<string, number>());

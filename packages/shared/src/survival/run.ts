@@ -61,6 +61,8 @@ import { drawSides, planSides, sideName } from './sides.ts';
 import { outingDue, planOuting } from './outing.ts';
 import { PLACES, hasLegend } from './region.ts';
 import { settleContract } from './cards.ts';
+import { countOath } from './heroes.ts';
+import { drawLevelTraits, offerOath, refillForgotten } from './heroRun.ts';
 import { fieldOf } from './field.ts';
 import { WORK_POINTS_START, workPointsPerWave } from './works.ts';
 import { formatMoney } from '../data/equipment.ts';
@@ -117,7 +119,7 @@ export function createSurvivalState(world: World, options: SurvivalOptions = {})
       {
         kind: 'info',
         text: options.setup
-          ? `Mode survie : créez votre magicien, puis tenez pendant ${WAVE_COUNT} vagues.`
+          ? `Mode survie : choisissez votre héros, puis tenez pendant ${WAVE_COUNT} vagues.`
           : `Mode survie : défendez le fortin pendant ${WAVE_COUNT} vagues. Préparez vos sorts, puis lancez la première vague.`,
       },
     ],
@@ -147,9 +149,10 @@ export function startNextWave(ctx: Ctx): void {
   const run = s.survival;
   if (!run) fail('not_allowed', 'Pas de run de survie en cours.');
   if (s.combat) fail('in_combat', 'Une vague est déjà en cours.');
-  if (run.phase === 'setup') fail('not_allowed', 'Créez d’abord votre magicien.');
+  if (run.phase === 'setup') fail('not_allowed', 'Choisissez d’abord votre héros.');
   if (run.phase !== 'prep') fail('not_allowed', 'La run est terminée.');
   if (run.pendingLevel) fail('not_allowed', `Montez d’abord au niveau ${run.pendingLevel}.`);
+  if (run.oathOffer?.length) fail('not_allowed', 'Choisissez d’abord le serment qu’Ost reçoit.');
   if (run.curseOffer?.length) fail('not_allowed', 'Choisissez d’abord une malédiction.');
   if (run.relicOffer?.length) fail('not_allowed', 'Choisissez d’abord la relique du boss.');
   if (run.offer?.length) fail('not_allowed', 'Choisissez d’abord une récompense.');
@@ -160,7 +163,7 @@ export function startNextWave(ctx: Ctx): void {
     fail('not_allowed', 'Choisissez d’abord la prochaine menace.');
   if (s.dialogue) fail('not_allowed', 'Une conversation est en cours.');
   const hero = s.creatures.find((c) => c.id === run.heroId);
-  if (!hero || hero.dead) fail('not_allowed', 'Le magicien n’est plus là.');
+  if (!hero || hero.dead) fail('not_allowed', 'Votre héros n’est plus là.');
   const wave = run.wave + 1;
   const threat = chosenThreat(run);
   const def = cursedDef(s, wave, threatDef(wave, threat, run.nextBoss));
@@ -358,6 +361,8 @@ function spoils(ctx: Ctx, fallen: readonly Creature[], gold: number): void {
   }
   const next = LEVEL_UPS[run.wave];
   if (run.hero && next) run.pendingLevel = next;
+  drawLevelTraits(ctx);
+  offerOath(ctx);
 }
 
 /** Après une victoire : la deuxième moitié, puis le mode sans fin. La victoire reste acquise. */
@@ -412,6 +417,12 @@ function armDefenders(ctx: Ctx): void {
   const run = s.survival;
   if (!run) return;
   run.phenixUsed = false;
+  run.returns = 0;
+  run.fallen = 0;
+  run.spared = false;
+  run.roseUp = false;
+  delete run.lastWord;
+  const ranks = countOath(run.hero, 'rang');
   run.beat = 0;
   delete run.contractNote;
   run.grimoireUsed = false;
@@ -449,6 +460,13 @@ function armDefenders(ctx: Ctx): void {
       };
     if (c.npcAlly && hasMinor(s, 'sifflet'))
       c.edge = { ...c.edge, label: c.edge?.label ?? 'sifflet', attack: (c.edge?.attack ?? 0) + 1 };
+    if (c.npcAlly && ranks > 0)
+      c.edge = {
+        ...c.edge,
+        label: c.edge?.label ?? 'serment du rang',
+        attack: (c.edge?.attack ?? 0) + ranks,
+        damage: (c.edge?.damage ?? 0) + ranks,
+      };
     if (hasLegend(s, 'couronne')) {
       c.tempHp = Math.max(c.tempHp, 10);
       c.edge = { ...c.edge, label: c.edge?.label ?? 'couronne', attack: (c.edge?.attack ?? 0) + 1 };
@@ -593,6 +611,7 @@ export function waveRepelled(ctx: Ctx, group: string): void {
       c.spellcasting.focusPoints = t.spellcasting?.focus?.points ?? 0;
     }
   }
+  refillForgotten(ctx);
   const triumph = isTriumph(run);
   const won = triumph || (run.wave >= WAVE_COUNT && !run.endless);
   const gold = goldOf(s, run.wave) + (hasRelic(s, 'passeur') ? fallen.length * 100 : 0);
@@ -687,7 +706,7 @@ export function survivalLoss(s: GameState): string | null {
   if (!heart || heart.dead)
     return `Le ${survivalMapOf(s).heartName.replace('Cœur', 'cœur')} est détruit.`;
   const hero = s.creatures.find((c) => c.id === run.heroId);
-  if (!hero || hero.dead) return `${hero?.name ?? 'Le magicien'} est mort.`;
+  if (!hero || hero.dead) return `${hero?.name ?? 'Votre héros'} est mort.`;
   const defenders = s.creatures.some(
     (c) => c.side === 'party' && !c.structure && c.mapId === hero.mapId && canAct(c),
   );

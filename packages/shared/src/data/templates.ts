@@ -49,6 +49,12 @@ export interface AttackProfile {
 }
 
 export interface Abilities {
+  // --- Héros de la survie (26/12/2026) ---
+  /** Ses armes lancées reviennent en main ; facteur de portée à la place du leur. */
+  thrownReturns?: boolean;
+  thrownReach?: number;
+  /** Frappe de représailles (champion, Player Core 2 p. 92). */
+  retributiveStrike?: boolean;
   // --- Niveaux 6 à 10 (24/12/2026) ---
   /** Spécialisation martiale (niveau 7) : dégâts en plus avec les armes maîtrisées. */
   weaponSpecialization?: number;

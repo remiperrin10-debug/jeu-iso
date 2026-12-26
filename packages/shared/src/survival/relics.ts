@@ -6,6 +6,7 @@
  * Ce fichier ne dépend que des types : les règles de combat (combat/core.ts) le lisent.
  */
 import type { Creature, GameState } from '../state/types.ts';
+import { hasKit, heroCasts } from './heroes.ts';
 
 export const MAX_RELICS = 4;
 
@@ -36,12 +37,12 @@ export const RELICS: readonly RelicDef[] = [
   {
     id: 'crane',
     name: 'Crâne affamé',
-    effect: 'Quand un ennemi meurt, le magicien regagne 3 PV.',
+    effect: 'Quand un ennemi meurt, votre héros regagne 3 PV.',
   },
   {
     id: 'miroir',
     name: 'Miroir fêlé',
-    effect: 'Un ennemi qui blesse le magicien au contact subit 4 dégâts de force.',
+    effect: 'Un ennemi qui blesse votre héros au contact subit 4 dégâts de force.',
   },
   {
     id: 'ronces',
@@ -62,23 +63,23 @@ export const RELICS: readonly RelicDef[] = [
   {
     id: 'phenix',
     name: 'Larme de phénix',
-    effect: 'Une fois par vague, le magicien qui devrait tomber à 0 PV reste debout à 1 PV.',
+    effect: 'Une fois par vague, votre héros qui devrait tomber à 0 PV reste debout à 1 PV.',
   },
   {
     id: 'grimoire',
     name: 'Grimoire sans fin',
     effect:
-      'Le premier sort préparé que le magicien lance à chaque vague ne dépense pas son emplacement.',
+      'Le premier sort préparé que votre héros lance à chaque vague ne dépense pas son emplacement.',
   },
   {
     id: 'gemme',
     name: 'Gemme insondable',
-    effect: 'Le magicien commence chaque vague avec 1 point de focalisation de plus.',
+    effect: 'Votre héros commence chaque vague avec 1 point de focalisation de plus.',
   },
   {
     id: 'vent',
     name: 'Talonnières du vent',
-    effect: 'La Vitesse du magicien augmente de 10 ft pendant les vagues.',
+    effect: 'La Vitesse de votre héros augmente de 10 ft pendant les vagues.',
   },
   {
     id: 'masque',
@@ -99,22 +100,22 @@ export const RELICS: readonly RelicDef[] = [
     id: 'givre',
     name: 'Dent de givre',
     effect:
-      'Chaque sort du magicien qui blesse un ennemi lui retire 10 ft de Vitesse jusqu’à la fin du prochain tour du magicien.',
+      'Chaque sort de votre héros qui blesse un ennemi lui retire 10 ft de Vitesse jusqu’à la fin du prochain tour de votre héros.',
   },
   {
     id: 'faucon',
     name: 'Œil de faucon',
-    effect: 'La portée des sorts à distance du magicien augmente de 30 ft.',
+    effect: 'La portée des sorts à distance de votre héros augmente de 30 ft.',
   },
   {
     id: 'sablier',
     name: 'Sablier fendu',
-    effect: 'Le magicien a une action de plus au premier round de chaque vague.',
+    effect: 'Votre héros a une action de plus au premier round de chaque vague.',
   },
   {
     id: 'de',
     name: 'Dé pipé',
-    effect: 'Le magicien gagne 1 point d’héroïsme au début de chaque vague (3 au plus).',
+    effect: 'Votre héros gagne 1 point d’héroïsme au début de chaque vague (3 au plus).',
   },
   {
     id: 'cloche',
@@ -124,7 +125,7 @@ export const RELICS: readonly RelicDef[] = [
   {
     id: 'cape',
     name: 'Cape d’ombre',
-    effect: 'La CA du magicien augmente de 1 pendant les vagues.',
+    effect: 'La CA de votre héros augmente de 1 pendant les vagues.',
   },
   {
     id: 'comptes',
@@ -149,19 +150,20 @@ export const RELICS: readonly RelicDef[] = [
   {
     id: 'sceau',
     name: 'Sceau d’appel',
-    effect: 'Les créatures que le magicien convoque apparaissent avec 10 PV temporaires.',
+    effect: 'Les créatures que votre héros convoque apparaissent avec 10 PV temporaires.',
   },
   // 26/12/2026 : dix reliques qui changent une règle.
   {
     id: 'verbe',
     name: 'Premier verbe',
-    effect: 'Le premier sort du magicien à chaque tour coûte une action de moins (une au moins).',
+    effect:
+      'Le premier sort de votre héros à chaque tour coûte une action de moins (une au moins).',
   },
   {
     id: 'bombe',
     name: 'Cœur instable',
     effect:
-      'Une créature convoquée par le magicien qui tombe à 0 PV explose : 3d6 de feu à tous les ennemis à 10 ft.',
+      'Une créature convoquée par votre héros qui tombe à 0 PV explose : 3d6 de feu à tous les ennemis à 10 ft.',
   },
   {
     id: 'ressort',
@@ -172,7 +174,7 @@ export const RELICS: readonly RelicDef[] = [
     id: 'onde',
     name: 'Onde de choc',
     effect:
-      'Quand le magicien tue un ennemi, les dégâts en trop frappent l’ennemi le plus proche à 15 ft.',
+      'Quand votre héros tue un ennemi, les dégâts en trop frappent l’ennemi le plus proche à 15 ft.',
   },
   {
     id: 'linceul',
@@ -188,13 +190,13 @@ export const RELICS: readonly RelicDef[] = [
     id: 'stupeur',
     name: 'Bague de stupeur',
     effect:
-      'Un ennemi qui rate de façon critique sa sauvegarde contre un sort du magicien perd aussi une action à son tour.',
+      'Un ennemi qui rate de façon critique sa sauvegarde contre un sort de votre héros perd aussi une action à son tour.',
   },
   {
     id: 'avarice',
     name: 'Couronne d’avarice',
     effect:
-      'Les sorts du magicien font 1 dégât de plus par tranche de 40 po dans la bourse (5 au plus).',
+      'Les sorts de votre héros font 1 dégât de plus par tranche de 40 po dans la bourse (5 au plus).',
   },
   {
     id: 'epines',
@@ -209,7 +211,7 @@ export const RELICS: readonly RelicDef[] = [
   {
     id: 'bottes',
     name: 'Bottes de brume',
-    effect: 'Le terrain difficile ne ralentit plus le magicien.',
+    effect: 'Le terrain difficile ne ralentit plus votre héros.',
   },
 ];
 
@@ -243,10 +245,28 @@ export function isChallenger(s: GameState): boolean {
 /** Reliques qui soignent ou réparent toutes seules : jamais proposées en Challenger. */
 const HEALING_RELICS: readonly string[] = ['crane', 'pierre'];
 
+/** Reliques qui ne servent qu'à un lanceur de sorts. */
+const SPELL_RELICS: readonly string[] = [
+  'grimoire',
+  'gemme',
+  'givre',
+  'faucon',
+  'sceau',
+  'verbe',
+  'bombe',
+  'stupeur',
+  'avarice',
+  'metronome',
+];
+
 /** Reliques que cette run peut encore donner. */
 export function relicsLeft(s: GameState): RelicDef[] {
   return RELICS.filter(
-    (r) => !hasRelic(s, r.id) && !(isChallenger(s) && HEALING_RELICS.includes(r.id)),
+    (r) =>
+      !hasRelic(s, r.id) &&
+      !(isChallenger(s) && HEALING_RELICS.includes(r.id)) &&
+      !(SPELL_RELICS.includes(r.id) && !heroCasts(s)) &&
+      !(r.id === 'crane' && hasKit(s, 'ost')),
   );
 }
 
@@ -268,7 +288,7 @@ export const BOONS = {
   lents: 'Prochaine vague : les ennemis perdent 10 ft de Vitesse',
   benis: 'Prochaine vague : vos défenseurs ont 8 PV temporaires',
   brume: 'Prochaine vague : brume, tout est masqué à plus de 30 ft',
-  fatigue: 'Prochaine vague : le magicien est fatigué',
+  fatigue: 'Prochaine vague : votre héros est fatigué',
   fendu: 'Prochaine vague : le cœur commence avec 20 PV de moins',
 } as const;
 

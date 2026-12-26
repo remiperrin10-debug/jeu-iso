@@ -29,6 +29,7 @@ import {
 import { BAR_COST } from '../survival/works.ts';
 import { fearless, ignoresTerrain } from '../survival/relics.ts';
 import { offerReroll } from './heroPoints.ts';
+import { moveShade, shadeIsFree } from './heroPowers.ts';
 import { WEAPONS, weaponById } from '../data/items.ts';
 import { attacksOf, strikeBlocker } from '../inventory/hands.ts';
 import { forgetVision } from '../vision/view.ts';
@@ -735,14 +736,19 @@ function strike(ctx: Ctx, intent: Extract<Intent, { type: 'strike' }>): void {
   }
   spend(ctx, 1);
   // Une attaque à distance à l'allonge d'un ennemi déclenche sa Frappe réactive.
-  const ranged = weapon.kind === 'ranged' || !!intent.thrown;
+  // Une dague lancée depuis l'ombre de Grisk ne l'expose pas.
+  const away =
+    !!intent.thrown &&
+    !!evaluateStrike(ctx.s, ctx.world, c, target, intent.weaponId, { thrown: true }).from;
+  const ranged = (weapon.kind === 'ranged' || !!intent.thrown) && !away;
   if (ranged && !tryReactiveStrikes(ctx, c, 'tire à distance à son contact')) {
     settle(ctx);
     return;
   }
   performStrike(ctx, c, target, intent.weaponId, intent.thrown ? { thrown: true } : {});
   // Lot 9, étape 3 : l'arme lancée tombe près de la cible ; on la ramasse (ou à la fin du combat).
-  if (intent.thrown) throwAway(ctx, c, intent.weaponId, target.pos);
+  if (intent.thrown && !templateOf(ctx.world, c).abilities.thrownReturns)
+    throwAway(ctx, c, intent.weaponId, target.pos);
   settle(ctx);
 }
 
@@ -1302,6 +1308,13 @@ function dispatchCombatIntent(
       return strike(ctx, intent);
     case 'strikeCell':
       return strikeCell(ctx, intent);
+    case 'shade': {
+      const cost = !intent.swap && shadeIsFree(ctx.s) ? 0 : 1;
+      const c = requireActive(ctx, intent.creatureId, cost);
+      moveShade(ctx, c, intent);
+      spend(ctx, cost);
+      return settle(ctx);
+    }
     case 'raiseShield':
       return raiseShield(ctx, intent);
     case 'takeCover':

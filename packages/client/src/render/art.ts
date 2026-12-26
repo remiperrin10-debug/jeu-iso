@@ -3,7 +3,8 @@
  * Gemini puis découpées par tools/assets/decoupe.py). Une créature sans figurine garde le pion.
  */
 import type Phaser from 'phaser';
-import type { Cell, Creature } from '@jeu-iso/shared';
+import type { Cell, Creature, GameState } from '@jeu-iso/shared';
+import { kitById } from '@jeu-iso/shared';
 import figures from './figurines.json';
 import portraits from './portraits.json';
 import decor from './decor.json';
@@ -123,11 +124,20 @@ export function addDecor(
  * du profil de base ; le magicien de la survie (profil fabriqué), celle de son ascendance.
  */
 export function artId(c: Creature, ancestry?: string): string {
+  if (c.templateId === 'magicien-survie' && kitById(ancestry)) return kitArt(ancestry ?? '');
   if (c.templateId === 'magicien-survie')
     return ancestry && ancestry !== 'elf' ? `magicien-${ancestry}` : 'fenn';
   const base = c.templateId.replace(/^renfort-/, '').replace(/-(\d+|elite|weak)$/, '');
   return base;
 }
+
+/** Image d'un héros prétiré : la sienne si elle est peinte, sinon celle qu'il emprunte. */
+export const kitArt = (id: string): string =>
+  FIGURES[id] && PORTRAITS.has(id) ? id : (kitById(id)?.art ?? 'fenn');
+
+/** Ce qui décide de l'image du héros de la run : son nom de héros, sinon son ascendance. */
+export const heroLook = (s: GameState): string | undefined =>
+  s.survival?.hero?.kit ?? s.survival?.hero?.ancestry;
 
 /** Figurine d'une créature, ou null (le pion dessiné la remplace). */
 export function figureOf(scene: Phaser.Scene, c: Creature, ancestry?: string): Figure | null {

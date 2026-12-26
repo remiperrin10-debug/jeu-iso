@@ -73,7 +73,7 @@ export function isHero(c: Creature): boolean {
 
 /** Créatures convoquées par ce lanceur (encore présentes). */
 export function summonsOf(s: GameState, casterId: string): Creature[] {
-  return s.creatures.filter((c) => c.summon?.casterId === casterId && !c.dead);
+  return s.creatures.filter((c) => c.summon?.casterId === casterId && !c.dead && !c.shade);
 }
 
 /** Créatures que ce sort de convocation peut faire venir à ce rang. */

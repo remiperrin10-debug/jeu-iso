@@ -14,6 +14,7 @@ import type { Ctx } from '../combat/core.ts';
 import { NeedDecision, RuleError, log } from '../combat/core.ts';
 import { isHero } from '../combat/summons.ts';
 import { rerollOffer } from '../survival/cards.ts';
+import { answerHero, chooseOath, mendHero } from '../survival/heroRun.ts';
 import { startNextWave, continueRun } from '../survival/run.ts';
 import { buyPrize, chooseCurse, keepPrize } from '../survival/second.ts';
 import { arrive, travel } from '../survival/outing.ts';
@@ -154,6 +155,12 @@ export function applyIntent(
         intent,
         answers,
       );
+    case 'chooseOath':
+      return applyWithCtx(state, world, (ctx) => chooseOath(ctx, intent), intent, answers);
+    case 'mendHero':
+      return applyWithCtx(state, world, (ctx) => mendHero(ctx, intent), intent, answers);
+    case 'answerHero':
+      return applyWithCtx(state, world, (ctx) => answerHero(ctx, intent), intent, answers);
     case 'chooseCurse':
       return applyWithCtx(state, world, (ctx) => chooseCurse(ctx, intent), intent, answers);
     case 'buyPrize':

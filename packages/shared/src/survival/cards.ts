@@ -14,6 +14,7 @@ import { formatMoney } from '../data/equipment.ts';
 import { withRunDice } from './daily.ts';
 import { FEATS, SCHOOLS, maxSpellRank } from './hero.ts';
 import type { Reward } from './hero.ts';
+import { heroCasts, kitOf, traitsLeft } from './heroes.ts';
 import { hasMinor, hasUpgrade, isChallenger } from './relics.ts';
 import {
   aliveGuards,
@@ -28,7 +29,8 @@ import {
 } from './shop.ts';
 
 export type Rarity = 1 | 2 | 3;
-export type CardFamily = 'sort' | 'don' | 'ouvrage' | 'contrat' | 'mineure' | 'recrues' | 'objet';
+export type CardFamily =
+  'heros' | 'sort' | 'don' | 'ouvrage' | 'contrat' | 'mineure' | 'recrues' | 'objet';
 
 export const RARITY_NAMES: Readonly<Record<Rarity, string>> = {
   1: 'Commune',
@@ -37,6 +39,7 @@ export const RARITY_NAMES: Readonly<Record<Rarity, string>> = {
 };
 
 export const FAMILY_NAMES: Readonly<Record<CardFamily, string>> = {
+  heros: 'Carte de héros',
   sort: 'Sort hors liste',
   don: 'Don',
   ouvrage: 'Amélioration d’ouvrage',
@@ -156,7 +159,7 @@ export const MINORS: readonly Perk[] = [
   {
     id: 'plume',
     name: 'Plume d’alouette',
-    effect: 'Le magicien a +2 à l’initiative.',
+    effect: 'Votre héros a +2 à l’initiative.',
     rarity: 1,
   },
   {
@@ -199,7 +202,7 @@ export const MINORS: readonly Perk[] = [
   {
     id: 'dent',
     name: 'Dent d’étincelle',
-    effect: 'Les tours de magie du magicien font 2 dégâts de plus par cible.',
+    effect: 'Les tours de magie de votre héros font 2 dégâts de plus par cible.',
     rarity: 2,
   },
 ];
@@ -246,7 +249,7 @@ export const CONTRACTS: readonly ContractDef[] = [
   {
     id: 'mage',
     name: 'Contrat de l’archimage',
-    effect: 'Prochaine vague : le magicien abat lui-même 4 ennemis.',
+    effect: 'Prochaine vague : votre héros abat lui-même 4 ennemis.',
     rarity: 2,
     broken: () => false,
     kept: (_s, run) => tally(run).mageKills >= 4,
@@ -336,14 +339,19 @@ function drawCard(ctx: Ctx, family: CardFamily, rarity: Rarity, wave: number): R
   const level = run.pendingLevel ?? run.level ?? 3;
   const target = Math.round((rewardWorth(wave, false) * CARD_WORTH[rarity]) / 500) * 500;
   switch (family) {
+    case 'heros': {
+      const x = ofRarity(ctx, traitsLeft(s), rarity);
+      return x ? perkCard('heros', x.id, x.name, x.effect, x.rarity, wave) : null;
+    }
     case 'sort': {
-      if (!hero) return null;
+      if (!hero || !heroCasts(s)) return null;
       const known = hero.extraSpells ?? [];
       const x = ofRarity(
         ctx,
         FOREIGN_SPELLS.filter(
           (f) =>
             !known.includes(f.id) &&
+            !hero.forgotten?.includes(f.id) &&
             !(f.heals && isChallenger(s)) &&
             SCHOOLS[hero.school].focusSpell !== f.id &&
             spellById(f.id).rank <= maxSpellRank(level),
@@ -361,7 +369,7 @@ function drawCard(ctx: Ctx, family: CardFamily, rarity: Rarity, wave: number): R
       return perkCard('sort', x.id, spell.name, `${how} ${spell.summary}`, x.rarity, wave);
     }
     case 'don': {
-      if (!hero) return null;
+      if (!hero || !heroCasts(s)) return null;
       const extra = hero.extraFeats ?? [];
       const have = [...hero.classFeats, ...hero.ancestryFeats, ...hero.generalFeats, ...extra];
       const top = level + (rarity === 3 ? 2 : 0);
@@ -404,7 +412,7 @@ function drawCard(ctx: Ctx, family: CardFamily, rarity: Rarity, wave: number): R
     case 'mineure': {
       const x = ofRarity(
         ctx,
-        MINORS.filter((m) => !hasMinor(s, m.id)),
+        MINORS.filter((m) => !hasMinor(s, m.id) && (m.id !== 'dent' || heroCasts(s))),
         rarity,
       );
       return x ? perkCard('mineure', x.id, x.name, x.effect, x.rarity, wave) : null;
@@ -448,6 +456,7 @@ function contractPrize(ctx: Ctx, c: ContractDef, wave: number): Reward {
 }
 
 const FAMILIES: readonly { family: CardFamily; weight: number }[] = [
+  { family: 'heros', weight: 5 },
   { family: 'sort', weight: 3 },
   { family: 'don', weight: 3 },
   { family: 'ouvrage', weight: 3 },
@@ -466,6 +475,7 @@ export function drawCards(ctx: Ctx, wave: number, forced?: Reward): Reward[] {
     // Garnison pleine : la famille des recrues ne donnerait que de l'or.
     weight: f.family === 'recrues' && full ? 1 : f.weight,
   }));
+  if (!kitOf(s)) left = left.filter((f) => f.family !== 'heros');
   const out: Reward[] = [];
   if (forced) {
     out.push(forced);

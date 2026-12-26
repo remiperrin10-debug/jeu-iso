@@ -527,7 +527,7 @@ export const PACTS: readonly PactDef[] = [
   {
     id: 'chair',
     name: 'Chair offerte',
-    curse: 'Le magicien perd 10 PV maximum.',
+    curse: 'Votre héros perd 10 PV maximum.',
     weight: 2,
   },
   {
@@ -539,7 +539,7 @@ export const PACTS: readonly PactDef[] = [
   {
     id: 'source',
     name: 'Source tarie',
-    curse: 'Le magicien commence chaque vague avec 1 point de focalisation de moins.',
+    curse: 'Votre héros commence chaque vague avec 1 point de focalisation de moins.',
     weight: 1,
   },
   {
@@ -585,8 +585,8 @@ export const POWER_PACTS: readonly PactDef[] = [
   {
     id: 'encre',
     name: 'Encre de sang',
-    curse: 'Chaque sort lancé avec un emplacement coûte 3 PV au magicien.',
-    power: 'Les sorts offensifs du magicien font un dé de dégâts de plus.',
+    curse: 'Chaque sort lancé avec un emplacement coûte 3 PV à votre héros.',
+    power: 'Les sorts offensifs de votre héros font un dé de dégâts de plus.',
     weight: 3,
   },
   {
@@ -600,7 +600,7 @@ export const POWER_PACTS: readonly PactDef[] = [
     id: 'ermite',
     name: 'Vœu de l’ermite',
     curse: 'Vos renforts s’en vont, et plus aucun ne viendra.',
-    power: 'Le magicien a une action de plus à chaque tour.',
+    power: 'Votre héros a une action de plus à chaque tour.',
     weight: 3,
   },
   {

@@ -21,6 +21,8 @@ import type { Attributes, CreatureTemplate, FeatInfo } from '../data/templates.t
 import { buildPregen } from '../data/pregens.ts';
 import { spellById } from '../data/spells.ts';
 import type { CardFamily, Rarity } from './cards.ts';
+import { countOath, kitById } from './heroes.ts';
+import type { KitDef, KitId, VariantId } from './heroes.ts';
 
 export type AncestryId = 'elf' | 'human' | 'goblin' | 'orc';
 export type SchoolId = 'battle' | 'boundary' | 'protean';
@@ -545,6 +547,13 @@ export interface HeroSpec {
   weapon: string;
   /** Objets permanents gagnés ou achetés pendant la run (runes +1). */
   permanent?: string[];
+  // --- Héros prétirés (survival/heroes.ts) ; absents d'un magicien personnalisé ---
+  kit?: KitId;
+  variant?: VariantId;
+  /** Cartes propres au héros, serments d'Ost, sorts oubliés par Vesper. */
+  traits?: string[];
+  oaths?: string[];
+  forgotten?: string[];
   /** Cartes de vague : dons et sorts reçus en plus de ceux du niveau. */
   extraFeats?: string[];
   extraSpells?: string[];
@@ -560,6 +569,8 @@ export interface LevelUpChoices {
   innateCantrip?: string;
   /** Don général de plus (Formation générale prise au niveau 5). */
   generalFeat?: string;
+  /** Combattant (Grisk, Ost) : la carte de héros choisie parmi celles tirées. */
+  trait?: string;
   /** Sorts préparés dans les nouveaux emplacements (ordre de slotLayout). */
   prepared: string[];
 }
@@ -660,8 +671,52 @@ const featNames = (ids: readonly string[]): FeatInfo[] =>
     };
   });
 
-/** Profil du magicien (niveau 3 à 10) d'après les choix du joueur. */
+/** Ce que les cartes, les serments et la variante d'un héros changent à son profil. */
+function marked(spec: HeroSpec, kit: KitDef, t: CreatureTemplate): CreatureTemplate {
+  const has = (id: string): boolean => !!spec.traits?.includes(id);
+  const oath = (id: string): number => countOath(spec, id);
+  const lost = (spec.forgotten ?? []).length;
+  const save = oath('veille');
+  return {
+    ...t,
+    summary: `${kit.title.charAt(0).toUpperCase()}${kit.title.slice(1)} (${kit.role})`,
+    hpMax:
+      t.hpMax +
+      8 * oath('fer') +
+      (has('plaques') ? 12 : 0) +
+      (has('place-nette') ? Math.min(30, 3 * lost) : 0),
+    ac: t.ac + oath('mur'),
+    speedFeet:
+      t.speedFeet +
+      5 * oath('pas') +
+      (has('marche') ? 10 : 0) -
+      (kit.id === 'grisk' && spec.variant === 'b' ? 10 : 0),
+    perception: t.perception + 2 * save,
+    fortitude: t.fortitude + save,
+    // Rempart (Bulwark, harnois) : +3 au lieu de la Dextérité contre des dégâts. Hypothèse : toujours.
+    reflex: t.reflex + save + (kit.id === 'ost' ? Math.max(0, 3 - (t.attributes?.dex ?? 0)) : 0),
+    will: t.will + save,
+    abilities: {
+      ...t.abilities,
+      ...(has('poche') ? { thrownReach: 20 } : {}),
+    },
+    ...(kit.id === 'ost' ? { immunities: ['poison', 'bleed'] } : {}),
+  };
+}
+
+/** Profil du héros (niveau 3 à 10) d'après les choix du joueur. */
 export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTemplate {
+  const kit = kitById(spec.kit);
+  if (kit?.fighter)
+    return {
+      ...marked(spec, kit, buildPregen({ ...kit.fighter, id: HERO_TEMPLATE_ID }, level)),
+      survivalOnly: true,
+    };
+  const t = buildMage(spec, level);
+  return kit ? marked(spec, kit, t) : t;
+}
+
+function buildMage(spec: HeroSpec, level: number): CreatureTemplate {
   const anc = ANCESTRIES[spec.ancestry];
   const school = SCHOOLS[spec.school];
   const feats = [
@@ -675,13 +730,16 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
   const weaponFamiliar = !!HERO_WEAPONS[spec.weapon]?.feat;
   const maxRank = maxSpellRank(level);
   const curriculum = curriculumSpells(spec.school, maxRank);
+  const forgotten = spec.forgotten ?? [];
   // Cartes « sort hors liste » : tours de magie, sorts à préparer, sorts de focalisation.
   const foreign = (spec.extraSpells ?? []).filter((id) => spellById(id).rank <= maxRank);
   const FOCUS = Object.values(SCHOOLS).map((x) => x.focusSpell);
   const extraFocus = foreign.filter((id) => FOCUS.includes(id));
   const repertoire = [
-    ...spellbook(spec.school, level),
-    ...foreign.filter((id) => spellById(id).rank > 0 && !extraFocus.includes(id)),
+    ...spellbook(spec.school, level).filter((id) => !forgotten.includes(id)),
+    ...foreign.filter(
+      (id) => spellById(id).rank > 0 && !extraFocus.includes(id) && !forgotten.includes(id),
+    ),
   ];
   const cantrips = [
     spec.curriculumCantrip,
@@ -851,6 +909,11 @@ export function featChoices(kind: FeatKind, level: number, ancestry: AncestryId)
 
 /** Problème de la création (ou de la montée de niveau), ou null si tout est valide. */
 export function heroSpecProblem(spec: HeroSpec, level: number): string | null {
+  if (spec.kit !== undefined) {
+    const kit = kitById(spec.kit);
+    if (!kit) return 'Héros inconnu.';
+    if (kit.fighter) return null;
+  }
   if (typeof spec.name !== 'string' || spec.name.trim().length === 0)
     return 'Donnez un nom au magicien.';
   if (spec.name.length > 24) return 'Nom trop long (24 caractères au plus).';

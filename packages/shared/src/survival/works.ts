@@ -108,20 +108,20 @@ export const WORKS: Readonly<Record<WorkKind, WorkDef>> = {
     kind: 'pit',
     name: 'Fosse à pieux',
     cost: 3,
-    text: 'Piège, une fois par vague : Réflexes de base au DD du niveau du magicien, autant de d6 perforants que ce niveau ; un échec fait tomber. Blesse aussi vos alliés.',
+    text: 'Piège, une fois par vague : Réflexes de base au DD du niveau de votre héros, autant de d6 perforants que ce niveau ; un échec fait tomber. Blesse aussi vos alliés.',
   },
   net: {
     kind: 'net',
     name: 'Filet anti-volants',
     cost: 2,
-    text: 'Piège, une fois par vague : le premier ennemi qui passe en volant à 5 ft est pris. Réflexes au DD du niveau du magicien : raté, il tombe à terre, ne vole plus pendant 2 rounds (tout le combat sur un échec critique). Ne fait rien à qui marche.',
+    text: 'Piège, une fois par vague : le premier ennemi qui passe en volant à 5 ft est pris. Réflexes au DD du niveau de votre héros : raté, il tombe à terre, ne vole plus pendant 2 rounds (tout le combat sur un échec critique). Ne fait rien à qui marche.',
   },
   barrel: {
     kind: 'barrel',
     name: 'Baril incendiaire',
     cost: 2,
     template: 'baril',
-    text: 'Détruit, il explose à 10 ft : autant de d6 de feu que le niveau du magicien, Réflexes de base. Tirez dessus au bon moment : il brûle aussi vos alliés et vos ouvrages.',
+    text: 'Détruit, il explose à 10 ft : autant de d6 de feu que le niveau de votre héros, Réflexes de base. Tirez dessus au bon moment : il brûle aussi vos alliés et vos ouvrages.',
   },
   standard: {
     kind: 'standard',

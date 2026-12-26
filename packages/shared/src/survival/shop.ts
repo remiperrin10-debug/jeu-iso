@@ -75,6 +75,18 @@ import { dailyChallenge, withRunDice } from './daily.ts';
 import { curseCount } from './second.ts';
 import { contractById, drawCards, minorById, rerollPrice, upgradeById } from './cards.ts';
 import { moveToMap } from './field.ts';
+import {
+  heroCasts,
+  hasKit,
+  hasVariant,
+  kitById,
+  kitOf,
+  kitSpec,
+  traitsLeft,
+  unhealable,
+} from './heroes.ts';
+import { gainTrait, keepsForgotten, offerOath, recallSpells } from './heroRun.ts';
+import { remakeHero } from '../combat/heroPowers.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from './hero.ts';
 import {
   DANGER_NAMES,
@@ -113,7 +125,9 @@ export const MAX_GUARDS = 6;
 /** Gardes au plus (pacte « Désertion » : trois). */
 export function maxGuards(s: GameState): number {
   const most = hasPact(s, 'desertion') ? 3 : hasPact(s, 'legion') ? 10 : MAX_GUARDS;
-  return most + (hasUpgrade(s, 'caserne') ? 3 : 0);
+  // Ost, « Rôle d'appel » (et « Le commandant »).
+  const roll = hasKit(s, 'ost') ? (hasVariant(s, 'ost', 'a') ? 1 : 2) : 0;
+  return most + roll + (hasUpgrade(s, 'caserne') ? 3 : 0);
 }
 
 /** Or donné pour chaque recrue qui ne trouve pas de place. */
@@ -484,7 +498,7 @@ export function trainCompanion(
   requirePrep(ctx);
   const s = ctx.s;
   const c = traineesOf(s).find((x) => x.companion === intent.companionId);
-  if (!c) fail('not_allowed', 'Un renfort reste un niveau sous le magicien.');
+  if (!c) fail('not_allowed', 'Un renfort reste un niveau sous votre héros.');
   const price = trainingPrice(s, levelOfCompanion(c) + 1);
   if (s.money < price) fail('not_allowed', `Pas assez d’or : il faut ${formatMoney(price)}.`);
   s.money -= price;
@@ -516,7 +530,7 @@ export function shopProblem(s: GameState, e: ShopEntry, qty = 1): string | null 
     const useless = runeUseless(s, e.id);
     if (useless) return useless;
     if ((def.wand || def.permanent || def.worn) && owns(s, e.id)) return 'Déjà possédé.';
-    if (def.permanent && !run.hero) return 'Pas pour le magicien de l’essai de l’étape 2.';
+    if (def.permanent && !run.hero) return 'Pas pour votre héros de l’essai de l’étape 2.';
   }
   if (s.money < priceOf(s, e) * qty) return 'Pas assez d’or.';
   return null;
@@ -709,6 +723,7 @@ function topUp(r: Reward, worth: number, target: number): Reward {
 
 /** Potions ou parchemins, en nombre selon la valeur visée. */
 function consumableReward(ctx: Ctx, wave: number, target: number): Reward {
+  const s = ctx.s;
   if (ctx.dice.die(2) === 1) {
     const id =
       wave >= 6
@@ -720,8 +735,14 @@ function consumableReward(ctx: Ctx, wave: number, target: number): Reward {
     const qty = Math.max(2, Math.min(5, Math.floor(target / price)));
     return topUp(itemReward('consumable', id, qty), qty * price, target);
   }
+  // Personne pour lire un parchemin : des pièces à la place.
+  if (!canRead(s)) return piecesReward(Math.max(2, Math.round(target / PIECE_WORTH)));
   return scrollReward(ctx, wave, target);
 }
+
+/** Quelqu'un de la défense lance-t-il des sorts ? */
+const canRead = (s: GameState): boolean =>
+  heroCasts(s) || aliveCompanions(s).some((c) => (c.spellcasting?.slots.length ?? 0) > 0);
 
 /** Parchemins tous différents, du plus haut rang utile à cette vague. */
 function scrollReward(ctx: Ctx, wave: number, target: number): Reward {
@@ -778,7 +799,7 @@ function reinforcementReward(
       id: `renfort-${companion}`,
       qty: 1,
       label: `${companionSpec(companion).name} rejoint la défense`,
-      description: `${companionSpec(companion).summary} : un renfort joué par vous, ${isChallenger(s) ? 'de niveau 3' : 'au niveau du magicien'}.`,
+      description: `${companionSpec(companion).summary} : un renfort joué par vous, ${isChallenger(s) ? 'de niveau 3' : 'au niveau de votre héros'}.`,
       worth: COMPANION_PRICE,
     };
   // Challenger : un renfort en retard s'entraîne, à la place des gardes.
@@ -1032,7 +1053,7 @@ function grant(
 ) {
   const run = ctx.s.survival;
   const hero = heroOf(ctx.s);
-  if (!run || !hero) fail('not_allowed', 'Pas de magicien.');
+  if (!run || !hero) fail('not_allowed', 'Pas de héros.');
   if (kind === 'gold') {
     ctx.s.money += qty;
     ctx.events.push({ type: 'moneyChanged', delta: qty });
@@ -1133,6 +1154,10 @@ function giveCard(ctx: Ctx, run: NonNullable<GameState['survival']>, id: string)
     case 'mineure':
       if (!minorById(what)) return false;
       run.minors = [...(run.minors ?? []), what];
+      return true;
+    case 'heros':
+      // Déjà gagnée entre-temps (montée de niveau) : de l'or.
+      if (!gainTrait(ctx, what)) grant(ctx, 'gold', 'or', 4000);
       return true;
     default:
       return false;
@@ -1411,6 +1436,9 @@ function drawEvent(ctx: Ctx): string | null {
   const seen = run?.eventsSeen ?? [];
   const fits = EVENTS.filter((e) => !e.chained && eventFits(s, e, guards));
   const fresh = fits.filter((e) => !seen.includes(e.id));
+  // Les siens passent devant une fois sur trois.
+  const own = fresh.filter((e) => e.kit);
+  if (own.length > 0 && ctx.dice.die(3) === 1) return pick(ctx, own)?.id ?? null;
   return pick(ctx, fresh.length > 0 ? fresh : fits)?.id ?? null;
 }
 
@@ -1655,7 +1683,8 @@ function applyOutcome(
   }
   if (o.rest)
     for (const c of s.creatures)
-      if (c.side === 'party' && !c.structure && !c.summon && !c.dead) c.hp = maxHpOf(ctx.world, c);
+      if (c.side === 'party' && !c.structure && !c.summon && !c.dead && !unhealable(s, c.id))
+        c.hp = maxHpOf(ctx.world, c);
   if (o.rest) got.push('Toute la défense a retrouvé ses PV.');
   if (o.cure) {
     run.scars = (run.scars ?? []).filter((x) => !x.heroId || scarDef(x.id).good);
@@ -1664,6 +1693,21 @@ function applyOutcome(
   if (o.heartUp) {
     if (growHeart(ctx)) got.push('+20 PV au maximum du cœur');
     else give(goldReward('permanent', 15));
+  }
+  if (o.trait) {
+    const t = pick(ctx, traitsLeft(s));
+    if (t && gainTrait(ctx, t.id)) got.push(`${t.name} : ${t.effect}`);
+    else give(goldReward('permanent', 40));
+  }
+  if (o.oath) {
+    run.oathDue = (run.oathDue ?? 0) + 1;
+    offerOath(ctx);
+    got.push('Un serment à choisir');
+  }
+  if (o.recall && run.hero) {
+    const back = recallSpells(ctx, o.recall);
+    if (back.length > 0) got.push(`Retrouvés : ${back.join(', ')}`);
+    else give(goldReward('permanent', 15 * o.recall));
   }
   if (o.voucher) {
     run.voucher = true;
@@ -1783,6 +1827,7 @@ export function chooseThreat(ctx: Ctx, intent: Extract<Intent, { type: 'chooseTh
 function pactUseless(s: GameState, world: World, id: string): boolean {
   if (hasPact(s, id)) return true;
   const set = s.survival?.settings;
+  if (['ermite', 'encre', 'page', 'source'].includes(id) && !heroCasts(s)) return true;
   if (id === 'nuit') return set?.light === 'day';
   if (id === 'brume') return !survivalMapOf(s).outdoor || !!set?.fog;
   // 25/12/2026 : seulement ce qui gêne cette équipe-là.
@@ -1990,7 +2035,13 @@ export function careHpPerGold(s: GameState, c?: Creature): number {
 /** Défenseurs blessés : la vague leur rend la moitié des PV perdus, l'infirmerie rend le reste. */
 export function woundedDefenders(s: GameState, world: World): Creature[] {
   return s.creatures.filter(
-    (c) => c.side === 'party' && !c.structure && !c.summon && !c.dead && c.hp < maxHpOf(world, c),
+    (c) =>
+      c.side === 'party' &&
+      !c.structure &&
+      !c.summon &&
+      !c.dead &&
+      !unhealable(s, c.id) &&
+      c.hp < maxHpOf(world, c),
   );
 }
 
@@ -2045,6 +2096,7 @@ export function sellPieces(ctx: Ctx, intent: Extract<Intent, { type: 'sellPieces
 function cleanSpec(x: HeroSpec): HeroSpec {
   const list = (v: unknown): string[] =>
     Array.isArray(v) ? v.filter((i): i is string => typeof i === 'string') : [];
+  const kit = kitById(x?.kit);
   return {
     name: String(x?.name ?? '').trim(),
     color: String(x?.color ?? ''),
@@ -2060,12 +2112,14 @@ function cleanSpec(x: HeroSpec): HeroSpec {
       : {}),
     weapon: String(x?.weapon ?? ''),
     ...(x?.permanent ? { permanent: list(x.permanent) } : {}),
+    ...(kit ? { kit: kit.id } : {}),
+    ...(kit && (x.variant === 'a' || x.variant === 'b') ? { variant: x.variant } : {}),
   };
 }
 
 function checkPrepared(t: ReturnType<typeof buildHeroTemplate>, prepared: unknown): string[] {
   const sc = t.spellcasting;
-  if (!sc) fail('not_allowed', 'Profil sans sorts.');
+  if (!sc) return [];
   const layout = slotLayout(sc);
   if (!Array.isArray(prepared) || prepared.length !== layout.length)
     fail('not_allowed', `Préparez ${layout.length} sorts.`);
@@ -2091,21 +2145,19 @@ function rebuildHero(ctx: Ctx, mode: 'new' | 'level' | 'keep', prepared?: string
   const hero = heroOf(s);
   if (!run?.hero || !hero) return;
   const before = mode === 'new' ? 0 : maxHpOf(ctx.world, hero);
-  const built = buildHeroTemplate(run.hero, run.level ?? 3);
-  // Pacte « Chair offerte ».
-  const t = hasPact(s, 'chair') ? { ...built, hpMax: Math.max(1, built.hpMax - 10) } : built;
-  s.customTemplates = { ...(s.customTemplates ?? {}), [HERO_TEMPLATE_ID]: t };
-  ctx.world = worldFor(ctx.world, s);
+  remakeHero(ctx);
+  const t = ctx.world.templates[HERO_TEMPLATE_ID];
+  if (!t) return;
   hero.templateId = t.id;
   hero.name = run.hero.name;
   hero.color = run.hero.color;
   hero.speedFeet = t.speedFeet;
   const max = maxHpOf(ctx.world, hero);
   hero.hp = mode === 'new' ? max : Math.min(max, hero.hp + Math.max(0, max - before));
-  if (mode !== 'keep')
+  if (mode !== 'keep' && t.spellcasting)
     hero.spellcasting = {
-      slots: prepareSlots(t, prepared ?? t.spellcasting?.defaultPrepared ?? []),
-      focusPoints: t.spellcasting?.focus?.points ?? 0,
+      slots: prepareSlots(t, prepared ?? t.spellcasting.defaultPrepared),
+      focusPoints: t.spellcasting.focus?.points ?? 0,
       bondUsed: false,
     };
 }
@@ -2113,10 +2165,12 @@ function rebuildHero(ctx: Ctx, mode: 'new' | 'level' | 'keep', prepared?: string
 export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configureHero' }>): void {
   const s = ctx.s;
   const run = s.survival;
-  if (!run || run.phase !== 'setup') fail('not_allowed', 'Le magicien est déjà créé.');
+  if (!run || run.phase !== 'setup') fail('not_allowed', 'Votre héros est déjà créé.');
   const hero = heroOf(s);
-  if (!hero) fail('not_allowed', 'Magicien introuvable.');
-  const spec = cleanSpec(intent.spec);
+  if (!hero) fail('not_allowed', 'Héros introuvable.');
+  const asked = cleanSpec(intent.spec);
+  // Un héros prétiré est toujours le sien, quoi que le client envoie.
+  const spec = asked.kit ? kitSpec(asked.kit, asked.variant) : asked;
   const problem = heroSpecProblem(spec, 3);
   if (problem) fail('not_allowed', problem);
   const t = buildHeroTemplate(spec, 3);
@@ -2166,12 +2220,22 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
   run.phase = 'prep';
   planSides(ctx);
   rebuildHero(ctx, 'new', prepared);
+  if (spec.kit === 'ost') {
+    // Rôle d'appel : un garde de plus ; « Le commandant » : deux serments à la place.
+    if (spec.variant === 'a') run.oathDue = 2;
+    else if (aliveGuards(s) < maxGuards(s)) recruitGuard(ctx);
+    offerOath(ctx);
+  }
   withRunDice(ctx, 'étal 0', () => openMarket(ctx));
   const anc = ANCESTRIES[spec.ancestry];
+  const kit = kitOf(s);
+  const who = kit
+    ? kit.title
+    : `${anc.name.toLowerCase()} magicien de niveau 3 (${SCHOOLS[spec.school].name})`;
   log(
     ctx,
     'turn',
-    `${spec.name}, ${anc.name.toLowerCase()} magicien de niveau 3 (${SCHOOLS[spec.school].name}), prend la défense ${survivalMapOf(s).of}.${isChallenger(s) ? ` Challenger, palier ${challengerTier(s)} sur ${CHALLENGER_TIERS.length}.` : ''}`,
+    `${spec.name}, ${who}, prend la défense ${survivalMapOf(s).of}.${isChallenger(s) ? ` Challenger, palier ${challengerTier(s)} sur ${CHALLENGER_TIERS.length}.` : ''}`,
   );
 }
 
@@ -2195,12 +2259,20 @@ export function levelUp(ctx: Ctx, intent: Extract<Intent, { type: 'levelUp' }>):
   if (base.extraFeats)
     spec.extraFeats = base.extraFeats.filter((f) => f !== c.classFeat && f !== c.generalFeat);
   if (base.extraSpells) spec.extraSpells = base.extraSpells;
+  if (base.traits) spec.traits = base.traits;
+  if (base.oaths) spec.oaths = base.oaths;
+  if (base.forgotten?.length && keepsForgotten(ctx.s)) spec.forgotten = base.forgotten;
+  const own = run.levelTraits ?? [];
+  if (own.length > 0 && !own.includes(c.trait ?? ''))
+    fail('not_allowed', 'Choisissez une carte parmi les trois.');
   const t = buildHeroTemplate(spec, level);
   const prepared = checkPrepared(t, c.prepared);
   run.hero = spec;
   run.level = level;
   run.pendingLevel = null;
+  delete run.levelTraits;
   rebuildHero(ctx, 'level', prepared);
+  if (own.length > 0 && c.trait) gainTrait(ctx, c.trait);
   // Mode sans fin : le cœur grandit avec lui.
   const heart = ctx.s.creatures.find((x) => x.id === run.heartId);
   if (heart && level > 5) {
@@ -2210,6 +2282,6 @@ export function levelUp(ctx: Ctx, intent: Extract<Intent, { type: 'levelUp' }>):
   // Lot 11 : les renforts montent avec le magicien.
   levelCompanions(ctx, level);
   const hero = heroOf(ctx.s);
-  const news = level % 2 === 1 ? ` Sorts de rang ${(level + 1) / 2} !` : '';
-  log(ctx, 'turn', `${hero?.name ?? 'Le magicien'} passe au niveau ${level}.${news}`);
+  const news = level % 2 === 1 && heroCasts(ctx.s) ? ` Sorts de rang ${(level + 1) / 2} !` : '';
+  log(ctx, 'turn', `${hero?.name ?? 'Votre héros'} passe au niveau ${level}.${news}`);
 }

@@ -499,7 +499,7 @@ export class Lobby {
           h(
             'p',
             { class: 'hint' },
-            'Crée ton magicien de niveau 3 (ascendance, école, dons, sorts), choisis ta carte (fortin, village, ponts ou crypte), fortifie-la et tiens contre 10 vagues d’ennemis de plus en plus forts, avec un boss à la 5e et à la 10e. Sauvegarde automatique, sans retour en arrière ; les runs terminées entrent au tableau des scores.',
+            'Choisis ton héros, puis ta carte (fortin, village, ponts ou crypte). Fortifie-la et tiens contre 10 vagues d’ennemis de plus en plus forts, avec un boss à la 5e et à la 10e. Chaque victoire ouvre un autre héros. Sauvegarde automatique, sans retour en arrière ; les runs terminées entrent au tableau des scores.',
           ),
           h(
             'button',
@@ -800,7 +800,7 @@ export class Lobby {
           : run.phase === 'fight'
             ? `${waveLabel(run.wave)} en cours`
             : run.phase === 'setup'
-              ? 'Création du magicien'
+              ? 'Choix du héros'
               : run.wave === 0
                 ? 'Avant la 1re vague'
                 : `${waveLabel(run.wave)} repoussée`
@@ -822,7 +822,7 @@ export class Lobby {
         ` · ${when(p.at)}`,
         h('br'),
         run
-          ? `${run.hero ? `${run.hero.name}, magicien niveau ${run.hero.level}` : run.phase === 'setup' ? 'Magicien à créer' : 'Fenn, magicien niveau 3'} · ${run.kills} ennemi${run.kills > 1 ? 's' : ''} vaincu${run.kills > 1 ? 's' : ''} · ${run.xp} XP`
+          ? `${run.hero ? `${run.hero.name}, niveau ${run.hero.level}` : run.phase === 'setup' ? 'Héros à choisir' : 'Fenn, magicien niveau 3'} · ${run.kills} ennemi${run.kills > 1 ? 's' : ''} vaincu${run.kills > 1 ? 's' : ''} · ${run.xp} XP`
           : 'Toi seul avec les 6 héros',
       ),
       h(

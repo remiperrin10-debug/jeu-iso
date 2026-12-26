@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import type { Creature } from '@jeu-iso/shared';
 import { heroPointsEligible, heroPointsOf, isHero, maxHpOf } from '@jeu-iso/shared';
-import { addPortrait, portraitOf } from '../render/art.ts';
+import { addPortrait, heroLook, portraitOf } from '../render/art.ts';
 import { changeSettings, onSettings, settings } from '../settings.ts';
 import { MAP_LABELS, UI_BAR_HEIGHT, characterColor, setCustomColor } from '../config.ts';
 import { FONT_TEXT, FONT_TITLE, SkinPanel } from '../render/skin.ts';
@@ -179,7 +179,7 @@ export class UIScene extends Phaser.Scene {
       .setStrokeStyle(2, 0x6b5330)
       .setInteractive({ useHandCursor: true });
     // Habillage : portrait peint, cerclé de la couleur du personnage ; sinon un disque.
-    const art = portraitOf(this, c, this.session.state.survival?.hero?.ancestry);
+    const art = portraitOf(this, c, heroLook(this.session.state));
     const disc = art
       ? this.add.rectangle(27, CARD_H / 2, 46, 50, color)
       : this.add.circle(30, CARD_H / 2, 18, color).setStrokeStyle(2, 0x000000, 0.6);
@@ -261,7 +261,7 @@ export class UIScene extends Phaser.Scene {
     const state = this.session.state;
     // Lot 11 : un renfort engagé en mode survie (ou tombé) : la barre suit la liste des héros.
     const heroes = state.creatures.filter((c) => isHero(c));
-    const ancestry = state.survival?.hero?.ancestry;
+    const ancestry = heroLook(state);
     if (
       heroes.map((c) => `${c.id}:${portraitOf(this, c, ancestry)}`).join('|') !==
       this.cards.map((c) => `${c.id}:${c.art}`).join('|')

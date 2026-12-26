@@ -12,6 +12,7 @@ import { FONT_TEXT } from './skin.ts';
 /** Profondeur des silhouettes : au-dessus de tout le décor. */
 const SILHOUETTE_DEPTH = 1_500_000;
 const ENEMY_COLOR = 0xb8403a;
+const SHADE_TINT = 0x241f33;
 /** Lot 7 : gardes du fortin (alliés menés par l'ordinateur). */
 const GUARD_COLOR = 0x8fa3bf;
 const BAR_W = 32;
@@ -317,6 +318,9 @@ export class CharacterView {
     this.body = fig
       ? scene.add.image(0, 0, fig.key).setOrigin(fig.originX, fig.originY)
       : scene.add.image(0, 0, TEX.pawn).setOrigin(0.5, originY).setTint(color);
+    // L'ombre de Grisk : sa figurine, sans lumière.
+    this.shade = !!creature.shade;
+    if (this.shade && fig) this.body.setTint(SHADE_TINT).setAlpha(0.82);
     const letter = scene.add
       .text(0, fig ? 3 : -20, fig && creature.side === 'party' && !creature.npcAlly ? '' : label, {
         ...font,
@@ -460,10 +464,12 @@ export class CharacterView {
     this.body.setAlpha(spotted ? 0.6 : this.concealed ? 0.45 : 1);
     if (this.figure) {
       if (spotted) this.body.setTint(SPOTTED_TINT);
+      else if (this.shade) this.body.setTint(SHADE_TINT);
       else this.body.clearTint();
     }
   }
   private spotted = false;
+  private readonly shade: boolean;
 
   setOccluded(occluded: boolean): void {
     this.silhouette.setVisible(

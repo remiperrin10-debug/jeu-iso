@@ -58,6 +58,8 @@ import { spellById } from '../data/spells.ts';
 import { isConfused } from '../combat/flags.ts';
 import { coneColumns } from '../rules/areas.ts';
 import { distanceFeet as dist } from '../rules/geometry.ts';
+import { hasKit } from '../survival/heroes.ts';
+import { shadeIsFree, shadeProblem } from '../combat/heroPowers.ts';
 import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { detectionOf, flatCheckChance, knowsWhere } from '../vision/detection.ts';
 import { trapAt } from '../combat/traps.ts';
@@ -758,6 +760,60 @@ function planClimb(s: GameState, world: World, me: Creature): PlannedIntent | nu
   return null;
 }
 
+/** Grisk joué par l'ordinateur (simulations) : l'ombre dans le dos de sa cible, puis les dagues. */
+function planShadow(s: GameState, world: World, me: Creature): PlannedIntent | null {
+  const left = s.combat?.actionsLeft ?? 0;
+  if (!hasKit(s, 'grisk') || left <= 0 || !canAct(me) || me.prone) return null;
+  if (attacksOf(world, me).every((a) => a.weaponId !== 'dagger')) return null;
+  const foes = s.creatures.filter(
+    (c) =>
+      c.side === 'enemy' &&
+      !c.dead &&
+      c.hp > 0 &&
+      !c.structure &&
+      c.mapId === me.mapId &&
+      knowsWhere(detectionOf(s, world, me, c)),
+  );
+  const near = [...foes].sort((a, b) => dist(me.pos, a.pos) - dist(me.pos, b.pos)).slice(0, 8);
+  const shots = near
+    .map((c) => ({ c, ev: evaluateStrike(s, world, me, c, 'dagger', { thrown: true }) }))
+    .filter((x) => x.ev.possible)
+    .sort((a, b) => b.ev.expectedDamage - a.ev.expectedDamage);
+  const best = shots[0];
+  const free = shadeIsFree(s);
+  if ((free || left >= 2) && !best?.ev.offGuard) {
+    const index = mapOf(world, me);
+    const spots = near.flatMap((c) =>
+      DIRECTIONS.map((d) => index.cellAt(c.pos.x + d.dx, c.pos.y + d.dy, 0))
+        .filter((x): x is Cell => !!x && !shadeProblem(s, world, me, x))
+        .map((cell) => ({
+          cell,
+          n: foes.filter((f) => dist(cell, f.pos) <= 5).length,
+          far: dist(me.pos, c.pos),
+        })),
+    );
+    spots.sort((a, b) => a.n - b.n || a.far - b.far);
+    const spot = spots[0];
+    if (spot)
+      return {
+        type: 'shade',
+        creatureId: me.id,
+        to: { x: spot.cell.x, y: spot.cell.y, layer: spot.cell.layer },
+        note: `${me.name} envoie son ombre.`,
+      };
+  }
+  return best
+    ? {
+        type: 'strike',
+        creatureId: me.id,
+        targetId: best.c.id,
+        weaponId: 'dagger',
+        thrown: true,
+        note: `${me.name} lance une dague.`,
+      }
+    : null;
+}
+
 /** Prochaine intention du combattant actif. */
 export function planNextAction(s: GameState, world: World): PlannedIntent {
   // L'état a pu changer depuis la dernière décision, même si c'est le même objet.
@@ -768,6 +824,8 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
     const job = inOmen(s, me.pos) ? null : (planLadder(s, me) ?? planCrew(s, world, me));
     if (job) return job;
   }
+  const dagger = me && me.id === s.survival?.heroId ? planShadow(s, world, me) : null;
+  if (dagger) return dagger;
   const usual = planUsual(s, world);
   // Un servant reste à sa baliste, ou à son chaudron plein, tant que personne n'est entré.
   const engine =

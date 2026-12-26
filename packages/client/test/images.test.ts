@@ -11,6 +11,8 @@ import {
   MINORS,
   PACTS,
   RELICS,
+  KITS,
+  OATHS,
   SPELLS,
   THREAT_THEMES,
   UPGRADES,
@@ -29,6 +31,18 @@ const missing = (paths: readonly (string | null)[]): string[] =>
     .filter((p) => !existsSync(new URL(`../public/${p}`, import.meta.url)));
 
 describe('images peintes', () => {
+  it('héros : une figurine et un portrait (empruntés au besoin), une icône par carte et serment', () => {
+    for (const k of KITS) {
+      expect(portraits).toContain(k.art);
+      expect(Object.keys(figurines)).toContain(k.art);
+    }
+    const perks = [
+      ...KITS.flatMap((k) => k.traits.map((t) => `heros-${t.id}`)),
+      ...OATHS.map((o) => `serment-${o.id}`),
+    ];
+    expect(perks.filter((id) => !(icones as string[]).includes(PERK_ICONS[id] ?? ''))).toEqual([]);
+  });
+
   it('objets, parchemins et baguettes', () => {
     const ids = Object.keys(ITEMS);
     expect(missing(ids.map(itemIconUrl))).toEqual([]);

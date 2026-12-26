@@ -23,12 +23,18 @@ import {
   defaultHeroSpec,
   featChoices,
   heroSpecProblem,
+  kitById,
+  kitSpec,
+  traitById,
   preparableSpells,
   slotLayout,
   spellById,
 } from '@jeu-iso/shared';
 import type { AncestryId, FeatKind, SchoolId } from '@jeu-iso/shared';
 import { fetchTier, openTier } from './tiers.ts';
+import { customIsOpen, fetchRecord, kitOpen, variantOpen } from './unlocks.ts';
+import { heroRow, heroSheet, traitChip } from './heroPick.ts';
+import { fourStats } from './statCard.ts';
 import { grimoire, spellImage } from './grimoire.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
 
@@ -67,6 +73,12 @@ function statBlock(t: CreatureTemplate | null, before?: CreatureTemplate | null)
     cell('Vigueur', signed(t.fortitude), before ? signed(before.fortitude) : undefined),
     cell('Réflexes', signed(t.reflex), before ? signed(before.reflex) : undefined),
     cell('Volonté', signed(t.will), before ? signed(before.will) : undefined),
+    ...(sc
+      ? []
+      : [
+          cell('Attaque', fourStats(t).hit, before ? fourStats(before).hit : undefined),
+          cell('Dégâts', fourStats(t).damage, before ? fourStats(before).damage : undefined),
+        ]),
     sc
       ? cell(
           'Attaque de sort / DD',
@@ -249,12 +261,12 @@ function normalize(spec: HeroSpec, level: number, firstFeats: Record<FeatKind, n
 /** Règles du mode Challenger, telles que le joueur les lit (lancement, aide). */
 export const CHALLENGER_RULES: readonly string[] = [
   'Soins : seulement les potions, les élixirs de vie, l’infirmerie (1 po par PV, ou pour 3 PV d’un garde) et les PV gagnés avec un niveau.',
-  'Une vague repoussée ne rend aucun PV. Le magicien tombé qui survit repart à 1 PV.',
+  'Une vague repoussée ne rend aucun PV. Votre héros tombé qui survit repart à 1 PV.',
   'Gardes et renforts meurent à 0 PV. Pas de prêtre ; Lyra et Elio ne soignent plus.',
   'Un cinquième d’ennemis de plus. Rusés, ils visent le plus fragile, prennent en tenaille et s’écartent les uns des autres. Plus de danger faible au choix.',
   'La moitié d’entre eux, les briseurs, vont au cœur ; les autres, les chasseurs, traquent vos héros, le plus blessé d’abord. Une icône dit qui est quoi. Le cœur a un quart de PV en plus.',
   'Un boss agit une fois de plus par round, à la fin du tour d’un de vos héros. Il a moitié plus de PV par renfort, et annonce sa zone rouge dès le premier round.',
-  'Un renfort arrive au niveau 3. Il ne monte que si vous payez son entraînement, ou en récompense, sans dépasser le magicien.',
+  'Un renfort arrive au niveau 3. Il ne monte que si vous payez son entraînement, ou en récompense, sans dépasser votre héros.',
   'Le cœur et les ouvrages ne se réparent qu’avec des pièces de construction : 1 PV par pièce pour le cœur, 20 PV pour un ouvrage.',
 ];
 
@@ -299,7 +311,19 @@ export interface SetupFormHandlers {
   onMap?: (mapId: SurvivalMapId) => void;
 }
 
-/** Écran de création du magicien (niveau 3). */
+/** Le dernier personnage joué s'il est toujours ouvert, sinon Vesper. */
+function playable(spec: HeroSpec | undefined): HeroSpec {
+  const ok = !spec
+    ? false
+    : spec.kit
+      ? kitOpen(spec.kit) && (!spec.variant || variantOpen(spec.kit, spec.variant))
+      : customIsOpen();
+  // Un héros prétiré est toujours repris de sa fiche : elle peut avoir changé depuis.
+  if (spec && ok) return spec.kit ? kitSpec(spec.kit, spec.variant) : spec;
+  return kitSpec('vesper');
+}
+
+/** Écran de départ : le héros, la carte et les réglages (niveau 3). */
 export class HeroSetupForm {
   readonly el: HTMLElement;
   private spec: HeroSpec;
@@ -318,12 +342,12 @@ export class HeroSetupForm {
     if (last) this.field = last.field;
     if (handlers.daily)
       this.field = { mapId: handlers.daily.mapId, settings: handlers.daily.settings };
-    this.spec = last?.spec ?? defaultHeroSpec();
+    this.spec = playable(last?.spec);
     this.prepared = fitPrepared(buildHeroTemplate(this.spec, 3).spellcasting, last?.prepared ?? []);
     this.el = h('div', { class: 'gp-panel hb-panel' });
     this.render();
     // Les victoires enregistrées sur le compte ouvrent aussi des paliers.
-    void fetchTier().then(() => this.render());
+    void Promise.all([fetchTier(), fetchRecord()]).then(() => this.render());
   }
 
   /** Choix de la carte et réglages (jour ou nuit, brume, fortifications). */
@@ -527,7 +551,43 @@ export class HeroSetupForm {
     this.render();
   }
 
+  /** Un héros de la rangée, ou le magicien personnalisé. */
+  private pick(spec: HeroSpec | 'custom'): void {
+    this.spec = spec === 'custom' ? (this.custom ?? defaultHeroSpec()) : spec;
+    this.prepared = fitPrepared(tryTemplate(this.spec, 3)?.spellcasting, []);
+    this.error = '';
+    this.render();
+  }
+  /** Le magicien personnalisé en cours, gardé quand on regarde un héros. */
+  private custom: HeroSpec | null = null;
+
+  /** Héros prétiré : sa fiche, puis la carte et les réglages. */
+  private renderKit(): void {
+    const on = { pick: (x: HeroSpec | 'custom') => this.pick(x) };
+    this.fillFoot();
+    this.handlers.onMap?.(this.field.mapId);
+    redraw(
+      this.el,
+      h(
+        'div',
+        { class: 'gp-head' },
+        h('span', { class: 'gp-title' }, 'Qui défend ?'),
+        h('span', { class: 'gp-sub' }, 'Une victoire en ouvre un autre'),
+      ),
+      h(
+        'div',
+        { class: 'gp-body hb-body hb-wide' },
+        heroRow(this.spec.kit, on),
+        heroSheet(this.spec, (t) => statBlock(t), on),
+        this.mapSection(),
+      ),
+      this.foot,
+    );
+  }
+
   private render(): void {
+    if (this.spec.kit) return this.renderKit();
+    this.custom = this.spec;
     const s = this.spec;
     const t = tryTemplate(s, 3);
     const school = SCHOOLS[s.school];
@@ -603,6 +663,7 @@ export class HeroSetupForm {
       h(
         'div',
         { class: 'gp-body hb-body hb-wide' },
+        heroRow(undefined, { pick: (x) => this.pick(x) }),
         this.mapSection(),
         h(
           'div',
@@ -756,6 +817,7 @@ export interface LevelUpHandlers {
     generalFeat?: string;
     cantrips?: string[];
     innateCantrip?: string;
+    trait?: string;
     prepared: string[];
   }) => string | null;
   cancel: () => void;
@@ -804,21 +866,81 @@ export class LevelUpForm {
   private cantrips: string[];
   private prepared: string[];
   private error = '';
+  /** Combattant (Grisk, Ost) : ses cartes proposées, et celle choisie. */
+  private readonly own: readonly string[];
+  private trait: string | undefined;
 
   constructor(
     base: HeroSpec,
     level: number,
     current: readonly { spellId: string; rank: number; kind: string }[],
     handlers: LevelUpHandlers,
+    own: readonly string[] = [],
   ) {
     this.base = base;
+    this.own = own;
     this.level = level;
     this.handlers = handlers;
     this.cantrips = [...base.cantrips];
-    this.fixChoices();
+    if (!this.fighter) this.fixChoices();
     this.prepared = carryPrepared(tryTemplate(this.spec(), level)?.spellcasting, current);
     this.el = h('div', { class: 'gp-panel hb-panel hb-level' });
     this.render();
+  }
+
+  private get fighter(): boolean {
+    return !!kitById(this.base.kit)?.fighter;
+  }
+
+  /** Un combattant n'a pas de sorts à préparer : il garde une de ses cartes. */
+  private renderFighter(): void {
+    this.el.classList.add('hp-narrow');
+    const t = tryTemplate(this.base, this.level);
+    const before = tryTemplate(this.base, this.level - 1);
+    redraw(
+      this.el,
+      h(
+        'div',
+        { class: 'gp-head' },
+        h('span', { class: 'gp-title' }, `${this.base.name} passe au niveau ${this.level}`),
+      ),
+      h(
+        'div',
+        { class: 'gp-body hb-body hb-wide' },
+        field(`Niveau ${this.level - 1} → ${this.level}`, statBlock(t, before)),
+        this.own.length > 0
+          ? field(
+              'Gardez une de ses cartes',
+              h(
+                'div',
+                { class: 'hp-choose' },
+                ...this.own.flatMap((id) => {
+                  const d = traitById(id);
+                  if (!d) return [];
+                  const chip = traitChip(d);
+                  chip.classList.add('pickable');
+                  chip.classList.toggle('on', this.trait === id);
+                  chip.addEventListener('click', () => {
+                    this.trait = id;
+                    this.render();
+                  });
+                  return [chip];
+                }),
+              ),
+            )
+          : null,
+      ),
+      h(
+        'div',
+        { class: 'gp-foot hb-foot' },
+        h('span', { class: 'hb-error' }, this.error),
+        button('Plus tard', () => this.handlers.cancel()),
+        button(`Passer au niveau ${this.level}`, () => this.submit(), {
+          primary: true,
+          disabled: this.own.length > 0 && !this.trait ? 'Choisissez une carte.' : false,
+        }),
+      ),
+    );
   }
 
   private taken(id: string): boolean {
@@ -913,6 +1035,7 @@ export class LevelUpForm {
   }
 
   private render(): void {
+    if (this.fighter) return this.renderFighter();
     const spec = this.spec();
     const t = tryTemplate(spec, this.level);
     const problem = heroSpecProblem(spec, this.level);
@@ -1031,6 +1154,7 @@ export class LevelUpForm {
       ...(this.generalFeat ? { generalFeat: this.generalFeat } : {}),
       ...(spec.cantrips.join() !== this.base.cantrips.join() ? { cantrips: spec.cantrips } : {}),
       ...(this.innate ? { innateCantrip: this.innate } : {}),
+      ...(this.trait ? { trait: this.trait } : {}),
       prepared: this.prepared,
     });
     if (err) {

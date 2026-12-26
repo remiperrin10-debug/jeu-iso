@@ -128,6 +128,8 @@ const BY_LABEL: readonly [RegExp, string][] = [
   [/^Se souvenir/, 'souvenir'],
   [/^Escalader/, 'escalader'],
   [/^Sauter/, 'sauter'],
+  [/^Ombre/, 'relique-cape'],
+  [/^Échanger/, 'translocate'],
   [/^Charge/, 'charger'],
   [/^Lever le bouclier/, 'bouclier'],
   [/^Se mettre à l’abri/, 'abri'],

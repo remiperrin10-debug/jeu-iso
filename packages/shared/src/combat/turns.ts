@@ -14,6 +14,7 @@ import { bossPhase, bossRound } from './bosses.ts';
 import { maxHpOf } from './conditions.ts';
 import { heal } from './core.ts';
 import { hasMinor, hasPact, hasRelic, isChallenger } from '../survival/relics.ts';
+import { hasKit, hasTrait } from '../survival/heroes.ts';
 import { stenchAtTurnStart } from './monsters12.ts';
 import {
   confusedTurn,
@@ -259,6 +260,12 @@ export function startTurn(ctx: Ctx, id: string): void {
   if (id === ctx.s.survival?.heroId && canAct(c)) {
     if (hasPact(ctx.s, 'ermite')) combat.actionsLeft += 1;
     if (hasRelic(ctx.s, 'verbe')) c.firstWord = true;
+    if (ctx.s.survival.lastWord) {
+      delete ctx.s.survival.lastWord;
+      combat.actionsLeft += 1;
+      log(ctx, 'info', `Dernier mot : ${c.name} a une action de plus.`);
+    }
+    if (combat.round === 1 && hasTrait(ctx.s, 'devant')) combat.actionsLeft += 1;
   }
   // Relique « Sablier fendu » : une action de plus au premier round.
   if (combat.round === 1 && id === ctx.s.survival?.heroId && hasRelic(ctx.s, 'sablier')) {
@@ -284,6 +291,7 @@ export function startTurn(ctx: Ctx, id: string): void {
   combat.targetsAttackedThisTurn = [];
   combat.diagonalParity = 0;
   combat.flourishUsed = false;
+  delete combat.shadeMoved;
   combat.reactionAvailable[id] = true;
   combat.turnFresh = true;
   if (!combat.acted.includes(id)) combat.acted.push(id);
@@ -562,7 +570,9 @@ export function restedHp(world: World, c: Creature): number {
 
 /** Survie : PV à la fin de la vague ; en Challenger, elle ne rend rien (1 PV pour qui est à terre). */
 function afterWaveHp(s: GameState, world: World, c: Creature): number {
-  return isChallenger(s) ? Math.max(1, c.hp) : restedHp(world, c);
+  return isChallenger(s) || (c.id === s.survival?.heroId && hasKit(s, 'ost'))
+    ? Math.max(1, c.hp)
+    : restedHp(world, c);
 }
 
 export function checkOutcome(ctx: Ctx): boolean {
@@ -574,7 +584,10 @@ export function checkOutcome(ctx: Ctx): boolean {
     (c) =>
       c.side === 'enemy' && c.group === combat.group && !c.dead && !(c.unconscious && c.hp === 0),
   );
-  if (!enemiesLeft) {
+  // Le héros est tombé avec le dernier ennemi : la run est perdue quand même.
+  const alone = s.survival?.heroId;
+  const heroGone = !!alone && !s.creatures.some((c) => c.id === alone && !c.dead);
+  if (!enemiesLeft && !heroGone) {
     // Lot 7 : les créatures convoquées s'en vont avec la fin du combat.
     dismissAllSummons(ctx);
     s.combat = null;

@@ -4,6 +4,17 @@
  * Les fonctions de ce fichier travaillent sur une COPIE de l'état (ctx.s), créée par applyIntent :
  * l'état reçu n'est jamais modifié.
  */
+import {
+  comeBack,
+  guardFalls,
+  hurtShade,
+  shadeBehind,
+  syncShade,
+  throwerOf,
+  tryRetribution,
+  underCommand,
+} from './heroPowers.ts';
+import { countOath, hasKit, hasTrait } from '../survival/heroes.ts';
 import { absorbEnergy, cleave, opportuneBackstab } from './feats24.ts';
 import { fearless, hasPact, hasRelic, hasUpgrade, isChallenger } from '../survival/relics.ts';
 import {
@@ -313,6 +324,7 @@ export function offGuardReasons(
     out.push('cloche d’alarme');
   // Lot 9, étape 4 : confus.
   if (isConfused(target)) out.push('confus');
+  if (shadeBehind(s, attacker, target)) out.push('l’ombre dans son dos');
   if (hasEffect(target, 'paralyzed')) out.push('paralysé');
   // Lot 8, étape 3 : en pleine escalade (sans Vitesse d'escalade).
   if (climbingOffGuard(world, target)) out.push('escalade');
@@ -513,6 +525,7 @@ function attackParts(
   if (attacker.prone) parts.push({ label: 'à terre', value: -2 });
   if (attacker.edge?.attack)
     parts.push({ label: attacker.edge.label, value: attacker.edge.attack });
+  if (underCommand(s, attacker)) parts.push({ label: 'voix sans bouche', value: 1 });
   // Bonus de statut : ils ne se cumulent pas (Bénédiction, Cri de guerre, Hymne de courage,
   // Héroïsme, fortifié, Assistance divine) : le plus fort, le premier à égalité.
   const candidates: (ModifierPart | null)[] = [
@@ -563,6 +576,8 @@ export interface StrikeEvaluation {
   /** Lot 8, étape 2 : comment l'attaquant détecte la cible, et le test nu à réussir (0 : aucun). */
   awareness: Awareness;
   flatDc: number;
+  /** La dague part de l'ombre de Grisk, postée ici. */
+  from?: Pos;
   /** Aperçu demandé (`defenses`) : moyenne d'un coup après résistances et faiblesses. */
   against?: { total: number; notes: string[] };
 }
@@ -594,9 +609,15 @@ export function evaluateStrike(
   const base = weaponById(weaponId);
   // Lot 9, étape 3 : lancée, l'arme devient une arme à distance (facteur : son trait lancer).
   const weapon: WeaponDef = opts.thrown
-    ? { ...base, kind: 'ranged', rangeIncrement: base.thrown ?? 10 }
+    ? {
+        ...base,
+        kind: 'ranged',
+        rangeIncrement: templateOf(world, attacker).abilities.thrownReach ?? base.thrown ?? 10,
+      }
     : base;
   const tAtt = templateOf(world, attacker);
+  // Grisk : la dague part de sa place ou de celle de son ombre.
+  const origin = opts.thrown ? throwerOf(s, world, attacker, target, weapon) : attacker;
   const attack = opts.thrown
     ? thrownAttack(tAtt, attackOf(world, attacker, weaponId), base)
     : attackOf(world, attacker, weaponId);
@@ -634,7 +655,8 @@ export function evaluateStrike(
       `${target.name} est sous Sanctuaire : ${attacker.name} n’ose pas l’attaquer.`,
     );
   // Lot 8, étape 2 : on ne cible pas une créature dont on ignore la case.
-  const awareness = detectionOf(s, world, attacker, target);
+  // La dague part de l'ombre : Grisk vise avec ses yeux à elle.
+  const awareness = detectionOf(s, world, origin, target);
   if (!knowsWhere(awareness) && !opts.guess)
     deny('invalid_target', `${attacker.name} ne sait pas où se trouve cette créature.`);
   // Combat à l'aveugle : rien contre une cible masquée, DD 5 contre une cible cachée.
@@ -691,20 +713,16 @@ export function evaluateStrike(
       );
     }
   } else {
-    cover = coverBetween(s, world, attacker, target);
+    cover = coverBetween(s, world, origin, target);
     if (cover === 'blocked') deny('no_line_of_sight', `Pas de ligne de vue vers ${target.name}.`);
     const inc = Math.max(
       1,
-      Math.ceil(distanceFeet(attacker.pos, target.pos) / (weapon.rangeIncrement ?? 1)),
+      Math.ceil(distanceFeet(origin.pos, target.pos) / (weapon.rangeIncrement ?? 1)),
     );
     if (inc > 6)
       deny(
         'out_of_range',
-        tooFar(
-          target.name,
-          distanceFeet(attacker.pos, target.pos),
-          6 * (weapon.rangeIncrement ?? 1),
-        ),
+        tooFar(target.name, distanceFeet(origin.pos, target.pos), 6 * (weapon.rangeIncrement ?? 1)),
       );
     let penalty = -2 * (inc - 1);
     if (inc === 2 && attacker.preyId === target.id && tAtt.abilities.huntPrey) penalty = 0;
@@ -716,6 +734,7 @@ export function evaluateStrike(
 
   const og = possible ? offGuardReasons(s, world, attacker, target, weapon.kind === 'melee') : [];
   const dcParts = defenseParts(world, target, cover, og, opts.extraAc ?? null);
+  if (underCommand(s, target)) dcParts.push({ label: 'voix sans bouche', value: 1 });
   const modifier = sum(modifierParts);
   const dc = sum(dcParts);
   const chances = degreeChances(modifier, dc);
@@ -742,6 +761,7 @@ export function evaluateStrike(
     averageHit: avg.hit,
     awareness,
     flatDc,
+    ...(origin.id !== attacker.id ? { from: { ...origin.pos } } : {}),
     ...(opts.defenses
       ? {
           against: throughLore(
@@ -1072,7 +1092,11 @@ interface DamageParts {
 function thrownAttack(t: CreatureTemplate, melee: AttackProfile, w: WeaponDef): AttackProfile {
   const prof = t.weaponProficiency?.[w.category];
   if (prof === undefined) return melee;
-  return { ...melee, bonus: t.attributes.dex + prof, damageBonus: t.attributes.str };
+  return {
+    ...melee,
+    bonus: t.attributes.dex + prof,
+    damageBonus: t.attributes.str,
+  };
 }
 
 /** Lot 10 : dés de frappe (rune de frappe gravée, ou Arme runique sur l'arme en main). */
@@ -1162,6 +1186,17 @@ function damageParts(
   ];
   const flat: DamageParts['flat'] = [];
   if (attack.damageBonus !== 0) flat.push({ value: attack.damageBonus, label: 'modificateur' });
+  const run = s.survival;
+  if (attacker.id === run?.heroId && run.hero?.kit) {
+    const blade = 2 * countOath(run.hero, 'lame');
+    if (blade > 0) flat.push({ value: blade, label: 'serment' });
+    const dead = hasTrait(s, 'vengeance') ? Math.min(3, run.fallen ?? 0) : 0;
+    if (dead > 0) dice.push({ count: dead, sides: 4, label: 'ils sont tous là' });
+    if (weapon.kind === 'ranged' && hasTrait(s, 'deux-mains')) {
+      const near = throwerOf(s, world, attacker, target, weapon);
+      if (near.shade) dice.push({ count: 1, sides: 4, label: 'deux mains gauches' });
+    }
+  }
   if (attacker.edge?.damage) flat.push({ value: attacker.edge.damage, label: attacker.edge.label });
   if (t.abilities.weaponSpecialization)
     flat.push({ value: t.abilities.weaponSpecialization, label: 'spécialisation' });
@@ -1498,7 +1533,9 @@ function dropPortcullis(ctx: Ctx, gate: Creature): boolean {
 
 function die(ctx: Ctx, c: Creature): void {
   if (c.structure === 'gate' && dropPortcullis(ctx, c)) return;
-  if (c.npcAlly && !c.risen && hasRelic(ctx.s, 'linceul')) {
+  const linceul = c.npcAlly && !c.risen && hasRelic(ctx.s, 'linceul');
+  if (c.npcAlly && !linceul && guardFalls(ctx, c)) return;
+  if (linceul) {
     c.risen = true;
     c.hp = Math.ceil(maxHpOf(ctx.world, c) / 2);
     ctx.events.push({ type: 'reaction', creatureId: c.id, name: 'Linceul du veilleur' });
@@ -1795,6 +1832,7 @@ export function applyDamage(ctx: Ctx, target: Creature, ...rest: DamageArgs): vo
   const pool = target.dead ? 0 : target.hp + target.tempHp;
   const lived = !target.dead && target.hp > 0;
   hurt(ctx, target, ...rest);
+  if (target.id === ctx.s.survival?.heroId) syncShade(ctx);
   if (ctx.s.survival && pool > 0)
     recordHit(ctx, target, Math.max(0, pool - target.hp - target.tempHp), lived);
 }
@@ -1907,6 +1945,7 @@ function hurt(
   if (shielded > 0 && !target.dead)
     log(ctx, 'damage', `${shielded} absorbés par les PV temporaires de ${target.name}.`);
   if (amount <= 0 || target.dead) return;
+  if (target.shade) return hurtShade(ctx, target, amount);
   // Lot 9, étape 4 : confus blessé par une attaque ou un sort : test nu DD 11 pour en sortir.
   if (!ctx.quietDamage && isConfused(target)) confusionRecovery(ctx, target);
   // Lot 7 : une créature convoquée renvoyée à 0 PV (trait summoned).
@@ -1948,6 +1987,7 @@ function hurt(
     ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Larme de phénix' });
     log(ctx, 'reaction', `Larme de phénix : ${target.name} reste debout à 1 PV.`);
   }
+  if (target.hp === 0 && target.id === run?.heroId && comeBack(ctx, target)) return;
   // Un boss ne meurt pas avant sa seconde phase : elle se déclenche juste après (combat/bosses.ts).
   if (target.hp === 0 && run?.boss?.creatureId === target.id && !run.boss.enraged) {
     target.hp = 1;
@@ -1959,7 +1999,7 @@ function hurt(
     log(ctx, 'reaction', `Dernier souffle : ${target.name} tient debout à 1 PV.`);
   }
   const over = rest - before;
-  if (run?.relics?.length && !ctx.quietDamage) relicBacklash(ctx, target, rest);
+  if ((run?.relics?.length || run?.hero?.kit) && !ctx.quietDamage) relicBacklash(ctx, target, rest);
   if (target.hp === 0) {
     if (over > 0 && target.side === 'enemy' && !target.structure) shockwave(ctx, target, over);
     // Lot 7, étape 3 : Férocité orque d'un héros (« pas tué sur le coup »).
@@ -2021,6 +2061,17 @@ function relicBacklash(ctx: Ctx, target: Creature, hurt: number): void {
   const by = s.creatures.find((c) => c.id === s.combat?.activeId);
   if (!by || by.dead || by.side !== 'enemy' || by.id === target.id) return;
   if (by.mapId !== target.mapId || distanceFeet(by.pos, target.pos) > 5) return;
+  if (
+    target.id === s.survival?.heroId &&
+    hurt > 0 &&
+    hasTrait(s, 'heaume') &&
+    by.frightened < 1 &&
+    !fearless(s, by)
+  ) {
+    by.frightened = 1;
+    ctx.events.push({ type: 'conditionChanged', creatureId: by.id, text: 'Effrayé 1' });
+    log(ctx, 'info', `${by.name} voit qu’il n’y a rien dans le heaume : effrayé 1.`);
+  }
   if (target.id === s.survival?.heroId && hurt > 0 && hasRelic(s, 'miroir')) {
     log(ctx, 'damage', `Miroir fêlé : ${by.name} subit 4 dégâts de force.`);
     applyDamage(ctx, by, 4, false, 0, 'force');
@@ -2131,6 +2182,15 @@ function corrosiveBlood(ctx: Ctx, c: Creature): void {
 /** Reliques « Crâne affamé » et « Éclat d'orage » : un ennemi vient de mourir. */
 function relicsOnKill(ctx: Ctx, c: Creature): void {
   const s = ctx.s;
+  const run = s.survival;
+  if (c.side === 'enemy' && !c.structure && run && !ctx.tolling && ctx.hitter === run.heroId) {
+    if (hasTrait(s, 'tire-laine')) {
+      s.money += 200;
+      ctx.events.push({ type: 'moneyChanged', delta: 200 });
+    }
+    if (hasTrait(s, 'ferraille') && run.works)
+      run.works = { ...run.works, points: run.works.points + 1 };
+  }
   if (c.side !== 'enemy' || c.structure || !s.survival?.relics?.length) return;
   const hero = s.creatures.find((x) => x.id === s.survival?.heroId);
   if (
@@ -2171,6 +2231,11 @@ export function heal(
   kind?: 'spell' | 'potion',
 ): number {
   if (target.dead) return 0;
+  if (target.shade) return 0;
+  if (target.id === ctx.s.survival?.heroId && hasKit(ctx.s, 'ost')) {
+    log(ctx, 'info', `${source} ne fait rien à ${target.name} : il n’y a personne à soigner.`);
+    return 0;
+  }
   if (
     isChallenger(ctx.s) &&
     kind !== 'potion' &&
@@ -2282,7 +2347,8 @@ export function tryShieldBlock(
   const spell =
     !real && target.shieldSpell && damage >= spellHardness && !!combat.reactionAvailable[target.id];
   if (!real && !spell) return 0;
-  const hardness = real && shield ? shield.hardness : spellHardness;
+  const plus = target.id === ctx.s.survival?.heroId && hasTrait(ctx.s, 'ecu') ? 3 : 0;
+  const hardness = real && shield ? shield.hardness + plus : spellHardness;
   const use = decide(ctx, {
     creatureId: target.id,
     reaction: 'shieldBlock',
@@ -2297,7 +2363,7 @@ export function tryShieldBlock(
   if (real && quick) target.quickBlockSpent = true;
   else combat.reactionAvailable[target.id] = false;
   if (real && shield) {
-    const blocked = Math.min(shield.hardness, damage);
+    const blocked = Math.min(hardness, damage);
     const rest = damage - blocked;
     target.shieldHp = Math.max(0, target.shieldHp - rest);
     ctx.events.push({ type: 'reaction', creatureId: target.id, name: 'Blocage au bouclier' });
@@ -2538,6 +2604,7 @@ export function performStrike(
     type: 'roll',
     creatureId: attacker.id,
     targetId: target.id,
+    ...(ev.from ? { from: ev.from } : {}),
     detail: { label: ev.weapon.name, natural, modifier: ev.modifier, total, dc, degree },
   });
   logAttack(
@@ -2565,7 +2632,8 @@ export function performStrike(
       ev.weapon,
       Object.entries(dmg.byType).reduce((t, [k, v]) => t + adjustDamage(ctx, target, v, k), 0),
     );
-    const blocked = tryShieldBlock(ctx, target, typed, true);
+    const saved = tryRetribution(ctx, attacker, target, typed);
+    const blocked = saved.spared + tryShieldBlock(ctx, target, typed - saved.spared, true);
     const taken = typed - blocked;
     log(
       ctx,
@@ -2573,11 +2641,15 @@ export function performStrike(
       `Dégâts : ${dmg.text} = ${dmg.total}${typed !== dmg.total ? ` → ${typed}` : ''}${blocked ? ` (−${blocked} bloqués)` : ''}.`,
     );
     applyDamage(ctx, target, taken, critical, blocked, undefined, !!ev.weapon.nonlethal);
+    saved.strike?.();
     // Lot 7 : poison inoculé si la Frappe a fait des dégâts.
     const t = ctx.s.creatures.find((x) => x.id === target.id);
     if (t && !t.dead && taken > 0 && ev.attack.afflictionId)
       exposeToAffliction(ctx, t, ev.attack.afflictionId, attacker);
-    if (t && !t.dead && taken > 0) strikeRiders(ctx, attacker, t, ev);
+    if (t && !t.dead && taken > 0) {
+      strikeRiders(ctx, attacker, t, ev);
+      if (opts.thrown) daggerTricks(ctx, attacker, t, ev.offGuard, critical);
+    }
     // Lot 10, étape 3 : runes de propriété (saignement, vitalité, effets critiques).
     if (t && !t.dead) weaponRuneEffects(ctx, attacker, t, ev.weapon, critical, dmg.runeRolls);
     // Lot 12 : Battement d'ailes de la chauve-souris géante (réaction).
@@ -2629,6 +2701,22 @@ function ragingResist(ctx: Ctx, target: Creature, weapon: WeaponDef, amount: num
   const res = 3 + (t.attributes?.con ?? 0);
   log(ctx, 'damage', `Résistance furieuse ${res} : ${amount} → ${Math.max(0, amount - res)}.`);
   return Math.max(0, amount - res);
+}
+
+/** Cartes de Grisk : ce que fait de plus une dague lancée qui touche. */
+function daggerTricks(
+  ctx: Ctx,
+  attacker: Creature,
+  t: Creature,
+  offGuard: boolean,
+  critical: boolean,
+): void {
+  if (attacker.id !== ctx.s.survival?.heroId || t.structure) return;
+  if (offGuard && hasTrait(ctx.s, 'pointe-sale') && !t.persistent.some((p) => p.type === 'bleed')) {
+    t.persistent.push({ amount: 0, type: 'bleed', dice: { count: 1, sides: 4 } });
+    log(ctx, 'info', `${t.name} saigne (1d4 persistant, Pointe sale).`);
+  }
+  if (critical && !t.prone && hasTrait(ctx.s, 'croc')) setProne(ctx, t, 'Coupe-jarret');
 }
 
 /** Ce qu'un coup réussi ajoute : dégâts persistants, Frappe débilitante. */

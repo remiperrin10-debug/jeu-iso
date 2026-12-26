@@ -12,6 +12,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
 
+**Héros à débloquer, premier lot** (26 décembre 2026) : la run commence par le choix d'un héros prétiré, au pouvoir hors règles et au prix assorti. Vesper se relève à 0 PV mais oublie un sort à chaque fois ; Grisk envoie son ombre et lance ses dagues de là où elle se tient ; Ost, armure vide que rien ne soigne, reçoit un serment de chaque garde mort. Chacun a sa relique, dix cartes, trois événements, et une question à la victoire dont la réponse ouvre une variante. Le magicien personnalisé devient la dernière récompense. Voir « Héros ».
+
 **Test joueur 2, au village** (26 décembre 2026) : 38 des 40 points d'un test Challenger joué à la souris, mode sans fin compris (un refusé ; la peinture des créatures provisoires attend). Visée honnête, jetons ronds en vue tactique, cartes de récompense en sept familles et trois raretés, étal tiré à chaque vague, dix reliques et cinq pactes de pouvoir, **deuxième moitié de run** (vagues 11 à 20, malédictions, pièce de maître, triomphe), création sur une seule page. Voir « Test joueur 2 » plus bas.
 
 **Niveaux 6 à 10** (24 décembre 2026) : en mode sans fin, un niveau après les vagues 12, 15, 18, 21 et 24, pour le magicien (rangs 4 et 5, incantation experte, dons jusqu'au niveau 10) et les renforts. Dix familles d'ennemis nouvelles : ogres, trolls qui se régénèrent, wyvernes, géants des collines, de pierre, du givre et de feu ; cinq boss aux vagues 15, 20 et 25. Voir « Niveaux 6 à 10 ».
@@ -182,7 +184,7 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Action                            | Commande                                                                                                                                                                          |
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Nouvelle run                      | Accueil : « Nouvelle run de survie » (compte nécessaire) ; `?survie=essai` sans sauvegarde                                                                                        |
-| Créer son magicien                | Écran « Mode survie — votre magicien » au début de la run ; « Défendre… »                                                                                                         |
+| Choisir son héros                 | Écran « Qui défend ? » au début de la run ; « Défendre… »                                                                                                                         |
 | Préparer la vague                 | Entre deux vagues : se déplacer dans la cour, préparer ses sorts (C : fiche)                                                                                                      |
 | Récompense, achats, constructions | Panneau « Intendance » à droite, par étapes : récompense, pacte, menace, puis préparatifs (Soins, Boutique, Construction) ; « Poser », puis clic sur les cases (Échap : terminer) |
 | Monter de niveau                  | Après les vagues 3 et 7 : fenêtre de montée de niveau (« Plus tard » possible, avant la vague suivante)                                                                           |
@@ -272,6 +274,21 @@ Un « ! » au-dessus d'un habitant signale une quête à proposer ; un « ? », 
 | Couper un pont (hypothèse) | Interagir, 2 actions, à deux cases du pont ou moins, du côté défendu ; la case « Couper un pont » de la barre dit qui tombera ; jamais le dernier ; retendu après la vague                                                                                                |
 | Sortie des défenseurs      | Après 20 rounds, les gardes ouvrent la porte et vont à l'ennemi : une vague ne peut plus s'éterniser (toutes les cartes, fortin compris)                                                                                                                                  |
 | Simuler                    | `npm run sim -- --carte ponts --brume --ruine --seeds 1`                                                                                                                                                                                                                  |
+
+### Héros (survie)
+
+Trois héros prétirés, chacun avec un pouvoir hors règles et son prix. Vesper est ouverte dès le départ ; le boss de la vague 5 ouvre Grisk ; ensuite une victoire en ouvre un autre, et la dernière rend le magicien personnalisé.
+
+| Élément                                                                              | Où                                                                          |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| Fiches, textes, cartes, serments, ouverture                                          | `packages/shared/src/survival/heroes.ts`                                    |
+| Pouvoirs en combat (retour, ombre, serments, Frappe de représailles)                 | `packages/shared/src/combat/heroPowers.ts`                                  |
+| Entre deux vagues (serment à choisir, réparation d'Ost, sorts à remplacer, question) | `packages/shared/src/survival/heroRun.ts`                                   |
+| Trois événements par héros                                                           | `packages/shared/src/survival/heroEvents.ts`                                |
+| Écran de choix                                                                       | `packages/client/src/ui/heroPick.ts`                                        |
+| Ce qui est ouvert                                                                    | Navigateur (`ui/unlocks.ts`) et compte (`/api/heros`, table `hero_answers`) |
+
+Hypothèses : le harnois d'Ost ajoute toujours +3 aux Réflexes (Rempart ne vaut dans les règles que contre des dégâts) ; sa Frappe de représailles ne répond qu'aux Frappes, pas aux sorts ; les sorts d'école de Vesper ne s'oublient jamais. Les portraits et figurines sont empruntés à d'autres personnages en attendant les leurs.
 
 ### Menaces et pactes (survie, étape A)
 

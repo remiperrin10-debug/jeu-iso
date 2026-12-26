@@ -18,6 +18,7 @@ import type {
   WorkKind,
 } from '@jeu-iso/shared';
 import {
+  kitById,
   survivalMapOf,
   arrivalSides,
   damagedWorks,
@@ -58,14 +59,16 @@ import {
   runWaveDef,
 } from '@jeu-iso/shared';
 import { sound } from '../audio/engine.ts';
-import { artId } from '../render/art.ts';
+import { artId, heroLook } from '../render/art.ts';
 import type { Session } from '../session.ts';
 import { CampPanel, rewardCard, pactCard } from './campPanel.ts';
 import { RegionPanel } from './regionPanel.ts';
 import { MapPlan } from './mapPlan.ts';
 import {
   curseWindow,
+  heroQuestion,
   legendScreen,
+  oathWindow,
   rewardWindow,
   runStory,
   swapWindow,
@@ -77,6 +80,7 @@ import { ESCAPE, onEscape } from './escape.ts';
 import { degreeClass, fateWheel, rollDegree } from './fateWheel.ts';
 import { HeroSetupForm, LevelUpForm, lastStart } from './heroBuilder.ts';
 import { openTier, winTier } from './tiers.ts';
+import { noteAnswer, noteRun, variantOpen } from './unlocks.ts';
 
 /** Récit illustré : une scène peinte (public/images/evenements) à gauche du texte. */
 function tale(
@@ -281,6 +285,8 @@ export class SurvivalPanel {
       return;
     }
     this.refreshSetup(s);
+    for (const id of noteRun(s))
+      this.game.events.emit('toast', `Nouveau héros : ${kitById(id)?.name ?? id} vous attend.`);
     this.bar.classList.toggle('hidden', run.phase === 'setup');
     this.bar.classList.toggle('in-combat', !!s.combat);
     const heart = s.creatures.find((c) => c.id === run.heartId);
@@ -339,23 +345,25 @@ export class SurvivalPanel {
       const def = cursedDef(s, n, runWaveDef(run));
       const wait = this.busy
         ? 'Attendez la fin des animations.'
-        : run.curseOffer?.length
-          ? 'Choisissez d’abord une malédiction.'
-          : run.pendingLevel
-            ? `Montez d’abord au niveau ${run.pendingLevel} (panneau Intendance).`
-            : run.relicOffer?.length
-              ? 'Choisissez d’abord la relique du boss.'
-              : run.offer?.length
-                ? 'Choisissez d’abord une récompense (panneau Intendance).'
-                : run.eventId
-                  ? 'Répondez d’abord à l’événement.'
-                  : run.pactOffer?.length
-                    ? 'Acceptez ou refusez d’abord un pacte.'
-                    : due
-                      ? 'Faites d’abord une sortie (carte de route).'
-                      : undecided
-                        ? 'Choisissez d’abord la prochaine menace (panneau Intendance).'
-                        : false;
+        : run.oathOffer?.length
+          ? 'Choisissez d’abord le serment qu’Ost reçoit.'
+          : run.curseOffer?.length
+            ? 'Choisissez d’abord une malédiction.'
+            : run.pendingLevel
+              ? `Montez d’abord au niveau ${run.pendingLevel} (panneau Intendance).`
+              : run.relicOffer?.length
+                ? 'Choisissez d’abord la relique du boss.'
+                : run.offer?.length
+                  ? 'Choisissez d’abord une récompense (panneau Intendance).'
+                  : run.eventId
+                    ? 'Répondez d’abord à l’événement.'
+                    : run.pactOffer?.length
+                      ? 'Acceptez ou refusez d’abord un pacte.'
+                      : due
+                        ? 'Faites d’abord une sortie (carte de route).'
+                        : undecided
+                          ? 'Choisissez d’abord la prochaine menace (panneau Intendance).'
+                          : false;
       this.next.append(
         h(
           'span',
@@ -425,6 +433,7 @@ export class SurvivalPanel {
       !run.offer?.length &&
       !run.relicOffer?.length &&
       !run.curseOffer?.length &&
+      !run.oathOffer?.length &&
       !run.eventId &&
       !run.pactOffer?.length &&
       (!run.pendingLevel || this.levelLater === run.pendingLevel);
@@ -529,7 +538,15 @@ export class SurvivalPanel {
 
   private refreshLevelUp(s: GameState, prep: boolean): void {
     const run = s.survival;
-    const level = prep && run?.hero ? (run.pendingLevel ?? 0) : 0;
+    // Une fenêtre à la fois : le bilan, les reliques, les serments et les cartes passent d'abord.
+    const others =
+      !!run &&
+      ((!!run.report && run.report.wave === run.wave && this.reportSeen !== run.wave) ||
+        !!run.oathOffer?.length ||
+        !!run.relicOffer?.length ||
+        !!run.curseOffer?.length ||
+        (!!run.offer?.length && this.cardsLater !== run.wave));
+    const level = prep && run?.hero && !others ? (run.pendingLevel ?? 0) : 0;
     if (!level || this.levelLater === level) {
       if (this.levelForm) {
         this.levelForm.form.el.remove();
@@ -543,13 +560,19 @@ export class SurvivalPanel {
     const base = run?.hero;
     if (!hero || !base) return;
     const slots = (hero.spellcasting?.slots ?? []).filter((x) => x.kind !== 'font');
-    const form = new LevelUpForm(base, level, slots, {
-      submit: (choices) => this.session.act({ type: 'levelUp', choices }),
-      cancel: () => {
-        this.levelLater = level;
-        this.refresh();
+    const form = new LevelUpForm(
+      base,
+      level,
+      slots,
+      {
+        submit: (choices) => this.session.act({ type: 'levelUp', choices }),
+        cancel: () => {
+          this.levelLater = level;
+          this.refresh();
+        },
       },
-    });
+      run?.levelTraits ?? [],
+    );
     this.levelForm = { level, form };
     this.modal.replaceChildren(form.el);
     this.modal.classList.remove('hidden');
@@ -638,6 +661,13 @@ export class SurvivalPanel {
         }),
       );
     this.reportSeen = run.wave;
+    if (run.oathOffer?.length)
+      return show(`serment|${s.rev}`, 'cards', () =>
+        oathWindow(run, (index) => {
+          sound.play('bienfait', { duck: true });
+          this.act({ type: 'chooseOath', index });
+        }),
+      );
     if (run.relicOffer?.length) return false;
     if (run.curseOffer?.length)
       return show(`malediction|${run.wave}`, 'cards', () =>
@@ -762,7 +792,7 @@ export class SurvivalPanel {
     // La roue d'abord : le texte et les effets se découvrent quand l'aiguille s'arrête.
     if (!event && note?.roll && !note.roll.kept && this.spun !== noteKey) {
       const { roll } = note;
-      const who = s.creatures.find((c) => c.id === roll.heroId)?.name ?? 'Le magicien';
+      const who = s.creatures.find((c) => c.id === roll.heroId)?.name ?? 'Votre héros';
       this.event.replaceChildren(
         title(note.title),
         h(
@@ -795,7 +825,7 @@ export class SurvivalPanel {
               ? h(
                   'p',
                   { class: 'gp-hint' },
-                  `${s.creatures.find((c) => c.id === note.roll?.heroId)?.name ?? 'Le magicien'}, ${CHECK_NAMES[note.roll.check]} ${note.roll.natural + note.roll.bonus} contre DD ${note.roll.dc} : ${EVENT_DEGREE_NAMES[rollDegree(note.roll)].toLowerCase()}`,
+                  `${s.creatures.find((c) => c.id === note.roll?.heroId)?.name ?? 'Votre héros'}, ${CHECK_NAMES[note.roll.check]} ${note.roll.natural + note.roll.bonus} contre DD ${note.roll.dc} : ${EVENT_DEGREE_NAMES[rollDegree(note.roll)].toLowerCase()}`,
                 )
               : h('span', {}),
             h('p', { class: 'story' }, note?.text ?? ''),
@@ -873,7 +903,7 @@ export class SurvivalPanel {
   ): HTMLElement {
     const choice = event.choices[index];
     const hero = s.creatures.find((c) => c.id === roll.heroId);
-    const name = hero?.name ?? 'Le magicien';
+    const name = hero?.name ?? 'Votre héros';
     const points = hero ? heroPointsOf(hero) : 0;
     const settle = (reroll: boolean): void => {
       this.act({ type: 'settleEvent', reroll });
@@ -1016,7 +1046,7 @@ export class SurvivalPanel {
           `${CHECK_NAMES[check]}, DD ${dc}${c.hard ? (c.hard < 0 ? ' (facile)' : c.hard > 2 ? ' (très difficile)' : ' (difficile)') : ''}`,
         ),
         ...heroes.map(({ hero, bonus }) => {
-          const src = portraitImg(artId(hero, run.hero?.ancestry));
+          const src = portraitImg(artId(hero, heroLook(s)));
           return h(
             'button',
             {
@@ -1054,7 +1084,7 @@ export class SurvivalPanel {
       { primary: run.phase !== 'won' },
     );
     const same = button('Même départ', () => this.links.newRun?.(true), {
-      title: 'Même magicien, même carte, mêmes réglages : la vague 1 tout de suite',
+      title: 'Même héros, même carte, mêmes réglages : la vague 1 tout de suite',
     });
     return [
       ...(this.links.newRun ? [again] : []),
@@ -1071,7 +1101,7 @@ export class SurvivalPanel {
       this.shownEnd = '';
       return;
     }
-    const key = `${run.phase}-${run.wave}`;
+    const key = `${run.phase}-${run.wave}-${run.heroAnswer ?? ''}`;
     if (this.shownEnd === key) return;
     this.shownEnd = key;
     const won = run.phase === 'won';
@@ -1137,6 +1167,17 @@ export class SurvivalPanel {
             : null,
           rankLine,
         ),
+        won
+          ? heroQuestion(
+              s,
+              (v) => !!run.hero?.kit && variantOpen(run.hero.kit, v),
+              (v) => {
+                if (this.act({ type: 'answerHero', variant: v }) || !run.hero?.kit) return;
+                sound.play('bienfait', { duck: true });
+                noteAnswer(run.hero.kit, v);
+              },
+            )
+          : null,
         ...runStory(run),
         h(
           'p',

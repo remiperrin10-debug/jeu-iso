@@ -12,6 +12,7 @@
  *                              [--carte village|ponts|crypte] [--jour] [--brume] [--ruine]
  *                              [--pression 1.4]  (budget de la carte, pour le réglage)
  *                              [--danger 1|2|3] [--pactes]  (menace choisie ; accepter les pactes)
+ *                              [--heros vesper|grisk|ost[:a|:b]]  (un héros et sa variante)
  *                              [--sans-renforts]   (lot 11 : ni achat ni récompense de renfort)
  *                              [--challenger]      (mode Challenger : il répare avec ses pièces)
  *                              [--palier 3]        (palier du mode Challenger)
@@ -35,8 +36,10 @@ import type {
   GameState,
   HeroSpec,
   Intent,
+  KitId,
   LevelUpChoices,
   SchoolId,
+  VariantId,
   SpellcastingProfile,
   Region,
   SurvivalMapId,
@@ -75,6 +78,8 @@ import {
   defaultHeroSpec,
   featChoices,
   heroSpecProblem,
+  kitById,
+  kitSpec,
   planNextAction,
   preparableSpells,
   slotLayout,
@@ -86,6 +91,9 @@ export interface Build {
   id: string;
   school: SchoolId;
   ancestry: AncestryId;
+  /** Héros prétiré (`--heros vesper`, `--heros ost:a` pour une variante). */
+  kit?: KitId;
+  variant?: VariantId;
 }
 
 export interface RunResult {
@@ -118,6 +126,7 @@ const FIRST_FEAT: Record<AncestryId, string> = {
 
 /** Magicien d'une combinaison : dons simples et tours de magie offensifs d'abord. */
 export function buildSpec(b: Build): HeroSpec {
+  if (b.kit) return kitSpec(b.kit, b.variant);
   const school = SCHOOLS[b.school];
   const curriculumCantrip = school.cantrips[0] ?? 'shield';
   const order = [
@@ -180,7 +189,7 @@ export function preparePolicy(sc: SpellcastingProfile): string[] {
 /** Niveaux 6 à 10 : le premier don libre de la bonne catégorie. */
 function highLevelChoices(spec: HeroSpec, level: number): LevelUpChoices {
   const have = [...spec.classFeats, ...spec.ancestryFeats, ...spec.generalFeats];
-  const kind = level === 7 ? 'general' : level === 9 ? 'ancestry' : 'class';
+  const kind = level === 7 ? 'general' : level === 5 || level === 9 ? 'ancestry' : 'class';
   const options = featChoices(kind, level, spec.ancestry).filter(
     (f) => (!have.includes(f.id) || f.repeatable) && (!f.requires || have.includes(f.requires)),
   );
@@ -219,8 +228,9 @@ function highLevelChoices(spec: HeroSpec, level: number): LevelUpChoices {
   return { ...picks, prepared: sc ? preparePolicy(sc) : [] };
 }
 
-function levelUpChoices(spec: HeroSpec, level: number): LevelUpChoices {
-  if (level > 5) return highLevelChoices(spec, level);
+function levelUpChoices(spec: HeroSpec, level: number, own: readonly string[]): LevelUpChoices {
+  if (kitById(spec.kit)?.fighter) return { prepared: [], ...(own[0] ? { trait: own[0] } : {}) };
+  if (level > 5 || spec.kit) return highLevelChoices(spec, level);
   const base: Omit<LevelUpChoices, 'prepared'> =
     level === 4
       ? { classFeat: spec.classFeats.includes('widen-spell') ? 'cantrip-expansion' : 'widen-spell' }
@@ -395,6 +405,29 @@ function whereTo(r: Region): number {
 }
 
 /** Boss vaincu, ou relique gagnée au maximum : la plus utile à un joueur qui reste dans la cour. */
+/** Serments d'Ost : la lame et le mur d'abord. */
+function takeOaths(s0: GameState, world: World): GameState {
+  let s = s0;
+  for (let offer = s.survival?.oathOffer; offer?.length; offer = s.survival?.oathOffer) {
+    const taste = ['mur', 'lame', 'fer', 'rang', 'veille', 'pas'];
+    const list = offer;
+    const best = taste.map((id) => list.indexOf(id)).find((i) => i >= 0) ?? 0;
+    s = apply(s, { type: 'chooseOath', index: best }, world);
+  }
+  return s;
+}
+
+/** Vesper : le grimoire refait sans les sorts oubliés. */
+function rewrite(s: GameState, world: World): GameState {
+  const spec = s.survival?.hero;
+  if (!spec?.forgotten?.length) return s;
+  const sc = buildHeroTemplate(spec, s.survival?.level ?? 3).spellcasting;
+  const creatureId = s.survival?.heroId ?? '';
+  return sc
+    ? (tryApply(s, { type: 'setPrepared', creatureId, prepared: preparePolicy(sc) }, world) ?? s)
+    : s;
+}
+
 function takeRelic(s0: GameState, world: World): GameState {
   let s = s0;
   const relics = s.survival?.relicOffer;
@@ -427,7 +460,15 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   const run = s.survival;
   if (!run) return s;
   if (run.pendingLevel && run.hero)
-    s = apply(s, { type: 'levelUp', choices: levelUpChoices(run.hero, run.pendingLevel) }, world);
+    s = apply(
+      s,
+      {
+        type: 'levelUp',
+        choices: levelUpChoices(run.hero, run.pendingLevel, run.levelTraits ?? []),
+      },
+      world,
+    );
+  s = takeOaths(s, world);
   s = takeRelic(s, world);
   // Deuxième moitié : la malédiction la moins gênante, et la pièce de maître si elle tient dans la bourse.
   const curses = s.survival?.curseOffer;
@@ -444,8 +485,8 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   if (offer?.length) {
     const pref: readonly CardFamily[] =
       guards() < 4
-        ? ['recrues', 'mineure', 'ouvrage', 'objet', 'don', 'contrat', 'sort']
-        : ['mineure', 'ouvrage', 'objet', 'don', 'recrues', 'contrat', 'sort'];
+        ? ['heros', 'recrues', 'mineure', 'ouvrage', 'objet', 'don', 'contrat', 'sort']
+        : ['heros', 'mineure', 'ouvrage', 'objet', 'don', 'recrues', 'contrat', 'sort'];
     const crew = companionsAllowed ? offer.findIndex((r) => r.id.startsWith('renfort-')) : -1;
     const pick =
       crew >= 0
@@ -475,6 +516,10 @@ export function betweenWaves(s0: GameState, world: World): GameState {
     else break;
   }
   s = takeRelic(s, world);
+  s = takeOaths(s, world);
+  // Ost d'abord : c'est lui qui tient la cour.
+  s = tryApply(s, { type: 'mendHero', qty: 99 }, world) ?? s;
+  s = rewrite(s, world);
   // Mode Challenger : le cœur jusqu'à la moitié (une pièce par PV), les ouvrages, puis le cœur.
   const mendHeart = (upTo: number): void => {
     for (;;) {
@@ -617,7 +662,7 @@ function endlessStart(s0: GameState, world: World): GameState {
     if (!run?.hero) return s;
     run.pendingLevel = level;
     s = structuredClone(
-      apply(s, { type: 'levelUp', choices: levelUpChoices(run.hero, level) }, world),
+      apply(s, { type: 'levelUp', choices: levelUpChoices(run.hero, level, []) }, world),
     );
   }
   const run = s.survival;
@@ -760,11 +805,28 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
   const workers = Math.max(1, Math.min(Number(arg('workers') ?? cpus().length), 8));
   const only = arg('only');
   const budgets = arg('budgets')?.split(',').map(Number) ?? null;
-  const builds = only
-    ? BUILDS.filter((b) => b.id === only || b.school === only || b.ancestry === only)
-    : BUILDS;
+  const [kitName, variant] = (arg('heros') ?? '').split(':');
+  const kit = kitById(kitName);
+  const heroBuild: Build | null = kit
+    ? {
+        id: `${kit.id}-${variant ?? 'base'}`,
+        school: 'battle',
+        ancestry: 'human',
+        kit: kit.id,
+        ...(variant === 'a' || variant === 'b' ? { variant } : {}),
+      }
+    : null;
+  // Un héros : douze fois plus de graines, pour autant de runs que les douze magiciens.
+  const builds = heroBuild
+    ? [heroBuild]
+    : only
+      ? BUILDS.filter((b) => b.id === only || b.school === only || b.ancestry === only)
+      : BUILDS;
   const jobs: Job[] = builds.flatMap((build) =>
-    Array.from({ length: seeds }, (_, i) => ({ build, seed: 1000 + i * 7919 })),
+    Array.from({ length: heroBuild ? seeds * 12 : seeds }, (_, i) => ({
+      build,
+      seed: 1000 + i * 7919,
+    })),
   );
   const carte = arg('carte');
   const field: Field = {

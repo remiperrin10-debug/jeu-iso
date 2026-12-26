@@ -4,6 +4,7 @@
  * ce sont des actions de manipulation, qui provoquent la Frappe réactive. Hors combat, tout est
  * gratuit. Fouiller un coffre et commercer ne se font que hors combat.
  */
+import { unhealable } from '../survival/heroes.ts';
 import { hasMinor } from '../survival/relics.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { requireActive, spend } from '../combat/actions.ts';
@@ -174,6 +175,8 @@ function useItem(ctx: Ctx, intent: Extract<Intent, { type: 'useItem' }>): void {
   // Lot 10, étape 3 : un effet (invisibilité, vision dans le noir…) ne dure qu'en combat.
   if (!combat && item.drink && !item.heal)
     fail('not_allowed', `${item.name} se boit en combat (l’effet cesse avec le combat).`);
+  if (item.heal && unhealable(ctx.s, target.id))
+    fail('not_allowed', `${target.name} est une armure vide : on la répare, on ne la soigne pas.`);
   const max = maxHpOf(ctx.world, target);
   if (!combat && item.heal && target.hp >= max)
     fail('not_allowed', `${target.name} est déjà en pleine santé.`);

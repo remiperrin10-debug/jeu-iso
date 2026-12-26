@@ -4,6 +4,7 @@
  * - MemoryStore : sans DATABASE_URL, tout reste en mémoire (perdu au redémarrage du serveur).
  * Les deux respectent le même contrat, vérifié par les mêmes tests.
  */
+import { FIRST_UNLOCK_WAVE } from '@jeu-iso/shared';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -155,10 +156,20 @@ export interface Store {
   listScores(limit: number, challenger?: boolean): Promise<ScoreRow[]>;
   /** Plus haut palier Challenger gagné par ce joueur (0 : aucun). */
   bestTier(userId: number): Promise<number>;
+  /** Ce que ce joueur a déjà fait (ouverture des héros), et ses réponses « vesper:a ». */
+  heroRecord(userId: number): Promise<StoredRecord>;
+  addAnswer(userId: number, hero: string, variant: string): Promise<void>;
   /** Classement d'un défi du jour : le meilleur essai de chaque joueur. */
   listDaily(date: string, limit: number): Promise<ScoreRow[]>;
   /** Score d'une run, avec son rang et le nombre de runs classées (dans son tableau). */
   scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null>;
+}
+
+export interface StoredRecord {
+  /** Le boss de la vague 5 est tombé. */
+  fifth: boolean;
+  wins: number;
+  answers: string[];
 }
 
 /** Run en mode Challenger, en SQL (faux pour les scores plus anciens). */
@@ -356,6 +367,20 @@ export class MemoryStore implements Store {
     return this.scores
       .filter((x) => x.userId === userId && x.won)
       .reduce((n, x) => Math.max(n, tierOf(x)), 0);
+  }
+  private answers = new Set<string>();
+  async heroRecord(userId: number): Promise<StoredRecord> {
+    const mine = this.scores.filter((x) => x.userId === userId);
+    return {
+      fifth: mine.some((x) => x.won || x.wave > FIRST_UNLOCK_WAVE),
+      wins: mine.filter((x) => x.won).length,
+      answers: [...this.answers]
+        .filter((x) => x.startsWith(`${userId}:`))
+        .map((x) => x.slice(x.indexOf(':') + 1)),
+    };
+  }
+  async addAnswer(userId: number, hero: string, variant: string): Promise<void> {
+    this.answers.add(`${userId}:${hero}:${variant}`);
   }
   async scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null> {
     const score = this.scores.find((x) => x.code === code);
@@ -664,6 +689,28 @@ export class SqlStore implements Store {
       [userId],
     );
     return Number(r.rows[0]?.tier ?? 0);
+  }
+  async heroRecord(userId: number): Promise<StoredRecord> {
+    const r = await this.db.query(
+      `SELECT count(*) FILTER (WHERE won) AS wins, count(*) FILTER (WHERE won OR wave > $2) AS fifth
+         FROM jeu_iso.scores WHERE user_id = $1`,
+      [userId, FIRST_UNLOCK_WAVE],
+    );
+    const a = await this.db.query(
+      'SELECT hero, variant FROM jeu_iso.hero_answers WHERE user_id = $1 ORDER BY hero, variant',
+      [userId],
+    );
+    return {
+      fifth: Number(r.rows[0]?.fifth ?? 0) > 0,
+      wins: Number(r.rows[0]?.wins ?? 0),
+      answers: a.rows.map((x) => `${String(x.hero)}:${String(x.variant)}`),
+    };
+  }
+  async addAnswer(userId: number, hero: string, variant: string): Promise<void> {
+    await this.db.query(
+      'INSERT INTO jeu_iso.hero_answers (user_id, hero, variant) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+      [userId, hero, variant],
+    );
   }
   async scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null> {
     const r = await this.db.query('SELECT * FROM jeu_iso.scores WHERE partie_code = $1', [code]);

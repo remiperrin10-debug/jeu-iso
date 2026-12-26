@@ -24,7 +24,11 @@ import {
   rerollPrice,
 } from '@jeu-iso/shared';
 import type { Danger, World } from '@jeu-iso/shared';
+import { countOath, kitOf, oathById } from '@jeu-iso/shared';
+import type { VariantId } from '@jeu-iso/shared';
+import { kitArt } from '../render/art.ts';
 import { PERK_ICONS } from './campIcons.ts';
+import { portraitImg } from './dom.ts';
 import { cardIcon, goodsIcon, paint } from './goods.ts';
 import { button, h, warned } from './dom.ts';
 import { statCard } from './statCard.ts';
@@ -163,6 +167,79 @@ export function rewardWindow(
       ),
     ),
   ];
+}
+
+/** Ost : le serment que laisse un garde mort. */
+export function oathWindow(run: SurvivalState, take: (index: number) => void): HTMLElement[] {
+  const due = run.oathDue ?? 1;
+  return [
+    head('Un mort laisse un serment', due > 1 ? `Encore ${due}` : ''),
+    h(
+      'div',
+      { class: 'gp-body' },
+      h('p', { class: 'story' }, 'Il ne reste de lui que sa parole. Ost peut la tenir à sa place.'),
+      h(
+        'div',
+        { class: 'rw-cards' },
+        ...(run.oathOffer ?? []).map((id, i) => {
+          const o = oathById(id);
+          const have = countOath(run.hero, id);
+          return h(
+            'button',
+            { type: 'button', class: 'rw-card oath', onclick: () => take(i) },
+            h('span', { class: 'kind' }, h('i', {}, have ? `Déjà ${have} fois` : 'Serment')),
+            h('span', { class: 'pic' }, paint(PERK_ICONS[`serment-${id}`] ?? 'bouclier')),
+            h('b', {}, o?.name ?? id),
+            h('span', { class: 'desc' }, o?.effect ?? ''),
+          );
+        }),
+      ),
+    ),
+  ];
+}
+
+/** Victoire : la question du héros, et ce que chaque réponse ouvre. */
+export function heroQuestion(
+  s: GameState,
+  known: (v: VariantId) => boolean,
+  answer: (v: VariantId) => void,
+): HTMLElement | null {
+  const k = kitOf(s);
+  const run = s.survival;
+  if (!k || !run?.victory) return null;
+  const said = k.variants.find((v) => v.id === run.heroAnswer);
+  if (said)
+    return h(
+      'div',
+      { class: 'hp-question' },
+      portraitImg(kitArt(k.id)),
+      h(
+        'div',
+        {},
+        h('p', { class: 'story' }, `« ${said.answer} »`),
+        h('p', { class: 'gain' }, `Variante ouverte : ${said.name}. ${said.effect}`),
+      ),
+    );
+  const left = k.variants.filter((v) => !known(v.id));
+  if (left.length === 0) return null;
+  return h(
+    'div',
+    { class: 'hp-question' },
+    portraitImg(kitArt(k.id)),
+    h(
+      'div',
+      {},
+      h('p', { class: 'story' }, k.question),
+      ...left.map((v) =>
+        h(
+          'button',
+          { type: 'button', class: 'hb-pick', onclick: () => answer(v.id) },
+          h('b', {}, `« ${v.answer} »`),
+          h('span', {}, `Ouvre une variante, « ${v.name} » : ${v.effect}`),
+        ),
+      ),
+    ),
+  );
 }
 
 /** Deuxième moitié : une malédiction à prendre parmi trois ; elle reste, et le score grimpe. */

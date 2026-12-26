@@ -34,7 +34,7 @@ import {
   weaponRunesOf,
   wornOf,
 } from '@jeu-iso/shared';
-import { artId } from '../render/art.ts';
+import { artId, heroLook } from '../render/art.ts';
 import { statusText } from '../render/states.ts';
 import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
@@ -150,7 +150,7 @@ export class SheetPanel {
       h(
         'div',
         { class: 'gp-head' },
-        portraitImg(artId(c, this.session.state.survival?.hero?.ancestry)),
+        portraitImg(artId(c, heroLook(this.session.state))),
         h(
           'div',
           { class: 'fs-name' },

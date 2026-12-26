@@ -13,7 +13,7 @@ import { matchMaker } from '@colyseus/core';
 import type { PublicUser } from './accounts.ts';
 import { context, ROOT } from './context.ts';
 import type { GameState } from '@jeu-iso/shared';
-import { SECOND_HALF, WAVE_COUNT, cleanTier, upgradeState } from '@jeu-iso/shared';
+import { SECOND_HALF, WAVE_COUNT, cleanTier, kitById, upgradeState } from '@jeu-iso/shared';
 import type { PartieData } from './game.ts';
 import { newPartieData, newSurvivalData } from './game.ts';
 import type { NewScore, PartieMode, PartieRow } from './store.ts';
@@ -162,6 +162,7 @@ function scoreOf(code: string, user: PublicUser, state: GameState): NewScore | n
         name: cleanName(run.hero.name).slice(0, 24),
         ancestry: String(run.hero.ancestry).slice(0, 12),
         school: String(run.hero.school).slice(0, 12),
+        ...(kitById(run.hero.kit) ? { kit: run.hero.kit } : {}),
         level: int(run.level, 20) ?? 3,
       }
     : extra;
@@ -519,6 +520,28 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
     '/api/palier',
     route('user', async (req, res) => {
       res.json({ ok: true, won: await context().store.bestTier((req.user as PublicUser).id) });
+    }),
+  );
+  // Héros ouverts, et réponses à la question de leur victoire.
+  app.get(
+    '/api/heros',
+    route('user', async (req, res) => {
+      const record = await context().store.heroRecord((req.user as PublicUser).id);
+      res.json({ ok: true, ...record });
+    }),
+  );
+  app.post(
+    '/api/heros',
+    route('user', async (req, res) => {
+      const b = (req.body ?? {}) as { hero?: unknown; variant?: unknown };
+      const kit = kitById(String(b.hero));
+      const variant = String(b.variant);
+      if (!kit || !kit.variants.some((v) => v.id === variant)) {
+        res.status(400).json({ ok: false, error: 'Réponse inconnue.' });
+        return;
+      }
+      await context().store.addAnswer((req.user as PublicUser).id, kit.id, variant);
+      res.json({ ok: true });
     }),
   );
   app.get(

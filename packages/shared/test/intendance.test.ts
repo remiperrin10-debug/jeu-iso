@@ -117,7 +117,12 @@ describe('cartes de vague : trois familles, trois raretés', () => {
           rare.add(r.rarity!);
         }
       }
-    expect([...seen].sort()).toEqual(Object.keys(FAMILY_NAMES).sort());
+    // Les cartes de héros n'existent que pour un héros prétiré (heroes.test.ts).
+    expect([...seen].sort()).toEqual(
+      Object.keys(FAMILY_NAMES)
+        .filter((f) => f !== 'heros')
+        .sort(),
+    );
     expect([...rare].sort()).toEqual([1, 2, 3]);
   });
 

@@ -8,6 +8,7 @@ import type { ArmorRunes, WeaponRunes } from '../data/runes.ts';
 import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts';
 import type { SurvivalMapId } from '../maps/survivalMaps.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from '../survival/hero.ts';
+import type { VariantId } from '../survival/heroes.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Facing, Pos } from '../grid/types.ts';
 import type { Degree } from '../rules/checks.ts';
@@ -134,6 +135,8 @@ export interface Creature {
   afflictions: AfflictionState[];
   /** Empoigné (immobilisé, pris au dépourvu) ou pris dans une toile (immobilisé). */
   restraint: Restraint | null;
+  /** Ombre de Grisk : un second corps, sans tour ni PV à elle (combat/heroPowers.ts). */
+  shade?: boolean;
   /** Créature convoquée (sbire du lanceur), absent sinon. */
   summon?: SummonInfo;
   /** Souffle de nouveau disponible à partir de ce round (diablotins). */
@@ -491,6 +494,8 @@ export interface CombatState {
   initiative: Record<string, number>;
   activeId: string;
   actionsLeft: number;
+  /** Grisk a déjà déplacé son ombre ce tour-ci. */
+  shadeMoved?: boolean;
   /** Pas elfique : le prochain pas est gratuit pour cette créature. */
   freeStep?: string | null;
   attacksThisTurn: number;
@@ -712,6 +717,20 @@ export interface SurvivalState {
   // --- Lot 7, étape 3 (absents des runs commencées à l'étape 2) ---
   /** Le magicien tel que le joueur l'a créé (le profil se recalcule à chaque niveau). */
   hero?: HeroSpec;
+  /** Héros : cartes proposées à la montée de niveau d'un combattant. */
+  levelTraits?: string[];
+  /** Ost : serments à recevoir, et les trois au choix. */
+  oathDue?: number;
+  oathOffer?: string[] | null;
+  /** Gardes morts pendant la vague ; premier garde déjà relevé ; retours de Vesper ; coup épargné. */
+  fallen?: number;
+  roseUp?: boolean;
+  returns?: number;
+  spared?: boolean;
+  /** Vesper : sa prochaine action de plus (Dernier mot). */
+  lastWord?: boolean;
+  /** Réponse à la question du héros, après la victoire. */
+  heroAnswer?: VariantId;
   /** Niveau actuel du magicien (3 à 5). */
   level?: number;
   /** Niveau atteint, en attente des choix du joueur (dons, sorts). */
@@ -1021,6 +1040,14 @@ export type Intent =
   /** Challenger : payer l'entraînement d'un renfort (un niveau, sans dépasser le magicien). */
   | { type: 'trainCompanion'; companionId: string }
   /** Lot 7, étape 3 (survie) : poser un piège ou une barricade du stock sur une case. */
+  /** Grisk : envoyer son ombre sur une case, ou échanger sa place avec elle (`swap`). */
+  | { type: 'shade'; creatureId: string; to?: Pos; swap?: boolean }
+  /** Ost : le réparer entre deux vagues, avec ce nombre de pièces. */
+  | { type: 'mendHero'; qty: number }
+  /** Ost : choisir le serment que laisse un garde mort. */
+  | { type: 'chooseOath'; index: number }
+  /** Victoire : répondre à la question du héros. */
+  | { type: 'answerHero'; variant: VariantId }
   /** Lot 7, étape 3 (survie) : monter de niveau (dons, sorts appris, sorts préparés). */
   | { type: 'levelUp'; choices: LevelUpChoices }
   | { type: 'stand'; creatureId: string }
@@ -1091,7 +1118,8 @@ export type GameEvent =
   | { type: 'mapChanged'; fromMapId: string; toMapId: string; spawn: string; triggeredBy: string }
   | { type: 'combatStarted'; order: string[]; initiative: Record<string, number> }
   | { type: 'turnStarted'; creatureId: string; round: number }
-  | { type: 'roll'; creatureId: string; targetId?: string; detail: RollDetail }
+  /** `from` : la dague part de l'ombre de Grisk. */
+  | { type: 'roll'; creatureId: string; targetId?: string; from?: Pos; detail: RollDetail }
   /** Lot 12 : une porte s'ouvre ou se ferme. */
   | { type: 'bridgeCut'; bridgeId: string; creatureId: string }
   | { type: 'lastFoe'; creatureId: string }

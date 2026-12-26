@@ -16,6 +16,7 @@ import {
   lingeringRounds,
 } from './spells11.ts';
 import { offerReroll } from './heroPoints.ts';
+import { forgottenDamage } from './heroPowers.ts';
 import { detectionOf, knowsWhere } from '../vision/detection.ts';
 import type { SpellDef } from '../data/spells.ts';
 import type { CreatureTemplate } from '../data/templates.ts';
@@ -345,6 +346,7 @@ export function empowered(s: GameState, caster: Creature, spell: SpellDef): Spel
   const each = spell.id !== 'forceBarrage';
   const die = hasPact(s, 'encre') && each ? 1 : 0;
   const flat =
+    forgottenDamage(s) +
     (hasRelic(s, 'avarice') ? Math.min(5, Math.floor(s.money / 4000)) : 0) +
     (hasMinor(s, 'dent') && spell.rank === 0 ? 2 : 0);
   if (die + flat === 0) return spell;

@@ -75,7 +75,7 @@ const fromArmors: ItemDef[] = Object.values(ARMORS).map((a) => ({
   id: a.id,
   name: a.name,
   kind: 'armor',
-  price: { clothing: 10, leather: 200, hide: 200, chainMail: 600 }[a.id] ?? 0,
+  price: { clothing: 10, leather: 200, hide: 200, chainMail: 600, fullPlate: 3000 }[a.id] ?? 0,
   description: `Armure ${{ unarmored: 'sans protection', light: 'légère', medium: 'intermédiaire', heavy: 'lourde' }[a.category]}, +${a.acBonus} CA.`,
   fixed: true,
 }));

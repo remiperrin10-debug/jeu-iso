@@ -322,8 +322,8 @@ export class ShopPanel {
       'p',
       { class: 'gp-hint' },
       isChallenger(s)
-        ? `Un renfort est joué par vous. Il arrive au niveau 3 et reste un niveau sous le magicien (${companionCap(s)} au plus pour l’instant). Il meurt à 0 PV.`
-        : 'Un renfort est joué par vous, au niveau du magicien.',
+        ? `Un renfort est joué par vous. Il arrive au niveau 3 et reste un niveau sous votre héros (${companionCap(s)} au plus pour l’instant). Il meurt à 0 PV.`
+        : 'Un renfort est joué par vous, au niveau de votre héros.',
     );
     if (this.pick?.kind === 'prize') return this.prizeDetail(s);
     if (this.pick?.kind === 'train') return [...this.trainDetail(s, this.pick.id), hint];

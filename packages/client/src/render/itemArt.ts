@@ -6,6 +6,7 @@ import { itemById } from '@jeu-iso/shared';
 
 /** Objets qui empruntent l'icône d'un autre. */
 const SAME: Readonly<Record<string, string>> = {
+  fullPlate: 'images/objets/chainMail.webp',
   'habits-explorateur-1': 'images/objets/clothing.webp',
   'rune-arme-1': 'images/objets/rune-puissance-arme-1.webp',
   // Pièces de maître (26/12/2026), en attendant leur peinture.

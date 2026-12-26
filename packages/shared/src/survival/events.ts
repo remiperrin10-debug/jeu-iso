@@ -22,6 +22,9 @@ import type { BoonId } from './relics.ts';
 import { scarDef, wavesLabel } from './scars.ts';
 import type { ScarId } from './scars.ts';
 import { MORE_EVENTS } from './events2.ts';
+import { HERO_EVENTS } from './heroEvents.ts';
+import { hasKit } from './heroes.ts';
+import type { KitId } from './heroes.ts';
 import { PLACE_EVENTS } from './places.ts';
 import { heartUpgrades } from './works.ts';
 import { HEART_UPGRADE } from './works.ts';
@@ -81,6 +84,10 @@ export interface EventEffects {
   voucher?: boolean;
   /** Le cœur gagne 20 PV au maximum. */
   heartUp?: boolean;
+  /** Héros : une de ses cartes au hasard ; un serment (Ost) ; tant de sorts retrouvés (Vesper). */
+  trait?: boolean;
+  oath?: boolean;
+  recall?: number;
   /** Un cadeau tiré d'avance : une rune, un lot de parchemins, ou l'article n° … du marchand. */
   gift?: 'rune' | 'scrolls' | 0 | 1 | 2;
 }
@@ -117,6 +124,8 @@ export interface EventDef {
   outdoor?: boolean;
   /** Propre à une carte. */
   mapId?: SurvivalMapId;
+  /** Propre à un héros. */
+  kit?: KitId;
   /** Suite d'un autre événement : jamais tirée au hasard. */
   chained?: boolean;
   /** Scène d'un autre événement, en attendant la sienne. */
@@ -209,6 +218,10 @@ export function effectLines(o: EventEffects): EffectLine[] {
     out.push({ text, good });
   };
   if (o.relic) add('Une relique', true);
+  if (o.trait) add('Une carte de héros, au hasard', true);
+  if (o.oath) add('Un serment au choix', true);
+  if (o.recall)
+    add(o.recall > 1 ? `${o.recall} sorts oubliés retrouvés` : 'Un sort oublié retrouvé', true);
   if (o.permanent) add('Un objet permanent', true);
   if (o.gold) add(`${signed(o.gold)} po`, o.gold > 0);
   if (o.pieces)
@@ -696,13 +709,16 @@ const FIRST_EVENTS: readonly EventDef[] = [
   },
 ];
 
-export const EVENTS: readonly EventDef[] = [...FIRST_EVENTS, ...MORE_EVENTS];
+export const EVENTS: readonly EventDef[] = [...FIRST_EVENTS, ...MORE_EVENTS, ...HERO_EVENTS];
 
 /** Cet événement peut-il arriver ici ? (carte, ciel ouvert, garde en vie) */
 export function eventFits(s: GameState, e: EventDef, guards: number): boolean {
   const map = survivalMapOf(s);
   return (
-    (!e.needsGuard || guards > 0) && (!e.outdoor || map.outdoor) && (!e.mapId || e.mapId === map.id)
+    (!e.kit || hasKit(s, e.kit)) &&
+    (!e.needsGuard || guards > 0) &&
+    (!e.outdoor || map.outdoor) &&
+    (!e.mapId || e.mapId === map.id)
   );
 }
 

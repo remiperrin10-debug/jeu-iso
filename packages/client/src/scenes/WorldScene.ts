@@ -94,6 +94,10 @@ import {
   inMeleeReach,
   isHero,
   leapFeet,
+  SHADE_RANGE,
+  hasTrait,
+  shadeOf,
+  shadeProblem,
   leapTargets,
   occupant,
   mapViewMode,
@@ -134,7 +138,7 @@ import { FADE_MS, UI_BAR_HEIGHT } from '../config.ts';
 import { ZoneArt } from '../render/zoneArt.ts';
 import { CameraController } from '../input/cameraController.ts';
 import { bindShortcuts } from '../input/shortcuts.ts';
-import { addDecor, figureOf } from '../render/art.ts';
+import { addDecor, figureOf, heroLook } from '../render/art.ts';
 import { CharacterView } from '../render/characterView.ts';
 import { DebugOverlay } from '../render/debugOverlay.ts';
 import { DEGREE_COLORS, floatText, setFloatPace } from '../render/floatingText.ts';
@@ -175,6 +179,8 @@ export type CombatMode =
   | { kind: 'auto' }
   | { kind: 'strike'; weaponId: string; thrown?: boolean }
   | { kind: 'step' }
+  /** Grisk : la case où envoyer son ombre. */
+  | { kind: 'shade' }
   | { kind: 'demoralize' }
   /** Survie, étape D : tir de la baliste voisine. */
   | { kind: 'ballista'; ballistaId: string }
@@ -942,7 +948,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Ascendance choisie pour le magicien de la survie : elle décide de sa figurine. */
   private get heroAncestry(): string | undefined {
-    return this.session.state.survival?.hero?.ancestry;
+    return heroLook(this.session.state);
   }
 
   /** L'apparence du magicien de la survie suit l'ascendance choisie : son pion est refait. */
@@ -1515,9 +1521,10 @@ export class WorldScene extends Phaser.Scene {
           // Tir : au-delà de l'allonge, la flèche part.
           const a = this.creature(e.creatureId);
           const b = this.creature(e.targetId ?? '');
-          const from = this.fxPoint(e.creatureId);
+          const by0 = e.from ? this.shadeAt(e.from) : undefined;
+          const from = this.fxPoint(by0 ?? e.creatureId);
           const to = this.fxPoint(e.targetId);
-          const far = !!a && !!b && distanceFeet(a.pos, b.pos) > 15;
+          const far = !!a && !!b && (!!e.from || distanceFeet(a.pos, b.pos) > 15);
           if (from && to && far) this.fx.shot(from, to);
           this.blow = null;
           if (a && b) {
@@ -1853,7 +1860,7 @@ export class WorldScene extends Phaser.Scene {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
         if (v) this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
-        this.float(c, 'Convoqué !', '#9fd8ff', 14);
+        this.float(c, c?.shade ? 'L’ombre' : 'Convoqué !', '#9fd8ff', 14);
         const at = this.fxPoint(e.creatureId);
         if (!c || !v || !at) return next(500);
         const traits = templateOf(this.session.world, c).traits ?? [];
@@ -2083,6 +2090,7 @@ export class WorldScene extends Phaser.Scene {
         return true;
       case 'breath':
       case 'seek':
+      case 'shade':
       case 'leap':
       case 'climb':
       case 'sneak':
@@ -2091,6 +2099,11 @@ export class WorldScene extends Phaser.Scene {
       default:
         return this.isOffensiveTarget(me, target);
     }
+  }
+
+  /** L'ombre postée sur cette case, d'où part une dague. */
+  private shadeAt(p: Pos): string | undefined {
+    return this.session.state.creatures.find((c) => c.shade && samePos(c.pos, p))?.id;
   }
 
   /** Clic sur un portrait : comme un clic sur la créature si on la vise, sinon la caméra y va. */
@@ -2570,6 +2583,11 @@ export class WorldScene extends Phaser.Scene {
         target && target.side === 'party'
           ? this.session.act({ type: 'battleMedicine', creatureId: me.id, targetId: target.id })
           : 'Choisissez un allié au contact.';
+    } else if (mode.kind === 'shade') {
+      const to = cell ? { x: cell.x, y: cell.y, layer: cell.layer } : undefined;
+      err = to
+        ? this.session.act({ type: 'shade', creatureId: me.id, to })
+        : 'Choisissez une case libre.';
     } else if (mode.kind === 'leap') {
       const to = cell ? this.leapCell(me, cell) : undefined;
       err = to
@@ -3098,6 +3116,19 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Arme utilisée par un clic sur un ennemi : celle choisie, sinon la première possible (corps à corps d'abord). */
+  /**
+   * L'arme est-elle lancée ? Choisi dans la barre d'actions ; ou, au clic direct, quand elle revient
+   * en main (Grisk) et que la cible est hors d'allonge.
+   */
+  private throwsAt(me: Creature, target: Creature, weaponId: string): boolean {
+    if (this.mode.kind === 'strike') return this.mode.weaponId === weaponId && !!this.mode.thrown;
+    return (
+      !!templateOf(this.session.world, me).abilities.thrownReturns &&
+      !!weaponById(weaponId).thrown &&
+      !inMeleeReach(this.session.world, me, target)
+    );
+  }
+
   private weaponFor(me: Creature, target: Creature): string | null {
     if (this.mode.kind === 'strike') return this.mode.weaponId;
     const attacks = attacksOf(this.session.world, me);
@@ -3119,6 +3150,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.mode.kind !== 'auto' || left < 2 || target.side !== 'enemy') return null;
     const weaponId = this.weaponFor(me, target);
     if (!weaponId || weaponById(weaponId).kind !== 'melee') return null;
+    if (this.throwsAt(me, target, weaponId)) return null;
     if (evaluateStrike(this.session.state, this.session.world, me, target, weaponId).possible)
       return null;
     if (!knowsWhere(detectionOf(this.session.state, this.session.world, me, target))) return null;
@@ -3207,7 +3239,7 @@ export class WorldScene extends Phaser.Scene {
     const weaponId = this.weaponFor(me, target);
     if (!weaponId) return 'Aucune arme.';
     // Lot 9, étape 3 : lancer l'arme (trait lancer).
-    const thrown = this.mode.kind === 'strike' && !!this.mode.thrown;
+    const thrown = this.throwsAt(me, target, weaponId);
     return this.session.act({
       type: 'strike',
       creatureId: me.id,
@@ -3219,8 +3251,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** Texte d'infobulle d'une Frappe (C7). */
   private strikeTooltip(me: Creature, target: Creature, weaponId: string): string[] {
-    const thrown =
-      this.mode.kind === 'strike' && this.mode.weaponId === weaponId && !!this.mode.thrown;
+    const thrown = this.throwsAt(me, target, weaponId);
     const known = defensesKnown(this.session.state, target);
     const ev = evaluateStrike(this.session.state, this.session.world, me, target, weaponId, {
       thrown,
@@ -3232,7 +3263,7 @@ export class WorldScene extends Phaser.Scene {
     const lines = [
       `${thrown ? 'Lancer sur' : 'Frapper'} ${hidden ? 'la créature cachée' : target.name} — ${ev.weapon.name}`,
     ];
-    if (spotter)
+    if (spotter && !ev.from)
       lines.push(
         spotter.name === me.name
           ? `Vu par un autre ${me.name}, pas par celui-ci`
@@ -3244,6 +3275,7 @@ export class WorldScene extends Phaser.Scene {
       lines.push(
         `D’abord un test nu DD ${ev.flatDc} (${ev.awareness === 'concealed' ? 'masquée' : 'cachée'}) : ${pct((21 - ev.flatDc) / 20)}, sinon l’action est perdue`,
       );
+    if (ev.from) lines.push('La dague part de l’ombre');
     lines.push(
       `Toucher ${pct(ev.chances.success + ev.chances.critSuccess)} · critique ${pct(ev.chances.critSuccess)}`,
     );
@@ -3548,6 +3580,31 @@ export class WorldScene extends Phaser.Scene {
             ? `Touchés : ${seen.map((c) => `${c.name}${c.side === 'party' ? ' (allié !)' : ''}`).join(', ')}`
             : 'Personne de visible sur ces quatre cases',
         `${OIL_DICE}d6 de feu, Réflexes de base DD ${OIL_DC}. Une fois par vague.`,
+      ]);
+      return;
+    }
+    if (mode.kind === 'shade') {
+      this.preview.clear();
+      const why = cell
+        ? shadeProblem(this.session.state, this.session.world, me, cell)
+        : 'Choisissez une case libre.';
+      this.preview.showHover(cell, !why);
+      const near = cell
+        ? this.session.state.creatures.filter(
+            (c) =>
+              c.side === 'enemy' &&
+              !c.dead &&
+              !!this.shownCreature(c) &&
+              distanceFeet(c.pos, cell) <= 5,
+          )
+        : [];
+      this.game.events.emit('hud-tooltip', [
+        'Poster l’ombre ici',
+        why
+          ? `Impossible : ${why}`
+          : near.length > 0
+            ? `Pris au dépourvu : ${near.map((c) => c.name).join(', ')}`
+            : 'Aucun ennemi au contact de cette case',
       ]);
       return;
     }
@@ -3999,9 +4056,13 @@ export class WorldScene extends Phaser.Scene {
     if (mode.kind === 'strike') {
       const w = weaponById(mode.weaponId);
       if (w.kind === 'melee' && !mode.thrown) return same(me.pos, w.reach ?? 5);
-      const inc = w.rangeIncrement ?? 0;
-      return inc > 0 ? { from: me.pos, near: inc, far: Math.min(6, 3) * inc } : null;
+      // Une dague part de l'ombre de Grisk quand elle est sortie.
+      const reach = templateOf(this.session.world, me).abilities.thrownReach;
+      const inc = mode.thrown ? (reach ?? w.thrown ?? 10) : (w.rangeIncrement ?? 0);
+      const shade = mode.thrown && me.id === s.survival?.heroId ? shadeOf(s) : undefined;
+      return inc > 0 ? { from: shade?.pos ?? me.pos, near: inc, far: Math.min(6, 3) * inc } : null;
     }
+    if (mode.kind === 'shade') return same(me.pos, hasTrait(s, 'longue-nuit') ? 60 : SHADE_RANGE);
     if (mode.kind === 'demoralize' || mode.kind === 'item') return same(me.pos, 30);
     if (mode.kind === 'maneuver' || mode.kind === 'feint' || mode.kind === 'battleMedicine')
       return same(me.pos, 5);

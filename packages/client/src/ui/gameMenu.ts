@@ -82,14 +82,14 @@ const COMBAT: readonly (readonly [string, string])[] = [
   ],
   [
     'Point d’héroïsme',
-    'Relancer un jet raté. Le magicien et ses renforts en gagnent un par vague repoussée, trois au plus.',
+    'Relancer un jet raté. Votre héros et ses renforts en gagnent un par vague repoussée, trois au plus.',
   ],
 ];
 
 const SURVIVAL: readonly (readonly [string, string])[] = [
   [
     'But',
-    `Repousser ${WAVE_COUNT} vagues. La run est perdue si le cœur est détruit, si le magicien meurt, ou si plus personne ne peut défendre.`,
+    `Repousser ${WAVE_COUNT} vagues. La run est perdue si le cœur est détruit, si votre héros meurt, ou si plus personne ne peut défendre.`,
   ],
   [
     'Entre deux vagues',

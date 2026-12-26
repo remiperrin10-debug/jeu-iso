@@ -23,7 +23,7 @@ import {
 import Phaser from 'phaser';
 import type { Creature, GameState, ManeuverKind, SpellshapeKind } from '@jeu-iso/shared';
 import { ZONE_NAMES, castCost, spellForm } from '@jeu-iso/shared';
-import { addPortrait, portraitOf } from '../render/art.ts';
+import { addPortrait, heroLook, portraitOf } from '../render/art.ts';
 import {
   isHero,
   canClimb,
@@ -41,6 +41,10 @@ import {
   wornOf,
   energyWithArticle,
   summonsOf,
+  hasKit,
+  hasVariant,
+  shadeIsFree,
+  shadeOf,
   leapFeet,
   leapTargets,
   nextToCoverFeature,
@@ -115,7 +119,7 @@ const COMMON: readonly RegExp[] = [
   /^Retarder/,
 ];
 const CLASS_ACTIONS =
-  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre)/;
+  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre|Ombre|Échanger)/;
 const FIRST_COMMON = 3;
 /** Temps pour confirmer une fin de tour avec des actions en réserve. */
 const END_ASK_MS = 4000;
@@ -454,7 +458,12 @@ export class CombatHud extends Phaser.Scene {
     const strikes = actions.filter((b) => b.label.startsWith('Frapper'));
     const craft = actions.filter((b) => CLASS_ACTIONS.test(b.label));
     const common = COMMON.flatMap((re) => actions.filter((b) => re.test(b.label)).slice(0, 1));
-    const front = [...strikes.slice(0, 1), ...craft];
+    // Grisk lance plus qu'il ne frappe : ses dagues et son ombre d'abord.
+    const thrown = templateOf(this.session.world, me).abilities.thrownReturns
+      ? actions.filter((b) => b.label.startsWith('Lancer'))
+      : [];
+    const hit = strikes.slice(0, 1);
+    const front = thrown.length ? [...thrown, ...craft, ...hit] : [...hit, ...craft];
     const lead = front.slice(0, FIRST_COMMON);
     while (lead.length < FIRST_COMMON)
       lead.push({ tab: 'actions', label: '', blank: true, enabled: false, run: () => undefined });
@@ -1218,7 +1227,28 @@ export class CombatHud extends Phaser.Scene {
           `Lancer : ${w.name}`,
           noAction,
           () => this.setMode({ kind: 'strike', weaponId: a.weaponId, thrown: true }),
-          `Frappe à distance (facteur de portée ${w.thrown} ft, Force aux dégâts). L’arme tombe près de la cible : il faudra la ramasser (ou attendre la fin du combat).`,
+          t.abilities.thrownReturns
+            ? `Frappe à distance (facteur de portée ${t.abilities.thrownReach ?? w.thrown} ft). La dague revient dans sa main. Si l’ombre est mieux placée, elle part de l’ombre.`
+            : `Frappe à distance (facteur de portée ${w.thrown} ft, Force aux dégâts). L’arme tombe près de la cible : il faudra la ramasser (ou attendre la fin du combat).`,
+        );
+    }
+    if (me.id === this.state.survival?.heroId && hasKit(this.state, 'grisk')) {
+      const free = shadeIsFree(this.state);
+      const out = !!shadeOf(this.state);
+      add(
+        'actions',
+        `Ombre${free ? '' : ' ◆'}`,
+        free ? undefined : noAction,
+        () => this.setMode({ kind: 'shade' }),
+        `${out ? 'Déplacer son ombre' : 'Envoyer son ombre'} sur une case libre en vue. L’ennemi à son contact est pris au dépourvu contre lui. Un coup sur elle le blesse.`,
+      );
+      if (hasVariant(this.state, 'grisk', 'b'))
+        add(
+          'actions',
+          'Échanger ◆',
+          noAction ?? (out ? undefined : 'Son ombre n’est pas sortie'),
+          () => this.act({ type: 'shade', creatureId: me.id, swap: true }),
+          'Il prend la place de son ombre, et elle la sienne.',
         );
     }
     // Lot 5 : prendre en main une autre arme du sac (Interagir, 1 action).
@@ -1740,6 +1770,8 @@ export class CombatHud extends Phaser.Scene {
         return 'Retarder : cliquez la créature après laquelle jouer, sur la carte ou dans la barre d’initiative (Échap pour annuler)';
       case 'huntPrey':
         return 'Chasser une proie : cliquez sur une créature (Échap pour annuler)';
+      case 'shade':
+        return 'Ombre : cliquez sur une case libre en vue (Échap pour annuler)';
       case 'leap':
         return 'Sauter : cliquez sur une case en surbrillance (Échap pour annuler)';
       case 'suddenCharge':
@@ -1988,7 +2020,7 @@ export class CombatHud extends Phaser.Scene {
         .setOrigin(0, 0)
         .setStrokeStyle(active || friend ? 3 : 1, active ? 0xffe9ae : friend ? 0x5fd66a : 0x6b5330);
       // Habillage : portrait peint, texte sur un bandeau sombre en bas de la carte.
-      const art = portraitOf(this, c, this.state.survival?.hero?.ancestry);
+      const art = portraitOf(this, c, heroLook(this.state));
       const face = art ? [addPortrait(this, art, x + 1, 1, cardW - 2, h - 36)] : [];
       if (c.dead) for (const f of face) f.setTint(0x555555);
       const strip = this.add

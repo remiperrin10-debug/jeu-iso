@@ -211,6 +211,27 @@ describe.each(STORES)('comptes et parties — %s', (_name, make) => {
     expect(await store.scoreOf('AAAA')).toMatchObject({ rank: 5, total: 5 });
   });
 
+  it('héros : ce que les runs ont ouvert, et les réponses gardées une seule fois', async () => {
+    const a = await acc.register('Rémi', 'secret12', '1');
+    const b = await acc.register('Ana', 'secret12', '2');
+    if (!a.ok || !b.ok) throw new Error('inscription');
+    const run = { userId: a.user.id, pseudo: 'Rémi', kills: 3, xp: 90, hero: null };
+    const none = { fifth: false, wins: 0, answers: [] };
+    expect(await store.heroRecord(a.user.id)).toEqual(none);
+    await store.addScore({ ...run, code: 'AAAA', wave: 5, won: false, reason: 'mort' });
+    expect((await store.heroRecord(a.user.id)).fifth).toBe(false);
+    await store.addScore({ ...run, code: 'BBBB', wave: 6, won: false, reason: 'mort' });
+    expect(await store.heroRecord(a.user.id)).toEqual({ ...none, fifth: true });
+    await store.addScore({ ...run, code: 'CCCC', wave: 10, won: true, reason: null });
+    await store.addAnswer(a.user.id, 'vesper', 'a');
+    await store.addAnswer(a.user.id, 'vesper', 'a');
+    await store.addAnswer(a.user.id, 'ost', 'b');
+    const got = await store.heroRecord(a.user.id);
+    expect(got.wins).toBe(1);
+    expect([...got.answers].sort()).toEqual(['ost:b', 'vesper:a']);
+    expect(await store.heroRecord(b.user.id)).toEqual(none);
+  });
+
   it('étape E : victoire poursuivie sans fin, et classement du défi du jour', async () => {
     const a = await acc.register('Rémi', 'secret12', '1');
     const b = await acc.register('Bob', 'secret12', '1');
@@ -255,6 +276,6 @@ describe('migrations Postgres', () => {
     await new SqlStore(q).init();
     await new SqlStore(q).init();
     const r = await q.query('SELECT count(*)::int AS n FROM jeu_iso.schema_migrations');
-    expect(r.rows[0]?.n).toBe(3);
+    expect(r.rows[0]?.n).toBe(4);
   });
 });

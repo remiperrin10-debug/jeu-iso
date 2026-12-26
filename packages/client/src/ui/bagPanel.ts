@@ -27,11 +27,12 @@ import {
   templateOf,
   weaponRunesLabel,
   potionShares,
+  unhealable,
   weaponRunesOf,
   wieldBlocker,
   wornById,
 } from '@jeu-iso/shared';
-import { artId, figureUrl } from '../render/art.ts';
+import { artId, figureUrl, heroLook } from '../render/art.ts';
 import { RUNE_COLORS, itemIconUrl, itemSpellUrl } from '../render/itemArt.ts';
 import type { Session } from '../session.ts';
 import type { Child } from './dom.ts';
@@ -507,7 +508,7 @@ export class BagPanel {
   private shareButton(): HTMLElement | null {
     const team = this.heroes().filter((c) => !c.dead);
     if (this.state.combat || team.length < 2) return null;
-    const gifts = potionShares(this.world, team);
+    const gifts = potionShares(this.world, team, (id) => unhealable(this.state, id));
     return button(
       'Répartir les potions',
       () => {
@@ -533,7 +534,7 @@ export class BagPanel {
   }
 
   private art(c: Creature): string {
-    return artId(c, this.state.survival?.hero?.ancestry);
+    return artId(c, heroLook(this.state));
   }
 
   /** Portraits du groupe : changer de sac, ou recevoir un objet. */
