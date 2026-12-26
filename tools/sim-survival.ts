@@ -13,6 +13,7 @@
  *                              [--pression 1.4]  (budget de la carte, pour le réglage)
  *                              [--danger 1|2|3] [--pactes]  (menace choisie ; accepter les pactes)
  *                              [--heros vesper|grisk|ost[:a|:b]]  (un héros et sa variante)
+ *                              [--renforts maelys,torvald]  (ceux qu'il engage d'abord)
  *                              [--sans-renforts]   (lot 11 : ni achat ni récompense de renfort)
  *                              [--challenger]      (mode Challenger : il répare avec ses pièces)
  *                              [--palier 3]        (palier du mode Challenger)
@@ -370,6 +371,8 @@ const CURSE_TASTE: readonly string[] = [
 /** Entre deux vagues : niveau, récompense, soins, achats, pièges. */
 /** Lot 11 : le joueur simulé engage-t-il des renforts (achats et récompenses) ? */
 let companionsAllowed = true;
+/** Ordre d'achat des renforts ; « --renforts maelys,torvald » met ceux-là d'abord. */
+let crewOrder = ['isaure', 'kael', 'bram', 'elio', 'ysolde', 'lyra', 'sora', 'maelys', 'torvald'];
 /** Deuxième version : menace choisie (1 à 3), et premier pacte proposé accepté ou tous refusés. */
 export let dangerChosen = 2;
 export const setDanger = (d: number): void => {
@@ -604,7 +607,7 @@ export function betweenWaves(s0: GameState, world: World): GameState {
   // Lot 11 : un renfort (prêtre, puis guerrier, puis barbare…) dès qu'on a 80 po de côté, deux
   // au plus. Achats ensuite : rune d'armure +1 dès que possible (lot 10 : 40 po, à graver), puis
   // des gardes (jusqu'à 5).
-  for (const id of ['isaure', 'kael', 'bram', 'elio', 'ysolde', 'lyra', 'sora']) {
+  for (const id of crewOrder) {
     if (!companionsAllowed) break;
     if (aliveCompanions(s).length >= maxCompanions(s) || s.money < COMPANION_PRICE) break;
     s = tryApply(s, { type: 'survivalBuy', itemId: `renfort-${id}` }, world) ?? s;
@@ -886,6 +889,7 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
               danger: Number(arg('danger') ?? 2),
               pacts: process.argv.includes('--pactes'),
               companions: !process.argv.includes('--sans-renforts'),
+              crew: arg('renforts') ?? '',
               endless: process.argv.includes('--sansfin'),
               from: Number(arg('depuis') ?? 10),
             },
@@ -918,11 +922,13 @@ if (isMainThread && process.argv[1]?.endsWith('sim-survival.ts')) {
     danger: number;
     pacts: boolean;
     companions: boolean;
+    crew: string;
     endless: boolean;
     from: number;
   };
   applyBudgets(data.budgets);
   companionsAllowed = data.companions;
+  crewOrder = [...new Set([...data.crew.split(',').filter(Boolean), ...crewOrder])];
   fromEndless = data.endless;
   endlessFrom = data.from;
   dangerChosen = data.danger;

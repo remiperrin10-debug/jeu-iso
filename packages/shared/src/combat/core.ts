@@ -634,6 +634,8 @@ export function evaluateStrike(
     guess?: boolean;
     /** Lot 9, étape 3 : arme lancée (trait lancer) : Frappe à distance. */
     thrown?: boolean;
+    /** Malus d'un Double ou Triple tir. */
+    penalty?: number;
     /** Aperçu : dégâts moyens après les défenses de la cible, quand le groupe les connaît. */
     defenses?: boolean;
   } = {},
@@ -725,6 +727,11 @@ export function evaluateStrike(
     (combat.missedWith ?? []).includes(weapon.id)
   )
     modifierParts.push({ label: 'revers', value: 1 });
+  if (opts.penalty)
+    modifierParts.push({
+      label: opts.penalty <= -4 ? 'triple tir' : 'double tir',
+      value: opts.penalty,
+    });
   // Lot 9 : prise affaiblie (Désarmer) : −2 de circonstance avec cette arme.
   if ((attacker.effects ?? []).some((e) => e.kind === 'grip' && e.itemId === weapon.id))
     modifierParts.push({ label: 'prise affaiblie', value: -2 });
@@ -760,7 +767,11 @@ export function evaluateStrike(
     if (inc === 2 && attacker.preyId === target.id && tAtt.abilities.huntPrey) penalty = 0;
     if (penalty < 0) modifierParts.push({ label: `portée (${inc} facteurs)`, value: penalty });
     // Lot 9, étape 3 : salve (arc long) : −2 contre une cible trop proche.
-    if (weapon.volley && distanceFeet(attacker.pos, target.pos) <= weapon.volley)
+    if (
+      weapon.volley &&
+      !hasEffect(attacker, 'pointBlank') &&
+      distanceFeet(attacker.pos, target.pos) <= weapon.volley
+    )
       modifierParts.push({ label: 'salve', value: -2 });
   }
 
@@ -1241,7 +1252,16 @@ function damageParts(
   // Lot 9, étape 3 : puissante : +1 par dé à la 2e attaque du tour avec l'arme, +2 ensuite.
   const used = s.combat?.activeId === attacker.id ? (s.combat.weaponAttacks?.[weapon.id] ?? 0) : 0;
   if (weapon.forceful && used >= 1) flat.push({ value: Math.min(2, used), label: 'puissante' });
-  if (attacker.raging && weapon.kind === 'melee') {
+  // Posture à bout portant : +2 dans le premier facteur de portée, sauf avec une arme à salve.
+  if (
+    weapon.kind === 'ranged' &&
+    !weapon.volley &&
+    hasEffect(attacker, 'pointBlank') &&
+    distanceFeet(attacker.pos, target.pos) <= (weapon.rangeIncrement ?? 0)
+  )
+    flat.push({ value: 2, label: 'bout portant' });
+  const hurled = weapon.kind === 'ranged' && !!weapon.thrown && !!t.abilities.ragingThrower;
+  if (attacker.raging && (weapon.kind === 'melee' || hurled)) {
     const rage = t.abilities.rageDamage ?? 2;
     flat.push({ value: weapon.agile ? Math.floor(rage / 2) : rage, label: 'rage' });
   }
@@ -1695,6 +1715,8 @@ function knockOut(ctx: Ctx, c: Creature, critical: boolean): void {
   // Perdre connaissance fait tomber à terre.
   c.prone = true;
   if (c.raging) dropRageSpeed(ctx, c);
+  // Une posture prend fin quand on tombe.
+  c.effects = (c.effects ?? []).filter((e) => e.kind !== 'pointBlank');
   c.raging = false;
   c.rageRoundsLeft = 0;
   c.tempHp = 0;
@@ -2578,7 +2600,7 @@ export function performStrike(
   attacker: Creature,
   target: Creature,
   weaponId: string,
-  opts: { reaction?: boolean; guess?: boolean; thrown?: boolean } = {},
+  opts: { reaction?: boolean; guess?: boolean; thrown?: boolean; penalty?: number } = {},
 ): void {
   ctx.hitter = attacker.id;
   let ev = evaluateStrike(ctx.s, ctx.world, attacker, target, weaponId, opts);
@@ -2674,7 +2696,7 @@ export function performStrike(
     ctx,
     attacker,
     target,
-    `${opts.thrown ? 'lance' : 'frappe'} (${ev.weapon.name})`,
+    `${opts.thrown || (ev.weapon.kind === 'ranged' && ev.weapon.thrown) ? 'lance' : 'frappe'} (${ev.weapon.name})`,
     natural,
     ev.modifierParts,
     total,
@@ -2965,7 +2987,7 @@ function tryMissileDeflection(
   attacker: Creature,
   target: Creature,
   weaponId: string,
-  opts: { reaction?: boolean; thrown?: boolean },
+  opts: { reaction?: boolean; thrown?: boolean; penalty?: number },
   natural: number,
   total: number,
 ): { degree: Degree; dc: number; dcParts: ModifierPart[] } | null {

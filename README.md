@@ -12,6 +12,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Lot 5** : dialogues, quêtes et inventaire. Trois habitants à qui parler (Aldric le fermier, sa fille Mira, Brunehilde la marchande), écrits en [ink](https://www.inklestudios.com/ink/) et joués par inkjs, avec choix de réponses et jets de compétence. Trois quêtes suivies dans un journal : chasser les gobelins, retrouver l'amulette de Mira, rapporter la caisse de Brunehilde. Chaque héros a un sac ; on ne frappe qu'avec une arme en main (Interagir pour en changer) ; potions de soins ; butin des gobelins vaincus et coffres à fouiller ; achat et revente chez la marchande avec la bourse commune du groupe. En ligne, seul le joueur qui a lancé une conversation choisit les répliques ; les autres la suivent en direct.
 
+**Rayon d'armes, Maëlys et Torvald** (26 décembre 2026) : la boutique a un rayon toujours ouvert : javelot, lance, dague, hachette, arcs courts et longs (et composites), arbalète, rune de retour (GM Core p. 238), bandoulière du lanceur (Treasure Vault p. 146). Deux renforts à distance : **Maëlys**, guerrière archère (Posture à bout portant, Double tir au niveau 4, Triple tir au 6) et **Torvald**, barbare lanceur (Lanceur enragé : la rage compte aussi au lancer). Règles dans `packages/shared/src/combat/ranged.ts`, fiches dans `data/pregensRanged.ts`. Hypothèses du jeu : les runes d'une arme de lancer valent pour tous ses exemplaires ; la bandoulière passe à toutes les armes de lancer à une main les runes de la meilleure. `npm run sim -- --renforts maelys,torvald` les engage d'abord.
+
 **Accueil réduit à la survie, gobelins à lame et archers** (26 décembre 2026) : l'accueil ne propose plus que la survie (l'ancien mode Challenger, dont le premier palier s'appelle « Survie ») et le défi du jour, qui en suit désormais les règles. Rien n'est supprimé : campagne, parties à plusieurs et survie normale reviennent avec `?tout=1` à la fin de l'adresse (`packages/client/src/vitrine.ts`), et les anciennes parties se reprennent par le bouton sous « Mes runs ». Dans les vagues, un gobelin ou un squelette a une lame ou un arc, jamais les deux (`armRoster` dans `bestiary.ts` : trois lames et deux arcs sur cinq, puis un tiers d'archers). L'archer tire avant tout, s'écarte de qui le serre et chasse les héros ; au contact il n'a que ses poings (Player Core p. 277) ou ses griffes.
 
 **Héros à débloquer, premier lot** (26 décembre 2026) : la run commence par le choix d'un héros prétiré, au pouvoir hors règles et au prix assorti. Vesper se relève à 0 PV mais oublie un sort à chaque fois ; Grisk envoie son ombre et lance ses dagues de là où elle se tient ; Ost, armure vide que rien ne soigne, reçoit un serment de chaque garde mort. Chacun a sa relique, dix cartes, trois événements, et une question à la victoire dont la réponse ouvre une variante. Le magicien personnalisé devient la dernière récompense. Voir « Héros ».
@@ -434,15 +436,15 @@ Règles : `packages/shared/src/combat/siege.ts`. Chiffres simplifiés pour une s
 
 ### Renforts du mode survie, barde et ensorceleur (lot 11)
 
-| Action                       | Commande                                                                                                                                                 |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Engager un renfort           | Intendance, « Boutique », rubrique Renforts : Kael, Lyra, Bram, Sora, Isaure, Elio (barde), Ysolde (ensorceleuse), 80 po ; deux au plus                  |
-| Renfort en récompense        | Après les vagues 5 et 8, la récompense « Renfort » propose un de ces personnages (sinon des gardes)                                                      |
-| Jouer un renfort             | Comme un héros : clic sur son pion ou son portrait ; il agit à son tour d'initiative                                                                     |
-| Sorts spontanés              | Onglet « Sorts » : le rang se choisit dans le petit menu ; la fiche (C) montre les emplacements libres par rang et le répertoire (★ = sort emblématique) |
-| Hymne de courage (Elio)      | « Hymne de courage ◆ » : +1 aux attaques, aux dégâts et contre la terreur des alliés à 60 ft ; « … · persistante » : Composition persistante             |
-| Contre-représentation (Elio) | Fenêtre de réaction quand un allié à 60 ft résiste à un effet auditif ou visuel ; fiche (C) : « Contre-représentation automatique »                      |
-| Volée de griffes (Ysolde)    | Onglet « Sorts », « Volée de griffes ◆◆ », clic sur deux ennemis à 10 ft l'un de l'autre (ou deux fois le même)                                          |
+| Action                       | Commande                                                                                                                                                                     |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Engager un renfort           | Intendance, « Boutique », rubrique Renforts : Kael, Lyra, Bram, Sora, Isaure, Elio (barde), Ysolde (ensorceleuse), Maëlys (archère), Torvald (lanceur), 80 po ; deux au plus |
+| Renfort en récompense        | Après les vagues 5 et 8, la récompense « Renfort » propose un de ces personnages (sinon des gardes)                                                                          |
+| Jouer un renfort             | Comme un héros : clic sur son pion ou son portrait ; il agit à son tour d'initiative                                                                                         |
+| Sorts spontanés              | Onglet « Sorts » : le rang se choisit dans le petit menu ; la fiche (C) montre les emplacements libres par rang et le répertoire (★ = sort emblématique)                     |
+| Hymne de courage (Elio)      | « Hymne de courage ◆ » : +1 aux attaques, aux dégâts et contre la terreur des alliés à 60 ft ; « … · persistante » : Composition persistante                                 |
+| Contre-représentation (Elio) | Fenêtre de réaction quand un allié à 60 ft résiste à un effet auditif ou visuel ; fiche (C) : « Contre-représentation automatique »                                          |
+| Volée de griffes (Ysolde)    | Onglet « Sorts », « Volée de griffes ◆◆ », clic sur deux ennemis à 10 ft l'un de l'autre (ou deux fois le même)                                                              |
 
 ### Sauvegardes (lot 6)
 

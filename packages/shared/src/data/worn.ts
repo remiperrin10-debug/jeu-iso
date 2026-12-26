@@ -6,6 +6,7 @@
  *    sandales ailées (Winged Sandals, niveau 10, 850 po, p. 297), bracelet de vitesse (Bracelet of
  *    Dashing, niveau 3, 58 po, p. 286).
  *  - Soutien et soins : gants du guérisseur (niveau 4, 80 po, p. 290).
+ *  - Lancer : bandoulière du lanceur (niveau 3, 60 po, Treasure Vault p. 146).
  *  - Compétences : ceinture de levage (Athlétisme, niveau 4, 80 po, p. 292), masque de démon
  *    (Intimidation, niveau 4, 85 po, p. 288).
  *
@@ -15,7 +16,7 @@
  */
 import type { Creature } from '../state/types.ts';
 
-export type WornCategory = 'defense' | 'mobility' | 'support' | 'skills';
+export type WornCategory = 'defense' | 'mobility' | 'support' | 'skills' | 'arms';
 export type WornSkill = 'athletics' | 'acrobatics' | 'intimidation' | 'medicine';
 
 export const WORN_CATEGORY_LABELS: Readonly<Record<WornCategory, string>> = {
@@ -23,6 +24,7 @@ export const WORN_CATEGORY_LABELS: Readonly<Record<WornCategory, string>> = {
   mobility: 'Mobilité',
   support: 'Soutien et soins',
   skills: 'Compétences',
+  arms: 'Armes',
 };
 
 export interface WornDef {
@@ -111,6 +113,17 @@ export const WORN: Readonly<Record<string, WornDef>> = Object.fromEntries([
     activation: { actions: 1, label: 'Toucher guérisseur (2d6+7)' },
     summary:
       '+1 d’objet en Médecine. Activation (1 action, manipulation), une fois par combat : un allié vivant au contact récupère 2d6+7 PV.',
+  }),
+  W({
+    id: 'bandouliere-lanceur',
+    name: 'Bandoulière du lanceur',
+    category: 'arms',
+    level: 3,
+    priceGp: 60,
+    source: 'Treasure Vault p. 146',
+    activation: { actions: 2, label: 'Rappeler ses armes' },
+    summary:
+      'Vos armes de lancer à une main ont +1 à l’attaque et partagent les runes de la meilleure. Activation (2 actions) : celles tombées au sol reviennent dans la bandoulière.',
   }),
   W({
     id: 'ceinture-levage',

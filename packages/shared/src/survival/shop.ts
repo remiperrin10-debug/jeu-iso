@@ -57,7 +57,8 @@ import {
   companionSpec,
   companionTemplateId,
 } from '../data/pregens.ts';
-import { armorRunesOf, etchProblem, runeById, weaponRunesOf } from '../data/runes.ts';
+import { BANDOLIER, armorRunesOf, etchProblem, runeById, weaponRunesOf } from '../data/runes.ts';
+import { wieldBlocker } from '../inventory/hands.ts';
 import type { RuneDef } from '../data/runes.ts';
 import { athleticsOf } from '../combat/climb.ts';
 import { spellById } from '../data/spells.ts';
@@ -319,6 +320,20 @@ export const SHOP: readonly ShopEntry[] = [
   itemEntry('masque-demon', 2),
   itemEntry('bottes-bond', 4),
   // Pousser demande une main libre ou une arme au trait poussée : celle-ci va avec un bouclier.
+  // 26/12/2026 : le rayon « Armes », toujours ouvert (prix du Player Core et du GM Core).
+  ...[
+    'javelin',
+    'spear',
+    'dagger',
+    'hatchet',
+    'shortbow',
+    'arbalete',
+    'longbow',
+    'compositeShortbow',
+    'compositeLongbow',
+    'rune-retour',
+    'bandouliere-lanceur',
+  ].map((id): ShopEntry => ({ ...itemEntry(id, 0), category: 'weapon' })),
   {
     ...itemEntry('warhammer', 0),
     description:
@@ -400,9 +415,20 @@ export function servesWhom(s: GameState, world: World, itemId: string): string[]
   if (weapon)
     return team
       .filter((c) => {
+        // Il sait la manier, a les mains pour, et ne vit pas de ses sorts (sauf pour tirer de loin).
         const t = templateOf(world, c);
-        return !t.spellcasting && t.attacks.some((a) => WEAPONS[a.weaponId]?.kind === 'melee');
+        const trained = (t.weaponProficiency?.[weapon.category] ?? 0) > 0;
+        return (
+          trained &&
+          !wieldBlocker(world, c, itemId) &&
+          !(weapon.hands === '1+' && t.shieldId) &&
+          (!t.spellcasting || (weapon.kind === 'ranged' && !weapon.thrown))
+        );
       })
+      .map((c) => c.name);
+  if (itemId === BANDOLIER)
+    return team
+      .filter((c) => c.inventory.some((i) => WEAPONS[i.itemId]?.thrown))
       .map((c) => c.name);
   const skill = def?.worn ? wornById(def.worn)?.skill?.skill : undefined;
   if (skill) {
@@ -886,9 +912,13 @@ export const MARKET_SIZE = 6;
 /** L'article du jour : 40 % moins cher. */
 export const PROMO = 0.6;
 
-/** Toujours en vente : potions de soins, élixirs, antidotes, et les renforts. */
+/** Toujours en vente : potions de soins, élixirs, antidotes, armes, et les renforts. */
 export function alwaysSold(e: ShopEntry): boolean {
-  return e.kind === 'companion' || /^(potion-soins|elixir|antidote)/.test(e.id);
+  return (
+    e.kind === 'companion' ||
+    e.category === 'weapon' ||
+    /^(potion-soins|elixir|antidote)/.test(e.id)
+  );
 }
 
 /** En vente maintenant ? (Une partie d'avant l'étal vend encore tout.) */
@@ -2014,6 +2044,8 @@ export function choosePact(ctx: Ctx, intent: Extract<Intent, { type: 'choosePact
 export function maxQty(s: GameState, e: ShopEntry): number {
   if (e.kind === 'item' && itemById(e.id).rune)
     return Math.max(1, runeUsers(s, e.id).length - inBags(s, e.id));
+  // Un lanceur en garde plusieurs sur lui.
+  if (WEAPONS[e.id]?.thrown) return 5;
   return e.category === 'consumable' ? 20 : 1;
 }
 

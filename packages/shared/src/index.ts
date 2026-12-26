@@ -35,6 +35,7 @@ export * from './combat/stealth.ts';
 export * from './combat/climb.ts';
 export * from './combat/maneuvers.ts';
 export * from './combat/recall.ts';
+export * from './combat/ranged.ts';
 export * from './combat/heroPoints.ts';
 export * from './combat/critSpec.ts';
 export * from './combat/conditions.ts';

@@ -15,6 +15,14 @@ const SAME: Readonly<Record<string, string>> = {
   'rune-resilience-superieure': 'images/objets/rune-resilience.webp',
   'bottes-bond-superieures': 'images/objets/bottes-bond.webp',
   'sandales-ailees': 'images/objets/bottes-bond.webp',
+  // Rayon « Armes » (26/12/2026), en attendant leur peinture.
+  compositeShortbow: 'images/objets/shortbow.webp',
+  compositeLongbow: 'images/objets/longbow.webp',
+  arbalete: 'images/icones/recharger.webp',
+  javelin: 'images/objets/spear.webp',
+  hatchet: 'images/objets/battleAxe.webp',
+  'rune-retour': 'images/objets/rune-puissance-arme-1.webp',
+  'bandouliere-lanceur': 'images/objets/ceinture-levage.webp',
 };
 
 export function itemIconUrl(itemId: string): string {
@@ -34,6 +42,7 @@ export function itemSpellUrl(itemId: string): string | null {
 
 /** Pastille d'une rune de propriété sur l'icône de son arme ou de son armure. */
 export const RUNE_COLORS: Readonly<Record<string, string>> = {
+  'rune-retour': '#d9b25a',
   'rune-enflammee': '#ff5c28',
   'rune-glaciale': '#78e2ff',
   'rune-electrique': '#ffec60',

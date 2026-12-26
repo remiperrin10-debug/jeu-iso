@@ -20,7 +20,7 @@ import {
   etchProblem,
   runeById,
   weaponRunesLabel,
-  weaponRunesOf,
+  ownWeaponRunes,
 } from '../data/runes.ts';
 import { addEffect } from '../combat/effects.ts';
 import { RESIST_ENERGY_TYPES, energyWithArticle } from '../combat/spells10.ts';
@@ -283,7 +283,7 @@ function etchRune(ctx: Ctx, intent: Extract<Intent, { type: 'etchRune' }>): void
   takeFrom(ctx, c, intent.itemId, 1, false);
   const runes = { weapons: { ...(c.runes?.weapons ?? {}) }, armor: c.runes?.armor };
   if (rune.slot === 'weapon' && weaponId) {
-    const cur = weaponRunesOf(c, weaponId);
+    const cur = ownWeaponRunes(c, weaponId);
     const next = {
       potency: rune.kind === 'potency' ? (rune.value ?? 1) : cur.potency,
       striking: rune.kind === 'striking' ? (rune.value ?? 1) : cur.striking,

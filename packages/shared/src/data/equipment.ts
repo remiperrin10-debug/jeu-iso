@@ -67,6 +67,11 @@ const fromWeapons: ItemDef[] = Object.values(WEAPONS)
         warhammer: 100,
         pick: 70,
         longbow: 600,
+        compositeShortbow: 1400,
+        compositeLongbow: 2000,
+        arbalete: 300,
+        javelin: 10,
+        hatchet: 40,
       }[w.id] ?? 0,
     description: `Arme ${w.category === 'simple' ? 'simple' : 'de guerre'}, ${w.kind === 'melee' ? 'de corps à corps' : 'à distance'}, 1d${w.die}${w.hands === 2 ? ', à deux mains' : w.hands === '1+' ? ', deux mains pour tirer' : ''}${weaponTraitsText(w).length ? ` ; ${weaponTraitsText(w).join(', ')}` : ''}${w.group ? ` ; groupe ${WEAPON_GROUP_LABELS[w.group]}` : ''}.`,
   }));

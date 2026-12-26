@@ -128,6 +128,12 @@ export interface Abilities {
   suddenCharge?: boolean;
   reactiveShield?: boolean;
   huntedShot?: boolean;
+  /** Posture à bout portant (guerrier 1) ; Double tir (4) ; Triple tir (6) : combat/ranged.ts. */
+  pointBlank?: boolean;
+  doubleShot?: boolean;
+  tripleShot?: boolean;
+  /** Lanceur enragé (barbare 1) : la rage compte aussi pour les armes lancées. */
+  ragingThrower?: boolean;
   nimbleDodge?: boolean;
   halflingLuck?: boolean;
   dwarvenDoughtiness?: boolean;

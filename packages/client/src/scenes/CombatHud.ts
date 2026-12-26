@@ -10,6 +10,12 @@ import {
   OIL_RANGE,
   REPAIR_COST,
   elide,
+  BANDOLIER,
+  comesBack,
+  inStance,
+  multishotProblem,
+  needsReload,
+  stanceProblem,
   isChallenger,
   REPAIR_HP,
   repairProblem,
@@ -134,7 +140,7 @@ const COMMON: readonly RegExp[] = [
   /^Retarder/,
 ];
 const CLASS_ACTIONS =
-  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre|Ombre|Échanger|Coudre|Battement|Passer la main)/;
+  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Posture|Double tir|Triple tir|Médecine de guerre|Ombre|Échanger|Coudre|Battement|Passer la main)/;
 const FIRST_COMMON = 3;
 /** Temps pour confirmer une fin de tour avec des actions en réserve. */
 const END_ASK_MS = 4000;
@@ -474,9 +480,9 @@ export class CombatHud extends Phaser.Scene {
     const craft = actions.filter((b) => CLASS_ACTIONS.test(b.label));
     const common = COMMON.flatMap((re) => actions.filter((b) => re.test(b.label)).slice(0, 1));
     // Grisk lance plus qu'il ne frappe : ses dagues et son ombre d'abord.
-    const thrown = templateOf(this.session.world, me).abilities.thrownReturns
-      ? actions.filter((b) => b.label.startsWith('Lancer'))
-      : [];
+    const { thrownReturns, ragingThrower } = templateOf(this.session.world, me).abilities;
+    const thrown =
+      thrownReturns || ragingThrower ? actions.filter((b) => /^(Lancer|Prendre)/.test(b.label)) : [];
     const hit = strikes.slice(0, 1);
     const front = thrown.length ? [...thrown, ...craft, ...hit] : [...hit, ...craft];
     const lead = front.slice(0, FIRST_COMMON);
@@ -1228,13 +1234,29 @@ export class CombatHud extends Phaser.Scene {
       const grabbing = this.state.creatures.some((x) => x.restraint?.by === me.id);
       add(
         'actions',
-        `Frapper : ${w.name}`,
+        `${w.thrown && w.kind === 'ranged' ? 'Lancer' : 'Frapper'} : ${w.name}`,
         noAction ??
+          (needsReload(me, a.weaponId) && left < 2
+            ? 'Il faut la recharger : 2 actions en tout'
+            : undefined) ??
           (a.requiresGrabbed && !grabbing
             ? 'Seulement contre une créature qu’il empoigne'
             : undefined),
         () => this.setMode({ kind: 'strike', weaponId: a.weaponId }),
+        needsReload(me, a.weaponId)
+          ? 'Recharge (1 action), puis tire (1 action).'
+          : w.thrown && w.kind === 'ranged' && !comesBack(world, me, a.weaponId)
+            ? 'Tombe près de la cible. On ramasse tout à la fin du combat.'
+            : undefined,
       );
+      if (needsReload(me, a.weaponId))
+        add(
+          'actions',
+          `Recharger : ${w.name} ◆`,
+          noAction,
+          () => this.act({ type: 'reload', creatureId: me.id, weaponId: a.weaponId }),
+          'Interagir, 1 action : elle sera prête pour le prochain tour.',
+        );
       // Lot 9, étape 3 : lancer une arme tenue (dague, lance, gourdin).
       if (w.thrown && w.kind === 'melee' && usesHands(world, me) && me.held.includes(a.weaponId))
         add(
@@ -1244,7 +1266,9 @@ export class CombatHud extends Phaser.Scene {
           () => this.setMode({ kind: 'strike', weaponId: a.weaponId, thrown: true }),
           t.abilities.thrownReturns
             ? `Frappe à distance (facteur de portée ${t.abilities.thrownReach ?? w.thrown} ft). La dague revient dans sa main. Si l’ombre est mieux placée, elle part de l’ombre.`
-            : `Frappe à distance (facteur de portée ${w.thrown} ft, Force aux dégâts). L’arme tombe près de la cible : il faudra la ramasser (ou attendre la fin du combat).`,
+            : comesBack(world, me, a.weaponId)
+              ? `Frappe à distance (facteur de portée ${w.thrown} ft, Force aux dégâts). Rune de retour : l’arme revient dans la main.`
+              : `Frappe à distance (facteur de portée ${w.thrown} ft, Force aux dégâts). L’arme tombe près de la cible : il faudra la ramasser (ou attendre la fin du combat).`,
         );
     }
     if (me.id === this.state.survival?.heroId && hasKit(this.state, 'grisk')) {
@@ -1318,8 +1342,10 @@ export class CombatHud extends Phaser.Scene {
       if (held && !strikeBlocker(world, me, item)) continue;
       // Lot 9 : tenue d'une main : bouton « Reprendre à deux mains » ci-dessous.
       if ((me.oneHanded ?? []).includes(item)) continue;
+      // Un lanceur aux mains vides : la suivante se prend depuis le premier onglet.
+      const next = !!w.thrown && !me.held.some((id) => !!WEAPONS[id]);
       add(
-        'items',
+        next ? 'actions' : 'items',
         `Prendre : ${w.name} ◆`,
         noAction,
         () => this.act({ type: 'wield', creatureId: me.id, itemId: item }),
@@ -1645,19 +1671,44 @@ export class CombatHud extends Phaser.Scene {
         'Deux Frappes à distance contre la proie (attaques multiples normales).',
       );
     }
+    if (t.abilities.pointBlank && !inStance(me))
+      add(
+        'actions',
+        'Posture ◆',
+        noAction ?? stanceProblem(world, me) ?? undefined,
+        () => this.act({ type: 'stance', creatureId: me.id }),
+        'Posture à bout portant, jusqu’à la fin du combat : +2 dégâts dans le premier facteur de portée ; avec un arc long, plus de malus de salve.',
+      );
+    for (const n of [2, 3] as const) {
+      if (!ranged || (n === 2 ? !t.abilities.doubleShot : !t.abilities.tripleShot)) continue;
+      const why =
+        (left < n ? `Il faut ${n} actions` : undefined) ??
+        multishotProblem(this.state, world, me, ranged.weaponId, n, []) ??
+        undefined;
+      add(
+        'actions',
+        `${n === 2 ? 'Double' : 'Triple'} tir ${'◆'.repeat(n)}`,
+        why,
+        () => this.setMode({ kind: 'multishot', weaponId: ranged.weaponId, count: n, picks: [] }),
+        n === 3
+          ? 'Trois flèches, à −4 chacune, sur une à trois cibles. Le malus d’attaques multiples ne vient qu’après.'
+          : `Deux flèches, à −2 chacune, sur ${t.abilities.tripleShot ? 'une ou deux cibles' : 'deux cibles différentes'}. Le malus d’attaques multiples ne vient qu’après.`,
+      );
+    }
     // Lot 10, étape 4 : objets portés à activer (une fois par combat).
     for (const w of wornOf(me)) {
       if (!w.activation) continue;
       const cost = w.activation.actions;
       const why =
         (left < cost ? `Il faut ${cost} action${cost > 1 ? 's' : ''}` : undefined) ??
-        ((me.itemUses ?? []).includes(w.id) ? 'Déjà utilisé pendant ce combat' : undefined);
+        ((me.itemUses ?? []).includes(w.id) ? 'Déjà utilisé pendant ce combat' : undefined) ??
+        (w.id === BANDOLIER && !(me.dropped ?? []).length ? 'Aucune arme au sol' : undefined);
       add(
         'items',
         `${w.activation.label} ${'◆'.repeat(cost)}`,
         why,
         () =>
-          w.id === 'bracelet-vitesse' || w.id === 'sandales-ailees'
+          ['bracelet-vitesse', 'sandales-ailees', BANDOLIER].includes(w.id)
             ? this.act({ type: 'activateItem', creatureId: me.id, itemId: w.id })
             : this.setMode({ kind: 'item', itemId: w.id }),
         `${w.name} — ${w.summary}`,
@@ -1800,7 +1851,7 @@ export class CombatHud extends Phaser.Scene {
         return 'Souffle : visez une direction (cône de 15 ft, alliés compris ; Échap pour annuler)';
       case 'strike':
         return this.mode.thrown
-          ? `Lancer ${weaponById(this.mode.weaponId).name} : cliquez sur une créature (Échap pour annuler)`
+          ? `Lancer (${weaponById(this.mode.weaponId).name}) : cliquez sur une créature (Échap pour annuler)`
           : `Frapper avec ${weaponById(this.mode.weaponId).name} : cliquez sur une créature (alliés compris) ou une case vide (Échap pour annuler)`;
       case 'step':
         return 'Faire un pas : cliquez sur une case voisine (Échap pour annuler)';
@@ -1830,6 +1881,8 @@ export class CombatHud extends Phaser.Scene {
         return this.mode.picks.length === 0
           ? 'Coudre : cliquez sur le premier ennemi (Échap pour annuler)'
           : 'Coudre : cliquez sur l’ennemi à lui coudre (Échap pour annuler)';
+      case 'multishot':
+        return `${this.mode.count === 3 ? 'Triple' : 'Double'} tir : cliquez sur la cible de la flèche ${this.mode.picks.length + 1} sur ${this.mode.count} (Échap pour annuler)`;
       case 'shade':
         return 'Ombre : cliquez sur une case libre en vue (Échap pour annuler)';
       case 'leap':

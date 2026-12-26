@@ -2,6 +2,8 @@
  * Une fonction par intention de combat. Chacune valide, dépense ses actions et résout ses effets
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
+import { BANDOLIER } from '../data/runes.ts';
+import { comesBack, multishot, recallThrown, reloadWeapon, takeStance } from './ranged.ts';
 import { heartbeat, pickSoul } from './heroPowers3.ts';
 import { d20For, setHand, sew, sewCost } from './heroPowers2.ts';
 import { planNextAction } from '../ai/enemyAi.ts';
@@ -747,9 +749,11 @@ function strike(ctx: Ctx, intent: Extract<Intent, { type: 'strike' }>): void {
     settle(ctx);
     return;
   }
+  // Un javelot se lance toujours ; une lance, seulement si on le demande.
+  const tossed = !!intent.thrown || (weapon.kind === 'ranged' && !!weapon.thrown);
   performStrike(ctx, c, target, intent.weaponId, intent.thrown ? { thrown: true } : {});
   // Lot 9, étape 3 : l'arme lancée tombe près de la cible ; on la ramasse (ou à la fin du combat).
-  if (intent.thrown && !templateOf(ctx.world, c).abilities.thrownReturns)
+  if (tossed && !comesBack(ctx.world, c, intent.weaponId))
     throwAway(ctx, c, intent.weaponId, target.pos);
   settle(ctx);
 }
@@ -774,6 +778,9 @@ function strikeCell(ctx: Ctx, intent: Extract<Intent, { type: 'strikeCell' }>): 
   const cell = index.cellAtPos(intent.cell) ?? index.cellsAt(intent.cell.x, intent.cell.y)[0];
   if (!cell) fail('unknown_cell', 'Case inexistante.');
   if (samePos(cell, c.pos)) fail('invalid_target', 'On ne frappe pas sa propre case.');
+  // Un javelot lancé dans le vide tombe là-bas.
+  const lost =
+    weapon.kind === 'ranged' && !!weapon.thrown && !comesBack(ctx.world, c, intent.weaponId);
   const there = occupant(ctx.s, c.mapId, cell);
   if (there && knowsWhere(detectionOf(ctx.s, ctx.world, c, there)))
     fail('invalid_target', 'La case est occupée : frappez la créature.');
@@ -797,6 +804,7 @@ function strikeCell(ctx: Ctx, intent: Extract<Intent, { type: 'strikeCell' }>): 
       return;
     }
     performStrike(ctx, c, there, intent.weaponId, { guess: true });
+    if (lost) throwAway(ctx, c, intent.weaponId, toPos(cell));
     settle(ctx);
     return;
   }
@@ -815,6 +823,7 @@ function strikeCell(ctx: Ctx, intent: Extract<Intent, { type: 'strikeCell' }>): 
   }
   combat.attacksThisTurn += 1;
   c.cover = 'none';
+  if (lost) throwAway(ctx, c, intent.weaponId, toPos(cell));
   log(ctx, 'roll', `${c.name} frappe dans le vide (${weapon.name}).`);
   ctx.events.push({ type: 'strikeMissed', creatureId: c.id, cell: toPos(cell) });
   settle(ctx);
@@ -829,7 +838,8 @@ function huntedShot(ctx: Ctx, intent: Extract<Intent, { type: 'huntedShot' }>): 
     fail('not_allowed', `${c.name} ne connaît pas Tir du chasseur.`);
   if (combat.flourishUsed) fail('not_allowed', 'Une seule action de déluge par tour.');
   const weapon = weaponById(intent.weaponId);
-  if (weapon.kind !== 'ranged') fail('not_allowed', 'Tir du chasseur demande une arme à distance.');
+  if (weapon.kind !== 'ranged' || weapon.reload || weapon.thrown)
+    fail('not_allowed', 'Tir du chasseur demande un arc.');
   if (!c.preyId) fail('not_allowed', 'Il faut d’abord Chasser une proie.');
   const prey = requireEnemyTarget(ctx, c, c.preyId);
   spend(ctx, 1);
@@ -855,7 +865,9 @@ function activateItem(ctx: Ctx, intent: Extract<Intent, { type: 'activateItem' }
   const c = requireActive(ctx, intent.creatureId, w?.activation?.actions ?? 1);
   if (!w?.activation || !c.inventory.some((st) => st.itemId === w.id))
     fail('not_allowed', `${c.name} n’a pas d’objet à activer ainsi.`);
-  if (wornUsed(c, w.id)) fail('not_allowed', `${w.name} a déjà servi pendant ce combat.`);
+  // La bandoulière se rappelle autant de fois qu'on veut.
+  const again = w.id === BANDOLIER;
+  if (!again && wornUsed(c, w.id)) fail('not_allowed', `${w.name} a déjà servi pendant ce combat.`);
   const round = ctx.s.combat?.round ?? 0;
   const target = intent.targetId ? getCreature(ctx.s, intent.targetId) : null;
   if (w.id === 'gants-guerisseur') {
@@ -873,11 +885,12 @@ function activateItem(ctx: Ctx, intent: Extract<Intent, { type: 'activateItem' }
       fail('no_line_of_sight', 'Pas de ligne d’effet vers la cible.');
   }
   spend(ctx, w.activation.actions);
-  c.itemUses = [...(c.itemUses ?? []), w.id];
+  if (!again) c.itemUses = [...(c.itemUses ?? []), w.id];
   log(ctx, 'info', `${c.name} active ${w.name}.`);
   // Gants et masque : actions de manipulation (Frappe réactive possible).
   const quiet = w.id === 'bracelet-vitesse' || w.id === 'sandales-ailees';
   if (!quiet && !tryReactiveStrikes(ctx, c, `active ${w.name} à son contact`)) return;
+  if (again) return recallThrown(ctx, c);
   if (w.id === 'bracelet-vitesse') {
     addEffect(ctx, c, {
       kind: 'speed',
@@ -1361,6 +1374,23 @@ function dispatchCombatIntent(
       return suddenCharge(ctx, intent);
     case 'huntedShot':
       return huntedShot(ctx, intent);
+    case 'multishot':
+      multishot(ctx, intent, (n) => {
+        requireActive(ctx, intent.creatureId, n);
+        spend(ctx, n);
+      });
+      return settle(ctx);
+    case 'stance':
+      takeStance(ctx, requireActive(ctx, intent.creatureId, 1));
+      spend(ctx, 1);
+      return settle(ctx);
+    case 'reload': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      reloadWeapon(ctx, c, intent.weaponId);
+      spend(ctx, 1);
+      tryReactiveStrikes(ctx, c, 'recharge (manipulation) à son contact');
+      return settle(ctx);
+    }
     case 'battleMedicine':
       return battleMedicine(ctx, intent);
     case 'activateItem':

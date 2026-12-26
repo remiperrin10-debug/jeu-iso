@@ -3,6 +3,7 @@
  * Elle décide une action à la fois (planNextAction), pour s'adapter aux réactions.
  * Elle sert aux ennemis, et aussi au groupe dans les combats simulés des tests.
  */
+import { multishotProblem, stanceProblem } from '../combat/ranged.ts';
 import { beatCost, beatProblem, beatTargets, bearerOf } from '../combat/heroPowers3.ts';
 import {
   ballistaInReach,
@@ -17,7 +18,7 @@ import {
 } from '../combat/siege.ts';
 import { inOmen } from '../combat/bosses.ts';
 import { maxHpOf } from '../combat/conditions.ts';
-import { weaponById } from '../data/items.ts';
+import { WEAPONS, weaponById } from '../data/items.ts';
 import { attacksOf } from '../inventory/hands.ts';
 import { sees } from '../vision/view.ts';
 import { DIRECTIONS } from '../grid/directions.ts';
@@ -368,6 +369,87 @@ function planArcher(
         targetId: best.target.id,
         weaponId: bow.weaponId,
         note: `${me.name} tire sur ${best.target.name} (${Math.round(hitChance(best.ev) * 100)} % de toucher).`,
+      }
+    : null;
+}
+
+function planVolley(
+  s: GameState,
+  world: World,
+  me: Creature,
+  targets: readonly Creature[],
+  weaponId: string,
+): PlannedIntent | null {
+  const combat = s.combat;
+  if (!combat) return null;
+  const seen = targets
+    .filter((x) => !x.structure)
+    .map((x) => ({ x, ev: evaluateStrike(s, world, me, x, weaponId, { penalty: -2 }) }))
+    .filter((o) => o.ev.possible)
+    .sort((a, b) => b.ev.expectedDamage - a.ev.expectedDamage);
+  if (seen.length === 0) return null;
+  if (!stanceProblem(world, me))
+    return { type: 'stance', creatureId: me.id, note: `${me.name} se met en posture.` };
+  const first = seen[0]?.x.id ?? '';
+  const pair = [first, templateOf(world, me).abilities.tripleShot ? first : (seen[1]?.x.id ?? '')];
+  if (
+    combat.actionsLeft >= 2 &&
+    combat.attacksThisTurn === 0 &&
+    pair[1] &&
+    !multishotProblem(s, world, me, weaponId, 2, pair)
+  )
+    return {
+      type: 'multishot',
+      creatureId: me.id,
+      weaponId,
+      targetIds: pair,
+      note: `${me.name} tire deux flèches.`,
+    };
+  return null;
+}
+
+function planHurl(
+  s: GameState,
+  world: World,
+  me: Creature,
+  targets: readonly Creature[],
+): PlannedIntent | null {
+  const combat = s.combat;
+  if (!combat || me.prone) return null;
+  const foes = targets.filter((x) => !x.structure);
+  // Au contact, il frappe avec sa lance.
+  if (foes.some((x) => inMeleeReach(world, me, x))) return null;
+  const shots = attacksOf(world, me)
+    .filter((a) => weaponById(a.weaponId).thrown)
+    .flatMap((a) => {
+      const thrown = weaponById(a.weaponId).kind === 'melee';
+      return foes.map((x) => ({
+        x,
+        weaponId: a.weaponId,
+        thrown,
+        ev: evaluateStrike(s, world, me, x, a.weaponId, thrown ? { thrown } : {}),
+      }));
+    })
+    .filter((o) => o.ev.possible && hitChance(o.ev) >= AI_HIT_THRESHOLD)
+    .sort((a, b) => b.ev.expectedDamage - a.ev.expectedDamage);
+  const best = shots[0];
+  if (best)
+    return {
+      type: 'strike',
+      creatureId: me.id,
+      targetId: best.x.id,
+      weaponId: best.weaponId,
+      ...(best.thrown ? { thrown: true } : {}),
+      note: `${me.name} lance ${best.ev.weapon.name}.`,
+    };
+  const spare = me.inventory.find((i) => WEAPONS[i.itemId]?.thrown && !me.held.includes(i.itemId));
+  const empty = !me.held.some((id) => WEAPONS[id]?.thrown);
+  return spare && empty && foes.length > 0
+    ? {
+        type: 'wield',
+        creatureId: me.id,
+        itemId: spare.itemId,
+        note: `${me.name} en reprend une.`,
       }
     : null;
 }
@@ -1468,6 +1550,17 @@ function planUsual(s: GameState, world: World): PlannedIntent {
         };
     }
   }
+  // Archer du groupe (simulations) : sa posture, puis Double ou Triple tir.
+  if (t.abilities.pointBlank && ranged) {
+    const volley = planVolley(s, world, me, targets, ranged.weaponId);
+    if (volley) return volley;
+  }
+  // Lanceur du groupe (simulations) : tout ce qu'il a en main, puis il en reprend.
+  if (t.abilities.ragingThrower) {
+    const hurl = planHurl(s, world, me, targets);
+    if (hurl) return hurl;
+  }
+
   // 0 quinquies. Dernière action après deux attaques : lever son bouclier.
   if (
     combat.actionsLeft === 1 &&

@@ -264,7 +264,9 @@ export interface TimedEffect {
     // Lot 12 : Chant gobelin (−1 de statut en Volonté et Perception), immunités temporaires.
     | 'goblinSong'
     | 'songImmune'
-    | 'stenchImmune';
+    | 'stenchImmune'
+    // 26/12/2026 : Posture à bout portant.
+    | 'pointBlank';
   /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
   value: number;
   /** Nom de l'effet, pour la fiche et le journal. */
@@ -1102,6 +1104,12 @@ export type Intent =
   | { type: 'leap'; creatureId: string; to: Pos }
   | { type: 'suddenCharge'; creatureId: string; path: Pos[]; targetId: string; weaponId: string }
   | { type: 'huntedShot'; creatureId: string; weaponId: string }
+  /** Double ou Triple tir : une cible par tir. */
+  | { type: 'multishot'; creatureId: string; weaponId: string; targetIds: string[] }
+  /** Posture à bout portant. */
+  | { type: 'stance'; creatureId: string }
+  /** Recharger une arbalète sans tirer. */
+  | { type: 'reload'; creatureId: string; weaponId: string }
   | { type: 'battleMedicine'; creatureId: string; targetId: string }
   | { type: 'wake'; creatureId: string; targetId: string }
   | { type: 'endTurn'; creatureId: string }

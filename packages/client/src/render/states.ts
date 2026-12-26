@@ -56,6 +56,7 @@ const EFFECTS: Readonly<Record<TimedEffect['kind'], readonly [icon: string, bad:
     goblinSong: ['noiseBlast', true],
     songImmune: null,
     stenchImmune: null,
+    pointBlank: ['arc', false],
   };
 
 /** Signe de l'effet quand il dépend de sa valeur (−10 ft de Vitesse). */

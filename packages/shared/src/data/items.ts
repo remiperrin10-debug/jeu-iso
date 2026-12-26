@@ -62,6 +62,8 @@ export interface WeaponDef {
   twoHand?: 4 | 6 | 8 | 10 | 12;
   /** Lancer X : se lance (Frappe à distance, facteur de portée X ft, + Force aux dégâts). */
   thrown?: number;
+  /** Propulsion : la moitié de la Force s'ajoute aux dégâts (un malus compte en entier). */
+  propulsive?: boolean;
   /** Puissante : 2e attaque du tour avec elle : +1 dégât par dé ; 3e et suivantes : +2 par dé. */
   forceful?: boolean;
   /** Revers : +1 de circonstance après avoir raté avec elle ce tour-ci. */
@@ -109,6 +111,7 @@ export function weaponTraitsText(w: WeaponDef): string[] {
   if (w.fatal) out.push(`fatal d${w.fatal}`);
   if (w.forceful) out.push('puissante');
   if (w.nonlethal) out.push('non létale');
+  if (w.propulsive) out.push('propulsion');
   if (w.reload) out.push(`rechargement ${w.reload}`);
   if (w.sweep) out.push('balayage');
   if (w.thrown) out.push(`lancer ${w.thrown} ft`);
@@ -353,6 +356,67 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     rangeIncrement: 100,
     volley: 30,
     hands: '1+',
+  }),
+  // --- 26/12/2026 : armes de jet et de trait du rayon « Armes » (Player Core p. 277-281).
+  compositeShortbow: weapon({
+    id: 'compositeShortbow',
+    group: 'bow',
+    name: 'Arc court composite',
+    kind: 'ranged',
+    die: 6,
+    damageType: 'piercing',
+    deadly: 10,
+    propulsive: true,
+    rangeIncrement: 60,
+    hands: '1+',
+  }),
+  compositeLongbow: weapon({
+    id: 'compositeLongbow',
+    group: 'bow',
+    name: 'Arc long composite',
+    kind: 'ranged',
+    die: 8,
+    damageType: 'piercing',
+    deadly: 10,
+    propulsive: true,
+    rangeIncrement: 100,
+    volley: 30,
+    hands: '1+',
+  }),
+  /** Celle qu'on achète ; « crossbow » est l'arme naturelle des gardes. */
+  arbalete: weapon({
+    id: 'arbalete',
+    group: 'crossbow',
+    name: 'Arbalète',
+    kind: 'ranged',
+    die: 8,
+    damageType: 'piercing',
+    category: 'simple',
+    rangeIncrement: 120,
+    reload: 1,
+    hands: 2,
+  }),
+  javelin: weapon({
+    id: 'javelin',
+    group: 'dart',
+    name: 'Javelot',
+    kind: 'ranged',
+    die: 6,
+    damageType: 'piercing',
+    category: 'simple',
+    thrown: 30,
+    rangeIncrement: 30,
+  }),
+  hatchet: weapon({
+    id: 'hatchet',
+    group: 'axe',
+    name: 'Hachette',
+    kind: 'melee',
+    die: 6,
+    damageType: 'slashing',
+    agile: true,
+    sweep: true,
+    thrown: 10,
   }),
   /** Poing : attaque à mains nues de tout le monde (non létale dans les règles, pas modélisé). */
   fist: weapon({

@@ -109,7 +109,10 @@ export class ShopPanel {
     if (!run) return;
     const sold = SHOP.filter((e) => offered(s, e.id) && onSale(s, e) && run.wave >= e.minWave);
     const byPrice = (a: ShopEntry, b: ShopEntry): number => a.price - b.price;
-    const care = sold.filter((e) => alwaysSold(e) && e.kind === 'item').sort(byPrice);
+    const care = sold
+      .filter((e) => alwaysSold(e) && e.kind === 'item' && e.category !== 'weapon')
+      .sort(byPrice);
+    const arms = sold.filter((e) => e.category === 'weapon').sort(byPrice);
     const crew = sold.filter((e) => e.kind === 'companion');
     const stall = sold.filter((e) => !alwaysSold(e)).sort(byPrice);
     const trainees = traineesOf(s);
@@ -154,6 +157,8 @@ export class ShopPanel {
           h('div', { class: 'sh-grid big' }, ...stall.map((e) => this.tile(s, e))),
           h('h3', {}, 'Soins, toujours en réserve'),
           h('div', { class: 'sh-grid' }, ...care.map((e) => this.tile(s, e))),
+          h('h3', {}, 'Armes, toujours au râtelier'),
+          h('div', { class: 'sh-grid' }, ...arms.map((e) => this.tile(s, e))),
           h('h3', {}, 'Renforts'),
           h(
             'div',
@@ -177,6 +182,13 @@ export class ShopPanel {
     if (this.pick?.id !== pick.id) sound.play('ui-clic');
     this.pick = pick;
     this.qty = 1;
+    // Dans le sac de quelqu'un à qui l'article sert, d'office.
+    const s = this.session.state;
+    const item = pick.kind === 'entry' && SHOP.find((e) => e.id === pick.id)?.kind === 'item';
+    const serves = item ? servesWhom(s, this.session.world, pick.id) : null;
+    const now = s.creatures.find((c) => c.id === this.buyerOf(s));
+    if (serves?.length && !serves.includes(now?.name ?? ''))
+      this.buyer = s.creatures.find((c) => !c.dead && serves.includes(c.name))?.id ?? this.buyer;
     this.swapping = false;
     this.redraw();
   }

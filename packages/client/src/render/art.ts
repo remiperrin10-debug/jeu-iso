@@ -159,7 +159,8 @@ export function portraitOf(scene: Phaser.Scene, c: Creature, ancestry?: string):
 
 /** Adresse du portrait pour les panneaux HTML, ou null. */
 export function portraitUrl(id: string): string | null {
-  return PORTRAITS.has(id) ? `images/portraits/${id}.webp` : null;
+  const own = PORTRAITS.has(id) ? id : (BORROWED[id] ?? id);
+  return PORTRAITS.has(own) ? `images/portraits/${own}.webp` : null;
 }
 
 /** Adresse de la figurine peinte pour les panneaux HTML, ou null. */

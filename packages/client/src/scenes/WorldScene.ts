@@ -57,6 +57,9 @@ import {
   flatCheckChance,
   flatCheckDc,
   areaCoverBonus,
+  comesBack,
+  multishotProblem,
+  shotPenalty,
   isChallenger,
   barrageShards,
   spellAverage,
@@ -193,6 +196,8 @@ export type CombatMode =
   | { kind: 'shade' }
   /** La Couturière : les ennemis déjà choisis pour ce fil. */
   | { kind: 'sew'; picks: string[] }
+  /** Double ou Triple tir : une cible par flèche. */
+  | { kind: 'multishot'; weaponId: string; count: 2 | 3; picks: string[] }
   | { kind: 'demoralize' }
   /** Survie, étape D : tir de la baliste voisine. */
   | { kind: 'ballista'; ballistaId: string }
@@ -2661,6 +2666,9 @@ export class WorldScene extends Phaser.Scene {
     } else if (mode.kind === 'sew') {
       err = this.aimSewing(me, mode.picks, target);
       if (err === 'keep') return null;
+    } else if (mode.kind === 'multishot') {
+      err = this.aimShots(me, mode, target);
+      if (err === 'keep') return null;
     } else if (mode.kind === 'shade') {
       const to = cell ? { x: cell.x, y: cell.y, layer: cell.layer } : undefined;
       err = to
@@ -2960,6 +2968,28 @@ export class WorldScene extends Phaser.Scene {
     return 'keep';
   }
 
+  /** Double ou Triple tir : un clic par flèche, sur la même cible si la règle le permet. */
+  private aimShots(
+    me: Creature,
+    mode: Extract<CombatMode, { kind: 'multishot' }>,
+    target: Creature | undefined,
+  ): string | null {
+    if (!target) return 'Choisissez une cible.';
+    const picks = [...mode.picks, target.id];
+    const { state, world } = this.session;
+    const why = multishotProblem(state, world, me, mode.weaponId, mode.count, picks);
+    if (why) return why;
+    if (picks.length === mode.count)
+      return this.session.act({
+        type: 'multishot',
+        creatureId: me.id,
+        weaponId: mode.weaponId,
+        targetIds: picks,
+      });
+    this.setMode({ ...mode, picks });
+    return 'keep';
+  }
+
   /** Rang auquel ce mode lance le sort. */
   private modeRank(me: Creature, mode: Extract<CombatMode, { kind: 'spell' }>): number {
     return (
@@ -3230,9 +3260,14 @@ export class WorldScene extends Phaser.Scene {
    */
   private throwsAt(me: Creature, target: Creature, weaponId: string): boolean {
     if (this.mode.kind === 'strike') return this.mode.weaponId === weaponId && !!this.mode.thrown;
+    // Un javelot se lance de toute façon ; Torvald et les armes qui reviennent, dès qu'on vise loin.
+    const w = weaponById(weaponId);
     return (
-      !!templateOf(this.session.world, me).abilities.thrownReturns &&
-      !!weaponById(weaponId).thrown &&
+      w.kind === 'melee' &&
+      !!w.thrown &&
+      me.held.includes(weaponId) &&
+      (comesBack(this.session.world, me, weaponId) ||
+        !!templateOf(this.session.world, me).abilities.ragingThrower) &&
       !inMeleeReach(this.session.world, me, target)
     );
   }
@@ -3358,11 +3393,12 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** Texte d'infobulle d'une Frappe (C7). */
-  private strikeTooltip(me: Creature, target: Creature, weaponId: string): string[] {
+  private strikeTooltip(me: Creature, target: Creature, weaponId: string, penalty = 0): string[] {
     const thrown = this.throwsAt(me, target, weaponId);
     const known = defensesKnown(this.session.state, target);
     const ev = evaluateStrike(this.session.state, this.session.world, me, target, weaponId, {
       thrown,
+      penalty,
       defenses: known,
     });
     const pct = (x: number): string => `${Math.round(x * 100)} %`;
@@ -3722,6 +3758,26 @@ export class WorldScene extends Phaser.Scene {
           : `Chacun perdra ${hasTrait(s, 'ame') ? 'tout ce que perd l’autre' : hasVariant(s, 'couturiere', 'a') ? 'un tiers de ce que perd l’autre' : 'la moitié de ce que perd l’autre'}`,
         `Le fil casse au-delà de ${threadLength(s)} ft`,
       ]);
+      return;
+    }
+    if (mode.kind === 'multishot') {
+      this.preview.clear();
+      this.preview.showHover(cell, true);
+      const { state, world } = this.session;
+      const label = `Flèche ${mode.picks.length + 1} sur ${mode.count}`;
+      if (!target) {
+        this.game.events.emit('hud-tooltip', [`${label} : choisissez une cible`]);
+        return;
+      }
+      const why = multishotProblem(state, world, me, mode.weaponId, mode.count, [
+        ...mode.picks,
+        target.id,
+      ]);
+      const lines = this.strikeTooltip(me, target, mode.weaponId, shotPenalty(mode.count));
+      this.game.events.emit(
+        'hud-tooltip',
+        why ? [`${label} : ${target.name}`, `Impossible : ${why}`] : [label, ...lines],
+      );
       return;
     }
     if (mode.kind === 'shade') {
@@ -4085,7 +4141,7 @@ export class WorldScene extends Phaser.Scene {
 
   /** 1re cible déjà choisie (Arc électrique) : elle reste marquée pendant qu'on cherche la 2e. */
   private markPicks(): void {
-    const picks = this.mode.kind === 'spell' || this.mode.kind === 'sew' ? this.mode.picks : [];
+    const picks = 'picks' in this.mode ? (this.mode.picks ?? []) : [];
     const cells = picks.flatMap((id) => this.creature(id)?.pos ?? []);
     this.picked.show(this.index, cells, PICK_COLOR, 0.9);
     this.fromHere.clear();
@@ -4176,6 +4232,8 @@ export class WorldScene extends Phaser.Scene {
         return said(evaluateRecall(s, world, me, c));
       case 'huntPrey':
         return preyProblem(s, world, me, c) ?? null;
+      case 'multishot':
+        return multishotProblem(s, world, me, m.weaponId, m.count, [...m.picks, c.id]);
       case 'sew':
         return m.picks.includes(c.id) ? null : sewProblem(s, world, me, c, m.picks);
       case 'demoralize':
@@ -4196,13 +4254,14 @@ export class WorldScene extends Phaser.Scene {
       if (mode.spellId === 'heal' && mode.actions === 1) return same(me.pos, 5);
       return same(me.pos, spellRangeOf(s, me, spell) || (spell.touch ? 5 : 0));
     }
-    if (mode.kind === 'strike') {
+    if (mode.kind === 'strike' || mode.kind === 'multishot') {
       const w = weaponById(mode.weaponId);
-      if (w.kind === 'melee' && !mode.thrown) return same(me.pos, w.reach ?? 5);
+      const hurl = mode.kind === 'strike' && !!mode.thrown;
+      if (w.kind === 'melee' && !hurl) return same(me.pos, w.reach ?? 5);
       // Une dague part de l'ombre de Grisk quand elle est sortie.
       const reach = templateOf(this.session.world, me).abilities.thrownReach;
-      const inc = mode.thrown ? (reach ?? w.thrown ?? 10) : (w.rangeIncrement ?? 0);
-      const shade = mode.thrown && me.id === s.survival?.heroId ? shadeOf(s) : undefined;
+      const inc = hurl ? (reach ?? w.thrown ?? 10) : (w.rangeIncrement ?? 0);
+      const shade = hurl && me.id === s.survival?.heroId ? shadeOf(s) : undefined;
       return inc > 0 ? { from: shade?.pos ?? me.pos, near: inc, far: Math.min(6, 3) * inc } : null;
     }
     if (mode.kind === 'shade') return same(me.pos, hasTrait(s, 'longue-nuit') ? 60 : SHADE_RANGE);

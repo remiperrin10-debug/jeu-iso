@@ -38,6 +38,8 @@ export interface RuneDef {
   damage?: { sides: number; type: string };
   /** Seulement sur une arme de corps à corps perforante ou tranchante (sanglante). */
   piercingOrSlashing?: boolean;
+  /** Seulement sur une arme de lancer (retour). */
+  thrownOnly?: boolean;
   /** Rune de résistance aux énergies : il faut choisir l'énergie en la gravant. */
   energyChoice?: boolean;
 }
@@ -230,6 +232,17 @@ export const RUNES: Readonly<Record<string, RuneDef>> = Object.fromEntries([
       'Arme de corps à corps perforante ou tranchante : 1d6 saignement persistant à chaque coup.',
     source: 'GM Core p. 237-239',
   }),
+  R({
+    id: 'rune-retour',
+    name: 'Rune de retour',
+    slot: 'weapon',
+    kind: 'property',
+    level: 3,
+    priceGp: 55,
+    thrownOnly: true,
+    summary: 'Arme de lancer : elle revient dans la main après chaque lancer.',
+    source: 'GM Core p. 238',
+  }),
   // Propriété d'armure
   R({
     id: 'rune-ombre',
@@ -288,8 +301,28 @@ export interface ArmorRunes {
 const NO_WEAPON: WeaponRunes = { potency: 0, striking: 0, property: [] };
 const NO_ARMOR: ArmorRunes = { potency: 0, resilient: 0, property: [] };
 
-export function weaponRunesOf(c: Creature, weaponId: string): WeaponRunes {
+/** Les runes gravées sur l'arme elle-même. */
+export function ownWeaponRunes(c: Creature, weaponId: string): WeaponRunes {
   return c.runes?.weapons?.[weaponId] ?? NO_WEAPON;
+}
+
+export const BANDOLIER = 'bandouliere-lanceur';
+
+/**
+ * Runes qui comptent pour cette arme. La bandoulière du lanceur (Treasure Vault p. 146) porte une
+ * rune de puissance +1 et passe ses runes aux armes de lancer à une main qu'on en tire. Hypothèse du
+ * jeu : ses runes sont celles de la meilleure arme de lancer du porteur.
+ */
+export function weaponRunesOf(c: Creature, weaponId: string): WeaponRunes {
+  const own = ownWeaponRunes(c, weaponId);
+  const throwable = (id: string): boolean => !!WEAPONS[id]?.thrown && WEAPONS[id]?.hands === 1;
+  if (!throwable(weaponId) || !(c.inventory ?? []).some((i) => i.itemId === BANDOLIER)) return own;
+  const worth = (r: WeaponRunes): number =>
+    100 * r.potency + 10 * r.property.length + 30 * r.striking;
+  const best = Object.entries(c.runes?.weapons ?? {})
+    .filter(([id]) => throwable(id))
+    .reduce((a, [, r]) => (worth(r) > worth(a) ? r : a), own);
+  return { ...best, potency: Math.max(1, best.potency) };
 }
 
 export function armorRunesOf(c: Creature): ArmorRunes {
@@ -348,6 +381,7 @@ export function etchProblem(c: Creature, rune: RuneDef, weaponId?: string): stri
       if (cur.property.includes(rune.id)) return `${w.name} porte déjà cette rune.`;
       if (cur.property.length >= cur.potency)
         return `${w.name} : il faut une rune de puissance +${cur.property.length + 1} d’abord.`;
+      if (rune.thrownOnly && !w.thrown) return 'Seulement sur une arme de lancer.';
       if (
         rune.piercingOrSlashing &&
         !(w.kind === 'melee' && (w.damageType === 'piercing' || w.damageType === 'slashing'))

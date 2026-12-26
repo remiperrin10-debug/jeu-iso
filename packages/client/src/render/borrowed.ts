@@ -4,4 +4,6 @@ export const BORROWED: Readonly<Record<string, string>> = {
   'goblin-archer': 'goblin-warrior',
   'skeleton-blade': 'skeleton-guard',
   'skeleton-archer': 'skeleton-guard',
+  maelys: 'lyra',
+  torvald: 'bram',
 };

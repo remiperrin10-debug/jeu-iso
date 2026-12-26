@@ -17,6 +17,7 @@ import type {
   WeaponProficiency,
 } from './templates.ts';
 import { ARMORS, SHIELDS, weaponById } from './items.ts';
+import { RANGED_SPECS } from './pregensRanged.ts';
 
 export type Rank = 'untrained' | 'trained' | 'expert' | 'master';
 
@@ -150,7 +151,19 @@ export function attackProfile(
   const dex = cunning ? Math.max(a.dex, a.int) : a.dex;
   const attackAttr =
     w.kind === 'ranged' ? dex : w.finesse || (cunning && w.agile) ? Math.max(a.str, dex) : a.str;
-  const damageBonus = w.kind === 'ranged' ? 0 : thiefRacket && w.finesse ? a.dex : a.str;
+  // Lancer : toute la Force ; propulsion : la moitié (un malus compte en entier).
+  const damageBonus =
+    w.kind === 'ranged'
+      ? w.thrown
+        ? a.str
+        : w.propulsive
+          ? a.str < 0
+            ? a.str
+            : Math.floor(a.str / 2)
+          : 0
+      : thiefRacket && w.finesse
+        ? a.dex
+        : a.str;
   return { weaponId, bonus: attackAttr + proficiency[w.category], damageBonus };
 }
 
@@ -1598,11 +1611,21 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
 ];
 
 /** Lot 11 : renforts du mode survie (achetables ou en récompense), dans cet ordre. */
-export const COMPANION_IDS = ['kael', 'lyra', 'bram', 'sora', 'isaure', 'elio', 'ysolde'] as const;
+export const COMPANION_IDS = [
+  'kael',
+  'lyra',
+  'bram',
+  'sora',
+  'isaure',
+  'elio',
+  'ysolde',
+  'maelys',
+  'torvald',
+] as const;
 export const COMPANION_LEVELS = [3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 export function companionSpec(id: string): PregenSpec {
-  const spec = [...PREGEN_SPECS, ...COMPANION_ONLY_SPECS].find((x) => x.id === id);
+  const spec = [...PREGEN_SPECS, ...COMPANION_ONLY_SPECS, ...RANGED_SPECS].find((x) => x.id === id);
   if (!spec || !(COMPANION_IDS as readonly string[]).includes(id))
     throw new Error(`Renfort inconnu : ${id}`);
   return spec;

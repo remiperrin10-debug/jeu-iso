@@ -12,6 +12,8 @@ const KEY_ABILITY: Readonly<Record<string, string>> = {
   isaure: 'Guérison à distance, et des soins pour toute la ligne',
   elio: 'Hymne de courage : +1 à l’attaque et aux dégâts de tous',
   ysolde: 'Sorts de zone : Souffle de feu, puis Boule de feu',
+  maelys: 'Posture à bout portant : +2 dégâts à 60 ft. Deux flèches d’un coup au niveau 4',
+  torvald: 'Rage : ses javelots et ses lances font mal de loin comme de près',
 };
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
