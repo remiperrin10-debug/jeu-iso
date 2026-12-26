@@ -1023,7 +1023,12 @@ export class WorldScene extends Phaser.Scene {
 
   /** Lot 7 : les pions des créatures qui ont quitté la partie (convocations renvoyées). */
   private removeGoneViews(): void {
-    const ids = new Set(this.session.state.creatures.map((c) => c.id));
+    // Entre deux vagues, les corps quittent la place.
+    const run = this.session.state.survival;
+    const tidy = !!run && !this.session.state.combat && run.phase !== 'fight';
+    const ids = new Set(
+      this.session.state.creatures.filter((c) => !tidy || c.structure || !c.dead).map((c) => c.id),
+    );
     for (const [id, v] of this.views) {
       if (ids.has(id)) continue;
       v.destroy();
@@ -1765,7 +1770,8 @@ export class WorldScene extends Phaser.Scene {
         const v = this.views.get(e.creatureId);
         // Lot 8 : la caméra ne va pas montrer une créature hors de vue.
         const tc = this.creature(e.creatureId);
-        if (v && tc && this.shownCreature(tc))
+        // Et elle ne bouge que si celui qui joue est hors de l'écran : une case garde sa place.
+        if (v && tc && this.shownCreature(tc) && !this.onScreen(v))
           this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
         this.setMode({ kind: 'auto' });
         if (this.session.canControl(e.creatureId)) sound.play('tour');
@@ -1932,6 +1938,15 @@ export class WorldScene extends Phaser.Scene {
     const x = views.reduce((s, v) => s + v.feet.x, 0) / views.length;
     const y = views.reduce((s, v) => s + v.feet.y, 0) / views.length;
     this.lookAt(x, y, animate);
+  }
+
+  /** Ce pion est-il bien visible, entre la barre d'initiative et la barre d'actions ? */
+  private onScreen(v: CharacterView): boolean {
+    const cam = this.cameras.main;
+    const x = (v.feet.x - cam.worldView.x) * cam.zoom;
+    const y = (v.feet.y - cam.worldView.y) * cam.zoom;
+    const bottom = this.scale.height - Math.max(this.hudBottom(), 190) - 40;
+    return x > 90 && x < this.scale.width - 90 && y > 150 && y < bottom;
   }
 
   /** Centre ce point dans la partie visible, au-dessus des barres du bas. */
@@ -3269,6 +3284,7 @@ export class WorldScene extends Phaser.Scene {
     const key = `${cell ? this.index.keyOf(cell) : -1}|${target?.id ?? ''}|${state.rev}|${this.busy}|${this.mode.kind}|${cam.zoom.toFixed(3)}|${this.tool ?? ''}|${this.card ?? ''}`;
     if (key === this.hoverKey) return;
     this.hoverKey = key;
+    this.pointedId = target && !target.structure ? target.id : null;
     this.mapView?.seeThrough(cell?.walkable && !card ? cell : null, wx, wy);
     for (const [id, v] of this.views) v.setHovered(id === target?.id);
     this.game.events.emit('hud-tooltip', null);
@@ -3497,6 +3513,10 @@ export class WorldScene extends Phaser.Scene {
       if (tip.cells.length > 0)
         this.area.show(this.index, tip.cells, tip.ok ? AREA_COLOR : AREA_BAD_COLOR, 0.5);
       else this.area.clear();
+      if (this.dotted && !target)
+        tip.lines.push(
+          'Points dorés : de là, vous verriez un ennemi que vous ne pouvez pas viser d’ici.',
+        );
       this.game.events.emit('hud-tooltip', tip.lines);
       return;
     }
@@ -3878,6 +3898,7 @@ export class WorldScene extends Phaser.Scene {
     this.reachFar.clear();
     this.game.events.emit('aim-vetoes', key && me ? this.vetoes(me) : null);
     const r = key && me ? this.aimRange(me) : null;
+    this.drawDots(r && me ? this.vantage(me, r) : []);
     if (!r || !me) return;
     const s = this.session.state;
     const world = this.session.world;
@@ -4012,11 +4033,18 @@ export class WorldScene extends Phaser.Scene {
     const key = me && !this.busy && this.mode.kind === 'auto' ? `${state.rev}|${me.id}` : '';
     if (key === this.rangeKey) return;
     this.rangeKey = key;
-    const combat = state.combat;
-    if (!key || !me || !combat) {
+    if (!key || !me || !state.combat) {
       this.range.clear();
       return;
     }
+    this.range.show(this.index, this.walkCells(me, state.combat.actionsLeft));
+  }
+
+  /** Cases où ce personnage peut finir en `strides` actions Marcher au plus. */
+  private walkCells(me: Creature, most: number): { cell: Cell; strides: number }[] {
+    const state = this.session.state;
+    const combat = state.combat;
+    if (!combat) return [];
     const index = this.index;
     // Lot 8, étape 2 : seulement ce que le personnage sait être là.
     const blocked = (c: Cell): boolean => blocksMovementKnown(state, this.session.world, me, c);
@@ -4030,7 +4058,7 @@ export class WorldScene extends Phaser.Scene {
     const cells: { cell: Cell; strides: number }[] = [];
     for (const cell of index.def.cells) {
       if (!cell.walkable || occupied(cell) || samePos(cell, me.pos)) continue;
-      if (tree.costTo(cell) > me.speedFeet * combat.actionsLeft) continue;
+      if (tree.costTo(cell) > me.speedFeet * most) continue;
       const path = tree.pathTo(cell);
       if (!path) continue;
       const pc = path.map((p) => index.cellAtPos(p)).filter((c): c is Cell => !!c);
@@ -4041,11 +4069,65 @@ export class WorldScene extends Phaser.Scene {
         occupied,
         flies(this.session.world, me) || ignoresTerrain(state, me),
       );
-      if (strides && strides.length <= combat.actionsLeft)
-        cells.push({ cell, strides: strides.length });
+      if (strides && strides.length <= most) cells.push({ cell, strides: strides.length });
     }
-    this.range.show(index, cells);
+    return cells;
   }
+
+  /**
+   * Cases où marcher, avec les actions qui resteraient avant ce sort ou ce tir, pour découvrir un
+   * ennemi qu'on ne peut pas viser d'ici.
+   */
+  private vantage(me: Creature, r: { near: number; far: number }): Cell[] {
+    const m = this.mode;
+    const s = this.session.state;
+    const world = this.session.world;
+    if ((m.kind !== 'spell' && m.kind !== 'strike') || r.far <= 5) return [];
+    const spare = (s.combat?.actionsLeft ?? 0) - (m.kind === 'spell' ? m.actions : 1);
+    if (spare < 1 || (m.kind === 'spell' && !this.harmful())) return [];
+    const sees = (from: Cell, foe: Creature): boolean =>
+      distanceFeet(from, foe.pos) <= r.far &&
+      coverOnLine(
+        s,
+        world,
+        this.index.def.id,
+        from,
+        from.z,
+        foe.pos,
+        this.index.cellAtPos(foe.pos)?.z ?? 0,
+        [me.id, foe.id],
+      ) !== 'blocked';
+    const here = this.index.cellAtPos(me.pos);
+    if (!here) return [];
+    const lost = s.creatures.filter(
+      (c) =>
+        c.side === 'enemy' &&
+        !c.dead &&
+        c.hp > 0 &&
+        !c.structure &&
+        c.mapId === me.mapId &&
+        this.shownCreature(c) &&
+        !sees(here, c),
+    );
+    if (lost.length === 0) return [];
+    return this.walkCells(me, spare)
+      .map((x) => x.cell)
+      .filter((cell) => lost.some((c) => sees(cell, c)));
+  }
+
+  /** Un point doré au milieu de chaque case. */
+  private drawDots(cells: readonly Cell[]): void {
+    this.dots ??= this.add.graphics();
+    this.dots.clear().setDepth(1_900_000);
+    for (const c of cells) {
+      const at = gridToScreen(c.x, c.y, c.z);
+      this.dots.fillStyle(0x140d06, 0.75).fillCircle(at.x, at.y, 5.5);
+      this.dots.fillStyle(0xffd95e, 1).fillCircle(at.x, at.y, 3.6);
+    }
+    this.dotted = cells.length > 0;
+  }
+  private dots: Phaser.GameObjects.Graphics | null = null;
+  private dotted = false;
 
   // -------------------------------------------------------------------------
   // Transition (F10)
@@ -4134,6 +4216,30 @@ export class WorldScene extends Phaser.Scene {
       this.session.dispatch([{ type: 'endTurn', creatureId: id }]);
   }
 
+  /** Vue en relief : les pions dessinés devant le héros actif ou la cible s'effacent à demi. */
+  private veilFront(): void {
+    const relief = mapViewMode() === 'relief';
+    const seen = relief && this.session.state.combat ? this.focusIds() : [];
+    const behind = seen.flatMap((id) => this.views.get(id) ?? []);
+    for (const v of this.views.values())
+      v.setVeiled(
+        !seen.includes(v.id) &&
+          behind.some((f) => {
+            if (v.depth <= f.depth) return false;
+            if (v.tallWork) return v.covers(f.feet.x, f.feet.y - 22);
+            const dy = v.feet.y - f.feet.y;
+            return dy > 0 && dy < 58 && Math.abs(v.feet.x - f.feet.x) < 24;
+          }),
+      );
+  }
+
+  /** Le héros dont c'est le tour, et la créature que la souris (ou un portrait) désigne. */
+  private focusIds(): string[] {
+    const me = this.activePartyMember();
+    return [...(me ? [me.id] : []), ...(this.pointedId ? [this.pointedId] : [])];
+  }
+  private pointedId: string | null = null;
+
   /** Vitesse des tours des autres, et fin de « Passer » : on revoit tout, avec un résumé. */
   private updatePace(): void {
     const others = this.othersPlay();
@@ -4174,6 +4280,7 @@ export class WorldScene extends Phaser.Scene {
     for (const v of this.views.values()) {
       v.setOccluded(isOccluded(this.mapView, v.feet, v.depth, v.gridPos.x, v.gridPos.y, works));
     }
+    this.veilFront();
     this.applyFog();
 
     if (!moving && !this.playing && this.pendingTransition && !this.transitioning)

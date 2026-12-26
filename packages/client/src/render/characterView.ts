@@ -4,7 +4,7 @@ import type { StateMark } from './states.ts';
 import { stateMarks } from './states.ts';
 import { DIRECTIONS, depthOf, gridToScreen, mapViewMode } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
-import { decorById, figureById, figureOf } from './art.ts';
+import { decorById, figureById, figureOf, tokenOf } from './art.ts';
 import type { Figure } from './art.ts';
 import { PAWN, TEX } from './textures.ts';
 import { FONT_TEXT } from './skin.ts';
@@ -194,6 +194,27 @@ const MARK_FONT = {
  * Pion d'une créature : ombre, anneau, flèche d'orientation, corps, initiale,
  * barre de PV et états (en combat). Les ennemis sont rouges, avec « G1 », « G2 »…
  */
+/** Rayon d'un jeton : deux jetons voisins se touchent sans se recouvrir. */
+const TOKEN_R = 15;
+const TOKEN_RING = 'jeton-anneau';
+
+/** Anneau rond du combattant actif, autour de son jeton. */
+function tokenRing(scene: Phaser.Scene): string {
+  if (!scene.textures.exists(TOKEN_RING)) {
+    const tex = scene.textures.createCanvas(TOKEN_RING, 176, 176);
+    const g = tex?.getContext();
+    if (tex && g) {
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 14;
+      g.beginPath();
+      g.arc(88, 88, 78, 0, Math.PI * 2);
+      g.stroke();
+      tex.refresh();
+    }
+  }
+  return TOKEN_RING;
+}
+
 export class CharacterView {
   readonly id: string;
   readonly side: Creature['side'];
@@ -223,6 +244,9 @@ export class CharacterView {
   private readonly engine: boolean;
   /** Hauteur du pion à l'écran, en pixels. */
   private readonly tall: number;
+  /** Vue tactique : le jeton à portrait, et la couleur de son bord. */
+  private readonly token: { image: Phaser.GameObjects.Image; color: number } | null = null;
+  private readonly base: Phaser.GameObjects.Image;
   private mirrored = false;
   private clock = Math.random() * 4000;
   private posture: 'up' | 'low' | 'down' = 'up';
@@ -273,11 +297,19 @@ export class CharacterView {
     this.figure = figureOf(scene, creature, ancestry);
     this.engine = creature.templateId === 'belier' || creature.templateId === 'catapulte';
     this.tall = this.figure?.height ?? PAWN.feetY;
-    const top = -this.tall - 9;
     const font = { fontFamily: FONT_TEXT, fontStyle: 'bold' };
 
+    // Vue tactique : un jeton rond à portrait, qui tient dans sa case, au lieu de la figurine.
+    const token =
+      mapViewMode() !== 'relief' && !creature.structure ? tokenOf(scene, creature, ancestry) : null;
+    if (token) this.tall = TOKEN_R;
+
     const shadow = scene.add.image(0, 0, TEX.shadow);
-    this.ring = scene.add.image(0, 0, TEX.ring).setTint(0xffe066).setVisible(false);
+    this.ring = scene.add
+      .image(0, 0, token ? tokenRing(scene) : TEX.ring)
+      .setTint(0xffe066)
+      .setVisible(false);
+    if (token) this.ring.setDisplaySize((TOKEN_R + 7) * 2, (TOKEN_R + 7) * 2);
     this.arrow = scene.add.image(0, 0, TEX.arrow).setTint(0xffffff).setAlpha(0.9);
     setCustomColor(creature.id, creature.color);
     this.tint = color;
@@ -294,7 +326,8 @@ export class CharacterView {
       })
       .setOrigin(0.5);
     this.bar = scene.add.graphics().setVisible(false);
-    this.marks = scene.add.container(0, top - 16);
+    const top = -this.tall - 9;
+    this.marks = scene.add.container(0, token ? -TOKEN_R - 3 : top - 16).setScale(token ? 0.62 : 1);
     this.status = scene.add
       .text(0, creature.structure ? top - 6 : top - 27, '', {
         fontFamily: FONT_TEXT,
@@ -311,6 +344,21 @@ export class CharacterView {
       .setAlpha(0.75)
       .setScale(0.86)
       .setVisible(!!fig);
+    if (token) {
+      this.token = {
+        image: scene.add.image(0, 0, token).setDisplaySize(TOKEN_R * 2, TOKEN_R * 2),
+        color,
+      };
+      this.token.image.setData('scale', this.token.image.scaleX);
+      base.setVisible(false);
+      letter
+        .setPosition(TOKEN_R - 3, TOKEN_R - 4)
+        .setFontSize(10)
+        .setBackgroundColor('rgba(16,11,7,0.82)')
+        .setPadding(2, 0, 2, 0)
+        .setStroke('#000000', 0);
+      if (!letter.text) letter.setVisible(false);
+    }
     // Le numéro prend la place de la flèche ; la figurine montre elle-même où elle regarde.
     if (fig) {
       shadow.setScale(1.25);
@@ -322,11 +370,17 @@ export class CharacterView {
       this.ring,
       this.arrow,
       this.body,
-      letter,
       this.bar,
+      ...(this.token ? [this.token.image] : []),
+      letter,
       this.marks,
       this.status,
     ]);
+    if (this.token) {
+      this.body.setVisible(false);
+      shadow.setVisible(false);
+      this.arrow.setVisible(false);
+    }
     if (this.structure) {
       // Lot 7 : pas de pion pour un ouvrage : un dessin à la place, sous la barre de PV.
       for (const o of [shadow, this.arrow, this.body, letter]) o.setVisible(false);
@@ -347,6 +401,7 @@ export class CharacterView {
       this.status.setY(-44);
     }
 
+    this.base = base;
     const outline = fig
       ? scene.add
           .image(0, 0, fig.key)
@@ -411,7 +466,21 @@ export class CharacterView {
   private spotted = false;
 
   setOccluded(occluded: boolean): void {
-    this.silhouette.setVisible(occluded && !this.gone && !this.structure && !this.fogHidden);
+    this.silhouette.setVisible(
+      occluded && !this.token && !this.gone && !this.structure && !this.fogHidden,
+    );
+  }
+
+  /** Pion devant le héros actif ou la cible : à demi effacé pour laisser voir derrière lui. */
+  setVeiled(on: boolean): void {
+    if (this.veiled === on) return;
+    this.veiled = on;
+    this.applyAlpha();
+  }
+  private veiled = false;
+
+  private applyAlpha(): void {
+    this.container.setAlpha(this.gone ? 0 : this.veiled ? 0.3 : 1);
   }
 
   /** Lot 8 : pion hors de vue du personnage du joueur (ni pion, ni silhouette). */
@@ -444,9 +513,12 @@ export class CharacterView {
       if (!this.figure && this.letter.text !== initial) this.letter.setText(initial);
     }
     this.bar.clear();
-    const showHp = showBar && !c.dead;
-    this.bar.setVisible(showHp);
-    if (showHp) {
+    // Un corps (mort, ou ennemi hors de combat) : ni barre, ni anneau, ni étiquette, sauf au survol.
+    this.corpse = c.dead || (c.side === 'enemy' && c.hp <= 0);
+    const showHp = showBar && !this.corpse;
+    this.bar.setVisible(showHp || !!this.token);
+    if (this.token) this.drawTokenRim(showHp ? c.hp / Math.max(1, hpMax) : null, c.tempHp > 0);
+    else if (showHp) {
       const ratio = Math.max(0, Math.min(1, c.hp / Math.max(1, hpMax)));
       const y = -this.tall - 9;
       this.bar.fillStyle(0x000000, 0.7).fillRect(-BAR_W / 2 - 1, y - 1, BAR_W + 2, 6);
@@ -461,13 +533,44 @@ export class CharacterView {
           .fillRect(-BAR_W / 2, y - 5, Math.max(4, Math.min(BAR_W, (BAR_W * c.tempHp) / hpMax)), 4);
       }
     }
-    this.drawMarks(showBar || c.unconscious ? stateMarks(c) : []);
+    this.drawMarks(!this.corpse && (showBar || c.unconscious) ? stateMarks(c) : []);
+    this.showTag();
     this.setDown(
       c.unconscious || c.dead,
       c.dead && (c.side === 'enemy' || !!c.fallen),
       c.prone || c.asleep,
     );
   }
+
+  /** Jeton : bord à la couleur du camp, et les PV en arc de cercle autour. */
+  private drawTokenRim(ratio: number | null, temp: boolean): void {
+    const t = this.token;
+    if (!t) return;
+    const g = this.bar;
+    g.fillStyle(0x0d0906, 0.9).fillCircle(0, 0, TOKEN_R + 3.5);
+    if (ratio === null) {
+      g.lineStyle(2.5, this.corpse ? 0x5a5048 : t.color, 1).strokeCircle(0, 0, TOKEN_R + 1.5);
+      return;
+    }
+    const x = Math.max(0, Math.min(1, ratio));
+    const from = -Math.PI / 2;
+    g.lineStyle(3, 0x3a3128, 1).strokeCircle(0, 0, TOKEN_R + 1.8);
+    // L'arc dit les PV par sa longueur, et le camp par sa couleur : rouge pour l'ennemi.
+    const hue = this.side === 'enemy' ? 0xf0483a : temp ? 0x6fb6ff : t.color === GUARD_COLOR ? 0x9fc4ee : 0x55d463;
+    g.lineStyle(3.4, hue, 1);
+    g.beginPath();
+    g.arc(0, 0, TOKEN_R + 1.8, from, from + Math.PI * 2 * x, false);
+    g.strokePath();
+  }
+
+  /** Étiquette et socle : cachés pour un corps, sauf quand la souris passe dessus. */
+  private showTag(): void {
+    if (this.structure) return;
+    const on = !this.corpse || this.hovered;
+    if (this.letter.text) this.letter.setVisible(on);
+    if (this.figure && !this.token) this.base.setVisible(on);
+  }
+  private corpse = false;
 
   /** États : une rangée de petites icônes au-dessus des PV ; leur nom au survol. */
   private drawMarks(marks: readonly StateMark[]): void {
@@ -512,6 +615,7 @@ export class CharacterView {
     if (this.hovered === on || this.structure) return;
     this.hovered = on;
     this.showMarks();
+    this.showTag();
   }
 
   private showMarks(): void {
@@ -612,7 +716,8 @@ export class CharacterView {
     this.posture = down ? 'down' : low ? 'low' : 'up';
     if (this.figure) this.body.setAlpha(this.concealed ? 0.45 : 1);
     else this.body.setScale(1, down ? 0.55 : low ? 0.75 : 1).setAlpha(down ? 0.7 : 1);
-    this.container.setAlpha(gone ? 0 : 1);
+    if (this.token) this.token.image.setAlpha(down ? 0.45 : this.concealed ? 0.6 : 1);
+    this.applyAlpha();
     if (gone) this.silhouette.setVisible(false);
   }
 
@@ -712,6 +817,7 @@ export class CharacterView {
 
   /** Vie de la figurine : respiration, pas, élan, recul, chute. */
   private animate(deltaMs: number): void {
+    if (this.token) return this.animateToken(this.token.image, deltaMs);
     const fig = this.figure;
     if (!fig) return;
     this.clock += deltaMs;
@@ -755,8 +861,36 @@ export class CharacterView {
         .setPosition(x, y + this.lean * LYING_DROP);
   }
 
+  /** Jeton : élan et recul ; à terre, le portrait se couche. */
+  private animateToken(img: Phaser.GameObjects.Image, deltaMs: number): void {
+    const goal = this.posture === 'up' ? 0 : 1;
+    this.lean += Phaser.Math.Clamp(goal - this.lean, -deltaMs / 220, deltaMs / 220);
+    let x = 0;
+    let y = 0;
+    if (this.lunge) {
+      this.lunge.t += deltaMs / 380;
+      if (this.lunge.t >= 1) this.lunge = null;
+      else {
+        const k = Math.sin(this.lunge.t * Math.PI);
+        x = this.lunge.dx * 14 * k;
+        y = this.lunge.dy * 14 * k;
+      }
+    }
+    if (this.hurt > 0) {
+      this.hurt = Math.max(0, this.hurt - deltaMs / 320);
+      x -= (this.mirrored ? -1 : 1) * 5 * Math.sin(this.hurt * Math.PI);
+    }
+    if (this.hurt > 0.45) img.setTintFill(0xffd0c0);
+    else if (this.hurt > 0) img.setTint(0xff8878);
+    else if (this.spotted) img.setTint(SPOTTED_TINT);
+    else if (this.corpse) img.setTint(0x777777);
+    else img.clearTint();
+    img.setPosition(x, y).setRotation(this.lean * (Math.PI / 2));
+  }
+
   hitTest(wx: number, wy: number): boolean {
     if (this.gone) return false;
+    if (this.token) return Math.hypot(wx - this.feet.x, wy - this.feet.y) <= TOKEN_R + 3;
     if (this.structure && mapViewMode() !== 'relief')
       return Math.abs(wx - this.feet.x) / 32 + Math.abs(wy - this.feet.y) / 16 <= 1;
     if (this.structure)
@@ -812,6 +946,8 @@ export class CharacterView {
     const z = za + (zb - za) * eased;
     this.feet = gridToScreen(x, y, z);
     this.depth = Math.max(depthOf(from.x, from.y, za, true), depthOf(to.x, to.y, zb, true));
+    // Vue tactique : rien ne passe devant un jeton, pas même la case voisine.
+    if (this.token) this.depth += 1_000_000;
     this.container.setPosition(this.feet.x, this.feet.y).setDepth(this.depth);
     this.silhouette.setPosition(this.feet.x, this.feet.y);
   }

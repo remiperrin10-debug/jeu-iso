@@ -1375,7 +1375,8 @@
 .vb {
   position: fixed;
   left: 8px;
-  top: 62px;
+  /* En combat, sous la barre d'initiative. */
+  top: max(62px, var(--sous-initiative, 0px));
   z-index: 5;
   display: flex;
   gap: 4px;

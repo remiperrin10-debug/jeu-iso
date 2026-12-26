@@ -1882,10 +1882,16 @@ export class CombatHud extends Phaser.Scene {
     // En ligne, le cadre de la partie occupe le coin en haut à droite.
     const reserved = this.session.online ? NET_PANEL_W : 0;
     const gap = 4;
-    const widthOf = (n: number): number =>
-      Math.max(44, Math.min(74, Math.floor((width - 180 - reserved) / Math.max(1, n)) - gap));
+    // Au-delà de 18, les cartes rapetissent un peu plus à chaque combattant, jamais sous les boutons.
+    const widthOf = (n: number): number => {
+      const full = Math.min(
+        74,
+        Math.floor((width - 180 - reserved) / Math.min(18, Math.max(1, n))) - gap,
+      );
+      const fit = Math.floor((width - 180 - reserved) / Math.max(1, n)) - gap;
+      return Math.max(26, Math.min(full, fit));
+    };
     let cardW = widthOf(ids.length);
-    const h = INITIATIVE_H;
     let x0 = Math.round((width - reserved) / 2 - (ids.length * (cardW + gap)) / 2);
     // Pendant un tour, chaque carte garde sa place : qui meurt reste, grisé, jusqu'au tour suivant.
     const key = `${width}|${combat.round}|${combat.activeId}`;
@@ -1901,6 +1907,8 @@ export class CombatHud extends Phaser.Scene {
       }
       this.strip = { key, ids, cardW, x0 };
     }
+    const h = Math.round(INITIATIVE_H * Math.min(1, Math.max(0.68, cardW / 66)));
+    const small = cardW < 48;
     // Le round a sa place sous le bouton Menu : une barre pleine ne le cache plus.
     this.initiative.add(
       this.add
@@ -1960,7 +1968,7 @@ export class CombatHud extends Phaser.Scene {
       const face = art ? [addPortrait(this, art, x + 1, 1, cardW - 2, h - 36)] : [];
       if (c.dead) for (const f of face) f.setTint(0x555555);
       const strip = this.add
-        .rectangle(x + 1, h - 37, cardW - 2, 36, 0x15100c, 0.72)
+        .rectangle(x + 1, h - (small ? 30 : 37), cardW - 2, small ? 29 : 36, 0x15100c, 0.72)
         .setOrigin(0, 0);
       // Même étiquette que sous la figurine : seule si la carte est étroite, sinon dans un coin.
       const short =
@@ -1968,11 +1976,16 @@ export class CombatHud extends Phaser.Scene {
           ? c.name
           : labelAmong(c, this.state.creatures);
       const name = this.add
-        .text(x + cardW / 2, h - 35, cardW < 70 ? short : fitName(c.name, cardW), {
-          ...FONT,
-          fontSize: '12px',
-          color: c.side === 'enemy' ? '#ffb3ab' : c.npcAlly ? '#b9c8dc' : nameColor(c.id),
-        })
+        .text(
+          x + cardW / 2,
+          h - (small ? 29 : 35),
+          cardW < 70 ? fitName(short, cardW) : fitName(c.name, cardW),
+          {
+            ...FONT,
+            fontSize: small ? '10px' : '12px',
+            color: c.side === 'enemy' ? '#ffb3ab' : c.npcAlly ? '#b9c8dc' : nameColor(c.id),
+          },
+        )
         .setOrigin(0.5, 0);
       const tag =
         cardW < 70 || short === c.name
@@ -2000,14 +2013,16 @@ export class CombatHud extends Phaser.Scene {
       const hp = this.add
         .text(
           x + cardW / 2,
-          h - 21,
+          h - (small ? 18 : 21),
           c.dead
             ? 'Mort'
-            : flag ||
+            : small
+              ? `${c.hp}`
+              : flag ||
                 `${c.hp}${c.tempHp ? ` +${c.tempHp}` : ''}/${max}${cardW < 60 || c.tempHp ? '' : ' PV'}`,
           {
             ...FONT,
-            fontSize: '12px',
+            fontSize: small ? '10px' : '12px',
             color: flag ? '#ff8a80' : c.tempHp ? '#a9d4ff' : '#ffffff',
           },
         )

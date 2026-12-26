@@ -150,6 +150,43 @@ export function figureUrl(id: string): string | null {
   return FIGURES[id] ? `images/figurines/${id}.webp` : null;
 }
 
+/** Côté des jetons peints (affichés bien plus petits : nets jusqu'au zoom maximal). */
+const TOKEN_PX = 132;
+
+/** Jeton rond à portrait (vue tactique) : le visage dans un cercle ; null si le portrait manque. */
+export function tokenOf(scene: Phaser.Scene, c: Creature, ancestry?: string): string | null {
+  const por = portraitOf(scene, c, ancestry);
+  if (!por) return null;
+  const key = `jeton-${por}`;
+  if (scene.textures.exists(key)) return key;
+  const tex = scene.textures.createCanvas(key, TOKEN_PX, TOKEN_PX);
+  if (!tex) return null;
+  const src = scene.textures.get(por).getSourceImage() as HTMLImageElement;
+  const side = Math.min(src.width, src.height) * 0.86;
+  const g = tex.getContext();
+  const r = TOKEN_PX / 2;
+  g.save();
+  g.beginPath();
+  g.arc(r, r, r - 1, 0, Math.PI * 2);
+  g.clip();
+  g.fillStyle = '#1b140e';
+  g.fillRect(0, 0, TOKEN_PX, TOKEN_PX);
+  g.drawImage(
+    src,
+    (src.width - side) / 2,
+    Math.min(src.height - side, src.height * 0.04),
+    side,
+    side,
+    0,
+    0,
+    TOKEN_PX,
+    TOKEN_PX,
+  );
+  g.restore();
+  tex.refresh();
+  return key;
+}
+
 /** Portrait cadré sur le visage, qui remplit le rectangle (x, y, w, h). */
 export function addPortrait(
   scene: Phaser.Scene,
