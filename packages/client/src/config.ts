@@ -112,6 +112,7 @@ const CHARACTER_COLORS: Readonly<Record<string, number>> = {
   aubin: 0xf07848,
   orme: 0x7ac86a,
   zelie: 0xb8e04a,
+  valere: 0xe04a68,
 };
 
 /** Lot 7, étape 3 : couleurs choisies par les joueurs (magicien du mode survie). */

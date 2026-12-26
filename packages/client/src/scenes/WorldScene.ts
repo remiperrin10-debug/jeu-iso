@@ -42,6 +42,7 @@ import type {
   NpcState,
   WorkKind,
   Pos,
+  Finisher,
 } from '@jeu-iso/shared';
 import {
   SEEN_NONE,
@@ -95,6 +96,8 @@ import {
   evaluateSpellAttack,
   SLASH_DICE,
   attackFor,
+  behind,
+  hasPanache,
   bombText,
   splashed,
   evaluateStrike,
@@ -202,8 +205,8 @@ export type CombatMode =
       kind: 'strike';
       weaponId: string;
       thrown?: boolean;
-      /** Moine : Déluge de coups, Entaille du tigre. */
-      art?: 'flurry' | 'slash';
+      /** Moine : Déluge de coups, Entaille du tigre ; bretteur : ses bottes. */
+      art?: 'flurry' | 'slash' | Finisher;
     }
   | { kind: 'step' }
   /** Grisk : la case où envoyer son ombre. */
@@ -3397,6 +3400,13 @@ export class WorldScene extends Phaser.Scene {
 
   private actOnEnemy(me: Creature, target: Creature): string | null {
     const art = this.mode.kind === 'strike' ? this.mode.art : undefined;
+    if (art === 'confident' || art === 'impaling' || art === 'bleeding')
+      return this.session.act({
+        type: 'finisher',
+        creatureId: me.id,
+        targetId: target.id,
+        kind: art,
+      });
     if (art)
       return this.session.act({
         type: art === 'flurry' ? 'flurryOfBlows' : 'tigerSlash',
@@ -3485,6 +3495,7 @@ export class WorldScene extends Phaser.Scene {
       penalty,
       defenses: known,
       ...(art === 'slash' ? { extraDice: SLASH_DICE } : {}),
+      ...(art && art !== 'slash' && art !== 'flurry' ? { finisher: true } : {}),
     });
     const pct = (x: number): string => `${Math.round(x * 100)} %`;
     const spotter = this.spotterOf(target);
@@ -3529,6 +3540,19 @@ export class WorldScene extends Phaser.Scene {
       `Défense ${ev.dc} : ${ev.dcParts.map((p, i) => (i === 0 ? `${p.label} ${p.value}` : `${p.value >= 0 ? '+' : '−'}${Math.abs(p.value)} ${p.label}`)).join(', ')}`,
     );
     if (art === 'flurry') lines.push('Déluge de coups : deux Frappes comme celle-ci');
+    const style = templateOf(this.session.world, me).abilities;
+    if (art === 'confident')
+      lines.push(
+        `Ratée : ${style.preciseFinisher ? '' : 'la moitié de '}${style.preciseStrike ?? 0}d6 quand même (rien sur un échec critique)`,
+      );
+    if (art === 'bleeding')
+      lines.push(`Touchée : saigne de ${style.preciseStrike ?? 0}d6 par tour`);
+    if (art === 'impaling') {
+      const back = behind(this.session.state, this.session.world, me, target);
+      lines.push(
+        back ? `Traverse jusqu’à ${back.name}` : 'Impossible : personne juste derrière, aligné',
+      );
+    }
     if (art === 'slash') lines.push('Entaille du tigre : touchée, la cible recule de 5 ft');
     if (ev.weapon.bomb) {
       const attack = attackFor(this.session.world, me, weaponId);
@@ -3999,6 +4023,11 @@ export class WorldScene extends Phaser.Scene {
                 `Feinter ${target.name} : Duperie contre DD de Perception ${ev.dc} · réussite ${pct(ev.success)} (critique ${pct(ev.crit)})`,
                 ...this.flatLines(me, [target]),
                 'Réussite : pris au dépourvu contre votre prochaine attaque au corps à corps ce tour-ci ; critique : jusqu’à la fin de votre prochain tour',
+                ...(templateOf(this.session.world, me).abilities.preciseStrike && !hasPanache(me)
+                  ? [
+                      'Panache : gardé si la feinte réussit ; ratée, jusqu’à la fin du prochain tour ; rien en échec critique',
+                    ]
+                  : []),
               ]
             : [`Feinter : ${ev.reason ?? 'impossible'}`],
         );

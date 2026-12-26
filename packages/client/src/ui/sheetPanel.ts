@@ -420,6 +420,11 @@ export class SheetPanel {
         has: !!t.abilities.retributiveStrike,
       },
       {
+        key: 'reactiveStrike',
+        label: 'Riposte opportune',
+        has: !!t.abilities.opportuneRiposte,
+      },
+      {
         key: 'shieldBlock',
         label: 'Blocage (bouclier ou sort Bouclier)',
         has: !!t.abilities.shieldBlock || !!t.spellcasting?.cantrips.includes('shield'),

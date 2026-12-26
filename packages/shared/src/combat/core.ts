@@ -45,6 +45,7 @@ import {
 import { applyCritSpec, critSpecApplies } from './critSpec.ts';
 import { offerHeroicRecovery, offerReroll } from './heroPoints.ts';
 import { spiritBacklash, spiritGuard } from './spirits.ts';
+import { afterMissed, hasPanache, isPreciseWeapon } from './swashbuckler.ts';
 import { bombBurst, spendDose } from './bombs.ts';
 import { attackFor, attacksOf, handsUsed, strikeBlocker, usesHands } from '../inventory/hands.ts';
 import { NATURAL_WEAPONS, SHIELDS, WEAPONS, weaponById } from '../data/items.ts';
@@ -389,6 +390,8 @@ function circumstanceAc(
     if (v > 0) options.push({ label: 'bouclier levé', value: v });
   }
   if (target.shieldSpell) options.push({ label: 'sort Bouclier', value: 1 });
+  const parry = effectValue(target, 'parry');
+  if (parry > 0) options.push({ label: 'parade', value: parry });
   // Lot 8 : abri important (meurtrière) : +4.
   let coverBonus = cover === 'lesser' ? 1 : cover === 'standard' ? 2 : cover === 'greater' ? 4 : 0;
   if (target.cover === 'taken')
@@ -660,6 +663,8 @@ export function evaluateStrike(
     penalty?: number;
     /** Entaille du tigre : dés d'arme en plus. */
     extraDice?: number;
+    /** Botte du bretteur. */
+    finisher?: boolean;
     /** Aperçu : dégâts moyens après les défenses de la cible, quand le groupe les connaît. */
     defenses?: boolean;
   } = {},
@@ -679,7 +684,11 @@ export function evaluateStrike(
   const profile = opts.thrown
     ? thrownAttack(tAtt, attackOf(world, attacker, weaponId), base)
     : attackOf(world, attacker, weaponId);
-  const attack = opts.extraDice ? { ...profile, extraDice: opts.extraDice } : profile;
+  const attack: AttackProfile = {
+    ...profile,
+    ...(opts.extraDice ? { extraDice: opts.extraDice } : {}),
+    ...(opts.finisher ? { finisher: true } : {}),
+  };
   let possible = true;
   let reason: string | undefined;
   let reasonCode: RejectReason | undefined;
@@ -692,6 +701,8 @@ export function evaluateStrike(
   };
 
   if (!canAct(attacker)) deny('not_allowed', `${attacker.name} ne peut pas agir.`);
+  if (!opts.reaction && s.combat?.finisherDone && s.combat.activeId === attacker.id)
+    deny('not_allowed', 'Après une botte, plus d’attaque ce tour-ci.');
   if (target.dead) deny('invalid_target', `${target.name} est déjà mort.`);
   // Lot 3 : on peut frapper un allié (rien ne l'interdit dans les règles), mais pas soi-même.
   if (target.id === attacker.id) deny('invalid_target', 'On ne se frappe pas soi-même.');
@@ -1314,6 +1325,12 @@ function damageParts(
       sides: t.abilities.sneakAttackDie ?? 6,
       label: 'attaque sournoise',
     });
+  }
+  // Bretteur : Frappe précise, seulement avec le panache ; des dés sur une botte.
+  const precise = t.abilities.preciseStrike ?? 0;
+  if (precise > 0 && isPreciseWeapon(weapon) && (attack.finisher || hasPanache(attacker))) {
+    if (attack.finisher) dice.push({ count: precise, sides: 6, label: 'botte' });
+    else flat.push({ value: precise, label: 'frappe précise' });
   }
   const strategic = strategicDice(s, world, attacker, target, weapon);
   if (strategic > 0) dice.push({ count: strategic, sides: 6, label: 'frappe stratégique' });
@@ -2685,6 +2702,7 @@ export function performStrike(
 ): Degree | null {
   const degree = resolveStrike(ctx, attacker, target, weaponId, opts);
   spiritBacklash(ctx, attacker, target);
+  afterMissed(ctx, attacker, target, degree);
   return degree;
 }
 
@@ -2694,6 +2712,9 @@ interface StrikeOptions {
   thrown?: boolean;
   penalty?: number;
   extraDice?: number;
+  finisher?: boolean;
+  /** Botte empalante : l'ennemi juste derrière, que le même jet menace aussi. */
+  second?: Creature;
 }
 
 function resolveStrike(
@@ -2817,12 +2838,14 @@ function resolveStrike(
     dcParts,
     degree,
   );
+  let rolled: { dmg: ReturnType<typeof rollDamage>; critical: boolean } | null = null;
   if (isSuccess(degree) && ev.attack.noDamage) {
     // Lot 7 : toile de l'araignée : pas de dégâts, la cible est immobilisée.
     if (ev.attack.effects?.includes('webTrap')) webTrap(ctx, target, ev.attack.webDc);
   } else if (isSuccess(degree)) {
     const critical = degree === 'critSuccess';
     const dmg = rollDamage(ctx, attacker, target, ev.weapon, ev.attack, ev.offGuard, critical);
+    rolled = { dmg, critical };
     // Lot 7 : immunités, résistances et faiblesses, type par type, avant le blocage.
     const typed = ragingResist(
       ctx,
@@ -2880,6 +2903,7 @@ function resolveStrike(
       applyCritSpec(ctx, attacker, t, ev.weapon, total, dmg.weaponDie);
     }
   }
+  if (opts.second) impale(ctx, attacker, opts.second, weaponId, { natural, total, rolled }, opts);
   if (!opts.reaction) noteWeaponUse(ctx, attacker, weaponId, isSuccess(degree));
   if (!opts.reaction) countAttack(ctx, attacker, target);
   else attacker.cover = 'none';
@@ -2902,6 +2926,49 @@ function resolveStrike(
   if (combat && !opts.reaction && isSuccess(degree) && effects.length > 0)
     combat.lastStrike = { attackerId: attacker.id, targetId: target.id, effects };
   return degree;
+}
+
+/** Botte empalante : le même jet d'attaque contre la CA de l'ennemi de derrière. */
+function impale(
+  ctx: Ctx,
+  attacker: Creature,
+  second: Creature,
+  weaponId: string,
+  roll: {
+    natural: number;
+    total: number;
+    rolled: { dmg: ReturnType<typeof rollDamage>; critical: boolean } | null;
+  },
+  opts: StrikeOptions,
+): void {
+  if (second.dead) return;
+  const { natural, total, rolled } = roll;
+  // Hors d'allonge pour une Frappe ordinaire : seuls la CA et les modificateurs servent ici.
+  const ev = evaluateStrike(ctx.s, ctx.world, attacker, second, weaponId, { ...opts });
+  const degree = degreeOf(total, ev.dc, natural);
+  log(
+    ctx,
+    'roll',
+    `La lame continue vers ${second.name} : ${total} contre ${ev.dc} → ${DEGREE_LABELS[degree]}.`,
+  );
+  if (!isSuccess(degree)) return;
+  const critical = degree === 'critSuccess';
+  // Un seul jet de dégâts pour les deux ; relancé si l'un des deux coups seulement est critique.
+  const dmg =
+    rolled?.critical === critical
+      ? rolled.dmg
+      : rollDamage(ctx, attacker, second, ev.weapon, ev.attack, ev.offGuard, critical);
+  const typed = Object.entries(dmg.byType).reduce(
+    (t, [k, v]) => t + adjustDamage(ctx, second, v, k),
+    0,
+  );
+  const blocked = tryShieldBlock(ctx, second, typed, true);
+  log(
+    ctx,
+    'damage',
+    `Dégâts : ${dmg.text} = ${dmg.total}${blocked ? ` (−${blocked} bloqués)` : ''}.`,
+  );
+  applyDamage(ctx, second, typed - blocked, critical, blocked);
 }
 
 /** Résistance furieuse : les armes (pas les attaques naturelles), en rage. */

@@ -38,6 +38,7 @@ import { isValidStep } from '../grid/neighbors.ts';
 import type { Creature, GameState, Intent, ManeuverKind, World } from '../state/types.ts';
 import { detectionOf, knowsWhere, perceptionDc } from '../vision/detection.ts';
 import type { Ctx, ModifierPart } from './core.ts';
+import { bravado } from './swashbuckler.ts';
 import {
   applyDamage,
   countAttack,
@@ -158,6 +159,8 @@ export function evaluateManeuver(
   if (target.structure || templateOf(world, target).engine)
     return no('On ne manœuvre pas un ouvrage.');
   if (target.side === c.side) return no('Seulement contre un adversaire.');
+  if (s.combat?.finisherDone && s.combat.activeId === c.id)
+    return no('Après une botte, plus d’attaque ce tour-ci.');
   if (!inMeleeReach(world, c, target)) return no(`${target.name} n’est pas au contact.`);
   if (c.restraint?.kind === 'restrained') return no(`${c.name} est entravé.`);
   const awareness = detectionOf(s, world, c, target);
@@ -473,6 +476,8 @@ export function feint(ctx: Ctx, intent: Extract<Intent, { type: 'feint' }>): voi
     });
     log(ctx, 'info', `La feinte de ${c.name} se retourne contre lui.`);
   } else log(ctx, 'info', `${target.name} ne se laisse pas tromper.`);
+  // Escrimeur : Feinter est une action de bravoure.
+  bravado(ctx, c, degree);
 }
 
 /** Feinter : possible ? quelles chances ? */
@@ -501,6 +506,8 @@ export function evaluateFeint(
     return no('Feinter demande d’être entraîné en Duperie.');
   const base = deception ?? t.attributes.cha;
   const parts = skillCheckParts(s, c, { label: 'Duperie', value: base });
+  const style = t.abilities.bravadoBonus;
+  if (style) parts.push({ label: 'combattant stylé', value: style });
   const mod = parts.reduce((n, p) => n + p.value, 0);
   const ch = d20Chances(mod, dc);
   return { possible: true, parts, dc, success: ch.success, crit: ch.crit };

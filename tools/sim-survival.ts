@@ -390,6 +390,7 @@ let crewOrder = [
   'aubin',
   'orme',
   'zelie',
+  'valere',
 ];
 /** Deuxième version : menace choisie (1 à 3), et premier pacte proposé accepté ou tous refusés. */
 export let dangerChosen = 2;

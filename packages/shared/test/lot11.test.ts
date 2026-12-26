@@ -70,8 +70,8 @@ const lost = (before: GameState, after: GameState, id: string): number =>
   creature(before, id).hp - creature(after, id).hp;
 
 describe('progression des prétirés (niveaux 3 à 5)', () => {
-  it('profils des renforts : treize personnages, huit niveaux, réservés à la survie', () => {
-    expect(COMPANION_TEMPLATES).toHaveLength(104);
+  it('profils des renforts : quatorze personnages, huit niveaux, réservés à la survie', () => {
+    expect(COMPANION_TEMPLATES).toHaveLength(112);
     expect(COMPANION_TEMPLATES.every((t) => t.survivalOnly && t.side === 'party')).toBe(true);
     const t = (id: string) => world.templates[id];
     // Kael : 8 + (10 + 2) × 3 + Robustesse 3 ; maître des armes au niveau 5 (+4 + 5 + 6).

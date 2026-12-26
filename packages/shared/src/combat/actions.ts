@@ -24,6 +24,7 @@ import {
 import { hasEffect } from './flags.ts';
 import { checkLever, pullLever } from './levers.ts';
 import { flurryOfBlows, tigerSlash } from './monk.ts';
+import { extravagantParry, finisher } from './swashbuckler.ts';
 import { cutBridgeProblem, dropBridge } from './chasm.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
 import { endOwnSanctuary, sanctuaryBlocks } from './spells10.ts';
@@ -1395,6 +1396,12 @@ function dispatchCombatIntent(
       return settle(ctx);
     case 'tigerSlash':
       tigerSlash(ctx, requireActive(ctx, intent.creatureId, 2), intent.targetId);
+      return settle(ctx);
+    case 'finisher':
+      finisher(ctx, requireActive(ctx, intent.creatureId, 1), intent.kind, intent.targetId);
+      return settle(ctx);
+    case 'extravagantParry':
+      extravagantParry(ctx, requireActive(ctx, intent.creatureId, 1));
       return settle(ctx);
     case 'huntedShot':
       return huntedShot(ctx, intent);

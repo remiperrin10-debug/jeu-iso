@@ -16,7 +16,16 @@ import {
   isEngine,
   ladderInReach,
 } from '../combat/siege.ts';
+import { evaluateFeint } from '../combat/maneuvers.ts';
 import { bareHands, flurryBlocked } from '../combat/monk.ts';
+import {
+  behind,
+  finisherBlocked,
+  finisherWeapon,
+  finishersOf,
+  hasPanache,
+  parryBlocked,
+} from '../combat/swashbuckler.ts';
 import { leverHits, leverInReach, leverOf, leverReady } from '../combat/levers.ts';
 import { isInert } from '../data/templates.ts';
 import { inOmen } from '../combat/bosses.ts';
@@ -449,6 +458,63 @@ function planVolley(
       targetIds: pair,
       note: `${me.name} tire deux flèches.`,
     };
+  return null;
+}
+
+/** Bretteur : la botte s'il a le panache ; sinon Feinter pour l'avoir ; la parade en dernier. */
+function planDuel(
+  s: GameState,
+  world: World,
+  me: Creature,
+  targets: readonly Creature[],
+): PlannedIntent | null {
+  const combat = s.combat;
+  const weaponId = finisherWeapon(world, me);
+  if (!combat || !weaponId || me.prone) return null;
+  const near = targets.filter((x) => !x.structure && inMeleeReach(world, me, x));
+  if (near.length === 0) return null;
+  if (!finisherBlocked(s, world, me)) {
+    const kinds = finishersOf(world, me);
+    const best = near
+      .map((x) => ({ x, ev: evaluateStrike(s, world, me, x, weaponId, { finisher: true }) }))
+      .filter((o) => o.ev.possible)
+      .map((o) => {
+        const back = kinds.includes('impaling') ? behind(s, world, me, o.x) : null;
+        const worth = Math.min(o.x.hp, o.ev.expectedDamage);
+        return { ...o, back, worth: worth * (back ? 1.7 : 1) };
+      })
+      .sort((a, b) => b.worth - a.worth)[0];
+    if (best) {
+      const bled = best.x.persistent.some((p) => p.type === 'bleed');
+      const kind = best.back
+        ? 'impaling'
+        : kinds.includes('bleeding') && !bled && best.x.hp > 1.5 * best.ev.averageHit
+          ? 'bleeding'
+          : 'confident';
+      return {
+        type: 'finisher',
+        creatureId: me.id,
+        targetId: best.x.id,
+        kind,
+        note: `${me.name} porte une botte à ${best.x.name}.`,
+      };
+    }
+  }
+  if (!hasPanache(me)) {
+    const mark = near
+      .map((x) => ({ x, ev: evaluateFeint(s, world, me, x) }))
+      .filter((o) => o.ev.possible)
+      .sort((a, b) => b.ev.success + b.ev.crit - (a.ev.success + a.ev.crit))[0];
+    if (mark)
+      return {
+        type: 'feint',
+        creatureId: me.id,
+        targetId: mark.x.id,
+        note: `${me.name} feinte ${mark.x.name}.`,
+      };
+  }
+  if (combat.finisherDone && !parryBlocked(world, me))
+    return { type: 'extravagantParry', creatureId: me.id, note: `${me.name} se met en garde.` };
   return null;
 }
 
@@ -1699,6 +1765,12 @@ function planUsual(s: GameState, world: World): PlannedIntent {
   if (t.abilities.flurryOfBlows) {
     const blows = planMonk(s, world, me, targets);
     if (blows) return blows;
+  }
+
+  // Bretteur du groupe (simulations) : sa botte dès qu'il a le panache, puis une feinte, puis en garde.
+  if (t.abilities.preciseStrike) {
+    const flair = planDuel(s, world, me, targets);
+    if (flair) return flair;
   }
 
   // 1. Corps à corps immédiat.

@@ -17,6 +17,7 @@ const KEY_ABILITY: Readonly<Record<string, string>> = {
   aubin: 'Déluge de coups : deux attaques pour une action. Le plus rapide de tous',
   orme: 'Déferlante de tempête et sorts d’orage, à l’abri d’un bouclier ; toute la liste primale',
   zelie: 'Dix bombes par vague, puis des fioles sans fin. Même ratées, elles éclaboussent',
+  valere: 'Une feinte lui donne du panache ; sa botte le dépense pour 2d6 dégâts de plus',
   torvald: 'Rage : ses javelots et ses lances font mal de loin comme de près',
 };
 

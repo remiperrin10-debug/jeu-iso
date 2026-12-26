@@ -103,6 +103,7 @@ export * from './combat/levers.ts';
 export * from './combat/monk.ts';
 export * from './combat/bombs.ts';
 export * from './combat/spirits.ts';
+export * from './combat/swashbuckler.ts';
 export * from './survival/works.ts';
 export * from './survival/challenger.ts';
 export * from './survival/tiers.ts';

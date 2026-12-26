@@ -8,6 +8,12 @@ import {
   leverCells,
   asHeld,
   bombText,
+  FINISHER_NAMES,
+  finisherBlocked,
+  finisherWeapon,
+  finishersOf,
+  hasPanache,
+  parryBlocked,
   dosesLeft,
   flurryBlocked,
   slashBlocked,
@@ -151,8 +157,14 @@ const COMMON: readonly RegExp[] = [
   /^Retarder/,
 ];
 const CLASS_ACTIONS =
-  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Posture|Déluge de coups|Entaille du tigre|Avancée défensive|Double tir|Triple tir|Médecine de guerre|Ombre|Échanger|Coudre|Battement|Passer la main)/;
+  /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Posture|Déluge de coups|Entaille du tigre|Avancée défensive|Botte|Parade extravagante|Feinter|Double tir|Triple tir|Médecine de guerre|Ombre|Échanger|Coudre|Battement|Passer la main)/;
 const FIRST_COMMON = 3;
+/** Frappes spéciales : le nom écrit dans le bandeau de visée. */
+const ART_NAMES = {
+  flurry: 'Déluge de coups',
+  slash: 'Entaille du tigre',
+  ...FINISHER_NAMES,
+} as const;
 /** Temps pour confirmer une fin de tour avec des actions en réserve. */
 const END_ASK_MS = 4000;
 /** Pas de fin de tour dans la demi-seconde qui suit le début du tour. */
@@ -1249,6 +1261,7 @@ export class CombatHud extends Phaser.Scene {
         'actions',
         `${w.bomb || (w.thrown && w.kind === 'ranged') ? 'Lancer' : 'Frapper'} : ${w.name}${w.bomb && w.bomb !== 'vial' ? ` (${dosesLeft(world, me)})` : ''}`,
         noAction ??
+          (combat?.finisherDone ? 'Après une botte, plus d’attaque ce tour-ci' : undefined) ??
           (needsReload(me, a.weaponId) && left < 2
             ? 'Il faut la recharger : 2 actions en tout'
             : undefined) ??
@@ -1480,6 +1493,39 @@ export class CombatHud extends Phaser.Scene {
           (combat?.flourishUsed ? 'Une seule action de déluge par tour' : undefined),
         () => this.setMode({ kind: 'suddenCharge', weaponId: melee.weaponId, shield: true }),
         'Lever le bouclier, Marcher, puis une Frappe au corps à corps.',
+      );
+    if (t.abilities.preciseStrike) {
+      const blade = finisherWeapon(world, me);
+      const spent = combat?.finisherDone ? 'Déjà une botte ce tour-ci' : undefined;
+      add(
+        'actions',
+        'Feinter ◆',
+        noAction,
+        () => this.setMode({ kind: 'feint' }),
+        `Duperie contre Perception, au contact : la cible est prise au dépourvu${hasPanache(me) ? '' : ', et il gagne du panache (bref s’il rate)'}.`,
+      );
+      const dice = t.abilities.preciseStrike;
+      const tips = {
+        confident: `Une Frappe avec ${dice}d6 dégâts de plus. Ratée, elle inflige quand même ${t.abilities.preciseFinisher ? `ces ${dice}d6` : 'la moitié de ces dés'}.`,
+        impaling: `Une Frappe avec ${dice}d6 dégâts de plus, qui touche aussi l’ennemi juste derrière la cible, dans l’alignement.`,
+        bleeding: `Une Frappe avec ${dice}d6 dégâts de plus ; touchée, la cible saigne de ${dice}d6 par tour.`,
+      };
+      for (const kind of finishersOf(world, me))
+        add(
+          'actions',
+          `${FINISHER_NAMES[kind]} ◆`,
+          noAction ?? spent ?? finisherBlocked(this.state, world, me) ?? undefined,
+          () => this.setMode({ kind: 'strike', weaponId: blade ?? '', art: kind }),
+          `${tips[kind]} Dépense le panache ; plus d’attaque ensuite ce tour-ci.`,
+        );
+    }
+    if (t.abilities.extravagantParry)
+      add(
+        'actions',
+        'Parade extravagante ◆',
+        noAction ?? parryBlocked(world, me) ?? undefined,
+        () => this.act({ type: 'extravagantParry', creatureId: me.id }),
+        '+2 à la CA jusqu’à son prochain tour (+1 sans main libre). Un ennemi qui le rate lui donne du panache.',
       );
     if (t.abilities.flurryOfBlows)
       add(
@@ -1925,7 +1971,7 @@ export class CombatHud extends Phaser.Scene {
         return 'Souffle : visez une direction (cône de 15 ft, alliés compris ; Échap pour annuler)';
       case 'strike':
         if (this.mode.art)
-          return `${this.mode.art === 'flurry' ? 'Déluge de coups' : 'Entaille du tigre'} : cliquez sur un ennemi au contact (Échap pour annuler)`;
+          return `${ART_NAMES[this.mode.art]} : cliquez sur un ennemi au contact (Échap pour annuler)`;
         if (weaponById(this.mode.weaponId).bomb)
           return `${weaponById(this.mode.weaponId).name} : cliquez sur une créature (Échap pour annuler)`;
         return this.mode.thrown

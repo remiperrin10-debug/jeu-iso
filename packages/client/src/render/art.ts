@@ -141,6 +141,7 @@ const BORROWED_TINTS: readonly [RegExp, number][] = [
   [/^renfort-aubin/, 0xffb68a],
   [/^renfort-orme/, 0xaee6a4],
   [/^renfort-zelie/, 0xffc878],
+  [/^renfort-valere/, 0xff9aa8],
 ];
 
 export function borrowedTint(c: Creature): number | null {

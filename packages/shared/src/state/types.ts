@@ -203,6 +203,8 @@ export interface Creature {
   };
   /** Blocage rapide : réaction de plus déjà dépensée depuis le début de son tour. */
   quickBlockSpent?: boolean;
+  /** Riposte réflexe (bretteur 10) : la réaction en plus de ce round a servi. */
+  riposteSpent?: boolean;
   /** Alchimiste : bombes à formule qui restent (absent : toutes) ; round de la bombe collante. */
   doses?: number;
   stickyRound?: number;
@@ -273,7 +275,10 @@ export interface TimedEffect {
     // Posture du tigre (moine).
     | 'tigerStance'
     // Boucliers spirituels (championne, combat/spirits.ts) : valeur = nombre de d4.
-    | 'spiritShields';
+    | 'spiritShields'
+    // Bretteur : panache (valeur = Vitesse en plus) et Parade extravagante.
+    | 'panache'
+    | 'parry';
   /** Valeur (affaibli 1, −10 ft de Vitesse, +1 à la CA…). */
   value: number;
   /** Nom de l'effet, pour la fiche et le journal. */
@@ -528,6 +533,8 @@ export interface CombatState {
   outcome: null | 'defeat';
   /** Une action de déluge (flourish) déjà utilisée ce tour. */
   flourishUsed: boolean;
+  /** Le bretteur a porté sa botte : plus d'attaque jusqu'à la fin de son tour. */
+  finisherDone?: boolean;
   /** Créatures qui ont déjà commencé un tour (Attaque surprise du round 1). */
   acted: string[];
   /**
@@ -948,6 +955,14 @@ export type Intent =
   /** Moine : deux Frappes à mains nues (1 action) ; Entaille du tigre (2 actions). */
   | { type: 'flurryOfBlows'; creatureId: string; targetId: string }
   | { type: 'tigerSlash'; creatureId: string; targetId: string }
+  /** Bretteur : une botte (1 action, dépense le panache) ; Parade extravagante (1 action). */
+  | {
+      type: 'finisher';
+      creatureId: string;
+      targetId: string;
+      kind: 'confident' | 'impaling' | 'bleeding';
+    }
+  | { type: 'extravagantParry'; creatureId: string }
   | { type: 'takeCover'; creatureId: string }
   | { type: 'demoralize'; creatureId: string; targetId: string }
   | { type: 'rage'; creatureId: string }

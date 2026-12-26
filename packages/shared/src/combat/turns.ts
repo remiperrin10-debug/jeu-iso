@@ -302,6 +302,7 @@ export function startTurn(ctx: Ctx, id: string): void {
   combat.targetsAttackedThisTurn = [];
   combat.diagonalParity = 0;
   combat.flourishUsed = false;
+  delete combat.finisherDone;
   delete combat.shadeMoved;
   combat.reactionAvailable[id] = true;
   combat.turnFresh = true;
@@ -312,6 +313,7 @@ export function startTurn(ctx: Ctx, id: string): void {
   c.shieldRaised = false;
   c.shieldSpell = false;
   delete c.quickBlockSpent;
+  delete c.riposteSpent;
   ctx.events.push({ type: 'turnStarted', creatureId: id, round: combat.round });
   log(ctx, 'turn', `— Round ${combat.round}, tour de ${c.name}.`);
   expireEffects(ctx, c, combat.round);

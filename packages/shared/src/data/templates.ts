@@ -48,6 +48,8 @@ export interface AttackProfile {
   persistent?: { count: number; sides: number; type: string };
   /** Dés d'arme en plus pour cette seule Frappe (Entaille du tigre). */
   extraDice?: number;
+  /** Botte du bretteur : les dés de Frappe précise au lieu du bonus fixe. */
+  finisher?: boolean;
 }
 
 export interface Abilities {
@@ -59,6 +61,19 @@ export interface Abilities {
   retributiveStrike?: boolean;
   /** Champion : Avancée défensive (1), Gardien au bouclier (6). */
   defensiveAdvance?: boolean;
+  /** Bretteur (combat/swashbuckler.ts) : dés de Frappe précise, Vitesse du panache, dons 1 à 10. */
+  preciseStrike?: number;
+  panacheSpeed?: number;
+  /** Combattant stylé : bonus de circonstance aux tests de bravoure (Feinter). */
+  bravadoBonus?: number;
+  extravagantParry?: boolean;
+  finishingFollowThrough?: boolean;
+  opportuneRiposte?: boolean;
+  impalingFinisher?: boolean;
+  preciseFinisher?: boolean;
+  bleedingFinisher?: boolean;
+  exemplaryFinisher?: boolean;
+  reflexiveRiposte?: boolean;
   shieldWarden?: boolean;
   /** Moine (combat/monk.ts) : Déluge de coups, dons 1, 2, 4 et 6. */
   flurryOfBlows?: boolean;

@@ -56,22 +56,25 @@ export function immobilizedByEffect(c: Creature): boolean {
   return (c.effects ?? []).some((e) => e.kind === 'immobilized');
 }
 
+/** États dont la valeur change la Vitesse : bonus ou malus, panache du bretteur. */
+const movesFaster = (e: TimedEffect): boolean => e.kind === 'speed' || e.kind === 'panache';
+
 /** Pose un état ; une Vitesse modifiée l'est tout de suite (et rendue à la fin). */
 export function addEffect(ctx: Ctx, c: Creature, e: TimedEffect): void {
   // Le même effet relancé remplace l'ancien (pas de cumul, durée rafraîchie).
   const same = (c.effects ?? []).find((x) => x.kind === e.kind && x.label === e.label);
   if (same) {
-    if (same.kind === 'speed') c.speedFeet -= same.value;
+    if (movesFaster(same)) c.speedFeet -= same.value;
     c.effects = (c.effects ?? []).filter((x) => x !== same);
   }
   c.effects = [...(c.effects ?? []), e];
-  if (e.kind === 'speed') c.speedFeet = Math.max(5, c.speedFeet + e.value);
+  if (movesFaster(e)) c.speedFeet = Math.max(5, c.speedFeet + e.value);
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: e.label });
 }
 
 export function dropEffect(ctx: Ctx, c: Creature, e: TimedEffect): void {
   c.effects = (c.effects ?? []).filter((x) => x !== e);
-  if (e.kind === 'speed') c.speedFeet -= e.value;
+  if (movesFaster(e)) c.speedFeet -= e.value;
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `${e.label} : fin` });
 }
 
@@ -106,7 +109,7 @@ export function dropRageSpeed(ctx: Ctx, c: Creature): void {
 
 /** Fin de la rencontre : plus aucun état (ni d'armure mystique : préparatifs). */
 export function clearEffects(c: Creature): void {
-  for (const e of c.effects ?? []) if (e.kind === 'speed') c.speedFeet -= e.value;
+  for (const e of c.effects ?? []) if (movesFaster(e)) c.speedFeet -= e.value;
   c.effects = [];
   c.spellshape = null;
 }

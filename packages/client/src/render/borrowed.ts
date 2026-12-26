@@ -13,4 +13,5 @@ export const BORROWED: Readonly<Record<string, string>> = {
   aubin: 'magicien-human',
   orme: 'aldric',
   zelie: 'sora',
+  valere: 'elio',
 };
