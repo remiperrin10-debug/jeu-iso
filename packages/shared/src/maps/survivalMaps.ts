@@ -140,7 +140,7 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
       [28, 18],
       [7, 16],
     ],
-    pressure: 2.1,
+    pressure: 2.28,
     bridges: [
       { id: 'nord', name: 'pont nord', cells: rect(17, 8, 17, 11) },
       { id: 'est', name: 'pont est', cells: rect(24, 17, 27, 18) },
@@ -172,7 +172,7 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
       [14, 26],
       [21, 26],
     ],
-    pressure: 2.25,
+    pressure: 2.42,
     bridges: [],
     inside: box(12, 12, 23, 23),
     walls: box(11, 11, 24, 24),
