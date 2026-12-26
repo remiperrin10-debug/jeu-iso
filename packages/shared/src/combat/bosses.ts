@@ -6,6 +6,7 @@
  *    pour en sortir. Jet de sauvegarde de base. Le cœur, les ouvrages et les ennemis ne craignent rien.
  *  - Passé la moitié de ses PV, le boss change de phase, une seule fois ; il ne meurt pas avant.
  */
+import { armRoster } from '../data/bestiary.ts';
 import { bossById } from '../data/bosses.ts';
 import type { BossDef } from '../data/bosses.ts';
 import { toPos } from '../grid/mapIndex.ts';
@@ -231,7 +232,7 @@ export function bossPhase(ctx: Ctx): void {
     if (p.tempHp) c.tempHp = Math.max(c.tempHp, p.tempHp);
     if (p.speed) c.speedFeet += p.speed;
   }
-  (p.calls ?? []).forEach((templateId, i) => {
+  armRoster(p.calls ?? []).forEach((templateId, i) => {
     const t = ctx.world.templates[templateId];
     // Dehors si possible : des renforts n'apparaissent pas à côté du cœur.
     const spots = freeNear(ctx, boss.pos, boss.mapId);

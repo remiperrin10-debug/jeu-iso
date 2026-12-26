@@ -4,7 +4,7 @@ import type { StateMark } from './states.ts';
 import { stateMarks } from './states.ts';
 import { DIRECTIONS, depthOf, gridToScreen, mapViewMode } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
-import { decorById, figureById, figureOf, tokenOf } from './art.ts';
+import { decorById, figureById, figureOf, needsArcherTint, tokenOf } from './art.ts';
 import type { Figure } from './art.ts';
 import { PAWN, TEX } from './textures.ts';
 import { FONT_TEXT } from './skin.ts';
@@ -13,6 +13,8 @@ import { FONT_TEXT } from './skin.ts';
 const SILHOUETTE_DEPTH = 1_500_000;
 const ENEMY_COLOR = 0xb8403a;
 const SHADE_TINT = 0x241f33;
+/** Gobelins et squelettes archers, tant qu'ils n'ont pas leur propre figurine. */
+const ARCHER_TINT = 0x9fd0ff;
 /** Lot 7 : gardes du fortin (alliés menés par l'ordinateur). */
 const GUARD_COLOR = 0x8fa3bf;
 const BAR_W = 32;
@@ -321,6 +323,8 @@ export class CharacterView {
     // L'ombre de Grisk : sa figurine, sans lumière.
     this.shade = !!creature.shade;
     if (this.shade && fig) this.body.setTint(SHADE_TINT).setAlpha(0.82);
+    this.archer = needsArcherTint(creature);
+    if (this.archer && fig) this.body.setTint(ARCHER_TINT);
     const letter = scene.add
       .text(0, fig ? 3 : -20, fig && creature.side === 'party' && !creature.npcAlly ? '' : label, {
         ...font,
@@ -465,11 +469,13 @@ export class CharacterView {
     if (this.figure) {
       if (spotted) this.body.setTint(SPOTTED_TINT);
       else if (this.shade) this.body.setTint(SHADE_TINT);
+      else if (this.archer) this.body.setTint(ARCHER_TINT);
       else this.body.clearTint();
     }
   }
   private spotted = false;
   private readonly shade: boolean;
+  private readonly archer: boolean;
 
   setOccluded(occluded: boolean): void {
     this.silhouette.setVisible(
@@ -863,6 +869,7 @@ export class CharacterView {
       if (this.hurt > 0.45) this.body.setTintFill(0xffd0c0);
       else if (this.hurt > 0) this.body.setTint(0xff8878);
       else if (this.spotted) this.body.setTint(SPOTTED_TINT);
+      else if (this.archer) this.body.setTint(ARCHER_TINT);
       else this.body.clearTint();
     }
     const rotation = tilt - side * this.lean * LYING_ANGLE;

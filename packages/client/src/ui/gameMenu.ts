@@ -133,7 +133,7 @@ const SURVIVAL: readonly (readonly [string, string])[] = [
   ],
   [
     'Pièces de construction',
-    'Barricades, palissades, baliste, chaudron d’huile, herse, fosse à pieux, filet contre ce qui vole, baril incendiaire, étendard… Elles servent aussi à renforcer le cœur ou ferrer un ouvrage. Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin (en Challenger, le cœur coûte 1 pièce par PV). En trop, elles se vendent 1 po les deux.',
+    'Barricades, palissades, baliste, chaudron d’huile, herse, fosse à pieux, filet contre ce qui vole, baril incendiaire, étendard… Elles servent aussi à renforcer le cœur ou ferrer un ouvrage. Pendant une vague, 2 pièces et 2 actions rendent 15 PV au cœur ou à un ouvrage voisin (pour le cœur, 1 pièce par PV). En trop, elles se vendent 1 po les deux.',
   ],
   [
     'Gardes',
@@ -296,7 +296,9 @@ export class GameMenu {
                 ? [
                     ...SURVIVAL.filter(([name]) => name !== 'Blessures'),
                     [
-                      `Mode Challenger, palier ${challengerTier(s)}`,
+                      challengerTier(s) > 1
+                        ? `Règles du palier ${challengerTier(s)}`
+                        : 'Soins, ennemis et réparations',
                       [
                         ...CHALLENGER_RULES,
                         ...CHALLENGER_TIERS.slice(1, challengerTier(s)).map((t) => t.rule),

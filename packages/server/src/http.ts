@@ -150,11 +150,10 @@ function scoreOf(code: string, user: PublicUser, state: GameState): NewScore | n
     map,
     // La vague 20 repoussée : seconde victoire.
     ...(won && run.triumph === true && wave >= SECOND_HALF ? { triumph: true } : {}),
-    ...(isDailyDate(run.daily)
-      ? { daily: run.daily }
-      : run.settings?.challenger === true
-        ? { challenger: true, tier: cleanTier(run.settings.tier) }
-        : {}),
+    ...(isDailyDate(run.daily) ? { daily: run.daily } : {}),
+    ...(run.settings?.challenger === true
+      ? { challenger: true, tier: cleanTier(run.settings.tier) }
+      : {}),
   };
   const hero = run.hero
     ? {

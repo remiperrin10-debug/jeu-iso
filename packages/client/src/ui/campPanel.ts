@@ -833,7 +833,7 @@ export class CampPanel {
       'p',
       { class: 'gp-hint' },
       isChallenger(s)
-        ? 'Mode Challenger : une vague repoussée ne rend aucun PV. Il reste l’infirmerie (1 po par PV, ou pour 3 PV d’un garde), les potions et les élixirs de vie.'
+        ? 'Une vague repoussée ne rend aucun PV. Il reste l’infirmerie (1 po par PV, ou pour 3 PV d’un garde), les potions et les élixirs de vie.'
         : `Une vague repoussée rend la moitié des PV perdus. L’infirmerie rend le reste : 1 po pour ${careHpPerGold(s)} PV. Potions et sorts marchent aussi.`,
     );
     const repair = this.repairRow(s);

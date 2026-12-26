@@ -3870,7 +3870,7 @@ export class WorldScene extends Phaser.Scene {
                 'Réussite : ses résistances, faiblesses et immunités entrent dans la fiche et les aperçus, pour toute la partie. Échec : ce héros ne retente pas.',
                 ...(isChallenger(this.session.state)
                   ? [
-                      `Challenger : jet secret. Échec critique (${Math.round(ch.critFailure * 100) + ' %'}) : le souvenir est faux.`,
+                      `Le jet est secret. Échec critique (${Math.round(ch.critFailure * 100) + ' %'}) : le souvenir est faux.`,
                     ]
                   : []),
               ]

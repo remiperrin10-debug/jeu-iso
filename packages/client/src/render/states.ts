@@ -105,6 +105,9 @@ export function stateMarks(c: Creature): StateMark[] {
   if (c.bless) good(`Bénédiction ${c.bless.radius} ft`, 'bless');
   if (c.dread) good(`${c.dread.label} ${c.dread.radius} ft`, 'dirgeOfDoom');
   if (c.healersBlessingEnds > 0) good('Soins +2', 'healersBlessing');
+  // Un gobelin a une lame ou un arc : on doit le savoir d'un coup d'œil.
+  if (c.side === 'enemy' && /-archer(-|$)/.test(c.templateId))
+    out.unshift({ label: 'Archer : tire de loin', icon: 'arc', bad: false, role: true });
   // Challenger : à qui en veut cet ennemi.
   if (c.side === 'enemy' && c.role)
     out.unshift(

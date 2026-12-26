@@ -13,7 +13,7 @@ export interface ChallengerTier {
 }
 
 export const CHALLENGER_TIERS: readonly ChallengerTier[] = [
-  { name: 'Challenger', rule: 'Les règles du mode, sans rien de plus.' },
+  { name: 'Survie', rule: 'Les règles du mode, sans rien de plus.' },
   { name: 'En nombre', rule: 'Chaque vague compte 15 % d’ennemis en plus.' },
   { name: 'Coffres vides', rule: 'L’or gagné à chaque vague baisse d’un quart.' },
   { name: 'Acharnés', rule: 'Les ennemis ont +1 à leurs jets d’attaque.' },

@@ -204,9 +204,15 @@ export function fail(reason: RejectReason, message: string): never {
   throw new RuleError(reason, message);
 }
 
+/** « de Le Locataire » s'écrit « du Locataire » ; « de Archer », « d’Archer ». */
+export const elide = (said: string): string =>
+  said
+    .replace(/\bde Le Locataire/g, 'du Locataire')
+    .replace(/\bà Le Loc/g, 'au Loc')
+    .replace(/\bde (?=[AEIOUÀÂÉÈÊÎÔ]\p{Ll})/gu, 'd’');
+
 export function log(ctx: Ctx, kind: LogEntry['kind'], said: string): void {
-  // « de Le Locataire » s'écrit « du Locataire ».
-  const text = said.replace(/\bde Le Locataire/g, 'du Locataire').replace(/\bà Le Loc/g, 'au Loc');
+  const text = elide(said);
   ctx.s.log.push({ kind, text });
   if (ctx.s.log.length > LOG_LIMIT) ctx.s.log.splice(0, ctx.s.log.length - LOG_LIMIT);
 }
@@ -1731,7 +1737,12 @@ export function defenseAgainst(
 }
 
 /** Sorte de créature : l'élite et l'affaiblie sont de la même sorte que l'ordinaire. */
-export const loreKey = (c: Creature): string => c.templateId.replace(/-(elite|weak)$/, '');
+export const loreKey = (c: Creature): string =>
+  c.templateId
+    .replace(/-(elite|weak)$/, '')
+    // À lame ou archer, c'est la même espèce : ce qu'on sait de l'un vaut pour l'autre.
+    .replace(/^goblin-(blade|archer)$/, 'goblin-warrior')
+    .replace(/^skeleton-(blade|archer)$/, 'skeleton-guard');
 
 /** Comme `throughDefenses`, mais d'après ce que le groupe croit savoir (Se souvenir). */
 export function throughLore(

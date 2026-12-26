@@ -300,6 +300,7 @@ if (params.get('essai') === 'magicien') {
   void new Lobby({
     playSolo: () => void worldPromise.then(playSolo),
     playEssai: () => void worldPromise.then(playEssai),
+    playTrial: () => void worldPromise.then(playSurvivalTrial),
     playOnline,
     playSaved,
   }).start();

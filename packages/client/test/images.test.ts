@@ -1,4 +1,5 @@
 /** Habillage : tout ce que le jeu affiche a son image peinte dans public/images. */
+import { BORROWED } from '../src/render/borrowed.ts';
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
@@ -82,7 +83,8 @@ describe('images peintes', () => {
     const { templates } = createWorld([]);
     const ids = Object.values(templates)
       .filter((t) => !t.structure)
-      .map((t) => t.id.replace(/^renfort-/, '').replace(/-(\d+|elite|weak)$/, ''));
+      .map((t) => t.id.replace(/^renfort-/, '').replace(/-(\d+|elite|weak)$/, ''))
+      .map((id) => (id in figurines ? id : (BORROWED[id] ?? id)));
     expect(ids.filter((id) => !(id in figurines))).toEqual([]);
     expect(ids.filter((id) => !portraits.includes(id))).toEqual([]);
     expect(THREAT_THEMES.filter((t) => !portraits.includes(THREAT_FACES[t.id] ?? ''))).toEqual([]);

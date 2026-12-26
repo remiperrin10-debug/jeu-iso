@@ -3,6 +3,7 @@
  * les vagues 3 et 7). Tout est vérifié par le moteur commun (heroSpecProblem, configureHero,
  * levelUp) ; l'écran ne fait que proposer les choix permis et montrer le profil obtenu.
  */
+import { FULL_MENU } from '../vitrine.ts';
 import { pactById } from '@jeu-iso/shared';
 import type { DailyChallenge } from '@jeu-iso/shared';
 import type { SurvivalMapId, SurvivalSettings } from '@jeu-iso/shared';
@@ -265,6 +266,10 @@ function normalize(spec: HeroSpec, level: number, firstFeats: Record<FeatKind, n
   return s;
 }
 
+/** Réglages d'une run : la survie sans Challenger ne se propose plus (vitrine.ts). */
+const rulesOf = (x: SurvivalSettings): SurvivalSettings =>
+  FULL_MENU || x.challenger ? x : { ...x, challenger: true };
+
 /** Règles du mode Challenger, telles que le joueur les lit (lancement, aide). */
 export const CHALLENGER_RULES: readonly string[] = [
   'Soins : seulement les potions, les élixirs de vie, l’infirmerie (1 po par PV, ou pour 3 PV d’un garde) et les PV gagnés avec un niveau.',
@@ -347,6 +352,7 @@ export class HeroSetupForm {
     this.handlers = handlers;
     const last = lastStart();
     if (last) this.field = last.field;
+    this.field = { ...this.field, settings: rulesOf(this.field.settings) };
     if (handlers.daily)
       this.field = { mapId: handlers.daily.mapId, settings: handlers.daily.settings };
     this.spec = playable(last?.spec);
@@ -458,17 +464,19 @@ export class HeroSetupForm {
       h(
         'div',
         { class: `hb-challenger${settings.challenger ? ' on' : ''}` },
-        h(
-          'label',
-          {},
-          h('input', {
-            type: 'checkbox',
-            checked: !!settings.challenger,
-            onchange: () => set({ challenger: !settings.challenger }),
-          }),
-          h('b', {}, 'Mode Challenger'),
-          h('span', {}, 'Presque rien ne soigne, et la mort est définitive. Classement à part.'),
-        ),
+        FULL_MENU
+          ? h(
+              'label',
+              {},
+              h('input', {
+                type: 'checkbox',
+                checked: !!settings.challenger,
+                onchange: () => set({ challenger: !settings.challenger }),
+              }),
+              h('b', {}, 'Mode Challenger'),
+              h('span', {}, 'Presque rien ne soigne, et la mort est définitive.'),
+            )
+          : h('span', {}, 'Presque rien ne soigne, et la mort est définitive.'),
         button(this.rulesOpen ? 'Masquer les règles' : 'Lire les règles', () => {
           this.rulesOpen = !this.rulesOpen;
           this.render();

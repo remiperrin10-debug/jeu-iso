@@ -99,6 +99,8 @@ export interface Abilities {
   stenchAura?: { radius: number; dc: number };
   /** Lot 12 : Vents affamés (harpie, 2 actions) : attire une créature puis la mord. */
   hungryWinds?: { dc: number; range: number; weaponId: string };
+  /** Archer : tire avant tout, et s'écarte de qui le serre ; au contact, il n'a que ses poings. */
+  archer?: boolean;
   /** Lot 12 : Chant gobelin (chantre de guerre, 1 action). */
   goblinSong?: boolean;
   reactiveStrike?: boolean;

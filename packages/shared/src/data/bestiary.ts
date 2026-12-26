@@ -880,7 +880,7 @@ const CLIMB_SPEEDS: Readonly<Record<string, number>> = {
   'ogre-spider': 30,
 };
 
-export const BESTIARY: readonly CreatureTemplate[] = BASE_BESTIARY.map((t) => {
+const SENSED: readonly CreatureTemplate[] = BASE_BESTIARY.map((t) => {
   const senses = SENSES[t.id];
   const climb = CLIMB_SPEEDS[t.id];
   return {
@@ -889,6 +889,80 @@ export const BESTIARY: readonly CreatureTemplate[] = BASE_BESTIARY.map((t) => {
     ...(climb ? { climbSpeedFeet: climb } : {}),
   };
 });
+
+/**
+ * Demande de Rémi, 26/12/2026 : dans les vagues, un gobelin a une lame ou un arc, pas les deux (et
+ * de même pour les squelettes). Mêmes chiffres que le profil complet, qui sert toujours à la
+ * campagne et aux convocations.
+ */
+export const ARMED: Readonly<Record<string, { blade: string; archer: string }>> = {
+  'goblin-warrior': { blade: 'goblin-blade', archer: 'goblin-archer' },
+  'skeleton-guard': { blade: 'skeleton-blade', archer: 'skeleton-archer' },
+};
+
+const NAMES: Readonly<Record<string, string>> = {
+  'goblin-blade': 'Gobelin',
+  'goblin-archer': 'Archer gobelin',
+  'skeleton-blade': 'Squelette garde',
+  'skeleton-archer': 'Archer squelette',
+};
+
+const armed: readonly CreatureTemplate[] = SENSED.flatMap((t) => {
+  const kinds = ARMED[t.id];
+  if (!kinds) return [];
+  // Ces profils-là ne se convoquent pas : toujours dans le camp ennemi.
+  const { summon: _summon, ...rest } = t;
+  void _summon;
+  const ranged = (weaponId: string): boolean => /bow$/.test(weaponId);
+  return (['blade', 'archer'] as const).map((kind) => ({
+    ...rest,
+    side: 'enemy' as const,
+    id: kinds[kind],
+    name: NAMES[kinds[kind]] ?? t.name,
+    summary: `${t.summary}, ${kind === 'archer' ? 'avec un arc court' : 'au corps à corps seulement'}`,
+    // Un archer se défend mal au contact : ses poings (Player Core p. 277) ou ses griffes.
+    attacks:
+      kind === 'blade'
+        ? t.attacks.filter((a) => !ranged(a.weaponId))
+        : [
+            ...t.attacks.filter((a) => ranged(a.weaponId)),
+            t.attacks.find((a) => /claw$/.test(a.weaponId)) ?? {
+              weaponId: 'fist',
+              bonus: t.attacks[0]?.bonus ?? 0,
+              damageBonus: 0,
+            },
+          ],
+    abilities: kind === 'archer' ? { ...t.abilities, archer: true } : t.abilities,
+  }));
+});
+
+/**
+ * Qui a une lame, qui a un arc : dans l'ordre d'arrivée, deux archers sur cinq, puis un tiers. Une
+ * bande de cinq gobelins : trois lames et deux arcs.
+ */
+const PATTERN: readonly ('blade' | 'archer')[] = [
+  'blade',
+  'archer',
+  'blade',
+  'archer',
+  'blade',
+  'blade',
+];
+
+export function armRoster(roster: readonly string[]): string[] {
+  const seen: Record<string, number> = {};
+  return roster.map((id) => {
+    const kinds = ARMED[id.replace(/-elite$/, '')];
+    if (!kinds) return id;
+    // Une élite mène au contact.
+    if (id.endsWith('-elite')) return `${kinds.blade}-elite`;
+    const n = seen[id] ?? 0;
+    seen[id] = n + 1;
+    return kinds[PATTERN[n % PATTERN.length] ?? 'blade'];
+  });
+}
+
+export const BESTIARY: readonly CreatureTemplate[] = [...SENSED, ...armed];
 
 /**
  * Lot 7, étape 4 : ajustement d'élite (Monster Core p. 6) : niveau +1 ; +2 à la CA, aux jets
@@ -993,8 +1067,10 @@ export const ELITE_IDS: readonly string[] = [
   // Pacte « Le meneur » : au moins un par genre de vague.
   'goblin-commando',
   'goblin-warrior',
+  'goblin-blade',
   'kobold-warrior',
   'skeleton-guard',
+  'skeleton-blade',
   'wolf-skeleton',
   'gargoyle',
   'giant-bat',

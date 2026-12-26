@@ -116,9 +116,8 @@ function takeSameStart(): boolean {
   return true;
 }
 
-/** « Challenger 3 », et les règles que ce palier ajoute. */
-const tierLabel = (s: GameState): string =>
-  challengerTier(s) > 1 ? `Challenger ${challengerTier(s)}` : 'Challenger';
+/** « Palier 3 », et les règles que ce palier ajoute. */
+const tierLabel = (s: GameState): string => `Palier ${challengerTier(s)}`;
 const tierText = (s: GameState): string =>
   CHALLENGER_TIERS.slice(1, challengerTier(s))
     .map((t) => `${t.name} : ${t.rule}`)
@@ -304,9 +303,10 @@ export class SurvivalPanel {
             : run.wave === 0
               ? `Survie — ${WAVE_COUNT} vagues à repousser`
               : `${waveLabel(run.wave)} repoussée`;
-    const mode = isChallenger(s)
-      ? h('span', { class: 'sv-mode', title: tierText(s) }, tierLabel(s))
-      : '';
+    const mode =
+      challengerTier(s) > 1
+        ? h('span', { class: 'sv-mode', title: tierText(s) }, tierLabel(s))
+        : '';
     const hpNow = heart && !heart.dead ? heart.hp : 0;
     // Pendant les animations, la barre descend coup par coup, avec les coups.
     if (!s.combat || this.heartShown === null || hpNow > this.heartShown) this.heartShown = hpNow;
@@ -1153,7 +1153,7 @@ export class SurvivalPanel {
       window.setTimeout(() => {
         void rank().then((r) => {
           rankLine.textContent = r
-            ? `${isChallenger(s) ? 'Classement Challenger' : 'Tableau des scores'} : ${r.rank === 1 ? '1re' : `${r.rank}e`} place sur ${r.total} run${r.total > 1 ? 's' : ''} terminée${r.total > 1 ? 's' : ''}.`
+            ? `Tableau des scores : ${r.rank === 1 ? '1re' : `${r.rank}e`} place sur ${r.total} run${r.total > 1 ? 's' : ''} terminée${r.total > 1 ? 's' : ''}.`
             : 'Tableau des scores : pas encore enregistrée (réessayez depuis l’accueil).';
         });
       }, 1200);
@@ -1191,9 +1191,7 @@ export class SurvivalPanel {
             {},
             `Ennemis vaincus : ${run.kills} · Score : ${run.xp}${run.curses?.length ? ` (malédictions ${factorText(run)})` : ''}.`,
           ),
-          newTier
-            ? h('p', { class: 'rw-tier' }, `Palier ${newTier} du Challenger débloqué !`)
-            : null,
+          newTier ? h('p', { class: 'rw-tier' }, `Palier ${newTier} débloqué !`) : null,
           rankLine,
         ),
         won

@@ -2,6 +2,7 @@
  * Habillage : figurines peintes et textures de terrain (images de public/images, générées avec
  * Gemini puis découpées par tools/assets/decoupe.py). Une créature sans figurine garde le pion.
  */
+import { BORROWED } from './borrowed.ts';
 import type Phaser from 'phaser';
 import type { Cell, Creature, GameState } from '@jeu-iso/shared';
 import { kitById } from '@jeu-iso/shared';
@@ -128,8 +129,14 @@ export function artId(c: Creature, ancestry?: string): string {
   if (c.templateId === 'magicien-survie')
     return ancestry && ancestry !== 'elf' ? `magicien-${ancestry}` : 'fenn';
   const base = c.templateId.replace(/^renfort-/, '').replace(/-(\d+|elite|weak)$/, '');
-  return base;
+  return FIGURES[base] ? base : (BORROWED[base] ?? base);
 }
+
+/** Archers qui portent encore l'image d'un autre : on les teinte pour les distinguer. */
+export const needsArcherTint = (c: Creature): boolean => {
+  const base = c.templateId.replace(/-(elite|weak)$/, '');
+  return /-archer$/.test(base) && !FIGURES[base];
+};
 
 /** Image d'un héros prétiré : la sienne si elle est peinte, sinon celle qu'il emprunte. */
 export const kitArt = (id: string): string =>

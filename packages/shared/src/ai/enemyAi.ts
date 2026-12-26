@@ -319,6 +319,59 @@ function crowdAt(s: GameState, me: Creature, cell: Pos): number {
   ).length;
 }
 
+/**
+ * Un archer : au premier geste du tour, un pas hors d'atteinte de qui le serre (s'il voit encore
+ * quelqu'un de là) ; puis il tire. Rien en vue : comme les autres, il s'approche.
+ */
+function planArcher(
+  s: GameState,
+  world: World,
+  me: Creature,
+  targets: readonly Creature[],
+): PlannedIntent | null {
+  const bow = attacksOf(world, me).find((a) => weaponById(a.weaponId).kind === 'ranged');
+  const combat = s.combat;
+  if (!bow || !combat) return null;
+  const prey = targets.filter((x) => !x.structure);
+  const shots = (g: GameState, c: Creature): { target: Creature; ev: StrikeEvaluation }[] =>
+    prey
+      .map((x) => ({ target: x, ev: evaluateStrike(g, world, c, x, bow.weaponId) }))
+      .filter((o) => o.ev.possible && hitChance(o.ev) >= AI_HIT_THRESHOLD);
+  const pressed = (c: Creature): boolean =>
+    prey.some((x) => canAct(x) && inMeleeReach(world, c, x));
+  if (combat.actionsLeft >= 3 && pressed(me) && !immobilizedByEffect(me) && !me.restraint) {
+    const index = mapOf(world, me);
+    const from = index.cellAtPos(me.pos);
+    for (const d of from ? DIRECTIONS : [])
+      for (const cell of index.cellsAt(me.pos.x + d.dx, me.pos.y + d.dy)) {
+        if (!from || !isValidStep(index, from, cell) || cell.terrain !== 'normal') continue;
+        if (occupant(s, me.mapId, cell, me.id) || shunned(s, world, me, cell)) continue;
+        const moved = withPos(s, me, cell);
+        if (pressed(moved.c) || shots(moved.s, moved.c).length === 0) continue;
+        return {
+          type: 'step',
+          creatureId: me.id,
+          to: toPos(cell),
+          note: `${me.name} s’écarte pour tirer.`,
+        };
+      }
+  }
+  if (cunning(s, me) && combat.actionsLeft === 1 && combat.attacksThisTurn >= 2) {
+    const away = spreadStep(s, world, me);
+    if (away) return away;
+  }
+  const best = pickPrey(s, world, me, shots(s, me), bow.weaponId);
+  return best
+    ? {
+        type: 'strike',
+        creatureId: me.id,
+        targetId: best.target.id,
+        weaponId: bow.weaponId,
+        note: `${me.name} tire sur ${best.target.name} (${Math.round(hitChance(best.ev) * 100)} % de toucher).`,
+      }
+    : null;
+}
+
 /** Dernière action d'un ennemi rusé qui n'a rien de mieux : s'écarter des siens d'un pas. */
 function spreadStep(s: GameState, world: World, me: Creature): PlannedIntent | null {
   const index = mapOf(world, me);
@@ -1424,6 +1477,14 @@ function planUsual(s: GameState, world: World): PlannedIntent {
     !me.shieldBroken
   )
     return { type: 'raiseShield', creatureId: me.id, note: `${me.name} lève son bouclier.` };
+
+  // 0 sexies. Un archer tire avant tout, et s'écarte de qui le serre.
+  if (t.abilities.archer) {
+    const shot = planArcher(s, world, me, targets);
+    if (shot) return shot;
+    // Il a déjà tiré : il ne court pas au contact avec ce qui lui reste d'actions.
+    if (combat.attacksThisTurn > 0) return { ...end, note: `${me.name} encoche une flèche.` };
+  }
 
   // 1. Corps à corps immédiat.
   if (melee) {

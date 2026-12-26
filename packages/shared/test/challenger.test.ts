@@ -90,7 +90,7 @@ function fight(o: { pacts?: string[]; relics?: string[]; challenger?: boolean })
 }
 
 describe('mode Challenger', () => {
-  it('se choisit au lancement, jamais dans le défi du jour', () => {
+  it('se choisit au lancement ; le défi du jour l’impose, au premier palier', () => {
     expect(start().survival!.settings?.challenger).toBe(true);
     expect(start(false).survival!.settings?.challenger).toBeUndefined();
     const date = '2026-12-24';
@@ -100,11 +100,11 @@ describe('mode Challenger', () => {
         type: 'configureHero',
         spec: defaultHeroSpec(),
         prepared,
-        settings: { light: 'night', fog: false, ruined: false, challenger: true },
+        settings: { light: 'night', fog: false, ruined: false, challenger: true, tier: 4 },
       },
       world,
     );
-    expect(daily.survival!.settings?.challenger).toBeUndefined();
+    expect(daily.survival!.settings).toMatchObject({ challenger: true, tier: 1 });
     expect(daily.survival!.mapId).toBe(dailyChallenge(date).mapId);
   });
 
@@ -369,7 +369,7 @@ describe('pactes', () => {
     const s = fight({ pacts: ['meneur'] });
     const boss = foesOf(s).filter((c) => c.leader);
     expect(boss).toHaveLength(1);
-    expect(boss[0]!.templateId).toBe('goblin-warrior-elite');
+    expect(boss[0]!.templateId).toBe('goblin-blade-elite');
     for (const e of ['goblin-warrior', 'giant-bat', 'gargoyle'])
       expect(leaderOf({ name: '', budget: 1, pool: [e], sides: 1 })).toBe(`${e}-elite`);
   });

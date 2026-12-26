@@ -13,6 +13,7 @@
  * Défaite : le cœur du fortin est détruit, le magicien meurt, ou plus personne ne peut se battre.
  * Victoire : la 10e vague (le chef de guerre) est repoussée.
  */
+import { armRoster } from '../data/bestiary.ts';
 import { bearerOf, soulHome } from '../combat/heroPowers3.ts';
 import { fillHand } from '../combat/heroPowers2.ts';
 import { lawIncome, lawsAtDawn, lawsOnFoe, offerOmen, omenDue, settleOmen } from './omens.ts';
@@ -195,7 +196,7 @@ export function startNextWave(ctx: Ctx): void {
   // Pacte « Le meneur » : l'élite ajoutée en dernier.
   const leader = hasPact(s, 'meneur') ? roster.lastIndexOf(leaderOf(def)) : -1;
   const edge = enemyEdge(s);
-  roster.forEach((templateId, i) => {
+  armRoster(roster).forEach((templateId, i) => {
     const t = ctx.world.templates[templateId];
     const anchorName = sides[i % sides.length] ?? 'vague-a';
     const anchor = index.def.spawns[anchorName];
@@ -293,6 +294,7 @@ function shareRoles(ctx: Ctx, wave: readonly Creature[]): void {
     return (
       !!t.spellcasting ||
       !!bossById(c.templateId) ||
+      !!t.abilities.archer ||
       t.attacks.every((a) => weaponById(a.weaponId).kind === 'ranged')
     );
   };

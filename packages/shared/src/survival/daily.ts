@@ -50,6 +50,9 @@ export function dailyChallenge(date: string): DailyChallenge {
     light: outdoor && dice.die(2) === 1 ? 'day' : 'night',
     fog: outdoor && dice.die(4) === 1,
     ruined: dice.die(4) === 1,
+    // Depuis le 26/12/2026 : les règles du mode Challenger, au premier palier.
+    challenger: true,
+    tier: 1,
   };
   const pactId = from(
     PACTS.filter(

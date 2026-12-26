@@ -9,6 +9,7 @@ import type { PublicUser } from '../net/api.ts';
 import { api, copyText, getToken, inviteLink, setToken } from '../net/api.ts';
 import { SoloPartieError } from '../net/online.ts';
 import { changeSettings, onSettings, settings } from '../settings.ts';
+import { FULL_MENU } from '../vitrine.ts';
 
 export interface LobbyHooks {
   /** Lance le jeu seul, hors ligne. */
@@ -17,6 +18,8 @@ export interface LobbyHooks {
   playOnline(code: string): Promise<void>;
   /** Lot 6 : reprend une partie solo gardée sur le compte. */
   playSaved(code: string): Promise<void>;
+  /** Run de survie sans compte ni sauvegarde. */
+  playTrial(): void;
   /** Lot 7 : essai du magicien de niveau 3 et des convocations (hors ligne). */
   playEssai(): void;
 }
@@ -176,16 +179,19 @@ export class Lobby {
       {
         class: cls,
         type: 'button',
-        title: 'Sans compte ni serveur ; la partie n’est pas sauvegardée',
+        title: FULL_MENU
+          ? 'Sans compte ni serveur ; la partie n’est pas sauvegardée'
+          : 'Une run de survie sans compte ni serveur ; elle n’est pas sauvegardée',
         onclick: () => this.startSolo(),
       },
-      label,
+      FULL_MENU ? label : 'Jouer sans compte',
     );
   }
 
   private startSolo(): void {
     this.hide();
-    this.hooks.playSolo();
+    if (FULL_MENU) this.hooks.playSolo();
+    else this.hooks.playTrial();
   }
 
   // ------------------------------------------------------------------ démarrage
@@ -385,7 +391,9 @@ export class Lobby {
   private homeMsg: HTMLElement | null = null;
   private gamesBox: HTMLElement | null = null;
   /** Tableau des scores affiché. */
-  private scoresOf: 'normal' | 'challenger' = 'normal';
+  private scoresOf: 'normal' | 'challenger' = FULL_MENU ? 'normal' : 'challenger';
+  /** Anciennes parties (campagne, à plusieurs) : montrées sur demande. */
+  private oldGames = FULL_MENU;
   private scoresBox: HTMLElement | null = null;
   private dailyScores: HTMLElement | null = null;
 
@@ -470,36 +478,42 @@ export class Lobby {
       h(
         'div',
         { class: 'acc-cols' },
-        h(
-          'div',
-          { class: 'acc-box' },
-          h('h2', {}, 'Nouvelle partie'),
+        FULL_MENU &&
           h(
-            'p',
-            { class: 'hint' },
-            'En ligne : jusqu’à 6 joueurs, chacun prend les héros libres qu’il veut. Solo : toi seul avec les 6 héros. Les deux sont sauvegardées sur le serveur.',
+            'div',
+            { class: 'acc-box' },
+            h('h2', {}, 'Nouvelle partie'),
+            h(
+              'p',
+              { class: 'hint' },
+              'En ligne : jusqu’à 6 joueurs, chacun prend les héros libres qu’il veut. Solo : toi seul avec les 6 héros. Les deux sont sauvegardées sur le serveur.',
+            ),
+            h('div', { class: 'acc-two' }, create, createSolo),
           ),
-          h('div', { class: 'acc-two' }, create, createSolo),
-        ),
-        h(
-          'div',
-          { class: 'acc-box' },
-          h('h2', {}, 'Rejoindre'),
-          h('label', { class: 'field' }, h('span', {}, 'Code de la partie'), code),
+        FULL_MENU &&
           h(
-            'button',
-            { class: 'btn primary big', type: 'button', onclick: () => void this.join(code.value) },
-            'Rejoindre',
+            'div',
+            { class: 'acc-box' },
+            h('h2', {}, 'Rejoindre'),
+            h('label', { class: 'field' }, h('span', {}, 'Code de la partie'), code),
+            h(
+              'button',
+              {
+                class: 'btn primary big',
+                type: 'button',
+                onclick: () => void this.join(code.value),
+              },
+              'Rejoindre',
+            ),
           ),
-        ),
         h(
           'div',
           { class: 'acc-box acc-survie' },
-          h('h2', {}, 'Mode survie'),
+          h('h2', {}, 'Survie'),
           h(
             'p',
             { class: 'hint' },
-            'Choisis ton héros, puis ta carte (fortin, village, ponts ou crypte). Fortifie-la et tiens contre 10 vagues d’ennemis de plus en plus forts, avec un boss à la 5e et à la 10e. Chaque victoire ouvre un autre héros. Sauvegarde automatique, sans retour en arrière ; les runs terminées entrent au tableau des scores.',
+            'Choisis ton héros, puis ta carte (fortin, village, ponts ou crypte). Fortifie-la et tiens contre 10 vagues d’ennemis de plus en plus forts, avec un boss à la 5e et à la 10e. Presque rien ne soigne et la mort est définitive. Chaque victoire ouvre un autre héros et un palier plus dur. Sauvegarde automatique, sans retour en arrière.',
           ),
           h(
             'button',
@@ -508,7 +522,7 @@ export class Lobby {
               type: 'button',
               onclick: () => void this.create('survie'),
             },
-            'Nouvelle run de survie',
+            'Nouvelle run',
           ),
         ),
         this.dailyBox(),
@@ -522,22 +536,23 @@ export class Lobby {
         h(
           'span',
           { class: 'hint' },
-          'Parties sauvegardées sur le serveur · supprimées après 30 jours sans jouer',
+          `${FULL_MENU ? 'Parties' : 'Runs'} sauvegardées sur le serveur · supprimées après 30 jours sans jouer`,
         ),
         this.soloButton('btn', 'Essai sans sauvegarde'),
-        h(
-          'button',
-          {
-            class: 'btn',
-            type: 'button',
-            title: 'Fenn seul au niveau 3, avec ses sorts de convocation, contre 4 gobelins',
-            onclick: () => {
-              this.hide();
-              this.hooks.playEssai();
+        FULL_MENU &&
+          h(
+            'button',
+            {
+              class: 'btn',
+              type: 'button',
+              title: 'Fenn seul au niveau 3, avec ses sorts de convocation, contre 4 gobelins',
+              onclick: () => {
+                this.hide();
+                this.hooks.playEssai();
+              },
             },
-          },
-          'Essai : magicien niveau 3',
-        ),
+            'Essai : magicien niveau 3',
+          ),
       ),
     );
     void this.refreshGames();
@@ -639,8 +654,8 @@ export class Lobby {
     const title = h(
       'div',
       { class: 'acc-score-head' },
-      h('h2', {}, 'Meilleurs scores — mode survie'),
-      h('span', {}, tab('normal', 'Normal'), ' ', tab('challenger', 'Challenger')),
+      h('h2', {}, 'Meilleurs scores'),
+      FULL_MENU && h('span', {}, tab('normal', 'Normal'), ' ', tab('challenger', 'Challenger')),
     );
     if (r.scores.length === 0) {
       box.replaceChildren(
@@ -648,9 +663,7 @@ export class Lobby {
         h(
           'p',
           { class: 'hint' },
-          challenger
-            ? 'Aucune run terminée en mode Challenger : à toi d’ouvrir le tableau !'
-            : 'Aucune run terminée pour l’instant : à toi d’ouvrir le tableau !',
+          'Aucune run terminée pour l’instant : à toi d’ouvrir le tableau !',
         ),
       );
       return;
@@ -713,13 +726,33 @@ export class Lobby {
       }
       return;
     }
-    if (r.parties.length === 0) {
-      box.replaceChildren(h('p', { class: 'hint' }, 'Aucune partie en cours pour l’instant.'));
-      return;
-    }
+    const old = r.parties.filter((p) => p.mode !== 'survie');
+    const shown = this.oldGames ? r.parties : r.parties.filter((p) => p.mode === 'survie');
+    const more =
+      !FULL_MENU && old.length > 0
+        ? h(
+            'button',
+            {
+              class: 'btn sm',
+              type: 'button',
+              onclick: () => {
+                this.oldGames = !this.oldGames;
+                void this.refreshGames();
+              },
+            },
+            this.oldGames
+              ? 'Masquer les anciennes parties'
+              : `Voir ${old.length > 1 ? `mes ${old.length} anciennes parties` : 'mon ancienne partie'} (campagne)`,
+          )
+        : null;
     box.replaceChildren(
-      h('h2', {}, 'Mes parties'),
-      h('ul', {}, ...r.parties.map((p) => this.gameRow(p))),
+      ...[
+        shown.length > 0 ? h('h2', {}, FULL_MENU ? 'Mes parties' : 'Mes runs') : null,
+        shown.length > 0
+          ? h('ul', {}, ...shown.map((p) => this.gameRow(p)))
+          : h('p', { class: 'hint' }, 'Aucune run en cours pour l’instant.'),
+        more,
+      ].filter((n): n is HTMLElement => !!n),
     );
   }
 
@@ -816,7 +849,11 @@ export class Lobby {
       h(
         'div',
         { class: 'info' },
-        h('span', { class: 'tag' }, run ? (run.challenger ? 'Challenger' : 'Survie') : 'Solo'),
+        h(
+          'span',
+          { class: 'tag' },
+          run ? (run.challenger && FULL_MENU ? 'Challenger' : 'Survie') : 'Solo',
+        ),
         ' ',
         h('b', {}, where),
         ` · ${when(p.at)}`,

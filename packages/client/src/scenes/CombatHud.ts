@@ -9,6 +9,7 @@ import {
   OIL_DICE,
   OIL_RANGE,
   REPAIR_COST,
+  elide,
   isChallenger,
   REPAIR_HP,
   repairProblem,
@@ -373,11 +374,11 @@ export class CombatHud extends Phaser.Scene {
   private turnLabel(active: Creature | undefined): string {
     if (!active) return 'Tour de …';
     const owner = active.side === 'party' ? this.session.controllerOf(active.id) : null;
-    if (owner && !owner.me) return `Tour de ${active.name} — joué par ${owner.pseudo}`;
+    if (owner && !owner.me) return elide(`Tour de ${active.name} — joué par ${owner.pseudo}`);
     // Lot 8 : on ne nomme pas une créature que notre personnage ne voit pas.
     const who = this.hidden.has(active.id) ? 'quelque chose, hors de vue' : active.name;
-    if (active.side === 'enemy' && this.session.online) return `Tour de ${who} (serveur)…`;
-    return `Tour de ${who}…`;
+    if (active.side === 'enemy' && this.session.online) return elide(`Tour de ${who} (serveur)…`);
+    return elide(`Tour de ${who}…`);
   }
 
   private setMode(mode: CombatMode): void {
