@@ -9,8 +9,10 @@ import {
   EXTORT,
   FOOT_MAPS,
   fxLines,
+  hintsOf,
   heroPointsOf,
   outcome,
+  optionNow,
   roadEventById,
   throwDegree,
   throwOk,
@@ -36,14 +38,19 @@ function stakes(s: GameState, roll: EventRoll): Line[] {
     return then.answer === 'bargain'
       ? [['Un char de plus si vous refusez son offre', false]]
       : [['Personne n’hésitera, et ses Cavaliers auront +1 à l’attaque au premier round', false]];
+  if (then.do === 'scout') return [['On n’en saura pas plus d’ici', false]];
   const option =
     then.do === 'extort'
       ? EXTORT
       : then.do === 'event'
-        ? roadEventById(road.event?.id)?.options.find((o) => o.id === then.option)
+        ? optionNow(s, then.option)
         : road.walk &&
           FOOT_MAPS[road.walk.id].spots[then.spot]?.options.find((o) => o.id === then.option);
-  return option ? fxLines(outcome(option, who, roll).fx) : [];
+  if (!option) return [];
+  // Une aventure ne dit jamais tout d'avance.
+  const exact =
+    then.do === 'extort' || (then.do === 'event' && !roadEventById(road.event?.id)?.walk);
+  return (exact ? fxLines : hintsOf)(outcome(option, who, roll).fx);
 }
 
 export class FatePanel {

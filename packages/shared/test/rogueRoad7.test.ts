@@ -43,6 +43,7 @@ import {
   pursuitWon,
   swept,
   worldFor,
+  seedState,
 } from '../src/index.ts';
 import type { Creature, Ctx, GameState, KitId, Stop, Trip, World } from '../src/index.ts';
 import { applyDamage } from '../src/combat/core.ts';
@@ -376,6 +377,8 @@ describe('Les héros sur la Route', () => {
     s.combat.activeId = hero.id;
     s.combat.actionsLeft = 3;
     foe.pos = { x: hero.pos.x + 1, y: hero.pos.y, layer: 0 };
+    // Un dé qui ne sauve pas l'ennemi.
+    s.rng = seedState(3);
     expect(blazeDice(s, 0)).toBe(3);
     expect(blazeDice(s, 42)).toBe(7);
     const seen = apply(s, { type: 'ignite', creatureId: hero.id }, world);

@@ -13,13 +13,13 @@ import {
   applyIntent,
   climbers,
   createRoadState,
-  drawEvent,
   eventProblem,
   fxLines,
   grudgeFoes,
   haltProblem,
   kitSpec,
   meets,
+  momentOf,
   possibleEvents,
   recruitGold,
   repairHp,
@@ -54,7 +54,7 @@ const fresh = (seed = 5, calm = true): GameState => {
 function facing(id: string): GameState {
   const s = fresh();
   const r = road(s);
-  r.event = { id };
+  r.event = { id, at: 'coeur' };
   r.step = 'event';
   r.fuel = 9;
   if (r.trip) r.trip.lead = 9;
@@ -89,17 +89,21 @@ describe('Les événements, tels qu’ils sont écrits', () => {
   });
 
   it('on n’est jamais coincé, même sans une pièce et la nuit sur les talons', () => {
-    for (const e of ROAD_EVENTS) {
-      const s = facing(e.id);
-      const r = road(s);
-      r.fuel = 0;
-      if (r.trip) r.trip.lead = 1;
-      if (s.survival?.works) s.survival.works = { ...s.survival.works, points: 0 };
-      expect(
-        e.options.some((o) => !eventProblem(s, o)),
-        e.id,
-      ).toBe(true);
-    }
+    for (const e of ROAD_EVENTS)
+      for (const at of ['avant', 'coeur', 'apres'] as const) {
+        if (at !== 'coeur' && !(at === 'avant' ? e.walk?.before : e.walk?.after)) continue;
+        const s = facing(e.id);
+        const r = road(s);
+        r.event = { id: e.id, at };
+        s.money = 0;
+        r.fuel = 0;
+        if (r.trip) r.trip.lead = 1;
+        if (s.survival?.works) s.survival.works = { ...s.survival.works, points: 0 };
+        expect(
+          momentOf(s)?.options.some((o) => !eventProblem(s, o)),
+          `${e.id}/${at}`,
+        ).toBe(true);
+      }
   });
 
   it('chaque histoire a son début, et chaque suite peut être atteinte', () => {
@@ -135,31 +139,37 @@ describe('Les événements, tels qu’ils sont écrits', () => {
 });
 
 describe('En chemin', () => {
-  it('un événement s’intercale, puis on arrive où l’on allait', () => {
+  it('une aventure attend au lieu où l’on va, puis on s’y installe', () => {
     for (let seed = 1; seed < 40; seed++) {
       const s = heading(fresh(seed, false), { kind: 'gisement' });
       if (road(s).step !== 'event') continue;
-      const e = ROAD_EVENTS.find((x) => x.id === road(s).event?.id);
-      const o = e?.options.find((x) => !eventProblem(s, x));
-      if (!o) throw new Error();
-      expect(applyIntent(s, { type: 'roadEvent' }, world).ok).toBe(false);
-      let done = apply(s, { type: 'roadEvent', option: o.id }, world);
-      if (road(done).fate) done = apply(done, { type: 'roadFate', reroll: false }, world);
-      expect(road(done).event?.note?.text).toBeTruthy();
-      expect(road(done).tales).toHaveLength(1);
-      expect(applyIntent(done, { type: 'roadEvent', option: o.id }, world).ok).toBe(false);
-      const on = apply(done, { type: 'roadEvent' }, world);
+      let on = s;
+      let clicks = 0;
+      let choices = 0;
+      while (road(on).step === 'event' && clicks++ < 20) {
+        const now = momentOf(on);
+        const o = now?.options.find((x) => !eventProblem(on, x));
+        if (road(on).event?.note || now?.options.length === 0) {
+          on = apply(on, { type: 'roadEvent' }, world);
+          continue;
+        }
+        if (!o) throw new Error();
+        expect(applyIntent(on, { type: 'roadEvent' }, world).ok).toBe(false);
+        on = apply(on, { type: 'roadEvent', option: o.id }, world);
+        if (road(on).fate) on = apply(on, { type: 'roadFate', reroll: false }, world);
+        choices++;
+        expect(road(on).event?.note?.text).toBeTruthy();
+        expect(applyIntent(on, { type: 'roadEvent', option: o.id }, world).ok).toBe(false);
+      }
+      expect(choices).toBeGreaterThanOrEqual(2);
+      expect(clicks).toBeLessThanOrEqual(9);
+      expect(road(on).tales).toHaveLength(1);
       expect(road(on).step).toBe('halt');
       expect(road(on).site?.kind).toBe('gisement');
       expect(road(on).event).toBeUndefined();
       return;
     }
     throw new Error('jamais d’événement');
-  });
-
-  it('une étape sur quatre est tranquille', () => {
-    expect(drawEvent(ctxOf(fresh(5, false), 1))).toBe(false);
-    expect(drawEvent(ctxOf(fresh(5, false), 2))).toBe(true);
   });
 
   it('jamais deux fois le même, et la suite vient après le début', () => {

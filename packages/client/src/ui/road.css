@@ -943,3 +943,196 @@
   color: #d6c5a2;
   border-bottom: 1px dotted #8a744c;
 }
+
+/* Lot C : les aventures, en images et pas à pas. */
+.rr-offer.rr-event {
+  width: min(980px, calc(100vw - 32px));
+}
+.rr-scene {
+  position: relative;
+  flex: none;
+  height: clamp(150px, 36vh, 330px);
+  overflow: hidden;
+  border-bottom: 1px solid #6b5330;
+  background: #160e0b;
+}
+.rr-scene .land-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 74%;
+  animation: rr-approche 1.1s ease-out;
+}
+/* On s'approche à chaque clic. */
+.rr-scene.pas-0 .land-art {
+  transform: scale(1);
+}
+.rr-scene.pas-1 .land-art {
+  transform: scale(1.1);
+}
+.rr-scene.pas-2 .land-art {
+  transform: scale(1.22);
+}
+.rr-scene.pas-3 .land-art {
+  transform: scale(1.36);
+}
+.rr-scene.pas-4 .land-art {
+  transform: scale(1.5);
+}
+@keyframes rr-approche {
+  from {
+    transform: scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rr-scene .land-art {
+    animation: none;
+  }
+}
+.rr-scene-head {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 14px 26px;
+  background: linear-gradient(rgba(14, 9, 6, 0.86), rgba(14, 9, 6, 0));
+}
+.rr-scene-head .rr-purse {
+  margin-left: auto;
+}
+.rr-telling {
+  min-height: 304px;
+}
+.rr-telling .story {
+  margin: 10px 0 12px;
+  font-size: 19px;
+  line-height: 1.45;
+}
+.rr-telling .sv-choices {
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+.rr-telling .sv-choice {
+  display: flex;
+  flex-direction: column;
+}
+.rr-telling .sv-choice .who {
+  margin-top: auto;
+}
+.rr-telling .rr-note p {
+  font-size: 18px;
+  line-height: 1.45;
+}
+.rr-came .chose {
+  color: #f3d68c;
+  font-size: 15px;
+}
+.rr-event .gp-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.rr-event .gp-foot .gp-btn {
+  margin-left: auto;
+}
+.rr-trail {
+  display: flex;
+  gap: 6px;
+}
+.rr-trail i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid #a8854a;
+  transform: rotate(45deg);
+}
+.rr-trail .past {
+  background: #a8854a;
+}
+.rr-trail .now {
+  background: #ffe2a0;
+  border-color: #ffe2a0;
+}
+.jr-view {
+  position: relative;
+  height: 74px;
+  margin: -9px -12px 4px;
+  overflow: hidden;
+}
+.jr-view .land-art {
+  width: 100%;
+  height: 100%;
+}
+.jr-view b {
+  position: absolute;
+  left: 12px;
+  bottom: 5px;
+  color: #ffe9b8;
+  font-size: 17px;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 8px #000;
+}
+.jr-omen {
+  margin: 0;
+  color: #f0e2c2;
+  font-size: 15.5px;
+  line-height: 1.35;
+}
+.jr-signs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.jr-signs span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #e6d3a8;
+  font-size: 14px;
+}
+.jr-signs img {
+  width: 24px;
+  height: 24px;
+  border: 1px solid #6b5330;
+}
+.jr-guess .pips {
+  display: inline-flex;
+  gap: 4px;
+  margin-right: 8px;
+}
+.jr-guess .pips i {
+  width: 9px;
+  height: 9px;
+  border: 1px solid #a8683c;
+  border-radius: 50%;
+}
+.jr-guess .pips .on {
+  background: #e07a45;
+}
+.jr-map .go.d2 .ring {
+  stroke: #f0a35c;
+}
+.jr-map .go.d3 .ring {
+  stroke: #e5653f;
+}
+.jr-scout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 10px;
+}
+.jr-scout b {
+  color: #f3d68c;
+}
+.jr-scout small {
+  flex: 1 1 260px;
+  color: #d6c5a2;
+  font-size: 13.5px;
+}
+.jr-scout .who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

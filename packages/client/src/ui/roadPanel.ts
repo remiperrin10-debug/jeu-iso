@@ -135,7 +135,7 @@ export class RoadPanel {
   /** La carte de la Route, et ce que la nuit demande. */
   private readonly journey = h('div', { class: 'gp-panel jr-panel hidden' });
   private readonly night = h('div', { class: 'gp-panel rr-offer hidden' });
-  private readonly event = h('div', { class: 'gp-panel rr-offer hidden' });
+  private readonly event = h('div', { class: 'gp-panel rr-offer rr-event hidden' });
   private readonly salvo = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
   private readonly approach = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
   private readonly walk = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
@@ -458,6 +458,11 @@ export class RoadPanel {
     this.journey.replaceChildren(
       ...journeyPanel({
         state: s,
+        world: this.session.world,
+        scout: (who) => {
+          sound.play('evenement', { duck: true });
+          this.act({ type: 'roadHalt', act: { do: 'scout', who } });
+        },
         close: () => this.openMap(false),
         level: this.chooseLevel,
         go: (to) => {

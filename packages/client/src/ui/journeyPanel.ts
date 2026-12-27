@@ -1,8 +1,18 @@
 /**
  * Rogue Road, lot 3 : la carte de la Route. On va vers l'ouest (la gauche), la nuit vient de l'est.
- * Les lieux de la prochaine étape sont connus, avec leur prix ; au-delà, des rumeurs.
+ * Lot C : des lieux que l'on voit, on ne connaît que le paysage, une phrase, deux ou trois indices
+ * (l'un peut être faux) et un danger estimé. Seul le boss est certain. Observer l'horizon fait le tri.
  */
-import type { Pursuit, GameState, SceneId, Stop, StopKind } from '@jeu-iso/shared';
+import type {
+  GameState,
+  LandId,
+  Pursuit,
+  SceneId,
+  SignId,
+  Stop,
+  StopKind,
+  World,
+} from '@jeu-iso/shared';
 import {
   ACTS,
   actOf,
@@ -14,22 +24,33 @@ import {
   FOOT_MAPS,
   LEGS,
   LOOT_GOLD,
+  CHECK_NAMES,
+  ROAD_LANDS,
+  SCOUT_DC,
+  SIGNS,
   goldOwned,
   PURSUITS,
   SCENES,
   STOPS,
   ahead,
-  knownOf,
+  degreeChances,
+  eventBonus,
+  fightKnown,
   legOf,
-  rumorOf,
-  sightOf,
+  roadEventById,
+  scoutProblem,
+  signsShown,
+  speakersOf,
   stageOf,
   stopAt,
   travelCost,
   travelProblem,
+  trueName,
   wagonsOf,
 } from '@jeu-iso/shared';
-import { button, h } from './dom.ts';
+import { artId, heroLook } from '../render/art.ts';
+import { button, h, portraitImg } from './dom.ts';
+import { landArt } from './landArt.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
 const W = 1000;
@@ -56,7 +77,32 @@ export const STOP_ICONS: Readonly<Record<StopKind, string>> = {
   abri: 'abri',
   autel: 'pacte-dette',
   captif: 'summonAnimal',
+  lieu: 'pacte-route',
   col: 'danger-3',
+};
+/** Un paysage, tant qu'on ne sait pas ce qu'il cache. */
+export const LAND_ICONS: Readonly<Record<LandId, string>> = {
+  piste: 'pas',
+  borne: 'pacte-page',
+  camp: 'relique-banniere',
+  puits: 'pacte-source',
+  ruine: 'pacte-route',
+  os: 'relique-crane',
+  epave: 'pacte-outils',
+  noir: 'pacte-nuit',
+};
+const SIGN_ICONS: Readonly<Record<SignId, string>> = {
+  combat: 'frapper',
+  gens: 'pacte-avant-garde',
+  or: 'or',
+  metal: 'pieces',
+  braise: 'relique-braise',
+  repos: 'abri',
+  objet: 'objet',
+  voeu: 'pacte-dette',
+  noir: 'pacte-voiles',
+  etal: 'sac',
+  pas: 'marcher',
 };
 /** Rencontres à l'arrêt. */
 const SITE_ICONS: Readonly<Record<SceneId, string>> = {
@@ -68,20 +114,6 @@ const SITE_ICONS: Readonly<Record<SceneId, string>> = {
   pillage: 'sac',
   veillee: 'light',
 };
-/** Nom court, sous le lieu. */
-const SHORT: Readonly<Record<StopKind, string>> = {
-  chasse: 'Poursuite',
-  arret: 'À l’arrêt',
-  pied: 'À pied',
-  marchand: 'Marchand',
-  gisement: 'Os du dieu',
-  epave: 'Épave',
-  abri: 'Abri',
-  autel: 'Autel',
-  captif: 'Créature captive',
-  col: 'Le col',
-};
-
 const legX = (leg: number): number => 938 - leg * 122;
 const spotOf = (x: Stop): [number, number] => [legX(x.leg), 150 + x.lane * 96];
 /** Où en est la nuit : tant de crans derrière le convoi. */
@@ -105,6 +137,9 @@ const pursuitAt = (x: Stop) => (x.pursuit ? PURSUITS[stageOf(x.pursuit)] : undef
 
 export interface JourneyView {
   state: GameState;
+  world: World;
+  /** Observer l'horizon. */
+  scout: (who: string) => void;
   go: (to: number) => void;
   close: () => void;
   level: () => void;
@@ -118,7 +153,6 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
   const go = new Set(next.map((x) => x.id));
   const leg = legOf(trip);
   const act = actOf(trip);
-  const end = ACTS[act].end;
   const spots = new Map<number, SVGElement>();
   const night = svg('g', { class: 'night' });
   /** La nuit telle qu'elle est, ou telle qu'elle serait après ce trajet. */
@@ -170,41 +204,40 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       );
     }
   for (const x of trip.stops) {
-    const known = knownOf(trip, x, sightOf(s)) === 'known';
-    const foot = x.foot ? FOOT_MAPS[x.foot] : undefined;
+    const walked = trip.path.includes(x.id);
+    // Vu de près, ou très bien observé : on sait. Sinon, un paysage.
+    const known = walked || x.kind === 'col' || x.clear === 2;
+    const land = x.land ?? 'piste';
     const [px, py] = spotOf(x);
-    const past = x.leg <= leg && !trip.path.includes(x.id);
-    const p = known ? pursuitAt(x) : undefined;
+    const past = x.leg <= leg && !walked;
+    const p = pursuitAt(x);
     const g = svg('g', {
-      class: `spot${go.has(x.id) ? ' go' : ''}${past ? ' past' : ''}${known ? '' : ' rumor'}`,
+      class: `spot${go.has(x.id) ? ` go d${x.danger ?? 0}` : ''}${past ? ' past' : ''}${known ? '' : ' rumor'}`,
       transform: `translate(${px} ${py})`,
     });
-    g.append(svg('circle', { class: 'ring', r: 24 }));
-    if (known)
-      g.append(
-        svg('image', {
-          href: `images/icones/${p?.scene ? SITE_ICONS[p.scene] : p ? `danger-${Math.min(3, p.danger)}` : STOP_ICONS[x.kind]}.webp`,
-          x: -21,
-          y: -21,
-          width: 42,
-          height: 42,
-          'clip-path': 'url(#jr-disc)',
-        }),
-        svg(
-          'text',
-          { class: 'name', y: 42 },
-          x.kind === 'col' ? end.name : p ? p.name : (foot?.name ?? SHORT[x.kind]),
-        ),
-      );
-    else {
-      const [a, b] = rumorOf(x);
-      g.append(
-        svg('text', { class: 'ask', y: 9 }, '?'),
-        svg('text', { class: 'name', y: 42 }, a ? SHORT[a] : ''),
-        svg('text', { class: 'name', y: 57 }, b ? `ou ${SHORT[b].toLowerCase()}` : ''),
-      );
-    }
-    if (known && x.elite)
+    const icon = !known
+      ? LAND_ICONS[land]
+      : p?.scene
+        ? SITE_ICONS[p.scene]
+        : p
+          ? `danger-${Math.min(3, p.danger)}`
+          : x.kind === 'lieu'
+            ? LAND_ICONS[land]
+            : STOP_ICONS[x.kind];
+    g.append(
+      svg('title', {}, known ? trueName(trip, x) : (x.omen ?? ROAD_LANDS[land].far)),
+      svg('circle', { class: 'ring', r: 24 }),
+      svg('image', {
+        href: `images/icones/${icon}.webp`,
+        x: -21,
+        y: -21,
+        width: 42,
+        height: 42,
+        'clip-path': 'url(#jr-disc)',
+      }),
+      svg('text', { class: 'name', y: 42 }, known ? trueName(trip, x) : ROAD_LANDS[land].name),
+    );
+    if (x.crown && (go.has(x.id) || x.signs))
       g.append(
         svg('path', {
           class: 'crown',
@@ -231,14 +264,105 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
   );
   drawNight();
 
+  const signRow = (x: Stop): HTMLElement =>
+    h(
+      'div',
+      { class: 'jr-signs' },
+      ...signsShown(x).map((id) =>
+        h(
+          'span',
+          {},
+          h('img', { src: `images/icones/${SIGN_ICONS[id]}.webp`, alt: '' }),
+          SIGNS[id],
+        ),
+      ),
+    );
+  /** Ce que l'on sait pour de bon : le boss, ou un lieu très bien observé. */
+  const sure = (x: Stop): HTMLElement[] => {
+    const p = pursuitAt(x);
+    const tale = roadEventById(x.event)?.name;
+    const foot = x.foot ? FOOT_MAPS[x.foot] : undefined;
+    const text = p
+      ? p.summary
+      : x.kind === 'captif'
+        ? `${BEASTS[captiveOf(act).id].name}. ${STOPS.captif.text}`
+        : (foot?.summary ?? STOPS[x.kind].text);
+    return [
+      ...(x.kind === 'lieu'
+        ? [h('p', { class: 'jr-omen' }, x.omen ?? ''), signRow(x)]
+        : [h('small', {}, text)]),
+      ...(tale && x.kind !== 'lieu' && x.kind !== 'captif'
+        ? [
+            h(
+              'small',
+              { class: 'jr-elite' },
+              h('b', {}, 'Il s’y passe quelque chose : '),
+              `${tale}.`,
+            ),
+          ]
+        : []),
+      ...(x.elite
+        ? [
+            h(
+              'small',
+              { class: 'jr-elite' },
+              h('b', {}, `Élite : ${ELITES[x.elite].name}. `),
+              `${ELITES[x.elite].rule} Au bout, une prise à choisir en plus.`,
+            ),
+          ]
+        : []),
+      ...(p && x.kind !== 'col'
+        ? [
+            h(
+              'small',
+              { class: 'plus' },
+              p.scene
+                ? siteGain(p)
+                : `${p.rounds} rounds. Au bout : ${LOOT_GOLD[act]} po, ${p.loot.works} pièces, ${p.loot.fuel} braise, et une récompense à choisir parmi trois.`,
+            ),
+          ]
+        : []),
+    ];
+  };
+  /** Ce que l'on devine. */
+  const guess = (x: Stop): HTMLElement[] => {
+    const fight = fightKnown(x);
+    const danger = x.danger ?? 0;
+    return [
+      h('p', { class: 'jr-omen' }, x.omen ?? ROAD_LANDS[x.land ?? 'piste'].far),
+      signRow(x),
+      h('small', {}, x.trace ?? ''),
+      h(
+        'small',
+        { class: `jr-guess d${danger}` },
+        h(
+          'span',
+          { class: 'pips', title: 'Danger estimé de loin : on se trompe parfois d’un cran.' },
+          ...[1, 2, 3].map((n) => h('i', { class: n <= danger ? 'on' : '' })),
+        ),
+        fight === null
+          ? ([
+              'Sans doute tranquille',
+              'Peut-être risqué',
+              'Sans doute risqué',
+              'Sans doute très risqué',
+            ][danger] ?? '')
+          : fight
+            ? 'On s’y battra'
+            : 'Pas de combat',
+        x.crown ? ', et l’on croit voir une bannière de chef' : '',
+      ),
+    ];
+  };
+
   const cards = [...next]
     .sort((a, b) => a.lane - b.lane)
     .map((x) => {
       const cost = travelCost(s, x);
       const left = trip.lead - cost.lead;
-      const p = pursuitAt(x);
       const why = travelProblem(s, x.id);
-      const foot = x.foot ? FOOT_MAPS[x.foot] : undefined;
+      const known = x.kind === 'col' || x.clear === 2;
+      const land = x.land ?? 'piste';
       const extra = [
         ...(cost.detour ? ['1 de détour'] : []),
         ...(cost.short ? [`${cost.short} faute de braise`] : []),
@@ -248,51 +372,11 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
         { class: `jr-card${left <= 0 ? ' dark' : ''}` },
         h(
           'div',
-          { class: 'jr-card-head' },
-          h(
-            'b',
-            {},
-            p
-              ? x.kind === 'col'
-                ? `${end.name} : ${p.name}`
-                : p.name
-              : (foot?.name ?? STOPS[x.kind].name),
-          ),
-          foot ? h('span', { class: 'jr-danger foot' }, 'À pied') : null,
-          p
-            ? h(
-                'span',
-                { class: 'jr-danger', title: `Danger ${p.danger} sur 4` },
-                `Danger ${p.danger}/4`,
-              )
-            : null,
+          { class: 'jr-view' },
+          landArt(land, act) as unknown as HTMLElement,
+          h('b', {}, known ? trueName(trip, x) : ROAD_LANDS[land].name),
         ),
-        h(
-          'small',
-          {},
-          p
-            ? p.summary
-            : x.kind === 'captif'
-              ? `${BEASTS[captiveOf(act).id].name}. ${STOPS.captif.text}`
-              : (foot?.summary ?? STOPS[x.kind].text),
-        ),
-        x.elite
-          ? h(
-              'small',
-              { class: 'jr-elite' },
-              h('b', {}, `Élite : ${ELITES[x.elite].name}. `),
-              `${ELITES[x.elite].rule} Au bout, une prise à choisir en plus.`,
-            )
-          : null,
-        p && x.kind !== 'col'
-          ? h(
-              'small',
-              { class: 'plus' },
-              p.scene
-                ? siteGain(p)
-                : `${p.rounds} rounds. Au bout : ${LOOT_GOLD[actOf(trip)]} po, ${p.loot.works} pièces, ${p.loot.fuel} braise, et une récompense à choisir parmi trois.`,
-            )
-          : null,
+        ...(known ? sure(x) : guess(x)),
         h(
           'p',
           { class: 'jr-cost' },
@@ -312,6 +396,49 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       el.addEventListener('mouseleave', () => drawNight());
       return el;
     });
+  const blind = scoutProblem(s);
+  const watch = next.every((x) => x.kind === 'col')
+    ? null
+    : h(
+        'div',
+        { class: 'jr-scout' },
+        h('b', {}, 'Observer l’horizon'),
+        h(
+          'small',
+          {},
+          (blind && next.some((x) => x.clear)
+            ? 'L’horizon a parlé : plus un indice faux sur ces cartes.'
+            : blind) ??
+            'Une fois par halte. Réussi : plus d’indice faux, et l’on sait où l’on se battra. Réussite critique : tout, par son nom.',
+        ),
+        blind
+          ? null
+          : h(
+              'span',
+              { class: 'who' },
+              ...speakersOf(s)
+                .map((c) => {
+                  const bonus = eventBonus(v.world, c, 'perception');
+                  const odds = degreeChances(bonus, SCOUT_DC);
+                  return { c, bonus, pct: Math.round((odds.success + odds.critSuccess) * 100) };
+                })
+                .sort((a, b) => b.pct - a.pct)
+                .map(({ c, bonus, pct }) =>
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      class: 'sv-try',
+                      title: `${CHECK_NAMES.perception} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${SCOUT_DC}`,
+                      onclick: () => v.scout(c.id),
+                    },
+                    portraitImg(artId(c, heroLook(s))),
+                    h('span', {}, c.name),
+                    h('b', {}, `${pct} %`),
+                  ),
+                ),
+            ),
+      );
   const big = wagonsOf(s).length >= 5;
   return [
     h(
@@ -342,10 +469,11 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
           )
         : null,
       h('div', { class: 'jr-cards' }, ...cards),
+      watch,
       h(
         'p',
         { class: 'gp-hint' },
-        `Une étape coûte ${big ? '2 braise (cinq wagons ou plus)' : '1 braise'} et 1 cran d’avance ; changer de voie, 1 cran de plus. À zéro, la nuit est là : il faudra l’affronter, ou lui laisser un wagon. En chemin, il arrive souvent quelque chose.`,
+        `Une étape coûte ${big ? '2 braise (cinq wagons ou plus)' : '1 braise'} et 1 cran d’avance ; changer de voie, 1 cran de plus. À zéro, la nuit est là : il faudra l’affronter, ou lui laisser un wagon. Un indice sur un lieu peut être faux.`,
       ),
     ),
     h(

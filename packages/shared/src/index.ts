@@ -114,6 +114,8 @@ export * from './data/roadCards.ts';
 export * from './data/roadFinds.ts';
 export * from './road/fate.ts';
 export * from './road/encounters.ts';
+export * from './road/signs.ts';
+export * from './data/lands.ts';
 export * from './data/roadEvents.ts';
 export * from './data/roadHeroes.ts';
 export * from './data/convoys.ts';

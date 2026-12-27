@@ -1,6 +1,6 @@
 /**
  * Rogue Road, lot 3 : la Route. Une carte qui va toujours vers l'ouest, étape par étape, avec la nuit
- * derrière. Les lieux de la prochaine étape sont connus ; au-delà, ce ne sont que des rumeurs.
+ * derrière. On voit des paysages, jamais ce qui s'y passe : voir road/signs.ts pour les indices.
  *
  *  - une étape coûte 1 braise (2 à partir de cinq wagons) et 1 cran d'avance sur la nuit ; changer
  *    de voie est un détour : 1 cran de plus. Sans braise, chaque mesure manquante coûte 1 cran ;
@@ -17,6 +17,7 @@ import { rides } from './passengers.ts';
 import type { Stop, StopKind, Trip } from './types.ts';
 import { CAPTAIN_IDS } from '../data/elites.ts';
 import { FOOT_IDS } from '../data/foot.ts';
+import { LAND_FIXED, LAND_OF } from '../data/lands.ts';
 
 export const START_LEAD = 9;
 /** Degré 3 : la nuit part plus tôt. */
@@ -56,6 +57,7 @@ export const STOPS: Readonly<Record<StopKind, { name: string; text: string }>> =
     name: 'Une créature captive',
     text: 'Libre, elle pourra être appelée une fois par combat, jusqu’au bout.',
   },
+  lieu: { name: 'Un lieu-dit', text: 'Le calme, après. On peut souffler, ou réparer.' },
   col: { name: 'Le bout de l’acte', text: 'Quelqu’un vous y attend.' },
 };
 
@@ -71,7 +73,7 @@ function shuffled<T>(dice: Roller, list: readonly T[]): T[] {
 
 /** Ce que chaque étape peut offrir, une case par voie. */
 const PLAN: readonly (readonly StopKind[])[] = [
-  ['chasse', 'arret'],
+  ['chasse', 'arret', 'lieu'],
   ['marchand', 'pied', 'gisement'],
   ['chasse', 'arret', 'autel'],
   ['pied', 'gisement', 'marchand'],
@@ -176,19 +178,17 @@ export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] =
               ? 'arret'
               : k === 'pied' && walks.length < 1
                 ? 'epave'
-                : k,
+                : // Un combat annoncé sur quatre n'en est pas un.
+                  // Celui de l'élite, au troisième, en est toujours un.
+                  (k === 'arret' || (k === 'chasse' && leg < 2)) && dice.die(4) === 1
+                  ? 'lieu'
+                  : k,
           );
     const lanes = shuffled(dice, LANES).slice(0, kinds.length);
     // Deux lieux seulement : la voie du milieu en fait partie, pour qu'on y accède toujours.
     if (kinds.length <= 2 && !lanes.includes(0)) lanes[0] = 0;
     kinds.forEach((kind, k) => {
       const lane = lanes[k] ?? 0;
-      const other = shuffled(
-        dice,
-        (Object.keys(STOPS) as StopKind[]).filter(
-          (x) => x !== kind && x !== 'col' && x !== 'captif',
-        ),
-      )[0];
       const pursuit =
         kind === 'chasse'
           ? pick(def.fights[leg] ?? [])
@@ -207,12 +207,17 @@ export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] =
             )[0]
           : undefined;
       if (elite) known.add(elite);
+      const real: StopKind = kind === 'pied' && !foot ? 'epave' : kind;
+      const land =
+        LAND_FIXED[pursuit ?? foot ?? (real === 'captif' ? `captif-${act}` : '')] ??
+        shuffled(dice, LAND_OF[real])[0] ??
+        'piste';
       stops.push({
         id: stops.length,
         leg: i + 1,
         lane,
-        kind: kind === 'pied' && !foot ? 'epave' : kind,
-        other: other ?? 'epave',
+        kind: real,
+        land,
         ...(pursuit ? { pursuit } : {}),
         ...(foot ? { foot } : {}),
         ...(elite ? { elite } : {}),
@@ -225,7 +230,7 @@ export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] =
     leg: LEGS,
     lane: 0,
     kind: 'col',
-    other: 'col',
+    land: 'borne',
     pursuit: def.boss,
     next: [],
   });
@@ -248,14 +253,12 @@ export function ahead(t: Trip): Stop[] {
   return here ? here.next.flatMap((id) => stopAt(t, id) ?? []) : t.stops.filter((x) => x.leg === 1);
 }
 
-/** Ce que l'on sait d'un lieu : tout, une rumeur (deux possibilités, une vraie), ou rien. */
+/** Un lieu assez proche pour qu'on y devine quelque chose, ou un simple paysage. */
 export function knownOf(t: Trip, x: Stop, sight = 1): 'known' | 'rumor' {
   return x.kind === 'col' || x.leg <= legOf(t) + sight ? 'known' : 'rumor';
 }
 /** Étapes que l'on voit devant soi : une, ou deux avec la cartographe. */
 export const sightOf = (s: GameState): number => (rides(s, 'cartographe') ? 2 : 1);
-/** Les deux possibilités d'une rumeur, dans un ordre qui ne dit rien. */
-export const rumorOf = (x: Stop): StopKind[] => [x.kind, x.other].sort();
 
 export interface TravelCost {
   fuel: number;

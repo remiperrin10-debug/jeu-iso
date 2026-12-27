@@ -24,7 +24,6 @@ import {
   planNextAction,
   pursuitOf,
   pursuitWon,
-  rumorOf,
   stageOf,
   stopAt,
   travelCost,
@@ -96,14 +95,14 @@ describe('La carte', () => {
     }
   });
 
-  it('montre la prochaine étape, et seulement des rumeurs au-delà', () => {
+  it('montre des indices sur la prochaine étape, et seulement un paysage au-delà', () => {
     const t = trip(fresh());
     const far = t.stops.filter((x) => x.leg === 2);
     expect(ahead(t).every((x) => x.leg === 1 && knownOf(t, x) === 'known')).toBe(true);
     for (const x of far) {
       expect(knownOf(t, x)).toBe('rumor');
-      expect(rumorOf(x)).toContain(x.kind);
-      expect(new Set(rumorOf(x)).size).toBe(2);
+      expect(x.land).toBeTruthy();
+      expect(x.signs).toBeUndefined();
     }
   });
 

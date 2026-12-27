@@ -1094,6 +1094,9 @@ export class CombatHud extends Phaser.Scene {
 
   /** Entrée : pendant une visée, elle valide la cible ; sinon, elle finit le tour. */
   private enter(): void {
+    // Dans une aventure, Entrée fait avancer l'histoire.
+    const next = document.activeElement;
+    if (next instanceof HTMLButtonElement && next.closest('.rr-event')) return next.click();
     if (this.mode.kind !== 'auto' && this.activeMember() && !this.busy)
       this.game.events.emit('aim-confirm');
     else if (!this.popover) this.endTurn();

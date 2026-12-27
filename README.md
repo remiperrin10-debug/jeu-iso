@@ -373,7 +373,7 @@ Lot 3 :
 | `road/journey.ts`, `ui/journeyPanel.ts` | La carte : lieux, rumeurs, prix d'une étape, s'attarder                |
 | `road/night.ts`                         | Le combat de nuit : le noir qui avance, les Éteints qui montent à bord |
 
-- **Carte** (`road.trip`) : sept étapes, deux ou trois lieux chacune, tirés au départ. L'étape suivante est connue ; au-delà, une rumeur donne deux possibilités, dont la vraie. Sans `trip` (`createRoadState(world, { stage })`), on retrouve l'enchaînement du lot 2, gardé pour les tests.
+- **Carte** (`road.trip`) : sept étapes, deux ou trois lieux chacune, tirés au départ. Depuis le lot C, un lieu ne montre que des indices (plus bas). Sans `trip` (`createRoadState(world, { stage })`), on retrouve l'enchaînement du lot 2, gardé pour les tests.
 - **Prix d'une étape** : 1 braise (2 à partir de cinq wagons) et 1 cran d'avance ; changer de voie, 1 cran de plus ; chaque braise manquante, 1 cran. On part avec 9 crans et 4 braise.
 - **S'attarder** : 1 cran pour rendre 10 PV à chacun (20 dans un abri), 15 PV à chaque wagon (30 avec la Forge), ou fouiller un os ou une épave (2 braise ou 3 pièces, deux fois).
 - **Marchand** : seulement aux lieux marqués ; améliorer un wagon demande un marchand ou une Forge.
@@ -415,7 +415,7 @@ Lot 6 :
 | `road/fx.ts`                           | Les effets, communs aux événements et aux endroits à pied : les appliquer (`applyFx`) et les dire (`fxLines`) |
 | `ui/eventPanel.ts`, `ui/optionCard.ts` | La fenêtre d'événement, les pages « Factions » et « Journal » de la halte ; un choix, partout le même         |
 
-- **En chemin** (`road.event`, étape `event`) : trois étapes sur quatre, sauf vers le col. Jamais deux fois le même ; la suite d'une histoire commencée revient bien plus souvent (`weightOf`). `createRoadState(world, { calm: true })` les supprime, pour les tests.
+- **Aventures** (`road.event`, étape `event`) : depuis le lot C, elles attendent sur place, dans certains lieux, et plus en chemin (plus bas). Jamais deux fois le même ; la suite d'une histoire commencée revient bien plus souvent (`weightOf`). `createRoadState(world, { calm: true })` les supprime, pour les tests.
 - **Écrire un événement** : au moins deux choix, dont un toujours possible sans rien payer ; un choix à jet a toujours un `ko`. `needs` réserve un événement ou un choix à un drapeau, un passager, un wagon ou une réputation.
 - **Factions** : cinq, avec les Éteints. Leurs effets sont écrits dans `FACTIONS` (`data/scenes.ts`) et appliqués là où ils jouent : prix (`wagonPrice`, `recruitFuel`, `repairHp`), nuit (`climbers`), poursuites (`road.extra`), offre de Midi, vols. Changer l'un demande de changer l'autre.
 - **Alliés** (`aidFor`, `callAid`) : à +2, une faction envoie du monde dans un combat de danger 2 ou plus, une fois par acte, jamais contre les siens. Ils repartent ensuite (`helper`).
@@ -654,6 +654,22 @@ Après le test joueur, lot B : l'or, les récompenses, les cartes, les objets.
 - **Ajouter une carte** : une ligne dans `ROAD_CARDS`, son identifiant dans `RoadCardId`, une icône dans `ui/roadGoods.ts`, puis `hasCard(s, 'id')` là où elle agit.
 - **Effets d'un choix** (`FootFx`) : `gold`, `card` (rareté au moins égale), `thing` (un objet ou une arme), `find` (un objet unique), en plus des anciens.
 - Tests : `rogueRoad10.test.ts`.
+
+Après le test joueur, lot C : la carte à indices et les aventures pas à pas.
+
+| Fichier                                        | Rôle                                                                                              |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `data/lands.ts`                                | Huit paysages, onze indices, les traces, la phrase de chaque lieu                                 |
+| `road/signs.ts`                                | Ce que l'on devine d'un lieu (`foresee`), observer l'horizon (`scout`), son vrai nom (`trueName`) |
+| `data/adventures/{tales,singles,heroes}.ts`    | Les 70 aventures : paysages, image, arrivée, approche, suite                                      |
+| `road/encounters.ts`                           | Le déroulement : `momentOf` (ce que l'on lit et peut faire), `stepOn`, `momentDc`                 |
+| `client/src/ui/eventPanel.ts`, `ui/landArt.ts` | La grande fenêtre ; les paysages et vingt silhouettes dessinés par le code, en attendant mieux    |
+
+- **Une aventure** : `beats` (une ligne par clic), `before` (comment s'y prendre), le cœur (`text` et `options` de `data/roadEvents.ts`, plus `more`), puis `after`, seulement depuis les choix de `from` (`id`, `id+` réussi, `id-` raté, `*`). Huit clics au plus.
+- **Effets propres aux aventures** : `ease` change le DD du cœur, `mark` ouvre un choix de `more` par `needs.mark` ; `cost.lead` se paie en crans.
+- **Avant un choix**, l'écran donne les chances et le prix exacts ; gains et risques passent par `hintsOf`, sans chiffre. Trophées, prises d'élite et fins gardent leurs effets exacts.
+- **Indices** : deux vrais au plus, et un faux une fois sur deux environ ; danger estimé à un cran près ; couronne parfois fausse. `Stop.clear` : 1, plus d'indice faux et l'on sait si l'on se battra ; 2, tout est su. Seul le boss est certain.
+- **Écrire une aventure** : l'événement dans `data/roadEvents.ts`, son approche dans `data/adventures`, au moins un paysage. `rogueRoad11.test.ts` vérifie le reste.
 
 ## Structure du dépôt
 

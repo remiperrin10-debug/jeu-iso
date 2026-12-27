@@ -11,6 +11,8 @@ import type { PassengerId } from './passengers.ts';
 import type { KitId } from '../survival/heroes.ts';
 import type { FactionId } from './scenes.ts';
 import type { WagonKind } from '../road/types.ts';
+import { ADVENTURES } from './adventures/index.ts';
+import type { LandId } from './lands.ts';
 
 /** Ce qu'il faut pour qu'un événement, ou un choix, se présente. */
 export interface EventNeeds {
@@ -28,6 +30,8 @@ export interface EventNeeds {
   act?: 1 | 2 | 3;
   /** Degré atteint. */
   degree?: number;
+  /** Dans cette aventure : ce que l'on a remarqué. */
+  mark?: string;
 }
 
 export interface EventOption extends FootOption {
@@ -46,7 +50,56 @@ export interface RoadEvent {
   /** Jamais tiré en chemin : trophée, ou fin. */
   fixed?: boolean;
   options: readonly EventOption[];
+  /** Lot C : comment on y vient, pas à pas (data/adventures). */
+  walk?: Adventure;
 }
+
+/** Un moment d'une aventure : une phrase, des choix. */
+export interface Moment {
+  text: string;
+  options: readonly EventOption[];
+}
+
+export interface Adventure {
+  /** Paysages où cela arrive. */
+  at: readonly LandId[];
+  /** Silhouette dessinée au milieu de l'image. */
+  prop: PropId;
+  /** La phrase de la carte. */
+  omen: string;
+  /** L'arrivée, une ligne par clic. */
+  beats: readonly string[];
+  /** Comment on s'y prend ; puis le cœur (`text` et `options` de l'événement). */
+  before: Moment;
+  /** Choix de plus au cœur, pour qui a remarqué quelque chose. */
+  more?: readonly EventOption[];
+  /**
+   * Après : seulement en venant de ces choix. « bas+ » : réussi ; « bas- » : raté ; « * » : tous.
+   */
+  after?: Moment & { from: readonly string[] };
+}
+
+export type PropId =
+  | 'convoi'
+  | 'homme'
+  | 'foule'
+  | 'table'
+  | 'caisse'
+  | 'puits'
+  | 'borne'
+  | 'tentes'
+  | 'feu'
+  | 'machine'
+  | 'tombe'
+  | 'armures'
+  | 'os'
+  | 'eclat'
+  | 'char'
+  | 'wagon'
+  | 'bottes'
+  | 'chaise'
+  | 'cloche'
+  | 'bete';
 
 /** Les histoires, telles qu'on les retrouve au registre. */
 export const TALES: Readonly<Record<string, string>> = {
@@ -1551,7 +1604,10 @@ export const ROAD_EVENTS: readonly RoadEvent[] = [
   ...ACT_EVENTS,
   ...CAPTIVE_EVENTS,
   ...PRIZE_EVENTS,
-];
+].map((e) => {
+  const walk = ADVENTURES[e.id];
+  return walk ? { ...e, walk } : e;
+});
 
 export const roadEventById = (id: string | undefined): RoadEvent | undefined =>
   ROAD_EVENTS.find((e) => e.id === id);

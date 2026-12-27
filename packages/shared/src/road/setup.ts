@@ -80,7 +80,8 @@ import {
   sceneSpoils,
 } from './scene.ts';
 import { board, dropOff, gripe, rides, seatProblem } from './passengers.ts';
-import { callAid, drawEvent, endEvent, tryEvent } from './encounters.ts';
+import { callAid, endEvent, openEvent, stepOn, tryEvent } from './encounters.ts';
+import { endScout, eventAt, foresee } from './signs.ts';
 import { castFate, settleFate, throwDegree, throwOk, throwText } from './fate.ts';
 import { climbBack, descend, endFoot, tryFoot, walkWon } from './walk.ts';
 import { roadMoved } from './vehicles.ts';
@@ -89,7 +90,6 @@ import { START_GOLD, moveGold, offerPrize } from './prizes.ts';
 import type { GhostConvoy } from '../data/convoys.ts';
 import { MAX_DEGREE, degreeDef } from '../data/degrees.ts';
 import { ELITES } from '../data/elites.ts';
-import { roadEventById } from '../data/roadEvents.ts';
 import { startById } from '../data/starts.ts';
 import type { StartId } from '../data/starts.ts';
 import type {
@@ -308,6 +308,7 @@ export function depart(ctx: Ctx): void {
   road.step = 'halt';
   road.site = { kind: 'depart' };
   log(ctx, 'turn', 'Le convoi s’ébranle. La nuit est loin derrière. Par où passe-t-on ?');
+  foresee(ctx);
 }
 
 /** On choisit une route : la braise, les crans, et peut-être la nuit au bout. */
@@ -330,10 +331,7 @@ function travel(ctx: Ctx, road: RoadState, to: number): void {
     if (run.works) run.works = { ...run.works, points: run.works.points - 1 };
     log(ctx, 'info', 'Une pièce a disparu dans la nuit. Les Dételés savent où vous dormez.');
   }
-  if (trip.lead > 0) {
-    if (stop.kind !== 'col' && stop.kind !== 'captif' && drawEvent(ctx)) return;
-    return arrive(ctx, road);
-  }
+  if (trip.lead > 0) return arrive(ctx, road);
   trip.lead = 0;
   road.step = 'night';
   delete road.site;
@@ -365,16 +363,24 @@ function arrive(ctx: Ctx, road: RoadState): void {
     road.stage = stageOf(stop.pursuit);
     return rollOut(ctx, road);
   }
+  // Une aventure attend là : le lieu lui-même vient après.
+  const id = stop.kind === 'captif' ? `captif-${actOf(trip)}` : eventAt(ctx, stop);
+  if (id) return openEvent(ctx, id);
+  unfold(ctx, road);
+}
+
+/** On s'installe : ce que l'on ramasse, le marchand, et la carte devant soi. */
+function unfold(ctx: Ctx, road: RoadState): void {
+  const trip = road.trip;
+  const stop = trip ? stopAt(trip, trip.at) : undefined;
+  if (!trip || !stop) return;
   road.step = 'halt';
-  road.site = { kind: stop.kind, ...(stop.foot ? { foot: stop.foot } : {}) };
+  road.site = {
+    kind: stop.kind,
+    ...(stop.foot ? { foot: stop.foot } : {}),
+    ...(stop.land ? { land: stop.land } : {}),
+  };
   road.gains = [];
-  if (stop.kind === 'captif') {
-    road.event = { id: `captif-${actOf(trip)}` };
-    road.step = 'event';
-    const e = roadEventById(road.event.id);
-    if (e) log(ctx, 'turn', `${e.name}. ${e.text}`);
-    return;
-  }
   const works = ctx.s.survival?.works;
   if (stop.kind === 'gisement') {
     const more = rides(ctx.s, 'braconnier') ? 2 : 0;
@@ -389,6 +395,7 @@ function arrive(ctx: Ctx, road: RoadState): void {
   if (stop.kind === 'marchand') openShop(ctx);
   if (road.fuel <= 0) gripe(ctx, 'hungry');
   log(ctx, 'turn', `${STOPS[stop.kind].name}. ${STOPS[stop.kind].text}`);
+  foresee(ctx);
 }
 
 /** La nuit est là : l'affronter, ou lui laisser le dernier wagon. */
@@ -441,21 +448,24 @@ function rollOut(ctx: Ctx, road: RoadState): void {
   );
 }
 
-/** En chemin : on choisit, on lit ce qui en sort, puis on reprend la route. */
+/** Une aventure : on avance d'une ligne, ou l'on choisit ; au bout, on s'installe. */
 export function eventIntent(ctx: Ctx, option?: string, who?: string): void {
   const road = requireStep(ctx, 'event');
   if (option) return tryEvent(ctx, option, who);
-  if (!road.event?.note) fail('not_allowed', 'Il faut d’abord choisir.');
+  if (stepOn(ctx) || !road.event) return;
   const { id } = road.event;
   if (isFinale(id)) return endRoad(ctx);
   delete road.event;
-  if (isTrophy(id)) return nextAct(ctx, true);
-  // On était déjà arrivé : la halte reprend.
-  if (isOnSite(id)) {
+  if (isTrophy(id)) {
+    nextAct(ctx, true);
+    return foresee(ctx);
+  }
+  // Une prise se choisit après le combat : la halte est déjà là.
+  if (id.startsWith('prise-')) {
     road.step = 'halt';
     return;
   }
-  arrive(ctx, road);
+  unfold(ctx, road);
 }
 
 /** À pied, et les passagers. */
@@ -465,7 +475,8 @@ export function walkIntent(ctx: Ctx, act: WalkAct): void {
     case 'down':
       return descend(ctx);
     case 'up':
-      return climbBack(ctx);
+      climbBack(ctx);
+      return foresee(ctx);
     case 'try':
       return tryFoot(ctx, act.spot, act.option, act.who);
     case 'seat': {
@@ -478,7 +489,8 @@ export function walkIntent(ctx: Ctx, act: WalkAct): void {
       }
       const why = seatProblem(ctx.s, id);
       if (why) fail('not_allowed', why);
-      return board(ctx, id);
+      board(ctx, id);
+      return foresee(ctx);
     }
     case 'dropOff':
       if (road?.step !== 'halt') fail('not_allowed', 'On ne descend pas en marche.');
@@ -536,6 +548,7 @@ function endApproach(ctx: Ctx, choiceId: string, pass: boolean): void {
   road.step = 'halt';
   road.site = { kind: 'passage' };
   road.gains = [];
+  foresee(ctx);
 }
 
 /** Celui des vôtres qui prend la parole. */
@@ -559,6 +572,8 @@ export function fateIntent(ctx: Ctx, reroll: boolean): void {
       return endFoot(ctx, then.spot, then.option, who, roll);
     case 'extort':
       return endExtort(ctx, who, roll);
+    case 'scout':
+      return endScout(ctx, who, roll);
     case 'approach':
       return endApproach(ctx, then.choice, throwOk(roll));
     case 'midi':
@@ -568,9 +583,6 @@ export function fateIntent(ctx: Ctx, reroll: boolean): void {
 
 /** Degré 3 : Midi ne vend plus le passage. */
 export const noDeal = (road: RoadState): boolean => (road.degree ?? 0) >= 3;
-
-/** Trouvailles que l'on règle sur place : une captive, une prise. */
-const isOnSite = (id: string): boolean => /^(captif|prise)-/.test(id);
 
 export function answerMidi(
   ctx: Ctx,
@@ -700,9 +712,9 @@ function pay(ctx: Ctx, road: RoadState): void {
     const boss = stopAt(road.trip, road.trip.at)?.kind === 'col';
     enterHalt(ctx, 0, true);
     run.phase = 'prep';
-    if (boss) return closeAct(ctx, false);
-    road.site = { kind: 'passage' };
-    return;
+    if (boss) closeAct(ctx, false);
+    else road.site = { kind: 'passage' };
+    return foresee(ctx);
   }
   if ((road.stage ?? 1) < LAST_STAGE) return enterHalt(ctx, 0, true);
   finish(ctx, road, 'paid', text);
@@ -954,6 +966,7 @@ export function pursuitWon(ctx: Ctx): void {
       road.event = { id: `prise-${elite}` };
       road.step = 'event';
     }
+    foresee(ctx);
     return;
   }
   run.phase = 'won';

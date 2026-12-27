@@ -247,7 +247,7 @@ describe('Les jets hors combat', () => {
     const o = e?.options.find((x) => x.check && !x.cost && !x.needs);
     if (!e || !o) throw new Error('pas de jet');
     road(s).step = 'event';
-    road(s).event = { id: e.id };
+    road(s).event = { id: e.id, at: 'coeur' };
     for (const c of s.creatures)
       if (c.companion || c.id === s.survival?.heroId) c.heroPoints = points;
     return { s, option: o.id };

@@ -17,6 +17,7 @@ import {
   MAX_DIGS,
   PASSENGERS,
   PURSUITS,
+  ROAD_LANDS,
   recruitGold,
   wagonPrice,
   STOPS,
@@ -72,7 +73,7 @@ import {
 } from './roadGoods.ts';
 import { recruitCard } from './statCard.ts';
 import { factionRows, taleRows } from './eventPanel.ts';
-import { STOP_ICONS, crans } from './journeyPanel.ts';
+import { LAND_ICONS, STOP_ICONS, crans } from './journeyPanel.ts';
 import { optionCard } from './optionCard.ts';
 import { passengerCard } from './walkPanel.ts';
 
@@ -155,6 +156,12 @@ function siteOf(s: GameState): { name: string; text: string; icon: string } {
         name: 'De l’autre côté',
         text: 'On est passés. Personne n’a tiré, et tout le monde fait comme si c’était normal.',
         icon: 'porte',
+      };
+    case 'lieu':
+      return {
+        name: ROAD_LANDS[s.road?.site?.land ?? 'piste'].name,
+        text: 'On s’arrête un peu plus loin, le temps de se raconter ce qui vient d’arriver.',
+        icon: LAND_ICONS[s.road?.site?.land ?? 'piste'],
       };
     case undefined:
       return { name: 'Halte', text: '', icon: 'abri' };
@@ -276,9 +283,7 @@ function onward(s: GameState): string {
   const seat = pilotAboard(s) ? '' : 'Personne aux rênes ! ';
   const to = trip ? stopAt(trip, trip.pending) : undefined;
   if (!to) return seat;
-  const p = PURSUITS.find((x) => x.id === to.pursuit);
-  const name = p ? p.name : STOPS[to.kind].name;
-  return `${seat}Vous alliez vers ${name.charAt(0).toLowerCase()}${name.slice(1)}.`;
+  return `${seat}Devant : ${ROAD_LANDS[to.land ?? 'piste'].name.toLowerCase()}.`;
 }
 
 /** Le lieu : ce qu'on y a trouvé, et ce qu'on y fait contre un cran d'avance. */

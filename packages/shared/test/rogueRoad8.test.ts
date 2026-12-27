@@ -49,6 +49,7 @@ import {
   pursuitOf,
   pursuitWon,
   ridersOf,
+  momentOf,
   roadEventById,
   roadScore,
   salvoChoice,
@@ -97,9 +98,9 @@ function facing(pursuit: string, s = depart(), more: Partial<Stop> = {}): GameSt
   delete to.foot;
   let g = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
   while (road(g).step === 'event') {
-    const e = roadEventById(road(g).event?.id);
-    const free = e?.options.find((o) => !o.cost && !o.needs);
-    if (road(g).event?.note) g = apply(g, { type: 'roadEvent' }, world);
+    const list = momentOf(g)?.options ?? [];
+    const free = list.find((o) => !o.cost && !o.needs);
+    if (road(g).event?.note || list.length === 0) g = apply(g, { type: 'roadEvent' }, world);
     else g = apply(g, { type: 'roadEvent', option: free?.id ?? '' }, world);
   }
   if (road(g).step === 'offer') g = apply(g, { type: 'roadAnswer', answer: 'refuse' }, world);
@@ -362,6 +363,13 @@ describe('Les créatures captives', () => {
     delete to.pursuit;
     s = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
     expect(road(s).event?.id).toBe('captif-1');
+    // L'arrivée, ligne par ligne, puis comment s'y prendre.
+    while (road(s).event?.at !== 'coeur') {
+      const o = momentOf(s)?.options.find((x) => !x.cost && !x.check);
+      const act = !road(s).event?.note && road(s).event?.at === 'avant';
+      if (act && !o) road(s).event = { id: 'captif-1', at: 'coeur' };
+      else s = apply(s, { type: 'roadEvent', ...(act && o ? { option: o.id } : {}) }, world);
+    }
     s = apply(s, { type: 'roadEvent', option: 'nuit' }, world);
     expect(road(s).flags).toContain('libre-ver');
     s = apply(s, { type: 'roadEvent' }, world);

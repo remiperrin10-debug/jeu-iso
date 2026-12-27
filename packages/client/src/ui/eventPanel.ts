@@ -1,24 +1,37 @@
-/** Rogue Road, lot 6 : ce qui arrive en chemin, et les pages « Factions » et « Journal » de la halte. */
-import type { EventNeeds, FactionId, GameState, World } from '@jeu-iso/shared';
+/** Rogue Road, lots 6 et C : les aventures, pas à pas, et les pages « Factions » et « Journal » de la halte. */
+import type {
+  Adventure,
+  EventNeeds,
+  FactionId,
+  GameState,
+  RoadEvent,
+  World,
+} from '@jeu-iso/shared';
 import {
   FACTIONS,
   FACTION_IDS,
   PASSENGERS,
   REP_MAX,
   ROAD_EVENTS,
+  ROAD_LANDS,
   TALES,
   WAGONS,
+  actOf,
   aidFor,
   goldOwned,
   eventProblem,
   isFinale,
+  landHere,
   meets,
+  momentDc,
+  momentOf,
   repOf,
   roadEventById,
   speakersOf,
 } from '@jeu-iso/shared';
 import { button, h } from './dom.ts';
 import { crans } from './journeyPanel.ts';
+import { landArt } from './landArt.ts';
 import { noteCard, optionCard } from './optionCard.ts';
 
 export interface EventView {
@@ -35,10 +48,114 @@ const thanksTo = (n: EventNeeds | undefined): string =>
       ? `grâce au convoi : ${WAGONS[n.wagon].name}`
       : '';
 
+const purse = (s: GameState): HTMLElement =>
+  h(
+    'span',
+    { class: 'gp-sub rr-purse' },
+    `${goldOwned(s)} po · ${s.survival?.works?.points ?? 0} pièces · ${s.road?.fuel ?? 0} braise · ${crans(s.road?.trip?.lead ?? 0)} d’avance`,
+  );
+
+/** Où l'on en est dans l'histoire : un point par clic, et un de plus si l'on pousse plus loin. */
+function trail(s: GameState, e: RoadEvent): HTMLElement | null {
+  const { walk } = e;
+  const ev = s.road?.event;
+  if (!walk || !ev) return null;
+  const n = walk.beats.length;
+  const now = !ev.at ? (ev.beat ?? 0) : ev.at === 'avant' ? n : ev.at === 'coeur' ? n + 1 : n + 2;
+  const total = n + 2 + (ev.at === 'apres' || ev.next === 'apres' ? 1 : 0);
+  return h(
+    'span',
+    { class: 'rr-trail', 'aria-hidden': 'true' },
+    ...Array.from({ length: total }, (_, i) =>
+      h('i', { class: i < now ? 'past' : i === now ? 'now' : '' }),
+    ),
+  );
+}
+
+/** Une aventure : l'image, une ligne à la fois, puis ce que l'on fait. */
+function adventure(v: EventView, e: RoadEvent, walk: Adventure): HTMLElement[] {
+  const s = v.state;
+  const ev = s.road?.event;
+  const trip = s.road?.trip;
+  const now = momentOf(s);
+  if (!ev || !now) return [];
+  const land = (trip ? landHere(trip)?.land : undefined) ?? walk.at[0] ?? 'piste';
+  const step = !ev.at ? (ev.beat ?? 0) : ev.at === 'avant' ? 2 : ev.at === 'coeur' ? 3 : 4;
+  const { note } = ev;
+  const team = speakersOf(s);
+  const list = note ? [] : now.options.filter((o) => meets(s, o.needs));
+  const go = button(note && !ev.next ? 'Faire halte' : 'Continuer', v.onward, {
+    primary: true,
+  });
+  if (list.length === 0) queueMicrotask(() => go.focus({ preventScroll: true }));
+  return [
+    h(
+      'div',
+      { class: `rr-scene pas-${step}` },
+      landArt(land, trip ? actOf(trip) : 1, walk.prop) as unknown as HTMLElement,
+      h(
+        'div',
+        { class: 'rr-scene-head' },
+        // Le nom de l'histoire ne vient qu'une fois sur place.
+        h('span', { class: 'gp-title' }, ev.at ? e.name : ROAD_LANDS[land].name),
+        ev.at && e.tale ? h('span', { class: 'gp-sub' }, TALES[e.tale] ?? '') : null,
+        purse(s),
+      ),
+    ),
+    h(
+      'div',
+      { class: 'gp-body rr-telling' },
+      note
+        ? h(
+            'div',
+            { class: 'rr-came' },
+            ev.chose ? h('small', { class: 'chose' }, ev.chose) : null,
+            noteCard(note),
+          )
+        : h('p', { class: 'story' }, now.text),
+      list.length
+        ? h(
+            'div',
+            { class: 'sv-choices' },
+            ...list.map((o) =>
+              optionCard(o, {
+                state: s,
+                world: v.world,
+                why: eventProblem(s, o),
+                team,
+                thanks:
+                  thanksTo(o.needs) || (o.needs?.mark ? 'grâce à ce que vous avez remarqué' : ''),
+                hint: true,
+                dc: momentDc(s, o),
+                pick: (who) => v.pick(o.id, who),
+              }),
+            ),
+          )
+        : null,
+    ),
+    h(
+      'div',
+      { class: 'gp-foot' },
+      trail(s, e),
+      ev.ease && !note && list.some((o) => o.check)
+        ? h(
+            'span',
+            { class: 'gp-sub' },
+            ev.ease > 0
+              ? `Ce que vous avez appris compte déjà dans les chances (DD −${ev.ease}).`
+              : `Vous êtes mal partis, et cela compte dans les chances (DD +${-ev.ease}).`,
+          )
+        : null,
+      list.length ? null : go,
+    ),
+  ];
+}
+
 export function eventPanel(v: EventView): HTMLElement[] {
   const s = v.state;
   const e = roadEventById(s.road?.event?.id);
   if (!e) return [];
+  if (e.walk) return adventure(v, e, e.walk);
   const note = s.road?.event?.note;
   const team = speakersOf(s);
   return [
@@ -47,11 +164,7 @@ export function eventPanel(v: EventView): HTMLElement[] {
       { class: 'gp-head' },
       h('span', { class: 'gp-title' }, e.name),
       e.tale ? h('span', { class: 'gp-sub' }, TALES[e.tale] ?? '') : null,
-      h(
-        'span',
-        { class: 'gp-sub rr-purse' },
-        `${goldOwned(s)} po · ${s.survival?.works?.points ?? 0} pièces · ${s.road?.fuel ?? 0} braise · ${crans(s.road?.trip?.lead ?? 0)} d’avance`,
-      ),
+      purse(s),
     ),
     h(
       'div',

@@ -3,7 +3,7 @@
  * chacun. Sert à pied (lot 5) et en chemin (lot 6).
  */
 import type { Creature, FootFx, FootOption, GameState, World } from '@jeu-iso/shared';
-import { CHECK_NAMES, degreeChances, eventBonus, fxLines } from '@jeu-iso/shared';
+import { CHECK_NAMES, degreeChances, eventBonus, fxLines, hintsOf } from '@jeu-iso/shared';
 import { artId, heroLook } from '../render/art.ts';
 import { button, h, portraitImg } from './dom.ts';
 
@@ -19,19 +19,25 @@ export interface OptionView {
   /** À la place de « sans suite ». */
   blank?: string;
   extra?: HTMLElement | null;
+  /** Lot C : les chances et le prix sont exacts, le reste se devine. */
+  hint?: boolean;
+  /** Le DD, si ce que l'on a appris l'a changé. */
+  dc?: number;
   pick: (who?: string) => void;
 }
 
-const line = (fx: FootFx): HTMLElement[] =>
-  fxLines(fx).map(([t, good]) => h('i', { class: good ? 'up' : 'down' }, t));
+const line = (fx: FootFx, hint?: boolean): HTMLElement[] =>
+  (hint ? hintsOf(fx) : fxLines(fx)).map(([t, good]) => h('i', { class: good ? 'up' : 'down' }, t));
 
 export function optionCard(o: FootOption, v: OptionView): HTMLElement {
   const { check } = o;
-  const { why } = v;
+  const { why, hint } = v;
+  const dc = v.dc ?? check?.dc ?? 0;
   const cost = [
     o.cost?.gold ? `−${o.cost.gold} po` : '',
     o.cost?.works ? `−${o.cost.works} pièce${o.cost.works > 1 ? 's' : ''}` : '',
     o.cost?.fuel ? `−${o.cost.fuel} braise` : '',
+    o.cost?.lead ? `−${o.cost.lead} cran${o.cost.lead > 1 ? 's' : ''} d’avance` : '',
   ].filter(Boolean);
   return h(
     'div',
@@ -47,18 +53,20 @@ export function optionCard(o: FootOption, v: OptionView): HTMLElement {
       { class: 'fx' },
       ...cost.map((t) => h('i', { class: 'down' }, t)),
       ...(check ? [h('i', {}, 'Réussi :')] : []),
-      ...line(o.ok),
+      ...line(o.ok, hint),
       ...(o.ok.fight || !fxLines(o.ok).length
-        ? [h('i', {}, o.ok.fight ? '' : (v.blank ?? 'sans suite'))]
+        ? [h('i', {}, o.ok.fight ? '' : (v.blank ?? (hint ? 'rien de sûr' : 'sans suite')))]
         : []),
     ),
-    o.crit ? h('span', { class: 'fx' }, h('i', {}, 'Réussite critique :'), ...line(o.crit)) : null,
+    o.crit && !hint
+      ? h('span', { class: 'fx' }, h('i', {}, 'Réussite critique :'), ...line(o.crit))
+      : null,
     check && o.ko
       ? h(
           'span',
           { class: 'fx' },
           h('i', {}, 'Raté :'),
-          ...(fxLines(o.ko).length ? line(o.ko) : [h('i', {}, 'rien')]),
+          ...(fxLines(o.ko).length ? line(o.ko, hint) : [h('i', {}, 'rien')]),
         )
       : null,
     v.extra ?? null,
@@ -69,7 +77,7 @@ export function optionCard(o: FootOption, v: OptionView): HTMLElement {
         ? v.team
             .map((c) => {
               const bonus = eventBonus(v.world, c, check.skill);
-              const odds = degreeChances(bonus, check.dc);
+              const odds = degreeChances(bonus, dc);
               return { c, bonus, pct: Math.round((odds.success + odds.critSuccess) * 100) };
             })
             .sort((a, b) => b.pct - a.pct)
@@ -79,7 +87,7 @@ export function optionCard(o: FootOption, v: OptionView): HTMLElement {
                 {
                   type: 'button',
                   class: 'sv-try',
-                  title: `${CHECK_NAMES[check.skill]} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${check.dc}`,
+                  title: `${CHECK_NAMES[check.skill]} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc}`,
                   onclick: () => v.pick(c.id),
                 },
                 portraitImg(artId(c, heroLook(v.state))),

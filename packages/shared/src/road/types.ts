@@ -8,6 +8,7 @@ import type { FactionId, SceneId } from '../data/scenes.ts';
 import type { Pos } from '../grid/types.ts';
 import type { FootFx, FootId } from '../data/foot.ts';
 import type { PassengerId } from '../data/passengers.ts';
+import type { LandId, SignId } from '../data/lands.ts';
 import type { GhostConvoy, ModuleFx } from '../data/convoys.ts';
 import type { VowId } from '../data/wagons.ts';
 import type { EventRoll } from '../state/types.ts';
@@ -111,6 +112,8 @@ export type StopKind =
   | 'abri'
   | 'autel'
   | 'captif'
+  /** Un lieu-dit : une aventure, et rien d'autre. */
+  | 'lieu'
   | 'col';
 
 export interface Stop {
@@ -120,8 +123,19 @@ export interface Stop {
   /** Voie : −1 au nord, 1 au sud. */
   lane: -1 | 0 | 1;
   kind: StopKind;
-  /** L'autre possibilité, dans la rumeur. */
-  other: StopKind;
+  /** Le paysage que l'on voit de loin. */
+  land?: LandId;
+  /** L'aventure qui attend là (data/adventures). */
+  event?: string;
+  /** Ce que l'on croit savoir (road/signs.ts) : une phrase, des indices, des traces, un danger. */
+  omen?: string;
+  signs?: { id: SignId; lie?: boolean }[];
+  trace?: string;
+  danger?: number;
+  /** Une couronne sur une borne : une élite, ou un faussaire. */
+  crown?: boolean;
+  /** Observé : 1, sans indice faux ; 2, on sait ce que c'est. */
+  clear?: 1 | 2;
   /** Poursuite qui s'y joue (stages.ts). */
   pursuit?: string;
   /** Une élite la mène (data/elites.ts). */
@@ -227,6 +241,8 @@ export type HaltAct =
   | { do: 'vow'; vow: VowId }
   /** Prendre du temps : un cran d'avance contre des soins, des réparations ou une fouille. */
   | { do: 'linger'; what: 'repair' | 'rest' | 'dig' }
+  /** Regarder l'horizon, une fois par halte. */
+  | { do: 'scout'; who?: string }
   /** Partir vers ce lieu de la carte. */
   | { do: 'travel'; to: number }
   | { do: 'leave' };
@@ -295,6 +311,7 @@ export type RoadResume =
   | { do: 'event'; option: string; who: string }
   | { do: 'foot'; spot: number; option: string; who: string }
   | { do: 'extort'; who: string }
+  | { do: 'scout'; who: string }
   | { do: 'approach'; choice: string; who: string }
   | { do: 'midi'; answer: 'bargain' | 'faithful'; who: string };
 
@@ -303,6 +320,23 @@ export interface GivenOrder {
   by: string;
   kind: RoadOrder;
   failed?: boolean;
+}
+
+/** Une aventure en cours : on la découvre pas à pas (road/encounters.ts). */
+export interface RoadAdventure {
+  id: string;
+  /** Lignes d'arrivée déjà lues. */
+  beat?: number;
+  /** Où l'on en est : avant le cœur de l'histoire, au cœur, après. */
+  at?: 'avant' | 'coeur' | 'apres';
+  /** Ce que l'on a remarqué, et de combien la suite en est facilitée. */
+  marks?: string[];
+  ease?: number;
+  /** Le dernier choix, et ce qu'il a donné. */
+  chose?: string;
+  note?: { ok: boolean; text: string; roll?: string; lines: [string, boolean][] };
+  /** Après cette note : la suite, ou plus rien. */
+  next?: 'coeur' | 'apres';
 }
 
 export interface RoadState {
@@ -330,10 +364,9 @@ export interface RoadState {
   /** À pied : la carte, ce qu'on y a déjà vu (road/walk.ts). */
   walk?: WalkState;
   /** En chemin : l'événement devant lequel on est, puis ce qu'il en est sorti. */
-  event?: {
-    id: string;
-    note?: { ok: boolean; text: string; roll?: string; lines: [string, boolean][] };
-  };
+  event?: RoadAdventure;
+  /** Lieu d'où l'on a déjà observé l'horizon (−1 : le départ). */
+  scouted?: number;
   /** Événements déjà vus, avec leur issue ; étapes des histoires. */
   tales?: { id: string; choice: string; text: string }[];
   flags?: string[];
@@ -376,6 +409,7 @@ export interface RoadState {
   /** Où l'on s'arrête, et combien de fois on y a fouillé. */
   site?: {
     kind: StopKind | 'entracte' | 'depart' | 'victoire' | 'aube' | 'passage';
+    land?: LandId;
     digs?: number;
     foot?: FootId;
   };

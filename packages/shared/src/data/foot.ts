@@ -43,6 +43,9 @@ export interface FootFx {
   card?: 1 | 2 | 3;
   thing?: boolean;
   find?: FindId;
+  /** Dans une aventure : la suite est plus facile (DD), ou l'on a remarqué quelque chose. */
+  ease?: number;
+  mark?: string;
   /** Ceux qui sortent de l'ombre : on se bat, puis on touche `spoils`. */
   fight?: readonly string[];
   spoils?: Omit<FootFx, 'fight' | 'spoils'>;
@@ -51,7 +54,8 @@ export interface FootFx {
 export interface FootOption {
   id: string;
   name: string;
-  cost?: { works?: number; fuel?: number; gold?: number };
+  /** `lead` : en crans. */
+  cost?: { works?: number; fuel?: number; gold?: number; lead?: number };
   check?: { skill: EventCheck; dc: number };
   ok: FootFx;
   crit?: FootFx;

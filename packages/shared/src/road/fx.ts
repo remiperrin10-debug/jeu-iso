@@ -65,6 +65,14 @@ export function fxLines(fx: FootFx): [string, boolean][] {
   if (fx.card)
     out.push([['Une carte', 'Une carte rare', 'Une carte épique'][fx.card - 1] ?? '', true]);
   if (fx.thing) out.push(['Un objet ou une arme', true]);
+  if (fx.ease)
+    out.push([
+      fx.ease > 0
+        ? `La suite sera plus facile (DD −${fx.ease})`
+        : `La suite sera plus difficile (DD +${-fx.ease})`,
+      fx.ease > 0,
+    ]);
+  if (fx.mark) out.push(['Vous avez remarqué quelque chose', true]);
   if (fx.passenger) out.push(['Un passager', true]);
   const gift = fx.flag ? FLAG_GIFTS[fx.flag] : undefined;
   if (gift) out.push([gift, true]);
@@ -77,6 +85,37 @@ export function fxLines(fx: FootFx): [string, boolean][] {
   if (fx.spoils)
     for (const [t, good] of fxLines(fx.spoils)) if (good) out.push([`${t} si vous gagnez`, true]);
   return out;
+}
+
+/** Avant de choisir : de quoi il s'agit, jamais combien (lot C). */
+export function hintsOf(fx: FootFx | undefined): [string, boolean][] {
+  if (!fx) return [];
+  const out: [string, boolean][] = [];
+  const both = (n: number | undefined, up: string, down: string): void => {
+    if (n) out.push([n > 0 ? up : down, n > 0]);
+  };
+  if (fx.fight) out.push(['Il faudra se battre', false]);
+  both(fx.gold, 'De l’or', 'De l’or perdu');
+  both(fx.works, 'Des pièces', 'Des pièces perdues');
+  both(fx.fuel, 'De la braise', 'De la braise perdue');
+  both(fx.lead, 'Du temps gagné', 'Du temps perdu');
+  both(fx.heal, 'De quoi souffler', 'Tout le monde y laisse des plumes');
+  both(fx.beast, 'Du bien à Grand-Mère', 'Du mal à Grand-Mère');
+  both(fx.wagon, 'Des wagons réparés', 'Des wagons abîmés');
+  if (fx.harm) out.push(['Des blessures', false]);
+  if (fx.tender) out.push(['Du bien à Grand-Mère', true]);
+  if (fx.heroPoint) out.push(['Du courage', true]);
+  for (const r of [fx.rep, fx.also])
+    if (r) out.push([`${FACTIONS[r[0]].short} : ${r[1] > 0 ? 'en bien' : 'en mal'}`, r[1] > 0]);
+  if (fx.card || fx.thing || fx.find) out.push(['Quelque chose à garder', true]);
+  both(fx.ease, 'Un avantage pour la suite', 'Une suite plus difficile');
+  if (fx.mark) out.push(['Une piste', true]);
+  if (fx.passenger || fx.guard) out.push(['Quelqu’un à bord', true]);
+  if (fx.oldWagon) out.push(['Un wagon', true]);
+  if (fx.flag) out.push(['Cela aura des suites', true]);
+  if (fx.trouble) out.push(['Des ennuis, plus tard', false]);
+  if (fx.spoils) out.push(['Un butin, si l’on gagne', true]);
+  return out.filter(([t], i) => out.findIndex(([u]) => u === t) === i);
 }
 
 /** L'effet qui sort de ce jet (ou du choix lui-même, s'il n'en demande pas). */

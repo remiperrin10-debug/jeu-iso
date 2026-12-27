@@ -57,6 +57,7 @@ export function walkPanel(v: WalkView): HTMLElement[] {
       world: v.world,
       why: footProblem(s, i, o),
       team: near,
+      hint: true,
       extra: rider ? passengerCard(rider) : null,
       pick: (who) => v.attempt(i, o.id, who),
     });
