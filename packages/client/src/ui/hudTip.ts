@@ -14,6 +14,8 @@ export interface TipRect {
 }
 
 const MARGIN = 12;
+/** On reste sur la même chose : l'infobulle dit tout. */
+const UNFOLD_MS = 1300;
 
 export class HudTip {
   private readonly el = h('div', { class: 'hud-tip hidden', role: 'status' });
@@ -21,6 +23,7 @@ export class HudTip {
   private avoid: readonly TipRect[] = [];
   private on = false;
   text = '';
+  private timer = 0;
 
   /** Rangée à gauche : la souris (ou ce qu'elle vise) était dans le coin habituel. */
   private left = false;
@@ -65,12 +68,42 @@ export class HudTip {
   }
 
   setText(text: string): this {
+    if (text === this.text && this.el.childElementCount > 0) return this;
     this.text = text;
-    const [head, ...lines] = text.split('\n');
+    // La même raison ne se lit pas deux fois.
+    const [head, ...lines] = [...new Set(text.split('\n'))];
+    // Ce qui bloque et ce qui met les vôtres en danger ne se cache jamais.
+    const vital = (l: string): boolean =>
+      /ALLIÉ|Allié|Attention|Impossible|Hors d’atteinte/.test(l);
+    const kept = new Set([...lines.filter(vital), ...lines.filter((l) => !vital(l))].slice(0, 2));
+    for (const l of lines) if (vital(l)) kept.add(l);
+    const more = lines.filter((l) => !kept.has(l)).length;
     this.el.replaceChildren(
       h('b', {}, head ?? ''),
-      ...lines.map((l) => h('div', { class: l.startsWith('  ') ? 'in' : '' }, l.trim())),
+      ...lines.map((l) =>
+        h(
+          'div',
+          {
+            class: [
+              l.startsWith('  ') ? 'in' : '',
+              kept.has(l) ? '' : 'more',
+              /^(Impossible|Hors d’atteinte)/.test(l) ? 'ko' : '',
+            ]
+              .filter(Boolean)
+              .join(' '),
+          },
+          l.trim(),
+        ),
+      ),
+      ...(more > 1 ? [h('div', { class: 'etc' }, 'Restez dessus pour le détail')] : []),
     );
+    // Une seule ligne de plus : autant la montrer.
+    this.el.classList.toggle('full', more === 1);
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => {
+      this.el.classList.add('full');
+      this.layout();
+    }, UNFOLD_MS);
     this.el.classList.toggle('hidden', !this.on || !text);
     this.layout();
     return this;

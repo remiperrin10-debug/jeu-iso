@@ -11,6 +11,8 @@ import { FONT_TEXT } from './skin.ts';
 
 /** Profondeur des silhouettes : au-dessus de tout le décor. */
 const SILHOUETTE_DEPTH = 1_500_000;
+/** Au-dessus du mur de noir (render/roadView.ts). */
+const LIT_LIFT = 1_880_000;
 const ENEMY_COLOR = 0xb8403a;
 const SHADE_TINT = 0x241f33;
 /** Lot 7 : gardes du fortin (alliés menés par l'ordinateur). */
@@ -462,11 +464,27 @@ export class CharacterView {
     this.ring.setVisible(mode !== 'none').setTint(mode === 'active' ? 0x5fe3ff : 0xffe066);
   }
 
+  /** Rogue Road, la nuit : le noir couvre le décor, pas les pions ni leur socle. */
+  setLit(on: boolean): void {
+    if (this.lit === on) return;
+    this.lit = on;
+    this.base.setAlpha(on ? 1 : 0.75).setScale(on ? 1.02 : 0.86);
+    this.fade();
+    this.container.setDepth(this.depth + (on ? LIT_LIFT : 0));
+  }
+  private lit = false;
+
+  /** Masqué ou vu de loin : à demi effacé, mais jamais perdu dans le noir. */
+  private fade(): void {
+    const a = this.spotted ? 0.6 : this.concealed ? 0.45 : 1;
+    this.body.setAlpha(this.lit ? Math.max(0.85, a) : a);
+  }
+
   /** Lot 8 : créature masquée (lumière faible) : à demi effacée. */
   setConcealed(concealed: boolean): void {
     if (this.concealed === concealed) return;
     this.concealed = concealed;
-    this.body.setAlpha(concealed ? 0.45 : 1);
+    this.fade();
   }
   private concealed = false;
 
@@ -474,7 +492,7 @@ export class CharacterView {
   setSpotted(spotted: boolean): void {
     if (this.spotted === spotted) return;
     this.spotted = spotted;
-    this.body.setAlpha(spotted ? 0.6 : this.concealed ? 0.45 : 1);
+    this.fade();
     if (this.figure) {
       if (spotted) this.body.setTint(SPOTTED_TINT);
       else if (this.shade) this.body.setTint(SHADE_TINT);
@@ -989,7 +1007,9 @@ export class CharacterView {
     this.depth = Math.max(depthOf(from.x, from.y, za, true), depthOf(to.x, to.y, zb, true));
     // Vue tactique : rien ne passe devant un jeton, pas même la case voisine.
     if (this.token) this.depth += 1_000_000;
-    this.container.setPosition(this.feet.x, this.feet.y).setDepth(this.depth);
+    this.container
+      .setPosition(this.feet.x, this.feet.y)
+      .setDepth(this.depth + (this.lit ? LIT_LIFT : 0));
     this.silhouette.setPosition(this.feet.x, this.feet.y);
   }
 

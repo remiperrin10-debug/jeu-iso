@@ -6,6 +6,7 @@ import {
   answerApproach,
   walkIntent,
   eventIntent,
+  fateIntent,
   answerNight,
   prepareRoad,
   salvoIntent,
@@ -107,6 +108,8 @@ export function applyIntent(
       `En attente de la réaction de ${who} (${pending.question.title}).`,
     );
   }
+  if (state.road?.fate && intent.type !== 'roadFate' && /^(road|move$)/.test(intent.type))
+    return reject('not_allowed', 'Un jet attend votre décision.');
   switch (intent.type) {
     case 'select':
       return applySelect(state, intent.characterIds);
@@ -181,6 +184,8 @@ export function applyIntent(
         intent,
         answers,
       );
+    case 'roadFate':
+      return applyWithCtx(state, world, (ctx) => fateIntent(ctx, intent.reroll), intent, answers);
     case 'roadWalk':
       return applyWithCtx(state, world, (ctx) => walkIntent(ctx, intent.act), intent, answers);
     case 'roadApproach':

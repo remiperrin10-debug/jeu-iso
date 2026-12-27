@@ -35,7 +35,7 @@ import { moveVehicle, roadMoved } from './vehicles.ts';
 
 export const BUGGY = { name: 'La Guêpe', cost: 5, hp: 40, seats: 3 };
 export const STEER_COST: Readonly<Record<SteerOrder, number>> = {
-  launch: 2,
+  launch: 1,
   slide: 1,
   lane: 1,
   cross: 2,

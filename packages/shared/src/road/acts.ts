@@ -10,7 +10,6 @@ import { openShop } from './halt.ts';
 import { ACTS, actOf, drawTrip, startLead, stopAt } from './journey.ts';
 import type { ActId } from './journey.ts';
 import { wagonsOf } from './layout.ts';
-import { speak } from './voices.ts';
 import { crewOf, mendCrew } from './worn.ts';
 
 export const isTrophy = (id: string): boolean => id.startsWith('trophee-');
@@ -77,7 +76,6 @@ export function nextAct(ctx: Ctx, won: boolean): void {
     `Grand-Mère : jusqu’à ${REST_BEAST} PV rendus ; chaque wagon : jusqu’à ${REST_WAGON}`,
   ];
   openShop(ctx);
-  speak(ctx, [act === 2 ? 'act2' : 'act3', won ? 'chief' : 'held']);
   // On n'entre pas dans un acte trop jeune, même quand on a évité les combats.
   const level = run.level ?? 3;
   if (!run.pendingLevel && level < act + 2) {

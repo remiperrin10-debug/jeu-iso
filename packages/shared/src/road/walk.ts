@@ -4,6 +4,7 @@
  */
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
+import { readyRoadHero } from '../combat/heroPowers4.ts';
 import { startCombat } from '../combat/turns.ts';
 import { FOOT_MAPS } from '../data/foot.ts';
 import type { FootFx, FootOption, FootSpot } from '../data/foot.ts';
@@ -12,9 +13,11 @@ import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
 import { cellsByDistance, placeAround } from '../state/formation.ts';
 import { newCreature } from '../state/initialState.ts';
-import type { Creature, GameState } from '../state/types.ts';
+import type { Creature, EventRoll, GameState } from '../state/types.ts';
+import { restParty } from '../survival/run.ts';
 import { forgetVision } from '../vision/view.ts';
-import { applyFx, resolve } from './fx.ts';
+import { castFate } from './fate.ts';
+import { applyFx, outcome } from './fx.ts';
 import { ROAD_MAP } from './layout.ts';
 import { liftFallen } from './worn.ts';
 import { gripe, seatProblem } from './passengers.ts';
@@ -158,7 +161,30 @@ export function tryFoot(ctx: Ctx, i: number, optionId: string, whoId?: string): 
     if (walk.id === 'pied-puits' && i === 2) gripe(ctx, 'toll');
   }
   walk.done = [...walk.done, i];
-  const { fx, roll, ok } = resolve(ctx, option, who);
+  const roll = option.check
+    ? castFate(ctx, who, option.check.skill, option.check.dc, spot.name, {
+        do: 'foot',
+        spot: i,
+        option: option.id,
+        who: who.id,
+      })
+    : undefined;
+  if (roll !== null) endFoot(ctx, i, option.id, who, roll);
+}
+
+/** Le jet est décidé : ce qui en sort. */
+export function endFoot(
+  ctx: Ctx,
+  i: number,
+  optionId: string,
+  who: Creature,
+  cast?: EventRoll,
+): void {
+  const road = ctx.s.road;
+  const walk = road?.walk;
+  const option = walk && spotAt(walk, i)?.options.find((o) => o.id === optionId);
+  if (!road || !walk || !option) fail('not_allowed', 'Choix inconnu.');
+  const { fx, roll, ok } = outcome(option, who, cast);
   settleFx(ctx, road, walk, i, fx, who, roll, ok);
 }
 
@@ -229,6 +255,7 @@ function ambush(ctx: Ctx, walk: WalkState, i: number, fx: FootFx): void {
   s.survival.phase = 'fight';
   s.survival.tally = { heartLost: 0, guardsLost: 0, mageKills: 0, rounds: 0 };
   s.selectedIds = [];
+  readyRoadHero(ctx);
   startCombat(ctx, lead);
 }
 
@@ -240,6 +267,8 @@ export function walkWon(ctx: Ctx): void {
   if (!road || !walk || !s.survival) return;
   s.creatures = s.creatures.filter((c) => c.side !== 'enemy');
   liftFallen(ctx, true);
+  // Comme après une poursuite : les sorts et les états, pas les PV.
+  restParty(ctx);
   s.survival.phase = 'prep';
   s.selectedIds = walkersOf(s).map((c) => c.id);
   const fight = walk.fight;

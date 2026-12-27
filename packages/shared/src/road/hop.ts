@@ -21,6 +21,7 @@ export function hopPlan(s: GameState, world: World, me: Creature, target: Pos): 
   const combat = s.combat;
   const index = world.maps[ROAD_MAP];
   if (!s.road || !combat || !index || me.mapId !== ROAD_MAP || me.prone) return null;
+  if (samePos(me.pos, target)) return null;
   const lands = (from: Pos): boolean =>
     leapTargets(s, world, { ...me, pos: from }).some((c) => samePos(c, target));
   if (combat.actionsLeft >= 1 && lands(me.pos)) return { to: toPos(target), actions: 1, run: 0 };

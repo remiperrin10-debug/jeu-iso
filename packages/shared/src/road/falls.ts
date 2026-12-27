@@ -18,6 +18,7 @@ import {
   setProne,
   templateOf,
 } from '../combat/core.ts';
+import { canAct } from '../rules/geometry.ts';
 import { GRAB_EDGE_DC } from '../combat/chasm.ts';
 import { heroPointsEligible, heroPointsOf } from '../combat/heroPoints.ts';
 import { MIDI_ID } from '../data/roadFoes.ts';
@@ -222,8 +223,40 @@ export function loseVehicle(ctx: Ctx, v: RoadVehicle, why: string): void {
   s.creatures = s.creatures.filter((c) => !works.has(c.id));
   road.vehicles = road.vehicles.filter((x) => x.id !== v.id);
   roadMoved(ctx);
-  for (const c of aboard) if (!c.structure) swept(ctx, c);
+  for (const c of aboard) if (!c.structure && !(c.chief && jumpsClear(ctx, c))) swept(ctx, c);
   if (v.kind === 'fourgon') closeRanks(ctx, v);
+}
+
+/** Un chef ne finit pas sous les roues : il saute sur le fourgon voisin, ou à votre bord. */
+function jumpsClear(ctx: Ctx, chief: Creature): boolean {
+  const s = ctx.s;
+  const index = ctx.world.maps[ROAD_MAP];
+  if (!canAct(chief) || !index) return false;
+  const free = (keep: (p: { x: number; y: number }) => boolean): Pos | undefined => {
+    const c = index.def.cells
+      .filter((k) => k.walkable && keep(k) && !occupant(s, ROAD_MAP, k, chief.id))
+      .sort(
+        (a, b) =>
+          Math.hypot(a.x - chief.pos.x, a.y - chief.pos.y) -
+          Math.hypot(b.x - chief.pos.x, b.y - chief.pos.y),
+      )[0];
+    return c && toPos(c);
+  };
+  const to =
+    free((p) => {
+      const on = vehicleAt(s, p);
+      return !!on && on.kind === 'fourgon' && on.leaving === undefined;
+    }) ?? free((p) => onConvoy(p) && !!vehicleAt(s, p));
+  if (!to) return false;
+  const from = toPos(chief.pos);
+  chief.pos = to;
+  ctx.events.push({ type: 'pushed', creatureId: chief.id, path: [from, to] });
+  call(
+    ctx,
+    `${chief.name.split(',')[0]} saute ${onConvoy(to) ? 'à votre bord' : 'sur le fourgon voisin'} !`,
+    'bad',
+  );
+  return true;
 }
 
 /** Dégâts à un véhicule. Un wagon brisé tient tant que d'autres le suivent ; la queue se décroche. */

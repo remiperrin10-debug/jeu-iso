@@ -134,11 +134,12 @@ describe('l’offre de Monseigneur Midi', () => {
   it('marchander : moins cher, ou un char de plus', () => {
     const seen = { cheap: false, extra: false };
     for (let n = 1; n < 40; n++) {
-      const s = apply(
+      let s = apply(
         { ...offer(), rng: seedState(n) },
         { type: 'roadAnswer', answer: 'bargain' },
         world,
       );
+      if (s.road?.fate) s = apply(s, { type: 'roadFate', reroll: false }, world);
       if (s.road?.parley.price === 'braise') {
         seen.cheap = true;
         const paid = apply(s, { type: 'roadAnswer', answer: 'accept' }, world);
@@ -153,7 +154,8 @@ describe('l’offre de Monseigneur Midi', () => {
     expect(seen).toEqual({ cheap: true, extra: true });
   });
   it('parler aux fidèles : il s’en souvient, réussi ou non', () => {
-    const s = apply(offer(), { type: 'roadAnswer', answer: 'faithful' }, world);
+    let s = apply(offer(), { type: 'roadAnswer', answer: 'faithful' }, world);
+    if (s.road?.fate) s = apply(s, { type: 'roadFate', reroll: false }, world);
     expect(s.road?.grudge).toBe(true);
     const f = apply(s, { type: 'roadAnswer', answer: 'refuse' }, world);
     expect(f.road?.zeal).toBe(1);
@@ -325,7 +327,7 @@ describe('les rênes', () => {
     const calm = apply(s, { type: 'drive', creatureId: hero(s).id, order: 'steady' }, world);
     expect(calm.road?.pace).toBe('steady');
   });
-  it('freiner : les chars filent devant et perdent leur manœuvre', () => {
+  it('freiner : les chars filent devant et gardent leur manœuvre', () => {
     const base = turnOf(chase(), '');
     const me = hero(base);
     turnOf(base, me.id);
@@ -339,7 +341,7 @@ describe('les rênes', () => {
       if (s.road?.pace === 'bolt' || char(s, 'char-1').slot === 3) continue;
       done = true;
       expect(char(s, 'char-1').x).toBe(SLOTS[char(s, 'char-1').slot ?? 0]);
-      expect(char(s, 'char-1').plan).toEqual({ kind: 'hold' });
+      expect(char(s, 'char-1').plan).toEqual({ kind: 'close' });
       expect(s.combat?.actionsLeft).toBe(2);
     }
     expect(done).toBe(true);

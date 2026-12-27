@@ -10,6 +10,7 @@ import type { FootFx, FootId } from '../data/foot.ts';
 import type { PassengerId } from '../data/passengers.ts';
 import type { GhostConvoy, ModuleFx } from '../data/convoys.ts';
 import type { VowId } from '../data/wagons.ts';
+import type { EventRoll } from '../state/types.ts';
 import type { EliteId } from '../data/elites.ts';
 import type { StartId } from '../data/starts.ts';
 
@@ -186,6 +187,8 @@ export interface RoadMarket {
   /** Déjà fait à cette halte. */
   fed?: boolean;
   trained?: boolean;
+  /** On y a déjà acheté : trop tard pour le racketter. */
+  used?: boolean;
 }
 
 /** Ce que l'on fait à une halte. */
@@ -272,6 +275,21 @@ export interface Salvo {
 /** Ordres du conducteur de votre char. */
 export type SteerOrder = 'launch' | 'slide' | 'lane' | 'cross' | 'ram' | 'dock';
 
+/** Où reprendre quand le jet est décidé. */
+export type RoadResume =
+  | { do: 'event'; option: string; who: string }
+  | { do: 'foot'; spot: number; option: string; who: string }
+  | { do: 'extort'; who: string }
+  | { do: 'approach'; choice: string; who: string }
+  | { do: 'midi'; answer: 'bargain' | 'faithful'; who: string };
+
+export interface GivenOrder {
+  round: number;
+  by: string;
+  kind: RoadOrder;
+  failed?: boolean;
+}
+
 export interface RoadState {
   /** crew : on compose l'équipage ; offer : Monseigneur parle ; chase : poursuite ; over : fini. */
   step:
@@ -304,6 +322,10 @@ export interface RoadState {
   /** Événements déjà vus, avec leur issue ; étapes des histoires. */
   tales?: { id: string; choice: string; text: string }[];
   flags?: string[];
+  /** Jet hors combat raté, point d'héroïsme en poche : s'y tenir, ou relancer (road/fate.ts). */
+  fate?: { title: string; roll: EventRoll; then: RoadResume };
+  /** Le dernier jet hors combat, que la roue montre une fois ; `n` les compte. */
+  thrown?: { n: number; title: string; roll: EventRoll };
   /** Rien n'arrive en chemin (essais). */
   calm?: boolean;
   /** Degré choisi au départ, de 0 à 5 (data/degrees.ts) ; convoi de départ. */
@@ -323,9 +345,6 @@ export interface RoadState {
   unmasked?: boolean;
   /** Le convoi de votre dernière défaite. */
   ghost?: GhostConvoy;
-  /** Ce qui se dit à cette halte, et ce qui s'est déjà dit. */
-  voice?: string;
-  said?: string[];
   /** Poursuites, rencontres et lieux des actes précédents. */
   seen?: string[];
   /** Treize : dernier round où elle a parlé à Grand-Mère. */
@@ -380,8 +399,10 @@ export interface RoadState {
   /** Mesures de braise. */
   fuel: number;
   pace: RoadPace;
-  /** Dernier ordre donné, et le round où il l'a été. */
-  order?: { round: number; by: string; kind: RoadOrder; failed?: boolean };
+  /** L'ordre du siège : le dernier, et le round où il l'a été (Treize en donne en plus). */
+  order?: GivenOrder;
+  /** Tous les ordres de ce round et du précédent, dans l'ordre où ils ont été donnés. */
+  given?: GivenOrder[];
   /** Le convoi zigzague : sauter d'un bord à l'autre demande un jet, jusqu'à la fin de ce round. */
   weaving?: number;
   /** Pilote recruté (absent : le Cocher). */

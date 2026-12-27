@@ -525,12 +525,18 @@ function carryOut(ctx: Ctx, v: RoadVehicle): void {
       hurtVehicle(ctx, v, rollDice(ctx, ram.count, 8).total, 'Le choc en retour');
       return;
     }
-    case 'hook':
-      if (!wagonAtSlot(s, slot)) return;
+    case 'hook': {
+      // Freiner ou galoper a pu l'amener devant des parois pleines, ou devant Grand-Mère.
+      const w = wagonAtSlot(s, slot);
+      if (!w || (!car && WAGONS[w.kind as WagonKind].walled)) {
+        log(ctx, 'info', `${v.name} jette ses planches dans le vide.`);
+        return;
+      }
       v.hooked = true;
       roadMoved(ctx);
       call(ctx, `${v.name} jette ses planches et ses grappins.`, 'bad');
       return;
+    }
     case 'haul':
       strikeConvoy(ctx, v, 3, `Les grappins de ${v.name}`);
       return;

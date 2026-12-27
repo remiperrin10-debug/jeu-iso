@@ -5,8 +5,6 @@
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
-import type { VoiceCue } from '../data/voices.ts';
-import { speak } from './voices.ts';
 import { liftFallen } from './worn.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
 import { companionSpec, companionTemplateId } from '../data/pregens.ts';
@@ -17,7 +15,7 @@ import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
 import { cellsByDistance } from '../state/formation.ts';
 import { newCreature } from '../state/initialState.ts';
-import type { Creature, GameState } from '../state/types.ts';
+import type { Creature, EventRoll, GameState } from '../state/types.ts';
 import { restParty } from '../survival/run.ts';
 import { addWagon, arrange, isLoosed, upgrade, upgradeProblem } from './convoy.ts';
 import { BENCH_X, ROAD_MAP, onConvoy, wagonsOf, working } from './layout.ts';
@@ -26,7 +24,8 @@ import { onDeck, sceneSpoils } from './scene.ts';
 import { pursuitOf } from './stages.ts';
 import { isRefugee } from '../data/scenes.ts';
 import type { FootOption } from '../data/foot.ts';
-import { applyFx, resolve } from './fx.ts';
+import { castFate } from './fate.ts';
+import { applyFx, outcome } from './fx.ts';
 import { BUGGY } from './buggy.ts';
 import { GEAR, gearProblem } from './gear.ts';
 import { rides } from './passengers.ts';
@@ -219,14 +218,6 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     gains.push(`La Serre : ${hp} PV rendus à chacun`);
   }
 
-  const cues: VoiceCue[] = [
-    ...(lifted.length > 0 ? (['worn'] as const) : []),
-    ...(paid ? (['paid'] as const) : []),
-    ...(road.tally.wagons.length > 0 && !paid ? (['wagon'] as const) : []),
-    ...(p.dark ? (['night'] as const) : []),
-    ...(p.id === 'midi' && !paid ? (['refused'] as const) : []),
-    ...(road.tally.seen.length > 0 ? (['seen'] as const) : []),
-  ];
   road.total = wholeTally(road);
   road.tally = freshTally();
   if (!road.trip) road.stage = (road.stage ?? 1) + 1;
@@ -245,6 +236,7 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
   };
   for (const k of [
     'order',
+    'given',
     'weaving',
     'pilotDown',
     'extra',
@@ -286,7 +278,6 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     wagonsOf(s).map((w) => w.id),
   );
   road.gains = gains;
-  if (road.trip) speak(ctx, cues);
   // Avec une carte, on ne trouve un marchand que là où elle le dit.
   if (!road.trip) openShop(ctx);
   log(ctx, 'turn', `Une halte.${gains.length ? ` ${gains.join('. ')}.` : ''}`);
@@ -376,9 +367,9 @@ export function haltProblem(s: GameState, act: HaltAct): string | null {
     case 'gear':
       return gearProblem(s, act.wagon, act.gear);
     case 'extort':
-      return road.site?.kind === 'marchand'
-        ? null
-        : 'Trop de monde, ici, pour ce genre de conversation.';
+      if (road.site?.kind !== 'marchand')
+        return 'Trop de monde, ici, pour ce genre de conversation.';
+      return market?.used ? 'Trop tard : il a déjà votre argent, et il vous a souri.' : null;
     case 'buggy':
       return road.buggy ? 'Une Guêpe suffit.' : pay(BUGGY.cost, 'works');
     case 'repair': {
@@ -462,6 +453,7 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
   const why = haltProblem(s, act);
   if (why || !road || !run?.works) fail('not_allowed', why ?? 'Ce n’est pas une halte.');
   const market = road.market ?? { wagons: [], recruits: [], pilots: [] };
+  if (road.market && TRADE.includes(act.do) && act.do !== 'extort') road.market.used = true;
   const spend = (w: number, f: number): void => {
     if (run.works) run.works = { ...run.works, points: run.works.points - w };
     road.fuel -= f;
@@ -486,7 +478,7 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       return;
     }
     case 'extort':
-      extort(ctx, road, act.who);
+      extort(ctx, act.who);
       return;
     case 'buggy':
       spend(BUGGY.cost, 0);
@@ -589,15 +581,26 @@ export const EXTORT: FootOption = {
   },
 };
 
-/** Le marchand ne vend plus rien ici, et les autres sauront. */
-function extort(ctx: Ctx, road: RoadState, whoId?: string): void {
+/** On s'avance, et l'on parle bas. */
+function extort(ctx: Ctx, whoId?: string): void {
   const s = ctx.s;
   const team = s.creatures.filter(
     (c) => (c.id === s.survival?.heroId || !!c.companion) && !c.dead && !c.structure,
   );
   const who = team.find((c) => c.id === whoId) ?? team[0];
   if (!who) fail('not_allowed', 'Personne ne s’avance.');
-  const { fx, roll } = resolve(ctx, EXTORT, who);
+  const roll = castFate(ctx, who, 'intimidation', EXTORT_DC, 'Le racket', {
+    do: 'extort',
+    who: who.id,
+  });
+  if (roll) endExtort(ctx, who, roll);
+}
+
+/** Le marchand ne vend plus rien ici, et les autres sauront. */
+export function endExtort(ctx: Ctx, who: Creature, cast: EventRoll): void {
+  const { road } = ctx.s;
+  if (!road) return;
+  const { fx, roll } = outcome(EXTORT, who, cast);
   const lines = applyFx(ctx, road, fx, who);
   delete road.market;
   road.robbed = (road.robbed ?? 0) + 1;

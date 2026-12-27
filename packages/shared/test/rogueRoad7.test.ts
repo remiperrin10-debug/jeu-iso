@@ -11,7 +11,6 @@ import {
   PURSUITS,
   ROAD_EVENTS,
   ROAD_KITS,
-  VOICES,
   WORN_SHARE,
   ahead,
   blazeDice,
@@ -399,7 +398,7 @@ describe('Les héros sur la Route', () => {
     expect(hero.unconscious).toBe(true);
   });
 
-  it('Treize : un ordre de plus, sans action ni braise, et la moitié des blessures de la bête', () => {
+  it('Treize : un ordre de plus, pour une action et sans braise, et la moitié des blessures de la bête', () => {
     const s = facing('meute', fresh('treize'), 'chasse');
     const hero = heroOf(s);
     if (!s.combat) throw new Error();
@@ -415,8 +414,9 @@ describe('Les héros sur la Route', () => {
     road(s).order = { round: s.combat.round, by: 'garde-1', kind: 'weave' };
     expect(driveProblem(s, hero, 'gallop')).toBeNull();
     const g = apply(s, { type: 'drive', creatureId: hero.id, order: 'gallop' }, world);
-    expect(g.combat?.actionsLeft).toBe(3);
+    expect(g.combat?.actionsLeft).toBe(2);
     expect(road(g).order?.kind).toBe('weave');
+    expect(road(g).given?.at(-1)).toMatchObject({ kind: 'gallop', by: hero.id });
     expect(driveProblem(g, heroOf(g), 'brake')).toMatch(/déjà parlé/);
   });
 
@@ -436,15 +436,6 @@ describe('Les héros sur la Route', () => {
     const w = worldFor(world, s);
     expect(planNextAction(s, w)).toBeDefined();
     expect(road(s).step).toBe('chase');
-  });
-});
-
-describe('Ce qui se dit aux haltes', () => {
-  it('aucun échange deux fois, et toujours quelque chose au départ', () => {
-    const s = fresh();
-    expect(road(s).voice).toMatch(/^depart/);
-    expect(new Set(VOICES.map((v) => v.id)).size).toBe(VOICES.length);
-    for (const v of VOICES) expect(v.lines.length).toBeGreaterThanOrEqual(2);
   });
 });
 

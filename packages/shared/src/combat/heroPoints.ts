@@ -56,6 +56,10 @@ export function offerReroll(
   const points = moduleOn(ctx.s, 'doom') ? 0 : heroPointsOf(c);
   if (points < 1 || c.dead || c.reactions.heroPoint === false) return false;
   if (degree !== 'failure' && degree !== 'critFailure') return false;
+  // Une seule question par action : deux flèches ratées n'ouvrent pas deux fenêtres.
+  ctx.askedReroll ??= new Set();
+  if (ctx.askedReroll.has(c.id)) return false;
+  ctx.askedReroll.add(c.id);
   const yes = decide(ctx, {
     creatureId: c.id,
     reaction: 'heroPoint',

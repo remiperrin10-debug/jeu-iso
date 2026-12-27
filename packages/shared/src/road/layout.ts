@@ -74,7 +74,8 @@ const GLYPHS: Readonly<Record<string, Partial<Cell> & { decor: CellDecor }>> = {
   '.': { z: DECK, walkable: true, decor: 'wood' },
   '+': { z: DECK, walkable: true, decor: 'wood' },
   o: { z: DECK + 1, walkable: false, decor: 'wood' },
-  '#': { z: DECK + 2, walkable: false, decor: 'wood' },
+  // À claire-voie : on voit au travers, et l'on s'abrite derrière.
+  '#': { z: DECK + 2, walkable: false, decor: 'wood', opening: 'window' },
   '=': { z: DECK + 2, walkable: false, decor: 'wood', opening: 'window' },
   s: { z: DECK + 1, walkable: false, decor: 'stone' },
   g: { z: DECK + 1, walkable: false, decor: 'foliage' },

@@ -181,7 +181,8 @@ export const wordsLeft = (s: GameState): number =>
   (hasTrait(s, 'deux-mots') ? 2 : 1) -
   (s.road?.bound?.round === s.combat?.round ? (s.road?.bound?.count ?? 0) : 0);
 
-export const wordCost = (s: GameState): number => (hasVariant(s, 'treize', 'b') ? 1 : 0);
+/** Un ordre lui coûte 1 action (2 avec « Chacune sa peau »). */
+export const wordCost = (s: GameState): number => (hasVariant(s, 'treize', 'b') ? 2 : 1);
 
 /** Grand-Mère est blessée : ce qui lui reste, une fois la part de Treize passée. */
 export function shareWithTreize(ctx: Ctx, target: Creature, amount: number): number {

@@ -138,14 +138,72 @@
     Arial,
     sans-serif;
   text-align: center;
-  pointer-events: none;
 }
 .rr-strip.hidden {
   display: none;
 }
-.rr-line {
+.rh-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+}
+.rh-card {
+  padding: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid #6b5330;
+}
+.rh-card svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 6px;
+}
+.rh-card b {
+  color: #f3d68c;
+}
+.rh-card p {
+  margin: 4px 0 0;
+}
+.rr-more {
+  display: none;
+  margin-top: 4px;
+  padding-top: 5px;
+  border-top: 1px solid #6b5330;
+  text-align: center;
+}
+.rr-strip:hover .rr-more {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+}
+.rr-all {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 14px;
+}
+.rr-minis {
+  gap: 3px;
+}
+.rr-minis .rr-bar {
+  width: 24px;
+}
+.rr-soon {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ffd9a0;
+}
+.rr-strip:hover .rr-soon {
+  visibility: hidden;
+}
+.rr-fate {
+  width: min(620px, calc(100vw - 32px));
+  z-index: 30;
+}
+.rr-line {
+  display: flex;
+  white-space: nowrap;
   justify-content: center;
   align-items: center;
   gap: 2px 14px;
@@ -695,28 +753,6 @@
 }
 
 /* Lot 7 : ce qui se dit aux haltes, affaiblis, modules, fins. */
-.rr-talk {
-  margin: 8px 0;
-  padding: 8px 12px;
-  border-left: 3px solid #6d86b8;
-  background: rgba(30, 38, 62, 0.35);
-}
-.rr-talk p {
-  margin: 3px 0;
-}
-.rr-talk b {
-  margin-right: 6px;
-  color: #d6c5a2;
-}
-.rr-talk .voix b {
-  color: #9db7ee;
-}
-.rr-talk .voix {
-  font-style: italic;
-}
-.rr-talk .midi b {
-  color: #f3d68c;
-}
 .rr-worn {
   margin: 6px 0;
   color: #ea8b6c;

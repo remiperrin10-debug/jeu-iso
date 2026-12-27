@@ -16,6 +16,7 @@ import { eventBonus } from '../survival/shop.ts';
 import { distanceFeet } from '../rules/geometry.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
 import { isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
+import { WAGONS } from '../data/wagons.ts';
 import { BOARD_DC } from './board.ts';
 import { call, hurtVehicle, jolt } from './falls.ts';
 import {
@@ -28,15 +29,23 @@ import {
   plankCells,
   ridersOf,
   roomFor,
+  slotName,
   slotX,
   vehicleSize,
+  wagonAtSlot,
 } from './layout.ts';
 import { isCar } from './foeConvoy.ts';
 import { NERVOUS_DC, moodOf, refuses } from './mood.ts';
-import { onEdge, unhook } from './pursuit.ts';
+import { manoeuvreText, onEdge, unhook } from './pursuit.ts';
 import { NIGHT_BACK, isNight, setNight } from './night.ts';
-import { bridgeAt } from './stages.ts';
-import type { ChariotKind, RoadOrder, RoadSide, RoadVehicle } from './types.ts';
+import type {
+  ChariotKind,
+  GivenOrder,
+  RoadOrder,
+  RoadSide,
+  RoadVehicle,
+  WagonKind,
+} from './types.ts';
 import { moveVehicle } from './vehicles.ts';
 
 const SWERVE_DICE = 4;
@@ -64,13 +73,13 @@ export const ORDERS: Readonly<
     name: 'Freiner',
     cost: 1,
     fuel: 0,
-    text: 'Les chars qui ne sont pas accrochés sont emportés une position plus loin vers l’avant (deux sur un succès critique), et leur manœuvre est perdue.',
+    text: 'Les chars qui ne sont pas accrochés sont emportés une position plus loin vers l’avant (deux sur un succès critique). Ils font quand même ce qu’ils avaient annoncé, là où ils arrivent. Freiner et galoper comptent ensemble : deux fois de suite, DD +5.',
   },
   gallop: {
     name: 'Lancer au galop',
     cost: 2,
     fuel: 1,
-    text: 'Les chars qui ne sont pas accrochés perdent une position (deux sur un succès critique), et leur manœuvre est perdue. −2 aux attaques de tous jusqu’à la fin du round.',
+    text: 'Les chars qui ne sont pas accrochés perdent une position (deux sur un succès critique). Ils font quand même ce qu’ils avaient annoncé, là où ils arrivent. −2 aux attaques de tous jusqu’à la fin du round. Freiner et galoper comptent ensemble : deux fois de suite, DD +5.',
   },
   swerve: {
     name: 'Embardée',
@@ -83,21 +92,20 @@ export const ORDERS: Readonly<
 /** Le même tour deux rounds de suite : les Cavaliers s'y attendent. */
 export const REPEAT_DC = 5;
 
-/** Cet ordre vient-il d'être tenté au round précédent ? */
+/** Freiner et galoper, c'est le même tour : jouer sur l'allure. */
+const family = (order: RoadOrder): RoadOrder => (order === 'gallop' ? 'brake' : order);
+
+/** Ce tour a-t-il déjà été tenté au round précédent, ou plus tôt dans celui-ci ? */
 export const isRepeat = (s: GameState, order: RoadOrder): boolean =>
   order !== 'steady' &&
-  s.road?.order?.kind === order &&
-  s.road.order.round === (s.combat?.round ?? 0) - 1;
+  (s.road?.given ?? []).some(
+    (o) => o.round >= (s.combat?.round ?? 0) - 1 && family(o.kind) === family(order),
+  );
 
 /** Braise que cet ordre lui coûte. */
 export const orderFuel = (c: Creature, order: RoadOrder, s?: GameState): number =>
   pilotOfTemplate(c.templateId).freeFuel || (s && isBound(s, c)) ? 0 : ORDERS[order].fuel;
 
-/** Treize parle à Grand-Mère sans dépenser d'action (sauf « Chacune sa peau »). */
-export const bareWord = (s: GameState, id: string): boolean => {
-  const c = s.creatures.find((x) => x.id === id);
-  return !!c && isBound(s, c) && wordCost(s) === 0;
-};
 /** Actions que cet ordre demande à ce personnage. */
 export const orderCost = (s: GameState, c: Creature, order: RoadOrder): number =>
   isBound(s, c) ? wordCost(s) : ORDERS[order].cost;
@@ -195,7 +203,6 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
   const problem = driveProblem(s, c, order, side);
   if (problem || !road || !s.combat) fail('not_allowed', problem ?? 'Pas de rênes.');
   const def = ORDERS[order];
-  const way = orderSkill(s, ctx.world, c, order);
   const talent = pilotOfTemplate(c.templateId);
   const bound = isBound(s, c);
   s.combat.actionsLeft -= orderCost(s, c, order);
@@ -203,8 +210,10 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
   if (bound)
     road.bound = { round, count: (road.bound?.round === round ? road.bound.count : 0) + 1 };
   // L'ordre du pilote reste le sien : elle parle en plus de lui, ou à sa place s'il n'y en a plus.
-  const mine = { round, by: c.id, kind: order } as NonNullable<typeof road.order>;
+  const mine: GivenOrder = { round, by: c.id, kind: order };
   if (!bound || road.order?.round !== round) road.order = mine;
+  const way = orderSkill(s, ctx.world, c, order);
+  road.given = [...(road.given ?? []).filter((o) => o.round >= round - 1), mine];
   if (road.pace === 'bolt') {
     road.pace = 'steady';
     call(ctx, `${c.name} reprend les rênes : Grand-Mère se calme.`, 'good');
@@ -282,19 +291,39 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
   slip(ctx, order === 'brake' ? -far : far);
 }
 
-/** Tous les chars libres glissent de `by` positions (négatif : vers l'avant) et perdent leur élan. */
+/**
+ * Tous les chars libres glissent de `by` positions (négatif : vers l'avant). Ils gardent la manœuvre
+ * annoncée : elle se fera là où ils arrivent.
+ */
 function slip(ctx: Ctx, by: number): void {
   const s = ctx.s;
-  const list = chariotsOf(s)
-    .filter(isLoose)
-    .sort((a, b) => (by > 0 ? b.x - a.x : a.x - b.x));
-  for (const v of list) {
-    v.plan = { kind: 'hold' };
+  for (const v of slipOrder(s, by)) {
     const slot = slipSlot(s, v, by);
     if (slot === v.slot) continue;
+    carryPlan(s, v, slot - (v.slot ?? 0));
     v.slot = slot;
     moveVehicle(ctx, v, slotX(s, slot), v.y);
   }
+}
+
+const slipOrder = (s: GameState, by: number): RoadVehicle[] =>
+  chariotsOf(s)
+    .filter(isLoose)
+    .sort((a, b) => (by > 0 ? b.x - a.x : a.x - b.x));
+
+/** Une glissade annoncée se décale d'autant. */
+function carryPlan(s: GameState, v: RoadVehicle, by: number): void {
+  if (v.plan?.kind !== 'slide') return;
+  v.plan = { kind: 'slide', slot: Math.max(0, Math.min(lastSlot(s), v.plan.slot + by)) };
+}
+
+/** Ce que ce char fera là où il est maintenant, en quelques mots. */
+function willDo(s: GameState, v: RoadVehicle): string {
+  const at = slotName(s, v.slot ?? 0);
+  const w = wagonAtSlot(s, v.slot ?? 0);
+  if (v.plan?.kind === 'hook' && (!w || WAGONS[w.kind as WagonKind].walled))
+    return `ses planches ne prendront pas, à hauteur ${at}`;
+  return manoeuvreText(s, v);
 }
 
 /** Où ce char finit s'il glisse de `by` positions, ou aussi loin que la place le permet. */
@@ -327,7 +356,6 @@ export function orderForecast(
   const lines: string[] = [];
   const moves: OrderForecast['moves'] = [];
   const list = chariotsOf(s);
-  const round = s.combat?.round ?? 0;
   if (isRepeat(s, order) && !talent.fickle)
     lines.push(`Deux fois de suite, ils s’y attendent : DD +${REPEAT_DC}`);
   if (order === 'steady') {
@@ -378,33 +406,25 @@ export function orderForecast(
       road: { ...road, vehicles: road.vehicles.map((v) => ({ ...v })) },
     };
     const by = (order === 'brake' ? -1 : 1) * (moodOf(s) === 'nervous' ? 2 : 1);
-    const free = chariotsOf(copy)
-      .filter(isLoose)
-      .sort((a, b) => (by > 0 ? b.x - a.x : a.x - b.x));
+    const free = slipOrder(copy, by);
     for (const v of free) {
       const slot = slipSlot(copy, v, by);
       if (slot === v.slot) continue;
+      carryPlan(copy, v, slot - (v.slot ?? 0));
       v.slot = slot;
       v.x = slotX(s, slot);
       moves.push({ id: v.id, x: v.x, y: v.y });
     }
-    const busy = free.filter((v) => v.plan && v.plan.kind !== 'hold').length;
-    if (busy > 0)
-      lines.push(`${some(busy, 'char perd sa manœuvre', 'chars perdent leur manœuvre')}`);
     if (moves.length > 0)
       lines.push(
         `${some(moves.length, 'char file', 'chars filent')} vers ${by < 0 ? 'l’avant' : 'l’arrière'}`,
       );
+    for (const v of free.filter((x) => x.plan && x.plan.kind !== 'hold' && x.plan.kind !== 'merge'))
+      if (moves.some((m) => m.id === v.id)) lines.push(`${v.name} ${willDo(copy, v)}`);
     // À la première place, les Cavaliers n'ont plus que Grand-Mère devant eux.
     const beside = free.filter((v) => v.slot === 0).length;
     if (by < 0 && beside > 0)
       lines.push(`Danger : ${some(beside, 'char', 'chars')} à hauteur de Grand-Mère`);
-    const doomed = free.filter((v) => v.plan?.kind === 'merge').length;
-    const bridge = bridgeAt(s, round + 1);
-    if (doomed > 0 && bridge)
-      lines.push(
-        `Resté${doomed > 1 ? 's' : ''} au ${bridge === 'north' ? 'nord' : 'sud'}, ${some(doomed, 'char s’écrasera', 'chars s’écraseront')} contre le pont`,
-      );
     if (list.some((v) => v.hooked)) lines.push('Un char accroché ne bouge pas');
     if (order === 'gallop') lines.push('−2 aux attaques de tous ce round');
   }

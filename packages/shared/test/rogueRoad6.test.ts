@@ -143,7 +143,8 @@ describe('En chemin', () => {
       const o = e?.options.find((x) => !eventProblem(s, x));
       if (!o) throw new Error();
       expect(applyIntent(s, { type: 'roadEvent' }, world).ok).toBe(false);
-      const done = apply(s, { type: 'roadEvent', option: o.id }, world);
+      let done = apply(s, { type: 'roadEvent', option: o.id }, world);
+      if (road(done).fate) done = apply(done, { type: 'roadFate', reroll: false }, world);
       expect(road(done).event?.note?.text).toBeTruthy();
       expect(road(done).tales).toHaveLength(1);
       expect(applyIntent(done, { type: 'roadEvent', option: o.id }, world).ok).toBe(false);

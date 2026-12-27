@@ -17,7 +17,7 @@ export const SOURDINE: KitDef = {
   story:
     'Il s’est allumé, il a sauté, il a crié « Soyez témoins ! », et tout le monde regardait de l’autre côté. Il s’est relevé dans un trou fumant, très gêné.',
   power:
-    'Une fois par round, pour 1 action, il s’allume : 3d6 de feu à tous les ennemis à 10 ft (Réflexes), plus 1d6 par tranche de 10 PV qu’il y laisse. Il s’allume aussi tout seul quand il tombe à 0 PV. Si un héros ou une recrue le voit, il se relève à 1 PV.',
+    'Une fois par round, pour 1 action, il s’allume : 3d6 de feu à tous les ennemis à 10 ft (Réflexes), plus 1d6 par tranche de 10 PV qu’il y laisse. Il s’allume aussi tout seul quand il tombe à 0 PV, si ce n’est pas déjà fait ce round-ci. Si un héros ou une recrue le voit, il se relève à 1 PV. Finir un combat à terre ne l’affaiblit que de 10 %, au lieu de 20.',
   price: 'Si personne ne le voit, il meurt vraiment.',
   relic: {
     name: 'Allumette d’avance',
@@ -143,7 +143,7 @@ export const TREIZE: KitDef = {
   story:
     'Treize wagons, c’est le convoi qu’elle a perdu. On l’appelle comme ça depuis. Elle et Grand-Mère ne se quittent plus.',
   power:
-    'Elle et Grand-Mère ne font qu’une : une fois par round, à son tour, elle lui donne un ordre de plus que le pilote, sans dépenser d’action, d’où qu’elle soit (DD 2 de plus que du siège).',
+    'Elle et Grand-Mère ne font qu’une : une fois par round, à son tour, elle lui donne pour 1 action un ordre de plus que le pilote, d’où qu’elle soit (DD 2 de plus que du siège).',
   price: 'La moitié de chaque blessure de Grand-Mère passe sur elle.',
   relic: { name: 'Sifflet d’os', effect: 'Ses ordres ne coûtent jamais de braise.' },
   question:
@@ -160,7 +160,7 @@ export const TREIZE: KitDef = {
       id: 'b',
       answer: 'Elle à moi.',
       name: 'Chacune sa peau',
-      effect: 'Plus rien ne passe sur Treize, mais chacun de ses ordres lui coûte 1 action.',
+      effect: 'Plus rien ne passe sur Treize, mais chacun de ses ordres lui coûte 2 actions.',
     },
   ],
   traits: [

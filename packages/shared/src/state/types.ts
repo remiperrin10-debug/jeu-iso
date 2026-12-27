@@ -1128,6 +1128,8 @@ export type Intent =
   | { type: 'roadWalk'; act: WalkAct }
   /** En chemin : un choix, ou reprendre la route. */
   | { type: 'roadEvent'; option?: string; who?: string }
+  /** Jet hors combat raté : dépenser un point d'héroïsme pour relancer, ou s'y tenir. */
+  | { type: 'roadFate'; reroll: boolean }
   /** Décrocher un wagon et tout ce qui le suit, piégé ou non. */
   | { type: 'uncouple'; creatureId: string; vehicleId: string; rig?: boolean }
   /** Se servir de la Forge (un wagon), de la Citerne (une Mèche) ou de la Cage. */
@@ -1229,7 +1231,8 @@ export type Intent =
       type: 'suddenCharge';
       creatureId: string;
       path: Pos[];
-      targetId: string;
+      /** Avancée défensive : sans cible, on lève son bouclier et on marche. */
+      targetId?: string;
       weaponId: string;
       /** Avancée défensive (champion) : bouclier levé, une seule action Marcher. */
       shield?: true;

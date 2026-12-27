@@ -136,6 +136,9 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
   new GameMenu(session, {
     home: () => window.location.assign(window.location.pathname),
     saved: !!saved,
+    ...(session.state.road
+      ? { kept: 'La partie est gardée dans ce navigateur : vous la retrouverez en revenant.' }
+      : {}),
   });
   new SpeedBar(session, game);
   new ViewBar(session, game);

@@ -127,7 +127,7 @@ export function stateMarks(c: Creature): StateMark[] {
     out.unshift(
       c.role === 'hunter'
         ? { label: 'Chasseur : vise vos héros', icon: 'proie', bad: false, role: true }
-        : { label: 'Briseur : va au cœur', icon: 'ecraser', bad: false, role: true },
+        : { label: 'Briseur : va au plus précieux', icon: 'ecraser', bad: false, role: true },
     );
   // Lot 7
   if (c.battleCryBy) good('Cri de guerre', 'demoraliser');

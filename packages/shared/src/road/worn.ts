@@ -6,12 +6,17 @@ import type { Ctx } from '../combat/core.ts';
 import { log } from '../combat/core.ts';
 import { WORN_MOST, WORN_SHARE, maxHpOf } from '../combat/conditions.ts';
 import type { Creature, GameState } from '../state/types.ts';
+import { hasKit } from '../survival/heroes.ts';
 import { freeDeck } from './halt.ts';
 import { ROAD_MAP } from './layout.ts';
 
 /** Le héros et ses recrues. */
 export const crewOf = (s: GameState): Creature[] =>
   s.creatures.filter((c) => (c.id === s.survival?.heroId || !!c.companion) && !c.structure);
+
+/** Tomber, c'est le métier de Sourdine : une chute ne lui coûte que la moitié. */
+const wornStep = (s: GameState, c: Creature): number =>
+  c.id === s.survival?.heroId && hasKit(s, 'sourdine') ? 0.5 : 1;
 
 /** Le combat est fini : on relève ceux qui sont tombés. `afoot` : ils se relèvent sur place. */
 export function liftFallen(ctx: Ctx, afoot = false): string[] {
@@ -22,7 +27,8 @@ export function liftFallen(ctx: Ctx, afoot = false): string[] {
     delete c.downed;
     if (!down) continue;
     const before = c.worn ?? 0;
-    c.worn = Math.min(WORN_MOST, before + 1);
+    const step = wornStep(s, c);
+    c.worn = Math.min(WORN_MOST * step, before + step);
     names.push(c.name);
     const max = maxHpOf(ctx.world, c);
     if (c.dead || c.unconscious) {
@@ -63,7 +69,7 @@ export function liftFallen(ctx: Ctx, afoot = false): string[] {
 /** Le boss est vaincu : tout le monde s'en remet. Seulement passé : un cran de moins. */
 export function mendCrew(ctx: Ctx, won: boolean): void {
   for (const c of crewOf(ctx.s)) {
-    const left = won ? 0 : Math.max(0, (c.worn ?? 0) - 1);
+    const left = won ? 0 : Math.max(0, (c.worn ?? 0) - wornStep(ctx.s, c));
     if (left > 0) c.worn = left;
     else delete c.worn;
   }

@@ -27,8 +27,6 @@ import {
   VOWS,
   WAGONS,
   WORN_SHARE,
-  speakerName,
-  voiceById,
   berths,
   companionSpec,
   descendProblem,
@@ -59,7 +57,7 @@ import { optionCard } from './optionCard.ts';
 import { passengerCard } from './walkPanel.ts';
 
 const BUGGY_TEXT =
-  'Un char léger, arrimé au convoi. En poursuite, un héros ou une recrue le lance (2 actions) et le conduit : il file, percute, passe d’un côté à l’autre. Deux autres peuvent sauter dessus.';
+  'Un char léger, arrimé au convoi. En poursuite, un héros ou une recrue le lance (1 action) et le conduit : il file, percute, passe d’un côté à l’autre. Deux autres peuvent sauter dessus.';
 
 export type HaltTab =
   | 'factions'
@@ -270,7 +268,6 @@ function place(v: HaltView, buy: Buy): HTMLElement[] {
     );
   };
   const gains = road?.gains ?? [];
-  const talk = voiceById(road?.voice);
   const level = s.survival?.pendingLevel;
   return [
     h(
@@ -291,17 +288,6 @@ function place(v: HaltView, buy: Buy): HTMLElement[] {
       : []),
     ...(gains.length > 0
       ? [h('ul', { class: 'rr-gains' }, ...gains.map((t) => h('li', {}, t)))]
-      : []),
-    ...(talk
-      ? [
-          h(
-            'div',
-            { class: 'rr-talk' },
-            ...talk.lines.map(([who, text]) =>
-              h('p', { class: who }, h('b', {}, speakerName(s, who)), ` ${text}`),
-            ),
-          ),
-        ]
       : []),
     ...(kind === 'pied'
       ? [

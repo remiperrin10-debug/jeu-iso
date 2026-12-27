@@ -8,18 +8,16 @@ import { companionSpec, COMPANION_IDS, companionTemplateId } from '../data/prege
 import { PILOTS, PILOT_ID, pilotOfTemplate } from '../data/roadPilots.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
-import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import { createRoller } from '../rules/dice.ts';
 import { cellsByDistance } from '../state/formation.ts';
 import { newCreature } from '../state/initialState.ts';
-import type { Creature, GameState, World } from '../state/types.ts';
+import type { Creature, EventRoll, GameState, World } from '../state/types.ts';
 import { worldFor } from '../state/world.ts';
 import { moveToMap } from '../survival/field.ts';
 import { createSurvivalState } from '../survival/run.ts';
 import type { SurvivalOptions } from '../survival/run.ts';
-import { CHECK_NAMES } from '../survival/events.ts';
 import { drawLevelTraits } from '../survival/heroRun.ts';
-import { eventBonus, offered } from '../survival/shop.ts';
+import { offered } from '../survival/shop.ts';
 import { call, catchUp, loseVehicle, shout } from './falls.ts';
 import { heroPointsEligible } from '../combat/heroPoints.ts';
 import { heartOf } from '../combat/heroPowers3.ts';
@@ -28,6 +26,7 @@ import { armTower, isLoosed, newWagon } from './convoy.ts';
 import {
   berths,
   deal,
+  endExtort,
   enterHalt,
   haltProblem,
   openShop,
@@ -69,7 +68,6 @@ import {
 import { raise, setNight } from './night.ts';
 import { LAST_STAGE, PURSUITS, pursuitOf, stageOf } from './stages.ts';
 import { bringConvoy } from './foeConvoy.ts';
-import { speak } from './voices.ts';
 import { closeAct, endRoad, isFinale, isTrophy, nextAct } from './acts.ts';
 import { recallMidi } from './memory.ts';
 import {
@@ -82,8 +80,9 @@ import {
   sceneSpoils,
 } from './scene.ts';
 import { board, dropOff, gripe, rides, seatProblem } from './passengers.ts';
-import { callAid, drawEvent, tryEvent } from './encounters.ts';
-import { climbBack, descend, tryFoot, walkWon } from './walk.ts';
+import { callAid, drawEvent, endEvent, tryEvent } from './encounters.ts';
+import { castFate, settleFate, throwDegree, throwOk, throwText } from './fate.ts';
+import { climbBack, descend, endFoot, tryFoot, walkWon } from './walk.ts';
 import { roadMoved } from './vehicles.ts';
 import type { GhostConvoy } from '../data/convoys.ts';
 import { MAX_DEGREE, degreeDef } from '../data/degrees.ts';
@@ -305,7 +304,6 @@ export function depart(ctx: Ctx): void {
   if (!road.trip) return rollOut(ctx, road);
   road.step = 'halt';
   road.site = { kind: 'depart' };
-  speak(ctx, ['depart']);
   log(ctx, 'turn', 'Le convoi s’ébranle. La nuit est loin derrière. Par où passe-t-on ?');
 }
 
@@ -364,14 +362,11 @@ function arrive(ctx: Ctx, road: RoadState): void {
     return rollOut(ctx, road);
   }
   road.step = 'halt';
-  if (ctx.dice.die(2) === 1) speak(ctx, []);
-  else delete road.voice;
   road.site = { kind: stop.kind, ...(stop.foot ? { foot: stop.foot } : {}) };
   road.gains = [];
   if (stop.kind === 'captif') {
     road.event = { id: `captif-${actOf(trip)}` };
     road.step = 'event';
-    delete road.voice;
     const e = roadEventById(road.event.id);
     if (e) log(ctx, 'turn', `${e.name}. ${e.text}`);
     return;
@@ -502,12 +497,29 @@ export function answerApproach(ctx: Ctx, choiceId: string, heroId?: string): voi
   road.fuel -= cost.fuel;
   if (road.trip) road.trip.lead -= cost.lead;
   if (choice.rep) remember(ctx, scene.faction, choice.rep);
-  let pass = choice.leads === 'pass';
   if (choice.check) {
-    const { degree } = tryWords(ctx, heroId, choice.check.tongue, choice.check.dc);
-    pass = isSuccess(degree);
-    if (!pass) road.scene.extra = 1;
+    const who = speaker(ctx, heroId);
+    const { tongue, dc } = choice.check;
+    const roll = castFate(ctx, who, tongue, dc, pursuitOf(s).name, {
+      do: 'approach',
+      choice: choice.id,
+      who: who.id,
+    });
+    if (roll) endApproach(ctx, choice.id, throwOk(roll));
+    return;
   }
+  endApproach(ctx, choice.id, choice.leads === 'pass');
+}
+
+/** On nous laisse passer, ou non. */
+function endApproach(ctx: Ctx, choiceId: string, pass: boolean): void {
+  const s = ctx.s;
+  const road = requireStep(ctx, 'approach');
+  const scene = sceneOf(s);
+  const choice = scene?.choices.find((c) => c.id === choiceId);
+  if (!scene || !road.scene || !choice) return;
+  const cost = choiceCost(choice);
+  if (choice.check && !pass) road.scene.extra = 1;
   if (scene.faction === 'compagnie') {
     if (!pass) gripe(ctx, 'raid');
     else if (cost.works > 0) gripe(ctx, 'toll');
@@ -521,24 +533,32 @@ export function answerApproach(ctx: Ctx, choiceId: string, heroId?: string): voi
   road.gains = [];
 }
 
-/** Marchander ou parler aux fidèles : le jet, gardé pour l'écran. */
-function tryWords(
-  ctx: Ctx,
-  heroId: string | undefined,
-  tongue: RoadTongue | 'religion' | undefined,
-  dc: number,
-): { degree: ReturnType<typeof degreeOf>; roll: string } {
+/** Celui des vôtres qui prend la parole. */
+function speaker(ctx: Ctx, heroId: string | undefined): Creature {
   const s = ctx.s;
   const c = s.creatures.find((x) => x.id === (heroId ?? s.survival?.heroId));
   if (!c || c.side !== 'party' || c.structure || c.npcAlly || c.dead)
     fail('invalid_target', 'Qui parle ?');
-  const check = tongue ?? 'diplomacy';
-  const bonus = eventBonus(ctx.world, c, check);
-  const natural = ctx.dice.die(20);
-  const degree = degreeOf(natural + bonus, dc, natural);
-  const roll = `${c.name}, ${CHECK_NAMES[check]} : ${natural} ${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)} = ${natural + bonus} contre DD ${dc}, ${DEGREE_LABELS[degree].toLowerCase()}`;
-  log(ctx, 'roll', `${roll}.`);
-  return { degree, roll };
+  return c;
+}
+
+/** Jet hors combat en attente : relancer contre un point d'héroïsme, ou s'y tenir. */
+export function fateIntent(ctx: Ctx, reroll: boolean): void {
+  const { roll, then } = settleFate(ctx, reroll);
+  const who = ctx.s.creatures.find((c) => c.id === then.who);
+  if (!who) return;
+  switch (then.do) {
+    case 'event':
+      return endEvent(ctx, then.option, who, roll);
+    case 'foot':
+      return endFoot(ctx, then.spot, then.option, who, roll);
+    case 'extort':
+      return endExtort(ctx, who, roll);
+    case 'approach':
+      return endApproach(ctx, then.choice, throwOk(roll));
+    case 'midi':
+      return endWords(ctx, then.answer, who, roll);
+  }
 }
 
 /** Degré 3 : Midi ne vend plus le passage. */
@@ -556,43 +576,22 @@ export function answerMidi(
   const road = requireStep(ctx, 'offer');
   const { parley } = road;
   switch (answer) {
-    case 'bargain': {
-      if (noDeal(road)) fail('not_allowed', 'Il ne propose plus rien.');
-      if (parley.bargained) fail('not_allowed', 'Il a déjà répondu.');
-      const { degree, roll } = tryWords(ctx, heroId, tongue, BARGAIN_DC);
-      const ok = isSuccess(degree);
-      if (ok) parley.price = 'braise';
-      else road.extra = true;
-      road.parley = {
-        ...parley,
-        bargained: true,
-        note: {
-          ok,
-          roll,
-          text: ok
-            ? `« Vous êtes attachés à ces planches. Je comprends. » Il ne demande plus que ${BRAISE_PRICE} mesures de braise.`
-            : '« Vous marchandez avec le soleil ? » Il lève un doigt : un char de plus vous attendra si vous refusez.',
-        },
-      };
-      return;
-    }
+    case 'bargain':
     case 'faithful': {
-      if (parley.spoke) fail('not_allowed', 'Ils vous ont déjà entendu.');
-      const { degree, roll } = tryWords(ctx, heroId, tongue, FAITHFUL_DC);
-      const ok = isSuccess(degree);
-      if (ok) road.doubt = degree === 'critSuccess' ? 3 : 2;
-      road.grudge = true;
-      road.parley = {
-        ...parley,
-        spoke: true,
-        note: {
-          ok,
-          roll,
-          text: ok
-            ? `Derrière lui, des têtes se tournent les unes vers les autres. ${road.doubt} Mèches hésiteront au moment de sauter. Il l’a vu aussi.`
-            : 'Personne ne bouge. Il attend que vous ayez fini, poliment. Il s’en souviendra.',
-        },
-      };
+      if (answer === 'bargain' && noDeal(road)) fail('not_allowed', 'Il ne propose plus rien.');
+      if (answer === 'bargain' ? parley.bargained : parley.spoke)
+        fail('not_allowed', 'C’est déjà dit.');
+      const who = speaker(ctx, heroId);
+      const [dc, title] =
+        answer === 'bargain'
+          ? ([BARGAIN_DC, 'Marchander'] as const)
+          : ([FAITHFUL_DC, 'Parler à ses fidèles'] as const);
+      const roll = castFate(ctx, who, tongue ?? 'diplomacy', dc, title, {
+        do: 'midi',
+        answer,
+        who: who.id,
+      });
+      if (roll) endWords(ctx, answer, who, roll);
       return;
     }
     case 'accept':
@@ -612,6 +611,42 @@ export function answerMidi(
       }
       return chase(ctx, road);
   }
+}
+
+/** Ce que Monseigneur, ou les siens, en ont pensé. */
+function endWords(ctx: Ctx, answer: 'bargain' | 'faithful', who: Creature, cast: EventRoll): void {
+  const road = requireStep(ctx, 'offer');
+  const ok = throwOk(cast);
+  const roll = throwText(who.name, cast);
+  if (answer === 'bargain') {
+    if (ok) road.parley.price = 'braise';
+    else road.extra = true;
+    road.parley = {
+      ...road.parley,
+      bargained: true,
+      note: {
+        ok,
+        roll,
+        text: ok
+          ? `« Vous êtes attachés à ces planches. Je comprends. » Il ne demande plus que ${BRAISE_PRICE} mesures de braise.`
+          : '« Vous marchandez avec le soleil ? » Il lève un doigt : un char de plus vous attendra si vous refusez.',
+      },
+    };
+    return;
+  }
+  if (ok) road.doubt = throwDegree(cast) === 'critSuccess' ? 3 : 2;
+  road.grudge = true;
+  road.parley = {
+    ...road.parley,
+    spoke: true,
+    note: {
+      ok,
+      roll,
+      text: ok
+        ? `Derrière lui, des têtes se tournent les unes vers les autres. ${road.doubt} Mèches hésiteront au moment de sauter. Il l’a vu aussi.`
+        : 'Personne ne bouge. Il attend que vous ayez fini, poliment. Il s’en souviendra.',
+    },
+  };
 }
 
 /** Les derniers wagons restent là ; tout le monde passe devant d'abord. Renvoie leurs noms. */
@@ -817,6 +852,11 @@ export function pursuitWon(ctx: Ctx): void {
   if (!road || !run) return;
   catchUp(ctx);
   const kills = s.creatures.filter((c) => c.side === 'enemy' && c.dead).length;
+  // La prise se mérite : le capitaine doit être tombé, ou resté dans la poussière.
+  const captain = road.elite
+    ? s.creatures.find((c) => c.side === 'enemy' && c.name === ELITES[road.elite ?? 'cadence'].name)
+    : undefined;
+  const captainUp = !!captain && !captain.dead && captain.hp > 0 && !captain.leftBehind;
   // Ceux qui sont venus aider repartent avec les leurs.
   if (s.creatures.some((c) => c.helper && !c.dead))
     log(ctx, 'info', 'Ceux qui sont venus vous aider repartent avec les leurs.');
@@ -859,7 +899,14 @@ export function pursuitWon(ctx: Ctx): void {
     }
     ctx.events.push({ type: 'waveEnded', wave: run.wave, result: 'repelled' });
     if (trip && stopAt(trip, trip.at)?.kind === 'col' && !p.dark) closeAct(ctx, !!trophy);
-    else if (elite && !p.dark) {
+    else if (elite && captainUp) {
+      const { name, bye } = ELITES[elite];
+      road.gains = [
+        ...(road.gains ?? []),
+        `${name}, encore debout, vous laisse passer : « ${bye} »`,
+      ];
+      log(ctx, 'info', `${name} : « ${bye} »`);
+    } else if (elite && !p.dark) {
       road.event = { id: `prise-${elite}` };
       road.step = 'event';
     }

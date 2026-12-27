@@ -154,7 +154,7 @@ export const CAPTIVE_EVENTS: readonly RoadEvent[] = [
         name: 'Faire levier sur l’os',
         check: { skill: 'crafting', dc: 20 },
         ok: {
-          text: 'Quelqu’un, dans la tête de votre héros, dit « aïe ». L’os s’écarte. Elle pose la patte à côté, et la regarde, incrédule.',
+          text: 'L’os s’écarte, d’un coup. Tout le monde dit « aïe » pour elle. Elle pose la patte à côté, et la regarde, incrédule.',
           flag: 'libre-echassiere',
         },
         ko: {

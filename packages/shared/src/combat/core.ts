@@ -125,6 +125,8 @@ export interface Ctx {
   world: World;
   dice: Roller;
   events: GameEvent[];
+  /** Points d'héroïsme : ceux à qui l'on a déjà proposé de relancer pendant cette action. */
+  askedReroll?: Set<string>;
   /** Réactions en direct : réponses déjà données, rejouées dans l'ordre. */
   decisions?: Decisions;
   /** Lot 9, étape 4 : dégâts qui ne viennent ni d'une attaque ni d'un sort (persistants). */

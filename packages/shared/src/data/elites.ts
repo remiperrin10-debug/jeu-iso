@@ -12,6 +12,8 @@ export interface EliteDef {
   name: string;
   rule: string;
   cry: string;
+  /** Encore debout à la fin : il s'en va, et la prise avec lui. */
+  bye: string;
 }
 
 /** Ce que tout capitaine d'élite a en plus. */
@@ -23,24 +25,28 @@ export const ELITES: Readonly<Record<EliteId, EliteDef>> = {
     name: 'Rosalie Plein-Sud',
     rule: 'Rosalie a 20 PV de plus que les autres capitaines, +1 à la CA, et ses coups font 2 dégâts de plus.',
     cry: 'Je vous ai gardé une place. Au bord.',
+    bye: 'Je reprends ma nappe. Vous ne savez pas recevoir.',
   },
   horloger: {
     id: 'horloger',
     name: 'L’Horloger',
     rule: 'Un char à mangonneau l’accompagne, et répond à votre salve.',
     cry: 'Vous êtes en retard. De quatre secondes. Feu.',
+    bye: 'Nous reprendrons à l’heure. Remettez la vôtre.',
   },
   cadence: {
     id: 'cadence',
     name: 'Frère Cadence',
     rule: 'Tous partent avec 8 PV temporaires, et +1 à l’attaque pendant deux rounds.',
     cry: 'En mesure, mes sœurs ! Et… un !',
+    bye: 'On reprendra au refrain. Il en reste, du refrain.',
   },
   brandon: {
     id: 'brandon',
     name: 'La mère Brandon',
     rule: 'Toute la famille est venue : un char de plus, dès le deuxième round.',
     cry: 'Tenez-vous droits, les enfants, on vous regarde !',
+    bye: 'On rentre, les enfants. Dites au revoir aux messieurs-dames.',
   },
 };
 export const CAPTAIN_IDS = Object.keys(ELITES) as EliteId[];

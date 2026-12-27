@@ -14,7 +14,6 @@ import {
   ROAD_EVENTS,
   STARTS,
   START_LEAD,
-  VOICES,
   ahead,
   arrivalsOf,
   beastFlag,
@@ -54,7 +53,6 @@ import {
   roadScore,
   salvoChoice,
   salvoShot,
-  speak,
   steerProblem,
   theyAnswer,
   vehicleAt,
@@ -390,6 +388,13 @@ describe('Les élites', () => {
     const s = facing('meute', depart(), { elite: 'horloger' });
     expect(s.creatures.some((c) => c.name === ELITES.horloger.name)).toBe(true);
     expect(chariotsOf(s).some((v) => v.id === BATTERY.id)).toBe(true);
+    // Encore debout, elle repart avec sa prise.
+    const spared = structuredClone(s);
+    pursuitWon(ctxOf(spared));
+    expect(road(spared).event).toBeUndefined();
+    expect(road(spared).gains?.at(-1)).toContain(ELITES.horloger.bye);
+    const captain = s.creatures.find((c) => c.name === ELITES.horloger.name);
+    if (captain) Object.assign(captain, { dead: true, hp: 0 });
     pursuitWon(ctxOf(s));
     expect(road(s).event?.id).toBe('prise-horloger');
     let g: GameState = { ...s, combat: null };
@@ -443,18 +448,12 @@ describe('Les convois de départ', () => {
 });
 
 describe('Les degrés', () => {
-  it('cinq, chacun une règle et un chapitre, et des voix à lui', () => {
+  it('cinq, chacun une règle et un chapitre', () => {
     expect(Object.keys(DEGREES)).toHaveLength(MAX_DEGREE);
     for (let n = 1; n <= MAX_DEGREE; n++) {
-      const mine = VOICES.filter((v) => v.degree === n);
-      expect(mine.length).toBeGreaterThanOrEqual(4);
       const s = depart({ degree: n });
       expect(road(s).degree).toBe(n);
-      expect(road(s).voice).toBe(`d${n}-depart`);
     }
-    const s = depart();
-    for (let i = 0; i < 40; i++) speak(ctxOf(s, (i % 20) + 1), []);
-    expect(road(s).said?.some((id) => /^d\d/.test(id))).toBe(false);
   });
 
   it('1 : un char de plus ; 2 : un mangonneau aux actes II et III ; 3 : plus d’offre', () => {

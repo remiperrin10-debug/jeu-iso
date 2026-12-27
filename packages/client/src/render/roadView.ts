@@ -497,6 +497,11 @@ export class RoadView {
     for (const v of this.vehicles) {
       const real = road.vehicles.find((x) => x.id === v.id);
       if (!real) continue;
+      // Son mouvement n'est pas encore joué à l'écran : l'étiquette reste sur lui.
+      if (v.x !== real.x || v.y !== real.y) {
+        this.label(state, { ...real, x: v.x, y: v.y });
+        continue;
+      }
       if (real.line) this.showLine(g, real);
       if (road.step === 'chase' && !isWagon(real) && !real.own) {
         const move = this.foreseen.find((m) => m.id === real.id);

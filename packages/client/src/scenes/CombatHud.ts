@@ -180,6 +180,8 @@ import { labelAmong } from '../render/labels.ts';
 import { SOUL_ICONS } from '../ui/campIcons.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
 import { SummonPicker } from '../ui/summonPicker.ts';
+import { ROAD_LETTERS, letterOf } from '../ui/letters.ts';
+import { readingPanel } from '../ui/pause.ts';
 import { HudTip } from '../ui/hudTip.ts';
 import { JournalPanel } from '../ui/journalPanel.ts';
 import { SheetPanel } from '../ui/sheetPanel.ts';
@@ -355,11 +357,17 @@ export class CombatHud extends Phaser.Scene {
     if (kb) {
       const K = Phaser.Input.Keyboard.KeyCodes;
       const digits = [K.ONE, K.TWO, K.THREE, K.FOUR, K.FIVE, K.SIX, K.SEVEN, K.EIGHT, K.NINE];
-      digits.forEach((code, i) => kb.addKey(code).on('down', () => this.press(i)));
+      // Fiche ou sac ouverts : ces touches ne jouent pas derrière.
+      const on = (code: number, run: () => void): void =>
+        void kb.addKey(code).on('down', () => {
+          if (!readingPanel()) run();
+        });
+      digits.forEach((code, i) => on(code, () => this.press(i)));
       // 0 : page suivante ; Tab : onglet suivant.
-      kb.addKey(K.ZERO).on('down', () => this.nextPage());
-      kb.addKey(K.TAB).on('down', () => this.nextTab());
-      kb.addKey(K.ENTER).on('down', () => this.endTurn());
+      on(K.ZERO, () => this.nextPage());
+      on(K.TAB, () => this.nextTab());
+      on(K.ENTER, () => this.enter());
+      for (const letter of ROAD_LETTERS) on(K[letter], () => this.pressLetter(letter));
       kb.addKey(K.J).on('down', () => {
         if (this.state.combat) this.logOpen = !this.logOpen;
         else this.logOpenExplore = !this.logOpenExplore;
@@ -385,6 +393,12 @@ export class CombatHud extends Phaser.Scene {
     const onBusy = (b: boolean): void => {
       const was = this.busy;
       this.busy = b;
+      // La main nous revient : la demi-seconde de garde part de là.
+      const key = `${this.state.combat?.round ?? 0}|${this.state.combat?.activeId ?? ''}`;
+      if (!b && this.handed !== key) {
+        this.handed = key;
+        this.turnMark = { key, at: performance.now() };
+      }
       this.refresh();
       if (was && !b) this.playQueued();
     };
@@ -781,7 +795,7 @@ export class CombatHud extends Phaser.Scene {
       const on = vehicleAt(s, me.pos);
       if (!on || !isWagon(on) || me.prone) return;
       open(
-        'Lancer la Guêpe ◆◆ ▸',
+        'Lancer la Guêpe ◆ ▸',
         `Votre char touche la route à hauteur de ce wagon, et vous tenez ses rênes (${s.road.buggy.hp}/${s.road.buggy.hpMax} PV). Deux autres peuvent sauter dessus.`,
         'De quel côté ?',
         [
@@ -1076,6 +1090,28 @@ export class CombatHud extends Phaser.Scene {
     return this.turnMark.at;
   }
   private turnMark = { key: '', at: -Infinity };
+  private handed = '';
+
+  /** Entrée : pendant une visée, elle valide la cible ; sinon, elle finit le tour. */
+  private enter(): void {
+    if (this.mode.kind !== 'auto' && this.activeMember() && !this.busy)
+      this.game.events.emit('aim-confirm');
+    else if (!this.popover) this.endTurn();
+  }
+
+  /** G, B, X, H : les actions de la Route, toujours à la même touche. */
+  private pressLetter(letter: string): void {
+    const me = this.activeMember();
+    if (!me || this.busy || !this.state.road || this.state.pendingReaction) return;
+    const b = this.allButtons(me).find((x) => letterOf(x.label) === letter);
+    if (!b) return;
+    if (!b.enabled) return this.toast((b.why ?? 'Impossible maintenant').split('\n')[0] ?? '');
+    sound.play('ui-clic');
+    const x = this.letterX.get(letter);
+    this.pressedX = x ?? BUTTONS_X;
+    b.run();
+  }
+  private readonly letterX = new Map<string, number>();
 
   private endTurn(): void {
     const me = this.activeMember();
@@ -2018,7 +2054,7 @@ export class CombatHud extends Phaser.Scene {
           (me.shieldBroken ? 'Bouclier brisé' : undefined) ??
           (combat?.flourishUsed ? 'Une seule action de déluge par tour' : undefined),
         () => this.setMode({ kind: 'suddenCharge', weaponId: melee.weaponId, shield: true }),
-        'Lever le bouclier, Marcher, puis une Frappe au corps à corps.',
+        'Lever le bouclier et Marcher ; à l’arrivée, une Frappe au corps à corps si un ennemi est là.',
       );
     if (t.abilities.preciseStrike) {
       const blade = finisherWeapon(world, me);
@@ -2542,7 +2578,7 @@ export class CombatHud extends Phaser.Scene {
         return 'Sauter : cliquez sur une case en surbrillance (Échap pour annuler)';
       case 'suddenCharge':
         if (this.mode.shield)
-          return 'Avancée défensive : cliquez sur un ennemi à une action Marcher ou moins (Échap pour annuler)';
+          return 'Avancée défensive : cliquez sur un ennemi à frapper, ou sur une case où aller (Échap pour annuler)';
         return 'Charge soudaine : cliquez sur un ennemi à deux actions Marcher ou moins (Échap pour annuler)';
       case 'battleMedicine':
         return 'Médecine de guerre : cliquez sur un allié au contact, ou sur vous (Échap pour annuler)';
@@ -2602,6 +2638,7 @@ export class CombatHud extends Phaser.Scene {
     this.game.events.emit('mark-cells', null);
     this.buttons = [];
     this.buttonX = [];
+    this.letterX.clear();
 
     this.barHeight = 0;
     const hudRects: { x: number; y: number; w: number; h: number }[] = [];
@@ -2645,7 +2682,9 @@ export class CombatHud extends Phaser.Scene {
             ? 'Rendre la main\n(Entrée)'
             : this.askedEnd(me.id)
               ? 'Finir quand\nmême ?'
-              : 'Fin du tour\n(Entrée)',
+              : aiming
+                ? 'Finir\nle tour'
+                : 'Fin du tour\n(Entrée)',
           'primary',
           () => this.endTurn(),
         );
@@ -2665,6 +2704,7 @@ export class CombatHud extends Phaser.Scene {
     }
     // Le bandeau du héros (ui/heroStrip.ts) laisse la place au petit menu.
     this.game.events.emit('hud-popover', menuOpen);
+    if (!this.activeMember()) this.registry.set('actionLetters', '');
     this.registry.set('hudRects', hudRects);
     this.registry.set('hudBarHeight', this.barHeight);
 
@@ -2704,7 +2744,7 @@ export class CombatHud extends Phaser.Scene {
     let ids = combat.order
       .filter((id) => {
         const c = this.creature(id);
-        return !c?.dead && !(c?.side === 'enemy' && c.hp <= 0);
+        return !c?.dead && !(c?.side === 'enemy' && (c.hp <= 0 || c.leftBehind));
       })
       .flatMap((id) => [id, ...summonsOf(this.state, id).map((c) => c.id)]);
     // En ligne, le cadre de la partie occupe le coin en haut à droite.
@@ -2721,13 +2761,20 @@ export class CombatHud extends Phaser.Scene {
     };
     let cardW = widthOf(ids.length);
     let x0 = Math.round((width - reserved) / 2 - (ids.length * (cardW + gap)) / 2);
-    // Pendant un tour, chaque carte garde sa place : qui meurt reste, grisé, jusqu'au tour suivant.
-    const key = `${width}|${combat.round}|${combat.activeId}`;
+    // Pendant un round, chaque carte garde sa place : qui meurt reste, grisé, jusqu'au suivant.
+    const key = `${width}|${combat.round}`;
     {
       if (this.strip?.key === key) {
         const kept = this.strip.ids.filter((id) => this.creature(id));
         const fresh = ids.filter((id) => !kept.includes(id));
-        if (this.strip.x0 + (kept.length + fresh.length) * (this.strip.cardW + gap) < width) {
+        // Quelqu'un a retardé son tour : l'ordre a changé, on le redessine.
+        const same =
+          kept.filter((id) => ids.includes(id)).join() ===
+          ids.filter((id) => kept.includes(id)).join();
+        if (
+          same &&
+          this.strip.x0 + (kept.length + fresh.length) * (this.strip.cardW + gap) < width
+        ) {
           ids = [...kept, ...fresh];
           cardW = this.strip.cardW;
           x0 = this.strip.x0;
@@ -2794,7 +2841,8 @@ export class CombatHud extends Phaser.Scene {
       // Habillage : portrait peint, texte sur un bandeau sombre en bas de la carte.
       const art = portraitOf(this, c, heroLook(this.state));
       const face = art ? [addPortrait(this, art, x + 1, 1, cardW - 2, h - 36)] : [];
-      if (c.dead) for (const f of face) f.setTint(0x555555);
+      const out = c.dead || !!c.leftBehind || (c.side === 'enemy' && c.hp <= 0);
+      if (out) for (const f of face) f.setTint(0x555555);
       const strip = this.add
         .rectangle(x + 1, h - (small ? 30 : 37), cardW - 2, small ? 29 : 36, 0x15100c, 0.72)
         .setOrigin(0, 0);
@@ -2842,8 +2890,14 @@ export class CombatHud extends Phaser.Scene {
         .text(
           x + cardW / 2,
           h - (small ? 18 : 21),
-          c.dead
-            ? 'Mort'
+          c.dead || !!c.leftBehind || (c.side === 'enemy' && c.hp <= 0)
+            ? c.companion && this.state.road
+              ? 'À terre'
+              : c.leftBehind
+                ? 'Parti'
+                : c.fallen
+                  ? 'Tombé'
+                  : 'Mort'
             : small
               ? `${c.hp}`
               : flag ||
@@ -2975,6 +3029,10 @@ export class CombatHud extends Phaser.Scene {
   private drawTabsAndButtons(me: Creature, width: number): Phaser.GameObjects.GameObject[] {
     const items: Phaser.GameObjects.GameObject[] = [];
     const all = this.allButtons(me);
+    this.registry.set(
+      'actionLetters',
+      this.state.road ? all.map((b) => letterOf(b.label) ?? '').join('') : '',
+    );
     const tabs = TAB_ORDER.filter((t) => all.some((b) => b.tab === t));
     if (!tabs.includes(this.tab)) this.tab = tabs[0] ?? 'actions';
     let tx = BUTTONS_X;
@@ -3023,7 +3081,11 @@ export class CombatHud extends Phaser.Scene {
       this.add.text(
         tx + 8,
         9,
-        spells ? '0 : page suivante' : 'Tab : onglet · 1–9 : action · survol : détails',
+        spells
+          ? '0 : page suivante'
+          : this.state.road
+            ? 'Tab : onglet · 1–9 et lettres : action · survol : détails'
+            : 'Tab : onglet · 1–9 : action · survol : détails',
         {
           ...FONT,
           fontSize: '12px',
@@ -3098,9 +3160,13 @@ export class CombatHud extends Phaser.Scene {
 
   /** Tuile d'une action : icône, touche, coût en losanges, nombre restant, nom sur deux lignes. */
   private drawTile(b: ActionButton, x: number): Phaser.GameObjects.GameObject[] {
-    const i = this.buttons.length;
-    this.buttons.push(b);
-    this.buttonX.push(x);
+    const letter = this.state.road ? letterOf(b.label) : undefined;
+    const i = letter ? -1 : this.buttons.length;
+    if (letter) this.letterX.set(letter, x);
+    else {
+      this.buttons.push(b);
+      this.buttonX.push(x);
+    }
     if (b.blank) {
       const g = this.add.graphics();
       g.lineStyle(1.5, 0x4a3a24, 0.6).strokeRect(x + (this.tileW - ICON) / 2, TILE_Y, ICON, ICON);
@@ -3148,9 +3214,9 @@ export class CombatHud extends Phaser.Scene {
       out.push(g);
     }
     const small = { ...FONT, fontStyle: 'bold', stroke: '#0b0704', strokeThickness: 4 };
-    if (i < 9)
+    if (letter || i < 9)
       out.push(
-        this.add.text(left + 1, TILE_Y - 3, `${i + 1}`, {
+        this.add.text(left + 1, TILE_Y - 3, letter ?? `${i + 1}`, {
           ...small,
           fontSize: '13px',
           color: '#f3e6c8',
@@ -3183,7 +3249,7 @@ export class CombatHud extends Phaser.Scene {
       .zone(x, TILE_Y - 2, this.tileW, ICON + 32)
       .setOrigin(0, 0)
       .setInteractive({ useHandCursor: b.enabled });
-    zone.on('pointerdown', () => this.press(i));
+    zone.on('pointerdown', () => (letter ? this.pressLetter(letter) : this.press(i)));
     zone.on('pointerover', () => {
       b.hover?.(true);
       if (usable) edge(0xffe9ae, 2.5);

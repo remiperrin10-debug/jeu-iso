@@ -6,8 +6,9 @@ import type { EventNeeds, EventOption, RoadEvent } from '../data/roadEvents.ts';
 import { FACTIONS, FACTION_IDS } from '../data/scenes.ts';
 import type { FactionId } from '../data/scenes.ts';
 import { newCreature } from '../state/initialState.ts';
-import type { Creature, GameState } from '../state/types.ts';
-import { applyFx, resolve } from './fx.ts';
+import type { Creature, EventRoll, GameState } from '../state/types.ts';
+import { castFate } from './fate.ts';
+import { applyFx, outcome } from './fx.ts';
 import { freeDeck } from './halt.ts';
 import { ROAD_MAP } from './layout.ts';
 import { actOf } from './journey.ts';
@@ -98,7 +99,23 @@ export function tryEvent(ctx: Ctx, optionId: string, whoId?: string): void {
   if (o.cost?.works && s.survival?.works)
     s.survival.works = { ...s.survival.works, points: s.survival.works.points - o.cost.works };
   road.fuel -= o.cost?.fuel ?? 0;
-  const { fx, roll, ok } = resolve(ctx, o, who);
+  const roll = o.check
+    ? castFate(ctx, who, o.check.skill, o.check.dc, e.name, {
+        do: 'event',
+        option: o.id,
+        who: who.id,
+      })
+    : undefined;
+  if (roll !== null) endEvent(ctx, o.id, who, roll);
+}
+
+/** Le jet est décidé : ce qui en sort. */
+export function endEvent(ctx: Ctx, optionId: string, who: Creature, cast?: EventRoll): void {
+  const road = ctx.s.road;
+  const e = roadEventById(road?.event?.id);
+  const o = e?.options.find((x) => x.id === optionId);
+  if (!road?.event || !e || !o) fail('not_allowed', 'Choix inconnu.');
+  const { fx, roll, ok } = outcome(o, who, cast);
   const lines = applyFx(ctx, road, fx, who);
   road.event = { id: e.id, note: { ok, text: fx.text, lines, ...(roll ? { roll } : {}) } };
   road.tales = [...(road.tales ?? []), { id: e.id, choice: o.name, text: fx.text }];

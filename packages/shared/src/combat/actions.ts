@@ -39,7 +39,7 @@ import {
   wagonActCost,
   wagonActProblem,
 } from '../road/convoy.ts';
-import { bareWord, cutHook, drive, hookInReach } from '../road/drive.ts';
+import { cutHook, drive, hookInReach } from '../road/drive.ts';
 import { SITE_COST, rollAway, siteAct, siteProblem } from '../road/scene.ts';
 import { blaze, lightFuse } from '../road/fuse.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
@@ -586,7 +586,9 @@ function suddenCharge(ctx: Ctx, intent: Extract<Intent, { type: 'suddenCharge' }
   const weapon = weaponById(intent.weaponId);
   if (weapon.kind !== 'melee')
     fail('not_allowed', `${name} se termine par une Frappe au corps à corps.`);
-  const target = requireEnemyTarget(ctx, c, intent.targetId);
+  // Avancée défensive : lever son bouclier et marcher ; la Frappe n'est qu'une possibilité.
+  const target =
+    guard && !intent.targetId ? undefined : requireEnemyTarget(ctx, c, intent.targetId ?? '');
   const cells = pathCells(ctx, c, intent.path);
   const strides = splitStrides(
     cells,
@@ -609,8 +611,12 @@ function suddenCharge(ctx: Ctx, intent: Extract<Intent, { type: 'suddenCharge' }
     c.shieldRaised = true;
     ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Bouclier levé' });
   }
-  const ok = moveAlong(ctx, c, cells, `charge (${cost.feet} ft)`);
-  const t = getCreature(ctx.s, target.id);
+  const ok = moveAlong(ctx, c, cells, `${target ? 'charge' : 'avance'} (${cost.feet} ft)`);
+  const t = target ? getCreature(ctx.s, target.id) : undefined;
+  if (!t) {
+    settle(ctx);
+    return;
+  }
   if (ok && !t.dead && inMeleeReach(ctx.world, c, t)) performStrike(ctx, c, t, intent.weaponId);
   else if (ok) log(ctx, 'info', `${c.name} n’atteint pas ${t.name} : pas de Frappe.`);
   settle(ctx);
@@ -1578,7 +1584,7 @@ function dispatchCombatIntent(
     }
     // Rogue Road
     case 'drive': {
-      const c = requireActive(ctx, intent.creatureId, bareWord(ctx.s, intent.creatureId) ? 0 : 1);
+      const c = requireActive(ctx, intent.creatureId, 1);
       drive(ctx, c, intent.order, intent.side);
       return settle(ctx);
     }

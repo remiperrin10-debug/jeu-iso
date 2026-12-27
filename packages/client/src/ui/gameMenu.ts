@@ -1,7 +1,6 @@
 /**
  * Menu du jeu (bouton en haut à gauche, ou Échap quand il n'y a rien d'autre à fermer) : reprendre,
- * aide, réglages, retour à l'accueil. La partie n'est pas mise en pause : rien n'y avance tout seul
- * quand c'est à vous de jouer.
+ * aide, réglages, retour à l'accueil. La partie attend tant qu'il est ouvert (ui/pause.ts).
  */
 import type { SurvivalMapId } from '@jeu-iso/shared';
 import {
@@ -14,9 +13,11 @@ import {
 import type { Session } from '../session.ts';
 import { changeSettings, onSettings, settings } from '../settings.ts';
 import { ESCAPE, onEscape } from './escape.ts';
+import { holdGame } from './pause.ts';
 import type { Child } from './gamePanels.ts';
 import { button, h } from './gamePanels.ts';
 import { CHALLENGER_RULES } from './heroBuilder.ts';
+import { ROAD_KEYS, roadHelp } from './roadHelp.ts';
 import { credits, soundSettings } from './soundPanel.ts';
 import { sound } from '../audio/engine.ts';
 import { SPEEDS } from './speedBar.ts';
@@ -25,10 +26,12 @@ export interface MenuLinks {
   home: () => void;
   /** La partie est gardée (compte ou serveur) : quitter ne perd rien. */
   saved: boolean;
+  /** Où elle est gardée, si ce n'est pas sur le compte. */
+  kept?: string;
 }
 
 type Page = 'main' | 'help' | 'settings' | 'credits';
-type Topic = 'survival' | 'combat' | 'keys';
+type Topic = 'road' | 'survival' | 'combat' | 'keys';
 
 const KEYS: readonly (readonly [string, string])[] = [
   ['R', 'tourner le mur d’un sort (feu, épines, pierre) pendant la visée'],
@@ -40,7 +43,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['1 à 9', 'actions de la barre'],
   ['0', 'page suivante de la barre'],
   ['Tab', 'onglet suivant'],
-  ['Entrée', 'fin du tour'],
+  ['Entrée', 'fin du tour ; pendant une visée, valider la cible'],
   ['V', 'vitesse des tours des autres'],
   ['F', 'passer jusqu’au tour de votre héros'],
   ['O / N', 'répondre à une réaction'],
@@ -82,7 +85,7 @@ const COMBAT: readonly (readonly [string, string])[] = [
   ],
   [
     'Point d’héroïsme',
-    'Relancer un jet raté. Votre héros et ses renforts en gagnent un par vague repoussée, trois au plus.',
+    'Relancer un jet raté, une fois par action. Votre héros et les siens en gagnent un par combat gagné, trois au plus.',
   ],
 ];
 
@@ -188,7 +191,7 @@ export class GameMenu {
   constructor(session: Session, links: MenuLinks) {
     this.session = session;
     this.links = links;
-    this.topic = session.state.survival ? 'survival' : 'combat';
+    this.topic = session.state.road ? 'road' : session.state.survival ? 'survival' : 'combat';
     const open = button('☰ Menu', () => this.show(), {
       title: 'Aide, réglages, retour à l’accueil (Échap)',
     });
@@ -219,11 +222,13 @@ export class GameMenu {
   private show(): void {
     this.page = 'main';
     this.el.classList.remove('hidden');
+    holdGame('menu', true);
     this.render();
   }
 
   private close(): void {
     this.el.classList.add('hidden');
+    holdGame('menu', false);
     if (sound.trying) sound.listen(null);
   }
 
@@ -276,7 +281,7 @@ export class GameMenu {
         { class: 'gp-hint' },
         this.links.saved
           ? 'La partie se sauvegarde toute seule.'
-          : 'Partie d’essai : elle sera perdue en quittant.',
+          : (this.links.kept ?? 'Partie d’essai : elle sera perdue en quittant.'),
       ),
     ];
   }
@@ -284,7 +289,11 @@ export class GameMenu {
   private help(): Child[] {
     const s = this.session.state;
     const topics: [Topic, string][] = [
-      ...(s.survival ? [['survival', 'Survie'] as [Topic, string]] : []),
+      ...(s.road
+        ? [['road', 'La Route'] as [Topic, string]]
+        : s.survival
+          ? [['survival', 'Survie'] as [Topic, string]]
+          : []),
       ['combat', 'Combat'],
       ['keys', 'Touches'],
     ];
@@ -301,27 +310,29 @@ export class GameMenu {
       }),
     );
     const text =
-      this.topic === 'keys'
-        ? list(KEYS, true)
-        : this.topic === 'combat'
-          ? list(COMBAT)
-          : list([
-              ...(isChallenger(s)
-                ? [
-                    ...SURVIVAL.filter(([name]) => name !== 'Blessures'),
-                    [
-                      challengerTier(s) > 1
-                        ? `Règles du palier ${challengerTier(s)}`
-                        : 'Soins, ennemis et réparations',
+      this.topic === 'road'
+        ? roadHelp()
+        : this.topic === 'keys'
+          ? list(s.road ? [...ROAD_KEYS, ...KEYS.filter(([k]) => k !== 'L')] : KEYS, true)
+          : this.topic === 'combat'
+            ? list(COMBAT)
+            : list([
+                ...(isChallenger(s)
+                  ? [
+                      ...SURVIVAL.filter(([name]) => name !== 'Blessures'),
                       [
-                        ...CHALLENGER_RULES,
-                        ...CHALLENGER_TIERS.slice(1, challengerTier(s)).map((t) => t.rule),
-                      ].join(' '),
-                    ] as const,
-                  ]
-                : SURVIVAL),
-              ...(BY_MAP[survivalMapOf(s).id] ?? []),
-            ]);
+                        challengerTier(s) > 1
+                          ? `Règles du palier ${challengerTier(s)}`
+                          : 'Soins, ennemis et réparations',
+                        [
+                          ...CHALLENGER_RULES,
+                          ...CHALLENGER_TIERS.slice(1, challengerTier(s)).map((t) => t.rule),
+                        ].join(' '),
+                      ] as const,
+                    ]
+                  : SURVIVAL),
+                ...(BY_MAP[survivalMapOf(s).id] ?? []),
+              ]);
     return [tabs, text];
   }
 

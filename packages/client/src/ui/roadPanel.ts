@@ -80,6 +80,7 @@ import { aidLine, eventPanel } from './eventPanel.ts';
 import { haltPanel } from './haltPanel.ts';
 import type { HaltTab } from './haltPanel.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
+import { FatePanel } from './fatePanel.ts';
 import { crans, journeyPanel, nightPanel } from './journeyPanel.ts';
 import type { MapTool } from './survivalPanel.ts';
 import { rememberRoadStart } from './roadStart.ts';
@@ -144,6 +145,8 @@ export class RoadPanel {
   /** Que tente le pilote ? */
   private readonly orders = h('div', { class: 'gp-panel rr-orders hidden' });
   private readonly end = h('div', { class: 'gp-panel rr-end hidden' });
+  /** La roue, pour tout jet hors combat : elle passe devant le reste. */
+  private readonly fate: FatePanel;
   private form: HeroSetupForm | null = null;
   private tool: MapTool | null = null;
   private busy = false;
@@ -157,6 +160,14 @@ export class RoadPanel {
     this.session = session;
     this.game = game;
     this.links = links;
+    this.fate = new FatePanel(
+      session.state,
+      (reroll) => {
+        sound.play('evenement', { duck: true });
+        this.act({ type: 'roadFate', reroll });
+      },
+      () => this.refresh(),
+    );
     document.body.append(
       this.veil,
       this.strip,
@@ -170,6 +181,7 @@ export class RoadPanel {
       this.event,
       this.walk,
       this.night,
+      this.fate.el,
       this.end,
       this.modal,
     );
@@ -220,7 +232,11 @@ export class RoadPanel {
     const s = this.session.state;
     const road = s.road;
     if (!road) return;
-    const show = (el: HTMLElement, on: boolean): void => void el.classList.toggle('hidden', !on);
+    this.fate.sync(s);
+    // Tant que la roue tourne, rien derrière ne dit ce qu'elle a donné.
+    const spun = !this.fate.open;
+    const show = (el: HTMLElement, on: boolean): void =>
+      void el.classList.toggle('hidden', !on || !spun);
     this.refreshSetup(road.step === 'setup');
     show(this.crew, road.step === 'crew');
     const halted = road.step === 'halt' && !this.busy;
@@ -241,7 +257,10 @@ export class RoadPanel {
     if (road.step === 'walk') this.watchSpots(s);
     else this.spot = null;
     show(this.offer, road.step === 'offer');
-    show(this.veil, ['offer', 'night', 'event'].includes(road.step) || (halted && this.mapOpen));
+    this.veil.classList.toggle(
+      'hidden',
+      spun && !['offer', 'night', 'event'].includes(road.step) && !(halted && this.mapOpen),
+    );
     show(this.strip, road.step === 'chase');
     // Le dernier coup d'abord, le bilan ensuite.
     show(this.end, road.step === 'over' && !this.busy);
@@ -870,85 +889,99 @@ export class RoadPanel {
     const round = s.combat?.round ?? 1;
     const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
     const max = beast ? maxHpOf(this.session.world, beast) : 1;
-    const held = road.order?.round === round;
     const pace =
       road.pace === 'bolt'
-        ? h('span', { class: 'bad' }, 'emballée, −4 aux attaques')
+        ? h('span', { class: 'bad', title: '−4 aux attaques de tous' }, 'emballée −4')
         : road.pace === 'rough'
-          ? h('span', { class: 'warn' }, 'lancée, −2 aux attaques')
-          : h('span', {}, 'au pas de course');
+          ? h('span', { class: 'warn', title: '−2 aux attaques de tous' }, 'lancée −2')
+          : null;
     const next = roadBeat(s, round + 1);
     const p = pursuitOf(s);
     const mood = moodOf(s);
-    const bar = (now: number, top: number): HTMLElement =>
-      h(
-        'span',
-        { class: `rr-bar${now / top <= 0.35 ? ' low' : ''}` },
-        h('i', { style: `width:${Math.max(0, Math.round((100 * now) / top))}%` }),
-      );
+    // Le dernier ordre donné ce round-ci, et par qui.
+    const last = road.given?.filter((o) => o.round === round).at(-1);
+    const by = s.creatures.find((c) => c.id === last?.by);
+    const wagons = road.vehicles.filter(isWagon);
+    const chief = p.convoy ? chiefOf(s) : undefined;
+    const soon = [p.dark && round < p.rounds ? `Le noir gagne ${nightAdvance(s)} cases.` : '', next]
+      .filter(Boolean)
+      .join(' ');
+    const own = buggyOf(s)?.hp ?? road.buggy?.hp ?? 0;
     this.strip.replaceChildren(
       h(
         'div',
         { class: 'rr-line' },
-        h('b', {}, `${p.name} · round ${Math.min(round, p.rounds)}/${p.rounds}`),
+        h('b', {}, `${p.name} · ${Math.min(round, p.rounds)}/${p.rounds}`),
         h(
           'span',
           { class: 'rr-item' },
           'Grand-Mère',
-          bar(beast?.dead ? 0 : (beast?.hp ?? 0), max),
+          this.gauge(beast?.dead ? 0 : (beast?.hp ?? 0), max),
           `${beast?.dead ? 0 : (beast?.hp ?? 0)}`,
           mood === 'calm'
             ? null
-            : h(
-                'span',
-                { class: mood === 'tender' ? 'ok' : 'warn', title: MOODS[mood].text },
-                MOODS[mood].name,
-              ),
+            : h('span', { class: mood === 'tender' ? 'ok' : 'warn' }, MOODS[mood].name),
           pace,
         ),
-        ...road.vehicles
-          .filter(isWagon)
-          .map((w) =>
-            h(
-              'span',
-              { class: 'rr-item' },
-              w.name.replace(/^(Le|La) /, ''),
-              bar(w.hp, w.hpMax),
-              `${w.hp}`,
-            ),
-          ),
         h(
           'span',
-          { class: 'rr-item', title: 'Mesures de braise : une par galop, une par étape' },
-          `Braise ${road.fuel}`,
+          { class: 'rr-item rr-minis' },
+          ...wagons.map((w) => this.gauge(w.hp, w.hpMax, `${w.name} : ${w.hp}/${w.hpMax} PV`)),
+          road.buggy ? this.gauge(own, road.buggy.hpMax, `La Guêpe : ${own} PV`) : null,
         ),
-        ...(road.buggy
-          ? [
-              h(
-                'span',
-                { class: 'rr-item', title: 'Votre char' },
-                'Guêpe',
-                bar(buggyOf(s)?.hp ?? road.buggy.hp, road.buggy.hpMax),
-                `${buggyOf(s)?.hp ?? road.buggy.hp}`,
-              ),
-            ]
-          : []),
-        road.trip && !p.dark
+        h('span', { class: 'rr-item' }, `Braise ${road.fuel}`),
+        chief
           ? h(
               'span',
-              { class: 'rr-item', title: 'Avance sur la nuit' },
-              `Nuit à ${crans(road.trip.lead)}`,
+              { class: 'rr-item' },
+              h('b', {}, chief.name.split(',')[0] ?? ''),
+              `${chief.hp}/${maxHpOf(this.session.world, chief)}`,
             )
           : null,
         h(
           'span',
-          { class: `rr-item ${held && !road.order?.failed ? 'ok' : 'warn'}` },
-          road.order && held
-            ? `${ORDERS[road.order.kind].name}${road.order.failed ? ' : raté' : ''}`
+          { class: `rr-item ${last && !last.failed ? 'ok' : 'warn'}` },
+          last
+            ? `${ORDERS[last.kind].name}${last.failed ? ' : raté' : ''}${by ? ` (${isPilot(by.templateId) ? 'le pilote' : by.name})` : ''}`
             : pilotOf(s)
               ? 'Rênes : pas d’ordre'
               : 'Rênes : personne',
         ),
+        soon ? h('span', { class: 'rr-soon' }, h('b', {}, '▸ '), soon) : null,
+      ),
+      h(
+        'div',
+        { class: 'rr-more' },
+        soon ? h('div', { class: 'rr-next' }, h('b', {}, 'Prochain round'), ` ${soon}`) : null,
+        road.elite
+          ? h(
+              'div',
+              { class: 'rr-next' },
+              h('b', {}, ELITES[road.elite].name),
+              ` ${ELITES[road.elite].rule}`,
+            )
+          : null,
+        p.convoy ? this.convoyLine(s) : null,
+        h(
+          'div',
+          { class: 'rr-all' },
+          ...wagons.map((w) =>
+            h(
+              'span',
+              { class: 'rr-item' },
+              w.name,
+              this.gauge(w.hp, w.hpMax),
+              `${w.hp}/${w.hpMax}`,
+            ),
+          ),
+          road.buggy
+            ? h('span', { class: 'rr-item' }, 'La Guêpe', `${own}/${road.buggy.hpMax}`)
+            : null,
+          road.trip && !p.dark
+            ? h('span', { class: 'rr-item' }, `Avance sur la nuit : ${crans(road.trip.lead)}`)
+            : null,
+        ),
+        mood === 'calm' ? null : h('div', {}, h('b', {}, MOODS[mood].name), ` ${MOODS[mood].text}`),
         h(
           'button',
           {
@@ -963,23 +996,14 @@ export class RoadPanel {
           Date.now() - this.sure < 4000 ? 'Tout perdre et recommencer ?' : 'Recommencer',
         ),
       ),
-      p.convoy ? this.convoyLine(s) : '',
-      road.elite
-        ? h(
-            'div',
-            { class: 'rr-next' },
-            h('b', {}, ELITES[road.elite].name),
-            ` ${ELITES[road.elite].rule}`,
-          )
-        : '',
-      next || p.dark
-        ? h(
-            'div',
-            { class: 'rr-next' },
-            h('b', {}, 'Prochain round'),
-            ` ${[p.dark && round < p.rounds ? `Le noir gagne ${nightAdvance(s)} cases.` : '', next].filter(Boolean).join(' ')}`,
-          )
-        : '',
+    );
+  }
+
+  private gauge(now: number, top: number, title = ''): HTMLElement {
+    return h(
+      'span',
+      { class: `rr-bar${now / top <= 0.35 ? ' low' : ''}`, ...(title ? { title } : {}) },
+      h('i', { style: `width:${Math.max(0, Math.round((100 * now) / top))}%` }),
     );
   }
 
@@ -1022,12 +1046,6 @@ export class RoadPanel {
     const round = s.combat?.round ?? 1;
     const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
     const hp = beast && !beast.dead ? beast.hp : 0;
-    const bar = (now: number, top: number): HTMLElement =>
-      h(
-        'span',
-        { class: `rr-bar${now / top <= 0.35 ? ' low' : ''}` },
-        h('i', { style: `width:${Math.max(0, Math.round((100 * now) / top))}%` }),
-      );
     const { done, open } = road.scene;
     const progress = {
       hold: `round ${Math.min(round, scene.need)}/${scene.need}`,
@@ -1066,17 +1084,13 @@ export class RoadPanel {
           'span',
           { class: 'rr-item' },
           'Grand-Mère',
-          bar(hp, beast ? maxHpOf(this.session.world, beast) : 1),
+          this.gauge(hp, beast ? maxHpOf(this.session.world, beast) : 1),
           `${hp}`,
         ),
-        ...wagonsOf(s).map((w) =>
-          h(
-            'span',
-            { class: 'rr-item' },
-            w.name.replace(/^(Le|La) /, ''),
-            bar(w.hp, w.hpMax),
-            `${w.hp}`,
-          ),
+        h(
+          'span',
+          { class: 'rr-item rr-minis' },
+          ...wagonsOf(s).map((w) => this.gauge(w.hp, w.hpMax, `${w.name} : ${w.hp}/${w.hpMax} PV`)),
         ),
         taken > 0 ? h('span', { class: 'rr-item warn' }, `Volé : ${taken}. Rattrapez-les !`) : null,
         scene.goal === 'hold' || scene.goal === 'slay'
@@ -1100,12 +1114,18 @@ export class RoadPanel {
                   : `Repartir sans ${left.map((c) => c.name).join(', ')}`
                 : 'Repartir',
             ),
+        h('span', { class: 'rr-soon' }, next ? h('b', {}, '▸ ') : null, next ?? scene.aim),
       ),
       h(
         'div',
-        { class: 'rr-next' },
-        next ? h('b', {}, 'Prochain round') : null,
-        next ? ` ${next}` : scene.aim,
+        { class: 'rr-more' },
+        h(
+          'div',
+          { class: 'rr-next' },
+          h('b', {}, 'Prochain round'),
+          ` ${next ?? 'rien d’annoncé.'}`,
+        ),
+        h('div', {}, scene.aim),
       ),
     );
   }

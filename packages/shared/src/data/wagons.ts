@@ -65,7 +65,7 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
     of: 'de la Tour',
     hp: 70,
     cost: 4,
-    text: 'Une plate-forme pour vos tireurs, et une baliste.',
+    text: 'Une plate-forme pour vos tireurs, et une baliste. Un parapet y abrite vos gardes : +2 à la CA.',
     weak: 'L’arche basse et les embardées.',
     a: { name: 'Seconde baliste', text: 'Une baliste de plus sur la plate-forme.' },
     b: {

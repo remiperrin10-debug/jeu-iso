@@ -439,7 +439,7 @@ Lot 6 :
 | ---------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tenir droit            | 1           | Sur le convoi : +1 aux attaques des nôtres, +2 aux Réflexes contre secousses, arche et explosions                                                                                      |
 | Louvoyer               | 1           | Sauter entre un char et le convoi demande Acrobaties ou Athlétisme DD 18, sinon on se rattrape au bord ou on tombe (d'après Embarquer, GM Core p. 212, où le DD est la CA du véhicule) |
-| Freiner                | 1           | Les chars libres filent d'une position vers l'avant et perdent leur manœuvre                                                                                                           |
+| Freiner                | 1           | Les chars libres filent d'une position vers l'avant, et font là ce qu'ils avaient annoncé                                                                                              |
 | Lancer au galop        | 2, 1 braise | L'inverse, vers l'arrière ; −2 aux attaques de tous                                                                                                                                    |
 | Embardée (nord ou sud) | 2           | 4d8 aux chars collés de ce côté, grappins arrachés, Réflexes pour tous ; −2 aux attaques de tous                                                                                       |
 
@@ -459,29 +459,27 @@ Lot 7 :
 | `road/worn.ts`                                 | Affaibli : relever ceux qui sont tombés, les remettre d'aplomb                             |
 | `data/roadHeroes.ts`                           | Le passé des dix héros sur la Route, leurs vingt événements, les trophées et les cinq fins |
 | `survival/heroes4.ts`, `combat/heroPowers4.ts` | Sourdine et Treize                                                                         |
-| `data/voices.ts`, `road/voices.ts`             | Les échanges aux haltes                                                                    |
 
 - **Actes** (`trip.act`, `ACTS` dans `road/journey.ts`) : Les Salines (boss : la Douane roulante), Le Miroir (Monseigneur Midi), Les Côtes (le convoi d'avant). Au Miroir, la troisième étape est toujours Midi. Le décor change de couleurs avec l'acte.
 - **Convoi ennemi** : des fourgons attelés au sud, à la hauteur des nôtres. Chacun porte un module qui aide tout l'équipage. Plus un ennemi debout à bord et l'un des nôtres dessus : il est pris, et son module s'éteint. Le chef vaincu, les autres se rendent.
 - **Convoi d'avant** : `ghostFrom(s)` résume une défaite (héros, recrues, wagons) ; le client la garde dans `localStorage` (`jeuIso.convoiPerdu`) et la passe à `createRoadState(world, { ghost })`. Sans défaite, c'est `LEGEND`, le convoi perdu de la Postillonne.
 - **Fin d'acte** : boss vaincu, un trophée au choix ; seulement passé (le temps, ou Midi payé), pas de trophée. Puis l'entracte : tout le monde retrouve ses PV, 30 PV par wagon, 35 à Grand-Mère, un marchand, 9 crans.
 - **Affaibli** (`worn`) : tomber à 0 PV ne supprime plus une recrue, elle perd un cinquième de ses PV maximum, trois fois au plus. Boss vaincu : effacé. Seulement passé : un cran de moins. Un garde meurt toujours pour de bon.
-- **Sourdine** : l'intention `ignite`. **Treize** : un ordre à Grand-Mère en plus du pilote (`drive`, voir `bareWord`), et la moitié des blessures de la bête (`shareWithTreize`). **Cendre** porte un éclat (`survival.emberId`) distinct de Grand-Mère.
-- **Écrire une voix** : dans `data/voices.ts`, un moment (`cue`), des conditions, au moins deux répliques. Aucune ne revient dans une partie.
+- **Sourdine** : l'intention `ignite`. **Treize** : un ordre à Grand-Mère en plus du pilote, pour 1 action (`drive`, voir `wordCost`), et la moitié des blessures de la bête (`shareWithTreize`). **Cendre** porte un éclat (`survival.emberId`) distinct de Grand-Mère.
 
 Lot 8 :
 
-| Fichier                             | Rôle                                                                                  |
-| ----------------------------------- | ------------------------------------------------------------------------------------- |
-| `road/guns.ts`, `ui/salvoPanel.ts`  | La salve avant l'abordage ; les chars à mangonneau pendant le combat                  |
-| `road/gear.ts`                      | Tremplin et harpon à filin, montés sur un wagon                                       |
-| `road/buggy.ts`                     | La Guêpe, votre char : la lâcher, la conduire, percuter, la hisser                    |
-| `data/beasts.ts`, `road/beasts.ts`  | Trois créatures à libérer, une par acte, puis à appeler une fois par combat           |
-| `data/elites.ts`                    | Quatre capitaines d'élite, marqués d'une couronne sur la carte, et leur prise         |
-| `data/degrees.ts`                   | Cinq degrés : la règle, le chapitre, ce que dit Midi, les voix propres à chaque degré |
-| `data/starts.ts`, `ui/roadStart.ts` | Cinq convois de départ, et le choix du degré avant la partie                          |
-| `road/score.ts`                     | Le résultat envoyé au classement, ses bornes, et comment on compare                   |
-| `server/migrations/005_route.sql`   | Table `jeu_iso.road_scores` ; routes `GET` et `POST /api/route`                       |
+| Fichier                             | Rôle                                                                          |
+| ----------------------------------- | ----------------------------------------------------------------------------- |
+| `road/guns.ts`, `ui/salvoPanel.ts`  | La salve avant l'abordage ; les chars à mangonneau pendant le combat          |
+| `road/gear.ts`                      | Tremplin et harpon à filin, montés sur un wagon                               |
+| `road/buggy.ts`                     | La Guêpe, votre char : la lâcher, la conduire, percuter, la hisser            |
+| `data/beasts.ts`, `road/beasts.ts`  | Trois créatures à libérer, une par acte, puis à appeler une fois par combat   |
+| `data/elites.ts`                    | Quatre capitaines d'élite, marqués d'une couronne sur la carte, et leur prise |
+| `data/degrees.ts`                   | Cinq degrés : la règle, le chapitre, ce que dit Midi                          |
+| `data/starts.ts`, `ui/roadStart.ts` | Cinq convois de départ, et le choix du degré avant la partie                  |
+| `road/score.ts`                     | Le résultat envoyé au classement, ses bornes, et comment on compare           |
+| `server/migrations/005_route.sql`   | Table `jeu_iso.road_scores` ; routes `GET` et `POST /api/route`               |
 
 - **Salve** (`road.step === 'salvo'`) : seulement dans une partie avec carte, et si quelqu'un a de quoi tirer. Chaque baliste tire une fois (conducteur, pont, caisse, mangonneau), puis les mangonneaux encore en état répondent là où ils l'ont annoncé. `createRoadState(world, { calm: true })` la supprime aussi, pour les tests.
 - **Mangonneau** : annonce sa zone de 3 cases sur 3 au début d'un round, tire au suivant, puis recharge un round. 3d6 de feu, Réflexes DD 18 (4d6 et DD 20 à partir du niveau 5), et autant au wagon. Sans servant, il ne tire pas.
@@ -622,6 +620,22 @@ Règles : `packages/shared/src/combat/siege.ts`. Chiffres simplifiés pour une s
 | Supprimer un point           | « Supprimer » puis confirmer                                                             |
 
 Une partie accueille 6 joueurs au plus. Chacun ne sélectionne et ne fait agir que ses héros et les héros libres ; pendant le tour d'un héros pris par un autre, la barre affiche « Tour de Kael — joué par Alice ». La sélection est propre à chaque joueur. Les messages en bleu disent ce que font les autres (« Alice prend Lyra », « Bob déclenche le combat ! »). Si la connexion coupe, le jeu se reconnecte seul et le serveur garde la place du joueur pendant une minute.
+
+Après le test joueur du 27 décembre 2026, lot A :
+
+| Fichier                                     | Rôle                                                                                    |
+| ------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `road/fate.ts`                              | Jets hors combat : la roue, et la relance contre un point d'héroïsme (`roadFate`)       |
+| `client/src/ui/fatePanel.ts`                | La roue sur la Route, devant toutes les autres fenêtres                                 |
+| `client/src/ui/pause.ts`                    | Menu ou roue ouverts : aucune touche ne passe, et la partie attend                      |
+| `client/src/ui/letters.ts`, `ui/refusal.ts` | G, B, X, H pour les actions de la Route ; la raison d'un clic refusé, près de la souris |
+| `client/src/ui/roadHelp.ts`                 | L'aide de la Route, en six dessins                                                      |
+
+- **Un jet hors combat** passe toujours par `castFate(ctx, qui, compétence, DD, titre, reprise)`. Il rend le jet, ou `null` s'il est raté et qu'un point d'héroïsme peut le relancer ; la suite est alors dans `road.fate.then`, que `fateIntent` (road/setup.ts) reprend. `road.thrown` dit à l'écran quel jet montrer.
+- **Ordres** : `road.given` garde tous ceux du round et du précédent. Freiner et galoper comptent pour le même tour (`isRepeat`).
+- **Les dialogues des haltes** ont été retirés ; ils se retrouvent dans l'historique, au commit `58d27bc` (`data/voices.ts`, `road/voices.ts`, `DEGREE_VOICES`).
+- **Équipages** : `WorldScene.gliding` retient les pions pendant qu'un char glisse ; la suite de la file attend la fin de la glissade.
+- Tests : `rogueRoad9.test.ts`.
 
 ## Structure du dépôt
 

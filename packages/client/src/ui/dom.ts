@@ -45,7 +45,10 @@ export function warned(warn: string | null | undefined): {
   };
 }
 
-/** « 3 pièces », « 1 pièce », « offert ». */
+/** « 3 pièces », « 1 pièce », « 0 pièce ». */
+export const pieces = (n: number): string => `${n} pièce${n > 1 ? 's' : ''}`;
+
+/** Un prix : « 3 pièces », « offert ». */
 export const priceTag = (n: number): string =>
   n === 0 ? 'offert' : `${n} pièce${n > 1 ? 's' : ''}`;
 

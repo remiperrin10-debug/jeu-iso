@@ -8,11 +8,9 @@ import { BEASTS } from '../data/beasts.ts';
 import { ROAD_EVENTS } from '../data/roadEvents.ts';
 import { FACTIONS } from '../data/scenes.ts';
 import { WAGONS, MAX_WAGONS } from '../data/wagons.ts';
-import { DEGREE_LABELS, degreeOf } from '../rules/checks.ts';
-import type { Creature } from '../state/types.ts';
-import { CHECK_NAMES } from '../survival/events.ts';
-import { eventBonus } from '../survival/shop.ts';
+import type { Creature, EventRoll } from '../state/types.ts';
 import { addWagon } from './convoy.ts';
+import { throwDegree, throwOk, throwText } from './fate.ts';
 import { addGuard } from './halt.ts';
 import { wagonsOf } from './layout.ts';
 import { board } from './passengers.ts';
@@ -73,18 +71,15 @@ export function fxLines(fx: FootFx): [string, boolean][] {
   return out;
 }
 
-/** Le jet d'un choix, et l'effet qui en sort. */
-export function resolve(
-  ctx: Ctx,
+/** L'effet qui sort de ce jet (ou du choix lui-même, s'il n'en demande pas). */
+export function outcome(
   option: FootOption,
   who: Creature,
+  roll?: EventRoll,
 ): { fx: FootFx; roll?: string; ok: boolean } {
-  if (!option.check) return { fx: option.ok, ok: true };
-  const { skill, dc } = option.check;
-  const bonus = eventBonus(ctx.world, who, skill);
-  const natural = ctx.dice.die(20);
-  const degree = degreeOf(natural + bonus, dc, natural);
-  const ok = degree === 'success' || degree === 'critSuccess';
+  if (!roll) return { fx: option.ok, ok: true };
+  const degree = throwDegree(roll);
+  const ok = throwOk(roll);
   const fx = ok
     ? degree === 'critSuccess'
       ? (option.crit ?? option.ok)
@@ -92,9 +87,7 @@ export function resolve(
     : degree === 'critFailure'
       ? (option.fumble ?? option.ko ?? option.ok)
       : (option.ko ?? option.ok);
-  const roll = `${who.name}, ${CHECK_NAMES[skill]} : ${natural} ${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)} = ${natural + bonus} contre DD ${dc}, ${DEGREE_LABELS[degree].toLowerCase()}`;
-  log(ctx, 'roll', `${roll}.`);
-  return { fx, roll, ok };
+  return { fx, roll: throwText(who.name, roll), ok };
 }
 
 /** Applique un effet (sauf le combat), et rend ses lignes. */

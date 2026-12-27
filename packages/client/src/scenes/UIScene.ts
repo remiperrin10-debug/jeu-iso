@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import type { Creature } from '@jeu-iso/shared';
+import { letterTaken } from '../ui/letters.ts';
+import { Refusal } from '../ui/refusal.ts';
 import { heroPointsEligible, heroPointsOf, isHero, maxHpOf } from '@jeu-iso/shared';
 import { addPortrait, heroLook, portraitOf } from '../render/art.ts';
 import { changeSettings, onSettings, settings } from '../settings.ts';
@@ -58,6 +60,7 @@ export class UIScene extends Phaser.Scene {
   private mapLabel!: Phaser.GameObjects.Text;
   private fps!: Phaser.GameObjects.Text;
   private toast!: Phaser.GameObjects.Text;
+  private readonly refusal = new Refusal();
   private caption!: Phaser.GameObjects.Text;
   private fpsVisible = false;
   private fpsElapsed = 0;
@@ -135,15 +138,17 @@ export class UIScene extends Phaser.Scene {
       const K = Phaser.Input.Keyboard.KeyCodes;
       kb.addKey(K.P).on('down', () => this.toggleFps());
       // Refonte du HUD : l'aide se masque en combat ; H l'affiche ou la masque.
-      kb.addKey(K.H).on('down', () => changeSettings({ help: !this.helpShown() }));
+      kb.addKey(K.H).on('down', () => {
+        if (!letterTaken(this.game, 'H')) changeSettings({ help: !this.helpShown() });
+      });
       kb.addKey(K.F2).on('down', () => this.toggleFps());
     }
 
     const unsubscribe = this.session.subscribe(() => this.refreshCards());
     const offSettings = onSettings(() => this.refreshCards());
     const offMembers = this.session.onMembers(() => this.refreshCards());
-    const onToast = (msg: string, kind?: 'error' | 'info' | 'warn'): void =>
-      this.showToast(msg, kind);
+    const onToast = (msg: string, kind?: 'error' | 'info' | 'warn' | 'refus'): void =>
+      kind === 'refus' ? this.refusal.show(msg) : this.showToast(msg, kind);
     const onMap = (mapId: string): void => {
       this.mapLabel.setText(`Carte : ${MAP_LABELS[mapId] ?? mapId}`);
     };

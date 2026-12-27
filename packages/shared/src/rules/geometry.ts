@@ -7,6 +7,7 @@ import { weaponById } from '../data/items.ts';
 import { attacksOf } from '../inventory/hands.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
+import { vehicleAt } from '../road/layout.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
 import { EYE_FEET, sightGrid, sightLine } from '../vision/sight.ts';
 
@@ -179,10 +180,28 @@ export function coverBetween(
   from: Creature,
   to: Creature,
 ): CoverResult {
-  return coverOnLine(state, world, from.mapId, from.pos, zOf(world, from), to.pos, zOf(world, to), [
-    from.id,
-    to.id,
-  ]);
+  const cover = coverOnLine(
+    state,
+    world,
+    from.mapId,
+    from.pos,
+    zOf(world, from),
+    to.pos,
+    zOf(world, to),
+    [from.id, to.id],
+  );
+  // Rogue Road : un parapet protège le servant de la baliste, en haut de la Tour.
+  if ((cover === 'none' || cover === 'lesser') && behindParapet(state, from, to)) return 'standard';
+  return cover;
+}
+
+function behindParapet(state: GameState, from: Creature, to: Creature): boolean {
+  if (!state.road || !to.npcAlly || from.side === to.side) return false;
+  const on = vehicleAt(state, to.pos);
+  if (on?.kind !== 'tour' || vehicleAt(state, from.pos) === on) return false;
+  // La plate-forme : trois cases de côté, au fond de la Tour (road/layout.ts).
+  const [x, y] = [to.pos.x - on.x, to.pos.y - on.y];
+  return x >= 3 && x <= 5 && y >= 1 && y <= 2;
 }
 
 /** Même règle que coverBetween, entre deux points quelconques (origine d'une zone, case visée). */
