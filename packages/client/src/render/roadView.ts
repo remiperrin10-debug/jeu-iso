@@ -12,11 +12,13 @@ import {
   CONVOY_TOP,
   DECK,
   slotX,
+  convoyEnd,
   depthOf,
   gridToScreen,
   isWagon,
   laneY,
   manoeuvreText,
+  nightAdvance,
   vehicleSize,
 } from '@jeu-iso/shared';
 import { FONT_TEXT, FONT_TITLE } from './skin.ts';
@@ -24,6 +26,8 @@ import { FONT_TEXT, FONT_TITLE } from './skin.ts';
 const GROUND = -6_000_000;
 const MARKS = 1_900_000;
 const LABELS = 2_050_000;
+/** La nuit passe sur les pions, sous les étiquettes. */
+const NIGHT = 1_850_000;
 /** Bornes du décor, en cases. */
 const X0 = -50;
 const X1 = 84;
@@ -74,6 +78,10 @@ export class RoadView {
   /** Décalage d'un véhicule en plein mouvement, en cases. */
   readonly offsets = new Map<string, XY>();
   private vehicles: readonly RoadVehicle[] = [];
+  /** Première colonne dans le noir, telle qu'affichée (elle glisse), et le voile sur le reste. */
+  private readonly night: Phaser.GameObjects.Graphics;
+  private readonly veil: Phaser.GameObjects.Graphics;
+  private shownDark: number | null = null;
   private phase = 0;
   private speed = 0;
   private puff = 0;
@@ -93,6 +101,8 @@ export class RoadView {
       });
     this.beast = scene.add.graphics().setDepth(depthOf(4, 10, DECK, false) + 3);
     this.ghosts = scene.add.graphics().setDepth(MARKS);
+    this.night = scene.add.graphics().setDepth(NIGHT);
+    this.veil = scene.add.graphics().setDepth(GROUND + 5000);
   }
 
   private paintGround(): void {
@@ -191,9 +201,73 @@ export class RoadView {
       d.image.setVisible(edge > 0.05);
     }
     for (const t of this.labels.values()) t.setScale(1 / this.scene.cameras.main.zoom);
+    this.drawNight(deltaMs, state);
     this.blow(deltaMs);
     this.roll();
     this.drawBeast();
+  }
+
+  /** La nuit : un mur de noir qui remonte la route, et la ligne où il sera au prochain round. */
+  private drawNight(deltaMs: number, state: GameState): void {
+    const dark = state.road?.step === 'chase' ? state.road.dark : undefined;
+    if (dark === undefined) {
+      if (this.shownDark !== null) {
+        this.night.clear();
+        this.veil.clear();
+      }
+      this.shownDark = null;
+      return;
+    }
+    const from = this.shownDark ?? dark + 14;
+    const x = from + (dark - from) * Math.min(1, deltaMs / 500);
+    this.shownDark = Math.abs(dark - x) < 0.02 ? dark : x;
+    const g = this.night.clear();
+    const sheet = (a: number, b: number, color: number, alpha: number, z = DECK): void => {
+      g.fillStyle(color, alpha).fillPoints(
+        [
+          gridToScreen(a - 0.5, Y0, z),
+          gridToScreen(b - 0.5, Y0, z),
+          gridToScreen(b - 0.5, Y1, z),
+          gridToScreen(a - 0.5, Y1, z),
+        ],
+        true,
+      );
+    };
+    const edge = this.shownDark + Math.sin(this.phase * 0.12) * 0.06;
+    // Le bord respire : quelques colonnes de plus en plus noires, puis le mur.
+    const steps = 14;
+    for (let i = 0; i < steps; i++)
+      sheet(edge + i * 0.5, edge + (i + 1) * 0.5 + 0.02, 0x07080f, 0.3 + (0.56 * i) / steps);
+    sheet(edge + steps * 0.5, X1, 0x07080f, 0.88);
+    const line = (at: number, color: number, alpha: number, width: number, dash: number): void => {
+      g.lineStyle(width, color, alpha);
+      for (let y = CONVOY_TOP - 5; y < CONVOY_BOTTOM + 5; y += dash * 2) {
+        const p = gridToScreen(at - 0.5, y, DECK);
+        const q = gridToScreen(at - 0.5, y + (dash > 0.6 ? dash * 2 : dash), DECK);
+        g.lineBetween(p.x, p.y, q.x, q.y);
+      }
+    };
+    line(edge, 0x8ea2e8, 0.7, 4, 1);
+    line(
+      Math.max(2, Math.min(dark, convoyEnd(state) + 1) - nightAdvance(state)),
+      0x8ea2e8,
+      0.8,
+      3,
+      0.3,
+    );
+    // Le reste de la route est déjà au crépuscule.
+    this.veil
+      .clear()
+      .fillStyle(0x0d1024, 0.42)
+      .fillPoints(
+        [
+          gridToScreen(X0, Y0, 0),
+          gridToScreen(X1, Y0, 0),
+          gridToScreen(X1, Y1, 0),
+          gridToScreen(X0, Y1, 0),
+        ],
+        true,
+      );
   }
 
   /** Poussière derrière tout ce qui roule. */
@@ -502,6 +576,8 @@ export class RoadView {
     this.ground.destroy();
     this.beast.destroy();
     this.ghosts.destroy();
+    this.night.destroy();
+    this.veil.destroy();
     for (const d of [...this.drifts, ...this.dust]) d.image.destroy();
     for (const g of this.wheels.values()) g.destroy();
     for (const t of this.labels.values()) t.destroy();

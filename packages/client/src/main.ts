@@ -271,14 +271,15 @@ function forgetRoad(): void {
 
 function playRoad(world: World): void {
   const url = new URL(window.location.href);
-  // Essais : `&etape=2` part directement de la deuxième poursuite.
-  const stage = Math.max(0, Math.min(LAST_STAGE, Number(url.searchParams.get('etape') ?? 1) - 1));
+  // Essais : `&etape=2` joue les poursuites d'affilée, sans carte, à partir de la deuxième.
+  const from = url.searchParams.get('etape');
+  const stage = from === null ? undefined : Math.max(0, Math.min(LAST_STAGE, Number(from) - 1));
   url.search = '?route=midi';
   window.history.replaceState(null, '', url.toString());
   document.title = 'Rogue Road — en chantier';
   let state: GameState | null = null;
   try {
-    const raw = stage ? null : localStorage.getItem(ROAD_KEY);
+    const raw = stage !== undefined ? null : localStorage.getItem(ROAD_KEY);
     const saved = raw ? (JSON.parse(raw) as GameState) : null;
     if (saved?.road && saved.road.step !== 'over') state = saved;
   } catch {
@@ -287,7 +288,12 @@ function playRoad(world: World): void {
   const seed = Math.floor(Math.random() * 1_000_000) + 1;
   const session = new Session(
     world,
-    state ?? createRoadState(world, { seed, askReactions: true, stage }),
+    state ??
+      createRoadState(world, {
+        seed,
+        askReactions: true,
+        ...(stage === undefined ? {} : { stage }),
+      }),
   );
   session.subscribe((s) => {
     try {

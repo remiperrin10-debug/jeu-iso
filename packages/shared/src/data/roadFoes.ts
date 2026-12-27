@@ -4,6 +4,7 @@
  * Chiffres tirés des tables de création de créatures (GM Core p. 112-126) : pour chaque niveau, CA,
  * PV, sauvegardes, attaque et dégâts « haut », « moyen » ou « bas » selon le rôle.
  */
+import { eliteOf } from './bestiary.ts';
 import { structureTemplate } from './fort.ts';
 import { PILOT_TEMPLATES } from './roadPilots.ts';
 import type { CreatureTemplate } from './templates.ts';
@@ -13,10 +14,24 @@ const human = {
   traits: ['humanoid', 'human'],
 };
 
+const husk = {
+  side: 'enemy' as const,
+  abilities: {},
+  senses: { darkvision: true },
+  traits: ['undead', 'humanoid'],
+  weaknesses: { vitality: 5, fire: 3 },
+  noHands: true,
+  survivalOnly: true,
+};
+
 export const DRIVER_ID = 'zenith-conducteur';
 export const TORCH_ID = 'zenith-meche';
 export const CRIER_ID = 'zenith-crieur';
 export const MIDI_ID = 'zenith-midi';
+/** Les Éteints : ceux que la nuit a pris (lot 3). */
+export const HUSK_ID = 'eteint';
+export const HUSK_BRUTE = 'eteint-gardien';
+export const HUSK_BEARER = 'eteint-porteur';
 
 export const ROAD_FOES: readonly CreatureTemplate[] = [
   ...PILOT_TEMPLATES,
@@ -240,4 +255,65 @@ export const ROAD_FOES: readonly CreatureTemplate[] = [
     ],
     abilities: { battleCry: true },
   },
+  // Les Éteints : lents, nombreux, sans peur ; ils voient dans le noir et craignent la lumière.
+  {
+    ...husk,
+    id: HUSK_ID,
+    name: 'Éteint',
+    level: 0,
+    summary: 'Éteint, créature 0 (mort-vivant), repris par la nuit',
+    attributes: { str: 3, dex: 0, con: 2, int: -2, wis: 0, cha: -2 },
+    hpMax: 18,
+    ac: 14,
+    speedFeet: 20,
+    perception: 5,
+    fortitude: 7,
+    reflex: 3,
+    will: 5,
+    intimidation: 2,
+    athletics: 7,
+    attacks: [{ weaponId: 'zombie-fist', bonus: 8, damageBonus: 3 }],
+  },
+  {
+    ...husk,
+    id: HUSK_BRUTE,
+    name: 'Gardien éteint',
+    level: 3,
+    summary: 'Gardien éteint, créature 3 (mort-vivant), l’escorte d’un convoi perdu',
+    attributes: { str: 4, dex: 0, con: 4, int: -1, wis: 1, cha: -1 },
+    hpMax: 52,
+    ac: 18,
+    speedFeet: 20,
+    perception: 8,
+    fortitude: 12,
+    reflex: 6,
+    will: 9,
+    intimidation: 8,
+    athletics: 11,
+    attacks: [{ weaponId: 'brute-fist', bonus: 11, damageBonus: 5, effects: ['grab'] }],
+  },
+  {
+    ...husk,
+    id: HUSK_BEARER,
+    name: 'Porteur de noir',
+    level: 4,
+    summary:
+      'Porteur de noir, créature 4 (mort-vivant) : tant qu’il est debout, la nuit va plus vite',
+    attributes: { str: 3, dex: 1, con: 3, int: 1, wis: 4, cha: 2 },
+    hpMax: 60,
+    ac: 20,
+    speedFeet: 20,
+    perception: 11,
+    fortitude: 11,
+    reflex: 8,
+    will: 14,
+    intimidation: 12,
+    athletics: 10,
+    attacks: [{ weaponId: 'zombie-fist', bonus: 13, damageBonus: 6 }],
+  },
 ];
+
+/** Quand vos héros montent de niveau, les Cavaliers s'endurcissent (ajustement d'élite). */
+export const ROAD_ELITES: readonly CreatureTemplate[] = ROAD_FOES.filter((t) =>
+  ['zenith-cavalier', 'zenith-lancier', HUSK_ID].includes(t.id),
+).map(eliteOf);

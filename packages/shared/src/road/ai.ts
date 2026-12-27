@@ -16,6 +16,7 @@ import { shortestPathTree } from '../pathfinding/dijkstra.ts';
 import { canAct, distanceFeet, inMeleeReach } from '../rules/geometry.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import { isLoosed } from './convoy.ts';
+import { isNight } from './night.ts';
 import { ORDERS, driveProblem, hookInReach, isRepeat } from './drive.ts';
 import { FUSE_LEAP, blastCells, fuseCells, fuseOf } from './fuse.ts';
 import {
@@ -380,6 +381,10 @@ export function pilotChoice(s: GameState, me: Creature): Plan {
           ...(side ? { side } : {}),
           note: `${me.name} : ${ORDERS[kind].name.toLowerCase()}.`,
         };
+  if (isNight(s)) {
+    const lit = (s.road?.dark ?? 99) - 7;
+    return (lit < 16 ? order('gallop') : null) ?? order('weave') ?? order('steady') ?? end(me);
+  }
   const list = chariotsOf(s);
   const near = (side: RoadSide): RoadVehicle[] =>
     list.filter((v) => v.side === side && v.lane === 'near' && v.leaving === undefined);

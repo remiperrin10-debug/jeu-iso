@@ -375,7 +375,7 @@ export class HeroSetupForm {
         h(
           'p',
           { class: 'hb-road' },
-          'Un convoi de trois wagons, tiré par Grand-Mère, sur la bande de crépuscule entre le jour brûlant et la nuit. Trois poursuites, chars contre wagons : on saute à bord, on pousse dans le vide, on choisit ce que tente le pilote. Entre deux, une halte pour réparer, soigner, atteler d’autres wagons. Règles Challenger. Mode en chantier : pas encore de carte de route ni de score.',
+          'Un convoi de trois wagons, tiré par Grand-Mère, sur la bande de crépuscule entre le jour brûlant et la nuit. Vous choisissez la route sur une carte, et la nuit avance derrière vous. Des poursuites, chars contre wagons : on saute à bord, on pousse dans le vide, on choisit ce que tente le pilote. Aux arrêts, on répare, on soigne, on attelle d’autres wagons. Règles Challenger. Mode en chantier : l’acte I seulement, sans score.',
         ),
       );
     const daily = this.handlers.daily;

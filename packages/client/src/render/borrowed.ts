@@ -30,4 +30,7 @@ export const BORROWED: Readonly<Record<string, string>> = {
   'zenith-crieur': 'magicien-orc',
   'zenith-cracheur': 'boss-morgash',
   'zenith-midi': 'orc-warchief',
+  eteint: 'zombie-shambler',
+  'eteint-gardien': 'zombie-brute',
+  'eteint-porteur': 'skeletal-mage',
 };

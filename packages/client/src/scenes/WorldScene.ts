@@ -25,6 +25,7 @@ import {
   omenCells,
   survivalMapOf,
   ROADSIDE,
+  NIGHT_ZONE,
   ROAD_MAP,
   fuseCells,
   hopPlan,
@@ -1002,7 +1003,10 @@ export class WorldScene extends Phaser.Scene {
       this.index,
       here.filter((z) => ZoneArt.draws(z.kind)),
     );
-    const dark = here.filter((z) => z.kind === 'darkness').flatMap((z) => z.cells);
+    // La nuit de Rogue Road a son propre dessin (render/roadView.ts).
+    const dark = here
+      .filter((z) => z.kind === 'darkness' && z.id !== NIGHT_ZONE)
+      .flatMap((z) => z.cells);
     if (dark.length === 0) this.darkZones.clear();
     else this.darkZones.show(this.index, dark, DARKNESS_COLOR, 0.7);
     const omen = (s.survival?.mapId === s.mapId ? [...omenCells(s), ...fuseCells(s)] : []).flatMap(
@@ -2204,6 +2208,14 @@ export class WorldScene extends Phaser.Scene {
           this.cameras.main.shake(180, 0.004);
         }
         return next(260);
+      }
+      case 'climbed': {
+        // Les Éteints se hissent à bord : la caméra reste sur le convoi.
+        this.addMissingViews();
+        this.syncAll();
+        for (const id of e.creatureIds) this.float(this.creature(id), 'Il monte !', '#aebbe8', 13);
+        sound.play('presage', { volume: 0.6 });
+        return next(520);
       }
       case 'roadCall': {
         // Les prévisions restent dans le bandeau ; ce qui arrive s'affiche en grand.

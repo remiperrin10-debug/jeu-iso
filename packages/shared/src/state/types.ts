@@ -1079,6 +1079,8 @@ export type Intent =
   | { type: 'roadAnswer'; answer: RoadAnswer; heroId?: string; tongue?: RoadTongue }
   /** Rogue Road : une affaire à la halte, ou repartir. */
   | { type: 'roadHalt'; act: HaltAct }
+  /** La nuit a rattrapé le convoi : l'affronter, ou lui laisser un wagon. */
+  | { type: 'roadNight'; answer: 'face' | 'drop' }
   /** Décrocher un wagon et tout ce qui le suit, piégé ou non. */
   | { type: 'uncouple'; creatureId: string; vehicleId: string; rig?: boolean }
   /** Se servir de la Forge (un wagon), de la Citerne (une Mèche) ou de la Cage. */
@@ -1265,6 +1267,8 @@ export type GameEvent =
     }
   /** Quitte la route : on le voit partir en arrière. */
   | { type: 'vehicleLost'; vehicleId: string; name: string }
+  /** Rogue Road : des Éteints se hissent sur le convoi. */
+  | { type: 'climbed'; creatureIds: string[] }
   | { type: 'vehicleJoined'; vehicleId: string; riders: string[] }
   | { type: 'vehicleHit'; vehicleId: string; amount: number; by?: string }
   /** Annonce de la route : arche, pont, ordre donné, Grand-Mère qui s'emballe. */

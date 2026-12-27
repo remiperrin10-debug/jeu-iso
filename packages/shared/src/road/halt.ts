@@ -18,6 +18,7 @@ import type { Creature, GameState } from '../state/types.ts';
 import { restParty } from '../survival/run.ts';
 import { addWagon, arrange, isLoosed, upgrade, upgradeProblem } from './convoy.ts';
 import { BENCH_X, ROAD_MAP, onConvoy, wagonsOf, working } from './layout.ts';
+import { linger, lingerProblem, travelProblem } from './journey.ts';
 import { pursuitOf } from './stages.ts';
 import type { HaltAct, RoadState, RoadTally, WagonKind } from './types.ts';
 
@@ -42,7 +43,7 @@ export const healHp = (s: GameState): number =>
   HEAL_HP * (working(s, 'dortoir')?.up === 'b' ? 2 : 1);
 export const vowsAllowed = (s: GameState): number => {
   const c = working(s, 'chapelle');
-  return c ? (c.up === 'a' ? 2 : 1) : 0;
+  return (c ? (c.up === 'a' ? 2 : 1) : 0) + (s.road?.site?.kind === 'autel' ? 1 : 0);
 };
 /** Prix d'un pilote, en braise ; à une halte, même un simple cocher se paie. */
 export const pilotFuel = (s: GameState, id: string): number =>
@@ -155,6 +156,7 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
   s.creatures = s.creatures.filter(
     (c) => c.side === 'party' && !isLoosed(c) && !(c.npcAlly && c.dead && !isPilot(c.templateId)),
   );
+  s.zones = [];
   restParty(ctx);
   gainHeroPoints(ctx, 'halte atteinte');
   for (const c of s.creatures) {
@@ -175,7 +177,7 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
 
   road.total = wholeTally(road);
   road.tally = freshTally();
-  road.stage = (road.stage ?? 1) + 1;
+  if (!road.trip) road.stage = (road.stage ?? 1) + 1;
   road.step = 'halt';
   road.pace = 'steady';
   road.arrived = [];
@@ -197,6 +199,10 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     'forged',
     'vows',
     'beastHp',
+    'dark',
+    'risen',
+    'site',
+    'market',
   ] as const)
     delete road[k];
   for (const v of road.vehicles) {
@@ -214,6 +220,18 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     ctx,
     wagonsOf(s).map((w) => w.id),
   );
+  road.gains = gains;
+  // Avec une carte, on ne trouve un marchand que là où elle le dit.
+  if (!road.trip) openShop(ctx);
+  log(ctx, 'turn', `Une halte.${gains.length ? ` ${gains.join('. ')}.` : ''}`);
+}
+
+/** Le marchand déballe : trois wagons, trois recrues, un cocher et deux spécialistes. */
+export function openShop(ctx: Ctx): void {
+  const s = ctx.s;
+  const road = s.road;
+  if (!road) return;
+  const level = s.survival?.level ?? 3;
   const owned = new Set(wagonsOf(s).map((w) => w.kind));
   const known = new Set(s.creatures.flatMap((c) => (c.companion ? [c.companion] : [])));
   road.market = {
@@ -226,7 +244,7 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
       ctx,
       Object.keys(ctx.world.templates)
         .flatMap((id) => /^renfort-(.+)-3$/.exec(id)?.[1] ?? [])
-        .filter((id) => !known.has(id)),
+        .filter((id) => !known.has(id) && !!ctx.world.templates[companionTemplateId(id, level)]),
       3,
     ),
     pilots: [
@@ -239,20 +257,24 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
         2,
       ),
     ],
-    gains,
   };
-  log(ctx, 'turn', `Une halte. ${gains.join('. ')}.`);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Acheter
 // ---------------------------------------------------------------------------------------------
 
+/** Ce qui ne se fait que chez un marchand. */
+const TRADE: readonly HaltAct['do'][] = ['buy', 'recruit', 'guard', 'pilot', 'train', 'swap'];
+
 /** Pourquoi ce n'est pas possible à cette halte, ou null. */
 export function haltProblem(s: GameState, act: HaltAct): string | null {
   const road = s.road;
   const market = road?.market;
-  if (!road || road.step !== 'halt' || !market) return 'Ce n’est pas une halte.';
+  if (!road || road.step !== 'halt') return 'Ce n’est pas une halte.';
+  if (!market && TRADE.includes(act.do)) return 'Il faut un marchand.';
+  if (!market && act.do === 'upgrade' && !working(s, 'forge'))
+    return 'Il faut un marchand, ou une Forge.';
   const pay = (n: number, what: 'works' | 'fuel'): string | null =>
     (what === 'works' ? works(s) : fuel(s)) < n
       ? what === 'works'
@@ -261,7 +283,7 @@ export function haltProblem(s: GameState, act: HaltAct): string | null {
       : null;
   switch (act.do) {
     case 'buy':
-      if (!market.wagons.includes(act.wagon)) return 'Ce wagon n’est pas à vendre.';
+      if (!market?.wagons.includes(act.wagon)) return 'Ce wagon n’est pas à vendre.';
       if (wagonsOf(s).length >= MAX_WAGONS) return `${MAX_WAGONS} wagons au plus.`;
       return pay(WAGONS[act.wagon].cost, 'works');
     case 'upgrade':
@@ -284,7 +306,7 @@ export function haltProblem(s: GameState, act: HaltAct): string | null {
         : 'Ordre incomplet.';
     }
     case 'recruit':
-      if (!market.recruits.includes(act.companion)) return 'Cette recrue n’est pas là.';
+      if (!market?.recruits.includes(act.companion)) return 'Cette recrue n’est pas là.';
       if (s.creatures.filter((c) => !!c.companion && !c.dead).length >= berths(s))
         return 'Plus une couchette libre : il faut un Dortoir, ou des Couchettes.';
       return pay(RECRUIT_FUEL, 'fuel');
@@ -293,7 +315,7 @@ export function haltProblem(s: GameState, act: HaltAct): string | null {
         ? `${ROAD_GUARDS} gardes au plus.`
         : pay(GUARD_FUEL, 'fuel');
     case 'pilot':
-      if (!market.pilots.includes(act.pilot)) return 'Ce pilote n’est pas là.';
+      if (!market?.pilots.includes(act.pilot)) return 'Ce pilote n’est pas là.';
       if (pilotAboard(s)?.templateId === act.pilot) return 'Il tient déjà les rênes.';
       return pay(pilotFuel(s, act.pilot), 'fuel');
     case 'train':
@@ -311,19 +333,26 @@ export function haltProblem(s: GameState, act: HaltAct): string | null {
           ? 'Il faut une Chapelle noire.'
           : 'Plus de vœu à cette halte.'
         : null;
+    case 'linger':
+      return lingerProblem(s, act.what);
+    case 'travel':
+      return travelProblem(s, act.to);
     case 'leave':
-      return null;
+      if (road.trip && road.trip.pending === undefined) return 'Choisissez une route sur la carte.';
+      return s.survival?.pendingLevel
+        ? `Montez d’abord au niveau ${s.survival.pendingLevel}.`
+        : null;
   }
 }
 
 /** Une affaire à la halte (repartir se règle dans setup.ts). */
-export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' }>): void {
+export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>): void {
   const s = ctx.s;
   const road = s.road;
   const run = s.survival;
   const why = haltProblem(s, act);
-  if (why || !road?.market || !run?.works) fail('not_allowed', why ?? 'Ce n’est pas une halte.');
-  const market = road.market;
+  if (why || !road || !run?.works) fail('not_allowed', why ?? 'Ce n’est pas une halte.');
+  const market = road.market ?? { wagons: [], recruits: [], pilots: [] };
   const spend = (w: number, f: number): void => {
     if (run.works) run.works = { ...run.works, points: run.works.points - w };
     road.fuel -= f;
@@ -361,7 +390,7 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' }>): void {
       arrange(ctx, act.ids);
       return;
     case 'recruit': {
-      const t = ctx.world.templates[companionTemplateId(act.companion, 3)];
+      const t = ctx.world.templates[companionTemplateId(act.companion, s.survival?.level ?? 3)];
       const spot = freeDeck(ctx, { x: 10, y: 9, layer: 0 });
       if (!t || !spot) fail('not_allowed', 'Plus de place à bord.');
       spend(0, RECRUIT_FUEL);
@@ -411,6 +440,9 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' }>): void {
       else spend(-get, give);
       return;
     }
+    case 'linger':
+      linger(ctx, act.what);
+      return;
     case 'vow':
       vow(ctx, road, act.vow);
   }

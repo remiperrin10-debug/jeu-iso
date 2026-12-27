@@ -17,18 +17,42 @@ import { moveToMap } from '../survival/field.ts';
 import { createSurvivalState } from '../survival/run.ts';
 import type { SurvivalOptions } from '../survival/run.ts';
 import { CHECK_NAMES } from '../survival/events.ts';
+import { drawLevelTraits } from '../survival/heroRun.ts';
 import { eventBonus, offered } from '../survival/shop.ts';
 import { call, catchUp, loseVehicle, shout } from './falls.ts';
 import { heroPointsEligible } from '../combat/heroPoints.ts';
 import { isLoosed, newWagon } from './convoy.ts';
-import { berths, deal, enterHalt, freeDeck, freshTally, seatPilot, wholeTally } from './halt.ts';
+import {
+  berths,
+  deal,
+  enterHalt,
+  haltProblem,
+  openShop,
+  freeDeck,
+  freshTally,
+  seatPilot,
+  wholeTally,
+} from './halt.ts';
 import { ROAD_MAP, convoyLayout, isWagon, onConvoy, vehicleSize, wagonsOf } from './layout.ts';
 import { bringIn, planChariots } from './pursuit.ts';
-import { LAST_STAGE, pursuitOf } from './stages.ts';
+import {
+  DAWN_LEAD,
+  DROP_LEAD,
+  STOPS,
+  drawTrip,
+  stopAt,
+  travelCost,
+  travelProblem,
+} from './journey.ts';
+import { convoyEnd, raise, setNight } from './night.ts';
+import { LAST_STAGE, pursuitOf, stageOf } from './stages.ts';
 import type { HaltAct, RoadState, RoadTongue, RoadVehicle, WagonKind } from './types.ts';
 
 export const ROAD_FUEL = 3;
+/** Braise au départ quand chaque étape en coûte. */
+export const TRIP_FUEL = 4;
 export const ROAD_WORK_POINTS = 6;
+export const MAX_ROAD_LEVEL = 6;
 /** Marchander, et parler aux fidèles (difficile, très difficile pour une équipe de niveau 3). */
 export const BARGAIN_DC = 20;
 export const FAITHFUL_DC = 23;
@@ -65,9 +89,14 @@ export function createRoadState(
 ): GameState {
   const s: GameState = {
     ...createSurvivalState(world, { ...options, setup: true }),
-    road: freshRoad(options.stage ?? 0),
+    road: {
+      ...freshRoad(options.stage ?? 0),
+      ...(options.stage === undefined ? { fuel: TRIP_FUEL } : {}),
+    },
   };
   const ctx: Ctx = { s, world: worldFor(world, s), dice: createRoller(s.rng), events: [] };
+  // Une partie suit la carte ; `stage` donne les poursuites d'affilée du lot 2 (essais).
+  if (options.stage === undefined && s.road) s.road.trip = drawTrip(ctx.dice);
   moveToMap(ctx, ROAD_MAP, ROAD_SETTINGS);
   s.log = [{ kind: 'info', text: 'Rogue Road : choisissez qui mène le convoi.' }];
   return s;
@@ -168,14 +197,87 @@ export function choosePilot(ctx: Ctx, id: string): void {
 }
 
 export function depart(ctx: Ctx): void {
-  rollOut(ctx, requireStep(ctx, 'crew'));
+  const road = requireStep(ctx, 'crew');
+  if (!road.trip) return rollOut(ctx, road);
+  road.step = 'halt';
+  road.site = { kind: 'depart' };
+  log(ctx, 'turn', 'Le convoi s’ébranle. La nuit est loin derrière. Par où passe-t-on ?');
+}
+
+/** On choisit une route : la braise, les crans, et peut-être la nuit au bout. */
+function travel(ctx: Ctx, road: RoadState, to: number): void {
+  const trip = road.trip;
+  const why = travelProblem(ctx.s, to);
+  const stop = trip ? stopAt(trip, to) : undefined;
+  if (why || !trip || !stop) fail('not_allowed', why ?? 'Aucune piste n’y mène.');
+  const cost = travelCost(ctx.s, stop);
+  road.fuel -= cost.fuel;
+  trip.lead -= cost.lead;
+  trip.pending = to;
+  delete road.market;
+  delete road.gains;
+  if (trip.lead > 0) return arrive(ctx, road);
+  trip.lead = 0;
+  road.step = 'night';
+  delete road.site;
+  log(ctx, 'turn', 'Le ciel s’éteint derrière vous, puis au-dessus. La nuit vous a rattrapés.');
+}
+
+function arrive(ctx: Ctx, road: RoadState): void {
+  const trip = road.trip;
+  const stop = trip ? stopAt(trip, trip.pending) : undefined;
+  if (!trip || !stop) fail('not_allowed', 'Nulle part où aller.');
+  trip.at = stop.id;
+  trip.path = [...trip.path, stop.id];
+  delete trip.pending;
+  delete road.site;
+  delete road.market;
+  if (stop.pursuit) {
+    road.stage = stageOf(stop.pursuit);
+    return rollOut(ctx, road);
+  }
+  road.step = 'halt';
+  road.site = { kind: stop.kind };
+  road.gains = [];
+  const works = ctx.s.survival?.works;
+  if (stop.kind === 'gisement') {
+    road.fuel += 2;
+    road.gains.push('Ramassé au pied de l’os : +2 braise');
+  }
+  if (stop.kind === 'epave' && works && ctx.s.survival) {
+    ctx.s.survival.works = { ...works, points: works.points + 3 };
+    road.gains.push('Ramassé autour de l’épave : +3 pièces');
+  }
+  if (stop.kind === 'marchand') openShop(ctx);
+  log(ctx, 'turn', `${STOPS[stop.kind].name}. ${STOPS[stop.kind].text}`);
+}
+
+/** La nuit est là : l'affronter, ou lui laisser le dernier wagon. */
+export function answerNight(ctx: Ctx, answer: 'face' | 'drop'): void {
+  const road = requireStep(ctx, 'night');
+  const trip = road.trip;
+  if (!trip) return;
+  if (answer === 'drop') {
+    if (wagonsOf(ctx.s).length < 2) fail('not_allowed', 'Il ne reste qu’un wagon à lui donner.');
+    const gone = dropTail(ctx, 1);
+    trip.lead = DROP_LEAD;
+    log(ctx, 'turn', `La nuit s’arrête sur ${gone}, et l’examine. Vous repartez devant.`);
+    return arrive(ctx, road);
+  }
+  road.stage = stageOf('nuit');
+  chase(ctx, road);
 }
 
 /** Une affaire à la halte, ou le départ. */
 export function halt(ctx: Ctx, act: HaltAct): void {
-  if (act.do !== 'leave') return deal(ctx, act);
+  if (act.do !== 'leave' && act.do !== 'travel') return deal(ctx, act);
   const road = requireStep(ctx, 'halt');
+  if (act.do === 'travel') return travel(ctx, road, act.to);
+  const why = haltProblem(ctx.s, act);
+  if (why) fail('not_allowed', why);
+  if (road.trip) return arrive(ctx, road);
   delete road.market;
+  delete road.gains;
   rollOut(ctx, road);
 }
 
@@ -267,6 +369,32 @@ export function answerMidi(
   }
 }
 
+/** Les derniers wagons restent là ; tout le monde passe devant d'abord. Renvoie leurs noms. */
+function dropTail(ctx: Ctx, n: number): string {
+  const s = ctx.s;
+  const tails = wagonsOf(s).slice(-n);
+  for (const tail of [...tails].reverse()) {
+    // On fait passer tout le monde vers l'avant avant de dételer.
+    const index = ctx.world.maps[ROAD_MAP];
+    const { w } = vehicleSize(tail.kind);
+    for (const c of s.creatures) {
+      if (c.structure || c.dead || c.mapId !== ROAD_MAP) continue;
+      if (c.pos.x < tail.x || c.pos.x >= tail.x + w || !index) continue;
+      const spot = cellsByDistance(
+        index,
+        { x: 10, y: 9, layer: 0 },
+        (k) =>
+          onConvoy(k) &&
+          k.x < tail.x &&
+          !s.creatures.some((o) => !o.dead && o.pos.x === k.x && o.pos.y === k.y),
+      )[0];
+      if (spot) c.pos = toPos(spot);
+    }
+    loseVehicle(ctx, tail, 'est dételé, et reste derrière');
+  }
+  return tails.map((v) => v.name).join(' et ') || 'Rien';
+}
+
 function pay(ctx: Ctx, road: RoadState): void {
   const s = ctx.s;
   const run = s.survival;
@@ -276,31 +404,13 @@ function pay(ctx: Ctx, road: RoadState): void {
     road.fuel = Math.max(0, road.fuel - BRAISE_PRICE);
     text = `Vous lui laissez ${BRAISE_PRICE} mesures de braise. Il vous souhaite une bonne route, et il est sincère.`;
   } else {
-    const tails = wagonsOf(s).slice(-(road.parley.count ?? 1));
-    for (const tail of [...tails].reverse()) {
-      // On fait passer tout le monde vers l'avant avant de dételer.
-      const index = ctx.world.maps[ROAD_MAP];
-      const { w } = vehicleSize(tail.kind);
-      for (const c of s.creatures) {
-        if (c.structure || c.dead || c.mapId !== ROAD_MAP) continue;
-        if (c.pos.x < tail.x || c.pos.x >= tail.x + w || !index) continue;
-        const spot = cellsByDistance(
-          index,
-          { x: 10, y: 9, layer: 0 },
-          (k) =>
-            onConvoy(k) &&
-            k.x < tail.x &&
-            !s.creatures.some((o) => !o.dead && o.pos.x === k.x && o.pos.y === k.y),
-        )[0];
-        if (spot) c.pos = toPos(spot);
-      }
-      loseVehicle(ctx, tail, 'est dételé, et reste derrière');
-    }
-    text = `${tails.map((v) => v.name).join(' et ') || 'Rien'} reste${tails.length > 1 ? 'nt' : ''} au bord de la route. Les Cavaliers tiennent parole : ils vous laissent rouler.`;
+    const n = road.parley.count ?? 1;
+    const gone = dropTail(ctx, n);
+    text = `${gone} reste${n > 1 ? 'nt' : ''} au bord de la route. Les Cavaliers tiennent parole : ils vous laissent rouler.`;
   }
   road.paid = true;
   log(ctx, 'turn', text);
-  if ((road.stage ?? 1) < LAST_STAGE) return enterHalt(ctx, 0, true);
+  if (!road.trip && (road.stage ?? 1) < LAST_STAGE) return enterHalt(ctx, 0, true);
   finish(ctx, road, 'paid', text);
   run.phase = 'won';
 }
@@ -339,12 +449,15 @@ function chase(ctx: Ctx, road: RoadState): void {
   road.step = 'chase';
   road.slots = convoyLayout(wagonsOf(s).map((w) => w.kind as WagonKind)).slots;
   run.phase = 'fight';
-  run.wave = (road.stage ?? 1) + 1;
+  run.wave = road.trip ? road.trip.wins + 1 : (road.stage ?? 1) + 1;
   run.tally = { heartLost: 0, guardsLost: 0, mageKills: 0, rounds: 0 };
   s.selectedIds = [];
   payVows(ctx, road);
   const p = pursuitOf(s);
-  const first = p.arrivals.filter((a) => a.round === 1).flatMap((a) => bringIn(ctx, a));
+  if (p.dark) setNight(ctx, convoyEnd(s) + 1);
+  const first = p.dark
+    ? raise(ctx, 1)
+    : p.arrivals.filter((a) => a.round === 1).flatMap((a) => bringIn(ctx, a));
   const lead = first[0];
   if (!lead) fail('not_allowed', 'Les chars ne trouvent pas la route.');
   if (road.grudge) road.zeal = 1;
@@ -356,7 +469,7 @@ function chase(ctx: Ctx, road: RoadState): void {
       'Monseigneur a répété vos paroles : ses Cavaliers ont +1 à l’attaque pour ce round.',
     );
   planChariots(ctx);
-  shout(ctx, lead, 'Midi ! Midi pour tous !');
+  if (!p.dark) shout(ctx, lead, 'Midi ! Midi pour tous !');
   call(ctx, p.start, 'route');
 }
 
@@ -386,10 +499,25 @@ export function pursuitWon(ctx: Ctx): void {
   ctx.world = worldFor(ctx.world, s);
   const p = pursuitOf(s);
   const text = road.passed ? p.passed : `Plus rien ne roule derrière vous. En vue : ${p.goal}.`;
-  if ((road.stage ?? 1) < LAST_STAGE) {
+  const trip = road.trip;
+  const more = trip
+    ? stopAt(trip, trip.at)?.kind !== 'col' || p.dark
+    : (road.stage ?? 1) < LAST_STAGE;
+  if (more) {
     log(ctx, 'turn', text);
     run.phase = 'prep';
     enterHalt(ctx, kills, false);
+    if (trip) {
+      trip.wins += 1;
+      road.site = { kind: p.dark ? 'aube' : 'victoire' };
+      if (p.dark) trip.lead = DAWN_LEAD;
+      // Un niveau tous les deux combats.
+      const level = run.level ?? 3;
+      if (trip.wins % 2 === 0 && level < MAX_ROAD_LEVEL) {
+        run.pendingLevel = level + 1;
+        drawLevelTraits(ctx);
+      }
+    }
     ctx.events.push({ type: 'waveEnded', wave: run.wave, result: 'repelled' });
     return;
   }

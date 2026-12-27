@@ -29,6 +29,7 @@ import {
 } from './layout.ts';
 import { NERVOUS_DC, moodOf, refuses } from './mood.ts';
 import { onEdge, unhook } from './pursuit.ts';
+import { NIGHT_BACK, isNight, setNight } from './night.ts';
 import { bridgeAt } from './stages.ts';
 import type { ChariotKind, RoadOrder, RoadSide, RoadVehicle } from './types.ts';
 import { moveVehicle } from './vehicles.ts';
@@ -117,6 +118,12 @@ export function orderSkill(s: GameState, world: World, c: Creature, order: RoadO
   );
 }
 
+/** Ennemis au bord du convoi, de ce côté : une embardée les jette. */
+const edgeFoes = (s: GameState, side: RoadSide | undefined): Creature[] =>
+  s.creatures.filter(
+    (c) => c.side === 'enemy' && !c.dead && c.mapId === ROAD_MAP && onEdge(side)(c),
+  );
+
 /** Pourquoi cet ordre est impossible, ou null. */
 export function driveProblem(
   s: GameState,
@@ -139,6 +146,13 @@ export function driveProblem(
   if (road.fuel < orderFuel(c, order)) return 'Plus de braise.';
   if (s.combat.actionsLeft < def.cost)
     return `Il faut ${def.cost} action${def.cost > 1 ? 's' : ''}.`;
+  if (isNight(s)) {
+    if (order === 'brake') return 'Freiner ? Avec la nuit derrière ?';
+    if (order === 'swerve' && !side) return 'De quel côté ?';
+    if (order === 'swerve' && !edgeFoes(s, side).length)
+      return `Personne à faire tomber au ${side === 'north' ? 'nord' : 'sud'}.`;
+    return null;
+  }
   if (order === 'swerve') {
     if (!side) return 'De quel côté ?';
     if (!chariotsOf(s).some((v) => v.side === side && v.lane === 'near'))
@@ -201,7 +215,13 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
   }
   if (order === 'weave') {
     road.weaving = s.combat.round;
-    call(ctx, 'Grand-Mère louvoie : gare à qui saute !', 'good');
+    call(
+      ctx,
+      isNight(s)
+        ? 'Grand-Mère louvoie : deux d’entre eux lâcheront prise au prochain round.'
+        : 'Grand-Mère louvoie : gare à qui saute !',
+      'good',
+    );
     return;
   }
   const far = degree === 'critSuccess' || mood === 'nervous' ? 2 : 1;
@@ -211,6 +231,12 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
     return;
   }
   if (order === 'gallop') road.pace = 'rough';
+  if (isNight(s)) {
+    const back = NIGHT_BACK * far;
+    setNight(ctx, (road.dark ?? 99) + back);
+    call(ctx, `Grand-Mère s’élance : ${back} cases de lumière reprises à la nuit !`, 'good');
+    return;
+  }
   call(
     ctx,
     order === 'brake'
@@ -278,6 +304,22 @@ export function orderForecast(
       '+2 aux Réflexes',
     ];
     lines.push(`Sur le convoi : ${gains.join(', ')}`);
+  }
+  if (isNight(s) && order !== 'steady') {
+    if (order === 'weave') lines.push('Au prochain round, deux Éteints de moins se hissent à bord');
+    if (order === 'gallop')
+      lines.push(
+        `La nuit recule de ${NIGHT_BACK * (moodOf(s) === 'nervous' ? 2 : 1)} cases`,
+        '−2 aux attaques de tous ce round',
+      );
+    if (order === 'swerve') {
+      const n = edgeFoes(s, side).length;
+      lines.push(
+        `${some(n, 'Éteint au bord risque', 'Éteints au bord risquent')} la chute`,
+        'Tous à bord : Réflexes DD 13 ou à terre, −2 aux attaques',
+      );
+    }
+    return { lines, moves };
   }
   if (order === 'weave') {
     const near = list.filter((v) => v.lane === 'near' && !v.hooked);
@@ -362,6 +404,8 @@ function swerve(ctx: Ctx, side: RoadSide, dice = SWERVE_DICE): void {
     // Le bord opposé au convoi : c'est par là qu'on tombe.
     jolt(ctx, aboard, DRIVE_DC, 'Embardée', (c) => atRim(v, c));
   }
+  // De nuit, on se débarrasse de ceux qui s'agrippent au bord.
+  if (isNight(s)) jolt(ctx, edgeFoes(s, side), DRIVE_DC + 2, 'Embardée', () => true);
   jolt(
     ctx,
     s.creatures.filter((c) => c.mapId === ROAD_MAP && !c.dead && onConvoy(c.pos)),

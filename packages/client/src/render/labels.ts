@@ -15,6 +15,9 @@ const CODES: Readonly<Record<string, string>> = {
   gargoyle: 'GR',
   belier: 'BE',
   catapulte: 'CT',
+  eteint: 'É',
+  'eteint-gardien': 'ÉG',
+  'eteint-porteur': 'PN',
 };
 
 const GUARD_CODES: Readonly<Record<string, string>> = {

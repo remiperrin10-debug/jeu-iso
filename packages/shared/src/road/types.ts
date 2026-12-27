@@ -69,13 +69,41 @@ export interface BeastMood {
   refuses?: RoadOrder;
 }
 
+/** Lieux de la Route (road/journey.ts). */
+export type StopKind = 'chasse' | 'marchand' | 'gisement' | 'epave' | 'abri' | 'autel' | 'col';
+
+export interface Stop {
+  id: number;
+  /** Étape, de 1 au col. */
+  leg: number;
+  /** Voie : −1 au nord, 1 au sud. */
+  lane: -1 | 0 | 1;
+  kind: StopKind;
+  /** L'autre possibilité, dans la rumeur. */
+  other: StopKind;
+  /** Poursuite qui s'y joue (stages.ts). */
+  pursuit?: string;
+  next: number[];
+}
+
+export interface Trip {
+  stops: Stop[];
+  /** Où l'on est ; null : pas encore parti. */
+  at: number | null;
+  /** Crans d'avance sur la nuit. */
+  lead: number;
+  /** Combats passés. */
+  wins: number;
+  /** Où l'on allait quand la nuit est venue. */
+  pending?: number;
+  path: number[];
+}
+
 /** Ce que le marchand propose à cette halte. */
 export interface RoadMarket {
   wagons: WagonKind[];
   recruits: string[];
   pilots: string[];
-  /** Ce que la poursuite a rapporté, ligne par ligne. */
-  gains: string[];
   /** Déjà fait à cette halte. */
   fed?: boolean;
   trained?: boolean;
@@ -95,6 +123,10 @@ export type HaltAct =
   | { do: 'feed' }
   | { do: 'swap'; give: 'works' | 'fuel' }
   | { do: 'vow'; vow: VowId }
+  /** Prendre du temps : un cran d'avance contre des soins, des réparations ou une fouille. */
+  | { do: 'linger'; what: 'repair' | 'rest' | 'dig' }
+  /** Partir vers ce lieu de la carte. */
+  | { do: 'travel'; to: number }
   | { do: 'leave' };
 
 export type RoadOrder = 'steady' | 'weave' | 'brake' | 'gallop' | 'swerve';
@@ -142,7 +174,16 @@ export interface RoadParley {
 
 export interface RoadState {
   /** crew : on compose l'équipage ; offer : Monseigneur parle ; chase : poursuite ; over : fini. */
-  step: 'setup' | 'crew' | 'halt' | 'offer' | 'chase' | 'over';
+  step: 'setup' | 'crew' | 'halt' | 'night' | 'offer' | 'chase' | 'over';
+  /** La carte de la Route (absente : poursuites d'affilée, lot 2). */
+  trip?: Trip;
+  /** Où l'on s'arrête, et combien de fois on y a fouillé. */
+  site?: { kind: StopKind | 'depart' | 'victoire' | 'aube'; digs?: number };
+  /** Ce que l'arrivée a rapporté, ligne par ligne. */
+  gains?: string[];
+  /** Combat de nuit : première colonne dans le noir, et Éteints déjà montés. */
+  dark?: number;
+  risen?: number;
   /** Poursuite en cours, de 0 à 2 (absent : partie du lot 1, « La Route de Midi »). */
   stage?: number;
   /** Abscisse des positions le long du convoi, fixée au départ : un wagon perdu laisse sa place vide. */

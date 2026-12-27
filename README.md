@@ -335,9 +335,9 @@ Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/sr
 | Classement  | `/api/scores?challenger=1` ; `hero.challenger` dans la table des scores                                                                                                                                                                    |
 | Simuler     | `npm run sim -- --challenger`                                                                                                                                                                                                              |
 
-### Rogue Road (en chantier, lots 1 et 2)
+### Rogue Road (en chantier, lots 1 à 3)
 
-Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Une partie : trois poursuites (7, 10 et 10 rounds) et une halte entre chaque, en règles Challenger, sans score. Essais : `?route=midi&etape=2` part de la deuxième poursuite. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`). À terme, ce mode remplacera la survie.
+Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Une partie suit une carte vers l'ouest, sept étapes jusqu'au col (fin de l'acte I), en règles Challenger, sans score. Essais : `?route=midi&etape=2` joue les trois poursuites du lot 2 d'affilée, sans carte, à partir de la deuxième. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`). À terme, ce mode remplacera la survie.
 
 | Fichier (`packages/shared/src/road/`) | Rôle                                                                                  |
 | ------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -365,6 +365,20 @@ Lot 2 :
 - **Monnaies** : les pièces paient wagons (3 à 5), améliorations (3), réparations et soins (1 pièce pour 10 PV) ; la braise paie recrues (2), gardes (1), pilotes (1 ou 2), formation (2), et le galop.
 - **Humeurs** : têtue après deux ordres ratés de suite (refuse le dernier un round, Solidité +5) ; nerveuse après 8 PV perdus en un round (ordres DD +2, frein et galop doublés) ; affamée sans braise (tenir droit n'aide plus) ; tendre si on la nourrit à la halte (un ordre raté devient réussi).
 - **Monseigneur Midi** se présente avant la deuxième poursuite. Payé, il laisse passer jusqu'à la halte suivante, sans butin, et revient demander deux wagons avant la troisième.
+
+Lot 3 :
+
+| Fichier                                 | Rôle                                                                   |
+| --------------------------------------- | ---------------------------------------------------------------------- |
+| `road/journey.ts`, `ui/journeyPanel.ts` | La carte : lieux, rumeurs, prix d'une étape, s'attarder                |
+| `road/night.ts`                         | Le combat de nuit : le noir qui avance, les Éteints qui montent à bord |
+
+- **Carte** (`road.trip`) : sept étapes, deux ou trois lieux chacune, tirés au départ. L'étape suivante est connue ; au-delà, une rumeur donne deux possibilités, dont la vraie. Sans `trip` (`createRoadState(world, { stage })`), on retrouve l'enchaînement du lot 2, gardé pour les tests.
+- **Prix d'une étape** : 1 braise (2 à partir de cinq wagons) et 1 cran d'avance ; changer de voie, 1 cran de plus ; chaque braise manquante, 1 cran. On part avec 9 crans et 4 braise.
+- **S'attarder** : 1 cran pour rendre 10 PV à chacun (20 dans un abri), 15 PV à chaque wagon (30 avec la Forge), ou fouiller un os ou une épave (2 braise ou 3 pièces, deux fois).
+- **Marchand** : seulement aux lieux marqués ; améliorer un wagon demande un marchand ou une Forge.
+- **La nuit** (0 cran) : laisser le dernier wagon (3 crans), ou tenir 8 rounds (4 crans). Le noir est une zone de Ténèbres qui part de la queue et gagne 3 cases par round (4 si Grand-Mère est affamée ou emballée, 1 de plus tant qu'un Porteur de noir est debout) ; dedans, 1d6 de froid par round. Un galop lui reprend 5 cases ; louvoyer décroche deux Éteints.
+- **Niveaux** : un tous les deux combats, jusqu'à 6, pour le héros et ses recrues. Lanciers d'élite à partir du niveau 5, Cavaliers à partir du niveau 6.
 
 - **Véhicules** : des morceaux de carte posés sur du vide. `worldFor` recompose la carte `route` d'après `state.road.vehicles` ; tout le reste (déplacement, vue, abri, zones) fonctionne sans le savoir. Le convoi est fixe à l'écran, la route défile dessous (`packages/client/src/render/roadView.ts`).
 - **Au début de chaque round** : les véhicules condamnés partent, puis l'arche, les manœuvres annoncées, le pont, les renforts, et l'annonce des manœuvres suivantes.

@@ -5,7 +5,7 @@ import { STORY_JSON } from '../content/story.gen.ts';
 import { BESTIARY, SURVIVAL_ELITES, SURVIVAL_WEAKS } from '../data/bestiary.ts';
 import { FORT_TEMPLATES, SIEGE_TEMPLATES } from '../data/fort.ts';
 import { COMPANION_TEMPLATES, FENN_LEVEL3, PREGENS } from '../data/pregens.ts';
-import { ROAD_FOES } from '../data/roadFoes.ts';
+import { ROAD_ELITES, ROAD_FOES } from '../data/roadFoes.ts';
 import type { CreatureTemplate } from '../data/templates.ts';
 import { indexMap } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
@@ -26,6 +26,7 @@ export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
   ...FORT_TEMPLATES,
   // Rogue Road : les humains de la route.
   ...ROAD_FOES,
+  ...ROAD_ELITES,
 ];
 
 /**

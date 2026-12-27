@@ -49,6 +49,7 @@ import {
   wagonAtSlot,
 } from './layout.ts';
 import { NERVOUS_HURT } from './mood.ts';
+import { isNight, nightRound } from './night.ts';
 import { bridgeAt, pursuitOf } from './stages.ts';
 import type { Arrival } from './stages.ts';
 import type {
@@ -115,6 +116,12 @@ const RAM: Readonly<Record<ChariotKind, { count: number; dc: number }>> = {
   chaire: { count: 4, dc: 18 },
 };
 
+const NIGHT_NOTES: Readonly<Record<number, string>> = {
+  3: 'Un Gardien éteint se hisse à bord.',
+  4: 'Un Porteur de noir arrive : tant qu’il est debout, la nuit va plus vite.',
+  6: 'Un autre Gardien éteint.',
+};
+
 /** Ce que la route réserve au round `round`, ou null. */
 export function roadBeat(s: GameState, round: number): string | null {
   const due = pending(s).filter((a) => a.round === round);
@@ -126,6 +133,7 @@ export function roadBeat(s: GameState, round: number): string | null {
     const at = side === 'north' ? 'nord' : 'sud';
     return `Pont étroit : plus de bande au ${at}. Tout char resté au ${at} s’écrase.`;
   }
+  if (p.dark && round <= p.rounds) return NIGHT_NOTES[round] ?? null;
   if (round === p.rounds + 1) return `En vue : ${p.goal}. Vous êtes passés.`;
   return due.map((a) => a.notice ?? `${a.name} en vue.`)[0] ?? null;
 }
@@ -138,7 +146,7 @@ function pending(s: GameState): Arrival[] {
 }
 
 /** Encore des chars à venir : le combat continue même si la route est vide. */
-export const moreToCome = (s: GameState): boolean => pending(s).length > 0;
+export const moreToCome = (s: GameState): boolean => isNight(s) || pending(s).length > 0;
 
 export const foesOnRoad = (s: GameState): Creature[] =>
   s.creatures.filter(
@@ -162,6 +170,13 @@ function berth(
     for (const i of slots)
       if (roomFor(s, v, slotX(s, i), laneY(kind, side, lane))) return { side, lane, slot: i };
   return null;
+}
+
+/** Les Cavaliers suivent vos progrès : Lanciers d'élite au niveau 5, Cavaliers au niveau 6. */
+function toughen(s: GameState, id: string): string {
+  const level = s.survival?.level ?? 3;
+  if (id === LANCER && level >= 5) return `${id}-elite`;
+  return id === 'zenith-cavalier' && level >= 6 ? `${id}-elite` : id;
 }
 
 /** Un char et son équipage entrent en scène. */
@@ -190,41 +205,43 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
   road.vehicles = [...road.vehicles, v];
   roadMoved(ctx);
   const crew: Creature[] = [];
-  a.crew.forEach((templateId, i) => {
-    const t = ctx.world.templates[templateId];
-    const seat = SEATS[a.kind][i];
-    if (!t || !seat) return;
-    const n = s.creatures.filter((c) => c.templateId === templateId).length + 1;
-    const alone = templateId === MIDI_ID || templateId === CRIER_ID;
-    // Une Mèche a un nom : Monseigneur les dit tous à midi.
-    const called =
-      templateId === TORCH_ID ? TORCH_NAMES[(road.torches ?? 0) % TORCH_NAMES.length] : undefined;
-    if (called) road.torches = (road.torches ?? 0) + 1;
-    const c = newCreature(
-      t,
-      `${a.id}-${i + 1}`,
-      alone ? t.name : `${t.name} ${called ?? n}`,
-      ROAD_MAP,
-      { x: v.x + seat[0], y: v.y + seat[1], layer: 0 },
-      FOE_GROUP,
-    );
-    c.side = 'enemy';
-    if (road.vows?.includes('effroi')) c.frightened = 2;
-    c.role = templateId === LANCER ? 'hunter' : 'breaker';
-    if (templateId === MIDI_ID) c.role = 'hunter';
-    // Monseigneur se mesure à toute l'équipe : moitié de PV en plus par recrue.
-    if (templateId === MIDI_ID) {
-      const more = Math.round(
-        t.hpMax * 0.25 * s.creatures.filter((x) => !!x.companion && !x.dead).length,
+  a.crew
+    .map((id) => toughen(s, id))
+    .forEach((templateId, i) => {
+      const t = ctx.world.templates[templateId];
+      const seat = SEATS[a.kind][i];
+      if (!t || !seat) return;
+      const n = s.creatures.filter((c) => c.templateId === templateId).length + 1;
+      const alone = templateId === MIDI_ID || templateId === CRIER_ID;
+      // Une Mèche a un nom : Monseigneur les dit tous à midi.
+      const called =
+        templateId === TORCH_ID ? TORCH_NAMES[(road.torches ?? 0) % TORCH_NAMES.length] : undefined;
+      if (called) road.torches = (road.torches ?? 0) + 1;
+      const c = newCreature(
+        t,
+        `${a.id}-${i + 1}`,
+        alone ? t.name : `${t.name} ${called ?? n}`,
+        ROAD_MAP,
+        { x: v.x + seat[0], y: v.y + seat[1], layer: 0 },
+        FOE_GROUP,
       );
-      c.bonusHp = (c.bonusHp ?? 0) + more;
-      c.hp += more;
-    }
-    if (i === 0) v.driverId = c.id;
-    s.creatures.push(c);
-    crew.push(c);
-    if (s.combat) enroll(ctx, c);
-  });
+      c.side = 'enemy';
+      if (road.vows?.includes('effroi')) c.frightened = 2;
+      c.role = templateId.startsWith(LANCER) ? 'hunter' : 'breaker';
+      if (templateId === MIDI_ID) c.role = 'hunter';
+      // Monseigneur se mesure à toute l'équipe : moitié de PV en plus par recrue.
+      if (templateId === MIDI_ID) {
+        const more = Math.round(
+          t.hpMax * 0.25 * s.creatures.filter((x) => !!x.companion && !x.dead).length,
+        );
+        c.bonusHp = (c.bonusHp ?? 0) + more;
+        c.hp += more;
+      }
+      if (i === 0) v.driverId = c.id;
+      s.creatures.push(c);
+      crew.push(c);
+      if (s.combat) enroll(ctx, c);
+    });
   ctx.events.push({ type: 'vehicleJoined', vehicleId: v.id, riders: crew.map((c) => c.id) });
   log(ctx, 'turn', `${v.name} rejoint la poursuite : ${crew.map((c) => c.name).join(', ')}.`);
   return crew;
@@ -551,6 +568,7 @@ export function roadRound(ctx: Ctx): void {
   for (const v of [...road.vehicles])
     if (v.leaving !== undefined && v.leaving <= round && road.vehicles.includes(v))
       loseVehicle(ctx, v, v.cut ? 'reste derrière' : 'quitte la route');
+  if (isNight(s)) nightRound(ctx, round);
   if (pursuitOf(s).arches.includes(round)) lowArch(ctx);
   for (const v of chariotsOf(s)) carryOut(ctx, v);
   const bridge = bridgeAt(s, round);

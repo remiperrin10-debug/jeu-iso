@@ -1077,7 +1077,8 @@ function recruitCompanion(ctx: Ctx, entryId: string): void {
 /** Lot 11 : les renforts suivent le niveau du magicien (montée de niveau). */
 function levelCompanions(ctx: Ctx, level: number): void {
   // Challenger : ils ne suivent pas ; chaque niveau se paie ou se gagne (décision du 25/12/2026).
-  if (isChallenger(ctx.s)) return;
+  // Rogue Road n'a pas d'or : les recrues y montent avec le héros (décision du 27/12/2026).
+  if (isChallenger(ctx.s) && !ctx.s.road) return;
   for (const c of aliveCompanions(ctx.s)) setCompanionLevel(ctx, c, level);
 }
 

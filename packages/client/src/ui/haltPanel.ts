@@ -1,14 +1,17 @@
 /**
- * Rogue Road, lot 2 : la halte. Quatre onglets (le convoi, le marchand, les soins, les ouvrages), et
- * un cinquième si une Chapelle noire est attelée. Chaque achat dit son prix et son effet avant.
+ * Rogue Road : la halte. Le lieu, le convoi, le marchand (s'il y en a un), les soins, les ouvrages, et
+ * les vœux avec une Chapelle noire ou à un autel. Chaque achat dit son prix et son effet avant.
  */
 import type { GameState, HaltAct, RoadVehicle, WagonKind, World } from '@jeu-iso/shared';
 import {
   FEED_FUEL,
   GUARD_FUEL,
   HEAL_HP,
+  LEGS,
+  MAX_DIGS,
   PURSUITS,
   RECRUIT_FUEL,
+  STOPS,
   SWAP,
   TRAIN_FUEL,
   UPGRADE_COST,
@@ -18,19 +21,25 @@ import {
   companionSpec,
   haltProblem,
   healHp,
+  legOf,
+  lingerProblem,
+  lingerRepairHp,
+  restHp,
   maxHpOf,
   midiSpeaks,
   pilotAboard,
   pilotFuel,
   pilotOfTemplate,
   repairHp,
+  stopAt,
   vowsAllowed,
   wagonsOf,
 } from '@jeu-iso/shared';
-import type { VowId } from '@jeu-iso/shared';
+import type { Linger, VowId } from '@jeu-iso/shared';
 import { button, h, portraitImg, priceTag } from './dom.ts';
+import { STOP_ICONS, crans } from './journeyPanel.ts';
 
-export type HaltTab = 'convoi' | 'marchand' | 'soins' | 'ouvrages' | 'voeux';
+export type HaltTab = 'lieu' | 'convoi' | 'marchand' | 'soins' | 'ouvrages' | 'voeux';
 
 export interface HaltView {
   state: GameState;
@@ -40,6 +49,39 @@ export interface HaltView {
   deal: (act: HaltAct) => void;
   /** Rangée d'ouvrages à poser, la même qu'avant le départ. */
   works: () => HTMLElement;
+  /** Ouvrir la carte. */
+  map: () => void;
+  /** Choisir la montée de niveau. */
+  level: () => void;
+}
+
+/** Où l'on est arrêté : son nom, et ce qu'on y voit. */
+function siteOf(s: GameState): { name: string; text: string; icon: string } {
+  const kind = s.road?.site?.kind;
+  switch (kind) {
+    case 'depart':
+      return {
+        name: 'Le départ',
+        text: 'Le convoi est attelé. Derrière, la nuit n’est encore qu’un trait.',
+        icon: 'abri',
+      };
+    case 'victoire':
+      return {
+        name: 'Après la poursuite',
+        text: 'La poussière retombe. On compte les siens, et on souffle.',
+        icon: 'marcher',
+      };
+    case 'aube':
+      return {
+        name: 'La lueur',
+        text: 'Le jour, devant. Personne ne parle de ce qui marchait derrière.',
+        icon: 'light',
+      };
+    case undefined:
+      return { name: 'Halte', text: '', icon: 'abri' };
+    default:
+      return { name: STOPS[kind].name, text: STOPS[kind].text, icon: STOP_ICONS[kind] };
+  }
 }
 
 const bar = (now: number, top: number): HTMLElement =>
@@ -55,21 +97,25 @@ export function haltPanel(v: HaltView): HTMLElement[] {
   const { state: s } = v;
   const road = s.road;
   const market = road?.market;
-  if (!road || !market) return [];
+  if (!road) return [];
+  const trip = road.trip;
   /** Un achat : grisé avec sa raison, sinon il part. */
   const buy = (label: string, act: HaltAct, title = ''): HTMLElement => {
     const why = haltProblem(s, act);
     return button(label, () => v.deal(act), { disabled: why ?? false, title: why ?? title });
   };
   const tabs: [HaltTab, string][] = [
+    ...(trip ? [['lieu', 'Le lieu'] as [HaltTab, string]] : []),
     ['convoi', 'Le convoi'],
-    ['marchand', 'Le marchand'],
+    ...(market ? [['marchand', 'Le marchand'] as [HaltTab, string]] : []),
     ['soins', 'Soins'],
     ['ouvrages', 'Ouvrages'],
     ...(vowsAllowed(s) > 0 ? [['voeux', 'Vœux'] as [HaltTab, string]] : []),
   ];
+  const tab = tabs.some(([id]) => id === v.tab) ? v.tab : trip ? 'lieu' : 'convoi';
   const next = PURSUITS[road.stage ?? 1];
   const body = {
+    lieu: () => place(v, buy),
     convoi: () => convoy(v, buy),
     marchand: () => trader(v, buy),
     soins: () => care(v, buy),
@@ -78,13 +124,18 @@ export function haltPanel(v: HaltView): HTMLElement[] {
       v.works(),
     ],
     voeux: () => vows(v, buy),
-  }[v.tab]();
+  }[tab]();
   return [
     h(
       'div',
       { class: 'gp-head' },
-      h('span', { class: 'gp-title' }, 'Halte'),
-      h('span', { class: 'gp-sub rr-purse' }, `${priceTag(pieces(s))} · ${braise(road.fuel)}`),
+      h('span', { class: 'gp-title' }, siteOf(s).name),
+      trip ? h('span', { class: 'gp-sub' }, `Étape ${legOf(trip)}/${LEGS}`) : null,
+      h(
+        'span',
+        { class: 'gp-sub rr-purse' },
+        `${priceTag(pieces(s))} · ${braise(road.fuel)}${trip ? ` · ${crans(trip.lead)} d’avance` : ''}`,
+      ),
     ),
     h(
       'div',
@@ -94,7 +145,7 @@ export function haltPanel(v: HaltView): HTMLElement[] {
           'button',
           {
             type: 'button',
-            class: `rr-tab${v.tab === id ? ' on' : ''}`,
+            class: `rr-tab${tab === id ? ' on' : ''}`,
             onclick: () => v.setTab(id),
           },
           name,
@@ -108,16 +159,104 @@ export function haltPanel(v: HaltView): HTMLElement[] {
       h(
         'span',
         { class: 'gp-sub rr-lead' },
-        next
-          ? `${pilotAboard(s) ? '' : 'Personne aux rênes ! '}Ensuite : ${next.name}, ${next.rounds} rounds${midiSpeaks(road) ? '. Quelqu’un vous attend sur la route' : ''}.`
-          : '',
+        trip
+          ? onward(s)
+          : next
+            ? `${pilotAboard(s) ? '' : 'Personne aux rênes ! '}Ensuite : ${next.name}, ${next.rounds} rounds${midiSpeaks(road) ? '. Quelqu’un vous attend sur la route' : ''}.`
+            : '',
       ),
-      button('En route', () => v.deal({ do: 'leave' }), { primary: true }),
+      trip && trip.pending === undefined
+        ? button('Choisir la route', v.map, { primary: true })
+        : button('En route', () => v.deal({ do: 'leave' }), {
+            primary: true,
+            disabled: haltProblem(s, { do: 'leave' }) ?? false,
+          }),
     ),
   ];
 }
 
 type Buy = (label: string, act: HaltAct, title?: string) => HTMLElement;
+
+/** En bas de la halte : ce qui manque, et où l'on va. */
+function onward(s: GameState): string {
+  const trip = s.road?.trip;
+  const seat = pilotAboard(s) ? '' : 'Personne aux rênes ! ';
+  const to = trip ? stopAt(trip, trip.pending) : undefined;
+  if (!to) return seat;
+  const p = PURSUITS.find((x) => x.id === to.pursuit);
+  const name = p ? p.name : STOPS[to.kind].name;
+  return `${seat}Vous alliez vers ${name.charAt(0).toLowerCase()}${name.slice(1)}.`;
+}
+
+/** Le lieu : ce qu'on y a trouvé, et ce qu'on y fait contre un cran d'avance. */
+function place(v: HaltView, buy: Buy): HTMLElement[] {
+  const s = v.state;
+  const road = s.road;
+  const site = siteOf(s);
+  const kind = road?.site?.kind;
+  const left = MAX_DIGS - (road?.site?.digs ?? 0);
+  const row = (icon: string, name: string, text: string, what: Linger): HTMLElement => {
+    const why = lingerProblem(s, what, v.world);
+    return h(
+      'div',
+      { class: 'rr-pilot' },
+      h('img', { src: `images/icones/${icon}.webp`, alt: '' }),
+      h('span', {}, h('b', {}, name), h('small', { class: 'plus' }, text)),
+      button('1 cran', () => v.deal({ do: 'linger', what }), {
+        disabled: why ?? false,
+        ...(why ? { title: why } : {}),
+      }),
+    );
+  };
+  const gains = road?.gains ?? [];
+  const level = s.survival?.pendingLevel;
+  return [
+    h(
+      'div',
+      { class: 'rr-site' },
+      h('img', { src: `images/icones/${site.icon}.webp`, alt: '' }),
+      h('p', { class: 'story' }, site.text),
+    ),
+    ...(level
+      ? [
+          h(
+            'p',
+            { class: 'jr-level' },
+            `Votre héros passe au niveau ${level}, et vos recrues avec lui. `,
+            button('Choisir', v.level, { primary: true }),
+          ),
+        ]
+      : []),
+    ...(gains.length > 0
+      ? [h('ul', { class: 'rr-gains' }, ...gains.map((t) => h('li', {}, t)))]
+      : []),
+    h('h3', {}, 'S’attarder'),
+    h(
+      'p',
+      { class: 'gp-hint' },
+      `Chaque chose prend du temps, et la nuit avance d’un cran. Il vous en reste ${road?.trip?.lead ?? 0}.`,
+    ),
+    h(
+      'div',
+      { class: 'rr-pilots' },
+      ...(kind === 'gisement'
+        ? [row('relique-braise', `Creuser (encore ${left})`, '+2 braise', 'dig')]
+        : []),
+      ...(kind === 'epave'
+        ? [row('pacte-outils', `Démonter (encore ${left})`, '+3 pièces', 'dig')]
+        : []),
+      row('abri', 'Se reposer', `${restHp(s)} PV à chacun des vôtres, sans payer`, 'rest'),
+      row('reparer', 'Réparer', `${lingerRepairHp(s)} PV à chaque wagon, sans payer`, 'repair'),
+    ),
+    ...(kind === 'autel'
+      ? [
+          h('h3', {}, 'L’autel'),
+          h('p', { class: 'gp-hint' }, 'Un vœu pour la prochaine poursuite. Il ne se reprend pas.'),
+          ...vowRows(v, buy),
+        ]
+      : []),
+  ];
+}
 
 function convoy(v: HaltView, buy: Buy): HTMLElement[] {
   const { state: s, world } = v;
@@ -182,7 +321,9 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
     );
   };
   return [
-    h('ul', { class: 'rr-gains' }, ...(s.road?.market?.gains ?? []).map((t) => h('li', {}, t))),
+    ...(s.road?.trip || !s.road?.gains?.length
+      ? []
+      : [h('ul', { class: 'rr-gains' }, ...s.road.gains.map((t) => h('li', {}, t)))]),
     h(
       'p',
       { class: 'gp-hint' },
@@ -362,6 +503,13 @@ function vows(v: HaltView, buy: Buy): HTMLElement[] {
       { class: 'gp-hint' },
       `Pour la prochaine poursuite seulement. ${said.length}/${vowsAllowed(v.state)} prononcé${said.length > 1 ? 's' : ''}. Un vœu ne se reprend pas.`,
     ),
+    ...vowRows(v, buy),
+  ];
+}
+
+function vowRows(v: HaltView, buy: Buy): HTMLElement[] {
+  const said = v.state.road?.vows ?? [];
+  return [
     ...(Object.keys(VOWS) as VowId[]).map((id) =>
       h(
         'div',

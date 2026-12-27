@@ -23,7 +23,9 @@ import {
   wagonsOf,
   wholeTally,
   PILOTS,
+  isNight,
   isPilot,
+  nightAdvance,
   orderFuel,
   orderSkill,
   pilotOfTemplate,
@@ -54,7 +56,8 @@ import { artId, heroLook } from '../render/art.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { haltPanel } from './haltPanel.ts';
 import type { HaltTab } from './haltPanel.ts';
-import { HeroSetupForm } from './heroBuilder.ts';
+import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
+import { crans, journeyPanel, nightPanel } from './journeyPanel.ts';
 import type { MapTool } from './survivalPanel.ts';
 import './road.css';
 
@@ -92,7 +95,15 @@ export class RoadPanel {
   private readonly crew = h('div', { class: 'gp-panel rr-crew hidden' });
   /** La halte entre deux poursuites. */
   private readonly halt = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
-  private haltTab: HaltTab = 'convoi';
+  private haltTab: HaltTab = 'lieu';
+  /** La carte de la Route, et ce que la nuit demande. */
+  private readonly journey = h('div', { class: 'gp-panel jr-panel hidden' });
+  private readonly night = h('div', { class: 'gp-panel rr-offer hidden' });
+  private mapOpen = false;
+  /** Lieu pour lequel la carte s'est déjà ouverte seule. */
+  private mapSeen = '';
+  private levelForm: { level: number; form: LevelUpForm } | null = null;
+  private levelLater = 0;
   private readonly offer = h('div', { class: 'gp-panel rr-offer hidden' });
   private readonly strip = h('div', { class: 'rr-strip hidden' });
   /** Que tente le pilote ? */
@@ -116,6 +127,8 @@ export class RoadPanel {
       this.crew,
       this.halt,
       this.offer,
+      this.journey,
+      this.night,
       this.end,
       this.modal,
     );
@@ -138,6 +151,10 @@ export class RoadPanel {
       if (c?.ok) c.pick();
     });
     onEscape(ESCAPE.tool, () => {
+      if (this.mapOpen && !this.levelForm) {
+        this.openMap(false);
+        return true;
+      }
       const placing = !!this.tool;
       this.setTool(null);
       return placing;
@@ -165,21 +182,39 @@ export class RoadPanel {
     const show = (el: HTMLElement, on: boolean): void => void el.classList.toggle('hidden', !on);
     this.refreshSetup(road.step === 'setup');
     show(this.crew, road.step === 'crew');
-    show(this.halt, road.step === 'halt' && !this.busy);
+    const halted = road.step === 'halt' && !this.busy;
+    // Au départ, la première chose à faire est de choisir une route.
+    if (halted && road.site?.kind === 'depart' && this.mapSeen !== 'depart') {
+      this.mapSeen = 'depart';
+      this.mapOpen = true;
+    }
+    if (road.step !== 'halt') this.mapOpen = false;
+    this.refreshLevelUp(s, halted);
+    show(this.halt, halted && !this.mapOpen);
+    show(this.journey, halted && this.mapOpen);
+    show(this.night, road.step === 'night');
     show(this.offer, road.step === 'offer');
-    show(this.veil, road.step === 'offer');
+    show(this.veil, road.step === 'offer' || road.step === 'night' || (halted && this.mapOpen));
     show(this.strip, road.step === 'chase');
     // Le dernier coup d'abord, le bilan ensuite.
     show(this.end, road.step === 'over' && !this.busy);
     this.drawOrders(s);
     if (road.step !== 'crew' && road.step !== 'halt' && this.tool) this.setTool(null);
-    if (road.step === 'chase') this.haltTab = 'convoi';
+    if (road.step !== 'halt') this.haltTab = 'lieu';
     if (road.step === 'chase') this.drawStrip(s);
-    const key = `${road.step}|${s.rev}|${this.tool ?? ''}`;
+    const key = `${road.step}|${s.rev}|${this.tool ?? ''}|${this.mapOpen}`;
     if (key === this.key) return;
     this.key = key;
     if (road.step === 'crew') this.drawCrew(s);
     if (road.step === 'halt') this.drawHalt(s);
+    if (road.step === 'halt' && this.mapOpen) this.drawJourney(s);
+    if (road.step === 'night')
+      this.night.replaceChildren(
+        ...nightPanel(s, (answer) => {
+          sound.play(answer === 'face' ? 'presage' : 'ui-clic');
+          this.act({ type: 'roadNight', answer });
+        }),
+      );
     if (road.step === 'offer') this.drawOffer(s);
     if (road.step === 'over') this.drawEnd(s);
   }
@@ -189,7 +224,9 @@ export class RoadPanel {
 
   private refreshSetup(on: boolean): void {
     if (!on) {
-      this.form?.el.remove();
+      // La même fenêtre sert à la montée de niveau.
+      if (!this.form) return;
+      this.form.el.remove();
       this.form = null;
       this.modal.classList.add('hidden');
       return;
@@ -248,6 +285,70 @@ export class RoadPanel {
     );
   }
 
+  // ------------------------------------------------------------------------------------------
+  // La carte et la montée de niveau
+
+  private openMap(open: boolean): void {
+    this.mapOpen = open;
+    if (open) this.setTool(null);
+    sound.play('ui-clic');
+    this.refresh();
+  }
+
+  private readonly chooseLevel = (): void => {
+    this.levelLater = 0;
+    this.refresh();
+  };
+
+  private drawJourney(s: GameState): void {
+    this.journey.replaceChildren(
+      ...journeyPanel({
+        state: s,
+        close: () => this.openMap(false),
+        level: this.chooseLevel,
+        go: (to) => {
+          this.haltTab = 'lieu';
+          if (this.act({ type: 'roadHalt', act: { do: 'travel', to } })) return;
+          sound.play('evenement', { duck: true });
+          this.mapOpen = false;
+          this.refresh();
+        },
+      }),
+    );
+  }
+
+  private refreshLevelUp(s: GameState, on: boolean): void {
+    const run = s.survival;
+    const level = on ? (run?.pendingLevel ?? 0) : 0;
+    if (!level || this.levelLater === level) {
+      if (this.levelForm) {
+        this.levelForm.form.el.remove();
+        this.levelForm = null;
+        this.modal.classList.add('hidden');
+      }
+      return;
+    }
+    if (this.levelForm?.level === level) return;
+    const hero = s.creatures.find((c) => c.id === run?.heroId);
+    if (!hero || !run?.hero) return;
+    const form = new LevelUpForm(
+      run.hero,
+      level,
+      (hero.spellcasting?.slots ?? []).filter((x) => x.kind !== 'font'),
+      {
+        submit: (choices) => this.session.act({ type: 'levelUp', choices }),
+        cancel: () => {
+          this.levelLater = level;
+          this.refresh();
+        },
+      },
+      run.levelTraits ?? [],
+    );
+    this.levelForm = { level, form };
+    this.modal.replaceChildren(form.el);
+    this.modal.classList.remove('hidden');
+  }
+
   private drawHalt(s: GameState): void {
     const scroll = this.halt.querySelector('.gp-body')?.scrollTop ?? 0;
     this.halt.replaceChildren(
@@ -270,6 +371,8 @@ export class RoadPanel {
           if (!this.act({ type: 'roadHalt', act }) && act.do !== 'leave') sound.play('ui-clic');
         },
         works: () => this.worksRow(s),
+        map: () => this.openMap(true),
+        level: this.chooseLevel,
       }),
     );
     const body = this.halt.querySelector('.gp-body');
@@ -495,7 +598,9 @@ export class RoadPanel {
           'div',
           { class: 'sv-choices' },
           choice(
-            cheap ? `Payer ${BRAISE_PRICE} mesures de braise` : `Céder ${lost.replace(/^L/, 'l').replace(/ et L/g, ' et l')}`,
+            cheap
+              ? `Payer ${BRAISE_PRICE} mesures de braise`
+              : `Céder ${lost.replace(/^L/, 'l').replace(/ et L/g, ' et l')}`,
             [
               cheap
                 ? fx(['La poursuite n’a pas lieu', true], [`−${BRAISE_PRICE} braise`, false])
@@ -614,9 +719,16 @@ export class RoadPanel {
           ),
         h(
           'span',
-          { class: 'rr-item', title: 'Mesures de braise : une par galop' },
+          { class: 'rr-item', title: 'Mesures de braise : une par galop, une par étape' },
           `Braise ${road.fuel}`,
         ),
+        road.trip && !p.dark
+          ? h(
+              'span',
+              { class: 'rr-item', title: 'Avance sur la nuit' },
+              `Nuit à ${crans(road.trip.lead)}`,
+            )
+          : null,
         h(
           'span',
           { class: `rr-item ${held && !road.order?.failed ? 'ok' : 'warn'}` },
@@ -640,7 +752,14 @@ export class RoadPanel {
           Date.now() - this.sure < 4000 ? 'Tout perdre et recommencer ?' : 'Recommencer',
         ),
       ),
-      next ? h('div', { class: 'rr-next' }, h('b', {}, 'Prochain round'), ` ${next}`) : '',
+      next || p.dark
+        ? h(
+            'div',
+            { class: 'rr-next' },
+            h('b', {}, 'Prochain round'),
+            ` ${[p.dark && round < p.rounds ? `Le noir gagne ${nightAdvance(s)} cases.` : '', next].filter(Boolean).join(' ')}`,
+          )
+        : '',
     );
   }
 
@@ -665,7 +784,9 @@ export class RoadPanel {
     const odds = degreeChances(bonus, dc);
     const talent = pilotOfTemplate(pilot.templateId);
     const pct = (x: number): number => Math.round(x * 100);
-    const hint = 'Survolez un ordre : la route montre où les chars finiraient.';
+    const hint = isNight(s)
+      ? `Au prochain round, le noir gagnera ${nightAdvance(s)} cases : la ligne en pointillés.`
+      : 'Survolez un ordre : la route montre où les chars finiraient.';
     const rule = h('p', { class: 'rr-rule' }, hint);
     const card = ([kind, side]: readonly [RoadOrder, RoadSide?], i: number): HTMLElement => {
       const def = ORDERS[kind];
@@ -793,7 +914,7 @@ export class RoadPanel {
         h(
           'p',
           { class: 'gp-hint' },
-          'Rogue Road est en chantier : trois poursuites et deux haltes, en attendant la carte de route. Pas de score.',
+          'Rogue Road est en chantier : l’acte I s’arrête au col. Pas encore de score.',
         ),
         h(
           'div',

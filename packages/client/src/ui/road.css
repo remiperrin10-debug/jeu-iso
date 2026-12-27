@@ -343,7 +343,8 @@
   display: none;
 }
 .rr-purse {
-  margin-left: auto;
+  flex: 1;
+  text-align: right;
   color: #f3d68c;
   font-size: 16px;
 }
@@ -429,4 +430,180 @@
 .rr-halt .rr-pilot > .gp-btn {
   align-self: center;
   white-space: nowrap;
+}
+
+/* La carte de la Route. */
+.jr-panel {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(1080px, calc(100vw - 32px));
+  max-height: calc(100vh - 24px);
+  z-index: 8;
+}
+.jr-panel.hidden {
+  display: none;
+}
+.jr-panel .gp-body {
+  overflow-y: auto;
+}
+.jr-panel .gp-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+}
+.jr-frame {
+  flex: none;
+  margin: 8px 12px 0;
+  border: 1px solid #6b5330;
+  background: #1d140e;
+  overflow: hidden;
+}
+.jr-map {
+  display: block;
+  width: 100%;
+  max-height: 44vh;
+}
+.jr-map text {
+  fill: #f5e8cc;
+  font-family: 'Texte Jeu', Arial, sans-serif;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: rgba(20, 12, 6, 0.85);
+  stroke-width: 3px;
+}
+.jr-map .side {
+  font-size: 14px;
+  text-anchor: start;
+}
+.jr-map .side.end {
+  text-anchor: end;
+}
+.jr-map .name {
+  font-size: 14px;
+}
+.jr-map .ask {
+  font-size: 24px;
+}
+.jr-map .night-name {
+  fill: #aebbe8;
+  font-size: 15px;
+  text-anchor: start;
+}
+.jr-map .night {
+  pointer-events: none;
+}
+.jr-map .road {
+  fill: none;
+  stroke: rgba(30, 18, 10, 0.65);
+  stroke-width: 3;
+  stroke-dasharray: 4 7;
+}
+.jr-map .road.open {
+  stroke: #ffe2a0;
+  stroke-width: 4;
+}
+.jr-map .road.walked {
+  stroke: #ffe2a0;
+  stroke-dasharray: none;
+}
+.jr-map .ring {
+  fill: #241a12;
+  stroke: #8a6a3c;
+  stroke-width: 2.5;
+}
+.jr-map .rumor .ring {
+  stroke-dasharray: 4 4;
+}
+.jr-map .rumor .name {
+  fill: #d6c5a2;
+  font-size: 12.5px;
+}
+.jr-map .past {
+  opacity: 0.4;
+}
+.jr-map .go {
+  cursor: pointer;
+}
+.jr-map .go .ring {
+  stroke: #ffe2a0;
+  stroke-width: 4;
+}
+.jr-map .go.on .ring {
+  stroke: #fff6da;
+  stroke-width: 6;
+}
+.jr-map .token path {
+  fill: #ffe2a0;
+  stroke: #241a12;
+  stroke-width: 2;
+}
+.jr-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+.jr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 12px;
+  background: #241a12;
+  border: 1px solid #6b5330;
+}
+.jr-card:hover {
+  border-color: #f3d68c;
+}
+.jr-card.dark {
+  border-color: #6f7fc0;
+  background: #1a1b2a;
+}
+.jr-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.jr-card-head b {
+  color: #f3d68c;
+  font-size: 16px;
+}
+.jr-danger {
+  color: #ffb08a;
+  white-space: nowrap;
+}
+.jr-card small {
+  color: #d6c5a2;
+  font-size: 13.5px;
+  line-height: 1.3;
+}
+.jr-card .plus {
+  color: #b9dc9a;
+}
+.jr-card .moins {
+  color: #aebbe8;
+}
+.jr-card .gp-btn {
+  margin-top: auto;
+}
+.jr-cost {
+  margin: 2px 0 0;
+  color: #ffd9a0;
+}
+.jr-level {
+  margin: 0 0 8px;
+  color: #f3d68c;
+}
+.rr-site {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.rr-site img {
+  flex: none;
+  width: 56px;
+  height: 56px;
+}
+.rr-site p {
+  margin: 0;
 }
