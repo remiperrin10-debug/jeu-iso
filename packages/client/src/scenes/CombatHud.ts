@@ -42,7 +42,6 @@ import {
   cutBridgeProblem,
   ORDERS,
   degreeChances,
-  driveSkill,
   driveProblem,
   hookInReach,
   onBench,
@@ -97,8 +96,8 @@ import {
   shadeOf,
   leapFeet,
   leapTargets,
-  REPEAT_DC,
-  isRepeat,
+  orderFuel,
+  orderSkill,
   orderForecast,
   nextToCoverFeature,
   spellAvailability,
@@ -566,15 +565,15 @@ export class CombatHud extends Phaser.Scene {
     const world = this.session.world;
     const order = (kind: RoadOrder, side?: RoadSide): ActionButton => {
       const def = ORDERS[kind];
-      const { label: how, bonus, dc } = driveSkill(world, me, isRepeat(s, kind) ? REPEAT_DC : 0);
+      const { label: how, bonus, dc } = orderSkill(s, world, me, kind);
       const odds = degreeChances(bonus, dc);
       const pct = Math.round((odds.success + odds.critSuccess) * 100);
       const why = driveProblem(s, me, kind, side) ?? undefined;
       const where = side ? ` au ${side === 'north' ? 'nord' : 'sud'}` : '';
       const chance = kind === 'steady' ? 'sans jet' : `${pct} %`;
-      const now = orderForecast(s, kind, side);
+      const now = orderForecast(s, me, kind, side);
       return {
-        label: `${def.name}${where} ${'◆'.repeat(def.cost)}${def.fuel ? ` · ${def.fuel} braise` : ''} · ${why ? why.replace(/\.$/, '') : chance}`,
+        label: `${def.name}${where} ${'◆'.repeat(def.cost)}${orderFuel(me, kind) ? ` · ${orderFuel(me, kind)} braise` : ''} · ${why ? why.replace(/\.$/, '') : chance}`,
         enabled: !why,
         ...(why ? { why } : {}),
         tip: `${def.name}${where}\n${def.text}${kind === 'steady' ? '' : `\n${how} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc} : ${pct} % de réussir ; échec critique : Grand-Mère s’emballe`}\nMaintenant : ${now.lines.join(' ; ')}`,

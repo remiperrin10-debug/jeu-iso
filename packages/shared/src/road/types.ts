@@ -103,7 +103,9 @@ export interface RoadState {
   order?: { round: number; by: string; kind: RoadOrder; failed?: boolean };
   /** Le convoi zigzague : sauter d'un bord à l'autre demande un jet, jusqu'à la fin de ce round. */
   weaving?: number;
-  /** Le Cocher est tombé (annoncé une fois). */
+  /** Pilote recruté (absent : le Cocher). */
+  pilot?: string;
+  /** Le pilote est tombé (annoncé une fois). */
   pilotDown?: boolean;
   parley: RoadParley;
   /** Renforts déjà sur la route. */

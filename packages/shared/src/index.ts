@@ -89,6 +89,7 @@ export * from './survival/shop.ts';
 // Rogue Road
 export * from './road/types.ts';
 export * from './road/layout.ts';
+export * from './data/roadPilots.ts';
 export * from './road/board.ts';
 export * from './road/drive.ts';
 export * from './road/falls.ts';

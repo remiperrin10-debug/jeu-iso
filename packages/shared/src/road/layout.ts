@@ -3,7 +3,7 @@
  * route (du vide) et emportent ce qui se trouve dessus. `roadIndex` compose la carte du moment.
  * (Aucune règle ici : les cartes et le monde lisent ce fichier.)
  */
-import { PILOT_ID } from '../data/roadFoes.ts';
+import { isPilot } from '../data/roadPilots.ts';
 import { indexMap } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, CellDecor } from '../grid/types.ts';
@@ -163,7 +163,7 @@ export const pilotOf = (s: GameState): Creature | undefined =>
     ? s.creatures
         .filter((c) => c.npcAlly && c.side === 'party' && c.mapId === ROAD_MAP)
         .filter((c) => onBench(c.pos) && canAct(c))
-        .sort((a, b) => Number(b.templateId === PILOT_ID) - Number(a.templateId === PILOT_ID))[0]
+        .sort((a, b) => Number(isPilot(b.templateId)) - Number(isPilot(a.templateId)))[0]
     : undefined;
 
 /** Au pilote de jouer, et il attend un ordre : la partie s'arrête jusqu'au choix du joueur. */

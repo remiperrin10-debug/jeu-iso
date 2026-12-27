@@ -4,6 +4,7 @@
  */
 import type Phaser from 'phaser';
 import type {
+  Creature,
   GameState,
   Intent,
   RoadAnswer,
@@ -15,8 +16,12 @@ import type {
 import {
   BARGAIN_DC,
   ORDERS,
-  REPEAT_DC,
-  isRepeat,
+  PILOTS,
+  isPilot,
+  orderFuel,
+  orderSkill,
+  pilotOfTemplate,
+  pilotProblem,
   pilotOf,
   awaitsOrder,
   driveProblem,
@@ -64,8 +69,13 @@ const CHOICES: readonly (readonly [RoadOrder, RoadSide?])[] = [
   ['swerve', 'south'],
 ];
 
-/** « Cocher » → « le Cocher ». */
-const article = (name: string): string => (/^(Cocher|Servant)$/.test(name) ? `le ${name}` : name);
+/** Son nom dans une phrase. */
+const article = (c: Creature): string =>
+  isPilot(c.templateId)
+    ? pilotOfTemplate(c.templateId).called
+    : c.name === 'Servant'
+      ? 'le Servant'
+      : c.name;
 
 export class RoadPanel {
   private readonly session: Session;
@@ -229,6 +239,40 @@ export class RoadPanel {
             );
           }),
         ),
+        h('h3', {}, 'Aux rênes'),
+        h(
+          'p',
+          { class: 'gp-hint' },
+          'À chaque round, vous choisissez ce que votre pilote tente. Les spécialistes se paient en pièces de construction. Tombé, un pilote est perdu, et un garde le remplace.',
+        ),
+        h(
+          'div',
+          { class: 'rr-pilots' },
+          ...PILOTS.map((p) => {
+            const on = pilotOfTemplate(s.road?.pilot).id === p.id;
+            const why = on ? null : pilotProblem(s, p.id);
+            return h(
+              'button',
+              {
+                type: 'button',
+                class: `rr-pilot${on ? ' on' : ''}${why ? ' ko' : ''}`,
+                onclick: () => {
+                  if (on) return;
+                  if (!this.act({ type: 'roadPilot', pilot: p.id })) sound.play('ui-clic');
+                },
+              },
+              portraitImg(p.id),
+              h(
+                'span',
+                {},
+                h('b', {}, p.name),
+                h('i', {}, `${p.role} · ${p.cost ? priceTag(p.cost) : 'gratuit'}`),
+                h('small', { class: 'plus' }, p.strong),
+                p.weak ? h('small', { class: 'moins' }, p.weak) : null,
+              ),
+            );
+          }),
+        ),
         h('h3', {}, `Sur les wagons : ${works} pièce${works > 1 ? 's' : ''} de construction`),
         h(
           'div',
@@ -270,12 +314,27 @@ export class RoadPanel {
         h(
           'p',
           { class: 'gp-hint' },
-          'Placez chacun en cliquant sur les wagons. Le siège des rênes est juste derrière Grand-Mère : le Cocher les tient, et vous choisissez à chaque round ce qu’il tente. S’il tombe, un garde le remplace, moins habile.',
+          'Placez chacun en cliquant sur les wagons. Le siège des rênes est juste derrière Grand-Mère.',
         ),
       ),
       h(
         'div',
         { class: 'gp-foot' },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'rr-again rr-lead',
+            title: 'Voir les pilotes',
+            onclick: () =>
+              this.crew
+                .querySelector('.rr-pilots')
+                ?.previousElementSibling?.previousElementSibling?.scrollIntoView({
+                  behavior: 'smooth',
+                }),
+          },
+          `Pilote : ${pilotOfTemplate(s.road?.pilot).name}`,
+        ),
         aboard.length < ROAD_CREW
           ? h('span', { class: 'gp-sub' }, 'Il reste de la place à bord.')
           : null,
@@ -535,14 +594,17 @@ export class RoadPanel {
     if (!pilot) return;
     const { label, bonus, dc } = driveSkill(this.session.world, pilot);
     const odds = degreeChances(bonus, dc);
+    const talent = pilotOfTemplate(pilot.templateId);
     const pct = (x: number): number => Math.round(x * 100);
     const hint = 'Survolez un ordre : la route montre où les chars finiraient.';
     const rule = h('p', { class: 'rr-rule' }, hint);
     const card = ([kind, side]: readonly [RoadOrder, RoadSide?], i: number): HTMLElement => {
       const def = ORDERS[kind];
       const why = driveProblem(s, pilot, kind, side);
-      const now = why ? null : orderForecast(s, kind, side);
-      const chance = degreeChances(bonus, dc + (isRepeat(s, kind) ? REPEAT_DC : 0));
+      const now = why ? null : orderForecast(s, pilot, kind, side);
+      const way = orderSkill(s, this.session.world, pilot, kind);
+      const chance = degreeChances(way.bonus, way.dc);
+      const fuel = orderFuel(pilot, kind);
       const where = side ? ` au ${side === 'north' ? 'nord' : 'sud'}` : '';
       const pick = (): void => {
         this.game.events.emit('order-preview', null);
@@ -568,7 +630,7 @@ export class RoadPanel {
           { class: 'rr-cost' },
           [
             '◆'.repeat(def.cost),
-            def.fuel ? `${def.fuel} braise` : '',
+            fuel ? `${fuel} braise` : '',
             kind === 'steady' ? 'sans jet' : `${pct(chance.success + chance.critSuccess)} %`,
           ]
             .filter(Boolean)
@@ -590,11 +652,13 @@ export class RoadPanel {
       h(
         'div',
         { class: 'gp-head' },
-        h('span', { class: 'gp-title' }, `Que tente ${article(pilot.name)} ?`),
+        h('span', { class: 'gp-title' }, `Que tente ${article(pilot)} ?`),
         h(
           'span',
           { class: 'gp-sub' },
-          `${label} +${bonus} contre DD ${dc}. Échec critique (${pct(odds.critFailure)} %) : Grand-Mère s’emballe, −4 aux attaques de tous.`,
+          talent.calm
+            ? `${talent.role}. ${label} +${bonus} contre DD ${dc}. Grand-Mère ne s’emballe pas sur un ordre raté.`
+            : `${isPilot(pilot.templateId) && talent.cost > 0 ? `${talent.role}. ` : ''}${label} +${bonus} contre DD ${dc}. Échec critique (${pct(odds.critFailure)} %) : Grand-Mère s’emballe, −4 aux attaques de tous.`,
         ),
       ),
       h('div', { class: 'rr-order-list' }, ...CHOICES.map(card)),

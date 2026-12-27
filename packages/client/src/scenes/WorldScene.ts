@@ -129,6 +129,7 @@ import {
   threadEnds,
   threadLength,
   awaitsOrder,
+  isPilot,
   leapTargets,
   occupant,
   mapViewMode,
@@ -1015,7 +1016,13 @@ export class WorldScene extends Phaser.Scene {
   /** L'apparence du magicien de la survie suit l'ascendance choisie : son pion est refait. */
   private refreshHeroArt(): void {
     const run = this.session.state.survival;
-    const c = run ? this.creature(run.heroId) : undefined;
+    if (!run) return;
+    this.refreshArt(this.creature(run.heroId));
+    // Rogue Road : un autre pilote a pris les rênes.
+    if (this.session.state.road?.step === 'crew')
+      this.refreshArt(this.session.state.creatures.find((c) => isPilot(c.templateId)));
+  }
+  private refreshArt(c: Creature | undefined): void {
     const v = c ? this.views.get(c.id) : undefined;
     if (!c || !v || !this.mapView || v.moving) return;
     const fig = figureOf(this, c, this.heroAncestry);

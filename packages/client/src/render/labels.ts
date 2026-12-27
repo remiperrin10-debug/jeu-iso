@@ -21,6 +21,12 @@ const GUARD_CODES: Readonly<Record<string, string>> = {
   'garde-bouclier': 'Bo',
   'garde-hallebarde': 'Ha',
   'garde-archer': 'Ar',
+  cocher: 'Co',
+  'cocher-aguerri': 'Co',
+  'cocher-rixe': 'Ri',
+  'cocher-sillon': 'Vi',
+  'cocher-murmure': 'Mu',
+  'cocher-anguille': 'An',
 };
 
 /**

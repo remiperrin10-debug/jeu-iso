@@ -23,6 +23,9 @@ import {
   leapTargets,
   newCreature,
   orderForecast,
+  orderFuel,
+  orderSkill,
+  pilotProblem,
   pilotOf,
   planNextAction,
   pushPath,
@@ -31,6 +34,7 @@ import {
   swept,
   vehicleAt,
   wagonsOf,
+  weaveDc,
   witnessesOf,
   worldFor,
 } from '../src/index.ts';
@@ -72,6 +76,8 @@ function round(s: GameState, n: number, die = 10): Ctx {
   roadRound(ctx);
   return ctx;
 }
+const attackId = (s: GameState, c: Creature): string =>
+  worldFor(world, s).templates[c.templateId]?.attacks[0]?.weaponId ?? '';
 const hero = (s: GameState): Creature => creature(s, s.survival?.heroId ?? '');
 
 describe('le convoi', () => {
@@ -434,7 +440,7 @@ describe('le pilote', () => {
     const s = chase();
     round(s, 2);
     turnOf(s, 'garde-1');
-    const seen = orderForecast(s, 'brake').moves;
+    const seen = orderForecast(s, creature(s, 'garde-1'), 'brake').moves;
     expect(seen.length).toBeGreaterThan(0);
     for (let n = 1; n < 60; n++) {
       const x = apply(
@@ -467,6 +473,79 @@ describe('le pilote', () => {
     for (let n = 0; n < 5 && s.combat?.activeId === 'garde-2'; n++)
       s = apply(s, planNextAction(s, worldFor(world, s)), world);
     expect(creature(s, 'garde-2').pos.x).toBe(BENCH_X);
+  });
+});
+
+describe('recruter un pilote', () => {
+  const points = (s: GameState): number => s.survival?.works?.points ?? 0;
+  const led = (pilot: string): GameState => {
+    let s = apply(crewed(), { type: 'roadPilot', pilot }, world);
+    s = apply(s, { type: 'roadDepart' }, world);
+    return apply(s, { type: 'roadAnswer', answer: 'refuse' }, world);
+  };
+  it('il se paie en pièces, et changer d’avis les rend', () => {
+    const s = crewed();
+    const start = points(s);
+    const vet = apply(s, { type: 'roadPilot', pilot: 'cocher-aguerri' }, world);
+    expect(points(vet)).toBe(start - 3);
+    expect(creature(vet, 'garde-1')).toMatchObject({ name: 'Cocher aguerri', hp: 45 });
+    expect(creature(vet, 'garde-1').pos.x).toBe(BENCH_X);
+    const rixe = apply(vet, { type: 'roadPilot', pilot: 'cocher-rixe' }, world);
+    expect(points(rixe)).toBe(start - 2);
+    expect(points(apply(rixe, { type: 'roadPilot', pilot: 'cocher' }, world))).toBe(start);
+    if (s.survival?.works) s.survival.works.points = 1;
+    expect(pilotProblem(s, 'cocher-rixe')).toMatch(/pièces/);
+    expect(applyIntent(s, { type: 'roadPilot', pilot: 'cocher-rixe' }, world).ok).toBe(false);
+    expect(applyIntent(chase(), { type: 'roadPilot', pilot: 'cocher-rixe' }, world).ok).toBe(false);
+  });
+  it('chacun ouvre le round et a ses facilités', () => {
+    const dcs = (id: string): number[] => {
+      const s = led(id);
+      const me = pilotOf(s);
+      if (!me) throw new Error(id);
+      expect(awaitsOrder(s)?.templateId).toBe(id);
+      const w = worldFor(world, s);
+      return (['weave', 'brake', 'gallop', 'swerve'] as const).map(
+        (k) => orderSkill(s, w, me, k).dc,
+      );
+    };
+    expect(dcs('cocher')).toEqual([18, 18, 18, 18]);
+    expect(dcs('cocher-rixe')).toEqual([18, 18, 18, 14]);
+    expect(dcs('cocher-sillon')).toEqual([18, 18, 22, 22]);
+    expect(dcs('cocher-murmure')).toEqual([18, 14, 14, 18]);
+    expect(dcs('cocher-anguille')).toEqual([14, 22, 18, 18]);
+    const s = led('cocher-murmure');
+    expect(orderFuel(creature(s, 'garde-1'), 'gallop')).toBe(0);
+  });
+  it('Vieux Sillon : +1 à la CA quand il tient droit, et jamais d’emballement', () => {
+    const s = led('cocher-sillon');
+    const foe = Object.assign(creature(s, 'char-1-2'), { pos: P(9, 8) });
+    const me = Object.assign(creature(s, 'bram'), { pos: P(9, 9) });
+    const dc = (): number => evaluateStrike(s, worldFor(world, s), foe, me, attackId(s, foe)).dc;
+    const before = dc();
+    if (s.road) s.road.order = { round: 1, by: 'garde-1', kind: 'steady' };
+    expect(dc()).toBe(before + 1);
+    if (s.road) delete s.road.order;
+    let missed = 0;
+    for (let n = 1; n < 60; n++) {
+      const x = apply(
+        { ...s, rng: seedState(n) },
+        { type: 'drive', creatureId: 'garde-1', order: 'gallop' },
+        world,
+      );
+      expect(x.road?.pace).not.toBe('bolt');
+      if (x.log.some((l) => /Lancer au galop.*échec critique/.test(l.text))) missed++;
+    }
+    expect(missed).toBeGreaterThan(0);
+  });
+  it('Anguille : les sauts passent au DD 22, et répéter ne coûte rien', () => {
+    const s = led('cocher-anguille');
+    const me = creature(s, 'garde-1');
+    if (!s.road || !s.combat) throw new Error();
+    s.road.order = { round: 1, by: 'garde-1', kind: 'weave' };
+    expect(weaveDc(s)).toBe(22);
+    s.combat.round = 2;
+    expect(orderSkill(s, worldFor(world, s), me, 'weave').dc).toBe(14);
   });
 });
 

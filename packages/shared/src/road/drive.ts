@@ -12,6 +12,8 @@ import { fail, log, rollCheck, rollDice } from '../combat/core.ts';
 import { eventBonus } from '../survival/shop.ts';
 import { distanceFeet } from '../rules/geometry.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
+import { pilotOfTemplate } from '../data/roadPilots.ts';
+import { BOARD_DC } from './board.ts';
 import { call, hurtVehicle, jolt } from './falls.ts';
 import {
   LAST_SLOT,
@@ -29,6 +31,7 @@ import { BRIDGE_ROUND, onEdge, unhook } from './pursuit.ts';
 import type { ChariotKind, RoadOrder, RoadSide, RoadVehicle } from './types.ts';
 import { moveVehicle } from './vehicles.ts';
 
+const SWERVE_DICE = 4;
 /** DD d’un défi de niveau 3, celui de Grand-Mère. */
 export const DRIVE_DC = 18;
 
@@ -39,13 +42,13 @@ export const ORDERS: Readonly<
     name: 'Tenir droit',
     cost: 1,
     fuel: 0,
-    text: 'Pas de jet. Sur le convoi, les vôtres ont +1 aux attaques et +2 aux Réflexes contre les secousses, l’arche et les explosions, jusqu’à la fin du round.',
+    text: 'Pas de jet. L’allure tenue aide les vôtres sur le convoi jusqu’à la fin du round. Les Réflexes : contre les secousses, l’arche et les explosions.',
   },
   weave: {
     name: 'Louvoyer',
     cost: 1,
     fuel: 0,
-    text: 'Jusqu’à la fin du round, sauter entre un char et le convoi demande Acrobaties ou Athlétisme DD 18 : raté, on tombe si on ne se rattrape pas au bord. Vaut pour les Cavaliers, les Mèches et les vôtres.',
+    text: 'Jusqu’à la fin du round, sauter entre un char et le convoi demande Acrobaties ou Athlétisme : raté, on tombe si on ne se rattrape pas au bord. Vaut pour les Cavaliers, les Mèches et les vôtres.',
   },
   brake: {
     name: 'Freiner',
@@ -63,7 +66,7 @@ export const ORDERS: Readonly<
     name: 'Embardée',
     cost: 2,
     fuel: 0,
-    text: 'Le convoi heurte les chars proches de ce côté : 4d8 au char, les grappins s’arrachent, chacun à bord fait Réflexes ou tombe à terre (sur la route, au bord, en cas d’échec critique). Sur le convoi : Réflexes DD 13, ou à terre. −2 aux attaques de tous jusqu’à la fin du round.',
+    text: 'Le convoi heurte les chars proches de ce côté : des dégâts au char, les grappins s’arrachent, chacun à bord fait Réflexes ou tombe à terre (sur la route, au bord, en cas d’échec critique). Sur le convoi : Réflexes DD 13, ou à terre. −2 aux attaques de tous jusqu’à la fin du round.',
   },
 };
 
@@ -75,6 +78,10 @@ export const isRepeat = (s: GameState, order: RoadOrder): boolean =>
   order !== 'steady' &&
   s.road?.order?.kind === order &&
   s.road.order.round === (s.combat?.round ?? 0) - 1;
+
+/** Braise que cet ordre lui coûte. */
+export const orderFuel = (c: Creature, order: RoadOrder): number =>
+  pilotOfTemplate(c.templateId).freeFuel ? 0 : ORDERS[order].fuel;
 
 export interface DriveSkill {
   label: string;
@@ -90,6 +97,16 @@ export function driveSkill(world: World, c: Creature, more = 0): DriveSkill {
     { label: 'Intimidation', bonus: eventBonus(world, c, 'intimidation'), dc: DRIVE_DC + more + 2 },
   ];
   return ways.reduce((a, b) => (b.bonus - b.dc > a.bonus - a.dc ? b : a));
+}
+
+/** Son jet pour cet ordre, maintenant : talent, et même ordre deux rounds de suite. */
+export function orderSkill(s: GameState, world: World, c: Creature, order: RoadOrder): DriveSkill {
+  const p = pilotOfTemplate(c.templateId);
+  return driveSkill(
+    world,
+    c,
+    (p.dc?.[order] ?? 0) + (isRepeat(s, order) && !p.fickle ? REPEAT_DC : 0),
+  );
 }
 
 /** Pourquoi cet ordre est impossible, ou null. */
@@ -110,7 +127,7 @@ export function driveProblem(
       ? 'Quelqu’un tient déjà les rênes ce round-ci.'
       : 'Grand-Mère a déjà reçu un ordre ce round-ci.';
   const def = ORDERS[order];
-  if (road.fuel < def.fuel) return 'Plus de braise.';
+  if (road.fuel < orderFuel(c, order)) return 'Plus de braise.';
   if (s.combat.actionsLeft < def.cost)
     return `Il faut ${def.cost} action${def.cost > 1 ? 's' : ''}.`;
   if (order === 'swerve') {
@@ -129,7 +146,8 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
   const problem = driveProblem(s, c, order, side);
   if (problem || !road || !s.combat) fail('not_allowed', problem ?? 'Pas de rênes.');
   const def = ORDERS[order];
-  const way = driveSkill(ctx.world, c, isRepeat(s, order) ? REPEAT_DC : 0);
+  const way = orderSkill(s, ctx.world, c, order);
+  const talent = pilotOfTemplate(c.templateId);
   s.combat.actionsLeft -= def.cost;
   road.order = { round: s.combat.round, by: c.id, kind: order };
   if (road.pace === 'bolt') {
@@ -140,17 +158,17 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
     log(ctx, 'info', `${c.name} tient les rênes.`);
     return;
   }
-  road.fuel -= def.fuel;
+  road.fuel -= orderFuel(c, order);
   const degree = rollCheck(ctx, c, [{ label: way.label, value: way.bonus }], way.dc, {
     label: def.name,
   });
   if (degree === 'critFailure' || degree === 'failure') road.order.failed = true;
-  if (degree === 'critFailure') {
+  if (degree === 'critFailure' && !talent.calm) {
     road.pace = 'bolt';
     call(ctx, 'Grand-Mère prend le mors aux dents ! −4 aux attaques de tous.', 'bad');
     return;
   }
-  if (degree === 'failure') {
+  if (degree === 'critFailure' || degree === 'failure') {
     call(ctx, 'Grand-Mère n’écoute pas.', 'bad');
     return;
   }
@@ -162,7 +180,7 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
   const far = degree === 'critSuccess' ? 2 : 1;
   if (order === 'swerve') {
     road.pace = 'rough';
-    swerve(ctx, side ?? 'north');
+    swerve(ctx, side ?? 'north', talent.swerveDice);
     return;
   }
   if (order === 'gallop') road.pace = 'rough';
@@ -211,13 +229,28 @@ export interface OrderForecast {
 const some = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`;
 
 /** Aperçu d'un ordre sur la situation du moment (rien n'est joué). */
-export function orderForecast(s: GameState, order: RoadOrder, side?: RoadSide): OrderForecast {
+export function orderForecast(
+  s: GameState,
+  who: Creature,
+  order: RoadOrder,
+  side?: RoadSide,
+): OrderForecast {
+  const talent = pilotOfTemplate(who.templateId);
   const lines: string[] = [];
   const moves: OrderForecast['moves'] = [];
   const list = chariotsOf(s);
   const round = s.combat?.round ?? 0;
-  if (isRepeat(s, order)) lines.push(`Deux fois de suite, ils s’y attendent : DD +${REPEAT_DC}`);
-  if (order === 'steady') lines.push('+1 aux attaques et +2 aux Réflexes, sur le convoi');
+  if (isRepeat(s, order) && !talent.fickle)
+    lines.push(`Deux fois de suite, ils s’y attendent : DD +${REPEAT_DC}`);
+  if (order === 'steady') {
+    const { attack, ac } = talent.steady ?? { attack: 1, ac: 0 };
+    const gains = [
+      ...(attack ? [`+${attack} aux attaques`] : []),
+      ...(ac ? [`+${ac} à la CA`] : []),
+      '+2 aux Réflexes',
+    ];
+    lines.push(`Sur le convoi : ${gains.join(', ')}`);
+  }
   if (order === 'weave') {
     const near = list.filter((v) => v.lane === 'near' && !v.hooked);
     const ready = near.flatMap((v) => ridersOf(s, v).filter((c) => c.id !== v.driverId)).length;
@@ -229,7 +262,7 @@ export function orderForecast(s: GameState, order: RoadOrder, side?: RoadSide): 
     );
     if (fuses > 0) lines.push(`${some(fuses, 'Mèche allumée aussi', 'Mèches allumées aussi')}`);
     if (list.some((v) => v.hooked)) lines.push('Sur des planches, on passe sans jet');
-    lines.push('Vos sauts aussi demandent un jet');
+    lines.push(`Sauts au DD ${talent.weaveDc ?? BOARD_DC}, les vôtres aussi`);
   }
   if (order === 'brake' || order === 'gallop') {
     // On rejoue la glissade sur une copie.
@@ -257,6 +290,10 @@ export function orderForecast(s: GameState, order: RoadOrder, side?: RoadSide): 
       lines.push(
         `${some(moves.length, 'char file', 'chars filent')} vers ${by < 0 ? 'l’avant' : 'l’arrière'}`,
       );
+    // À la première place, les Cavaliers n'ont plus que Grand-Mère devant eux.
+    const beside = free.filter((v) => v.slot === 0).length;
+    if (by < 0 && beside > 0)
+      lines.push(`Danger : ${some(beside, 'char', 'chars')} à hauteur de Grand-Mère`);
     const doomed = free.filter((v) => v.plan?.kind === 'merge').length;
     if (doomed > 0 && round + 1 === BRIDGE_ROUND)
       lines.push(
@@ -271,7 +308,7 @@ export function orderForecast(s: GameState, order: RoadOrder, side?: RoadSide): 
       const y = laneY(v.kind as ChariotKind, v.side ?? 'north', 'far');
       if (roomFor(s, v, v.x, y)) moves.push({ id: v.id, x: v.x, y });
       lines.push(
-        `${v.name} : 4d8${v.hooked ? ', grappins arrachés' : ''}, ${n} à bord risque${n > 1 ? 'nt' : ''} la chute`,
+        `${v.name} : ${talent.swerveDice ?? SWERVE_DICE}d8${v.hooked ? ', grappins arrachés' : ''}, ${n} à bord risque${n > 1 ? 'nt' : ''} la chute`,
       );
     }
     lines.push('Les vôtres : Réflexes DD 13 ou à terre, −2 aux attaques de tous');
@@ -279,14 +316,14 @@ export function orderForecast(s: GameState, order: RoadOrder, side?: RoadSide): 
   return { lines, moves };
 }
 
-function swerve(ctx: Ctx, side: RoadSide): void {
+function swerve(ctx: Ctx, side: RoadSide, dice = SWERVE_DICE): void {
   const s = ctx.s;
   call(ctx, `Embardée au ${side === 'north' ? 'nord' : 'sud'} !`, 'good');
   for (const v of chariotsOf(s).filter((x) => x.side === side && x.lane === 'near')) {
     const aboard = ridersOf(s, v);
     unhook(ctx, v);
     v.plan = { kind: 'hold' };
-    hurtVehicle(ctx, v, rollDice(ctx, 4, 8).total, 'L’embardée');
+    hurtVehicle(ctx, v, rollDice(ctx, dice, 8).total, 'L’embardée');
     // Le char est repoussé d'abord : à l'écran, l'équipage part avec lui, puis tombe.
     const y = laneY(v.kind as ChariotKind, side, 'far');
     if (roomFor(s, v, v.x, y)) {

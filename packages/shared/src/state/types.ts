@@ -1064,6 +1064,8 @@ export type Intent =
   // Rogue Road
   /** Équipage : les recrues qui montent à bord. */
   | { type: 'roadCrew'; companions: string[] }
+  /** Qui tient les rênes : un pilote recruté contre des pièces. */
+  | { type: 'roadPilot'; pilot: string }
   /** En route : Monseigneur Midi se présente. */
   | { type: 'roadDepart' }
   | { type: 'roadAnswer'; answer: RoadAnswer; heroId?: string; tongue?: RoadTongue }

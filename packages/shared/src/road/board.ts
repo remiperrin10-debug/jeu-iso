@@ -8,9 +8,24 @@
 import type { ModifierPart } from '../combat/core.ts';
 import { eventBonus } from '../survival/shop.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
+import { pilotOfTemplate } from '../data/roadPilots.ts';
+import type { Pilot } from '../data/roadPilots.ts';
 import { onConvoy } from './layout.ts';
 
 export const BOARD_DC = 18;
+
+/** Le talent de qui a donné l'ordre du round. */
+const driverTalent = (s: GameState): Pilot => {
+  const by = s.road?.order?.by;
+  return pilotOfTemplate(s.creatures.find((c) => c.id === by)?.templateId);
+};
+
+/** DD des sauts d'un bord à l'autre, ce round-ci. */
+export const weaveDc = (s: GameState): number => driverTalent(s).weaveDc ?? BOARD_DC;
+
+/** Ce que l'allure tenue donne aux nôtres sur le convoi, ce round-ci. */
+export const heldBonus = (s: GameState): { attack: number; ac: number } =>
+  isHeld(s) ? (driverTalent(s).steady ?? { attack: 1, ac: 0 }) : { attack: 0, ac: 0 };
 
 export const isWeaving = (s: GameState): boolean =>
   !!s.road && !!s.combat && s.road.weaving === s.combat.round;

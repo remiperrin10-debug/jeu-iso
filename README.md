@@ -353,6 +353,16 @@ Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons t
 - **Véhicules** : des morceaux de carte posés sur du vide. `worldFor` recompose la carte `route` d'après `state.road.vehicles` ; tout le reste (déplacement, vue, abri, zones) fonctionne sans le savoir. Le convoi est fixe à l'écran, la route défile dessous (`packages/client/src/render/roadView.ts`).
 - **Au début de chaque round** : les véhicules condamnés partent, puis l'arche, les manœuvres annoncées, le pont, les renforts, et l'annonce des manœuvres suivantes.
 - **Pilote** : le Cocher, un allié (créature 2, 32 PV, Nature +8, sans arme à distance), ouvre chaque round. La partie s'arrête (`awaitsOrder`) tant que le joueur n'a pas choisi ce qu'il tente ; l'ordinateur joue le reste de son tour. S'il tombe, l'autre garde court aux rênes et attend des ordres à son tour, moins habile. Un héros au siège peut encore donner un ordre si le pilote a seulement tenu droit. Simulations : `pilotChoice` choisit.
+- **Recruter un pilote** (`data/roadPilots.ts`) : avant le départ, contre des pièces de construction (`roadPilot`), rendues si l'on change d'avis. Le Cocher est gratuit ; les autres rejoindront marchands et événements avec la carte de route.
+
+| Pilote         | Pièces | Talent                                                                   | Revers                          |
+| -------------- | ------ | ------------------------------------------------------------------------ | ------------------------------- |
+| Cocher aguerri | 3      | Nature +11, 45 PV, CA 18                                                 |                                 |
+| Rixe           | 2      | Embardée : DD −4, 6d8 au lieu de 4d8                                     | Tenir droit : rien aux attaques |
+| Vieux Sillon   | 2      | Tenir droit : +1 à la CA aussi ; pas d'emballement sur un échec critique | Galop et embardée : DD +4       |
+| Murmure        | 2      | Frein et galop : DD −4, galop sans braise                                | 18 PV                           |
+| Anguille       | 2      | Louvoyer : DD −4, sauts au DD 22 ; répéter un ordre ne coûte rien        | Freiner : DD +4                 |
+
 - **Ordres** : jet de Nature DD 18 (Athlétisme ou Intimidation DD 20, choix du jeu), sauf pour tenir droit ; DD +5 pour le même ordre deux rounds de suite ; échec critique : Grand-Mère s'emballe. `orderForecast` donne l'aperçu affiché dans la fenêtre et sur la route.
 
 | Ordre                  | Actions     | Effet jusqu'à la fin du round (inventions du jeu)                                                                                                                                      |

@@ -1,5 +1,5 @@
 import { drillGuard } from '../survival/drill.ts';
-import { answerMidi, chooseCrew, depart } from '../road/setup.ts';
+import { answerMidi, chooseCrew, choosePilot, depart } from '../road/setup.ts';
 import { pickSoul } from '../combat/heroPowers3.ts';
 import { chooseOmen } from '../survival/omens.ts';
 import { mendWork } from '../survival/challenger.ts';
@@ -143,6 +143,8 @@ export function applyIntent(
         intent,
         answers,
       );
+    case 'roadPilot':
+      return applyWithCtx(state, world, (ctx) => choosePilot(ctx, intent.pilot), intent, answers);
     case 'roadDepart':
       return applyWithCtx(state, world, (ctx) => depart(ctx), intent, answers);
     case 'roadAnswer':

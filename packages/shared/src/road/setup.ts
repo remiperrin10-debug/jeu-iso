@@ -5,7 +5,7 @@ import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { startCombat } from '../combat/turns.ts';
 import { companionSpec, COMPANION_IDS, companionTemplateId } from '../data/pregens.ts';
-import { PILOT_ID } from '../data/roadFoes.ts';
+import { PILOTS, PILOT_ID, isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
@@ -143,6 +143,39 @@ export function chooseCrew(ctx: Ctx, companions: readonly string[]): void {
     s.creatures.push(c);
     log(ctx, 'info', `${c.name} monte à bord.`);
   }
+}
+
+/** Pourquoi on ne peut pas recruter ce pilote, ou null. */
+export function pilotProblem(s: GameState, id: string): string | null {
+  const p = PILOTS.find((x) => x.id === id);
+  if (!p || s.road?.step !== 'crew') return 'Ce n’est pas le moment.';
+  const back = pilotOfTemplate(s.road.pilot).cost;
+  return (s.survival?.works?.points ?? 0) + back < p.cost
+    ? 'Pas assez de pièces de construction.'
+    : null;
+}
+
+/** On change de pilote avant de partir : celui d'avant rend ses pièces et descend. */
+export function choosePilot(ctx: Ctx, id: string): void {
+  const road = requireStep(ctx, 'crew');
+  const s = ctx.s;
+  const run = s.survival;
+  const problem = pilotProblem(s, id);
+  if (problem) fail('not_allowed', problem);
+  const t = ctx.world.templates[id];
+  const old = s.creatures.find((c) => isPilot(c.templateId));
+  if (!t || !old || !run?.works) fail('not_allowed', 'Personne ne tient les rênes.');
+  if (old.templateId === id) return;
+  const next = pilotOfTemplate(id);
+  run.works = {
+    ...run.works,
+    points: run.works.points + pilotOfTemplate(road.pilot).cost - next.cost,
+  };
+  const c = newCreature(t, old.id, next.name, old.mapId, old.pos, old.group);
+  c.guardOrder = 'hold';
+  s.creatures = s.creatures.map((x) => (x.id === old.id ? c : x));
+  road.pilot = id;
+  log(ctx, 'info', `${next.name} prend les rênes. ${next.strong}`);
 }
 
 function freeDeck(s: GameState, index: MapIndex, from: Pos): Pos | undefined {

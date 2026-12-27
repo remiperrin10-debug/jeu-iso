@@ -18,7 +18,8 @@ import {
 } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { basicSaveFactor } from '../combat/spells.ts';
-import { CRIER_ID, DRIVER_ID, MIDI_ID, PILOT_ID, TORCH_ID } from '../data/roadFoes.ts';
+import { CRIER_ID, DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
+import { isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import { canAct } from '../rules/geometry.ts';
 import { newCreature } from '../state/initialState.ts';
@@ -545,10 +546,12 @@ export function roadWatch(ctx: Ctx): void {
       'good',
     );
   }
-  const cocher = s.creatures.find((c) => c.templateId === PILOT_ID || c.name === 'Cocher');
+  const cocher = s.creatures.find((c) => isPilot(c.templateId) || c.name === 'Cocher');
   if (!road.pilotDown && (!cocher || cocher.dead || cocher.unconscious)) {
     road.pilotDown = true;
-    call(ctx, 'Le Cocher est tombé ! Un garde court aux rênes, s’il en reste un.', 'bad');
+    const { name, called } = pilotOfTemplate(road.pilot);
+    const who = called === name ? name : `Le${called.slice(2)}`;
+    call(ctx, `${who} est hors de combat ! Un garde court aux rênes, s’il en reste un.`, 'bad');
   }
   // Qui a pris les rênes y reste, au lieu de retourner à la baliste.
   const reins = pilotOf(s);

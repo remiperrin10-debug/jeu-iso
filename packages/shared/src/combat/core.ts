@@ -4,7 +4,7 @@
  * Les fonctions de ce fichier travaillent sur une COPIE de l'état (ctx.s), créée par applyIntent :
  * l'état reçu n'est jamais modifié.
  */
-import { isHeld } from '../road/board.ts';
+import { heldBonus } from '../road/board.ts';
 import { onConvoy } from '../road/layout.ts';
 import {
   CARRIED_MAP,
@@ -605,8 +605,9 @@ function attackParts(
   );
   if (best) parts.push(best);
   // Rogue Road : le pilote tient l'allure (circonstance).
-  if (s.road && attacker.side === 'party' && isHeld(s) && onConvoy(attacker.pos))
-    parts.push({ label: 'allure tenue', value: 1 });
+  const held =
+    s.road && attacker.side === 'party' && onConvoy(attacker.pos) ? heldBonus(s).attack : 0;
+  if (held) parts.push({ label: 'allure tenue', value: held });
   return parts;
 }
 
@@ -841,6 +842,10 @@ export function evaluateStrike(
   const og = possible ? offGuardReasons(s, world, attacker, target, weapon.kind === 'melee') : [];
   const dcParts = defenseParts(world, target, cover, og, opts.extraAc ?? null);
   spiritAc(s, target, dcParts);
+  // Vieux Sillon tient l'allure : +1 de circonstance à la CA, sans cumul avec un abri ou un bouclier.
+  const smooth = s.road && target.side === 'party' && onConvoy(target.pos) ? heldBonus(s).ac : 0;
+  if (smooth && !circumstanceAc(world, target, cover, opts.extraAc ?? null))
+    dcParts.push({ label: 'allure tenue', value: smooth });
   if (underCommand(s, target)) dcParts.push({ label: 'voix sans bouche', value: 1 });
   const modifier = sum(modifierParts);
   const dc = sum(dcParts);

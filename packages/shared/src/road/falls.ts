@@ -23,7 +23,7 @@ import { MIDI_ID } from '../data/roadFoes.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
 import type { Creature } from '../state/types.ts';
-import { BOARD_DC, boardSkill, braced } from './board.ts';
+import { boardSkill, braced, weaveDc } from './board.ts';
 import { ROADSIDE, ROAD_MAP, isWagon, onConvoy, ridersOf, vehicleAt, wagonsOf } from './layout.ts';
 import type { RoadVehicle } from './types.ts';
 import { roadMoved } from './vehicles.ts';
@@ -140,7 +140,7 @@ export function fallOffRoad(ctx: Ctx, c: Creature, edge: Pos): void {
 /** Sauter pendant que le convoi louvoie : false s'il n'arrive pas en face. */
 export function clearsTheGap(ctx: Ctx, c: Creature): boolean {
   const { label, bonus } = boardSkill(ctx.world, c);
-  const degree = rollCheck(ctx, c, [{ label, value: bonus }], BOARD_DC, {
+  const degree = rollCheck(ctx, c, [{ label, value: bonus }], weaveDc(ctx.s), {
     label: 'Sauter, le convoi louvoie',
   });
   return degree === 'success' || degree === 'critSuccess';

@@ -6,7 +6,8 @@ import { blocksMovement, evaluateStrike, occupant, templateOf } from '../combat/
 import { leapTargets } from '../combat/actions.ts';
 import { immobilizedByEffect } from '../combat/effects.ts';
 import { trapAt } from '../combat/traps.ts';
-import { DRIVER_ID, MIDI_ID, PILOT_ID, TORCH_ID } from '../data/roadFoes.ts';
+import { DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
+import { isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
 import { weaponById } from '../data/items.ts';
 import { attacksOf } from '../inventory/hands.ts';
 import { toPos } from '../grid/mapIndex.ts';
@@ -273,7 +274,7 @@ function planAlly(s: GameState, world: World, me: Creature): Plan | null {
   // Plus de pilote au siège : un garde y court (le Cocher d'abord, s'il a été délogé).
   if (me.npcAlly && !pilotOf(s) && !heldByHero(s)) {
     const first = s.creatures.find(
-      (c) => c.npcAlly && c.mapId === ROAD_MAP && c.templateId === PILOT_ID && canAct(c),
+      (c) => c.npcAlly && c.mapId === ROAD_MAP && isPilot(c.templateId) && canAct(c),
     );
     if (!first || first.id === me.id) {
       const run = walkOff(s, world, me, onBench);
@@ -326,7 +327,7 @@ function heldByHero(s: GameState): boolean {
  */
 export function pilotChoice(s: GameState, me: Creature): Plan {
   const order = (kind: RoadOrder, side?: RoadSide): Plan | null =>
-    driveProblem(s, me, kind, side) || isRepeat(s, kind)
+    driveProblem(s, me, kind, side) || (isRepeat(s, kind) && !pilotOfTemplate(me.templateId).fickle)
       ? null
       : {
           type: 'drive',
