@@ -12,7 +12,8 @@ import {
   MAX_DIGS,
   PASSENGERS,
   PURSUITS,
-  RECRUIT_FUEL,
+  recruitFuel,
+  wagonPrice,
   STOPS,
   SWAP,
   TRAIN_FUEL,
@@ -43,10 +44,20 @@ import {
 } from '@jeu-iso/shared';
 import type { Linger, PassengerId, VowId, WalkAct } from '@jeu-iso/shared';
 import { button, h, portraitImg, priceTag } from './dom.ts';
+import { factionRows, taleRows } from './eventPanel.ts';
 import { STOP_ICONS, crans } from './journeyPanel.ts';
 import { passengerCard } from './walkPanel.ts';
 
-export type HaltTab = 'lieu' | 'passagers' | 'convoi' | 'marchand' | 'soins' | 'ouvrages' | 'voeux';
+export type HaltTab =
+  | 'factions'
+  | 'journal'
+  | 'lieu'
+  | 'passagers'
+  | 'convoi'
+  | 'marchand'
+  | 'soins'
+  | 'ouvrages'
+  | 'voeux';
 
 export interface HaltView {
   state: GameState;
@@ -129,6 +140,8 @@ export function haltPanel(v: HaltView): HTMLElement[] {
     ['soins', 'Soins'],
     ['ouvrages', 'Ouvrages'],
     ...(vowsAllowed(s) > 0 ? [['voeux', 'Vœux'] as [HaltTab, string]] : []),
+    ...(trip ? [['factions', 'Factions'] as [HaltTab, string]] : []),
+    ...(road.tales?.length ? [['journal', 'Journal'] as [HaltTab, string]] : []),
   ];
   const tab = tabs.some(([id]) => id === v.tab) ? v.tab : trip ? 'lieu' : 'convoi';
   const next = PURSUITS[road.stage ?? 1];
@@ -143,6 +156,8 @@ export function haltPanel(v: HaltView): HTMLElement[] {
       v.works(),
     ],
     voeux: () => vows(v, buy),
+    factions: () => factionRows(s),
+    journal: () => taleRows(s),
   }[tab]();
   return [
     h(
@@ -405,7 +420,7 @@ function trader(v: HaltView, buy: Buy): HTMLElement[] {
           h(
             'span',
             { class: 'rr-move' },
-            buy(`Atteler · ${priceTag(def.cost)}`, { do: 'buy', wagon: kind }),
+            buy(`Atteler · ${priceTag(wagonPrice(s, kind))}`, { do: 'buy', wagon: kind }),
           ),
         ),
         h('small', { class: 'plus' }, def.text),
@@ -470,7 +485,7 @@ function trader(v: HaltView, buy: Buy): HTMLElement[] {
           { class: 'rr-pilot' },
           portraitImg(id),
           h('span', {}, h('b', {}, companionSpec(id).name), h('small', {}, t?.summary ?? '')),
-          buy(braise(RECRUIT_FUEL), { do: 'recruit', companion: id }),
+          buy(braise(recruitFuel(s)), { do: 'recruit', companion: id }),
         );
       }),
       h(

@@ -47,7 +47,7 @@ const trip = (s: GameState): Trip => {
   return t;
 };
 const fresh = (seed = 5): GameState => {
-  let s = createRoadState(world, { seed });
+  let s = createRoadState(world, { seed, calm: true });
   s = apply(s, { type: 'configureHero', spec: kitSpec('ost'), prepared: [] }, world);
   s = apply(s, { type: 'roadCrew', companions: ['bram'] }, world);
   return apply(s, { type: 'roadDepart' }, world);

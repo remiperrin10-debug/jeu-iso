@@ -16,7 +16,7 @@ export interface FootFx {
   fuel?: number;
   /** Crans rendus ou perdus. */
   lead?: number;
-  /** PV rendus à toute l'équipe. */
+  /** PV rendus à toute l'équipe (négatif : perdus). */
   heal?: number;
   /** Dégâts à qui a essayé. */
   harm?: { count: number; sides: number };
@@ -26,6 +26,15 @@ export interface FootFx {
   tender?: boolean;
   heroPoint?: boolean;
   rep?: readonly [FactionId, number];
+  /** Une seconde faction, qui l'apprend aussi. */
+  also?: readonly [FactionId, number];
+  /** Une histoire avance (data/roadEvents.ts). */
+  flag?: string;
+  /** Le prochain combat aura un ennemi (ou un char) de plus. */
+  trouble?: boolean;
+  /** Un garde de plus, ou un wagon d'occasion. */
+  guard?: boolean;
+  oldWagon?: boolean;
   passenger?: PassengerId;
   /** Ceux qui sortent de l'ombre : on se bat, puis on touche `spoils`. */
   fight?: readonly string[];

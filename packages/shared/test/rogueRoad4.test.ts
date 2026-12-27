@@ -43,6 +43,7 @@ const FIGHT: Readonly<Record<SceneId, string>> = {
   pillards: 'battre',
   sauvetage: 'aider',
   pillage: 'attaquer',
+  veillee: 'passer',
 };
 const road = (s: GameState): NonNullable<GameState['road']> => {
   if (!s.road) throw new Error('pas de route');
@@ -56,7 +57,7 @@ const ctxOf = (s: GameState, die = 10): Ctx => ({
 });
 /** Devant la rencontre. */
 function before(id: SceneId, seed = 5): GameState {
-  let s = createRoadState(world, { seed });
+  let s = createRoadState(world, { seed, calm: true });
   s = apply(s, { type: 'configureHero', spec: kitSpec('ost'), prepared: [] }, world);
   s = apply(s, { type: 'roadCrew', companions: ['bram', 'aldis'] }, world);
   s = apply(s, { type: 'roadDepart' }, world);

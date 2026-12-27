@@ -58,6 +58,7 @@ const SITE_ICONS: Readonly<Record<SceneId, string>> = {
   sauvetage: 'infirmerie',
   defile: 'escalader',
   pillage: 'sac',
+  veillee: 'light',
 };
 /** Nom court, sous le lieu. */
 const SHORT: Readonly<Record<StopKind, string>> = {
@@ -302,7 +303,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       h(
         'p',
         { class: 'gp-hint' },
-        `Une étape coûte ${big ? '2 braise (cinq wagons ou plus)' : '1 braise'} et 1 cran d’avance ; changer de voie, 1 cran de plus. À zéro, la nuit est là : il faudra l’affronter, ou lui laisser un wagon.`,
+        `Une étape coûte ${big ? '2 braise (cinq wagons ou plus)' : '1 braise'} et 1 cran d’avance ; changer de voie, 1 cran de plus. À zéro, la nuit est là : il faudra l’affronter, ou lui laisser un wagon. En chemin, il arrive souvent quelque chose.`,
       ),
     ),
     h(

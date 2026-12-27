@@ -64,6 +64,7 @@ import {
   sceneSpoils,
 } from './scene.ts';
 import { board, dropOff, gripe, rides, seatProblem } from './passengers.ts';
+import { callAid, drawEvent, tryEvent } from './encounters.ts';
 import { climbBack, descend, tryFoot, walkWon } from './walk.ts';
 import { roadMoved } from './vehicles.ts';
 import type { HaltAct, WalkAct, RoadState, RoadTongue, RoadVehicle, WagonKind } from './types.ts';
@@ -105,13 +106,15 @@ function freshRoad(stage: number): RoadState {
 /** `stage` : commencer à une autre poursuite (essais). */
 export function createRoadState(
   world: World,
-  options: SurvivalOptions & { stage?: number } = {},
+  options: SurvivalOptions & { stage?: number; calm?: boolean } = {},
 ): GameState {
   const s: GameState = {
     ...createSurvivalState(world, { ...options, setup: true }),
     road: {
       ...freshRoad(options.stage ?? 0),
       ...(options.stage === undefined ? { fuel: TRIP_FUEL } : {}),
+      // Sans rencontres en chemin (essais).
+      ...(options.calm ? { calm: true } : {}),
     },
   };
   const ctx: Ctx = { s, world: worldFor(world, s), dice: createRoller(s.rng), events: [] };
@@ -239,7 +242,15 @@ function travel(ctx: Ctx, road: RoadState, to: number): void {
   delete road.departed;
   delete road.seatOffer;
   payWages(ctx);
-  if (trip.lead > 0) return arrive(ctx, road);
+  if ((road.rep?.deteles ?? 0) <= -2 && ctx.s.survival?.works?.points) {
+    const run = ctx.s.survival;
+    if (run.works) run.works = { ...run.works, points: run.works.points - 1 };
+    log(ctx, 'info', 'Une pièce a disparu dans la nuit. Les Dételés savent où vous dormez.');
+  }
+  if (trip.lead > 0) {
+    if (stop.kind !== 'col' && drawEvent(ctx)) return;
+    return arrive(ctx, road);
+  }
   trip.lead = 0;
   road.step = 'night';
   delete road.site;
@@ -332,6 +343,15 @@ function rollOut(ctx: Ctx, road: RoadState): void {
   );
 }
 
+/** En chemin : on choisit, on lit ce qui en sort, puis on reprend la route. */
+export function eventIntent(ctx: Ctx, option?: string, who?: string): void {
+  const road = requireStep(ctx, 'event');
+  if (option) return tryEvent(ctx, option, who);
+  if (!road.event?.note) fail('not_allowed', 'Il faut d’abord choisir.');
+  delete road.event;
+  arrive(ctx, road);
+}
+
 /** À pied, et les passagers. */
 export function walkIntent(ctx: Ctx, act: WalkAct): void {
   const road = ctx.s.road;
@@ -398,7 +418,7 @@ export function answerApproach(ctx: Ctx, choiceId: string, heroId?: string): voi
 function tryWords(
   ctx: Ctx,
   heroId: string | undefined,
-  tongue: RoadTongue | undefined,
+  tongue: RoadTongue | 'religion' | undefined,
   dc: number,
 ): { degree: ReturnType<typeof degreeOf>; roll: string } {
   const s = ctx.s;
@@ -464,6 +484,15 @@ export function answerMidi(
     case 'accept':
       return pay(ctx, road);
     case 'refuse':
+      if (road.flags?.includes('midi-fils')) {
+        road.flags = road.flags.filter((f) => f !== 'midi-fils');
+        road.doubt += 3;
+        log(
+          ctx,
+          'turn',
+          'Quelqu’un, sur le toit, lit une lettre tout haut. « Mon fils, je dis ton nom tous les jours à midi. » Derrière le char blanc, plus personne ne crie.',
+        );
+      }
       return chase(ctx, road);
   }
 }
@@ -559,12 +588,16 @@ function chase(ctx: Ctx, road: RoadState): void {
     log(ctx, 'info', 'Frère Cendreux monte sur le toit et appelle deux Mèches par leur prénom.');
   }
   const p = pursuitOf(s);
+  // Un mauvais tour en chemin, ou des Cavaliers qui vous cherchent : un char de plus.
+  if (!p.scene && !p.dark && (road.trouble || (road.rep?.cavaliers ?? 0) <= -2)) road.extra = true;
   if (p.dark) setNight(ctx, convoyEnd(s) + 1);
   const first = p.scene
     ? setScene(ctx)
     : p.dark
       ? raise(ctx, 1)
       : p.arrivals.filter((a) => a.round === 1).flatMap((a) => bringIn(ctx, a));
+  if (!p.dark) delete road.trouble;
+  callAid(ctx);
   const lead = first[0];
   if (!lead) fail('not_allowed', 'Les chars ne trouvent pas la route.');
   if (road.grudge) road.zeal = 1;
@@ -601,7 +634,10 @@ export function pursuitWon(ctx: Ctx): void {
   if (!road || !run) return;
   catchUp(ctx);
   const kills = s.creatures.filter((c) => c.side === 'enemy' && c.dead).length;
-  s.creatures = s.creatures.filter((c) => c.side !== 'enemy');
+  // Ceux qui sont venus aider repartent avec les leurs.
+  if (s.creatures.some((c) => c.helper && !c.dead))
+    log(ctx, 'info', 'Ceux qui sont venus vous aider repartent avec les leurs.');
+  s.creatures = s.creatures.filter((c) => c.side !== 'enemy' && !c.helper);
   road.fuses = [];
   road.vehicles = road.vehicles.filter(isWagon);
   ctx.world = worldFor(ctx.world, s);

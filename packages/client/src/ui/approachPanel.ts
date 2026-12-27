@@ -17,6 +17,7 @@ import {
 } from '@jeu-iso/shared';
 import { artId, heroLook } from '../render/art.ts';
 import { button, h, portraitImg } from './dom.ts';
+import { aidLine } from './eventPanel.ts';
 import { crans } from './journeyPanel.ts';
 
 export interface ApproachView {
@@ -154,6 +155,7 @@ export function approachPanel(v: ApproachView): HTMLElement[] {
           );
         }),
       ),
+      ...aidLine(s),
       h('h3', {}, 'Avant de vous battre'),
       h('p', { class: 'gp-hint' }, `${scene.aim} Vos ouvrages se posent sur les wagons.`),
       v.works(),

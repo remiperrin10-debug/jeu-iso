@@ -118,6 +118,7 @@ export class RoadView {
     if (key === this.site) return;
     this.site = key;
     const g = this.under.clear();
+    this.lightVigil(id === 'veillee' ? end : null);
     if (!id) return;
     const slab = (x0: number, x1: number, y0: number, y1: number, color: number): void =>
       void g
@@ -136,6 +137,32 @@ export class RoadView {
       slab(X0, X1, 2.5, 16.5, 0x2c4d57);
     }
     slab(1.5, end - 0.5, CONVOY_TOP - 0.5, CONVOY_BOTTOM + 0.6, 0x1c1411);
+  }
+
+  private readonly candles: Phaser.GameObjects.Image[] = [];
+
+  /** La Veillée : deux cercles de bougies de chaque côté du convoi. */
+  private lightVigil(end: number | null): void {
+    for (const c of this.candles.splice(0)) c.destroy();
+    if (end === null) return;
+    const mx = Math.round((6 + end) / 2);
+    for (const [cy, out] of [
+      [4, -1],
+      [15, 1],
+    ] as const)
+      for (const r of [2.6, 4.2, 5.2])
+        for (let a = 0; a < Math.PI * 2; a += 0.9 / r) {
+          const x = mx + Math.cos(a) * r + Math.sin(a * 7) * 0.2;
+          const y = cy + ((Math.sin(a) * r) / 1.6) * out;
+          if (y > CONVOY_TOP - 0.6 && y < CONVOY_BOTTOM + 0.6) continue;
+          const p = gridToScreen(x, y, 0);
+          this.candles.push(
+            this.scene.add
+              .image(p.x, p.y, 'route-bougie')
+              .setOrigin(0.5, 0.86)
+              .setDepth(depthOf(Math.round(x), Math.round(y), 0, false) + 1),
+          );
+        }
   }
 
   private paintGround(): void {
@@ -799,6 +826,21 @@ function textures(scene: Phaser.Scene): void {
       c.quadraticCurveTo(14 + i * 2, 18, 4 + i * 5.4, 4 + (i % 3) * 5);
       c.stroke();
     }
+  });
+  make('route-bougie', 40, 48, (c) => {
+    const halo = c.createRadialGradient(20, 18, 0, 20, 18, 19);
+    halo.addColorStop(0, 'rgba(255,206,120,0.6)');
+    halo.addColorStop(1, 'rgba(255,170,70,0)');
+    c.fillStyle = halo;
+    c.fillRect(0, 0, 40, 40);
+    c.fillStyle = '#d9cdb0';
+    c.fillRect(17, 24, 6, 17);
+    c.fillStyle = '#a89a7c';
+    c.fillRect(21, 24, 2, 17);
+    c.fillStyle = '#ffe9ad';
+    c.beginPath();
+    c.ellipse(20, 18, 3, 6, 0, 0, Math.PI * 2);
+    c.fill();
   });
   make('route-poussiere', 64, 64, (c) => {
     const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);

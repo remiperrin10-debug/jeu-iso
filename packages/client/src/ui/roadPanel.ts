@@ -23,6 +23,7 @@ import {
   berths,
   moodOf,
   pursuitOf,
+  repOf,
   wagonsOf,
   wholeTally,
   PILOTS,
@@ -61,6 +62,7 @@ import { button, h, portraitImg, priceTag } from './dom.ts';
 import { artId, heroLook } from '../render/art.ts';
 import { approachPanel } from './approachPanel.ts';
 import { ESCAPE, onEscape } from './escape.ts';
+import { aidLine, eventPanel } from './eventPanel.ts';
 import { haltPanel } from './haltPanel.ts';
 import type { HaltTab } from './haltPanel.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
@@ -107,6 +109,7 @@ export class RoadPanel {
   /** La carte de la Route, et ce que la nuit demande. */
   private readonly journey = h('div', { class: 'gp-panel jr-panel hidden' });
   private readonly night = h('div', { class: 'gp-panel rr-offer hidden' });
+  private readonly event = h('div', { class: 'gp-panel rr-offer hidden' });
   private readonly approach = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
   private readonly walk = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
   /** À pied : l'endroit dont on lit le détail, et le dernier où l'on est arrivé. */
@@ -143,6 +146,7 @@ export class RoadPanel {
       this.offer,
       this.journey,
       this.approach,
+      this.event,
       this.walk,
       this.night,
       this.end,
@@ -210,11 +214,12 @@ export class RoadPanel {
     show(this.journey, halted && this.mapOpen);
     show(this.night, road.step === 'night');
     show(this.approach, road.step === 'approach');
+    show(this.event, road.step === 'event');
     show(this.walk, road.step === 'walk' && !s.combat && !this.busy);
     if (road.step === 'walk') this.watchSpots(s);
     else this.spot = null;
     show(this.offer, road.step === 'offer');
-    show(this.veil, road.step === 'offer' || road.step === 'night' || (halted && this.mapOpen));
+    show(this.veil, ['offer', 'night', 'event'].includes(road.step) || (halted && this.mapOpen));
     show(this.strip, road.step === 'chase');
     // Le dernier coup d'abord, le bilan ensuite.
     show(this.end, road.step === 'over' && !this.busy);
@@ -237,6 +242,21 @@ export class RoadPanel {
       );
     if (road.step === 'offer') this.drawOffer(s);
     if (road.step === 'approach') this.drawApproach(s);
+    if (road.step === 'event')
+      this.event.replaceChildren(
+        ...eventPanel({
+          state: s,
+          world: this.session.world,
+          pick: (option, who) => {
+            sound.play('evenement', { duck: true });
+            this.act({ type: 'roadEvent', option, ...(who ? { who } : {}) });
+          },
+          onward: () => {
+            sound.play('ui-clic');
+            this.act({ type: 'roadEvent' });
+          },
+        }),
+      );
     if (road.step === 'walk' && !s.combat) this.drawWalk(s);
     if (road.step === 'over') this.drawEnd(s);
   }
@@ -639,7 +659,7 @@ export class RoadPanel {
             h('b', {}, `${pct} %`),
           ),
         );
-    const fx = (...lines: [string, boolean | null][]): HTMLElement =>
+    const fx = (...lines: (readonly [string, boolean | null])[]): HTMLElement =>
       h(
         'span',
         { class: 'fx' },
@@ -679,6 +699,7 @@ export class RoadPanel {
             ? '« Bonjour. Vous avez été raisonnables, et j’ai tenu parole. Cette fois, il m’en faut deux. Vous voyez bien que cela vous allège. »'
             : '« Bonjour. Je suis Midi. Vous traînez de l’ombre derrière vous, mes enfants, et c’est lourd, l’ombre. Laissez-moi ce dernier wagon, avec ce qu’il porte. Vous roulerez jusqu’à la prochaine halte, et personne ne vous touchera. Je tiens toujours parole. Demandez-leur. »',
         ),
+        ...aidLine(s),
         parley.note
           ? h(
               'div',
@@ -745,7 +766,15 @@ export class RoadPanel {
                 { class: 'gp-hint' },
                 'Toujours possible, sans jet. Il s’incline, et il s’éloigne.',
               ),
-              fx([`Poursuite : ${p.rounds} rounds. Au bout : ${p.goal}`, null]),
+              fx(
+                [`Poursuite : ${p.rounds} rounds. Au bout : ${p.goal}`, null],
+                ...(road.flags?.includes('midi-fils')
+                  ? [['La lettre à son fils : trois Mèches n’oseront plus sauter', true] as const]
+                  : []),
+                ...(road.trouble || road.extra || repOf(s, 'cavaliers') <= -2
+                  ? [['Un char de plus', false] as const]
+                  : []),
+              ),
             ],
             [button('Refuser', () => say('refuse'), { primary: true })],
           ),

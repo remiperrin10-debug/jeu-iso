@@ -3,25 +3,20 @@
  * s'approche d'un endroit, on choisit qui essaie quoi ; un endroit ne se tente qu'une fois.
  */
 import type { Ctx } from '../combat/core.ts';
-import { applyDamage, fail, log, rollDice } from '../combat/core.ts';
-import { gainHeroPoints } from '../combat/heroPoints.ts';
-import { maxHpOf } from '../combat/conditions.ts';
+import { fail, log } from '../combat/core.ts';
 import { startCombat } from '../combat/turns.ts';
 import { FOOT_MAPS } from '../data/foot.ts';
 import type { FootFx, FootOption, FootSpot } from '../data/foot.ts';
 import { spotsOf } from '../maps/footMaps.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
-import { DEGREE_LABELS, degreeOf } from '../rules/checks.ts';
 import { cellsByDistance, placeAround } from '../state/formation.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState } from '../state/types.ts';
-import { CHECK_NAMES } from '../survival/events.ts';
-import { eventBonus } from '../survival/shop.ts';
 import { forgetVision } from '../vision/view.ts';
-import { ROAD_MAP, wagonsOf } from './layout.ts';
-import { board, gripe, seatProblem } from './passengers.ts';
-import { remember } from './scene.ts';
+import { applyFx, resolve } from './fx.ts';
+import { ROAD_MAP } from './layout.ts';
+import { gripe, seatProblem } from './passengers.ts';
 import type { RoadState, WalkState } from './types.ts';
 
 const FOE_GROUP = 'poursuite';
@@ -144,41 +139,6 @@ export function footProblem(
   return rider ? seatProblem(s, rider) : null;
 }
 
-const many = (n: number, one: string): string => `${n} ${one}${n > 1 ? 's' : ''}`;
-
-/** Les effets, en clair ; vrai : une bonne chose. */
-export function fxLines(fx: FootFx): [string, boolean][] {
-  const out: [string, boolean][] = [];
-  const add = (n: number | undefined, text: (k: number) => string): void => {
-    if (n) out.push([`${n > 0 ? '+' : '−'}${text(Math.abs(n))}`, n > 0]);
-  };
-  if (fx.fight) out.push(['Un combat', false]);
-  add(fx.works, (k) => many(k, 'pièce'));
-  add(fx.fuel, (k) => `${k} braise`);
-  add(fx.lead, (k) => many(k, 'cran') + ' d’avance');
-  add(fx.heal, (k) => `${k} PV à chacun`);
-  add(fx.beast, (k) => `${k} PV à Grand-Mère`);
-  add(fx.wagon, (k) => `${k} PV à chaque wagon`);
-  if (fx.harm) out.push([`−${fx.harm.count}d${fx.harm.sides} PV à qui essaie`, false]);
-  if (fx.tender) out.push(['Grand-Mère part tendre', true]);
-  if (fx.heroPoint) out.push(['Un point d’héroïsme chacun', true]);
-  if (fx.rep)
-    out.push([
-      `${FACTION_SHORT[fx.rep[0]]} ${fx.rep[1] > 0 ? '+' : '−'}${Math.abs(fx.rep[1])}`,
-      fx.rep[1] > 0,
-    ]);
-  if (fx.passenger) out.push(['Un passager', true]);
-  if (fx.spoils)
-    for (const [t, good] of fxLines(fx.spoils)) if (good) out.push([`${t} si vous gagnez`, true]);
-  return out;
-}
-const FACTION_SHORT = {
-  cavaliers: 'Cavaliers',
-  compagnie: 'Compagnie',
-  ferrailleurs: 'Ferrailleurs',
-  deteles: 'Dételés',
-} as const;
-
 export function tryFoot(ctx: Ctx, i: number, optionId: string, whoId?: string): void {
   const s = ctx.s;
   const road = s.road;
@@ -197,24 +157,8 @@ export function tryFoot(ctx: Ctx, i: number, optionId: string, whoId?: string): 
     if (walk.id === 'pied-puits' && i === 2) gripe(ctx, 'toll');
   }
   walk.done = [...walk.done, i];
-  let fx = option.ok;
-  let roll: string | undefined;
-  if (option.check) {
-    const { skill, dc } = option.check;
-    const bonus = eventBonus(ctx.world, who, skill);
-    const natural = ctx.dice.die(20);
-    const degree = degreeOf(natural + bonus, dc, natural);
-    fx =
-      {
-        critSuccess: option.crit,
-        success: option.ok,
-        failure: option.ko,
-        critFailure: option.fumble ?? option.ko,
-      }[degree] ?? (degree === 'critSuccess' ? option.ok : (option.ko ?? option.ok));
-    roll = `${who.name}, ${CHECK_NAMES[skill]} : ${natural} ${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)} = ${natural + bonus} contre DD ${dc}, ${DEGREE_LABELS[degree].toLowerCase()}`;
-    log(ctx, 'roll', `${roll}.`);
-  }
-  settleFx(ctx, road, walk, i, fx, who, roll, fx !== option.ko && fx !== option.fumble);
+  const { fx, roll, ok } = resolve(ctx, option, who);
+  settleFx(ctx, road, walk, i, fx, who, roll, ok);
 }
 
 /** Applique un effet, le raconte, et lance le combat s'il y en a un. */
@@ -228,32 +172,11 @@ function settleFx(
   roll?: string,
   ok = true,
 ): void {
-  const s = ctx.s;
-  const works = s.survival?.works;
-  if (s.survival && works && fx.works)
-    s.survival.works = { ...works, points: Math.max(0, works.points + fx.works) };
-  if (fx.fuel) road.fuel = Math.max(0, road.fuel + fx.fuel);
-  if (fx.lead && road.trip) road.trip.lead = Math.max(1, road.trip.lead + fx.lead);
-  if (fx.heal) for (const c of walkersOf(s)) c.hp = Math.min(maxHpOf(ctx.world, c), c.hp + fx.heal);
-  const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
-  if (fx.beast && beast) beast.hp = Math.min(maxHpOf(ctx.world, beast), beast.hp + fx.beast);
-  if (fx.wagon) for (const w of wagonsOf(s)) w.hp = Math.min(w.hpMax, w.hp + fx.wagon);
-  if (fx.tender) road.tender = true;
-  if (fx.heroPoint) gainHeroPoints(ctx, 'à pied');
-  if (fx.rep) remember(ctx, fx.rep[0], fx.rep[1]);
-  if (fx.passenger) board(ctx, fx.passenger);
-  if (fx.harm) {
-    const dice = rollDice(ctx, fx.harm.count, fx.harm.sides);
-    // Hors combat, on ne meurt pas d'une brûlure : il reste toujours 1 PV.
-    const amount = Math.min(dice.total, who.hp - 1);
-    if (amount > 0) applyDamage(ctx, who, amount, false);
-  }
-  const lines = fxLines(fx).filter(([t]) => t !== 'Un combat' && !t.endsWith('si vous gagnez'));
+  const lines = applyFx(ctx, road, fx, who);
   walk.note = { spot: i, ok, text: fx.text, ...(roll ? { roll } : {}), lines };
   const good = lines.filter(([, g]) => g).map(([t]) => t);
   if (good.length > 0)
     walk.gains = [...walk.gains, `${spotAt(walk, i)?.name} : ${good.join(', ')}`];
-  log(ctx, 'info', fx.text);
   if (fx.fight) ambush(ctx, walk, i, fx);
 }
 

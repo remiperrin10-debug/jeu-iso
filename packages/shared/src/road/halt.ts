@@ -24,6 +24,7 @@ import { pursuitOf } from './stages.ts';
 import { isRefugee } from '../data/scenes.ts';
 import { rides } from './passengers.ts';
 import { roadMoved } from './vehicles.ts';
+import type { FactionId } from '../data/scenes.ts';
 import type { HaltAct, RoadState, RoadTally, WagonKind } from './types.ts';
 
 export const WAGON_MEND = 10;
@@ -42,7 +43,15 @@ export function berths(s: GameState): number {
   return 1 + (dorm ? 1 : 0) + (dorm?.up === 'a' ? 1 : 0);
 }
 
-export const repairHp = (s: GameState): number => WAGON_MEND * (working(s, 'forge') ? 2 : 1);
+const repIs = (s: GameState, f: FactionId): number => s.road?.rep?.[f] ?? 0;
+/** Prix d'un wagon : la Compagnie tient les marchands. */
+export const wagonPrice = (s: GameState, kind: WagonKind): number =>
+  WAGONS[kind].cost - Math.sign(repIs(s, 'compagnie'));
+/** Prix d'une recrue : les Dételés connaissent tout le monde. */
+export const recruitFuel = (s: GameState): number =>
+  RECRUIT_FUEL - (repIs(s, 'deteles') >= 1 ? 1 : 0);
+export const repairHp = (s: GameState): number =>
+  WAGON_MEND * (working(s, 'forge') ? 2 : 1) + (repIs(s, 'ferrailleurs') >= 1 ? 5 : 0);
 export const healHp = (s: GameState): number =>
   HEAL_HP * (working(s, 'dortoir')?.up === 'b' ? 2 : 1);
 export const vowsAllowed = (s: GameState): number => {
@@ -56,7 +65,9 @@ export const pilotFuel = (s: GameState, id: string): number =>
 const works = (s: GameState): number => s.survival?.works?.points ?? 0;
 const fuel = (s: GameState): number => s.road?.fuel ?? 0;
 const guards = (s: GameState): Creature[] =>
-  s.creatures.filter((c) => c.npcAlly && !c.dead && !isPilot(c.templateId) && !isLoosed(c));
+  s.creatures.filter(
+    (c) => c.npcAlly && !c.helper && !c.dead && !isPilot(c.templateId) && !isLoosed(c),
+  );
 export const pilotAboard = (s: GameState): Creature | undefined =>
   s.creatures.find((c) => isPilot(c.templateId) && !c.dead);
 
@@ -173,7 +184,11 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
 
   // Le repos : sorts, états ; pas un PV, sauf ce que donne la Serre.
   s.creatures = s.creatures.filter(
-    (c) => c.side === 'party' && !isLoosed(c) && !(c.npcAlly && c.dead && !isPilot(c.templateId)),
+    (c) =>
+      c.side === 'party' &&
+      !c.helper &&
+      !isLoosed(c) &&
+      !(c.npcAlly && c.dead && !isPilot(c.templateId)),
   );
   s.zones = [];
   restParty(ctx);
@@ -203,7 +218,13 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
   road.fuses = [];
   road.doubt = 0;
   road.missed = 0;
-  road.parley = { price: 'wagon', ...(road.paid ? { count: 2 } : {}) };
+  road.parley = {
+    // Il a déjà baissé son prix pour ceux qu'il apprécie.
+    ...(repIs(s, 'cavaliers') >= 1
+      ? { price: 'braise' as const, bargained: true }
+      : { price: 'wagon' as const }),
+    ...(road.paid ? { count: 2 } : {}),
+  };
   for (const k of [
     'order',
     'weaving',
@@ -304,7 +325,7 @@ export function haltProblem(s: GameState, act: HaltAct): string | null {
     case 'buy':
       if (!market?.wagons.includes(act.wagon)) return 'Ce wagon n’est pas à vendre.';
       if (wagonsOf(s).length >= MAX_WAGONS) return `${MAX_WAGONS} wagons au plus.`;
-      return pay(WAGONS[act.wagon].cost, 'works');
+      return pay(wagonPrice(s, act.wagon), 'works');
     case 'upgrade':
       return upgradeProblem(s, act.wagon);
     case 'repair': {
@@ -328,7 +349,7 @@ export function haltProblem(s: GameState, act: HaltAct): string | null {
       if (!market?.recruits.includes(act.companion)) return 'Cette recrue n’est pas là.';
       if (s.creatures.filter((c) => !!c.companion && !c.dead).length >= berths(s))
         return 'Plus une couchette libre : il faut un Dortoir, ou des Couchettes.';
-      return pay(RECRUIT_FUEL, 'fuel');
+      return pay(recruitFuel(s), 'fuel');
     case 'guard':
       return guards(s).length >= ROAD_GUARDS
         ? `${ROAD_GUARDS} gardes au plus.`
@@ -364,6 +385,22 @@ export function haltProblem(s: GameState, act: HaltAct): string | null {
   }
 }
 
+/** Un garde de plus, s'il reste une place : vrai s'il est monté. */
+export function addGuard(ctx: Ctx): boolean {
+  const s = ctx.s;
+  const t = ctx.world.templates['garde-fortin'];
+  const spot = freeDeck(ctx, { x: 10, y: 9, layer: 0 });
+  if (!t || !spot || guards(s).length >= ROAD_GUARDS) {
+    log(ctx, 'info', 'Plus de lit pour un garde : il salue, et reste sur place.');
+    return false;
+  }
+  let n = 2;
+  while (s.creatures.some((c) => c.id === `garde-${n}`)) n++;
+  s.creatures.push(newCreature(t, `garde-${n}`, `Garde ${n}`, ROAD_MAP, spot, 'fortin'));
+  log(ctx, 'info', 'Un garde de plus monte à bord.');
+  return true;
+}
+
 /** Une affaire à la halte (repartir se règle dans setup.ts). */
 export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>): void {
   const s = ctx.s;
@@ -378,7 +415,7 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
   };
   switch (act.do) {
     case 'buy':
-      spend(WAGONS[act.wagon].cost, 0);
+      spend(wagonPrice(s, act.wagon), 0);
       market.wagons = market.wagons.filter((k) => k !== act.wagon);
       addWagon(ctx, act.wagon);
       log(ctx, 'info', `${WAGONS[act.wagon].name} est attelé au convoi.`);
@@ -412,7 +449,7 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       const t = ctx.world.templates[companionTemplateId(act.companion, s.survival?.level ?? 3)];
       const spot = freeDeck(ctx, { x: 10, y: 9, layer: 0 });
       if (!t || !spot) fail('not_allowed', 'Plus de place à bord.');
-      spend(0, RECRUIT_FUEL);
+      spend(0, recruitFuel(s));
       market.recruits = market.recruits.filter((id) => id !== act.companion);
       const name = companionSpec(act.companion).name;
       const c = newCreature(t, act.companion, name, ROAD_MAP, spot);
@@ -422,17 +459,10 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       log(ctx, 'info', `${c.name} monte à bord.`);
       return;
     }
-    case 'guard': {
-      const t = ctx.world.templates['garde-fortin'];
-      const spot = freeDeck(ctx, { x: 10, y: 9, layer: 0 });
-      if (!t || !spot) fail('not_allowed', 'Plus de place à bord.');
+    case 'guard':
       spend(0, GUARD_FUEL);
-      let n = 2;
-      while (s.creatures.some((c) => c.id === `garde-${n}`)) n++;
-      s.creatures.push(newCreature(t, `garde-${n}`, `Garde ${n}`, ROAD_MAP, spot, 'fortin'));
-      log(ctx, 'info', 'Un garde de plus monte à bord.');
+      if (!addGuard(ctx)) fail('not_allowed', 'Plus de place à bord.');
       return;
-    }
     case 'pilot':
       spend(0, pilotFuel(s, act.pilot));
       market.pilots = market.pilots.filter((id) => id !== act.pilot);

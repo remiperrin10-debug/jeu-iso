@@ -90,6 +90,10 @@ export function climbers(s: GameState, round: number): string[] {
   for (let i = 0; i < more; i++) list.push(HUSK_ID);
   if (round === 3 || round === 6) list[0] = HUSK_BRUTE;
   if (round === 4) list[0] = HUSK_BEARER;
+  // Les Éteints se souviennent de qui les a bien traités.
+  const rep = s.road?.rep?.eteints ?? 0;
+  if (rep <= -1) list.push(HUSK_ID);
+  if (rep >= 1 || s.road?.flags?.includes('eteints-facteur')) list.pop();
   // Le convoi a louvoyé au round précédent : deux ont lâché prise.
   if (s.road?.weaving === round - 1) list.splice(-Math.min(2, list.length - 1));
   const there = s.creatures.filter((c) => c.side === 'enemy' && !c.dead).length;

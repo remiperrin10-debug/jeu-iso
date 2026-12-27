@@ -217,13 +217,37 @@ export interface RoadParley {
 
 export interface RoadState {
   /** crew : on compose l'équipage ; offer : Monseigneur parle ; chase : poursuite ; over : fini. */
-  step: 'setup' | 'crew' | 'halt' | 'approach' | 'walk' | 'night' | 'offer' | 'chase' | 'over';
+  step:
+    | 'setup'
+    | 'crew'
+    | 'halt'
+    | 'approach'
+    | 'walk'
+    | 'event'
+    | 'night'
+    | 'offer'
+    | 'chase'
+    | 'over';
   /** La carte de la Route (absente : poursuites d'affilée, lot 2). */
   trip?: Trip;
   /** Rencontre à l'arrêt : le convoi est garé, le décor change (road/scene.ts). */
   scene?: RoadScene;
   /** À pied : la carte, ce qu'on y a déjà vu (road/walk.ts). */
   walk?: WalkState;
+  /** En chemin : l'événement devant lequel on est, puis ce qu'il en est sorti. */
+  event?: {
+    id: string;
+    note?: { ok: boolean; text: string; roll?: string; lines: [string, boolean][] };
+  };
+  /** Événements déjà vus, avec leur issue ; étapes des histoires. */
+  tales?: { id: string; choice: string; text: string }[];
+  flags?: string[];
+  /** Rien n'arrive en chemin (essais). */
+  calm?: boolean;
+  /** Un ennemi de plus au prochain combat. */
+  trouble?: boolean;
+  /** Alliés déjà venus aider dans cet acte. */
+  aided?: FactionId[];
   /** Passagers à bord, déjà rencontrés, descendus depuis la dernière étape ; place proposée. */
   passengers?: PassengerId[];
   met?: PassengerId[];

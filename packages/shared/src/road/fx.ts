@@ -1,0 +1,149 @@
+/** Rogue Road : ce qu'un choix rapporte ou coûte, à pied (lot 5) comme en chemin (lot 6). */
+import type { Ctx } from '../combat/core.ts';
+import { applyDamage, log, rollDice } from '../combat/core.ts';
+import { maxHpOf } from '../combat/conditions.ts';
+import { gainHeroPoints } from '../combat/heroPoints.ts';
+import type { FootFx, FootOption } from '../data/foot.ts';
+import { ROAD_EVENTS } from '../data/roadEvents.ts';
+import { FACTIONS } from '../data/scenes.ts';
+import { WAGONS, MAX_WAGONS } from '../data/wagons.ts';
+import { DEGREE_LABELS, degreeOf } from '../rules/checks.ts';
+import type { Creature } from '../state/types.ts';
+import { CHECK_NAMES } from '../survival/events.ts';
+import { eventBonus } from '../survival/shop.ts';
+import { addWagon } from './convoy.ts';
+import { addGuard } from './halt.ts';
+import { wagonsOf } from './layout.ts';
+import { board } from './passengers.ts';
+import { remember } from './scene.ts';
+import type { RoadState, WagonKind } from './types.ts';
+
+const many = (n: number, one: string): string => `${n} ${one}${n > 1 ? 's' : ''}`;
+
+/** Ce que donne la fin de certaines histoires, au-delà de l'instant. */
+const FLAG_GIFTS: Readonly<Record<string, string>> = {
+  'midi-fils': 'Lue devant Midi si vous refusez : trois Mèches n’oseront plus sauter',
+  'eteints-facteur': 'La nuit, un Éteint de moins à bord à chaque round',
+  'brasse-ami': 'Brasse enverra deux Frondeurs dans un combat difficile, une fois par acte',
+  'douane-plans': 'Les barrages de la Compagnie vous laissent passer',
+};
+
+/** Les effets, en clair ; vrai : une bonne chose. */
+export function fxLines(fx: FootFx): [string, boolean][] {
+  const out: [string, boolean][] = [];
+  const add = (n: number | undefined, text: (k: number) => string): void => {
+    if (n) out.push([`${n > 0 ? '+' : '−'}${text(Math.abs(n))}`, n > 0]);
+  };
+  if (fx.fight) out.push(['Un combat', false]);
+  add(fx.works, (k) => many(k, 'pièce'));
+  add(fx.fuel, (k) => `${k} braise`);
+  add(fx.lead, (k) => many(k, 'cran') + ' d’avance');
+  add(fx.heal, (k) => `${k} PV à chacun`);
+  add(fx.beast, (k) => `${k} PV à Grand-Mère`);
+  add(fx.wagon, (k) => `${k} PV à chaque wagon`);
+  if (fx.harm) out.push([`−${fx.harm.count}d${fx.harm.sides} PV à qui essaie`, false]);
+  if (fx.tender) out.push(['Grand-Mère part tendre', true]);
+  if (fx.heroPoint) out.push(['Un point d’héroïsme chacun', true]);
+  if (fx.rep)
+    out.push([
+      `${FACTIONS[fx.rep[0]].short} ${fx.rep[1] > 0 ? '+' : '−'}${Math.abs(fx.rep[1])}`,
+      fx.rep[1] > 0,
+    ]);
+  if (fx.also)
+    out.push([
+      `${FACTIONS[fx.also[0]].short} ${fx.also[1] > 0 ? '+' : '−'}${Math.abs(fx.also[1])}`,
+      fx.also[1] > 0,
+    ]);
+  if (fx.passenger) out.push(['Un passager', true]);
+  const gift = fx.flag ? FLAG_GIFTS[fx.flag] : undefined;
+  if (gift) out.push([gift, true]);
+  if (ROAD_EVENTS.some((e) => fx.flag && e.needs?.flag === fx.flag))
+    out.push(['L’histoire continue', true]);
+  if (fx.guard) out.push(['Un garde', true]);
+  if (fx.oldWagon) out.push(['Un wagon d’occasion', true]);
+  if (fx.trouble) out.push(['Un ennemi de plus au prochain combat', false]);
+  if (fx.spoils)
+    for (const [t, good] of fxLines(fx.spoils)) if (good) out.push([`${t} si vous gagnez`, true]);
+  return out;
+}
+
+/** Le jet d'un choix, et l'effet qui en sort. */
+export function resolve(
+  ctx: Ctx,
+  option: FootOption,
+  who: Creature,
+): { fx: FootFx; roll?: string; ok: boolean } {
+  if (!option.check) return { fx: option.ok, ok: true };
+  const { skill, dc } = option.check;
+  const bonus = eventBonus(ctx.world, who, skill);
+  const natural = ctx.dice.die(20);
+  const degree = degreeOf(natural + bonus, dc, natural);
+  const ok = degree === 'success' || degree === 'critSuccess';
+  const fx = ok
+    ? degree === 'critSuccess'
+      ? (option.crit ?? option.ok)
+      : option.ok
+    : degree === 'critFailure'
+      ? (option.fumble ?? option.ko ?? option.ok)
+      : (option.ko ?? option.ok);
+  const roll = `${who.name}, ${CHECK_NAMES[skill]} : ${natural} ${bonus < 0 ? '−' : '+'} ${Math.abs(bonus)} = ${natural + bonus} contre DD ${dc}, ${DEGREE_LABELS[degree].toLowerCase()}`;
+  log(ctx, 'roll', `${roll}.`);
+  return { fx, roll, ok };
+}
+
+/** Applique un effet (sauf le combat), et rend ses lignes. */
+export function applyFx(ctx: Ctx, road: RoadState, fx: FootFx, who: Creature): [string, boolean][] {
+  const s = ctx.s;
+  const team = s.creatures.filter(
+    (c) => (c.id === s.survival?.heroId || !!c.companion) && !c.dead && !c.structure,
+  );
+  const works = s.survival?.works;
+  if (s.survival && works && fx.works)
+    s.survival.works = { ...works, points: Math.max(0, works.points + fx.works) };
+  if (fx.fuel) road.fuel = Math.max(0, road.fuel + fx.fuel);
+  if (fx.lead && road.trip) road.trip.lead = Math.max(1, road.trip.lead + fx.lead);
+  if (fx.heal)
+    for (const c of team)
+      c.hp = Math.max(Math.min(1, c.hp), Math.min(maxHpOf(ctx.world, c), c.hp + fx.heal));
+  const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
+  if (fx.beast && beast)
+    beast.hp = Math.max(1, Math.min(maxHpOf(ctx.world, beast), beast.hp + fx.beast));
+  if (fx.wagon)
+    for (const w of wagonsOf(s))
+      w.hp = Math.max(Math.min(1, w.hp), Math.min(w.hpMax, w.hp + fx.wagon));
+  if (fx.tender) road.tender = true;
+  if (fx.heroPoint) gainHeroPoints(ctx, 'sur la Route');
+  if (fx.rep) remember(ctx, fx.rep[0], fx.rep[1]);
+  if (fx.also) remember(ctx, fx.also[0], fx.also[1]);
+  if (fx.passenger) board(ctx, fx.passenger);
+  if (fx.flag) road.flags = [...(road.flags ?? []), fx.flag];
+  if (fx.trouble) road.trouble = true;
+  if (fx.guard) addGuard(ctx);
+  if (fx.oldWagon) salvage(ctx);
+  if (fx.harm) {
+    const dice = rollDice(ctx, fx.harm.count, fx.harm.sides);
+    // Hors combat, on ne meurt pas d'une brûlure : il reste toujours 1 PV.
+    const amount = Math.min(dice.total, who.hp - 1);
+    if (amount > 0) applyDamage(ctx, who, amount, false);
+  }
+  log(ctx, 'info', fx.text);
+  return fxLines(fx).filter(([t]) => t !== 'Un combat' && !t.endsWith('si vous gagnez'));
+}
+
+/** Un wagon d'occasion : l'un de ceux que l'on n'a pas, à moitié de ses PV ; sinon, des pièces. */
+function salvage(ctx: Ctx): void {
+  const s = ctx.s;
+  const have = new Set(wagonsOf(s).map((w) => w.kind));
+  const left = (Object.keys(WAGONS) as WagonKind[]).filter((k) => !have.has(k));
+  const kind = left[ctx.dice.die(Math.max(1, left.length)) - 1];
+  if (!kind || wagonsOf(s).length >= MAX_WAGONS) {
+    if (s.survival?.works)
+      s.survival.works = { ...s.survival.works, points: s.survival.works.points + 3 };
+    log(ctx, 'info', 'Pas la place : on en tire 3 pièces.');
+    return;
+  }
+  addWagon(ctx, kind);
+  const w = wagonsOf(s).find((x) => x.kind === kind);
+  if (w) w.hp = Math.ceil(w.hpMax / 2);
+  log(ctx, 'info', `${WAGONS[kind].name} rejoint le convoi, en mauvais état.`);
+}

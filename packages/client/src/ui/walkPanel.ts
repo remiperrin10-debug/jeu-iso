@@ -2,21 +2,12 @@
  * Rogue Road, lot 5 : à pied. La liste des endroits à voir, ce que l'on peut tenter à celui qui est
  * tout près (avec ses chances et ses effets), et ce qui vient d'arriver.
  */
-import type { FootFx, FootOption, GameState, World } from '@jeu-iso/shared';
-import {
-  CHECK_NAMES,
-  FOOT_MAPS,
-  PASSENGERS,
-  degreeChances,
-  eventBonus,
-  footProblem,
-  fxLines,
-  whoIsNear,
-} from '@jeu-iso/shared';
+import type { FootOption, GameState, World } from '@jeu-iso/shared';
+import { FOOT_MAPS, PASSENGERS, footProblem, whoIsNear } from '@jeu-iso/shared';
 import type { PassengerId } from '@jeu-iso/shared';
-import { artId, heroLook } from '../render/art.ts';
-import { button, h, portraitImg } from './dom.ts';
+import { button, h } from './dom.ts';
 import { crans } from './journeyPanel.ts';
+import { noteCard, optionCard } from './optionCard.ts';
 
 export interface WalkView {
   state: GameState;
@@ -28,9 +19,6 @@ export interface WalkView {
   attempt: (spot: number, option: string, who?: string) => void;
   back: () => void;
 }
-
-const line = (fx: FootFx): HTMLElement[] =>
-  fxLines(fx).map(([t, good]) => h('i', { class: good ? 'up' : 'down' }, t));
 
 /** Ce qu'offre et ce que demande un passager. */
 export const passengerCard = (id: PassengerId, ...extra: (HTMLElement | null)[]): HTMLElement => {
@@ -63,73 +51,15 @@ export function walkPanel(v: WalkView): HTMLElement[] {
 
   const option = (o: FootOption): HTMLElement => {
     const i = detail ?? 0;
-    const why = footProblem(s, i, o);
-    const cost = [
-      o.cost?.works ? `−${o.cost.works} pièces` : '',
-      o.cost?.fuel ? `−${o.cost.fuel} braise` : '',
-    ].filter(Boolean);
     const rider = o.ok.passenger ?? o.ko?.spoils?.passenger;
-    const { check } = o;
-    return h(
-      'div',
-      { class: `sv-choice${why ? ' off' : ''}` },
-      h('div', { class: 'head' }, h('b', {}, o.name)),
-      h(
-        'span',
-        { class: 'fx' },
-        ...cost.map((t) => h('i', { class: 'down' }, t)),
-        ...(check ? [h('i', {}, 'Réussi :')] : []),
-        ...line(o.ok),
-        ...(o.ok.fight || !fxLines(o.ok).length
-          ? [h('i', {}, o.ok.fight ? '' : 'sans suite')]
-          : []),
-      ),
-      o.crit
-        ? h('span', { class: 'fx' }, h('i', {}, 'Réussite critique :'), ...line(o.crit))
-        : null,
-      check && o.ko
-        ? h(
-            'span',
-            { class: 'fx' },
-            h('i', {}, 'Raté :'),
-            ...(fxLines(o.ko).length ? line(o.ko) : [h('i', {}, 'rien')]),
-          )
-        : null,
-      rider ? passengerCard(rider) : null,
-      h(
-        'div',
-        { class: 'who' },
-        ...(check && !why
-          ? near
-              .map((c) => {
-                const bonus = eventBonus(v.world, c, check.skill);
-                const odds = degreeChances(bonus, check.dc);
-                return { c, bonus, pct: Math.round((odds.success + odds.critSuccess) * 100) };
-              })
-              .sort((a, b) => b.pct - a.pct)
-              .map(({ c, bonus, pct }) =>
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    class: 'sv-try',
-                    title: `${CHECK_NAMES[check.skill]} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${check.dc}`,
-                    onclick: () => v.attempt(i, o.id, c.id),
-                  },
-                  portraitImg(artId(c, heroLook(s))),
-                  h('span', {}, `${c.name}, ${CHECK_NAMES[check.skill]}`),
-                  h('b', {}, `${pct} %`),
-                ),
-              )
-          : [
-              button('Le faire', () => v.attempt(i, o.id), {
-                disabled: why ?? false,
-                ...(why ? { title: why } : {}),
-              }),
-            ]),
-        why ? h('small', { class: 'moins' }, why) : null,
-      ),
-    );
+    return optionCard(o, {
+      state: s,
+      world: v.world,
+      why: footProblem(s, i, o),
+      team: near,
+      extra: rider ? passengerCard(rider) : null,
+      pick: (who) => v.attempt(i, o.id, who),
+    });
   };
 
   return [
@@ -142,19 +72,7 @@ export function walkPanel(v: WalkView): HTMLElement[] {
     h(
       'div',
       { class: 'gp-body' },
-      note
-        ? h(
-            'div',
-            { class: `rr-note ${note.ok ? 'ok' : 'ko'}` },
-            note.roll ? h('small', {}, note.roll) : null,
-            h('p', {}, note.text),
-            h(
-              'span',
-              { class: 'fx' },
-              ...note.lines.map(([t, good]) => h('i', { class: good ? 'up' : 'down' }, t)),
-            ),
-          )
-        : h('p', { class: 'story' }, map.intro),
+      note ? noteCard(note) : h('p', { class: 'story' }, map.intro),
       ...(spot && detail !== null
         ? [
             h('h3', {}, spot.name),

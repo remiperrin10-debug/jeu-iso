@@ -5,8 +5,9 @@
 import type { RoadTongue } from '../road/types.ts';
 import { REFUGEE_ID, THIEF_ID, WRECKER_ID } from './siteFoes.ts';
 
-export type SceneId = 'gue' | 'defile' | 'barrage' | 'pillards' | 'sauvetage' | 'pillage';
-export type FactionId = 'cavaliers' | 'compagnie' | 'ferrailleurs' | 'deteles';
+export type SceneId =
+  'gue' | 'defile' | 'barrage' | 'pillards' | 'sauvetage' | 'pillage' | 'veillee';
+export type FactionId = 'cavaliers' | 'compagnie' | 'ferrailleurs' | 'deteles' | 'eteints';
 export type SceneGoal =
   /** Tenir tant de rounds. */
   | 'hold'
@@ -19,35 +20,94 @@ export type SceneGoal =
   /** Prendre ce qu'on peut, et repartir. */
   | 'loot';
 
-/** Nom, nom dans une phrase, et le verbe au bon nombre. */
-export const FACTIONS: Readonly<
-  Record<FactionId, { name: string; the: string; likes: string; recalls: string }>
-> = {
+export interface Faction {
+  name: string;
+  /** Nom court, dans une phrase, et les verbes au bon nombre. */
+  short: string;
+  the: string;
+  likes: string;
+  recalls: string;
+  creed: string;
+  /** Ce que cela change : aimé (+1), allié (+2), mal vu (−1), haï (−2). */
+  liked: string;
+  allied: string;
+  disliked: string;
+  hated: string;
+  /** Qui vient aider, une fois par acte, quand on est allié. */
+  aid: readonly string[];
+}
+
+const MORE = 'Leurs rencontres à l’arrêt comptent un ennemi de plus.';
+const MOST = 'Leurs rencontres à l’arrêt comptent deux ennemis de plus.';
+export const FACTIONS: Readonly<Record<FactionId, Faction>> = {
   cavaliers: {
     name: 'Cavaliers du Zénith',
+    short: 'Cavaliers',
     the: 'les Cavaliers',
     likes: 'vous apprécient',
     recalls: 's’en souviendront',
+    creed: 'Le dieu n’est pas mort, il regarde. Il faut brûler sous ses yeux.',
+    liked: 'Monseigneur Midi se contente de braise, au lieu d’un wagon.',
+    allied: 'Deux Lanciers montent à bord pour un combat difficile, une fois par acte.',
+    disliked: 'Rien encore. On vous a remarqués.',
+    hated: 'Un char de plus à chaque poursuite.',
+    aid: ['zenith-lancier', 'zenith-lancier'],
   },
   compagnie: {
     name: 'Compagnie des Puits',
+    short: 'Compagnie',
     the: 'la Compagnie',
     likes: 'vous apprécie',
     recalls: 's’en souviendra',
+    creed: 'L’eau est un contrat.',
+    liked:
+      'Les marchands baissent le prix des wagons d’une pièce. Les barrages vous laissent passer.',
+    allied: 'Un Pavois et un Péagiste viennent pour un combat difficile, une fois par acte.',
+    disliked: `Les wagons coûtent une pièce de plus. ${MORE}`,
+    hated: `Les wagons coûtent une pièce de plus. ${MOST}`,
+    aid: ['puits-pavois', 'puits-arbaletrier'],
   },
   ferrailleurs: {
     name: 'Ferrailleurs',
+    short: 'Ferrailleurs',
     the: 'les Ferrailleurs',
     likes: 'vous apprécient',
     recalls: 's’en souviendront',
+    creed: 'Tout se démonte, même vous.',
+    liked: 'Une pièce répare 5 PV de plus à un wagon. À l’essieu, ils vous aident.',
+    allied: 'Deux Harponneurs viennent pour un combat difficile, une fois par acte.',
+    disliked: MORE,
+    hated: MOST,
+    aid: ['ferraille-harponneur', 'ferraille-harponneur'],
   },
   deteles: {
     name: 'Dételés',
+    short: 'Dételés',
     the: 'les Dételés',
     likes: 'vous apprécient',
     recalls: 's’en souviendront',
+    creed: 'Un convoi se mérite, donc il se vole.',
+    liked: 'Une recrue ne coûte plus qu’une braise. Au gué, ils poussent aux roues.',
+    allied: 'Deux Frondeurs viennent pour un combat difficile, une fois par acte.',
+    disliked: MORE,
+    hated: `Une pièce disparaît à chaque étape. ${MOST}`,
+    aid: ['detele-frondeur', 'detele-frondeur'],
+  },
+  eteints: {
+    name: 'Éteints',
+    short: 'Éteints',
+    the: 'les Éteints',
+    likes: 'vous apprécient',
+    recalls: 's’en souviendront',
+    creed: 'Rien. Ils se souviennent, c’est tout.',
+    liked: 'La nuit, un Éteint de moins se hisse à bord à chaque round.',
+    allied: 'Un Gardien éteint vient pour un combat difficile, une fois par acte.',
+    disliked: `La nuit, un Éteint de plus se hisse à bord à chaque round. ${MORE}`,
+    hated: `La nuit, un Éteint de plus se hisse à bord à chaque round. ${MOST}`,
+    aid: ['eteint-gardien'],
   },
 };
+export const FACTION_IDS = Object.keys(FACTIONS) as FactionId[];
 
 /** Endroits d'où l'on arrive (road/ground.ts en donne les cases). */
 export type SceneZone = 'north' | 'south' | 'east' | 'post' | 'camp' | 'ledgeN' | 'ledgeS';
@@ -69,7 +129,7 @@ export interface SceneChoice {
   /** Ce que la faction en retient. */
   rep?: number;
   /** Un jet : réussi, on passe ; raté, on se bat, contre un de plus. */
-  check?: { tongue: RoadTongue; dc: number };
+  check?: { tongue: RoadTongue | 'religion'; dc: number };
   /** Seulement si la faction vous apprécie. */
   friend?: boolean;
 }
@@ -102,6 +162,9 @@ const B = 'ferraille-boutefeu';
 const V = THIEF_ID;
 const F = 'detele-frondeur';
 const C = 'detele-capitaine';
+const E = 'eteint';
+const G = 'eteint-gardien';
+const N = 'eteint-porteur';
 
 export const SCENES: Readonly<Record<SceneId, Scene>> = {
   gue: {
@@ -306,6 +369,58 @@ export const SCENES: Readonly<Record<SceneId, Scene>> = {
       { round: 2, at: 'south', crew: [H, D], notice: 'Des Ferrailleurs arrivent par le sud.' },
       { round: 4, at: 'east', crew: [H, B, D], notice: 'Un autre groupe arrive par l’est.' },
       { round: 7, at: 'east', crew: [H, H, B], notice: 'Ils reviennent, plus nombreux.' },
+    ],
+  },
+  veillee: {
+    id: 'veillee',
+    faction: 'eteints',
+    goal: 'hold',
+    need: 5,
+    aim: 'Tenez jusqu’à ce que la dernière bougie s’éteigne. Ils ne poursuivent personne après.',
+    story: [
+      'Des bougies, des centaines, de part et d’autre de la Route. Entre elles, des Éteints assis en rond. Ils veillent quelqu’un. Il n’y a personne au milieu.',
+      'Grand-Mère s’est arrêtée d’elle-même. Ils ont tourné la tête, tous, et ils ont fait un peu de place.',
+    ],
+    choices: [
+      {
+        id: 'veiller',
+        name: 'Veiller avec eux',
+        text: 'Réussi : on dit ce qu’il faut, à peu près, et ils s’écartent. Raté : on a dit un nom.',
+        leads: 'fight',
+        check: { tongue: 'religion', dc: 18 },
+      },
+      {
+        id: 'souffler',
+        name: 'Attendre la fin, à distance',
+        text: 'Une veillée dure ce qu’elle dure.',
+        leads: 'pass',
+        cost: { lead: 1 },
+      },
+      {
+        id: 'ami',
+        name: 'Prendre la place qu’ils ont gardée',
+        text: 'On vous a laissé une bougie.',
+        leads: 'pass',
+        friend: true,
+      },
+      {
+        id: 'passer',
+        name: 'Passer au milieu',
+        text: 'Les roues prennent les bougies. Ils se lèvent.',
+        leads: 'fight',
+        rep: -1,
+      },
+    ],
+    waves: [
+      { round: 1, at: 'north', crew: [E, E, E] },
+      { round: 1, at: 'south', crew: [G, E, E] },
+      { round: 3, at: 'south', crew: [E, E, E], notice: 'Le second cercle se lève, au sud.' },
+      {
+        round: 4,
+        at: 'north',
+        crew: [N, E],
+        notice: 'Un Porteur de noir quitte le milieu du cercle.',
+      },
     ],
   },
   pillage: {

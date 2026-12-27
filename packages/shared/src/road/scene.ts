@@ -72,7 +72,8 @@ export function choiceProblem(s: GameState, c: SceneChoice): string | null {
   const road = s.road;
   if (!scene || road?.step !== 'approach') return 'Ce n’est pas le moment.';
   const faction = FACTIONS[scene.faction];
-  const signed = scene.id === 'barrage' && rides(s, 'percepteur');
+  const signed =
+    scene.id === 'barrage' && (rides(s, 'percepteur') || !!road.flags?.includes('douane-plans'));
   if (c.friend && !signed && repOf(s, scene.faction) < 1)
     return `Il faudrait que ${faction.the} ${faction.likes}.`;
   const cost = choiceCost(c);
@@ -82,11 +83,13 @@ export function choiceProblem(s: GameState, c: SceneChoice): string | null {
   return null;
 }
 
+export const REP_MAX = 3;
+
 /** Une faction retient ce que l'on a fait. */
 export function remember(ctx: Ctx, f: FactionId, by: number): void {
   const road = ctx.s.road;
   if (!road || by === 0) return;
-  const now = Math.max(-3, Math.min(3, repOf(ctx.s, f) + by));
+  const now = Math.max(-REP_MAX, Math.min(REP_MAX, repOf(ctx.s, f) + by));
   road.rep = { ...road.rep, [f]: now };
   const { the, recalls } = FACTIONS[f];
   log(
@@ -100,7 +103,11 @@ export function remember(ctx: Ctx, f: FactionId, by: number): void {
 export const grudgeFoes = (s: GameState): number => {
   const scene = sceneOf(s);
   if (!scene) return 0;
-  return Math.min(2, Math.max(0, -repOf(s, scene.faction))) + (s.road?.scene?.extra ?? 0);
+  return (
+    Math.min(2, Math.max(0, -repOf(s, scene.faction))) +
+    (s.road?.scene?.extra ?? 0) +
+    (s.road?.trouble ? 1 : 0)
+  );
 };
 
 // ---------------------------------------------------------------------------------------------

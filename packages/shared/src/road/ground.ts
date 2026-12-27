@@ -121,6 +121,12 @@ function glyphAt(id: SceneId, x: number, y: number, end: number): Glyph {
       if (!north && y >= 14 && y <= 15 && [m - 5, m - 4, m + 3, m + 4].includes(x)) return 'c';
       return scatter(0.03, 0.06);
     }
+    case 'veillee': {
+      // Deux cercles autour de rien.
+      const d = Math.hypot(x - m, (away - 4) * 1.6);
+      if (d < 1.6) return 'P';
+      return Math.abs(d - 5.5) < 0.5 && n < 0.55 ? 'r' : scatter(0.03, 0.04);
+    }
     case 'pillards':
       return away > 2 && n > 0.95 ? 'c' : scatter(0.06, 0.05);
     case 'sauvetage': {

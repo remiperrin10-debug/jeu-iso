@@ -613,3 +613,83 @@
 .jr-danger.foot {
   color: #cfe6b8;
 }
+
+/* Lot 6 : factions, journal, choix offerts par un passager ou un wagon. */
+.rr-thanks {
+  margin-left: 8px;
+  color: #9fb8d8;
+}
+.rr-faction,
+.rr-tale {
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(214, 197, 162, 0.16);
+}
+.rr-faction small {
+  display: block;
+  margin-top: 3px;
+}
+.rr-faction .creed {
+  color: #bda986;
+  font-style: italic;
+}
+.rr-faction .rr-wagon-head > b {
+  min-width: 150px;
+}
+.rr-faction .step {
+  opacity: 0.65;
+}
+.rr-faction .step.on {
+  opacity: 1;
+}
+.rr-faction .step.up {
+  color: #a9d487;
+}
+.rr-faction .step.down {
+  color: #ea8b6c;
+}
+.rr-faction .plus {
+  color: #a9d487;
+}
+.rr-faction .moins {
+  color: #ea8b6c;
+}
+.rr-gauge {
+  display: inline-flex;
+  gap: 3px;
+}
+.rr-gauge i {
+  width: 14px;
+  height: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid #5a4628;
+}
+.rr-gauge i.on {
+  background: #bda986;
+}
+.rr-gauge i.on.good {
+  background: #8fbf6a;
+}
+.rr-gauge i.on.bad {
+  background: #d9633f;
+}
+.rr-tale small {
+  margin-left: 8px;
+  color: #bda986;
+}
+.rr-tale p {
+  margin: 3px 0 0;
+}
+.rr-note .fx {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.rr-note .fx i {
+  font-style: normal;
+}
+.rr-note .fx .up {
+  color: #a9d487;
+}
+.rr-note .fx .down {
+  color: #ea8b6c;
+}

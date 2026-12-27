@@ -77,6 +77,8 @@ export interface Creature {
   carries?: { works: number; fuel: number };
   /** Rescapé : coincé, puis à bord. */
   pinned?: boolean;
+  /** Venu aider, le temps d'un combat. */
+  helper?: boolean;
   saved?: boolean;
   /** PV du bouclier (0 si la créature n'en a pas). */
   shieldHp: number;
@@ -1093,6 +1095,8 @@ export type Intent =
   | { type: 'roadApproach'; choice: string; heroId?: string }
   /** À pied, et les passagers. */
   | { type: 'roadWalk'; act: WalkAct }
+  /** En chemin : un choix, ou reprendre la route. */
+  | { type: 'roadEvent'; option?: string; who?: string }
   /** Décrocher un wagon et tout ce qui le suit, piégé ou non. */
   | { type: 'uncouple'; creatureId: string; vehicleId: string; rig?: boolean }
   /** Se servir de la Forge (un wagon), de la Citerne (une Mèche) ou de la Cage. */

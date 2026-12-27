@@ -680,6 +680,15 @@ export const PURSUITS: readonly Pursuit[] = [
     'La dernière roche roule sur le côté. Grand-Mère passe dessus quand même, par principe.',
   ),
   parked(
+    'veillee',
+    'La Veillée',
+    2,
+    'Des Éteints veillent quelqu’un au milieu de la Route. On se tait, on attend, ou on passe sur les bougies.',
+    'la fin de la veillée',
+    { works: 8, fuel: 3 },
+    'La dernière bougie s’éteint. Ils se rassoient, là où ils sont, et ne regardent plus personne.',
+  ),
+  parked(
     'pillage',
     'Un campement de la Compagnie',
     2,

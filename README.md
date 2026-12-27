@@ -335,7 +335,7 @@ Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/sr
 | Classement  | `/api/scores?challenger=1` ; `hero.challenger` dans la table des scores                                                                                                                                                                    |
 | Simuler     | `npm run sim -- --challenger`                                                                                                                                                                                                              |
 
-### Rogue Road (en chantier, lots 1 à 5)
+### Rogue Road (en chantier, lots 1 à 6)
 
 Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Une partie suit une carte vers l'ouest, sept étapes jusqu'au col (fin de l'acte I), en règles Challenger, sans score. Essais : `?route=midi&etape=2` joue les trois poursuites du lot 2 d'affilée, sans carte, à partir de la deuxième. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`). À terme, ce mode remplacera la survie.
 
@@ -382,15 +382,15 @@ Lot 3 :
 
 Lot 4 :
 
-| Fichier                              | Rôle                                                                                 |
-| ------------------------------------ | ------------------------------------------------------------------------------------ |
-| `data/scenes.ts`, `data/siteFoes.ts` | Les six rencontres à l'arrêt : but, choix, vagues ; Compagnie, Ferrailleurs, Dételés |
-| `road/ground.ts`                     | Le terrain autour du convoi garé, centré sur lui quelle que soit sa longueur         |
-| `road/scene.ts`, `road/siteAi.ts`    | Déroulement, travail à la main, vols, sabotage, départ ; décisions des ennemis       |
-| `ui/approachPanel.ts`                | Avant de se battre : ce qui se passe, les choix et leurs effets, les ouvrages        |
+| Fichier                              | Rôle                                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------- |
+| `data/scenes.ts`, `data/siteFoes.ts` | Les sept rencontres à l'arrêt : but, choix, vagues ; Compagnie, Ferrailleurs, Dételés |
+| `road/ground.ts`                     | Le terrain autour du convoi garé, centré sur lui quelle que soit sa longueur          |
+| `road/scene.ts`, `road/siteAi.ts`    | Déroulement, travail à la main, vols, sabotage, départ ; décisions des ennemis        |
+| `ui/approachPanel.ts`                | Avant de se battre : ce qui se passe, les choix et leurs effets, les ouvrages         |
 
 - **À l'arrêt** (`road.scene`) : `roadIndex` remplace le vide par du sol (hauteur 0) ; les wagons restent des planchers à 10 ft, avec un marchepied de chaque côté des wagons ouverts. Pas de rênes ni de décrochage. Tomber d'un wagon : 10 ft, 5 dégâts, à terre.
-- **Cinq buts** : tenir (gué), travailler à la main (éboulis, treuil : Athlétisme DD 16, 2 actions), vaincre (essieu), ramener des gens (wagon couché), prendre et repartir (campement). `rollAway` fait repartir le convoi ; qui n'est pas à bord est perdu.
+- **Cinq buts** : tenir (gué, veillée), travailler à la main (éboulis, treuil : Athlétisme DD 16, 2 actions), vaincre (essieu), ramener des gens (wagon couché), prendre et repartir (campement). `rollAway` fait repartir le convoi ; qui n'est pas à bord est perdu.
 - **Métiers des ennemis** (`job`) : le Détrousseur prend 2 pièces et s'enfuit par le bord (abattu, il les rend) ; le Démonteur abîme un wagon (2d8 + 3) ; les gardes d'un campement attendent l'alerte.
 - **Réputation** (`road.rep`, de −3 à 3 par faction) : fâchée, une faction vient avec un ou deux ennemis de plus ; amie, elle laisse passer.
 
@@ -405,6 +405,20 @@ Lot 5 :
 - **À pied** (`road.walk`, étape `walk`) : toute l'équipe change de carte (`pied-…`), sauf les gardes et le pilote. Un endroit se tente à 10 ft, une seule fois ; certains prennent un cran. Après avoir changé une carte, lancer `npm run maps`.
 - **Combats à pied** : les ennemis surgissent autour de l'endroit ; ils ne comptent pas pour la montée de niveau.
 - **Passagers** : une place, deux avec un Dortoir. `gripe(ctx, raison)` fait descendre ceux dont on vient de rompre la condition.
+
+Lot 6 :
+
+| Fichier                                | Rôle                                                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `data/roadEvents.ts`                   | Les événements en chemin : sept histoires qui se suivent (`tale`, `flag`), et des rencontres isolées          |
+| `road/encounters.ts`                   | Tirer un événement, tenter un choix, faire venir des alliés                                                   |
+| `road/fx.ts`                           | Les effets, communs aux événements et aux endroits à pied : les appliquer (`applyFx`) et les dire (`fxLines`) |
+| `ui/eventPanel.ts`, `ui/optionCard.ts` | La fenêtre d'événement, les pages « Factions » et « Journal » de la halte ; un choix, partout le même         |
+
+- **En chemin** (`road.event`, étape `event`) : trois étapes sur quatre, sauf vers le col. Jamais deux fois le même ; la suite d'une histoire commencée revient bien plus souvent (`weightOf`). `createRoadState(world, { calm: true })` les supprime, pour les tests.
+- **Écrire un événement** : au moins deux choix, dont un toujours possible sans rien payer ; un choix à jet a toujours un `ko`. `needs` réserve un événement ou un choix à un drapeau, un passager, un wagon ou une réputation.
+- **Factions** : cinq, avec les Éteints. Leurs effets sont écrits dans `FACTIONS` (`data/scenes.ts`) et appliqués là où ils jouent : prix (`wagonPrice`, `recruitFuel`, `repairHp`), nuit (`climbers`), poursuites (`road.extra`), offre de Midi, vols. Changer l'un demande de changer l'autre.
+- **Alliés** (`aidFor`, `callAid`) : à +2, une faction envoie du monde dans un combat de danger 2 ou plus, une fois par acte, jamais contre les siens. Ils repartent ensuite (`helper`).
 
 - **Véhicules** : des morceaux de carte posés sur du vide. `worldFor` recompose la carte `route` d'après `state.road.vehicles` ; tout le reste (déplacement, vue, abri, zones) fonctionne sans le savoir. Le convoi est fixe à l'écran, la route défile dessous (`packages/client/src/render/roadView.ts`).
 - **Au début de chaque round** : les véhicules condamnés partent, puis l'arche, les manœuvres annoncées, le pont, les renforts, et l'annonce des manœuvres suivantes.

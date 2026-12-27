@@ -1315,6 +1315,7 @@ function enginePost(s: GameState, me: Creature): string | null {
 function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | null {
   const combat = s.combat;
   if (!combat || !me.npcAlly || !canAct(me) || me.prone || me.restraint) return null;
+  if (!canOpenDoors(world, me)) return null;
   const foes = s.creatures.filter(
     (c) => c.side === 'enemy' && !c.dead && c.hp > 0 && c.mapId === me.mapId && !c.structure,
   );

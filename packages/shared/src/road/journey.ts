@@ -80,8 +80,8 @@ const FIGHTS: readonly (readonly string[])[] = [
 /** Rencontres à l'arrêt possibles à ces mêmes étapes. */
 const SITES: readonly (readonly string[])[] = [
   ['gue', 'pillards'],
-  ['pillards', 'sauvetage', 'barrage'],
-  ['defile', 'barrage', 'sauvetage'],
+  ['pillards', 'sauvetage', 'barrage', 'veillee'],
+  ['defile', 'barrage', 'sauvetage', 'veillee'],
 ];
 
 export function drawTrip(dice: Roller): Trip {
