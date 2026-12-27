@@ -12,23 +12,31 @@ import {
   speakersOf,
   FEED_FUEL,
   FOOT_MAPS,
-  GUARD_FUEL,
   HEAL_HP,
   LEGS,
   MAX_DIGS,
   PASSENGERS,
   PURSUITS,
-  recruitFuel,
+  recruitGold,
   wagonPrice,
   STOPS,
   SWAP,
-  TRAIN_FUEL,
+  cardPrice,
+  goldOwned,
+  goodPrice,
+  guardGold,
+  healGold,
+  roadCardById,
+  trainGold,
   UPGRADE_COST,
   VOWS,
   WAGONS,
   WORN_SHARE,
   berths,
   companionSpec,
+  companionTemplateId,
+  itemById,
+  WEAPONS,
   descendProblem,
   haltProblem,
   healHp,
@@ -42,7 +50,7 @@ import {
   seatsOf,
   midiSpeaks,
   pilotAboard,
-  pilotFuel,
+  pilotGold,
   pilotOfTemplate,
   repairHp,
   stopAt,
@@ -50,7 +58,19 @@ import {
   wagonsOf,
 } from '@jeu-iso/shared';
 import type { Linger, PassengerId, VowId, WalkAct } from '@jeu-iso/shared';
-import { button, h, portraitImg, priceTag } from './dom.ts';
+import { button, h, pieces as pieceCount, portraitImg, priceTag } from './dom.ts';
+import { goodsIcon } from './goods.ts';
+import {
+  answersLine,
+  cardKind,
+  onRoad,
+  ownedRows,
+  po,
+  rarityName,
+  roadCardIcon,
+  servesLine,
+} from './roadGoods.ts';
+import { recruitCard } from './statCard.ts';
 import { factionRows, taleRows } from './eventPanel.ts';
 import { STOP_ICONS, crans } from './journeyPanel.ts';
 import { optionCard } from './optionCard.ts';
@@ -65,16 +85,28 @@ export type HaltTab =
   | 'lieu'
   | 'passagers'
   | 'convoi'
+  | 'cartes'
   | 'marchand'
   | 'soins'
   | 'ouvrages'
   | 'voeux';
+
+export type Stall = 'cartes' | 'objets' | 'gens' | 'wagons';
+const STALLS: readonly (readonly [Stall, string])[] = [
+  ['cartes', 'Cartes'],
+  ['objets', 'Armes et objets'],
+  ['gens', 'Des gens'],
+  ['wagons', 'Wagons et change'],
+];
 
 export interface HaltView {
   state: GameState;
   world: World;
   tab: HaltTab;
   setTab: (tab: HaltTab) => void;
+  /** Chez le marchand : ce que l'on regarde. */
+  stall: Stall;
+  setStall: (stall: Stall) => void;
   deal: (act: HaltAct) => void;
   /** Rangée d'ouvrages à poser, la même qu'avant le départ. */
   works: () => HTMLElement;
@@ -148,12 +180,13 @@ export function haltPanel(v: HaltView): HTMLElement[] {
   const trip = road.trip;
   /** Un achat : grisé avec sa raison, sinon il part. */
   const buy = (label: string, act: HaltAct, title = ''): HTMLElement => {
-    const why = haltProblem(s, act);
+    const why = haltProblem(s, act, v.world);
     return button(label, () => v.deal(act), { disabled: why ?? false, title: why ?? title });
   };
   const tabs: [HaltTab, string][] = [
     ...(trip ? [['lieu', 'Le lieu'] as [HaltTab, string]] : []),
     ['convoi', 'Le convoi'],
+    ...(trip ? [['cartes', 'Cartes et objets'] as [HaltTab, string]] : []),
     ...(passengersOf(s).length > 0 ? [['passagers', 'Passagers'] as [HaltTab, string]] : []),
     ...(market ? [['marchand', 'Le marchand'] as [HaltTab, string]] : []),
     ['soins', 'Soins'],
@@ -168,6 +201,7 @@ export function haltPanel(v: HaltView): HTMLElement[] {
     lieu: () => place(v, buy),
     passagers: () => passengers(v),
     convoi: () => convoy(v, buy),
+    cartes: () => ownedRows(s),
     marchand: () => trader(v, buy),
     soins: () => care(v, buy),
     ouvrages: () => [
@@ -193,7 +227,7 @@ export function haltPanel(v: HaltView): HTMLElement[] {
       h(
         'span',
         { class: 'gp-sub rr-purse' },
-        `${priceTag(pieces(s))} · ${braise(road.fuel)}${trip ? ` · ${crans(trip.lead)} d’avance` : ''}`,
+        `${goldOwned(s)} po · ${pieceCount(pieces(s))} · ${braise(road.fuel)}${trip ? ` · ${crans(trip.lead)} d’avance` : ''}`,
       ),
     ),
     h(
@@ -466,12 +500,183 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
   ];
 }
 
+/** Le marchand : quatre étals. */
 function trader(v: HaltView, buy: Buy): HTMLElement[] {
+  if (!v.state.road?.market) return [];
+  const body = { cartes: cardStall, objets: goodStall, gens: peopleStall, wagons: wagonStall };
+  return [
+    h(
+      'div',
+      { class: 'rr-stalls' },
+      ...STALLS.map(([id, name]) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            class: `rr-tab${v.stall === id ? ' on' : ''}`,
+            onclick: () => v.setStall(id),
+          },
+          name,
+        ),
+      ),
+    ),
+    ...body[v.stall](v, buy),
+  ];
+}
+
+function cardStall(v: HaltView, buy: Buy): HTMLElement[] {
+  const s = v.state;
+  const list = s.road?.market?.cards ?? [];
+  return [
+    h(
+      'p',
+      { class: 'gp-hint' },
+      'Une carte sert jusqu’au bout de la Route. Celles qui portent la même marque se renforcent.',
+    ),
+    ...(list.length === 0 ? [h('p', { class: 'gp-hint' }, 'Plus une carte.')] : []),
+    ...list.flatMap((id) => {
+      const x = roadCardById(id);
+      if (!x) return [];
+      return [
+        h(
+          'div',
+          { class: `rr-good r${x.rarity}` },
+          roadCardIcon(id),
+          h(
+            'span',
+            {},
+            h('b', {}, x.name),
+            h('i', {}, `${rarityName(x)} · ${cardKind(x)}`),
+            h('small', {}, x.effect),
+            answersLine(s, x),
+          ),
+          buy(po(cardPrice(s, id) / 100), { do: 'card', card: id }),
+        ),
+      ];
+    }),
+  ];
+}
+
+function goodStall(v: HaltView, buy: Buy): HTMLElement[] {
+  const { state: s, world } = v;
+  const list = s.road?.market?.goods ?? [];
+  const row = (id: string): HTMLElement => {
+    const def = itemById(id);
+    return h(
+      'div',
+      { class: 'rr-good' },
+      goodsIcon(id),
+      h(
+        'span',
+        {},
+        h('b', {}, def.name),
+        h('small', {}, onRoad(def.description)),
+        h('small', { class: 'plus' }, servesLine(s, world, id)),
+      ),
+      buy(po(goodPrice(s, id) / 100), { do: 'good', item: id }),
+    );
+  };
+  const kinds: [string, (id: string) => boolean][] = [
+    ['Runes et objets', (id) => !WEAPONS[id] && !isSupply(id)],
+    ['Armes', (id) => !!WEAPONS[id]],
+    ['Potions et parchemins', isSupply],
+  ];
+  return kinds.flatMap(([name, fits]) => {
+    const some = list.filter(fits);
+    return some.length > 0 ? [h('h3', {}, name), ...some.map(row)] : [];
+  });
+}
+const isSupply = (id: string): boolean => /^(potion|elixir|antidote|parchemin)/.test(id);
+
+function peopleStall(v: HaltView, buy: Buy): HTMLElement[] {
   const { state: s, world } = v;
   const market = s.road?.market;
   if (!market) return [];
   const aboard = s.creatures.filter((c) => !!c.companion && !c.dead).length;
   const pilot = pilotAboard(s);
+  const level = s.survival?.level ?? 3;
+  return [
+    h('h3', {}, `Recrues (${aboard}/${berths(s)} couchettes)`),
+    h(
+      'div',
+      { class: 'rr-pilots' },
+      ...market.recruits.map((id) => {
+        const t = world.templates[companionTemplateId(id, level)];
+        return h(
+          'div',
+          { class: 'rr-pilot' },
+          portraitImg(id),
+          t ? recruitCard(id, companionSpec(id).name, t) : h('span', {}, companionSpec(id).name),
+          buy(po(recruitGold(s)), { do: 'recruit', companion: id }),
+        );
+      }),
+      h(
+        'div',
+        { class: 'rr-pilot' },
+        portraitImg('garde-fortin'),
+        h(
+          'span',
+          {},
+          h('b', {}, 'Un garde'),
+          h('small', {}, 'Épée et arbalète, 20 PV. Il sert la baliste, ou reprend les rênes.'),
+        ),
+        buy(po(guardGold(s)), { do: 'guard' }),
+      ),
+    ),
+    h('h3', {}, 'Aux rênes'),
+    h(
+      'p',
+      { class: 'gp-hint' },
+      pilot
+        ? `${pilot.name} tient les rênes (${pilot.hp}/${maxHpOf(world, pilot)} PV${s.road?.trained ? ', formé' : ''}).`
+        : 'Plus personne ne tient les rênes : prenez un pilote, ou un garde s’en chargera, moins habile.',
+    ),
+    h(
+      'div',
+      { class: 'rr-pilots' },
+      ...(pilot
+        ? [
+            h(
+              'div',
+              { class: 'rr-pilot' },
+              portraitImg(pilot.templateId),
+              h(
+                'span',
+                {},
+                h('b', {}, `Former ${pilot.name}`),
+                h('small', { class: 'plus' }, 'Tous ses ordres plus faciles (DD −2), et +10 PV.'),
+              ),
+              buy(po(trainGold(s)), { do: 'train' }),
+            ),
+          ]
+        : []),
+      ...market.pilots
+        .filter((id) => id !== pilot?.templateId)
+        .map((id) => {
+          const p = pilotOfTemplate(id);
+          return h(
+            'div',
+            { class: 'rr-pilot' },
+            portraitImg(id),
+            h(
+              'span',
+              {},
+              h('b', {}, p.name),
+              h('i', {}, p.role),
+              h('small', { class: 'plus' }, p.strong),
+              p.weak ? h('small', { class: 'moins' }, p.weak) : null,
+            ),
+            buy(po(pilotGold(s, id)), { do: 'pilot', pilot: id }),
+          );
+        }),
+    ),
+  ];
+}
+
+function wagonStall(v: HaltView, buy: Buy): HTMLElement[] {
+  const s = v.state;
+  const market = s.road?.market;
+  if (!market) return [];
   return [
     h('h3', {}, 'Wagons'),
     ...(market.wagons.length === 0 ? [h('p', { class: 'gp-hint' }, 'Plus rien à vendre.')] : []),
@@ -517,84 +722,12 @@ function trader(v: HaltView, buy: Buy): HTMLElement[] {
           ),
         ]
       : []),
-    h('h3', {}, 'Aux rênes'),
-    h(
-      'p',
-      { class: 'gp-hint' },
-      pilot
-        ? `${pilot.name} tient les rênes (${pilot.hp}/${maxHpOf(world, pilot)} PV${s.road?.trained ? ', formé' : ''}).`
-        : 'Plus personne ne tient les rênes : prenez un pilote, ou un garde s’en chargera, moins habile.',
-    ),
-    h(
-      'div',
-      { class: 'rr-pilots' },
-      ...(pilot
-        ? [
-            h(
-              'div',
-              { class: 'rr-pilot' },
-              portraitImg(pilot.templateId),
-              h(
-                'span',
-                {},
-                h('b', {}, `Former ${pilot.name}`),
-                h('small', { class: 'plus' }, 'Tous ses ordres plus faciles (DD −2), et +10 PV.'),
-              ),
-              buy(braise(TRAIN_FUEL), { do: 'train' }),
-            ),
-          ]
-        : []),
-      ...market.pilots
-        .filter((id) => id !== pilot?.templateId)
-        .map((id) => {
-          const p = pilotOfTemplate(id);
-          return h(
-            'div',
-            { class: 'rr-pilot' },
-            portraitImg(id),
-            h(
-              'span',
-              {},
-              h('b', {}, p.name),
-              h('i', {}, p.role),
-              h('small', { class: 'plus' }, p.strong),
-              p.weak ? h('small', { class: 'moins' }, p.weak) : null,
-            ),
-            buy(braise(pilotFuel(s, id)), { do: 'pilot', pilot: id }),
-          );
-        }),
-    ),
-    h('h3', {}, `Recrues (${aboard}/${berths(s)} couchettes)`),
-    h(
-      'div',
-      { class: 'rr-pilots' },
-      ...market.recruits.map((id) => {
-        const t = world.templates[`renfort-${id}-3`];
-        return h(
-          'div',
-          { class: 'rr-pilot' },
-          portraitImg(id),
-          h('span', {}, h('b', {}, companionSpec(id).name), h('small', {}, t?.summary ?? '')),
-          buy(braise(recruitFuel(s)), { do: 'recruit', companion: id }),
-        );
-      }),
-      h(
-        'div',
-        { class: 'rr-pilot' },
-        portraitImg('garde-fortin'),
-        h(
-          'span',
-          {},
-          h('b', {}, 'Un garde'),
-          h('small', {}, 'Épée et arbalète, 20 PV. Il sert la baliste, ou reprend les rênes.'),
-        ),
-        buy(braise(GUARD_FUEL), { do: 'guard' }),
-      ),
-    ),
     h('h3', {}, 'Change'),
     h(
       'div',
       { class: 'rr-works' },
+      buy(`${po(SWAP.gold.give)} → ${priceTag(SWAP.gold.get)}`, { do: 'swap', give: 'gold' }),
+      buy(`${priceTag(SWAP.scrap.give)} → ${po(SWAP.scrap.get)}`, { do: 'swap', give: 'scrap' }),
       buy(`${priceTag(SWAP.works.give)} → ${braise(SWAP.works.get)}`, {
         do: 'swap',
         give: 'works',
@@ -621,7 +754,11 @@ function racket(v: HaltView): HTMLElement[] {
         { class: 'fx' },
         h('i', {}, 'Dans tous les cas :'),
         h('i', { class: 'down' }, 'il remballe, plus rien à acheter ici'),
-        h('i', { class: 'down' }, 'chaque wagon coûte 1 pièce de plus chez les suivants'),
+        h(
+          'i',
+          { class: 'down' },
+          'chez les suivants, un wagon coûte 1 pièce de plus, et le reste 10 % de plus',
+        ),
       ),
       pick: (who) => v.deal({ do: 'extort', ...(who ? { who } : {}) }),
     }),
@@ -634,7 +771,14 @@ function care(v: HaltView, buy: Buy): HTMLElement[] {
   const ours = s.creatures.filter((c) => c.side === 'party' && !c.dead && !c.structure);
   const ember = s.creatures.find((c) => c.id === s.survival?.emberId && !c.dead);
   const weak = ours.filter((c) => c.worn);
-  const row = (id: string, name: string, hp: number, max: number, by: number): HTMLElement =>
+  const row = (
+    id: string,
+    name: string,
+    hp: number,
+    max: number,
+    by: number,
+    beastly = false,
+  ): HTMLElement =>
     h(
       'div',
       { class: 'rr-wagon-head rr-care' },
@@ -645,7 +789,10 @@ function care(v: HaltView, buy: Buy): HTMLElement[] {
         ? h(
             'span',
             { class: 'rr-move' },
-            buy(`+${Math.min(by, max - hp)} PV · ${priceTag(1)}`, { do: 'heal', id }),
+            buy(`+${Math.min(by, max - hp)} PV · ${beastly ? priceTag(1) : po(healGold(s))}`, {
+              do: 'heal',
+              id,
+            }),
           )
         : h('span', { class: 'rr-move gp-sub' }, 'en forme'),
     );
@@ -653,7 +800,7 @@ function care(v: HaltView, buy: Buy): HTMLElement[] {
     h(
       'p',
       { class: 'gp-hint' },
-      'Les sorts et les états reviennent avec le repos. Les blessures, non : une pièce, une fois.',
+      'Les sorts et les états reviennent avec le repos. Les blessures, non : les gens se soignent en pièces d’or, Grand-Mère avec une pièce.',
     ),
     ...(weak.length > 0
       ? [
@@ -665,9 +812,9 @@ function care(v: HaltView, buy: Buy): HTMLElement[] {
         ]
       : []),
     ...ours.map((c) => row(c.id, c.name, c.hp, maxHpOf(world, c), healHp(s))),
-    ...(ember ? [row(ember.id, ember.name, ember.hp, maxHpOf(world, ember), HEAL_HP)] : []),
+    ...(ember ? [row(ember.id, ember.name, ember.hp, maxHpOf(world, ember), HEAL_HP, true)] : []),
     h('h3', {}, 'Grand-Mère'),
-    ...(beast ? [row(beast.id, 'Grand-Mère', beast.hp, maxHpOf(world, beast), HEAL_HP)] : []),
+    ...(beast ? [row(beast.id, 'Grand-Mère', beast.hp, maxHpOf(world, beast), HEAL_HP, true)] : []),
     h(
       'div',
       { class: 'rr-pilot' },

@@ -21,6 +21,7 @@ import { applyFx, outcome } from './fx.ts';
 import { ROAD_MAP } from './layout.ts';
 import { liftFallen } from './worn.ts';
 import { gripe, seatProblem } from './passengers.ts';
+import { moveGold, offerPrize } from './prizes.ts';
 import type { RoadState, WalkState } from './types.ts';
 
 const FOE_GROUP = 'poursuite';
@@ -138,6 +139,7 @@ export function footProblem(
   if (spot.crans > 0 && (road.trip?.lead ?? 99) <= spot.crans) return 'La nuit est trop proche.';
   if ((s.survival?.works?.points ?? 0) < (option.cost?.works ?? 0))
     return `Il faut ${option.cost?.works} pièces.`;
+  if (s.money < (option.cost?.gold ?? 0) * 100) return `Il faut ${option.cost?.gold} po.`;
   if (road.fuel < (option.cost?.fuel ?? 0)) return `Il faut ${option.cost?.fuel} braise.`;
   const rider = option.ok.passenger ?? option.ko?.spoils?.passenger;
   return rider ? seatProblem(s, rider) : null;
@@ -155,8 +157,10 @@ export function tryFoot(ctx: Ctx, i: number, optionId: string, whoId?: string): 
   if (why || !who) fail('not_allowed', why ?? 'Personne n’est là.');
   if (road.trip) road.trip.lead -= spot.crans;
   road.fuel -= option.cost?.fuel ?? 0;
-  if (option.cost?.works && s.survival?.works) {
+  if (option.cost?.works && s.survival?.works)
     s.survival.works = { ...s.survival.works, points: s.survival.works.points - option.cost.works };
+  if (option.cost?.gold) {
+    moveGold(ctx, -option.cost.gold);
     if (walk.id === 'pied-puits' && i === 0) gripe(ctx, 'toll');
     if (walk.id === 'pied-puits' && i === 2) gripe(ctx, 'toll');
   }
@@ -275,4 +279,5 @@ export function walkWon(ctx: Ctx): void {
   delete walk.fight;
   const who = walkersOf(s)[0];
   if (fight?.spoils && who) settleFx(ctx, road, walk, fight.spot, fight.spoils, who);
+  offerPrize(ctx, 'Le combat est gagné');
 }

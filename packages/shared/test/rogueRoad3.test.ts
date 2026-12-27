@@ -33,7 +33,7 @@ import {
   worldFor,
 } from '../src/index.ts';
 import type { Ctx, GameState, HaltAct, Stop, StopKind, Trip, World } from '../src/index.ts';
-import { apply, arenaWorld } from './helpers/combat.ts';
+import { apply, arenaWorld, takePrize } from './helpers/combat.ts';
 import { constantRoller } from './helpers/survie.ts';
 
 const world: World = arenaWorld(5, 5);
@@ -72,7 +72,7 @@ function won(s: GameState): GameState {
   for (const c of next.creatures) if (c.side === 'enemy') c.dead = true;
   pursuitWon(ctx);
   next.combat = null;
-  return next;
+  return takePrize(next, world);
 }
 
 describe('La carte', () => {

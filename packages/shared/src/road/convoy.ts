@@ -2,6 +2,8 @@
  * Rogue Road, lot 2 : le convoi se compose. Ranger les wagons, en ajouter, les décrocher, les
  * piéger, et se servir de la Forge, de la Citerne et de la Cage en plein combat.
  */
+import { hasCard } from './owned.ts';
+import { PLANKS_HP } from './prizes.ts';
 import { enroll } from '../combat/bosses.ts';
 import type { Ctx } from '../combat/core.ts';
 import {
@@ -112,7 +114,12 @@ export function addWagon(ctx: Ctx, kind: WagonKind): void {
   const road = ctx.s.road;
   if (!road) return;
   const order = wagonsOf(ctx.s).map((w) => w.id);
-  road.vehicles = [...road.vehicles, newWagon(kind)];
+  const fresh = newWagon(kind);
+  if (hasCard(ctx.s, 'planches')) {
+    fresh.hpMax += PLANKS_HP;
+    fresh.hp += PLANKS_HP;
+  }
+  road.vehicles = [...road.vehicles, fresh];
   arrange(ctx, [...order, kind]);
   if (kind === 'tour') armTower(ctx, 'baliste-tour');
 }

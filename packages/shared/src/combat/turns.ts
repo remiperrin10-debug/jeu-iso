@@ -6,6 +6,7 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { hasFind } from '../road/owned.ts';
 import { foesOnRoad, moreToCome, roadRound, roadWatch } from '../road/pursuit.ts';
 import { pilotOf } from '../road/layout.ts';
 import { pursuitLoss, pursuitLost, pursuitWon } from '../road/setup.ts';
@@ -264,6 +265,16 @@ export function startTurn(ctx: Ctx, id: string): void {
   if (hasEffect(c, 'quickened') && canAct(c)) {
     combat.actionsLeft += 1;
     combat.quickenedLeft = 1;
+  }
+  // Rogue Road, « Les vingt-deux montres ».
+  if (
+    combat.round === 1 &&
+    (id === ctx.s.survival?.heroId || c.companion) &&
+    canAct(c) &&
+    hasFind(ctx.s, 'montres')
+  ) {
+    combat.actionsLeft += 1;
+    log(ctx, 'info', `${c.name} regarde sa montre : une action de plus.`);
   }
   if (id === ctx.s.survival?.heroId && canAct(c)) {
     if (hasPact(ctx.s, 'ermite')) combat.actionsLeft += 1;

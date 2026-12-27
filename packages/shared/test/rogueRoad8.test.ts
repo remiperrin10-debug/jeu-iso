@@ -61,7 +61,7 @@ import {
   worldFor,
 } from '../src/index.ts';
 import type { Creature, Ctx, GameState, Stop, Trip, World } from '../src/index.ts';
-import { apply, arenaWorld } from './helpers/combat.ts';
+import { apply, arenaWorld, takePrize } from './helpers/combat.ts';
 import { constantRoller } from './helpers/survie.ts';
 
 const world: World = arenaWorld(5, 5);
@@ -397,7 +397,7 @@ describe('Les élites', () => {
     if (captain) Object.assign(captain, { dead: true, hp: 0 });
     pursuitWon(ctxOf(s));
     expect(road(s).event?.id).toBe('prise-horloger');
-    let g: GameState = { ...s, combat: null };
+    let g = takePrize(s, world);
     g = apply(g, { type: 'roadEvent', option: 'braise' }, world);
     g = apply(g, { type: 'roadEvent' }, world);
     expect(road(g).step).toBe('halt');
@@ -405,7 +405,9 @@ describe('Les élites', () => {
     const c = facing('meute', depart(), { elite: 'cadence' });
     expect(c.creatures.filter((x) => x.side === 'enemy').every((x) => x.tempHp >= 8)).toBe(true);
     for (const id of Object.keys(ELITES))
-      expect(ROAD_EVENTS.find((e) => e.id === `prise-${id}`)?.options).toHaveLength(3);
+      expect(
+        ROAD_EVENTS.find((e) => e.id === `prise-${id}`)?.options.filter((o) => o.ok.find),
+      ).toHaveLength(2);
   });
 });
 
@@ -418,7 +420,9 @@ describe('Racketter un marchand', () => {
     s = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
     expect(problem(s, { do: 'extort' })).toBeNull();
     const before = wagonPrice(s, 'forge');
-    const g = apply(s, { type: 'roadHalt', act: { do: 'extort' } }, world);
+    let g = apply(s, { type: 'roadHalt', act: { do: 'extort' } }, world);
+    // Raté avec un point d'héroïsme en poche : on s'y tient.
+    if (road(g).fate) g = apply(g, { type: 'roadFate', reroll: false }, world);
     expect(road(g).market).toBeUndefined();
     expect(road(g).rep?.compagnie).toBe(-1);
     expect(road(g).robbed).toBe(1);

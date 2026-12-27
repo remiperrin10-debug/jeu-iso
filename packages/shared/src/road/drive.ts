@@ -8,7 +8,7 @@
  * un DD plus haut de 2 ; chacun prend ce qui lui réussit le mieux.
  */
 import type { Ctx } from '../combat/core.ts';
-import { fail, log, rollCheck, rollDice } from '../combat/core.ts';
+import { adjustDamage, applyDamage, fail, log, rollCheck, rollDice } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { isBound, wordCost, wordsLeft } from '../combat/heroPowers4.ts';
 import { hasTrait } from '../survival/heroes.ts';
@@ -17,7 +17,8 @@ import { distanceFeet } from '../rules/geometry.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
 import { isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
 import { WAGONS } from '../data/wagons.ts';
-import { BOARD_DC } from './board.ts';
+import { BOARD_DC, steadyGift } from './board.ts';
+import { hasCard, hasFind } from './owned.ts';
 import { call, hurtVehicle, jolt } from './falls.ts';
 import {
   ROAD_MAP,
@@ -49,6 +50,8 @@ import type {
 import { moveVehicle } from './vehicles.ts';
 
 const SWERVE_DICE = 4;
+/** Carte « Tous ensemble ». */
+const TOGETHER_HP = 6;
 /** Ni accroché, ni attelé, ni tenu par un filin : une embardée d'allure le déplace. */
 const isLoose = (v: RoadVehicle): boolean => !v.hooked && !v.line && !isCar(v);
 /** DD d’un défi de niveau 3, celui de Grand-Mère. */
@@ -98,6 +101,7 @@ const family = (order: RoadOrder): RoadOrder => (order === 'gallop' ? 'brake' : 
 /** Ce tour a-t-il déjà été tenté au round précédent, ou plus tôt dans celui-ci ? */
 export const isRepeat = (s: GameState, order: RoadOrder): boolean =>
   order !== 'steady' &&
+  !hasFind(s, 'baguettes') &&
   (s.road?.given ?? []).some(
     (o) => o.round >= (s.combat?.round ?? 0) - 1 && family(o.kind) === family(order),
   );
@@ -143,6 +147,7 @@ export function orderSkill(s: GameState, world: World, c: Creature, order: RoadO
       (p.dc?.[order] ?? 0) +
       (isRepeat(s, order) && !p.fickle ? REPEAT_DC : 0) +
       (moodOf(s) === 'nervous' ? NERVOUS_DC : 0) -
+      (hasCard(s, 'renes') ? 2 : 0) -
       (s.road?.trained && isPilot(c.templateId) ? TRAINED_DC : 0),
   );
 }
@@ -255,6 +260,12 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
     return;
   }
   const beast = s.creatures.find((x) => x.id === s.survival?.heartId);
+  if (hasCard(s, 'ensemble')) {
+    for (const x of s.creatures)
+      if (x.side === 'party' && !x.dead && !x.structure && x.mapId === ROAD_MAP && onConvoy(x.pos))
+        x.tempHp = Math.max(x.tempHp, TOGETHER_HP);
+    log(ctx, 'info', `Tous ensemble : ${TOGETHER_HP} PV temporaires aux vôtres sur le convoi.`);
+  }
   if (bound && beast && !beast.dead && hasTrait(s, 'crins'))
     beast.hp = Math.min(maxHpOf(ctx.world, beast), beast.hp + 6);
   if (order === 'weave') {
@@ -271,7 +282,7 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
   const far = degree === 'critSuccess' || mood === 'nervous' ? 2 : 1;
   if (order === 'swerve') {
     road.pace = 'rough';
-    swerve(ctx, side ?? 'north', talent.swerveDice);
+    swerve(ctx, side ?? 'north', swerveDice(s, talent.swerveDice));
     return;
   }
   if (order === 'gallop') road.pace = 'rough';
@@ -288,7 +299,42 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
       : 'Grand-Mère s’élance : les chars décrochent !',
     'good',
   );
+  const before = new Map(chariotsOf(s).map((v) => [v.id, v.slot]));
   slip(ctx, order === 'brake' ? -far : far);
+  if (order === 'brake') hardBrake(ctx, (v) => before.get(v.id) !== v.slot);
+  else trailOfFire(ctx);
+}
+
+/** « La barrière de péage » et « Coup de frein sec ». */
+function hardBrake(ctx: Ctx, moved: (v: RoadVehicle) => boolean): void {
+  const s = ctx.s;
+  if (hasFind(s, 'barriere'))
+    for (const v of chariotsOf(s).filter(moved))
+      hurtVehicle(ctx, v, rollDice(ctx, 3, 8).total, 'La barrière de péage');
+  if (hasCard(s, 'coup-sec'))
+    jolt(
+      ctx,
+      s.creatures.filter(
+        (c) => c.side === 'enemy' && !c.dead && c.mapId === ROAD_MAP && onConvoy(c.pos),
+      ),
+      DRIVE_DC,
+      'Coup de frein',
+      (c) => onEdge('north')(c) || onEdge('south')(c),
+    );
+}
+
+/** « Traînée de feu » : au galop, les chars collés passent dedans. */
+function trailOfFire(ctx: Ctx): void {
+  const s = ctx.s;
+  if (!hasCard(s, 'trainee')) return;
+  const foes = chariotsOf(s)
+    .filter((v) => v.lane === 'near')
+    .flatMap((v) => ridersOf(s, v))
+    .filter((c) => c.side === 'enemy' && !c.dead);
+  if (foes.length === 0) return;
+  const roll = rollDice(ctx, 2, 6);
+  log(ctx, 'damage', `Traînée de feu : ${roll.text} = ${roll.total}.`);
+  for (const c of foes) applyDamage(ctx, c, adjustDamage(ctx, c, roll.total, 'fire'), false);
 }
 
 /**
@@ -359,8 +405,7 @@ export function orderForecast(
   if (isRepeat(s, order) && !talent.fickle)
     lines.push(`Deux fois de suite, ils s’y attendent : DD +${REPEAT_DC}`);
   if (order === 'steady') {
-    const { attack, ac } =
-      moodOf(s) === 'hungry' ? { attack: 0, ac: 0 } : (talent.steady ?? { attack: 1, ac: 0 });
+    const { attack, ac } = moodOf(s) === 'hungry' ? { attack: 0, ac: 0 } : steadyGift(s, talent);
     const gains = [
       ...(attack ? [`+${attack} aux attaques`] : []),
       ...(ac ? [`+${ac} à la CA`] : []),
@@ -434,7 +479,7 @@ export function orderForecast(
       const y = laneY(v.kind as ChariotKind, v.side ?? 'north', 'far');
       if (roomFor(s, v, v.x, y)) moves.push({ id: v.id, x: v.x, y });
       lines.push(
-        `${v.name} : ${talent.swerveDice ?? SWERVE_DICE}d8${v.hooked ? ', grappins arrachés' : ''}, ${n} à bord risque${n > 1 ? 'nt' : ''} la chute`,
+        `${v.name} : ${swerveDice(s, talent.swerveDice)}d8${v.hooked ? ', grappins arrachés' : ''}, ${n} à bord risque${n > 1 ? 'nt' : ''} la chute`,
       );
     }
     lines.push('Les vôtres : Réflexes DD 13 ou à terre, −2 aux attaques de tous');
@@ -442,7 +487,10 @@ export function orderForecast(
   return { lines, moves };
 }
 
-function swerve(ctx: Ctx, side: RoadSide, dice = SWERVE_DICE): void {
+const swerveDice = (s: GameState, base = SWERVE_DICE): number =>
+  base + (hasCard(s, 'embardee') ? 2 : 0);
+
+function swerve(ctx: Ctx, side: RoadSide, dice: number): void {
   const s = ctx.s;
   call(ctx, `Embardée au ${side === 'north' ? 'nord' : 'sud'} !`, 'good');
   for (const v of chariotsOf(s).filter((x) => x.side === side && x.lane === 'near')) {
@@ -457,7 +505,7 @@ function swerve(ctx: Ctx, side: RoadSide, dice = SWERVE_DICE): void {
       moveVehicle(ctx, v, v.x, y);
     }
     // Le bord opposé au convoi : c'est par là qu'on tombe.
-    jolt(ctx, aboard, DRIVE_DC, 'Embardée', (c) => atRim(v, c));
+    jolt(ctx, aboard, DRIVE_DC + (hasCard(s, 'embardee') ? 2 : 0), 'Embardée', (c) => atRim(v, c));
   }
   // De nuit, on se débarrasse de ceux qui s'agrippent au bord.
   if (isNight(s)) jolt(ctx, edgeFoes(s, side), DRIVE_DC + 2, 'Embardée', () => true);

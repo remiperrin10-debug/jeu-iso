@@ -120,7 +120,7 @@ export const PASSENGERS: Readonly<Record<PassengerId, Passenger>> = {
     name: 'Marthe Sillon',
     who: 'La veuve d’un cocher. Elle siffle, et les bêtes lèvent la tête.',
     gain: 'Grand-Mère part tendre à chaque poursuite : un ordre raté réussit de lui-même.',
-    demand: 'Un salaire : 1 pièce par étape, pour les orphelins du métier.',
+    demand: 'Un salaire : 4 po par étape, pour les orphelins du métier.',
     quits: 'wage',
     hello: '« Elle a les pieds secs, votre bête. On ne vous a rien appris ? »',
     bye: '« Ce n’est pas pour moi que je demandais. »',

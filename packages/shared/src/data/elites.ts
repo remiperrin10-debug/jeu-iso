@@ -62,7 +62,7 @@ export const PRIZE_EVENTS: readonly RoadEvent[] = [
       {
         id: 'coffre',
         name: 'Le coffre',
-        ok: { text: 'Des pièces, et deux verres propres.', works: 9 },
+        ok: { text: 'Des pièces, et deux verres propres.', gold: 35 },
       },
       {
         id: 'boisson',
@@ -76,7 +76,18 @@ export const PRIZE_EVENTS: readonly RoadEvent[] = [
       {
         id: 'piste',
         name: 'Ses cartes',
-        ok: { text: 'Elle connaissait un raccourci. Elle ne l’avait dit à personne.', lead: 2 },
+        ok: {
+          text: 'Elle connaissait tous les raccourcis. Elle ne l’avait dit à personne.',
+          find: 'cartes',
+        },
+      },
+      {
+        id: 'nappe',
+        name: 'La nappe',
+        ok: {
+          text: 'Damassée, et glissante comme une excuse. On l’étale là où ils montent.',
+          find: 'nappe',
+        },
       },
     ],
   },
@@ -88,13 +99,24 @@ export const PRIZE_EVENTS: readonly RoadEvent[] = [
     options: [
       {
         id: 'pieces',
-        name: 'Démonter le mangonneau',
-        ok: { text: 'Que du bon bois, et des vis qui se dévissent.', works: 7, wagon: 15 },
+        name: 'Garder le mangonneau',
+        ok: {
+          text: 'Il tient sur un chariot à bras. Il a une clé, et la clé a une étiquette : « Doucement. »',
+          find: 'mangonneau',
+        },
       },
       {
         id: 'braise',
         name: 'Vider les pots',
         ok: { text: 'Quatre pots pleins, bien fermés. Un homme soigneux.', fuel: 5 },
+      },
+      {
+        id: 'garder',
+        name: 'Garder les montres',
+        ok: {
+          text: 'Une chacun, et les autres dans la poche. On part tous ensemble, à la seconde. C’est nouveau.',
+          find: 'montres',
+        },
       },
       {
         id: 'montres',
@@ -118,14 +140,21 @@ export const PRIZE_EVENTS: readonly RoadEvent[] = [
         name: 'Garder le tambour',
         ok: {
           text: 'Grand-Mère marche mieux avec. Elle a toujours aimé qu’on lui donne le pas.',
-          beast: 30,
-          tender: true,
+          find: 'tambour',
+        },
+      },
+      {
+        id: 'baguettes',
+        name: 'Garder les baguettes',
+        ok: {
+          text: 'Du buis, usé d’un seul côté. Avec elles, on peut refaire deux fois le même tour : personne ne sait que c’est le même.',
+          find: 'baguettes',
         },
       },
       {
         id: 'quete',
         name: 'Le tronc de la quête',
-        ok: { text: 'Il est lourd. On avait la foi, sur ce char.', works: 6, fuel: 2 },
+        ok: { text: 'Il est lourd. On avait la foi, sur ce char.', gold: 25, fuel: 2 },
       },
       {
         id: 'soeurs',
@@ -156,16 +185,22 @@ export const PRIZE_EVENTS: readonly RoadEvent[] = [
       {
         id: 'argenterie',
         name: 'L’argenterie de la grand-mère',
-        ok: { text: 'La grand-mère vous la tend elle-même. « Bon débarras. »', works: 9 },
+        ok: { text: 'La grand-mère vous la tend elle-même. « Bon débarras. »', gold: 35 },
       },
       {
-        id: 'repas',
-        name: 'Rester dîner',
+        id: 'chat',
+        name: 'Emmener le chat',
         ok: {
-          text: 'On ne refuse pas. Il y a trop de tout. En partant, le plus jeune vous glisse un mot : « Merci d’avoir gagné. »',
-          heal: 25,
-          rep: ['cavaliers', 1],
-          fuel: 1,
+          text: 'Il vous a déjà choisis. Il dort sur le dernier wagon, et rien ne tombe jamais de là où il dort.',
+          find: 'chat',
+        },
+      },
+      {
+        id: 'marmite',
+        name: 'La marmite',
+        ok: {
+          text: 'On ne refuse pas. Elle n’est jamais vide, et personne n’a jamais demandé pourquoi.',
+          find: 'marmite',
         },
       },
     ],

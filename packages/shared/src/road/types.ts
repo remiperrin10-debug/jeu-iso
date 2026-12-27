@@ -13,6 +13,9 @@ import type { VowId } from '../data/wagons.ts';
 import type { EventRoll } from '../state/types.ts';
 import type { EliteId } from '../data/elites.ts';
 import type { StartId } from '../data/starts.ts';
+import type { RoadCardId } from '../data/roadCards.ts';
+import type { FindId } from '../data/roadFinds.ts';
+import type { Reward } from '../survival/hero.ts';
 
 export type RoadSide = 'north' | 'south';
 export type RoadLane = 'near' | 'far';
@@ -179,11 +182,20 @@ export type WalkAct =
   | { do: 'seat'; take: boolean }
   | { do: 'dropOff'; passenger: PassengerId };
 
+/** Une des trois récompenses d'un combat gagné. */
+export type RoadPrize =
+  | { kind: 'card'; card: RoadCardId }
+  | { kind: 'thing'; reward: Reward }
+  | { kind: 'gold'; po: number };
+
 /** Ce que le marchand propose à cette halte. */
 export interface RoadMarket {
   wagons: WagonKind[];
   recruits: string[];
   pilots: string[];
+  /** Articles de Pathfinder 2e, et cartes de la Route (road/prizes.ts). */
+  goods?: string[];
+  cards?: RoadCardId[];
   /** Déjà fait à cette halte. */
   fed?: boolean;
   trained?: boolean;
@@ -208,7 +220,10 @@ export type HaltAct =
   | { do: 'pilot'; pilot: string }
   | { do: 'train' }
   | { do: 'feed' }
-  | { do: 'swap'; give: 'works' | 'fuel' }
+  | { do: 'swap'; give: 'works' | 'fuel' | 'gold' | 'scrap' }
+  /** Un article, pour l'un des vôtres ; une carte. */
+  | { do: 'good'; item: string; forId?: string }
+  | { do: 'card'; card: RoadCardId }
   | { do: 'vow'; vow: VowId }
   /** Prendre du temps : un cran d'avance contre des soins, des réparations ou une fouille. */
   | { do: 'linger'; what: 'repair' | 'rest' | 'dig' }
@@ -374,6 +389,16 @@ export interface RoadState {
   /** Abscisse des positions le long du convoi, fixée au départ : un wagon perdu laisse sa place vide. */
   slots?: number[];
   market?: RoadMarket;
+  /** Cartes et objets uniques gagnés depuis le départ (data/roadCards.ts, data/roadFinds.ts). */
+  cards?: RoadCardId[];
+  finds?: FindId[];
+  /** Combat gagné : une récompense à choisir parmi trois. */
+  prize?: { why: string; options: RoadPrize[] };
+  /** La nappe de Rosalie : dernier round où elle a servi ; ennemis vus à bord. */
+  tripped?: number;
+  climbers?: string[];
+  /** Le chat des Brandon a déjà repêché quelqu'un dans ce combat. */
+  catUsed?: boolean;
   mood?: BeastMood;
   /** Ordres ratés de suite. */
   missed?: number;

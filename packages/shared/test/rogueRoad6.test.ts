@@ -21,7 +21,7 @@ import {
   kitSpec,
   meets,
   possibleEvents,
-  recruitFuel,
+  recruitGold,
   repairHp,
   speakersOf,
   tryEvent,
@@ -229,7 +229,7 @@ describe('Les cinq factions', () => {
   });
 
   it('les Dételés baissent le prix des recrues, ou volent une pièce', () => {
-    expect(recruitFuel(rep('deteles', 1))).toBe(recruitFuel(fresh()) - 1);
+    expect(recruitGold(rep('deteles', 1))).toBe(recruitGold(fresh()) - 10);
     const s = rep('deteles', -2);
     if (s.survival?.works) s.survival.works = { ...s.survival.works, points: 10 };
     expect(points(heading(s, { kind: 'gisement' }))).toBe(9);

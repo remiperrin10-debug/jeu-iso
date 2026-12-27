@@ -87,7 +87,7 @@ export const FACTIONS: Readonly<Record<FactionId, Faction>> = {
     likes: 'vous apprécient',
     recalls: 's’en souviendront',
     creed: 'Un convoi se mérite, donc il se vole.',
-    liked: 'Une recrue ne coûte plus qu’une braise. Au gué, ils poussent aux roues.',
+    liked: 'Une recrue coûte 10 po de moins. Au gué, ils poussent aux roues.',
     allied: 'Deux Frondeurs viennent pour un combat difficile, une fois par acte.',
     disliked: MORE,
     hated: `Une pièce disparaît à chaque étape. ${MOST}`,
@@ -125,7 +125,8 @@ export interface SceneChoice {
   text: string;
   /** Se battre, ou passer. */
   leads: 'fight' | 'pass';
-  cost?: { works?: number; fuel?: number; lead?: number };
+  /** `gold` : en pièces d'or. */
+  cost?: { works?: number; fuel?: number; lead?: number; gold?: number };
   /** Ce que la faction en retient. */
   rep?: number;
   /** Un jet : réussi, on passe ; raté, on se bat, contre un de plus. */
@@ -183,7 +184,7 @@ export const SCENES: Readonly<Record<SceneId, Scene>> = {
         name: 'Leur laisser de quoi manger',
         text: 'Ils prennent, ils poussent aux roues, et ils ne disent pas merci.',
         leads: 'pass',
-        cost: { works: 5 },
+        cost: { gold: 20 },
         rep: 1,
       },
       {
@@ -255,7 +256,7 @@ export const SCENES: Readonly<Record<SceneId, Scene>> = {
     work: { act: 'Tourner le treuil', at: 'au treuil du poste, au nord' },
     story: [
       'Une barrière de rondins en travers de la Route, un poste, un treuil, et une femme qui a un registre.',
-      '« Péage de la Compagnie des Puits. Six pièces par convoi. C’est écrit là. Vous savez lire, ou je vous le lis ? »',
+      '« Péage de la Compagnie des Puits. Vingt-cinq pièces d’or par convoi. C’est écrit là. Vous savez lire, ou je vous le lis ? »',
     ],
     choices: [
       {
@@ -263,7 +264,7 @@ export const SCENES: Readonly<Record<SceneId, Scene>> = {
         name: 'Payer le péage',
         text: 'Elle vous donne un reçu.',
         leads: 'pass',
-        cost: { works: 6 },
+        cost: { gold: 25 },
       },
       {
         id: 'parler',
@@ -314,7 +315,7 @@ export const SCENES: Readonly<Record<SceneId, Scene>> = {
         name: 'Troquer',
         text: 'Quelques pièces, une poignée de main, et ils resserrent même l’essieu.',
         leads: 'pass',
-        cost: { works: 4 },
+        cost: { gold: 15 },
         rep: 1,
       },
       {

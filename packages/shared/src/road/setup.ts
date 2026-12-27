@@ -19,7 +19,7 @@ import type { SurvivalOptions } from '../survival/run.ts';
 import { drawLevelTraits } from '../survival/heroRun.ts';
 import { offered } from '../survival/shop.ts';
 import { call, catchUp, loseVehicle, shout } from './falls.ts';
-import { heroPointsEligible } from '../combat/heroPoints.ts';
+import { gainHeroPoints, heroPointsEligible } from '../combat/heroPoints.ts';
 import { heartOf } from '../combat/heroPowers3.ts';
 import { readyRoadHero } from '../combat/heroPowers4.ts';
 import { armTower, isLoosed, newWagon } from './convoy.ts';
@@ -84,6 +84,8 @@ import { callAid, drawEvent, endEvent, tryEvent } from './encounters.ts';
 import { castFate, settleFate, throwDegree, throwOk, throwText } from './fate.ts';
 import { climbBack, descend, endFoot, tryFoot, walkWon } from './walk.ts';
 import { roadMoved } from './vehicles.ts';
+import { hasCard, hasFind } from './owned.ts';
+import { START_GOLD, moveGold, offerPrize } from './prizes.ts';
 import type { GhostConvoy } from '../data/convoys.ts';
 import { MAX_DEGREE, degreeDef } from '../data/degrees.ts';
 import { ELITES } from '../data/elites.ts';
@@ -151,6 +153,7 @@ export function createRoadState(
     },
   };
   const ctx: Ctx = { s, world: worldFor(world, s), dice: createRoller(s.rng), events: [] };
+  s.money = START_GOLD * 100;
   // Une partie suit la carte ; `stage` donne les poursuites d'affilée du lot 2 (essais).
   if (options.stage === undefined && s.road) s.road.trip = drawTrip(ctx.dice);
   moveToMap(ctx, ROAD_MAP, ROAD_SETTINGS);
@@ -286,16 +289,16 @@ export function pilotProblem(s: GameState, id: string): string | null {
   const p = PILOTS.find((x) => x.id === id);
   if (!p || s.road?.step !== 'crew') return 'Ce n’est pas le moment.';
   const back = pilotOfTemplate(s.road.pilot).cost;
-  return s.road.fuel + back < p.cost ? 'Pas assez de braise.' : null;
+  return s.money / 100 + back < p.cost ? 'Pas assez d’or.' : null;
 }
 
-/** On change de pilote avant de partir : celui d'avant rend sa braise et descend. */
+/** On change de pilote avant de partir : celui d'avant rend son or et descend. */
 export function choosePilot(ctx: Ctx, id: string): void {
   const road = requireStep(ctx, 'crew');
   const problem = pilotProblem(ctx.s, id);
   if (problem) fail('not_allowed', problem);
   if (pilotOfTemplate(road.pilot).id === id) return;
-  road.fuel += pilotOfTemplate(road.pilot).cost - pilotOfTemplate(id).cost;
+  moveGold(ctx, pilotOfTemplate(road.pilot).cost - pilotOfTemplate(id).cost);
   seatPilot(ctx, id);
 }
 
@@ -339,11 +342,12 @@ function travel(ctx: Ctx, road: RoadState, to: number): void {
 }
 
 /** La veuve du cocher se paie à chaque étape. */
+const WAGE_GOLD = 4;
 function payWages(ctx: Ctx): void {
   const run = ctx.s.survival;
-  if (!rides(ctx.s, 'veuve') || !run?.works) return;
-  if (run.works.points < 1) return gripe(ctx, 'wage');
-  run.works = { ...run.works, points: run.works.points - 1 };
+  if (!rides(ctx.s, 'veuve') || !run) return;
+  if (ctx.s.money < WAGE_GOLD * 100) return gripe(ctx, 'wage');
+  moveGold(ctx, -WAGE_GOLD);
 }
 
 function arrive(ctx: Ctx, road: RoadState): void {
@@ -495,6 +499,7 @@ export function answerApproach(ctx: Ctx, choiceId: string, heroId?: string): voi
   if (s.survival?.works)
     s.survival.works = { ...s.survival.works, points: s.survival.works.points - cost.works };
   road.fuel -= cost.fuel;
+  if (cost.gold) moveGold(ctx, -cost.gold);
   if (road.trip) road.trip.lead -= cost.lead;
   if (choice.rep) remember(ctx, scene.faction, choice.rep);
   if (choice.check) {
@@ -522,7 +527,7 @@ function endApproach(ctx: Ctx, choiceId: string, pass: boolean): void {
   if (choice.check && !pass) road.scene.extra = 1;
   if (scene.faction === 'compagnie') {
     if (!pass) gripe(ctx, 'raid');
-    else if (cost.works > 0) gripe(ctx, 'toll');
+    else if (cost.gold > 0) gripe(ctx, 'toll');
   }
   if (!pass) return chase(ctx, road);
   log(ctx, 'turn', choice.check ? 'On vous laisse passer.' : choice.text);
@@ -751,6 +756,7 @@ function chase(ctx: Ctx, road: RoadState): void {
   s.selectedIds = [];
   payVows(ctx, road);
   readyRoadHero(ctx);
+  playCards(ctx, road);
   const ember = heartOf(s);
   if (run.emberId && ember) ember.tempHp = Math.max(ember.tempHp, 10);
   if (rides(s, 'veuve')) road.tender = true;
@@ -831,6 +837,26 @@ function engage(ctx: Ctx, road: RoadState): void {
   call(ctx, p.start, 'route');
 }
 
+/** Ce que les cartes et les objets uniques donnent au début d'un combat. */
+export function playCards(ctx: Ctx, road: RoadState): void {
+  const s = ctx.s;
+  delete road.tripped;
+  delete road.climbers;
+  delete road.catUsed;
+  if (hasCard(s, 'chemin')) road.tender = true;
+  if (hasFind(s, 'sermon') && !pursuitOf(s).dark) road.doubt += 2;
+  if (hasCard(s, 'coeur')) gainHeroPoints(ctx, 'cœur au ventre');
+  for (const c of s.creatures) {
+    if (c.side !== 'party' || c.dead || c.structure) continue;
+    // Le bonus du combat d'avant ne s'ajoute pas à lui-même.
+    if (c.edge?.label === CARD_EDGE) delete c.edge;
+    if (c.companion && hasCard(s, 'ceinturons')) c.tempHp = Math.max(c.tempHp, 8);
+    if (c.companion && hasCard(s, 'serment')) c.edge = { label: CARD_EDGE, attack: 1, damage: 2 };
+    if (c.npcAlly && hasCard(s, 'sifflet')) c.edge = { label: CARD_EDGE, attack: 1 };
+  }
+}
+const CARD_EDGE = 'cartes';
+
 function payVows(ctx: Ctx, road: RoadState): void {
   const s = ctx.s;
   const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
@@ -842,6 +868,15 @@ function payVows(ctx: Ctx, road: RoadState): void {
   if (road.vows?.includes('effroi'))
     for (const c of s.creatures) if (heroPointsEligible(c)) c.heroPoints = 0;
 }
+
+const prizeWhy = (p: { dark?: unknown }, boss: unknown, elite: unknown): string =>
+  boss
+    ? 'Leur chef est tombé'
+    : elite
+      ? 'Leur capitaine est tombé'
+      : p.dark
+        ? 'Le jour se lève'
+        : 'La route est à vous';
 
 /** L'arrivée est en vue, ou la route est vide. */
 export function pursuitWon(ctx: Ctx): void {
@@ -889,7 +924,16 @@ export function pursuitWon(ctx: Ctx): void {
     if (trip) {
       trip.wins += 1;
       road.site = { kind: p.dark ? 'aube' : 'victoire' };
+      offerPrize(
+        ctx,
+        prizeWhy(p, trophy, elite && !captainUp),
+        !!trophy || (!!elite && !captainUp),
+      );
       if (p.dark) trip.lead = DAWN_LEAD;
+      if (hasFind(s, 'cartes')) {
+        trip.lead += 1;
+        road.gains = [...(road.gains ?? []), 'Les cartes de Rosalie : +1 cran d’avance'];
+      }
       // Un niveau tous les trois combats : de 3 à 6 sur trois actes.
       const level = run.level ?? 3;
       if (trip.wins % WINS_PER_LEVEL === 0 && level < MAX_ROAD_LEVEL) {

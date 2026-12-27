@@ -111,7 +111,7 @@ const TOLD: readonly RoadEvent[] = [
       o('prendre', 'Prendre', {
         text: 'Tout est à la bonne taille.',
         flag: 'jumeau-2',
-        works: 6,
+        thing: true,
         fuel: 1,
       }),
       o(
@@ -237,7 +237,7 @@ const TOLD: readonly RoadEvent[] = [
       o('chaises', 'Emporter l’argenterie', {
         text: 'Douze couverts d’argent. Dix-huit, en comptant les petites cuillères.',
         flag: 'lettres-2',
-        works: 7,
+        gold: 30,
         rep: ['cavaliers', -1],
       }),
       o(
@@ -253,7 +253,7 @@ const TOLD: readonly RoadEvent[] = [
           ko: {
             text: 'Des noms, simplement. On remet les cartes, sans être sûr de l’ordre.',
             flag: 'lettres-2',
-            works: 2,
+            gold: 8,
           },
         },
       ),
@@ -279,7 +279,7 @@ const TOLD: readonly RoadEvent[] = [
       o('vendre', 'La vendre à la Compagnie', {
         text: 'Ils la classent. Quelqu’un la recopie en trois exemplaires, sans la lire.',
         flag: 'lettres-3',
-        works: 8,
+        gold: 30,
         rep: ['compagnie', 1],
         also: ['cavaliers', -2],
       }),
@@ -336,7 +336,7 @@ const TOLD: readonly RoadEvent[] = [
       o('lire', 'La prendre, et ouvrir les lettres', {
         text: 'On y trouve de l’argent pour des loyers d’il y a trente ans, et une recette.',
         flag: 'courrier-1b',
-        works: 5,
+        gold: 20,
         rep: ['eteints', -1],
       }),
       o('non', 'Refuser, en s’excusant', {
@@ -363,7 +363,7 @@ const TOLD: readonly RoadEvent[] = [
       o('payer', 'Faire payer le port', {
         text: 'Ils paient. La vieille aussi. C’est la première fois que vous comptez des pièces aussi lentement.',
         flag: 'courrier-2',
-        works: 6,
+        gold: 25,
         rep: ['deteles', -1],
       }),
       o(
@@ -394,7 +394,7 @@ const TOLD: readonly RoadEvent[] = [
     options: [
       o('ouvrir', 'Ouvrir celle de trop', {
         text: 'Votre écriture. La date est la bonne. Le montant aussi : c’est une facture.',
-        works: -4,
+        gold: -15,
         flag: 'courrier-3',
         heroPoint: true,
       }),
@@ -444,7 +444,7 @@ const TOLD: readonly RoadEvent[] = [
       o('remplir', 'Remplir le formulaire', {
         text: 'Six pages. À la fin, elle vous rend de la monnaie, sans dire sur quoi.',
         flag: 'dossier-1',
-        works: 2,
+        gold: 8,
         rep: ['compagnie', 1],
       }),
       o(
@@ -453,14 +453,14 @@ const TOLD: readonly RoadEvent[] = [
         {
           text: 'Elle le note, et ouvre un second dossier. Il a de meilleurs droits que le premier.',
           flag: 'dossier-1b',
-          works: 4,
+          gold: 15,
         },
         {
           check: { skill: 'deception', dc: 18 },
           ko: {
             text: 'Elle le note, et ajoute « menteur » dans la marge, avec une date.',
             flag: 'dossier-1',
-            works: -2,
+            gold: -8,
           },
         },
       ),
@@ -482,7 +482,7 @@ const TOLD: readonly RoadEvent[] = [
       o('prime', 'Toucher la prime de décès', {
         text: 'Vous signez pour vos ayants droit. L’argent est vrai. La nuit vous regarde un peu mieux, désormais.',
         flag: 'dossier-2',
-        works: 9,
+        gold: 35,
         lead: -1,
       }),
       o('corriger', 'Faire corriger', {
@@ -498,7 +498,7 @@ const TOLD: readonly RoadEvent[] = [
         {
           text: 'Ils se parlent en numéros pendant une heure. Elle rougit. Vous repartez avec les deux.',
           flag: 'dossier-2',
-          works: 9,
+          gold: 35,
           rep: ['compagnie', 1],
         },
         { needs: { passenger: 'percepteur' } },
@@ -516,13 +516,13 @@ const TOLD: readonly RoadEvent[] = [
         text: 'On vous félicite. On félicite l’autre, plutôt.',
         flag: 'dossier-2',
         lead: -1,
-        works: 5,
+        gold: 20,
         rep: ['compagnie', 2],
       }),
       o('garder', 'La garder', {
         text: 'Le faux convoi sera pendu par contumace. Il laisse une veuve, apparemment.',
         flag: 'dossier-2',
-        works: 8,
+        gold: 30,
         fuel: 2,
         rep: ['compagnie', -2],
       }),
@@ -550,7 +550,7 @@ const TOLD: readonly RoadEvent[] = [
       o('fermer', 'Lui demander de fermer', {
         text: 'Plus de dossier, plus de dettes, plus de nom. On respire. On cherche ses clés.',
         flag: 'dossier-3',
-        works: 6,
+        gold: 25,
         rep: ['deteles', 1],
       }),
     ],
@@ -596,7 +596,7 @@ const TOLD: readonly RoadEvent[] = [
           flag: 'huit-2',
           rep: ['ferrailleurs', 1],
         },
-        { cost: { works: 4 } },
+        { cost: { gold: 15 } },
       ),
       o(
         'course',
@@ -604,7 +604,7 @@ const TOLD: readonly RoadEvent[] = [
         {
           text: 'Il gagne. Personne ne lui avait demandé d’aller aussi vite. Lui non plus ne savait pas.',
           flag: 'huit-2',
-          works: 3,
+          gold: 12,
           rep: ['ferrailleurs', 1],
           heroPoint: true,
         },
@@ -613,7 +613,7 @@ const TOLD: readonly RoadEvent[] = [
           ko: {
             text: 'Il perd d’un phare. Ils le ramènent quand même : « Il ne s’arrête plus de couiner. »',
             flag: 'huit-2',
-            works: -3,
+            gold: -12,
           },
         },
       ),
@@ -678,7 +678,7 @@ const TOLD: readonly RoadEvent[] = [
           flag: 'brasse-1',
           rep: ['deteles', 2],
         },
-        { cost: { works: 3 } },
+        { cost: { gold: 12 } },
       ),
       o('verite', 'Leur dire que le convoi n’est plus là', {
         text: '« On sait. » Un temps. « C’est pour les enfants. » Il n’y a pas d’enfants.',
@@ -910,7 +910,7 @@ const TOLD: readonly RoadEvent[] = [
       o(
         'decrocher',
         'Le décrocher quand même',
-        { text: 'Il est contrarié, puis reconnaissant. Il vous paie pour les deux.', works: 5 },
+        { text: 'Il est contrarié, puis reconnaissant. Il vous paie pour les deux.', gold: 20 },
         {
           check: { skill: 'acrobatics', dc: 16 },
           ko: {
@@ -927,7 +927,7 @@ const TOLD: readonly RoadEvent[] = [
           text: '« Vous êtes les premiers à écouter la question. » Il vous indique une piste, à l’envers.',
           lead: 1,
         },
-        { cost: { works: 1 } },
+        { cost: { gold: 4 } },
       ),
     ],
   },
@@ -938,7 +938,7 @@ const TOLD: readonly RoadEvent[] = [
     options: [
       o('vendre', 'Vendre la sienne, à moitié prix', {
         text: 'On se sent léger. Les Cavaliers approuvent toujours les gens sans ombre. Les autres se retournent.',
-        works: 7,
+        gold: 30,
         rep: ['cavaliers', 1],
         also: ['eteints', -1],
       }),
@@ -950,17 +950,17 @@ const TOLD: readonly RoadEvent[] = [
           beast: 20,
           tender: true,
         },
-        { cost: { works: 3 } },
+        { cost: { gold: 12 } },
       ),
       o(
         'voler',
         'En glisser une dans sa manche',
-        { text: 'Elle est froide, et elle apprend vite.', heroPoint: true, works: 2 },
+        { text: 'Elle est froide, et elle apprend vite.', heroPoint: true, gold: 8 },
         {
           check: { skill: 'stealth', dc: 18 },
           ko: {
             text: 'Le marchand garde la vôtre en caution. On la récupère le soir, froissée.',
-            works: -3,
+            gold: -12,
           },
         },
       ),
@@ -1041,7 +1041,7 @@ const TOLD: readonly RoadEvent[] = [
       o(
         'question',
         'Attendre une réponse, puis trouver la question',
-        { text: '« Quarante pas à gauche. » Il fallait demander où était l’argent.', works: 7 },
+        { text: '« Quarante pas à gauche. » Il fallait demander où était l’argent.', gold: 30 },
         {
           check: { skill: 'occultism', dc: 18 },
           ko: {
@@ -1061,11 +1061,11 @@ const TOLD: readonly RoadEvent[] = [
         'payer',
         'Payer, et prendre un reçu',
         { text: 'Le tampon est encore humide.', rep: ['compagnie', 2] },
-        { cost: { works: 2 } },
+        { cost: { gold: 8 } },
       ),
       o('caisse', 'Prendre la caisse', {
         text: 'La pancarte, au dos : « Je suis revenu. »',
-        works: 8,
+        gold: 30,
         rep: ['compagnie', -2],
       }),
       o('attendre', 'L’attendre pour lui dire deux mots', {
@@ -1083,7 +1083,7 @@ const TOLD: readonly RoadEvent[] = [
     options: [
       o('remonter', 'Le remonter à bord', {
         text: '« Déjà ? » Il laisse la tôle, le harpon et la moitié du livre.',
-        works: 4,
+        card: 1,
         rep: ['ferrailleurs', 1],
       }),
       o('couper', 'Couper le câble', {
@@ -1147,7 +1147,7 @@ const TOLD: readonly RoadEvent[] = [
     options: [
       o('suivre', 'Suivre les traces', {
         text: 'Elles mènent à une cache, puis à un banc. Il est assis dessus. Il a l’air bien.',
-        works: 6,
+        thing: true,
         lead: -1,
       }),
       o('bottes', 'Cirer les bottes', {
@@ -1176,7 +1176,7 @@ const TOLD: readonly RoadEvent[] = [
         },
         {
           check: { skill: 'diplomacy', dc: 16 },
-          ko: { text: '« C’est tout ? » On ajoute une pièce, puis une autre.', works: -2 },
+          ko: { text: '« C’est tout ? » On ajoute une pièce, puis une autre.', gold: -8 },
         },
       ),
       o(
@@ -1187,7 +1187,7 @@ const TOLD: readonly RoadEvent[] = [
           rep: ['deteles', 1],
           beast: 10,
         },
-        { cost: { works: 1 } },
+        { cost: { gold: 4 } },
       ),
       o('ficelle', 'Passer au travers', {
         text: 'La ficelle casse. Le caillou vise juste.',
@@ -1257,10 +1257,10 @@ const TOLD: readonly RoadEvent[] = [
       o(
         'pieces',
         'Ne jouer que des pièces',
-        { text: 'Ils s’ennuient, et jouent mal.', works: 4 },
+        { text: 'Ils s’ennuient, et jouent mal.', gold: 15 },
         {
           check: { skill: 'perception', dc: 16 },
-          ko: { text: 'Ils s’ennuient, et jouent bien.', works: -3 },
+          ko: { text: 'Ils s’ennuient, et jouent bien.', gold: -12 },
         },
       ),
       o('partir', 'Saluer et reprendre la route', {
@@ -1296,7 +1296,7 @@ const TOLD: readonly RoadEvent[] = [
         {
           text: 'Il entre, il dit trois mots. Un silence épouvantable. « Guéris. Ne me demandez pas ce que j’ai dit. »',
           rep: ['deteles', 2],
-          works: 4,
+          gold: 15,
         },
         { needs: { passenger: 'medecin' } },
       ),
@@ -1317,7 +1317,7 @@ const TOLD: readonly RoadEvent[] = [
         'Lui accorder une passe',
         {
           text: 'Il tombe bien. Les douze disent son nom, puis ils demandent le vôtre, avec respect.',
-          works: 4,
+          card: 2,
           rep: ['cavaliers', 2],
         },
         {
@@ -1355,7 +1355,7 @@ const TOLD: readonly RoadEvent[] = [
           text: 'On pose dix assiettes au bord de la Route. Au matin, elles sont lavées, et empilées.',
           rep: ['eteints', 2],
         },
-        { cost: { works: 2 } },
+        { cost: { gold: 8 } },
       ),
       o(
         'oreilles',
@@ -1381,12 +1381,12 @@ const TOLD: readonly RoadEvent[] = [
         'Réparer au juste prix',
         {
           text: 'Une goupille. Elle vous fait applaudir par l’orchestre.',
-          works: 5,
+          gold: 20,
           rep: ['compagnie', 1],
         },
         {
           check: { skill: 'crafting', dc: 16 },
-          ko: { text: 'Deux goupilles, dont une à vous.', works: 2 },
+          ko: { text: 'Deux goupilles, dont une à vous.', gold: 8 },
         },
       ),
       o(
@@ -1394,7 +1394,7 @@ const TOLD: readonly RoadEvent[] = [
         'Expliquer que la chose coûte très cher',
         {
           text: 'Elle paie sans regarder. Un domestique, lui, a regardé.',
-          works: 9,
+          gold: 35,
           rep: ['compagnie', -1],
         },
         {
@@ -1487,7 +1487,7 @@ const TOLD: readonly RoadEvent[] = [
       ),
       o('livrer', 'Les livrer au bout du trajet', {
         text: 'La Compagnie paie au poids. On signe à la place du mort.',
-        works: 8,
+        gold: 30,
         rep: ['compagnie', 1],
         also: ['deteles', -2],
       }),

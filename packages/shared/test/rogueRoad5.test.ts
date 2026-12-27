@@ -42,7 +42,7 @@ import type {
   Trip,
   World,
 } from '../src/index.ts';
-import { apply, arenaWorld } from './helpers/combat.ts';
+import { apply, arenaWorld, takePrize } from './helpers/combat.ts';
 import { constantRoller } from './helpers/survie.ts';
 
 const world: World = arenaWorld(5, 5);
@@ -197,7 +197,7 @@ describe('Descendre et remonter', () => {
     let s = near(down('pied-cote'), 3);
     s = apply(s, { type: 'roadWalk', act: { do: 'try', spot: 3, option: 'chasser' } }, world);
     expect(s.combat).not.toBeNull();
-    const had = s.survival?.works?.points ?? 0;
+    const had = road(s).fuel;
     for (const c of s.creatures) if (c.side === 'enemy') c.hp = 1;
     let n = 0;
     while (s.combat && road(s).step === 'walk' && n++ < 2000) {
@@ -208,10 +208,13 @@ describe('Descendre et remonter', () => {
     expect(s.combat).toBeNull();
     expect(road(s).step).toBe('walk');
     expect(s.survival?.phase).toBe('prep');
-    expect(s.survival?.works?.points).toBe(had + 6);
+    expect(road(s).fuel).toBe(had + 2);
+    // Les sacs de ceux qui sont venus voir : un objet, ou une arme.
+    expect(road(s).walk?.note?.lines.some(([t]) => /sac de|po$/.test(t))).toBe(true);
     expect(trip(s).wins).toBe(0);
+    s = takePrize(s, world);
     s = apply(s, { type: 'roadWalk', act: { do: 'up' } }, world);
-    expect(road(s).gains?.join()).toMatch(/6 pièces/);
+    expect(road(s).gains?.join()).toMatch(/2 braise/);
   });
 
   it('le héros mort à pied, la partie est perdue', () => {
@@ -288,13 +291,13 @@ describe('Les passagers', () => {
   });
 
   it('la veuve se paie à chaque étape, et s’en va si l’on ne peut plus', () => {
-    const go = (points: number): GameState => {
+    const go = (po: number): GameState => {
       const s = withRider('veuve');
-      if (s.survival?.works) s.survival.works.points = points;
+      s.money = po * 100;
       return arriveAt('pied-cote', s);
     };
-    const paid = go(3);
-    expect(paid.survival?.works?.points).toBe(2);
+    const paid = go(10);
+    expect(paid.money).toBe(600);
     expect(passengersOf(paid)).toEqual(['veuve']);
     expect(passengersOf(go(0))).toEqual([]);
   });

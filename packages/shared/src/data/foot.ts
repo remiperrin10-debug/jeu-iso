@@ -5,6 +5,7 @@
  */
 import type { EventCheck } from '../survival/events.ts';
 import type { PassengerId } from './passengers.ts';
+import type { FindId } from './roadFinds.ts';
 import type { FactionId } from './scenes.ts';
 
 export type FootId = 'pied-convoi' | 'pied-puits' | 'pied-cote' | 'pied-relais';
@@ -12,6 +13,8 @@ export type FootId = 'pied-convoi' | 'pied-puits' | 'pied-cote' | 'pied-relais';
 /** Ce qui arrive, avec la phrase qui le raconte. */
 export interface FootFx {
   text: string;
+  /** Pièces d'or. */
+  gold?: number;
   works?: number;
   fuel?: number;
   /** Crans rendus ou perdus. */
@@ -36,6 +39,10 @@ export interface FootFx {
   guard?: boolean;
   oldWagon?: boolean | 'new';
   passenger?: PassengerId;
+  /** Une carte de cette rareté, tirée au sort ; un objet ou une arme ; un objet unique. */
+  card?: 1 | 2 | 3;
+  thing?: boolean;
+  find?: FindId;
   /** Ceux qui sortent de l'ombre : on se bat, puis on touche `spoils`. */
   fight?: readonly string[];
   spoils?: Omit<FootFx, 'fight' | 'spoils'>;
@@ -44,7 +51,7 @@ export interface FootFx {
 export interface FootOption {
   id: string;
   name: string;
-  cost?: { works?: number; fuel?: number };
+  cost?: { works?: number; fuel?: number; gold?: number };
   check?: { skill: EventCheck; dc: number };
   ok: FootFx;
   crit?: FootFx;
@@ -142,20 +149,24 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
             id: 'forcer',
             name: 'Forcer le couvercle',
             check: { skill: 'athletics', dc: 20 },
-            ok: { text: 'Le visage se réveille, crie, et s’ouvre.', works: 7 },
-            crit: { text: 'Le couvercle, les boulons et un bout de plancher.', works: 10 },
+            ok: { text: 'Le visage se réveille, crie, et s’ouvre.', gold: 30 },
+            crit: {
+              text: 'Le couvercle, les boulons et un bout de plancher.',
+              gold: 30,
+              thing: true,
+            },
             ko: {
               text: 'Il crie. Quelque chose répond, sous le wagon.',
               fight: HUSKS,
-              spoils: { text: 'Le coffre s’est ouvert pendant qu’on se battait.', works: 7 },
+              spoils: { text: 'Le coffre s’est ouvert pendant qu’on se battait.', gold: 30 },
             },
           },
           {
             id: 'berceuse',
             name: 'Ne pas le réveiller',
             check: { skill: 'stealth', dc: 18 },
-            ok: { text: 'On dévisse, on ne respire pas, on referme.', works: 7 },
-            ko: { text: 'Il bâille. Il dort encore. Le coffre aussi.', works: 2 },
+            ok: { text: 'On dévisse, on ne respire pas, on referme.', gold: 30 },
+            ko: { text: 'Il bâille. Il dort encore. Le coffre aussi.', gold: 8 },
           },
         ],
       },
@@ -176,7 +187,7 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
           {
             id: 'outils',
             name: 'Lui passer de l’eau, et lui acheter ses outils',
-            cost: { works: 2 },
+            cost: { gold: 8 },
             ok: {
               text: 'Elle les vend sans regret. Elle en a fait d’autres, dit-elle, avec les clous.',
               wagon: 15,
@@ -194,22 +205,22 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
             id: 'corde',
             name: 'Descendre encordé',
             check: { skill: 'athletics', dc: 18 },
-            ok: { text: 'Les sacs remontent d’abord. C’est vous qui avez insisté.', works: 5 },
+            ok: { text: 'Les sacs remontent d’abord. C’est vous qui avez insisté.', gold: 20 },
             ko: {
               text: 'Le creux avait deux propriétaires.',
               fight: ['bete-sables', 'bete-sables'],
-              spoils: { text: 'Les sacs sont à vous. Ils n’en veulent plus.', works: 6 },
+              spoils: { text: 'Les sacs sont à vous. Ils n’en veulent plus.', gold: 25 },
             },
           },
           {
             id: 'appat',
             name: 'Jeter un appât, et attendre',
             check: { skill: 'nature', dc: 16 },
-            ok: { text: 'Ça sort, ça mange, ça s’en va. On se sert.', works: 5 },
+            ok: { text: 'Ça sort, ça mange, ça s’en va. On se sert.', gold: 20 },
             ko: {
               text: 'Ça sort, avec le petit. Ça préfère les vivants.',
               fight: ['bete-sables', 'bete-sables'],
-              spoils: { text: 'Les sacs de paie, un peu mâchés.', works: 5 },
+              spoils: { text: 'Les sacs de paie, un peu mâchés.', gold: 20 },
             },
           },
         ],
@@ -228,7 +239,7 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
             crit: {
               text: 'Un raccourci, et le nom de celui qui l’a trahi. Ce n’est pas vous.',
               lead: 1,
-              heroPoint: true,
+              card: 2,
             },
             ko: { text: 'Vous lisez votre nom. On referme.', harm: { count: 1, sides: 8 } },
           },
@@ -276,8 +287,8 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
         options: [
           {
             id: 'payer',
-            name: 'Mettre deux pièces dans la fente',
-            cost: { works: 2 },
+            name: 'Payer à la fente',
+            cost: { gold: 8 },
             ok: {
               text: 'Le seau remonte plein. On boit, on lave les plaies, on remplit les gourdes.',
               heal: 15,
@@ -314,12 +325,12 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
             check: { skill: 'society', dc: 20 },
             ok: {
               text: 'Article douze : c’est la Compagnie qui vous doit de l’eau, et des arriérés.',
-              works: 6,
+              gold: 25,
               rep: ['compagnie', 1],
             },
             ko: {
               text: 'Article douze : c’est vous qui devez. Il a la bonté de ne pas insister.',
-              works: -2,
+              gold: -8,
             },
           },
         ],
@@ -333,7 +344,7 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
           {
             id: 'payer',
             name: 'Racheter sa dette',
-            cost: { works: 4 },
+            cost: { gold: 15 },
             ok: {
               text: '« Vous avez payé trop cher. C’était une petite main. »',
               passenger: 'braconnier',
@@ -396,10 +407,10 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
           {
             id: 'ombre',
             name: 'En acheter vingt minutes',
-            cost: { works: 2 },
+            cost: { gold: 8 },
             ok: {
               text: 'C’est la meilleure affaire de la semaine. Il raconte la Route, et il ne se trompe qu’une fois.',
-              heroPoint: true,
+              card: 1,
               heal: 5,
             },
           },
@@ -483,13 +494,13 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
             check: { skill: 'religion', dc: 16 },
             ok: {
               text: 'Il range le billet, se lève, et marche vers l’ouest. Il reste deux pièces sur la pierre, et du chaud.',
-              works: 3,
+              gold: 12,
               heal: 10,
             },
             ko: {
               text: 'Il attendait un autre mot. D’autres se lèvent derrière lui.',
               fight: HUSKS,
-              spoils: { text: 'Le billet est toujours valable. On le garde.', works: 3 },
+              spoils: { text: 'Le billet est toujours valable. On le garde.', gold: 12 },
             },
           },
           {
@@ -557,7 +568,7 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
               fight: ['eteint-porteur', 'eteint-gardien', 'eteint'],
               spoils: {
                 text: 'Derrière l’os, les sacs de tous ceux qui sont venus voir.',
-                works: 6,
+                thing: true,
                 fuel: 2,
               },
             },
@@ -578,7 +589,7 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
           {
             id: 'acheter',
             name: 'Lui acheter une copie',
-            cost: { works: 3 },
+            cost: { gold: 12 },
             ok: {
               text: 'Le tracé est faux en trois endroits, et c’est exactement ceux où il faut passer.',
               lead: 1,
@@ -693,7 +704,11 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
             ko: {
               text: 'Il a encore la voix.',
               fight: ['zenith-lancier', 'zenith-lancier', 'zenith-cavalier', 'zenith-cavalier'],
-              spoils: { text: 'Le cuivre, et ce que les autres avaient sur eux.', works: 6 },
+              spoils: {
+                text: 'Le cuivre, et ce que les autres avaient sur eux.',
+                works: 2,
+                thing: true,
+              },
             },
           },
         ],
@@ -716,7 +731,7 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
             ok: {
               text: '« Il ne s’en servait pas. C’est pour cela qu’il est bon. »',
               tender: true,
-              beast: 10,
+              card: 1,
             },
             ko: { text: '« Non. » Elle rajuste le coussin.', works: 1 },
           },
@@ -734,13 +749,13 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
             check: { skill: 'religion', dc: 18 },
             ok: {
               text: 'La terre se pose. Quelqu’un avait laissé la quête sur une pierre.',
-              works: 4,
+              gold: 15,
               heal: 10,
             },
             ko: {
               text: 'Ils n’avaient pas fini, eux non plus.',
               fight: ['eteint-gardien', 'eteint-gardien', 'eteint', 'eteint', 'eteint', 'eteint'],
-              spoils: { text: 'Cette fois, ils dorment. La quête est pour vous.', works: 5 },
+              spoils: { text: 'Cette fois, ils dorment. La quête est pour vous.', gold: 20 },
             },
           },
           {

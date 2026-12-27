@@ -8,7 +8,9 @@
 import { enroll } from '../combat/bosses.ts';
 import type { Ctx } from '../combat/core.ts';
 import {
+  adjustDamage,
   applyDamage,
+  flies,
   log,
   occupant,
   rollCheck,
@@ -22,7 +24,7 @@ import { CRIER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
 import { isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
 import { WAGONS } from '../data/wagons.ts';
 import { toPos } from '../grid/mapIndex.ts';
-import { canAct } from '../rules/geometry.ts';
+import { canAct, distanceFeet } from '../rules/geometry.ts';
 import { newCreature } from '../state/initialState.ts';
 import { hasVariant } from '../survival/heroes.ts';
 import type { Creature, GameState } from '../state/types.ts';
@@ -52,6 +54,7 @@ import {
   wagonAtSlot,
 } from './layout.ts';
 import { NERVOUS_HURT } from './mood.ts';
+import { hasCard, hasFind } from './owned.ts';
 import { buggyWatch } from './buggy.ts';
 import { fireGun, planGun } from './guns.ts';
 import { isNight, nightRound } from './night.ts';
@@ -628,6 +631,7 @@ export function roadWatch(ctx: Ctx): void {
   if (!road || road.step !== 'chase' || !combat || combat.outcome) return;
   if (road.scene) return sceneWatch(ctx);
   convoyWatch(ctx);
+  napkin(ctx);
   if (road.yielded) return;
   for (const v of chariotsOf(s)) {
     if (isCar(v) || v.leaving !== undefined || driverOf(s, v)) continue;
@@ -662,6 +666,61 @@ export function roadWatch(ctx: Ctx): void {
   if (midi.hp > maxHpOf(ctx.world, midi) / 2) return;
   if (midi.chief) return unmask(ctx, midi);
   retire(ctx, midi, 'Il suffit. Je vous reverrai à midi, mon enfant.');
+}
+
+/** La nappe de Rosalie : le premier ennemi qui monte à bord, à chaque round, glisse. */
+function napkin(ctx: Ctx): void {
+  const s = ctx.s;
+  const road = s.road;
+  if (!road || !s.combat || !hasFind(s, 'nappe')) return;
+  const aboard = s.creatures.filter(
+    (c) => c.side === 'enemy' && !c.dead && !c.structure && c.mapId === ROAD_MAP && onConvoy(c.pos),
+  );
+  const fresh = aboard.find((c) => !road.climbers?.includes(c.id));
+  road.climbers = aboard.map((c) => c.id);
+  if (!fresh || road.tripped === s.combat.round || fresh.prone || flies(ctx.world, fresh)) return;
+  road.tripped = s.combat.round;
+  setProne(ctx, fresh, 'la nappe de Rosalie');
+}
+
+/** Le mangonneau de l'Horloger : un pot sur le char le plus chargé. */
+function clockShot(ctx: Ctx): void {
+  const s = ctx.s;
+  const v = chariotsOf(s)
+    .filter((x) => x.leaving === undefined)
+    .sort((a, b) => ridersOf(s, b).length - ridersOf(s, a).length)[0];
+  if (!v) return;
+  const roll = rollDice(ctx, 4, 6);
+  call(ctx, `Le mangonneau de l’Horloger : un pot éclate sur ${v.name}.`, 'good');
+  const quiet = ctx.quietDamage;
+  ctx.quietDamage = true;
+  for (const c of ridersOf(s, v).filter((x) => x.side === 'enemy' && !x.dead)) {
+    const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex'), CLOCK_DC, {
+      label: 'Réflexes contre le pot',
+    });
+    const amount = Math.floor(roll.total * basicSaveFactor(degree));
+    if (amount > 0) applyDamage(ctx, c, adjustDamage(ctx, c, amount, 'fire'), false);
+  }
+  ctx.quietDamage = quiet ?? false;
+  hurtVehicle(ctx, v, roll.total, 'Le pot à braise');
+}
+const CLOCK_DC = 20;
+
+/** Carte « Elle mord ». */
+function bite(ctx: Ctx, beast: Creature): void {
+  const near = ctx.s.creatures
+    .filter(
+      (c) =>
+        c.side === 'enemy' &&
+        !c.dead &&
+        c.mapId === ROAD_MAP &&
+        distanceFeet(beast.pos, c.pos) <= 5,
+    )
+    .sort((a, b) => a.hp - b.hp)[0];
+  if (!near) return;
+  const roll = rollDice(ctx, 2, 8);
+  log(ctx, 'damage', `Grand-Mère mord ${near.name} : ${roll.text} = ${roll.total}.`);
+  applyDamage(ctx, near, adjustDamage(ctx, near, roll.total, 'piercing'), false);
 }
 
 /** Le Miroir : à mi-PV, son masque se brise, et il ne se retire plus. */
@@ -726,6 +785,8 @@ export function roadRound(ctx: Ctx): void {
   convoyRound(ctx, round);
   if (beast && !beast.dead && hasVariant(s, 'treize', 'a'))
     beast.hp = Math.min(maxHpOf(ctx.world, beast), beast.hp + 5);
+  if (beast && !beast.dead && hasCard(s, 'mord')) bite(ctx, beast);
+  if (round === 2 && hasFind(s, 'mangonneau')) clockShot(ctx);
   if (pursuitOf(s).arches.includes(round)) lowArch(ctx);
   for (const v of chariotsOf(s)) carryOut(ctx, v);
   const bridge = bridgeAt(s, round);

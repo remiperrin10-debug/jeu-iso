@@ -13,6 +13,7 @@ import { freeDeck } from './halt.ts';
 import { ROAD_MAP } from './layout.ts';
 import { actOf } from './journey.ts';
 import { rides, seatProblem } from './passengers.ts';
+import { moveGold } from './prizes.ts';
 import { sceneOf } from './scene.ts';
 import { pursuitOf } from './stages.ts';
 
@@ -80,6 +81,7 @@ export function eventProblem(s: GameState, o: EventOption): string | null {
   if (!meets(s, o.needs)) return 'Ce choix n’est pas pour vous.';
   if ((s.survival?.works?.points ?? 0) < (o.cost?.works ?? 0))
     return `Il faut ${o.cost?.works} pièces.`;
+  if (s.money < (o.cost?.gold ?? 0) * 100) return `Il faut ${o.cost?.gold} po.`;
   if (road.fuel < (o.cost?.fuel ?? 0)) return `Il faut ${o.cost?.fuel} braise.`;
   if ((road.trip?.lead ?? 99) <= -(o.ok.lead ?? 0)) return 'La nuit est trop proche.';
   return o.ok.passenger ? seatProblem(s, o.ok.passenger) : null;
@@ -99,6 +101,7 @@ export function tryEvent(ctx: Ctx, optionId: string, whoId?: string): void {
   if (o.cost?.works && s.survival?.works)
     s.survival.works = { ...s.survival.works, points: s.survival.works.points - o.cost.works };
   road.fuel -= o.cost?.fuel ?? 0;
+  if (o.cost?.gold) moveGold(ctx, -o.cost.gold);
   const roll = o.check
     ? castFate(ctx, who, o.check.skill, o.check.dc, e.name, {
         do: 'event',

@@ -25,6 +25,7 @@
  * créatures du jeu sont petites ou moyennes) ; le bonus d'objet des runes de l'arme ne s'ajoute pas
  * encore au test.
  */
+import { hasCard } from '../road/owned.ts';
 import { wornSkillBonus } from '../data/worn.ts';
 import { weaponById } from '../data/items.ts';
 import type { WeaponTrait } from '../data/items.ts';
@@ -193,6 +194,8 @@ export function evaluateManeuver(
     const g = gripBonus(target);
     if (g) parts.push({ label: 'prise affaiblie', value: g });
   }
+  if (kind === 'shove' && c.side === 'party' && hasCard(s, 'epaule'))
+    parts.push({ label: 'coup d’épaule', value: 2 });
   const mod = parts.reduce((n, p) => n + p.value, 0);
   const ch = d20Chances(mod, dc);
   return {

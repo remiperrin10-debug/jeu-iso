@@ -13,6 +13,8 @@ import {
   DROP_LEAD,
   FOOT_MAPS,
   LEGS,
+  LOOT_GOLD,
+  goldOwned,
   PURSUITS,
   SCENES,
   STOPS,
@@ -288,7 +290,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
               { class: 'plus' },
               p.scene
                 ? siteGain(p)
-                : `${p.rounds} rounds. Au bout : ${p.loot.works} pièces, ${p.loot.fuel} braise, et ce que les chars laissent.`,
+                : `${p.rounds} rounds. Au bout : ${LOOT_GOLD[actOf(trip)]} po, ${p.loot.works} pièces, ${p.loot.fuel} braise, et une récompense à choisir parmi trois.`,
             )
           : null,
         h(
@@ -324,7 +326,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       h(
         'span',
         { class: 'gp-sub rr-purse' },
-        `${crans(trip.lead)} d’avance sur la nuit · ${s.road?.fuel ?? 0} braise`,
+        `${crans(trip.lead)} d’avance sur la nuit · ${s.road?.fuel ?? 0} braise · ${goldOwned(s)} po`,
       ),
     ),
     h('div', { class: 'jr-frame' }, root as unknown as HTMLElement),

@@ -6,6 +6,7 @@ import { gainHeroPoints } from '../combat/heroPoints.ts';
 import type { FootFx, FootOption } from '../data/foot.ts';
 import { BEASTS } from '../data/beasts.ts';
 import { ROAD_EVENTS } from '../data/roadEvents.ts';
+import { findById } from '../data/roadFinds.ts';
 import { FACTIONS } from '../data/scenes.ts';
 import { WAGONS, MAX_WAGONS } from '../data/wagons.ts';
 import type { Creature, EventRoll } from '../state/types.ts';
@@ -14,6 +15,7 @@ import { throwDegree, throwOk, throwText } from './fate.ts';
 import { addGuard } from './halt.ts';
 import { wagonsOf } from './layout.ts';
 import { board } from './passengers.ts';
+import { drawCard, drawThing, giveCard, giveFind, giveThing, moveGold } from './prizes.ts';
 import { remember } from './scene.ts';
 import type { RoadState, WagonKind } from './types.ts';
 
@@ -38,6 +40,7 @@ export function fxLines(fx: FootFx): [string, boolean][] {
     if (n) out.push([`${n > 0 ? '+' : '−'}${text(Math.abs(n))}`, n > 0]);
   };
   if (fx.fight) out.push(['Un combat', false]);
+  add(fx.gold, (k) => `${k} po`);
   add(fx.works, (k) => many(k, 'pièce'));
   add(fx.fuel, (k) => `${k} braise`);
   add(fx.lead, (k) => many(k, 'cran') + ' d’avance');
@@ -57,6 +60,11 @@ export function fxLines(fx: FootFx): [string, boolean][] {
       `${FACTIONS[fx.also[0]].short} ${fx.also[1] > 0 ? '+' : '−'}${Math.abs(fx.also[1])}`,
       fx.also[1] > 0,
     ]);
+  const find = findById(fx.find);
+  if (find) out.push([`${find.name} : ${find.effect}`, true]);
+  if (fx.card)
+    out.push([['Une carte', 'Une carte rare', 'Une carte épique'][fx.card - 1] ?? '', true]);
+  if (fx.thing) out.push(['Un objet ou une arme', true]);
   if (fx.passenger) out.push(['Un passager', true]);
   const gift = fx.flag ? FLAG_GIFTS[fx.flag] : undefined;
   if (gift) out.push([gift, true]);
@@ -99,6 +107,7 @@ export function applyFx(ctx: Ctx, road: RoadState, fx: FootFx, who: Creature): [
   const works = s.survival?.works;
   if (s.survival && works && fx.works)
     s.survival.works = { ...works, points: Math.max(0, works.points + fx.works) };
+  if (fx.gold) moveGold(ctx, fx.gold);
   if (fx.fuel) road.fuel = Math.max(0, road.fuel + fx.fuel);
   if (fx.lead && road.trip) road.trip.lead = Math.max(1, road.trip.lead + fx.lead);
   if (fx.heal)
@@ -126,7 +135,24 @@ export function applyFx(ctx: Ctx, road: RoadState, fx: FootFx, who: Creature): [
     if (amount > 0) applyDamage(ctx, who, amount, false);
   }
   log(ctx, 'info', fx.text);
-  return fxLines(fx).filter(([t]) => t !== 'Un combat' && !t.endsWith('si vous gagnez'));
+  const got: [string, boolean][] = [];
+  if (fx.find) giveFind(ctx, fx.find);
+  if (fx.card) {
+    const card = drawCard(ctx, fx.card);
+    if (card) {
+      giveCard(ctx, card.id);
+      got.push([`Carte « ${card.name} » : ${card.effect}`, true]);
+    }
+  }
+  if (fx.thing) got.push([giveThing(ctx, drawThing(ctx)), true]);
+  // Ce que l'on a tiré se lit à la place de la promesse.
+  const plain: FootFx = { ...fx };
+  delete plain.card;
+  delete plain.thing;
+  return [
+    ...got,
+    ...fxLines(plain).filter(([t]) => t !== 'Un combat' && !t.endsWith('si vous gagnez')),
+  ];
 }
 
 /** Un wagon d'occasion : l'un de ceux que l'on n'a pas, à moitié de ses PV ; sinon, des pièces. */

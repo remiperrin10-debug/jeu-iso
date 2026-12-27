@@ -77,7 +77,7 @@ export const CAPTIVE_EVENTS: readonly RoadEvent[] = [
       {
         id: 'racheter',
         name: 'Le racheter au contremaître',
-        cost: { works: 5 },
+        cost: { gold: 20 },
         ok: {
           text: 'Il y a un formulaire. « Nature du bien : lent. » Le contremaître signe en souriant : il attendait qu’on lui demande.',
           flag: 'libre-ver',

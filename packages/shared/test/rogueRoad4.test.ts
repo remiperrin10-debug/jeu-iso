@@ -145,9 +145,9 @@ describe('Avant : ce que l’on choisit', () => {
 
   it('payer coûte ce qui est écrit, et la faction s’en souvient', () => {
     const s = before('gue');
-    const had = s.survival?.works?.points ?? 0;
+    const had = s.money;
     const g = pick(s, 'don');
-    expect(g.survival?.works?.points).toBe(had - 5);
+    expect(g.money).toBe(had - 2000);
     expect(repOf(g, 'deteles')).toBe(1);
     expect(road(g).trip?.wins).toBe(0);
   });

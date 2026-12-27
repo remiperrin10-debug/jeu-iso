@@ -116,6 +116,12 @@ export function apply(state: GameState, intent: Intent, world: World): GameState
   return r.state;
 }
 
+/** Rogue Road : combat gagné, on prend la bourse (le dernier des trois choix). */
+export function takePrize(state: GameState, world: World): GameState {
+  const n = state.road?.prize?.options.length;
+  return n ? apply({ ...state, combat: null }, { type: 'roadPrize', index: n - 1 }, world) : state;
+}
+
 /** Survie : répond à tout ce qui attend, au plus simple (dernier choix : gratuit et sans jet). */
 export function settleAll(state: GameState, world: World): GameState {
   let s = state;

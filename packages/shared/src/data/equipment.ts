@@ -381,5 +381,5 @@ export function formatMoney(copper: number): string {
   const pa = Math.floor((c % 100) / 10);
   const pc = c % 10;
   const parts = [po ? `${po} po` : '', pa ? `${pa} pa` : '', pc ? `${pc} pc` : ''].filter(Boolean);
-  return parts.length ? parts.join(' ') : '0 pc';
+  return parts.length ? parts.join(' ') : '0 po';
 }

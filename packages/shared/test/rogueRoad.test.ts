@@ -480,24 +480,23 @@ describe('le pilote', () => {
 });
 
 describe('recruter un pilote', () => {
-  const points = (s: GameState): number => s.road?.fuel ?? 0;
   const led = (pilot: string): GameState => {
     let s = apply(crewed(), { type: 'roadPilot', pilot }, world);
     s = apply(s, { type: 'roadDepart' }, world);
     return apply(s, { type: 'roadAnswer', answer: 'refuse' }, world);
   };
-  it('il se paie en braise, et changer d’avis la rend', () => {
+  it('il se paie en or, et changer d’avis le rend', () => {
     const s = crewed();
-    const start = points(s);
+    const start = s.money;
     const vet = apply(s, { type: 'roadPilot', pilot: 'cocher-aguerri' }, world);
-    expect(points(vet)).toBe(start - 2);
+    expect(vet.money).toBe(start - 3000);
     expect(creature(vet, 'garde-1')).toMatchObject({ name: 'Cocher aguerri', hp: 45 });
     expect(creature(vet, 'garde-1').pos.x).toBe(BENCH_X);
     const rixe = apply(vet, { type: 'roadPilot', pilot: 'cocher-rixe' }, world);
-    expect(points(rixe)).toBe(start - 1);
-    expect(points(apply(rixe, { type: 'roadPilot', pilot: 'cocher' }, world))).toBe(start);
-    if (s.road) s.road.fuel = 0;
-    expect(pilotProblem(s, 'cocher-rixe')).toMatch(/braise/);
+    expect(rixe.money).toBe(start - 1500);
+    expect(apply(rixe, { type: 'roadPilot', pilot: 'cocher' }, world).money).toBe(start);
+    s.money = 0;
+    expect(pilotProblem(s, 'cocher-rixe')).toMatch(/or/);
     expect(applyIntent(s, { type: 'roadPilot', pilot: 'cocher-rixe' }, world).ok).toBe(false);
     expect(applyIntent(chase(), { type: 'roadPilot', pilot: 'cocher-rixe' }, world).ok).toBe(false);
   });

@@ -6,6 +6,9 @@ import type { GameState, SceneChoice, World } from '@jeu-iso/shared';
 import {
   CHECK_NAMES,
   FACTIONS,
+  LOOT_GOLD,
+  actOf,
+  goldOwned,
   choiceCost,
   choiceProblem,
   degreeChances,
@@ -46,8 +49,10 @@ export function approachPanel(v: ApproachView): HTMLElement[] {
   const rep = repOf(s, scene.faction);
   const more = grudgeFoes(s);
   const reward = [
+    `${LOOT_GOLD[actOf(s.road?.trip)]} po`,
     p.loot.works ? `${p.loot.works} pièces` : '',
     p.loot.fuel ? `${p.loot.fuel} braise` : '',
+    'une récompense parmi trois',
   ].filter(Boolean);
   const each = scene.each
     ? `${[scene.each.works ? `${scene.each.works} pièce${scene.each.works > 1 ? 's' : ''}` : '', scene.each.fuel ? `${scene.each.fuel} braise` : ''].filter(Boolean).join(' et ')} par ${scene.goal === 'rescue' ? 'personne ramenée' : 'caisse'}`
@@ -67,6 +72,7 @@ export function approachPanel(v: ApproachView): HTMLElement[] {
         up.push(`À gagner : ${[reward.join(', '), each].filter(Boolean).join(', plus ')}`);
       if (more) down.push(`${more} ennemi${more > 1 ? 's' : ''} de plus : ils se souviennent`);
     }
+    if (cost.gold) down.push(`−${cost.gold} po`);
     if (cost.works) down.push(`−${cost.works} pièces`);
     if (cost.fuel) down.push(`−${cost.fuel} braise`);
     if (cost.lead) down.push(`${crans(cost.lead)} : la nuit avance`);
@@ -115,7 +121,7 @@ export function approachPanel(v: ApproachView): HTMLElement[] {
       h(
         'span',
         { class: 'gp-sub rr-purse' },
-        `${s.survival?.works?.points ?? 0} pièces · ${s.road?.fuel ?? 0} braise`,
+        `${goldOwned(s)} po · ${s.survival?.works?.points ?? 0} pièces · ${s.road?.fuel ?? 0} braise`,
       ),
     ),
     h(

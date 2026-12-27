@@ -9,6 +9,7 @@ import type { Creature, GameState } from '../state/types.ts';
 import { hasKit } from '../survival/heroes.ts';
 import { freeDeck } from './halt.ts';
 import { ROAD_MAP } from './layout.ts';
+import { hasCard } from './owned.ts';
 
 /** Le héros et ses recrues. */
 export const crewOf = (s: GameState): Creature[] =>
@@ -16,7 +17,8 @@ export const crewOf = (s: GameState): Creature[] =>
 
 /** Tomber, c'est le métier de Sourdine : une chute ne lui coûte que la moitié. */
 const wornStep = (s: GameState, c: Creature): number =>
-  c.id === s.survival?.heroId && hasKit(s, 'sourdine') ? 0.5 : 1;
+  (c.id === s.survival?.heroId && hasKit(s, 'sourdine') ? 0.5 : 1) *
+  (hasCard(s, 'personne') ? 0.5 : 1);
 
 /** Le combat est fini : on relève ceux qui sont tombés. `afoot` : ils se relèvent sur place. */
 export function liftFallen(ctx: Ctx, afoot = false): string[] {

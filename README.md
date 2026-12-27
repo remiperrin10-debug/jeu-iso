@@ -362,7 +362,7 @@ Lot 2 :
 
 - **Convoi** : six wagons au plus. `road.slots` fixe au départ les places des chars à côté de chacun. Un wagon brisé (0 PV) perd son effet ; en queue, il se décroche au bout d'un round.
 - **Décrocher** : 1 action à l'attelage ; ce wagon et tout ce qui suit restent derrière au début du round suivant, chars accrochés compris. Piégé (1 action et 1 braise de plus), il explose : 6d6 de feu aux chars qui le longent ou le suivent, Réflexes DD 18.
-- **Monnaies** : les pièces paient wagons (3 à 5), améliorations (3), réparations et soins (1 pièce pour 10 PV) ; la braise paie recrues (2), gardes (1), pilotes (1 ou 2), formation (2), et le galop.
+- **Monnaies** (depuis le lot B, plus bas) : l'or paie les gens, les soins, les armes et les cartes ; les pièces, les wagons, leurs améliorations et leurs réparations ; la braise, les étapes, le galop et la nourriture de Grand-Mère.
 - **Humeurs** : têtue après deux ordres ratés de suite (refuse le dernier un round, Solidité +5) ; nerveuse après 8 PV perdus en un round (ordres DD +2, frein et galop doublés) ; affamée sans braise (tenir droit n'aide plus) ; tendre si on la nourrit à la halte (un ordre raté devient réussi).
 - **Monseigneur Midi** se présente avant la deuxième poursuite. Payé, il laisse passer jusqu'à la halte suivante, sans butin, et revient demander deux wagons avant la troisième.
 
@@ -636,6 +636,24 @@ Après le test joueur du 27 décembre 2026, lot A :
 - **Les dialogues des haltes** ont été retirés ; ils se retrouvent dans l'historique, au commit `58d27bc` (`data/voices.ts`, `road/voices.ts`, `DEGREE_VOICES`).
 - **Équipages** : `WorldScene.gliding` retient les pions pendant qu'un char glisse ; la suite de la file attend la fin de la glissade.
 - Tests : `rogueRoad9.test.ts`.
+
+Après le test joueur, lot B : l'or, les récompenses, les cartes, les objets.
+
+| Fichier                                          | Rôle                                                                                    |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `data/roadCards.ts`                              | Trente cartes : famille, rareté, marques (chute, feu, ordre, baliste)                   |
+| `data/roadFinds.ts`                              | Douze objets uniques, pris aux élites et aux boss                                       |
+| `road/prizes.ts`                                 | L'or, le tirage des cartes et des objets, la récompense parmi trois, l'étal du marchand |
+| `road/owned.ts`                                  | `hasCard`, `hasFind` : lus là où l'effet agit                                           |
+| `client/src/ui/prizePanel.ts`, `ui/roadGoods.ts` | La fenêtre des trois récompenses ; images et fiches                                     |
+| `client/src/ui/lastCrew.ts`                      | « Repartir avec les mêmes »                                                             |
+
+- **Trois monnaies** : `s.money` (pièces d'or, en cuivre), `survival.works.points` (pièces), `road.fuel` (braise). `moveGold(ctx, po)` gagne ou dépense de l'or ; `asked` applique le tampon de la Douane et la réputation de bandit.
+- **Récompense** : `offerPrize` remplit `road.prize` après un combat gagné. Tant qu'elle attend, toute intention de la Route est refusée, sauf `roadPrize`.
+- **Marchand** : `stockShop` tire trois cartes et une douzaine d'articles du catalogue de la survie (`SHOP`), limités par l'acte (`TIER`) et à ce qui sert à quelqu'un.
+- **Ajouter une carte** : une ligne dans `ROAD_CARDS`, son identifiant dans `RoadCardId`, une icône dans `ui/roadGoods.ts`, puis `hasCard(s, 'id')` là où elle agit.
+- **Effets d'un choix** (`FootFx`) : `gold`, `card` (rareté au moins égale), `thing` (un objet ou une arme), `find` (un objet unique), en plus des anciens.
+- Tests : `rogueRoad10.test.ts`.
 
 ## Structure du dépôt
 

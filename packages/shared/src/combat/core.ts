@@ -5,6 +5,7 @@
  * l'état reçu n'est jamais modifié.
  */
 import { heldBonus } from '../road/board.ts';
+import { hasCard, hasFind } from '../road/owned.ts';
 import { moduleOn } from '../road/foeConvoy.ts';
 import { onConvoy } from '../road/layout.ts';
 import { STUBBORN_HARDNESS, moodOf } from '../road/mood.ts';
@@ -856,7 +857,7 @@ export function evaluateStrike(
     dcParts.push({ label: 'allure tenue', value: smooth });
   if (underCommand(s, target)) dcParts.push({ label: 'voix sans bouche', value: 1 });
   if (target.side === 'enemy' && moduleOn(s, 'ac')) dcParts.push({ label: 'pavois', value: 1 });
-  if (target.id === s.survival?.heroId && s.road?.flags?.includes('masque'))
+  if (target.id === s.survival?.heroId && hasFind(s, 'masque'))
     dcParts.push({ label: 'masque de Midi', value: 1 });
   const modifier = sum(modifierParts);
   const dc = sum(dcParts);
@@ -1912,6 +1913,10 @@ export function throughDefenses(
  * Lot 7 : immunité, résistance et faiblesse de la cible à ce type de dégâts (Player Core p. 408).
  * Renvoie les dégâts après ajustement, et l'écrit au journal quand ils changent.
  */
+/** Cartes de la Route : feu plus vif contre eux, moins vif contre les vôtres. */
+const VIVID_FIRE = 3;
+const WET_SHEETS = 5;
+
 export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: string): number {
   if (amount <= 0) return amount;
   const label = DAMAGE_LABEL[type] ?? type;
@@ -1936,6 +1941,17 @@ export function adjustDamage(ctx: Ctx, target: Creature, amount: number, type: s
   if (type === 'fire' && target.side === 'enemy' && hasRelic(ctx.s, 'braise')) {
     out += 3;
     log(ctx, 'damage', `Cœur de braise : +3 dégâts de feu.`);
+  }
+  // Cartes de la Route : « Braise vive » et « Bâches mouillées ».
+  if (type === 'fire' && ctx.s.road) {
+    if (target.side === 'enemy' && hasCard(ctx.s, 'vive')) {
+      out += VIVID_FIRE;
+      log(ctx, 'damage', `Braise vive : +${VIVID_FIRE} dégâts de feu.`);
+    }
+    if (target.side === 'party' && hasCard(ctx.s, 'baches')) {
+      out = Math.max(0, out - WET_SHEETS);
+      log(ctx, 'damage', `Bâches mouillées : −${WET_SHEETS} dégâts de feu.`);
+    }
   }
   const { resistance, weakness: weak } = defenseAgainst(ctx.world, target, type);
   const res = ENERGY_TYPES.includes(type)

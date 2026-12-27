@@ -121,7 +121,7 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
   },
   {
     title: '6. La halte',
-    text: 'Rien n’est gratuit : les pièces paient les wagons et les soins, la braise paie les gens. Les wagons et les PV ne reviennent pas tout seuls. Un marchand ne se trouve que là où la carte le montre.',
+    text: 'Trois monnaies : l’or paie les gens, les soins, les armes et les cartes ; les pièces, les wagons ; la braise fait avancer. Après chaque combat gagné, une récompense parmi trois. Une rune se grave depuis le sac (I).',
     art: [
       road,
       ...convoy,

@@ -1130,6 +1130,8 @@ export type Intent =
   | { type: 'roadEvent'; option?: string; who?: string }
   /** Jet hors combat raté : dépenser un point d'héroïsme pour relancer, ou s'y tenir. */
   | { type: 'roadFate'; reroll: boolean }
+  /** Combat gagné sur la Route : la récompense choisie parmi trois. */
+  | { type: 'roadPrize'; index: number }
   /** Décrocher un wagon et tout ce qui le suit, piégé ou non. */
   | { type: 'uncouple'; creatureId: string; vehicleId: string; rig?: boolean }
   /** Se servir de la Forge (un wagon), de la Citerne (une Mèche) ou de la Cage. */

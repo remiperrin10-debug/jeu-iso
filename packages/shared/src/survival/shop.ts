@@ -367,7 +367,7 @@ function heroOf(s: GameState): Creature | undefined {
   return run ? s.creatures.find((c) => c.id === run.heroId) : undefined;
 }
 
-function owns(s: GameState, itemId: string): boolean {
+export function owns(s: GameState, itemId: string): boolean {
   const hero = heroOf(s);
   return (
     !!hero?.inventory.some((i) => i.itemId === itemId) ||
@@ -469,7 +469,7 @@ export function runeProblem(s: GameState, itemId: string): string | null {
 }
 
 /** Pourquoi cette rune ne servirait à aucun héros (déjà gravée, ou déjà dans un sac), ou null. */
-function runeUseless(s: GameState, itemId: string): string | null {
+export function runeUseless(s: GameState, itemId: string): string | null {
   // Une rune de propriété en attente d'une rune de puissance reste en vente ; une par héros.
   if (!runeOf(itemId)) return null;
   const users = runeUsers(s, itemId);
@@ -991,7 +991,7 @@ export function rerollMarket(ctx: Ctx): void {
 // Effets d'un achat ou d'une récompense
 // ---------------------------------------------------------------------------------------------
 
-function addItem(ctx: Ctx, hero: Creature, itemId: string, qty: number): void {
+export function addItem(ctx: Ctx, hero: Creature, itemId: string, qty: number): void {
   const stack = hero.inventory.find((i: ItemStack) => i.itemId === itemId);
   if (stack) stack.qty += qty;
   else hero.inventory.push({ itemId, qty });
@@ -1164,6 +1164,9 @@ export function deliver(ctx: Ctx, r: Reward, forId: string | undefined): void {
   if (r.kind !== 'relic' && buyer && ITEMS[r.id]) addItem(ctx, buyer, r.id, r.qty);
   else giveReward(ctx, r);
 }
+
+/** Un objet lié à votre héros (permanent). */
+export const grantItem = (ctx: Ctx, id: string): void => grant(ctx, 'item', id, 1);
 
 function giveReward(ctx: Ctx, r: Reward): void {
   const run = ctx.s.survival;

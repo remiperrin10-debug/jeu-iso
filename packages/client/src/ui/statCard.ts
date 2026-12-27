@@ -16,7 +16,7 @@ const KEY_ABILITY: Readonly<Record<string, string>> = {
   aldis: 'Un coup sur un allié à 15 ft : elle en retire 5 dégâts ou plus, et rend le coup',
   aubin: 'Déluge de coups : deux attaques pour une action. Le plus rapide de tous',
   orme: 'Déferlante de tempête et sorts d’orage, à l’abri d’un bouclier ; toute la liste primale',
-  zelie: 'Dix bombes par vague, puis des fioles sans fin. Même ratées, elles éclaboussent',
+  zelie: 'Dix bombes par combat, puis des fioles sans fin. Même ratées, elles éclaboussent',
   valere: 'Une feinte lui donne du panache ; sa botte le dépense pour 2d6 dégâts de plus',
   torvald: 'Rage : ses javelots et ses lances font mal de loin comme de près',
 };
@@ -83,3 +83,37 @@ export function statCard(id: string, t: CreatureTemplate, next?: CreatureTemplat
     KEY_ABILITY[id] ? h('span', { class: 'st-key' }, KEY_ABILITY[id]) : null,
   );
 }
+
+/** Ce que chaque recrue sait faire sur un convoi (Rogue Road). */
+const ROAD_KNACK: Readonly<Record<string, string>> = {
+  kael: 'Au bord du convoi, il frappe quiconque aborde à côté de lui',
+  lyra: 'De loin, elle abat les conducteurs : sans eux, un char quitte la route',
+  bram: 'Il Pousse : au bord, un ennemi finit sous les roues',
+  sora: 'Elle saute de char en char et se rattrape presque toujours',
+  isaure: 'Elle soigne d’un wagon à l’autre',
+  elio: 'Son hymne couvre tout un wagon, et il parle bien aux barrages',
+  ysolde: 'Ses sorts de zone vident le pont d’un char',
+  maelys: 'Ses flèches atteignent les chars encore au large',
+  aldis: 'Postée près du pilote, elle prend les coups pour lui',
+  aubin: 'Il traverse le convoi en une action, et se rattrape presque toujours',
+  orme: 'Si le pilote tombe, c’est lui que Grand-Mère écoute le mieux',
+  zelie: 'Ses bombes éclaboussent tout un pont',
+  valere: 'Il passe de char en char sans tomber, et cherche les capitaines',
+  torvald: 'Ses javelots touchent les conducteurs, sa Rage s’occupe du reste',
+};
+
+/** Rogue Road : une recrue, ses quatre chiffres, sa capacité, et ce qu'elle vaut à bord. */
+export const recruitCard = (id: string, name: string, t: CreatureTemplate): HTMLElement =>
+  h(
+    'span',
+    { class: 'rr-hire' },
+    h('b', {}, name),
+    statCard(id, t),
+    ROAD_KNACK[id]
+      ? h(
+          'small',
+          { class: 'plus' },
+          `Sur un convoi : ${ROAD_KNACK[id].charAt(0).toLowerCase()}${ROAD_KNACK[id].slice(1)}.`,
+        )
+      : null,
+  );

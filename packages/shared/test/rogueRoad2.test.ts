@@ -2,8 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   BENCH_X,
+  COCHER_GOLD,
+  HEAL_GOLD,
   LAST_STAGE,
   PURSUITS,
+  RECRUIT_GOLD,
   ROAD_MAP,
   WAGONS,
   addWagon,
@@ -93,6 +96,7 @@ const works = (s: GameState): number => s.survival?.works?.points ?? 0;
 function rich(s: GameState): GameState {
   if (s.survival?.works) s.survival.works.points = 60;
   road(s).fuel = 20;
+  s.money = 50000;
   return s;
 }
 
@@ -385,22 +389,26 @@ describe('la halte', () => {
     s = deal(s, { do: 'repair', id: 'tour' });
     expect(wagon(s, 'tour').hp).toBeGreaterThanOrEqual(15);
     creature(s, 'bram').hp = 10;
+    const [scrap, cash] = [works(s), s.money];
     s = deal(s, { do: 'heal', id: 'bram' });
     expect(creature(s, 'bram').hp).toBe(20);
+    expect([works(s), s.money]).toEqual([scrap, cash - 100 * HEAL_GOLD]);
     const ids = wagonsOf(s).map((w) => w.id);
     s = deal(s, { do: 'order', ids: [...ids].reverse() });
     expect(wagonsOf(s).map((w) => w.id)).toEqual([...ids].reverse());
-    if (s.survival?.works) s.survival.works.points = 0;
-    expect(refused(s, { do: 'heal', id: 'bram' })).toMatch(/pièce/);
+    s.money = 0;
+    expect(refused(s, { do: 'heal', id: 'bram' })).toMatch(/po/);
   });
-  it('la braise paie les gens', () => {
+  it('l’or paie les gens, la braise nourrit Grand-Mère', () => {
     let s = rich(halted());
     const [first] = road(s).market?.recruits ?? [];
     if (!first) throw new Error();
     expect(refused(s, { do: 'recruit', companion: first })).toMatch(/couchette/);
     s.creatures = s.creatures.filter((c) => c.id !== 'aldis');
+    const cash = s.money;
     s = deal(s, { do: 'recruit', companion: first });
-    expect(road(s).fuel).toBe(18);
+    expect(road(s).fuel).toBe(20);
+    expect(s.money).toBe(cash - 100 * RECRUIT_GOLD);
     const pick = road(s).market?.pilots.find((p) => p !== 'cocher');
     if (!pick) throw new Error();
     s = deal(s, { do: 'pilot', pilot: pick });
@@ -414,12 +422,16 @@ describe('la halte', () => {
     const fuel = road(s).fuel;
     s = deal(s, { do: 'swap', give: 'fuel' });
     expect([road(s).fuel, works(s)]).toEqual([fuel - 1, 62]);
+    const rich2 = s.money;
+    s = deal(s, { do: 'swap', give: 'gold' });
+    expect([s.money, works(s)]).toEqual([rich2 - 800, 63]);
   });
-  it('pilote mort : un cocher se trouve toujours, pour 1 braise', () => {
+  it('pilote mort : un cocher se trouve toujours, pour quelques pièces d’or', () => {
     let s = rich(halted());
+    const cash = s.money;
     Object.assign(creature(s, 'garde-1'), { dead: true, hp: 0 });
     s = deal(s, { do: 'pilot', pilot: 'cocher' });
-    expect(road(s).fuel).toBe(19);
+    expect(s.money).toBe(cash - 100 * COCHER_GOLD);
     expect(creature(s, 'garde-1').pos.x).toBe(BENCH_X);
   });
   it('les vœux de la Chapelle se paient à la poursuite suivante', () => {

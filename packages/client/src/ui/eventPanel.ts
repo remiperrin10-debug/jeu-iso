@@ -9,6 +9,7 @@ import {
   TALES,
   WAGONS,
   aidFor,
+  goldOwned,
   eventProblem,
   isFinale,
   meets,
@@ -49,7 +50,7 @@ export function eventPanel(v: EventView): HTMLElement[] {
       h(
         'span',
         { class: 'gp-sub rr-purse' },
-        `${s.survival?.works?.points ?? 0} pièces · ${s.road?.fuel ?? 0} braise · ${crans(s.road?.trip?.lead ?? 0)} d’avance`,
+        `${goldOwned(s)} po · ${s.survival?.works?.points ?? 0} pièces · ${s.road?.fuel ?? 0} braise · ${crans(s.road?.trip?.lead ?? 0)} d’avance`,
       ),
     ),
     h(

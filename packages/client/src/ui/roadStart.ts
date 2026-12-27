@@ -1,5 +1,13 @@
 /** Rogue Road, lot 8 : avant de partir, le convoi de départ et le degré. */
-import { DEGREES, MAX_DEGREE, STARTS, WAGONS, degreeDef, startById } from '@jeu-iso/shared';
+import {
+  DEGREES,
+  MAX_DEGREE,
+  START_GOLD,
+  STARTS,
+  WAGONS,
+  degreeDef,
+  startById,
+} from '@jeu-iso/shared';
 import type { StartId } from '@jeu-iso/shared';
 import { h } from './dom.ts';
 import { degreeOpen, startOpen } from './unlocks.ts';
@@ -60,7 +68,7 @@ export function roadStartPicker(now: RoadStart, set: (x: RoadStart) => void): HT
             'span',
             {},
             open
-              ? `${x.wagons.map((k) => WAGONS[k].name.replace(/^(Le|La) /, '')).join(', ')}${x.buggy ? ', et la Guêpe' : ''}. ${x.text} ${x.works} pièces, ${x.fuel} braise.`
+              ? `${x.wagons.map((k) => WAGONS[k].name.replace(/^(Le|La) /, '')).join(', ')}${x.buggy ? ', et la Guêpe' : ''}. ${x.text} ${START_GOLD} po, ${x.works} pièces, ${x.fuel} braise.`
               : x.opens,
           ),
         );

@@ -46,7 +46,7 @@ import {
 } from '../src/index.ts';
 import type { Creature, Ctx, GameState, KitId, Stop, Trip, World } from '../src/index.ts';
 import { applyDamage } from '../src/combat/core.ts';
-import { apply, arenaWorld } from './helpers/combat.ts';
+import { apply, arenaWorld, takePrize } from './helpers/combat.ts';
 import { constantRoller } from './helpers/survie.ts';
 
 const world: World = arenaWorld(5, 5);
@@ -149,10 +149,9 @@ describe('Les trois actes', () => {
     expect(s.creatures.filter((c) => c.side === 'enemy' && !c.dead && !c.leftBehind)).toEqual([]);
     pursuitWon(ctx);
     expect(road(s).event?.id).toBe('trophee-1');
-    const works = s.survival?.works?.points ?? 0;
-    s.combat = null;
-    let g = apply(s, { type: 'roadEvent', option: 'caisse' }, world);
-    expect((g.survival?.works?.points ?? 0) - works).toBe(14);
+    const paid = takePrize(s, world);
+    let g = apply(paid, { type: 'roadEvent', option: 'caisse' }, world);
+    expect(g.money - paid.money).toBe(6000);
     g = apply(g, { type: 'roadEvent' }, world);
     expect(trip(g).act).toBe(2);
     expect(road(g).site?.kind).toBe('entracte');

@@ -5,8 +5,9 @@
  * point d'héroïsme pour se rattraper à l'arrière du convoi, à terre ; sinon il manque le reste du
  * combat. Un garde est perdu pour la partie, un ennemi est éliminé.
  */
-import type { Ctx } from '../combat/core.ts';
+import type { Ctx, ModifierPart } from '../combat/core.ts';
 import {
+  adjustDamage,
   applyDamage,
   decide,
   die,
@@ -14,11 +15,12 @@ import {
   log,
   occupant,
   rollCheck,
+  rollDice,
   saveParts,
   setProne,
   templateOf,
 } from '../combat/core.ts';
-import { canAct } from '../rules/geometry.ts';
+import { canAct, distanceFeet } from '../rules/geometry.ts';
 import { GRAB_EDGE_DC } from '../combat/chasm.ts';
 import { heroPointsEligible, heroPointsOf } from '../combat/heroPoints.ts';
 import { MIDI_ID } from '../data/roadFoes.ts';
@@ -40,6 +42,7 @@ import {
   working,
 } from './layout.ts';
 import { closeRanks, moduleOn } from './foeConvoy.ts';
+import { hasCard, hasFind } from './owned.ts';
 import { gripe } from './passengers.ts';
 import type { RoadVehicle, WagonKind } from './types.ts';
 import { roadMoved } from './vehicles.ts';
@@ -51,6 +54,7 @@ export function solidity(s: Ctx['s'], v: RoadVehicle): number {
   return (
     VEHICLE_HARDNESS +
     (v.kind === 'plateau' && v.up === 'b' ? 5 : 0) +
+    (hasCard(s, 'toles') ? 3 : 0) +
     (working(s, 'forge')?.up === 'b' ? 3 : 0)
   );
 }
@@ -101,6 +105,17 @@ export function swept(ctx: Ctx, c: Creature): void {
     c.hp = 0;
     die(ctx, c);
     c.fallen = true;
+    if (c.side === 'enemy') roadTakes(ctx, c, from);
+    return;
+  }
+  // Le chat des Brandon, une fois par combat.
+  const cat = hasFind(ctx.s, 'chat') && !road.catUsed ? rearCell(ctx, c) : undefined;
+  if (cat) {
+    road.catUsed = true;
+    c.pos = cat;
+    ctx.events.push({ type: 'fell', creatureId: c.id, from, to: cat });
+    call(ctx, `${c.name} est repêché à l’arrière. Le chat des Brandon n’a pas bougé.`, 'good');
+    setProne(ctx, c, 'se hisse à bord');
     return;
   }
   const points = moduleOn(ctx.s, 'doom') ? 0 : heroPointsOf(c);
@@ -136,6 +151,48 @@ export function swept(ctx: Ctx, c: Creature): void {
   c.restraint = null;
 }
 
+/** Cartes « Planches savonnées » et « Pied de convoyeur ». */
+const footing = (s: Ctx['s'], c: Creature): ModifierPart[] => [
+  ...(c.side === 'enemy' && hasCard(s, 'savon')
+    ? [{ label: 'planches savonnées', value: -3 }]
+    : []),
+  ...(c.side === 'party' && hasCard(s, 'pied') ? [{ label: 'pied de convoyeur', value: 4 }] : []),
+];
+
+/** Un ennemi vient de tomber sur la route : ce que vos cartes en font. */
+function roadTakes(ctx: Ctx, c: Creature, from: Pos): void {
+  const s = ctx.s;
+  const others = (feet: number): Creature[] =>
+    s.creatures.filter(
+      (x) =>
+        x.side === 'enemy' &&
+        x.id !== c.id &&
+        !x.dead &&
+        !x.structure &&
+        x.mapId === ROAD_MAP &&
+        distanceFeet(x.pos, from) <= feet,
+    );
+  if (hasCard(s, 'prend')) {
+    const scared = others(30).filter((x) => x.frightened < 1);
+    for (const x of scared) {
+      x.frightened = 1;
+      ctx.events.push({ type: 'conditionChanged', creatureId: x.id, text: 'Effrayé 1' });
+    }
+    if (scared.length > 0)
+      log(ctx, 'info', `La route l’a pris : ${scared.map((x) => x.name).join(', ')} effrayés 1.`);
+  }
+  if (hasCard(s, 'brule')) {
+    const near = others(10);
+    if (near.length === 0) return;
+    const roll = rollDice(ctx, 2, 6);
+    log(ctx, 'damage', `La Route brûle : ${roll.text} = ${roll.total} de feu.`);
+    const quiet = ctx.quietDamage;
+    ctx.quietDamage = true;
+    for (const x of near) applyDamage(ctx, x, adjustDamage(ctx, x, roll.total, 'fire'), false);
+    ctx.quietDamage = quiet ?? false;
+  }
+}
+
 /** `c` bascule d'un plancher ; `edge` : la dernière case sûre, où il peut se retenir. */
 export function fallOffRoad(ctx: Ctx, c: Creature, edge: Pos): void {
   if (flies(ctx.world, c)) {
@@ -148,7 +205,7 @@ export function fallOffRoad(ctx: Ctx, c: Creature, edge: Pos): void {
     ? rollCheck(
         ctx,
         c,
-        [...saveParts(ctx.world, c, 'reflex', 0, true), ...braced(ctx.s, c)],
+        [...saveParts(ctx.world, c, 'reflex', 0, true), ...braced(ctx.s, c), ...footing(ctx.s, c)],
         GRAB_EDGE_DC,
         {
           label: 'Se rattraper au bord',
@@ -190,9 +247,15 @@ function drop(ctx: Ctx, c: Creature, edge: Pos): void {
 /** Sauter pendant que le convoi louvoie : false s'il n'arrive pas en face. */
 export function clearsTheGap(ctx: Ctx, c: Creature): boolean {
   const { label, bonus } = boardSkill(ctx.world, c);
-  const degree = rollCheck(ctx, c, [{ label, value: bonus }], weaveDc(ctx.s), {
-    label: 'Sauter, le convoi louvoie',
-  });
+  const degree = rollCheck(
+    ctx,
+    c,
+    [{ label, value: bonus }, ...footing(ctx.s, c).filter((p) => p.value > 0)],
+    weaveDc(ctx.s),
+    {
+      label: 'Sauter, le convoi louvoie',
+    },
+  );
   return degree === 'success' || degree === 'critSuccess';
 }
 

@@ -63,8 +63,18 @@ export function openScene(ctx: Ctx, road: RoadState, id: Scene['id']): void {
   log(ctx, 'turn', scene.story[0] ?? 'Le convoi s’arrête.');
 }
 
-export function choiceCost(c: SceneChoice): { works: number; fuel: number; lead: number } {
-  return { works: c.cost?.works ?? 0, fuel: c.cost?.fuel ?? 0, lead: c.cost?.lead ?? 0 };
+export function choiceCost(c: SceneChoice): {
+  works: number;
+  fuel: number;
+  lead: number;
+  gold: number;
+} {
+  return {
+    gold: c.cost?.gold ?? 0,
+    works: c.cost?.works ?? 0,
+    fuel: c.cost?.fuel ?? 0,
+    lead: c.cost?.lead ?? 0,
+  };
 }
 
 export function choiceProblem(s: GameState, c: SceneChoice): string | null {
@@ -78,6 +88,7 @@ export function choiceProblem(s: GameState, c: SceneChoice): string | null {
     return `Il faudrait que ${faction.the} ${faction.likes}.`;
   const cost = choiceCost(c);
   if ((s.survival?.works?.points ?? 0) < cost.works) return `Il faut ${cost.works} pièces.`;
+  if (s.money < cost.gold * 100) return `Il faut ${cost.gold} po.`;
   if (road.fuel < cost.fuel) return `Il faut ${cost.fuel} braise.`;
   if (cost.lead > 0 && (road.trip?.lead ?? 0) <= cost.lead) return 'La nuit est trop proche.';
   return null;

@@ -119,7 +119,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
       ),
       o('coussin', 'Prendre le coussin', {
         text: 'Il est bourré de pièces. Elle se connaît.',
-        works: 6,
+        gold: 25,
         flag: 'origine-vesper',
       }),
     ],
@@ -139,7 +139,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
       o('autrement', 'Finir autrement', {
         text: 'La vieille arrache la page et la mange. « Voilà. Maintenant, je suis aussi inquiète que toi. »',
         heal: 40,
-        works: 4,
+        gold: 15,
       }),
     ],
   },
@@ -160,7 +160,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
           lead: 1,
           flag: 'origine-grisk',
         },
-        { cost: { works: 3 } },
+        { cost: { gold: 12 } },
       ),
       o(
         'nier',
@@ -168,14 +168,14 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
         {
           text: 'Il montre le sol. Il n’y a rien. L’aubergiste s’excuse, et offre le treizième repas.',
           heal: 15,
-          works: 2,
+          gold: 8,
           flag: 'origine-grisk',
         },
         {
           check: { skill: 'deception', dc: 18 },
           ko: {
             text: 'Le sol montre quelque chose. Ce n’est pas la sienne, et elle fait un signe de la main.',
-            works: -2,
+            gold: -8,
             flag: 'origine-grisk',
           },
         },
@@ -202,7 +202,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
           heal: 40,
           heroPoint: true,
         },
-        { cost: { works: 4 } },
+        { cost: { gold: 15 } },
       ),
       o('libre', 'La laisser partir', {
         text: 'Elle réfléchit, puis marche à côté, sans contrat. Les Éteints la saluent.',
@@ -303,7 +303,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
       }),
       o('chute', 'Emporter la chute', {
         text: 'Trois pouces de ciel. Personne n’en veut, sauf un collectionneur, et il paie bien.',
-        works: 6,
+        gold: 25,
         flag: 'origine-couturiere',
       }),
     ],
@@ -352,14 +352,14 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
         'Prendre des paris',
         {
           text: 'Il gagnera forcément. Il ne sait pas encore à qui réclamer.',
-          works: 7,
+          gold: 30,
           flag: 'origine-decompte',
         },
         {
           check: { skill: 'society', dc: 18 },
           ko: {
             text: 'Un gamin parie sur « jamais », et tout le monde le suit. C’est mathématiquement très agaçant.',
-            works: -2,
+            gold: -8,
             flag: 'origine-decompte',
           },
         },
@@ -397,7 +397,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
         'Dire qu’elle était bien plus grande',
         {
           text: 'À midi, elle se cogne dans une porte. Le soir, les manches sont trop courtes. Ils lui donnent tout ce qu’ils ont.',
-          works: 5,
+          gold: 20,
           heal: 10,
           flag: 'origine-ismerie',
         },
@@ -405,7 +405,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
           check: { skill: 'deception', dc: 16 },
           ko: {
             text: '« Vous lui ressemblez, en petit », dit un enfant. On les quitte vite.',
-            works: 2,
+            gold: 8,
             flag: 'origine-ismerie',
           },
         },
@@ -508,14 +508,14 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
         'Laisser parler Maître Sourcil',
         {
           text: 'Article douze, alinéa quatre. Le contrôleur repart avec une dette, et trois signatures différentes.',
-          works: 6,
+          gold: 25,
           flag: 'origine-locataire',
         },
         {
           check: { skill: 'society', dc: 18 },
           ko: {
             text: 'L’alinéa quatre a été abrogé. On paie. Mouche récupère la moitié au passage.',
-            works: -2,
+            gold: -8,
             flag: 'origine-locataire',
           },
         },
@@ -530,7 +530,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
       o('mouche', 'Chercher le contrôleur dans la poche de Mouche', {
         text: 'Sa montre, son poinçon, et son goûter. « Quel contrôleur ? »',
         heal: 10,
-        works: 3,
+        gold: 12,
         flag: 'origine-locataire',
       }),
     ],
@@ -549,7 +549,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
       }),
       o('loyer', 'Lui payer trente ans de loyer', {
         text: 'Il refuse, puis accepte, puis rend la monnaie. Il en rend trop. C’était quelqu’un de bien.',
-        works: 9,
+        gold: 35,
       }),
     ],
   },
@@ -581,7 +581,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
       o('liste', 'Prendre la liste', {
         text: 'Quarante noms. Il les apprend. Il en connaissait la moitié.',
         rep: ['cavaliers', -1],
-        works: 5,
+        gold: 20,
         flag: 'origine-sourdine',
       }),
       o('montrer', 'Lui montrer, là, tout de suite', {
@@ -676,7 +676,15 @@ export const ACT_EVENTS: readonly RoadEvent[] = [
     options: [
       o('caisse', 'La caisse', {
         text: 'Trente ans de péages. Une partie est en boutons.',
-        works: 14,
+        gold: 60,
+      }),
+      o('tampon', 'Le tampon', {
+        text: '« EXEMPTÉ ». Il marche sur tous les papiers, et même sur les gens.',
+        find: 'tampon',
+      }),
+      o('barriere', 'La barrière', {
+        text: 'Rouge et blanche, avec son contrepoids. On la monte à l’avant. Il suffira de freiner.',
+        find: 'barriere',
       }),
       o('fourgon', 'Un wagon saisi', {
         text: 'Il avait été confisqué à quelqu’un qui le tenait bien. Il démarre au premier claquement de langue.',
@@ -699,7 +707,11 @@ export const ACT_EVENTS: readonly RoadEvent[] = [
     options: [
       o('masque', 'Son masque', {
         text: 'Fendu, mais il renvoie encore. Vous y voyez votre visage, en un peu plus courageux.',
-        flag: 'masque',
+        find: 'masque',
+      }),
+      o('sermon', 'Ses derniers feuillets', {
+        text: 'Le sermon qu’il n’a pas fini. Quand on le lit tout haut, les Mèches s’arrêtent pour écouter la fin. Il n’y en a pas.',
+        find: 'sermon',
       }),
       o('chaire', 'Démonter la Chaire', {
         text: 'Du bon bois, des miroirs, et une réserve de braise sous le plancher. Il s’en servait pour chauffer ses pieds.',

@@ -34,6 +34,7 @@ import {
   MOODS,
   ORDERS,
   berths,
+  goldOwned,
   moodOf,
   pursuitOf,
   repOf,
@@ -78,7 +79,11 @@ import { approachPanel } from './approachPanel.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { aidLine, eventPanel } from './eventPanel.ts';
 import { haltPanel } from './haltPanel.ts';
-import type { HaltTab } from './haltPanel.ts';
+import type { HaltTab, Stall } from './haltPanel.ts';
+import { lastCrew, rememberCrew, takeSame, wantSame } from './lastCrew.ts';
+import { prizePanel } from './prizePanel.ts';
+import { recruitCard } from './statCard.ts';
+import { ownedLine, po } from './roadGoods.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 import { FatePanel } from './fatePanel.ts';
 import { crans, journeyPanel, nightPanel } from './journeyPanel.ts';
@@ -124,6 +129,9 @@ export class RoadPanel {
   /** La halte entre deux poursuites. */
   private readonly halt = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
   private haltTab: HaltTab = 'lieu';
+  private stall: Stall = 'cartes';
+  /** Trois récompenses après un combat gagné. */
+  private readonly prize = h('div', { class: 'gp-panel rr-offer rr-prize hidden', role: 'dialog' });
   /** La carte de la Route, et ce que la nuit demande. */
   private readonly journey = h('div', { class: 'gp-panel jr-panel hidden' });
   private readonly night = h('div', { class: 'gp-panel rr-offer hidden' });
@@ -181,6 +189,7 @@ export class RoadPanel {
       this.event,
       this.walk,
       this.night,
+      this.prize,
       this.fate.el,
       this.end,
       this.modal,
@@ -235,11 +244,14 @@ export class RoadPanel {
     this.fate.sync(s);
     // Tant que la roue tourne, rien derrière ne dit ce qu'elle a donné.
     const spun = !this.fate.open;
+    // La récompense se choisit avant tout le reste, une fois le dernier coup joué.
+    const won = !!road.prize && !this.busy;
     const show = (el: HTMLElement, on: boolean): void =>
-      void el.classList.toggle('hidden', !on || !spun);
+      void el.classList.toggle('hidden', !on || !spun || (won && el !== this.prize));
+    show(this.prize, won);
     this.refreshSetup(road.step === 'setup');
     show(this.crew, road.step === 'crew');
-    const halted = road.step === 'halt' && !this.busy;
+    const halted = road.step === 'halt' && !this.busy && !road.prize;
     // Au départ, la première chose à faire est de choisir une route.
     if (halted && road.site?.kind === 'depart' && this.mapSeen !== 'depart') {
       this.mapSeen = 'depart';
@@ -259,7 +271,7 @@ export class RoadPanel {
     show(this.offer, road.step === 'offer');
     this.veil.classList.toggle(
       'hidden',
-      spun && !['offer', 'night', 'event'].includes(road.step) && !(halted && this.mapOpen),
+      spun && !won && !['offer', 'night', 'event'].includes(road.step) && !(halted && this.mapOpen),
     );
     show(this.strip, road.step === 'chase');
     // Le dernier coup d'abord, le bilan ensuite.
@@ -268,9 +280,19 @@ export class RoadPanel {
     if (!['crew', 'halt', 'approach'].includes(road.step) && this.tool) this.setTool(null);
     if (road.step !== 'halt') this.haltTab = 'lieu';
     if (road.step === 'chase') this.drawStrip(s);
-    const key = `${road.step}|${s.rev}|${this.tool ?? ''}|${this.mapOpen}|${this.spot}`;
+    const key = `${road.step}|${s.rev}|${this.tool ?? ''}|${this.mapOpen}|${this.spot}|${won}`;
     if (key === this.key) return;
     this.key = key;
+    this.prize.replaceChildren(
+      ...prizePanel({
+        state: s,
+        world: this.session.world,
+        pick: (index) => {
+          sound.play('bienfait', { duck: true });
+          this.act({ type: 'roadPrize', index });
+        },
+      }),
+    );
     if (road.step === 'crew') this.drawCrew(s);
     if (road.step === 'halt') this.drawHalt(s);
     if (road.step === 'halt' && this.mapOpen) this.drawJourney(s);
@@ -330,6 +352,11 @@ export class RoadPanel {
       return;
     }
     if (this.form) return;
+    if (takeSame() && this.sameAgain()) {
+      // L'état vient de changer sous nos pieds : on redessine avec le neuf.
+      queueMicrotask(() => this.refresh());
+      return;
+    }
     const form: HeroSetupForm = new HeroSetupForm({
       road: true,
       submit: (spec, prepared) => {
@@ -344,6 +371,27 @@ export class RoadPanel {
     this.form = form;
     this.modal.replaceChildren(this.form.el);
     this.modal.classList.remove('hidden');
+  }
+
+  /** « Repartir avec les mêmes » : héros, convoi, degré, recrues et pilote. Vrai : c'est fait. */
+  private sameAgain(): boolean {
+    const x = lastCrew();
+    if (!x) return false;
+    const { spec, prepared, start, degree } = x;
+    if (this.session.act({ type: 'roadSetup', start, degree })) return false;
+    if (this.session.act({ type: 'configureHero', spec, prepared })) return false;
+    this.sameCrew();
+    return true;
+  }
+
+  private sameCrew(): void {
+    const x = lastCrew();
+    if (!x) return;
+    this.session.act({
+      type: 'roadCrew',
+      companions: x.companions.slice(0, berths(this.session.state)),
+    });
+    this.session.act({ type: 'roadPilot', pilot: x.pilot });
   }
 
   // ------------------------------------------------------------------------------------------
@@ -530,6 +578,13 @@ export class RoadPanel {
         state: s,
         world: this.session.world,
         tab: this.haltTab,
+        stall: this.stall,
+        setStall: (stall) => {
+          this.stall = stall;
+          this.key = '';
+          this.refresh();
+          this.halt.querySelector('.gp-body')?.scrollTo(0, 0);
+        },
         setTab: (tab) => {
           this.haltTab = tab;
           if (tab !== 'ouvrages') this.setTool(null);
@@ -564,6 +619,15 @@ export class RoadPanel {
         : [...aboard.slice(aboard.length >= berths(s) ? 1 : 0), id];
       if (!this.act({ type: 'roadCrew', companions: next })) sound.play('ui-clic');
     };
+    // Proposé tant que l'équipe n'est pas déjà celle-là.
+    const last = lastCrew();
+    const wanted = last?.companions.slice(0, berths(s)) ?? [];
+    const same =
+      last && wanted.length > 0 && !wanted.every((id) => aboard.includes(id))
+        ? [...wanted.map((id) => companionSpec(id).name), pilotOfTemplate(last.pilot).name].join(
+            ', ',
+          )
+        : '';
     const works = s.survival?.works?.points ?? 0;
     const scroll = this.crew.querySelector('.gp-body')?.scrollTop ?? 0;
     this.crew.replaceChildren(
@@ -592,21 +656,20 @@ export class RoadPanel {
               'button',
               {
                 type: 'button',
-                class: `rr-recruit${aboard.includes(id) ? ' on' : ''}`,
+                class: `rr-pilot rr-recruit${aboard.includes(id) ? ' on' : ''}`,
                 title: t?.summary ?? '',
                 onclick: () => toggle(id),
               },
               portraitImg(id),
-              h('b', {}, spec.name),
-              h('small', {}, (t?.summary ?? '').split(',').slice(0, 2).join(',')),
+              t ? recruitCard(id, spec.name, t) : h('b', {}, spec.name),
             );
           }),
         ),
-        h('h3', {}, `Aux rênes : ${s.road?.fuel ?? 0} braise`),
+        h('h3', {}, `Aux rênes : ${goldOwned(s)} po`),
         h(
           'p',
           { class: 'gp-hint' },
-          'À chaque round, vous choisissez ce que votre pilote tente. Les autres se paient en braise : autant de galops en moins. Tombé, un pilote est perdu, et un garde le remplace.',
+          'À chaque round, vous choisissez ce que votre pilote tente. Les autres se paient en or : autant de moins chez le marchand. Tombé, un pilote est perdu, et un garde le remplace.',
         ),
         h(
           'div',
@@ -629,7 +692,7 @@ export class RoadPanel {
                 'span',
                 {},
                 h('b', {}, p.name),
-                h('i', {}, `${p.role} · ${p.cost ? `${p.cost} braise` : 'gratuit'}`),
+                h('i', {}, `${p.role} · ${p.cost ? po(p.cost) : 'gratuit'}`),
                 h('small', { class: 'plus' }, p.strong),
                 p.weak ? h('small', { class: 'moins' }, p.weak) : null,
               ),
@@ -662,7 +725,12 @@ export class RoadPanel {
           },
           `Pilote : ${pilotOfTemplate(s.road?.pilot).name}`,
         ),
-        aboard.length < berths(s)
+        same
+          ? button('Les mêmes que la dernière fois', () => this.sameCrew(), {
+              title: same,
+            })
+          : null,
+        aboard.length < berths(s) && !same
           ? h('span', { class: 'gp-sub' }, 'Il reste de la place à bord.')
           : null,
         button(
@@ -670,6 +738,18 @@ export class RoadPanel {
           () => {
             this.setTool(null);
             sound.play('evenement', { duck: true });
+            const hero = s.creatures.find((c) => c.id === s.survival?.heroId);
+            if (s.survival?.hero)
+              rememberCrew({
+                spec: s.survival.hero,
+                prepared: (hero?.spellcasting?.slots ?? [])
+                  .filter((x) => x.kind !== 'font')
+                  .map((x) => x.spellId),
+                start: s.road?.start ?? 'postale',
+                degree: s.road?.degree ?? 0,
+                companions: aboard,
+                pilot: pilotOfTemplate(s.road?.pilot).id,
+              });
             this.act({ type: 'roadDepart' });
           },
           { primary: true },
@@ -981,6 +1061,7 @@ export class RoadPanel {
             ? h('span', { class: 'rr-item' }, `Avance sur la nuit : ${crans(road.trip.lead)}`)
             : null,
         ),
+        ownedLine(s),
         mood === 'calm' ? null : h('div', {}, h('b', {}, MOODS[mood].name), ` ${MOODS[mood].text}`),
         h(
           'button',
@@ -1126,6 +1207,7 @@ export class RoadPanel {
           ` ${next ?? 'rien d’annoncé.'}`,
         ),
         h('div', {}, scene.aim),
+        ownedLine(s),
       ),
     );
   }
@@ -1370,7 +1452,15 @@ export class RoadPanel {
         h(
           'div',
           { class: 'sv-run-buttons' },
-          button('Repartir', () => this.links.restart(), { primary: true }),
+          button(
+            'Repartir avec les mêmes',
+            () => {
+              wantSame();
+              this.links.restart();
+            },
+            { primary: true, disabled: lastCrew() ? false : 'Pas encore d’équipe retenue.' },
+          ),
+          button('Changer d’équipe', () => this.links.restart()),
           button('Accueil', () => this.links.home()),
           button('Voir la route', () => this.end.classList.add('hidden')),
         ),

@@ -57,6 +57,7 @@ import { facingFromStep } from '../grid/directions.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
 import { isValidStep } from '../grid/neighbors.ts';
 import type { Cell } from '../grid/types.ts';
+import { choosePrize } from '../road/prizes.ts';
 import { createRoller } from '../rules/dice.ts';
 import { pathCostFeet, stridesNeeded } from '../rules/movement.ts';
 import { livingOnMap, placeAround } from './formation.ts';
@@ -70,6 +71,15 @@ import type {
   RejectReason,
   World,
 } from './types.ts';
+
+/** Ce qui se paie en or à l'intendant de la survie : la Route a ses propres marchands. */
+const SURVIVAL_TRADE: ReadonlySet<Intent['type']> = new Set([
+  'survivalBuy',
+  'careFor',
+  'trainCompanion',
+  'sellPieces',
+  'rerollMarket',
+]);
 
 function reject(reason: RejectReason, message: string): IntentResult {
   return { ok: false, reason, message };
@@ -110,6 +120,10 @@ export function applyIntent(
   }
   if (state.road?.fate && intent.type !== 'roadFate' && /^(road|move$)/.test(intent.type))
     return reject('not_allowed', 'Un jet attend votre décision.');
+  if (state.road?.prize && intent.type !== 'roadPrize' && /^(road|move$)/.test(intent.type))
+    return reject('not_allowed', 'Choisissez d’abord votre récompense.');
+  if (state.road && SURVIVAL_TRADE.has(intent.type))
+    return reject('not_allowed', 'Pas d’intendant sur la Route.');
   switch (intent.type) {
     case 'select':
       return applySelect(state, intent.characterIds);
@@ -184,6 +198,8 @@ export function applyIntent(
         intent,
         answers,
       );
+    case 'roadPrize':
+      return applyWithCtx(state, world, (ctx) => choosePrize(ctx, intent.index), intent, answers);
     case 'roadFate':
       return applyWithCtx(state, world, (ctx) => fateIntent(ctx, intent.reroll), intent, answers);
     case 'roadWalk':

@@ -20,6 +20,8 @@ import { DEGREE_LABELS, degreeChances, degreeOf } from '../rules/checks.ts';
 import { canAct } from '../rules/geometry.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
 import { hurtVehicle, loseVehicle } from './falls.ts';
+import { hasCard } from './owned.ts';
+import { firebolt } from '../combat/siege.ts';
 import {
   ROAD_MAP,
   chariotsOf,
@@ -164,7 +166,7 @@ export function openSalvo(ctx: Ctx): void {
   // Chacun vise ailleurs : le meilleur coup, puis les wagons de la queue.
   const spare = [...wagonsOf(s)].reverse();
   road.salvo = {
-    left: ourGuns(s).map((c) => c.id),
+    left: ourGuns(s).flatMap((c) => (hasCard(s, 'salve') ? [c.id, c.id] : [c.id])),
     threats: theirGuns(s).flatMap((v, i) => {
       const w = spare[i - 1];
       const p = i === 0 || !w ? at : { x: w.x + 3, y: w.y + 1 };
@@ -198,7 +200,7 @@ const crewOn = (s: GameState, v: RoadVehicle): Creature[] =>
 /** Bonus de baliste (8 + niveau du héros), contre un DD selon ce que l'on vise. */
 export function salvoOdds(s: GameState, world: World, v: RoadVehicle, aim: SalvoAim): SalvoOdds {
   const level = s.survival?.level ?? 3;
-  const bonus = 8 + level;
+  const bonus = 8 + level + (hasCard(s, 'sifflet') ? 1 : 0);
   const driver = driverOf(s, v);
   const dc =
     aim === 'hull'
@@ -221,7 +223,8 @@ export function salvoShot(ctx: Ctx, shot: { gun: string; vehicleId: string; aim:
   if (!v) fail('invalid_target', 'Ce char n’est plus là.');
   const why = salvoProblem(s, v, shot.aim);
   if (why) fail('not_allowed', why);
-  salvo.left = salvo.left.filter((id) => id !== shot.gun);
+  const used = salvo.left.indexOf(shot.gun);
+  salvo.left = salvo.left.filter((_, i) => i !== used);
   const { bonus, dc } = salvoOdds(s, ctx.world, v, shot.aim);
   const natural = ctx.dice.die(20);
   const degree = degreeOf(natural + bonus, dc, natural);
@@ -236,12 +239,13 @@ export function salvoShot(ctx: Ctx, shot: { gun: string; vehicleId: string; aim:
 function land(ctx: Ctx, v: RoadVehicle, aim: SalvoAim, crit: boolean): string {
   const s = ctx.s;
   const times = crit ? 2 : 1;
+  const more = hasCard(s, 'carreaux') ? 1 : 0;
   if (aim === 'gun') {
     v.gun = 'broken';
     return `Le mangonneau de ${v.name} vole en éclats. Il ne tirera pas.`;
   }
   if (aim === 'hull') {
-    const n = rollDice(ctx, 4, 8).total * times;
+    const n = rollDice(ctx, 4 + more, 8).total * times;
     const before = v.hp;
     hurtVehicle(ctx, v, n, 'Le trait de baliste');
     if (v.hp > 0) return `${v.name} perd ${before - v.hp} PV (${v.hp}/${v.hpMax}).`;
@@ -252,15 +256,19 @@ function land(ctx: Ctx, v: RoadVehicle, aim: SalvoAim, crit: boolean): string {
   if (aim === 'driver') {
     const driver = driverOf(s, v);
     if (!driver) return 'Personne aux rênes.';
-    const n = (rollDice(ctx, 2, 8).total + 2) * times;
+    const n = (rollDice(ctx, 2 + more, 8).total + 2) * times;
     applyDamage(ctx, driver, adjustDamage(ctx, driver, n, 'piercing'), crit);
+    if (!driver.dead) firebolt(ctx, driver);
     return driver.dead || driver.hp <= 0
       ? `${driver.name} tombe : plus personne ne tient les rênes de ${v.name}.`
       : `${driver.name} : ${n} dégâts, il tient encore.`;
   }
-  const n = rollDice(ctx, 2, 8).total * times;
+  const n = rollDice(ctx, 2 + more, 8).total * times;
   const hit = crewOn(s, v);
-  for (const c of hit) applyDamage(ctx, c, adjustDamage(ctx, c, n, 'piercing'), false);
+  for (const c of hit) {
+    applyDamage(ctx, c, adjustDamage(ctx, c, n, 'piercing'), false);
+    if (!c.dead) firebolt(ctx, c);
+  }
   const down = hit.filter((c) => c.dead || c.hp <= 0).length;
   return `${n} dégâts à chacun sur le pont de ${v.name}${down ? `, ${down} à terre` : ''}.`;
 }

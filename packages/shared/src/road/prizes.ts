@@ -1,0 +1,415 @@
+/**
+ * Rogue Road, après le test joueur, lot B : ce que l'on gagne et ce que l'on achète.
+ *
+ * Trois monnaies : les pièces d'or paient les gens, les armes et les cartes ; les pièces de
+ * construction, les wagons ; la braise fait avancer. Après chaque combat gagné, une récompense parmi
+ * trois : une carte, un objet, de l'or. Les objets sont ceux de Pathfinder 2e, au prix du Player Core
+ * et du GM Core (runes de haut niveau réduites, comme en survie) ; l'acte dit ce que l'on trouve.
+ */
+import type { Ctx } from '../combat/core.ts';
+import { fail, log } from '../combat/core.ts';
+import { formatMoney, itemById } from '../data/equipment.ts';
+import { WEAPONS } from '../data/items.ts';
+import { ROAD_CARDS, roadCardById } from '../data/roadCards.ts';
+import type { RoadCard, RoadCardId } from '../data/roadCards.ts';
+import { FINDS, findById } from '../data/roadFinds.ts';
+import type { FindId } from '../data/roadFinds.ts';
+import type { Creature, GameState, World } from '../state/types.ts';
+import type { Rarity } from '../survival/cards.ts';
+import type { Reward } from '../survival/hero.ts';
+import {
+  SHOP,
+  addItem,
+  aliveCompanions,
+  goldReward,
+  grantItem,
+  offered,
+  owns,
+  pick,
+  runeUseless,
+  servesWhom,
+} from '../survival/shop.ts';
+import type { ShopEntry } from '../survival/shop.ts';
+import { actOf } from './journey.ts';
+import { wagonsOf } from './layout.ts';
+import { hasCard, hasFind } from './owned.ts';
+import type { RoadPrize } from './types.ts';
+
+export type { RoadPrize } from './types.ts';
+
+const act = (s: GameState): 1 | 2 | 3 => (s.road?.trip ? actOf(s.road.trip) : 1);
+
+/** Pièces d'or au départ. */
+export const START_GOLD = 30;
+/** Ramassé après chaque combat gagné ; la bourse que l'on peut choisir en plus. */
+export const LOOT_GOLD: Readonly<Record<1 | 2 | 3, number>> = { 1: 12, 2: 20, 3: 35 };
+export const PURSE_GOLD: Readonly<Record<1 | 2 | 3, number>> = { 1: 30, 2: 55, 3: 90 };
+/** Valeur de l'objet proposé, en po. */
+const THING_WORTH: Readonly<Record<1 | 2 | 3, number>> = { 1: 40, 2: 75, 3: 130 };
+/** Prix d'une carte chez un marchand, en po. */
+export const CARD_GOLD: Readonly<Record<Rarity, number>> = { 1: 30, 2: 55, 3: 100 };
+/** Chances d'une carte commune, puis rare ; le reste, épique (sur 100). */
+const ODDS: Readonly<Record<1 | 2 | 3, readonly [number, number]>> = {
+  1: [68, 28],
+  2: [46, 42],
+  3: [28, 47],
+};
+/** Vague de la survie qui donnerait les mêmes articles : l'acte en débloque de plus rares. */
+const TIER: Readonly<Record<1 | 2 | 3, number>> = { 1: 2, 2: 6, 3: 11 };
+export const GOODS = 4;
+export const ARMS = 3;
+export const SUPPLIES = 3;
+export const CARDS_SOLD = 3;
+
+// ---------------------------------------------------------------------------------------------
+// L'or
+// ---------------------------------------------------------------------------------------------
+
+export const goldOwned = (s: GameState): number => Math.floor(s.money / 100);
+
+/** Gagner ou dépenser de l'or, en po. */
+export function moveGold(ctx: Ctx, po: number): void {
+  const before = ctx.s.money;
+  ctx.s.money = Math.max(0, before + Math.round(po * 100));
+  if (ctx.s.money !== before)
+    ctx.events.push({ type: 'moneyChanged', delta: ctx.s.money - before });
+}
+
+/** Un prix en po, une fois le tampon et la mauvaise réputation comptés. */
+export const asked = (s: GameState, po: number): number =>
+  Math.max(
+    1,
+    Math.round(po * (hasFind(s, 'tampon') ? 0.75 : 1) * (1 + 0.1 * (s.road?.robbed ?? 0))),
+  );
+
+export const goldProblem = (s: GameState, cp: number): string | null =>
+  s.money < cp ? `Il faut ${formatMoney(cp)}.` : null;
+
+// ---------------------------------------------------------------------------------------------
+// Les cartes
+// ---------------------------------------------------------------------------------------------
+
+export const cardsOf = (s: GameState): RoadCard[] =>
+  (s.road?.cards ?? []).flatMap((id) => roadCardById(id) ?? []);
+
+/** Les cartes que l'on a déjà et qui se renforcent avec celle-ci. */
+export const answersTo = (s: GameState, card: RoadCard): RoadCard[] =>
+  cardsOf(s).filter((x) => x.id !== card.id && x.tags.some((t) => card.tags.includes(t)));
+
+const rollRarity = (ctx: Ctx, least: Rarity): Rarity => {
+  const [common, rare] = ODDS[act(ctx.s)];
+  const n = ctx.dice.die(100);
+  const r: Rarity = n <= common ? 1 : n <= common + rare ? 2 : 3;
+  return r < least ? least : r;
+};
+
+/** Une carte que l'on n'a pas ; celles qui répondent aux vôtres sortent deux fois plus. */
+export function drawCard(
+  ctx: Ctx,
+  least: Rarity = 1,
+  not: readonly string[] = [],
+): RoadCard | null {
+  const s = ctx.s;
+  const left = ROAD_CARDS.filter(
+    (x) => !hasCard(s, x.id) && !not.includes(x.id) && (!needsGun(x) || armed(s)),
+  );
+  const want = rollRarity(ctx, least);
+  // Plus rien de cette rareté : la plus proche.
+  const near = [...new Set(left.map((x) => x.rarity))].sort(
+    (a, b) => Math.abs(a - want) - Math.abs(b - want),
+  )[0];
+  const pool = left
+    .filter((x) => x.rarity === near)
+    .flatMap((x) => (answersTo(s, x).length > 0 ? [x, x] : [x]));
+  return pick(ctx, pool) ?? null;
+}
+
+/** Sans Tour, une carte de baliste pure ne sert à rien. */
+const needsGun = (x: RoadCard): boolean =>
+  x.tags.length > 0 && x.tags[0] === 'baliste' && x.id !== 'sifflet';
+const armed = (s: GameState): boolean => wagonsOf(s).some((w) => w.kind === 'tour');
+
+/** PV de plus que chaque wagon doit à « Planches neuves ». */
+export const PLANKS_HP = 15;
+export const HIDE_HP = 25;
+
+export function giveCard(ctx: Ctx, id: RoadCardId): void {
+  const s = ctx.s;
+  const road = s.road;
+  const card = roadCardById(id);
+  if (!road || !card || hasCard(s, id)) return;
+  road.cards = [...(road.cards ?? []), id];
+  if (id === 'planches')
+    for (const w of wagonsOf(s)) {
+      w.hpMax += PLANKS_HP;
+      if (w.hp > 0) w.hp += PLANKS_HP;
+    }
+  if (id === 'cuir') {
+    const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
+    if (beast) {
+      beast.bonusHp = (beast.bonusHp ?? 0) + HIDE_HP;
+      if (!beast.dead) beast.hp += HIDE_HP;
+    }
+  }
+  log(ctx, 'info', `Carte « ${card.name} » : ${card.effect}`);
+}
+
+export function giveFind(ctx: Ctx, id: FindId): void {
+  const road = ctx.s.road;
+  const x = findById(id);
+  if (!road || !x || hasFind(ctx.s, id)) return;
+  road.finds = [...(road.finds ?? []), id];
+  log(ctx, 'info', `${x.name} : ${x.effect}`);
+}
+
+export const findsOf = (s: GameState): typeof FINDS => FINDS.filter((x) => hasFind(s, x.id));
+
+// ---------------------------------------------------------------------------------------------
+// Les objets
+// ---------------------------------------------------------------------------------------------
+
+const team = (s: GameState): Creature[] => {
+  const hero = s.creatures.find((c) => c.id === s.survival?.heroId && !c.dead);
+  return [...(hero ? [hero] : []), ...aliveCompanions(s)];
+};
+
+/** Ceux à qui cet article sert ; toute l'équipe quand il va à tout le monde. */
+export function usersOf(s: GameState, world: World, id: string): Creature[] {
+  const names = servesWhom(s, world, id);
+  return names ? team(s).filter((c) => names.includes(c.name)) : team(s);
+}
+
+/** Pourquoi cet article ne servirait pas, ou null. */
+export function thingUseless(s: GameState, world: World, id: string): string | null {
+  const def = itemById(id);
+  const rune = runeUseless(s, id);
+  if (rune) return rune;
+  if ((def.wand || def.permanent || def.worn) && owns(s, id)) return 'Vous l’avez déjà.';
+  return usersOf(s, world, id).length > 0 ? null : 'Ne sert à personne chez vous.';
+}
+
+/** Ce que l'on peut trouver dans cet acte. */
+const onRoad = (ctx: Ctx, keep: (e: ShopEntry) => boolean): ShopEntry[] =>
+  SHOP.filter(
+    (e) =>
+      e.kind === 'item' &&
+      offered(ctx.s, e.id) &&
+      e.minWave <= TIER[act(ctx.s)] &&
+      keep(e) &&
+      !thingUseless(ctx.s, ctx.world, e.id),
+  );
+
+const isCure = (id: string): boolean => /^(potion-soins|elixir|antidote)/.test(id);
+const isArm = (e: ShopEntry): boolean => !!WEAPONS[e.id];
+
+/** Plusieurs articles différents, au hasard ; dès l'acte II, la moitié au moins sont nouveaux. */
+function several(ctx: Ctx, from: readonly ShopEntry[], n: number): ShopEntry[] {
+  let left = [...from];
+  const a = act(ctx.s);
+  const out: ShopEntry[] = [];
+  while (out.length < n) {
+    const fresh =
+      a > 1 && out.length < n / 2 ? left.filter((e) => e.minWave > TIER[(a - 1) as 1 | 2]) : [];
+    const e = pick(ctx, fresh.length > 0 ? fresh : left);
+    if (!e) break;
+    left = left.filter((x) => x !== e);
+    out.push(e);
+  }
+  return out;
+}
+
+const lot = (e: ShopEntry, qty: number): Reward => ({
+  kind: e.category === 'consumable' ? 'consumable' : 'permanent',
+  id: e.id,
+  qty,
+  label: qty > 1 ? `${e.name} ×${qty}` : e.name,
+  description: e.description,
+  worth: e.price * qty,
+});
+
+/** Un objet ou une arme, d'une valeur proche de celle de l'acte ; l'or complète. */
+export function drawThing(ctx: Ctx): Reward {
+  const target = THING_WORTH[act(ctx.s)] * 100;
+  const topUp = (r: Reward): Reward => {
+    const gold = Math.max(0, Math.round((target - (r.worth ?? 0)) / 500) * 500);
+    return gold ? { ...r, gold, label: `${r.label} et ${gold / 100} po` } : r;
+  };
+  const roll = ctx.dice.die(6);
+  if (roll === 1) {
+    // Des soins ou des parchemins, en nombre.
+    const e = pick(
+      ctx,
+      onRoad(
+        ctx,
+        (x) => x.category === 'consumable' && x.price <= target / 2 && x.price >= target / 6,
+      ),
+    );
+    if (e) return topUp(lot(e, Math.max(2, Math.min(4, Math.floor(target / e.price)))));
+  }
+  if (roll === 2) {
+    // Une arme que personne n'a, et sa rune.
+    const have = new Set(team(ctx.s).flatMap((c) => c.inventory.map((i) => i.itemId)));
+    const e = pick(
+      ctx,
+      onRoad(ctx, (x) => isArm(x) && !have.has(x.id)),
+    );
+    const rune = itemById(act(ctx.s) === 1 ? 'rune-puissance-arme-1' : 'rune-frappe');
+    if (e)
+      return topUp({
+        ...lot(e, 1),
+        label: `${e.name}, avec ${rune.name.replace(/^R/, 'une r')}`,
+        more: [{ id: rune.id, qty: 1 }],
+        worth: e.price + rune.price,
+      });
+  }
+  const things = onRoad(ctx, (x) => x.category === 'permanent');
+  const near = things.filter((x) => x.price >= target * 0.5 && x.price <= target * 1.4);
+  const e =
+    pick(ctx, near) ??
+    [...things]
+      .filter((x) => x.price <= target * 1.4)
+      .sort((x, y) => Math.abs(x.price - target) - Math.abs(y.price - target))[0];
+  return e ? topUp(lot(e, 1)) : { ...goldReward('permanent', target / 100), worth: target };
+}
+
+/** À qui l'on donne cet article : votre héros s'il lui sert, sinon le premier à qui il sert. */
+export function holderOf(
+  s: GameState,
+  world: World,
+  id: string,
+  forId?: string,
+): Creature | undefined {
+  const users = usersOf(s, world, id);
+  return users.find((c) => c.id === forId) ?? users[0] ?? team(s)[0];
+}
+
+function giveItem(ctx: Ctx, id: string, qty: number, forId?: string): Creature | undefined {
+  const who = holderOf(ctx.s, ctx.world, id, forId);
+  if (!who) return undefined;
+  if (itemById(id).permanent) grantItem(ctx, id);
+  else addItem(ctx, who, id, qty);
+  return who;
+}
+
+export function giveThing(ctx: Ctx, r: Reward): string {
+  if (r.id === 'or') {
+    moveGold(ctx, r.qty / 100);
+    return r.label;
+  }
+  const who = giveItem(ctx, r.id, r.qty);
+  for (const x of r.more ?? []) giveItem(ctx, x.id, x.qty, who?.id);
+  if (r.gold) moveGold(ctx, r.gold / 100);
+  return `${r.label}${who ? `, dans le sac de ${who.name}` : ''}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Une récompense parmi trois
+// ---------------------------------------------------------------------------------------------
+
+/** Le combat est gagné : trois récompenses, on en garde une. */
+export function offerPrize(ctx: Ctx, why: string, elite = false): void {
+  const s = ctx.s;
+  const road = s.road;
+  if (!road?.trip || road.prize) return;
+  const card = drawCard(ctx, elite ? 2 : 1);
+  const po = PURSE_GOLD[act(s)] * (elite ? 1.5 : 1);
+  road.prize = {
+    why,
+    options: [
+      ...(card ? [{ kind: 'card' as const, card: card.id }] : []),
+      { kind: 'thing', reward: drawThing(ctx) },
+      { kind: 'gold', po: Math.round(po / 5) * 5 },
+    ],
+  };
+}
+
+export function choosePrize(ctx: Ctx, index: number): void {
+  const road = ctx.s.road;
+  const x: RoadPrize | undefined = road?.prize?.options[index];
+  if (!road || !x) fail('not_allowed', 'Aucune récompense à choisir.');
+  delete road.prize;
+  if (x.kind === 'card') giveCard(ctx, x.card);
+  else if (x.kind === 'thing') log(ctx, 'info', `Récompense : ${giveThing(ctx, x.reward)}.`);
+  else {
+    moveGold(ctx, x.po);
+    log(ctx, 'info', `Récompense : ${x.po} po.`);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Chez le marchand
+// ---------------------------------------------------------------------------------------------
+
+/** Ce qu'il vend : des cartes, et des articles de Pathfinder 2e. */
+export function stockShop(ctx: Ctx): { goods: string[]; cards: RoadCardId[] } {
+  const cards: RoadCardId[] = [];
+  while (cards.length < CARDS_SOLD) {
+    const x = drawCard(ctx, 1, cards);
+    if (!x) break;
+    cards.push(x.id);
+  }
+  const have = new Set(team(ctx.s).flatMap((c) => c.inventory.map((i) => i.itemId)));
+  const cures = onRoad(ctx, (e) => /^potion-soins/.test(e.id)).sort((a, b) => b.price - a.price);
+  return {
+    cards,
+    goods: [
+      ...several(
+        ctx,
+        onRoad(ctx, (e) => e.category === 'permanent' && !isArm(e)),
+        GOODS,
+      ),
+      ...several(
+        ctx,
+        onRoad(ctx, (e) => isArm(e) && !have.has(e.id)),
+        ARMS,
+      ),
+      // Les soins de l'acte, toujours ; le reste change.
+      ...cures.slice(0, 2),
+      ...several(
+        ctx,
+        onRoad(ctx, (e) => e.category === 'consumable' && !/^potion-soins/.test(e.id)),
+        SUPPLIES,
+      ),
+    ].map((e) => e.id),
+  };
+}
+
+const entryOf = (id: string): ShopEntry | undefined =>
+  SHOP.find((e) => e.id === id && e.kind === 'item');
+
+/** Prix d'un article, en cuivre : à partir d'une pièce d'or, des pièces entières. */
+export function goodPrice(s: GameState, id: string): number {
+  const cp = entryOf(id)?.price ?? 0;
+  return cp >= 100 ? asked(s, cp / 100) * 100 : cp;
+}
+export const cardPrice = (s: GameState, id: RoadCardId): number =>
+  asked(s, CARD_GOLD[roadCardById(id)?.rarity ?? 1]) * 100;
+
+/** Se rachète-t-il autant de fois que l'on veut ? */
+export const restocks = (id: string): boolean =>
+  isCure(id) || entryOf(id)?.category === 'consumable' || !!WEAPONS[id]?.thrown;
+
+export function goodProblem(s: GameState, world: World, id: string): string | null {
+  if (!s.road?.market?.goods?.includes(id)) return 'Il n’en a pas.';
+  return thingUseless(s, world, id) ?? goldProblem(s, goodPrice(s, id));
+}
+export function cardProblem(s: GameState, id: RoadCardId): string | null {
+  if (!s.road?.market?.cards?.includes(id)) return 'Il n’en a pas.';
+  return hasCard(s, id) ? 'Vous l’avez déjà.' : goldProblem(s, cardPrice(s, id));
+}
+
+export function buyGood(ctx: Ctx, id: string, forId?: string): void {
+  const market = ctx.s.road?.market;
+  if (!market) return;
+  moveGold(ctx, -goodPrice(ctx.s, id) / 100);
+  const who = giveItem(ctx, id, 1, forId);
+  if (!restocks(id)) market.goods = (market.goods ?? []).filter((x) => x !== id);
+  log(ctx, 'info', `Acheté : ${itemById(id).name}${who ? `, dans le sac de ${who.name}` : ''}.`);
+}
+export function buyCard(ctx: Ctx, id: RoadCardId): void {
+  const market = ctx.s.road?.market;
+  if (!market) return;
+  moveGold(ctx, -cardPrice(ctx.s, id) / 100);
+  market.cards = (market.cards ?? []).filter((x) => x !== id);
+  giveCard(ctx, id);
+}

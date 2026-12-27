@@ -15,6 +15,7 @@
  * Un engin ennemi sans plus aucun ennemi pour le servir est abandonné : il ne prolonge pas la vague.
  * Chiffres inspirés des armes de siège du GM Core, simplifiés pour une seule case : hypothèses.
  */
+import { hasCard } from '../road/owned.ts';
 import { isInert } from '../data/templates.ts';
 import { bearerOf } from './heroPowers3.ts';
 import { d20For } from './heroPowers2.ts';
@@ -45,6 +46,7 @@ import {
   logAttack,
   offGuardReasons,
   passFlatCheck,
+  rollDice,
   rollCheck,
   saveParts,
   sum,
@@ -318,7 +320,7 @@ export function evaluateBallista(
   target: Creature,
 ): BallistaEvaluation {
   const cover = coverBetween(s, world, b, target);
-  const modifier = 8 + templateOf(world, user).level;
+  const modifier = 8 + templateOf(world, user).level + (hasCard(s, 'sifflet') ? 1 : 0);
   const dcParts = defenseParts(world, target, cover, offGuardReasons(s, world, b, target, false));
   const dc = sum(dcParts);
   let reason: string | undefined;
@@ -363,7 +365,7 @@ export function checkBallista(
 
 /** Le trait part : 3d8 + 4 perforants ; critique : dégâts doublés et cible repoussée de 10 ft. */
 export function fireBallista(ctx: Ctx, c: Creature, b: Creature, target: Creature): void {
-  b.unloaded = hasUpgrade(ctx.s, 'cliquet') ? [] : [EMPTY];
+  b.unloaded = hasUpgrade(ctx.s, 'cliquet') || hasCard(ctx.s, 'cliquet') ? [] : [EMPTY];
   const ev = evaluateBallista(ctx.s, ctx.world, c, b, target);
   if (!passFlatCheck(ctx, c, target, detectionOf(ctx.s, ctx.world, c, target))) return;
   const natural = d20For(ctx, c, 'act');
@@ -388,7 +390,11 @@ export function fireBallista(ctx: Ctx, c: Creature, b: Creature, target: Creatur
     degree,
   );
   if (degree !== 'success' && degree !== 'critSuccess') return;
-  const count = 3 + Number(hasUpgrade(ctx.s, 'carreaux')) + Number(hasUpgrade(ctx.s, 'arbaletes'));
+  const count =
+    3 +
+    Number(hasUpgrade(ctx.s, 'carreaux')) +
+    Number(hasUpgrade(ctx.s, 'arbaletes')) +
+    Number(hasCard(ctx.s, 'carreaux'));
   const rolls = ctx.dice.dice(count, 8);
   const crit = degree === 'critSuccess';
   const base = rolls.reduce((a, x) => a + x, 0) + 4;
@@ -398,9 +404,20 @@ export function fireBallista(ctx: Ctx, c: Creature, b: Creature, target: Creatur
     'damage',
     `Baliste : ${count}d8 + 4 = ${base}${crit ? ' ×2' : ''} (${DEGREE_LABELS[degree]}).`,
   );
-  countToll(ctx, 'ballista', target, () => applyDamage(ctx, target, amount, crit));
+  countToll(ctx, 'ballista', target, () => {
+    applyDamage(ctx, target, amount, crit);
+    if (!target.dead) firebolt(ctx, target);
+  });
   const now = ctx.s.creatures.find((x) => x.id === target.id);
   if (crit && now && !now.dead && !now.structure) pushCreature(ctx, b, now, 10);
+}
+
+/** Carte « Carreaux incendiaires » : le trait brûle ce qu'il touche. */
+export function firebolt(ctx: Ctx, target: Creature): void {
+  if (!hasCard(ctx.s, 'incendiaires')) return;
+  const roll = rollDice(ctx, 1, 6);
+  log(ctx, 'damage', `Carreau incendiaire : ${roll.text} = ${roll.total} de feu.`);
+  applyDamage(ctx, target, adjustDamage(ctx, target, roll.total, 'fire'), false);
 }
 
 export function reloadBallista(ctx: Ctx, c: Creature, ballistaId: string): void {

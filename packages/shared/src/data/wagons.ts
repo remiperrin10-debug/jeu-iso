@@ -105,10 +105,10 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
     of: 'de la Citerne',
     hp: 80,
     cost: 4,
-    text: 'L’eau se vend : 3 pièces après chaque poursuite. En combat, 2 actions à la Citerne éteignent une Mèche allumée à 60 ft.',
+    text: 'L’eau se vend : 12 po après chaque poursuite. En combat, 2 actions à la Citerne éteignent une Mèche allumée à 60 ft.',
     weak: 'Tout le monde la veut : les chars la visent d’abord.',
     a: { name: 'Lance à eau', text: 'Éteindre une Mèche ne prend plus qu’une action.' },
-    b: { name: 'Contrats', text: '6 pièces au lieu de 3.' },
+    b: { name: 'Contrats', text: '24 po au lieu de 12.' },
   },
   chapelle: {
     kind: 'chapelle',

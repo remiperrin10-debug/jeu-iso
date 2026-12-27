@@ -29,6 +29,7 @@ export function optionCard(o: FootOption, v: OptionView): HTMLElement {
   const { check } = o;
   const { why } = v;
   const cost = [
+    o.cost?.gold ? `−${o.cost.gold} po` : '',
     o.cost?.works ? `−${o.cost.works} pièce${o.cost.works > 1 ? 's' : ''}` : '',
     o.cost?.fuel ? `−${o.cost.fuel} braise` : '',
   ].filter(Boolean);
@@ -87,7 +88,7 @@ export function optionCard(o: FootOption, v: OptionView): HTMLElement {
               ),
             )
         : [
-            button('Le faire', () => v.pick(), {
+            button(o.ok.find ? 'Prendre' : 'Le faire', () => v.pick(), {
               disabled: why ?? false,
               ...(why ? { title: why } : {}),
             }),
