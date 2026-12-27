@@ -693,3 +693,64 @@
 .rr-note .fx .down {
   color: #ea8b6c;
 }
+
+/* Lot 7 : ce qui se dit aux haltes, affaiblis, modules, fins. */
+.rr-talk {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 3px solid #6d86b8;
+  background: rgba(30, 38, 62, 0.35);
+}
+.rr-talk p {
+  margin: 3px 0;
+}
+.rr-talk b {
+  margin-right: 6px;
+  color: #d6c5a2;
+}
+.rr-talk .voix b {
+  color: #9db7ee;
+}
+.rr-talk .voix {
+  font-style: italic;
+}
+.rr-talk .midi b {
+  color: #f3d68c;
+}
+.rr-worn {
+  margin: 6px 0;
+  color: #ea8b6c;
+}
+.rr-modules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  justify-content: center;
+  margin-top: 3px;
+}
+.rr-modules span.off {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.rr-modules b {
+  color: #ffb45e;
+}
+.rr-ending {
+  margin: 10px 0;
+  padding: 10px 14px;
+  border: 1px solid #8a6a35;
+  background: rgba(243, 214, 140, 0.07);
+}
+.rr-ending h3 {
+  margin: 0 0 6px;
+}
+
+/* Le Miroir : ce dont Midi se souvient, deux par ligne. */
+.rr-memory {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 6px;
+}
+.rr-memory .rr-note {
+  margin: 0;
+}

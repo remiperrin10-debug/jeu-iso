@@ -25,7 +25,7 @@ import {
   isPlainGuard,
   specOfReward,
 } from './drill.ts';
-import { soulTemplates, takeHeart } from '../combat/heroPowers3.ts';
+import { soulTemplates, takeHeart, plantEmber } from '../combat/heroPowers3.ts';
 import { fillHand } from '../combat/heroPowers2.ts';
 import { freeLaw, offerOmen, pardon } from './omens.ts';
 import { planSides } from './sides.ts';
@@ -2320,6 +2320,7 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
     rebuildHero(ctx, 'new', prepared);
     if (hasVariant(s, 'decompte', 'a')) hero.noFate = true;
     fillHand(ctx);
+    plantEmber(ctx);
     boardHero(ctx);
     return;
   }

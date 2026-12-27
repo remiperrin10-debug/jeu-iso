@@ -4,6 +4,8 @@
  */
 import type { Pursuit, GameState, SceneId, Stop, StopKind } from '@jeu-iso/shared';
 import {
+  ACTS,
+  actOf,
   DAWN_LEAD,
   DROP_LEAD,
   FOOT_MAPS,
@@ -108,6 +110,8 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
   const next = ahead(trip);
   const go = new Set(next.map((x) => x.id));
   const leg = legOf(trip);
+  const act = actOf(trip);
+  const end = ACTS[act].end;
   const spots = new Map<number, SVGElement>();
   const night = svg('g', { class: 'night' });
   /** La nuit telle qu'elle est, ou telle qu'elle serait après ce trajet. */
@@ -182,7 +186,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
         svg(
           'text',
           { class: 'name', y: 42 },
-          p && x.kind !== 'col' ? p.name : (foot?.name ?? SHORT[x.kind]),
+          x.kind === 'col' ? end.name : p ? p.name : (foot?.name ?? SHORT[x.kind]),
         ),
       );
     else {
@@ -234,7 +238,11 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
           h(
             'b',
             {},
-            p ? (x.kind === 'col' ? STOPS.col.name : p.name) : (foot?.name ?? STOPS[x.kind].name),
+            p
+              ? x.kind === 'col'
+                ? `${end.name} : ${p.name}`
+                : p.name
+              : (foot?.name ?? STOPS[x.kind].name),
           ),
           foot ? h('span', { class: 'jr-danger foot' }, 'À pied') : null,
           p
@@ -280,7 +288,11 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       'div',
       { class: 'gp-head' },
       h('span', { class: 'gp-title' }, 'La Route'),
-      h('span', { class: 'gp-sub' }, `Acte I, étape ${leg}/${LEGS}`),
+      h(
+        'span',
+        { class: 'gp-sub' },
+        `Acte ${'I'.repeat(act)}, ${ACTS[act].name}, étape ${leg}/${LEGS}`,
+      ),
       h(
         'span',
         { class: 'gp-sub rr-purse' },
@@ -360,7 +372,7 @@ export function nightPanel(s: GameState, answer: (a: 'face' | 'drop') => void): 
           'L’affronter',
           `${p?.rounds ?? 7} rounds. Le noir remonte le convoi depuis la queue, et des Éteints s’y hissent. Le galop lui reprend du terrain ; dans le noir, le froid mord.`,
           [
-            `Tenir : ${crans(DAWN_LEAD)} d’avance, et un combat de plus vers le niveau suivant`,
+            `Tenir : ${crans(DAWN_LEAD)} d’avance, et un combat de plus vers le niveau suivant (un tous les trois combats)`,
             'Vous gardez vos wagons',
           ],
           ['Rien à gagner sur la route'],

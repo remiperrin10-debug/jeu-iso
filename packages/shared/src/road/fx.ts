@@ -26,6 +26,7 @@ const FLAG_GIFTS: Readonly<Record<string, string>> = {
   'eteints-facteur': 'La nuit, un Éteint de moins à bord à chaque round',
   'brasse-ami': 'Brasse enverra deux Frondeurs dans un combat difficile, une fois par acte',
   'douane-plans': 'Les barrages de la Compagnie vous laissent passer',
+  masque: 'Votre héros : +1 à la CA jusqu’au bout',
 };
 
 /** Les effets, en clair ; vrai : une bonne chose. */
@@ -60,7 +61,8 @@ export function fxLines(fx: FootFx): [string, boolean][] {
   if (ROAD_EVENTS.some((e) => fx.flag && e.needs?.flag === fx.flag))
     out.push(['L’histoire continue', true]);
   if (fx.guard) out.push(['Un garde', true]);
-  if (fx.oldWagon) out.push(['Un wagon d’occasion', true]);
+  if (fx.oldWagon)
+    out.push([fx.oldWagon === 'new' ? 'Un wagon en parfait état' : 'Un wagon d’occasion', true]);
   if (fx.trouble) out.push(['Un ennemi de plus au prochain combat', false]);
   if (fx.spoils)
     for (const [t, good] of fxLines(fx.spoils)) if (good) out.push([`${t} si vous gagnez`, true]);
@@ -119,7 +121,7 @@ export function applyFx(ctx: Ctx, road: RoadState, fx: FootFx, who: Creature): [
   if (fx.flag) road.flags = [...(road.flags ?? []), fx.flag];
   if (fx.trouble) road.trouble = true;
   if (fx.guard) addGuard(ctx);
-  if (fx.oldWagon) salvage(ctx);
+  if (fx.oldWagon) salvage(ctx, fx.oldWagon === 'new');
   if (fx.harm) {
     const dice = rollDice(ctx, fx.harm.count, fx.harm.sides);
     // Hors combat, on ne meurt pas d'une brûlure : il reste toujours 1 PV.
@@ -131,19 +133,20 @@ export function applyFx(ctx: Ctx, road: RoadState, fx: FootFx, who: Creature): [
 }
 
 /** Un wagon d'occasion : l'un de ceux que l'on n'a pas, à moitié de ses PV ; sinon, des pièces. */
-function salvage(ctx: Ctx): void {
+function salvage(ctx: Ctx, whole = false): void {
   const s = ctx.s;
   const have = new Set(wagonsOf(s).map((w) => w.kind));
   const left = (Object.keys(WAGONS) as WagonKind[]).filter((k) => !have.has(k));
   const kind = left[ctx.dice.die(Math.max(1, left.length)) - 1];
   if (!kind || wagonsOf(s).length >= MAX_WAGONS) {
+    const n = whole ? 8 : 3;
     if (s.survival?.works)
-      s.survival.works = { ...s.survival.works, points: s.survival.works.points + 3 };
-    log(ctx, 'info', 'Pas la place : on en tire 3 pièces.');
+      s.survival.works = { ...s.survival.works, points: s.survival.works.points + n };
+    log(ctx, 'info', `Pas la place : on en tire ${n} pièces.`);
     return;
   }
   addWagon(ctx, kind);
   const w = wagonsOf(s).find((x) => x.kind === kind);
-  if (w) w.hp = Math.ceil(w.hpMax / 2);
-  log(ctx, 'info', `${WAGONS[kind].name} rejoint le convoi, en mauvais état.`);
+  if (w && !whole) w.hp = Math.ceil(w.hpMax / 2);
+  log(ctx, 'info', `${WAGONS[kind].name} rejoint le convoi${whole ? '' : ', en mauvais état'}.`);
 }

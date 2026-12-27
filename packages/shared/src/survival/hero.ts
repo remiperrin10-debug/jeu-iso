@@ -695,14 +695,16 @@ function marked(spec: HeroSpec, kit: KitDef, t: CreatureTemplate): CreatureTempl
       6 * (spec.lies ?? 0) +
       (has('plaques') ? 12 : 0) +
       (has('cotes') ? 10 : 0) +
+      (has('modestie') || has('collier') ? 10 : 0) +
       (has('place-nette') ? Math.min(30, 3 * lost) : 0),
-    ac: t.ac + (has('mitoyen') ? 1 : 0) + oath('mur') + lawValue(spec, 'peau'),
+    ac:
+      t.ac + (has('mitoyen') || has('cuir-partage') ? 1 : 0) + oath('mur') + lawValue(spec, 'peau'),
     speedFeet:
       t.speedFeet +
       5 * oath('pas') +
       lawValue(spec, 'jambes') +
       (has('marche') ? 10 : 0) +
-      (has('fievre-coeur') ? 10 : 0) +
+      (has('fievre-coeur') || has('meme-pied') ? 10 : 0) +
       (has('lucarne') && spec.soul === 2 ? 15 : 0) -
       (kit.id === 'grisk' && spec.variant === 'b' ? 10 : 0),
     perception: t.perception + 2 * oath('veille'),

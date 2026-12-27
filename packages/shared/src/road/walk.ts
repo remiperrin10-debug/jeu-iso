@@ -16,6 +16,7 @@ import type { Creature, GameState } from '../state/types.ts';
 import { forgetVision } from '../vision/view.ts';
 import { applyFx, resolve } from './fx.ts';
 import { ROAD_MAP } from './layout.ts';
+import { liftFallen } from './worn.ts';
 import { gripe, seatProblem } from './passengers.ts';
 import type { RoadState, WalkState } from './types.ts';
 
@@ -238,6 +239,7 @@ export function walkWon(ctx: Ctx): void {
   const walk = road?.walk;
   if (!road || !walk || !s.survival) return;
   s.creatures = s.creatures.filter((c) => c.side !== 'enemy');
+  liftFallen(ctx, true);
   s.survival.phase = 'prep';
   s.selectedIds = walkersOf(s).map((c) => c.id);
   const fight = walk.fight;

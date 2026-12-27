@@ -5,6 +5,9 @@
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
+import type { VoiceCue } from '../data/voices.ts';
+import { speak } from './voices.ts';
+import { liftFallen } from './worn.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
 import { companionSpec, companionTemplateId } from '../data/pregens.ts';
 import { PILOTS, PILOT_ID, isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
@@ -182,6 +185,9 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
   const shrine = working(s, 'chapelle');
   if (shrine?.up === 'b') earn(0, Math.floor(kills / 5), 'Ossuaire');
 
+  const lifted = liftFallen(ctx);
+  if (lifted.length > 0)
+    gains.push(`Affaibli, jusqu’à la défaite du boss de l’acte : ${lifted.join(', ')}`);
   // Le repos : sorts, états ; pas un PV, sauf ce que donne la Serre.
   s.creatures = s.creatures.filter(
     (c) =>
@@ -209,6 +215,14 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     gains.push(`La Serre : ${hp} PV rendus à chacun`);
   }
 
+  const cues: VoiceCue[] = [
+    ...(lifted.length > 0 ? (['worn'] as const) : []),
+    ...(paid ? (['paid'] as const) : []),
+    ...(road.tally.wagons.length > 0 && !paid ? (['wagon'] as const) : []),
+    ...(p.dark ? (['night'] as const) : []),
+    ...(p.id === 'midi' && !paid ? (['refused'] as const) : []),
+    ...(road.tally.seen.length > 0 ? (['seen'] as const) : []),
+  ];
   road.total = wholeTally(road);
   road.tally = freshTally();
   if (!road.trip) road.stage = (road.stage ?? 1) + 1;
@@ -243,6 +257,10 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     'risen',
     'site',
     'market',
+    'yielded',
+    'trophy',
+    'unmasked',
+    'bound',
   ] as const)
     delete road[k];
   for (const v of road.vehicles) {
@@ -261,6 +279,7 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     wagonsOf(s).map((w) => w.id),
   );
   road.gains = gains;
+  if (road.trip) speak(ctx, cues);
   // Avec une carte, on ne trouve un marchand que là où elle le dit.
   if (!road.trip) openShop(ctx);
   log(ctx, 'turn', `Une halte.${gains.length ? ` ${gains.join('. ')}.` : ''}`);

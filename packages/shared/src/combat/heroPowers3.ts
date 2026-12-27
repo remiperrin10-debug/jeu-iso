@@ -10,6 +10,7 @@ import { fearless } from '../survival/relics.ts';
 import { hasKit, hasTrait, hasVariant, kitOf } from '../survival/heroes.ts';
 import { buildHeroTemplate } from '../survival/hero.ts';
 import type { CreatureTemplate } from '../data/templates.ts';
+import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import { maxHpOf } from './conditions.ts';
 import { remakeHero } from './heroPowers.ts';
@@ -33,8 +34,9 @@ import { enterRage } from './turns.ts';
 const heroOf = (s: GameState): Creature | undefined =>
   s.creatures.find((c) => c.id === s.survival?.heroId);
 
-const heartOf = (s: GameState): Creature | undefined =>
-  s.creatures.find((c) => c.id === s.survival?.heartId);
+/** Ce qu'elle porte : le cœur de la place, ou, sur la Route, un éclat du dieu. */
+export const heartOf = (s: GameState): Creature | undefined =>
+  s.creatures.find((c) => c.id === (s.survival?.emberId ?? s.survival?.heartId));
 
 // --- Cendre ------------------------------------------------------------------------------------
 
@@ -63,6 +65,20 @@ export function takeHeart(ctx: Ctx): void {
   if (!heart || !hasKit(ctx.s, 'cendre')) return;
   heart.mapId = CARRIED_MAP;
   log(ctx, 'info', `${heart.name} : le socle est vide. Cendre a une main sur la poitrine.`);
+}
+
+export const EMBER_ID = 'eclat';
+
+/** Rogue Road : Grand-Mère tire le convoi ; Cendre, elle, porte un éclat. */
+export function plantEmber(ctx: Ctx): void {
+  const s = ctx.s;
+  const run = s.survival;
+  const t = ctx.world.templates[EMBER_ID];
+  if (!run || !t || !hasKit(s, 'cendre')) return;
+  const c = newCreature(t, EMBER_ID, t.name, CARRIED_MAP, { x: 0, y: 0, layer: 0 }, 'fortin');
+  c.side = 'party';
+  s.creatures.push(c);
+  run.emberId = c.id;
 }
 
 /** Part d'un coup que Cendre ne sent pas. */

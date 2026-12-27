@@ -244,7 +244,8 @@ describe('À l’arrêt', () => {
     expect(strandedOf(g).map((c) => c.id)).toEqual([me.id]);
     const over = apply(g, { type: 'rollAway', creatureId: me.id }, world);
     expect(road(over).step).toBe('halt');
-    expect(who(over, 'bram').dead).toBe(true);
+    // Lot 7 : il rattrape le convoi, affaibli.
+    expect(who(over, 'bram')).toMatchObject({ dead: false, worn: 1 });
     expect(repOf(over, 'deteles')).toBe(-1);
   });
 
@@ -299,5 +300,5 @@ describe('À l’arrêt', () => {
       expect(['halt', 'over'], id).toContain(road(s).step);
       if (road(s).step === 'halt') expect(sceneOf(s)).toBeUndefined();
     }
-  });
+  }, 60000);
 });

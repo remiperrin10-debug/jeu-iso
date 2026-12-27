@@ -57,6 +57,8 @@ const PLANS: Readonly<Record<WagonKind | ChariotKind, readonly string[]>> = {
   char: ['....', '....'],
   lourd: ['.....', '.....', '.....'],
   chaire: ['.....', './^^.', '.....'],
+  // Convoi ennemi : un attelage au milieu, des caisses pour s'abriter.
+  fourgon: [' ...o..', '+......', ' .o....'],
 };
 
 export const isWagon = (v: Pick<RoadVehicle, 'kind'>): boolean => v.kind in WAGONS;

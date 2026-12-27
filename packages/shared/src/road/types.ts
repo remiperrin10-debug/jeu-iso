@@ -8,6 +8,7 @@ import type { FactionId, SceneId } from '../data/scenes.ts';
 import type { Pos } from '../grid/types.ts';
 import type { FootFx, FootId } from '../data/foot.ts';
 import type { PassengerId } from '../data/passengers.ts';
+import type { GhostConvoy, ModuleFx } from '../data/convoys.ts';
 import type { VowId } from '../data/wagons.ts';
 
 export type RoadSide = 'north' | 'south';
@@ -15,7 +16,7 @@ export type RoadLane = 'near' | 'far';
 
 export type WagonKind =
   'plateau' | 'dortoir' | 'tour' | 'forge' | 'serre' | 'citerne' | 'chapelle' | 'cage';
-export type ChariotKind = 'char' | 'lourd' | 'chaire';
+export type ChariotKind = 'char' | 'lourd' | 'chaire' | 'fourgon';
 
 /** Manœuvre annoncée un round d'avance, jouée au début du round suivant. */
 export type Manoeuvre =
@@ -56,6 +57,10 @@ export interface RoadVehicle {
   plan?: Manoeuvre;
   /** Au début de ce round, il quitte la route avec ceux qui sont restés dessus. */
   leaving?: number;
+  /** Convoi ennemi : ce que ce fourgon donne aux siens ; pris ; sans planches. */
+  module?: ModuleFx;
+  taken?: boolean;
+  sealed?: boolean;
   /** Wagon : amélioration choisie. */
   up?: 'a' | 'b';
   /** Wagon décroché par les nôtres. */
@@ -94,6 +99,8 @@ export interface Stop {
 }
 
 export interface Trip {
+  /** Acte en cours (absent : le premier). */
+  act?: 1 | 2 | 3;
   stops: Stop[];
   /** Où l'on est ; null : pas encore parti. */
   at: number | null;
@@ -187,6 +194,9 @@ export interface RoadReport {
   text: string;
   /** Ce que Monseigneur en pense. */
   midi: string;
+  /** Rogue Road jusqu'au bout : la fin choisie, et le mot de votre héros. */
+  ending?: { name: string; text: string; hero: string };
+  act?: 1 | 2 | 3;
 }
 
 export interface RoadTally {
@@ -246,6 +256,20 @@ export interface RoadState {
   calm?: boolean;
   /** Un ennemi de plus au prochain combat. */
   trouble?: boolean;
+  /** Le chef est tombé, les autres se sont rendus ; un trophée attend. */
+  yielded?: boolean;
+  trophy?: boolean;
+  /** Monseigneur a perdu son masque. */
+  unmasked?: boolean;
+  /** Le convoi de votre dernière défaite. */
+  ghost?: GhostConvoy;
+  /** Ce qui se dit à cette halte, et ce qui s'est déjà dit. */
+  voice?: string;
+  said?: string[];
+  /** Poursuites, rencontres et lieux des actes précédents. */
+  seen?: string[];
+  /** Treize : dernier round où elle a parlé à Grand-Mère. */
+  bound?: { round: number; count: number };
   /** Alliés déjà venus aider dans cet acte. */
   aided?: FactionId[];
   /** Passagers à bord, déjà rencontrés, descendus depuis la dernière étape ; place proposée. */
@@ -257,7 +281,7 @@ export interface RoadState {
   rep?: Partial<Record<FactionId, number>>;
   /** Où l'on s'arrête, et combien de fois on y a fouillé. */
   site?: {
-    kind: StopKind | 'depart' | 'victoire' | 'aube' | 'passage';
+    kind: StopKind | 'entracte' | 'depart' | 'victoire' | 'aube' | 'passage';
     digs?: number;
     foot?: FootId;
   };

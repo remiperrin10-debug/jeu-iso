@@ -24,9 +24,14 @@ import { attacksOf } from '../inventory/hands.ts';
 export { hasEffect, isBlinded, isConfused, isDazzled, isDeafened, isFascinated } from './flags.ts';
 
 /** PV maximum, moins le drainé (niveau × valeur), au moins 1. */
+/** Rogue Road : ce que coûte une chute à 0 PV (road/worn.ts). */
+export const WORN_SHARE = 0.2;
+export const WORN_MOST = 3;
+
 export function maxHpOf(world: World, c: Creature): number {
   const t = templateOf(world, c);
-  return Math.max(1, t.hpMax + (c.bonusHp ?? 0) - (c.drained ?? 0) * Math.max(1, t.level));
+  const whole = t.hpMax + (c.bonusHp ?? 0) - (c.drained ?? 0) * Math.max(1, t.level);
+  return Math.max(1, c.worn ? Math.floor(whole * (1 - WORN_SHARE * c.worn)) : whole);
 }
 
 /** Valeur de mourant qui tue (4, ou 5 avec Increvable, moins condamné). */

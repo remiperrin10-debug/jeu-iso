@@ -24,10 +24,12 @@ import { WAGONS } from '../data/wagons.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import { canAct } from '../rules/geometry.ts';
 import { newCreature } from '../state/initialState.ts';
+import { hasVariant } from '../survival/heroes.ts';
 import type { Creature, GameState } from '../state/types.ts';
 import { braced } from './board.ts';
 import { blowUp } from './convoy.ts';
 import { call, hurtVehicle, jolt, loseVehicle, retire, shout } from './falls.ts';
+import { canPlank, convoyRound, convoyWatch, isCar } from './foeConvoy.ts';
 import {
   CONVOY_BOTTOM,
   CONVOY_TOP,
@@ -107,14 +109,21 @@ const SEATS: Readonly<Record<ChariotKind, readonly (readonly [number, number])[]
     [4, 1],
     [1, 0],
   ],
+  fourgon: [],
 };
 
-const CHARIOT_HP: Readonly<Record<ChariotKind, number>> = { char: 30, lourd: 60, chaire: 80 };
+const CHARIOT_HP: Readonly<Record<ChariotKind, number>> = {
+  char: 30,
+  lourd: 60,
+  chaire: 80,
+  fourgon: 60,
+};
 /** Bélier : dégâts au wagon, et DD pour rester debout. */
 const RAM: Readonly<Record<ChariotKind, { count: number; dc: number }>> = {
   char: { count: 3, dc: 15 },
   lourd: { count: 4, dc: 18 },
   chaire: { count: 4, dc: 18 },
+  fourgon: { count: 4, dc: 18 },
 };
 
 const NIGHT_NOTES: Readonly<Record<number, string>> = {
@@ -149,7 +158,11 @@ function pending(s: GameState): Arrival[] {
 
 /** Encore des chars à venir : le combat continue même si la route est vide. */
 export const moreToCome = (s: GameState): boolean =>
-  s.road?.walk ? false : isParked(s) ? sceneGoesOn(s) : isNight(s) || pending(s).length > 0;
+  s.road?.walk || s.road?.yielded
+    ? false
+    : isParked(s)
+      ? sceneGoesOn(s)
+      : isNight(s) || pending(s).length > 0;
 
 export const foesOnRoad = (s: GameState): Creature[] =>
   s.creatures.filter(
@@ -175,11 +188,11 @@ function berth(
   return null;
 }
 
-/** Les Cavaliers suivent vos progrès : Lanciers d'élite au niveau 5, Cavaliers au niveau 6. */
+/** Ils suivent vos progrès : leurs aînés au niveau 5 (6 pour les Cavaliers), quand ils existent. */
 function toughen(s: GameState, id: string): string {
   const level = s.survival?.level ?? 3;
-  if (id === LANCER && level >= 5) return `${id}-elite`;
-  return id === 'zenith-cavalier' && level >= 6 ? `${id}-elite` : id;
+  if (id === 'zenith-cavalier') return level >= 6 ? `${id}-elite` : id;
+  return level >= 5 ? `${id}-elite` : id;
 }
 
 /** Un char et son équipage entrent en scène. */
@@ -209,7 +222,7 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
   roadMoved(ctx);
   const crew: Creature[] = [];
   a.crew
-    .map((id) => toughen(s, id))
+    .map((id) => (ctx.world.templates[toughen(s, id)] ? toughen(s, id) : id))
     .forEach((templateId, i) => {
       const t = ctx.world.templates[templateId];
       const seat = SEATS[a.kind][i];
@@ -239,7 +252,16 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
         );
         c.bonusHp = (c.bonusHp ?? 0) + more;
         c.hp += more;
+        if (
+          road.trip &&
+          pursuitOf(s).id === 'miroir' &&
+          !road.paid &&
+          road.flags?.includes('midi-non')
+        )
+          c.tempHp = 20;
       }
+      // Le Miroir : c'est son rendez-vous, et il ira jusqu'au bout.
+      if (templateId === MIDI_ID && road.trip && pursuitOf(s).id === 'miroir') c.chief = true;
       if (i === 0) v.driverId = c.id;
       s.creatures.push(c);
       crew.push(c);
@@ -255,6 +277,7 @@ export function planChariot(s: GameState, v: RoadVehicle): Manoeuvre | undefined
   const kind = v.kind as ChariotKind;
   const { side, lane, slot } = v;
   const round = s.combat?.round ?? 0;
+  if (isCar(v)) return planCar(s, v);
   if (!side || !lane || slot === undefined || v.leaving !== undefined || !driverOf(s, v))
     return undefined;
   if (v.hooked) return { kind: 'haul' };
@@ -300,6 +323,13 @@ export function planChariot(s: GameState, v: RoadVehicle): Manoeuvre | undefined
   const boarders = ridersOf(s, v).filter((c) => c.id !== v.driverId && canAct(c)).length;
   if (kind !== 'char' && slot > 0) return boarders > 0 ? { kind: 'hook' } : { kind: 'ram' };
   return boarders > 0 ? { kind: 'hold' } : { kind: 'ram' };
+}
+
+/** Un fourgon se colle au convoi, jette ses planches, et n'en bouge plus. */
+function planCar(s: GameState, v: RoadVehicle): Manoeuvre | undefined {
+  if (v.leaving !== undefined) return undefined;
+  if (v.lane === 'far') return { kind: 'close' };
+  return !v.hooked && !v.taken && canPlank(s, v) ? { kind: 'hook' } : { kind: 'hold' };
 }
 
 export function planChariots(ctx: Ctx): void {
@@ -377,10 +407,11 @@ function carryOut(ctx: Ctx, v: RoadVehicle): void {
   const s = ctx.s;
   const kind = v.kind as ChariotKind;
   const { plan, side, lane, slot } = v;
-  if (!plan || !side || !lane || slot === undefined || !driverOf(s, v)) return;
+  const car = isCar(v);
+  if (!plan || !side || !lane || slot === undefined || !(car || driverOf(s, v))) return;
   const go = (to: { side?: RoadSide; lane?: RoadLane; slot?: number }): boolean => {
     const next = { side, lane, slot, ...to };
-    const x = slotX(s, next.slot);
+    const x = car ? v.x : slotX(s, next.slot);
     const y = laneY(kind, next.side, next.lane);
     if (!roomFor(s, v, x, y)) return false;
     // La place d'abord : la carte se compose avec le côté des planches.
@@ -503,8 +534,10 @@ export function roadWatch(ctx: Ctx): void {
   const combat = s.combat;
   if (!road || road.step !== 'chase' || !combat || combat.outcome) return;
   if (road.scene) return sceneWatch(ctx);
+  convoyWatch(ctx);
+  if (road.yielded) return;
   for (const v of chariotsOf(s)) {
-    if (v.leaving !== undefined || driverOf(s, v)) continue;
+    if (isCar(v) || v.leaving !== undefined || driverOf(s, v)) continue;
     v.leaving = combat.round + 2;
     delete v.plan;
     call(
@@ -533,7 +566,24 @@ export function roadWatch(ctx: Ctx): void {
     return;
   }
   if (midi.hp > maxHpOf(ctx.world, midi) / 2) return;
+  if (midi.chief) return unmask(ctx, midi);
   retire(ctx, midi, 'Il suffit. Je vous reverrai à midi, mon enfant.');
+}
+
+/** Le Miroir : à mi-PV, son masque se brise, et il ne se retire plus. */
+function unmask(ctx: Ctx, midi: Creature): void {
+  const road = ctx.s.road;
+  if (!road || road.unmasked) return;
+  road.unmasked = true;
+  // Les Mèches voient un homme : plus aucune ne sautera pour lui.
+  road.doubt = 99;
+  midi.edge = { label: 'à découvert', attack: 1, damage: 4, ac: -2 };
+  call(
+    ctx,
+    'Le masque se brise ! Plus aucune Mèche ne sautera. Lui frappe plus fort, et se couvre moins.',
+    'good',
+  );
+  shout(ctx, midi, 'Ne regardez pas. Ne me regardez pas.');
 }
 
 /** Début d'un round : tout ce qui était annoncé arrive, puis on annonce la suite. */
@@ -574,6 +624,9 @@ export function roadRound(ctx: Ctx): void {
     if (v.leaving !== undefined && v.leaving <= round && road.vehicles.includes(v))
       loseVehicle(ctx, v, v.cut ? 'reste derrière' : 'quitte la route');
   if (isNight(s)) nightRound(ctx, round);
+  convoyRound(ctx, round);
+  if (beast && !beast.dead && hasVariant(s, 'treize', 'a'))
+    beast.hp = Math.min(maxHpOf(ctx.world, beast), beast.hp + 5);
   if (pursuitOf(s).arches.includes(round)) lowArch(ctx);
   for (const v of chariotsOf(s)) carryOut(ctx, v);
   const bridge = bridgeAt(s, round);

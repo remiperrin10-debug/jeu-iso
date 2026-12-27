@@ -159,6 +159,8 @@ const BORROWED_TINTS: readonly [RegExp, number][] = [
 ];
 
 export function borrowedTint(c: Creature): number | null {
+  // Le convoi d'avant : vos propres recrues, de l'autre côté.
+  if (c.side === 'enemy' && c.templateId.startsWith('renfort-')) return 0x8fa0c8;
   const base = c.templateId.replace(/-(elite|weak)$/, '');
   return FIGURES[base] ? null : (BORROWED_TINTS.find(([re]) => re.test(base))?.[1] ?? null);
 }

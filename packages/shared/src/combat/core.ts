@@ -5,6 +5,7 @@
  * l'état reçu n'est jamais modifié.
  */
 import { heldBonus } from '../road/board.ts';
+import { moduleOn } from '../road/foeConvoy.ts';
 import { onConvoy } from '../road/layout.ts';
 import { STUBBORN_HARDNESS, moodOf } from '../road/mood.ts';
 import {
@@ -35,6 +36,7 @@ import {
   tryRetribution,
   underCommand,
 } from './heroPowers.ts';
+import { lastSpark, shareWithTreize } from './heroPowers4.ts';
 import { countOath, hasKit, hasTrait } from '../survival/heroes.ts';
 import { absorbEnergy, cleave, opportuneBackstab } from './feats24.ts';
 import { fearless, hasPact, hasRelic, hasUpgrade, isChallenger } from '../survival/relics.ts';
@@ -609,6 +611,9 @@ function attackParts(
   const held =
     s.road && attacker.side === 'party' && onConvoy(attacker.pos) ? heldBonus(s).attack : 0;
   if (held) parts.push({ label: 'allure tenue', value: held });
+  // Rogue Road : le fourgon des viseurs.
+  if (attacker.side === 'enemy' && moduleOn(s, 'attack'))
+    parts.push({ label: 'viseurs', value: 1 });
   return parts;
 }
 
@@ -848,6 +853,9 @@ export function evaluateStrike(
   if (smooth && !circumstanceAc(world, target, cover, opts.extraAc ?? null))
     dcParts.push({ label: 'allure tenue', value: smooth });
   if (underCommand(s, target)) dcParts.push({ label: 'voix sans bouche', value: 1 });
+  if (target.side === 'enemy' && moduleOn(s, 'ac')) dcParts.push({ label: 'pavois', value: 1 });
+  if (target.id === s.survival?.heroId && s.road?.flags?.includes('masque'))
+    dcParts.push({ label: 'masque de Midi', value: 1 });
   const modifier = sum(modifierParts);
   const dc = sum(dcParts);
   const chances = degreeChances(modifier, dc);
@@ -1305,6 +1313,8 @@ function damageParts(
   ];
   const flat: DamageParts['flat'] = [];
   if (attack.damageBonus !== 0) flat.push({ value: attack.damageBonus, label: 'modificateur' });
+  if (attacker.side === 'enemy' && moduleOn(s, 'damage'))
+    flat.push({ value: 2, label: 'armurerie' });
   const run = s.survival;
   if (attacker.id === run?.heroId && run.hero?.kit) {
     const blade = 2 * countOath(run.hero, 'lame');
@@ -1680,6 +1690,7 @@ export function die(ctx: Ctx, c: Creature): void {
     log(ctx, 'reaction', `Linceul du veilleur : ${c.name} se relève avec ${c.hp} PV.`);
     return;
   }
+  if (ctx.s.road && c.companion) c.downed = true;
   c.dead = true;
   c.unconscious = true;
   c.asleep = false;
@@ -1691,7 +1702,15 @@ export function die(ctx: Ctx, c: Creature): void {
   c.persistent = [];
   // La créature reste dans l'ordre d'initiative : son tour est simplement sauté.
   ctx.events.push({ type: 'creatureDown', creatureId: c.id, dead: true });
-  log(ctx, 'damage', c.structure ? `${c.name} est détruit.` : `${c.name} meurt.`);
+  log(
+    ctx,
+    'damage',
+    c.structure
+      ? `${c.name} est détruit.`
+      : c.downed
+        ? `${c.name} est hors de combat.`
+        : `${c.name} meurt.`,
+  );
   relicsOnKill(ctx, c);
   corrosiveBlood(ctx, c);
   if (c.structure === 'barrel') explode(ctx, c);
@@ -1787,6 +1806,7 @@ export function increaseDying(ctx: Ctx, c: Creature, by: number): void {
 }
 
 function knockOut(ctx: Ctx, c: Creature, critical: boolean): void {
+  if (ctx.s.road && c.side === 'party') c.downed = true;
   c.hp = 0;
   c.unconscious = true;
   c.asleep = false;
@@ -2091,7 +2111,7 @@ function hurt(
     log(ctx, 'damage', `Solidité ${hardness} de ${target.name} : ${amount} → ${after}.`);
     amount = after;
   }
-  amount = shareWithHeart(ctx, target, amount);
+  amount = shareWithTreize(ctx, target, shareWithHeart(ctx, target, amount));
   const shielded = Math.min(target.tempHp, Math.max(0, amount));
   ctx.events.push({
     type: 'damage',
@@ -2148,6 +2168,7 @@ function hurt(
   }
   if (target.hp === 0 && target.id === run?.heroId && comeBack(ctx, target)) return;
   if (target.hp === 0 && fourthTenant(ctx, target)) return;
+  if (target.hp === 0 && lastSpark(ctx, target)) return;
   // Un boss ne meurt pas avant sa seconde phase : elle se déclenche juste après (combat/bosses.ts).
   if (target.hp === 0 && run?.boss?.creatureId === target.id && !run.boss.enraged) {
     target.hp = 1;

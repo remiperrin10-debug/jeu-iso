@@ -12,10 +12,20 @@ import type { GameState } from '../state/types.ts';
 import type { HeroSpec } from './hero.ts';
 import { COUTURIERE, DECOMPTE, ISMERIE } from './heroes2.ts';
 import { CENDRE, LOCATAIRE } from './heroes3.ts';
+import { SOURDINE, TREIZE } from './heroes4.ts';
 import { coded, plainSpec } from './kitTools.ts';
 
 export type KitId =
-  'vesper' | 'grisk' | 'ost' | 'couturiere' | 'decompte' | 'ismerie' | 'cendre' | 'locataire';
+  | 'vesper'
+  | 'grisk'
+  | 'ost'
+  | 'couturiere'
+  | 'decompte'
+  | 'ismerie'
+  | 'cendre'
+  | 'locataire'
+  | 'sourdine'
+  | 'treize';
 export type VariantId = 'a' | 'b';
 
 /** Carte propre à un héros. */
@@ -570,10 +580,13 @@ export const KITS: readonly KitDef[] = [
   CENDRE,
   LOCATAIRE,
 ];
+/** Ceux du convoi : ils ne quittent pas Rogue Road, et y sont ouverts d'emblée. */
+export const ROAD_KITS: readonly KitDef[] = [SOURDINE, TREIZE];
+const EVERY_KIT = [...KITS, ...ROAD_KITS];
 export const KIT_IDS: readonly KitId[] = KITS.map((k) => k.id);
 
 export const kitById = (id: string | undefined): KitDef | undefined =>
-  KITS.find((k) => k.id === id);
+  EVERY_KIT.find((k) => k.id === id);
 
 export const variantDef = (kit: KitDef, id: VariantId | undefined): VariantDef | undefined =>
   kit.variants.find((v) => v.id === id);
@@ -623,7 +636,7 @@ export const heroCasts = (s: GameState): boolean => {
 export const heroIsMage = (s: GameState): boolean => !kitOf(s)?.fighter;
 
 export const traitById = (id: string): TraitDef | undefined =>
-  KITS.flatMap((k) => k.traits).find((t) => t.id === id);
+  EVERY_KIT.flatMap((k) => k.traits).find((t) => t.id === id);
 
 /** Cartes du héros qu'il n'a pas encore, et qui serviraient. */
 export function traitsLeft(s: GameState): TraitDef[] {

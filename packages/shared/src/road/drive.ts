@@ -9,6 +9,9 @@
  */
 import type { Ctx } from '../combat/core.ts';
 import { fail, log, rollCheck, rollDice } from '../combat/core.ts';
+import { maxHpOf } from '../combat/conditions.ts';
+import { isBound, wordCost, wordsLeft } from '../combat/heroPowers4.ts';
+import { hasTrait } from '../survival/heroes.ts';
 import { eventBonus } from '../survival/shop.ts';
 import { distanceFeet } from '../rules/geometry.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
@@ -26,7 +29,9 @@ import {
   ridersOf,
   roomFor,
   slotX,
+  vehicleSize,
 } from './layout.ts';
+import { isCar } from './foeConvoy.ts';
 import { NERVOUS_DC, moodOf, refuses } from './mood.ts';
 import { onEdge, unhook } from './pursuit.ts';
 import { NIGHT_BACK, isNight, setNight } from './night.ts';
@@ -83,8 +88,17 @@ export const isRepeat = (s: GameState, order: RoadOrder): boolean =>
   s.road.order.round === (s.combat?.round ?? 0) - 1;
 
 /** Braise que cet ordre lui coûte. */
-export const orderFuel = (c: Creature, order: RoadOrder): number =>
-  pilotOfTemplate(c.templateId).freeFuel ? 0 : ORDERS[order].fuel;
+export const orderFuel = (c: Creature, order: RoadOrder, s?: GameState): number =>
+  pilotOfTemplate(c.templateId).freeFuel || (s && isBound(s, c)) ? 0 : ORDERS[order].fuel;
+
+/** Treize parle à Grand-Mère sans dépenser d'action (sauf « Chacune sa peau »). */
+export const bareWord = (s: GameState, id: string): boolean => {
+  const c = s.creatures.find((x) => x.id === id);
+  return !!c && isBound(s, c) && wordCost(s) === 0;
+};
+/** Actions que cet ordre demande à ce personnage. */
+export const orderCost = (s: GameState, c: Creature, order: RoadOrder): number =>
+  isBound(s, c) ? wordCost(s) : ORDERS[order].cost;
 
 export interface DriveSkill {
   label: string;
@@ -111,7 +125,8 @@ export function orderSkill(s: GameState, world: World, c: Creature, order: RoadO
   return driveSkill(
     world,
     c,
-    (p.dc?.[order] ?? 0) +
+    (isBound(s, c) && hasTrait(s, 'flair') ? -2 : 0) +
+      (p.dc?.[order] ?? 0) +
       (isRepeat(s, order) && !p.fickle ? REPEAT_DC : 0) +
       (moodOf(s) === 'nervous' ? NERVOUS_DC : 0) -
       (s.road?.trained && isPilot(c.templateId) ? TRAINED_DC : 0),
@@ -134,19 +149,23 @@ export function driveProblem(
   const road = s.road;
   if (!road || road.step !== 'chase' || !s.combat) return 'Pas de rênes à tenir.';
   if (road.scene) return 'Le convoi est à l’arrêt.';
-  if (!onBench(c.pos) || c.mapId !== ROAD_MAP)
+  const bound = isBound(s, c);
+  if (bound && c.mapId === ROAD_MAP) {
+    if (order === 'steady') return 'Le pilote tient déjà l’allure.';
+    if (s.combat.activeId !== c.id) return 'À son tour seulement.';
+    if (wordsLeft(s) < 1) return 'Elle lui a déjà parlé ce round-ci.';
+  } else if (!onBench(c.pos) || c.mapId !== ROAD_MAP)
     return 'Il faut être au siège des rênes, juste derrière Grand-Mère.';
   if (c.prone) return `${c.name} est à terre.`;
   const now = road.order?.round === s.combat.round ? road.order : undefined;
-  if (now && (now.kind !== 'steady' || order === 'steady'))
+  if (!bound && now && (now.kind !== 'steady' || order === 'steady'))
     return now.kind === 'steady'
       ? 'Quelqu’un tient déjà les rênes ce round-ci.'
       : 'Grand-Mère a déjà reçu un ordre ce round-ci.';
   if (refuses(s, order)) return 'Grand-Mère, têtue, refuse cet ordre ce round-ci.';
-  const def = ORDERS[order];
-  if (road.fuel < orderFuel(c, order)) return 'Plus de braise.';
-  if (s.combat.actionsLeft < def.cost)
-    return `Il faut ${def.cost} action${def.cost > 1 ? 's' : ''}.`;
+  if (road.fuel < orderFuel(c, order, s)) return 'Plus de braise.';
+  const cost = orderCost(s, c, order);
+  if (s.combat.actionsLeft < cost) return `Il faut ${cost} action${cost > 1 ? 's' : ''}.`;
   if (isNight(s)) {
     if (order === 'brake') return 'Freiner ? Avec la nuit derrière ?';
     if (order === 'swerve' && !side) return 'De quel côté ?';
@@ -159,7 +178,10 @@ export function driveProblem(
     if (!chariotsOf(s).some((v) => v.side === side && v.lane === 'near'))
       return `Aucun char collé au ${side === 'north' ? 'nord' : 'sud'}.`;
   }
-  if ((order === 'brake' || order === 'gallop') && !chariotsOf(s).some((v) => !v.hooked))
+  if (
+    (order === 'brake' || order === 'gallop') &&
+    !chariotsOf(s).some((v) => !v.hooked && !isCar(v))
+  )
     return 'Aucun char à distancer.';
   return null;
 }
@@ -172,8 +194,14 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
   const def = ORDERS[order];
   const way = orderSkill(s, ctx.world, c, order);
   const talent = pilotOfTemplate(c.templateId);
-  s.combat.actionsLeft -= def.cost;
-  road.order = { round: s.combat.round, by: c.id, kind: order };
+  const bound = isBound(s, c);
+  s.combat.actionsLeft -= orderCost(s, c, order);
+  const { round } = s.combat;
+  if (bound)
+    road.bound = { round, count: (road.bound?.round === round ? road.bound.count : 0) + 1 };
+  // L'ordre du pilote reste le sien : elle parle en plus de lui, ou à sa place s'il n'y en a plus.
+  const mine = { round, by: c.id, kind: order } as NonNullable<typeof road.order>;
+  if (!bound || road.order?.round !== round) road.order = mine;
   if (road.pace === 'bolt') {
     road.pace = 'steady';
     call(ctx, `${c.name} reprend les rênes : Grand-Mère se calme.`, 'good');
@@ -182,7 +210,7 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
     log(ctx, 'info', `${c.name} tient les rênes.`);
     return;
   }
-  road.fuel -= orderFuel(c, order);
+  road.fuel -= orderFuel(c, order, s);
   const mood = moodOf(s);
   let degree = rollCheck(ctx, c, [{ label: way.label, value: way.bonus }], way.dc, {
     label: def.name,
@@ -193,7 +221,7 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
     call(ctx, 'Grand-Mère, tendre, fait d’elle-même ce qu’il fallait.', 'good');
   }
   if (degree === 'critFailure' || degree === 'failure') {
-    road.order.failed = true;
+    mine.failed = true;
     road.missed = (road.missed ?? 0) + 1;
     if (road.missed >= 2) {
       road.missed = 0;
@@ -214,6 +242,9 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
     call(ctx, 'Grand-Mère n’écoute pas.', 'bad');
     return;
   }
+  const beast = s.creatures.find((x) => x.id === s.survival?.heartId);
+  if (bound && beast && !beast.dead && hasTrait(s, 'crins'))
+    beast.hp = Math.min(maxHpOf(ctx.world, beast), beast.hp + 6);
   if (order === 'weave') {
     road.weaving = s.combat.round;
     call(
@@ -252,7 +283,7 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
 function slip(ctx: Ctx, by: number): void {
   const s = ctx.s;
   const list = chariotsOf(s)
-    .filter((v) => !v.hooked)
+    .filter((v) => !v.hooked && !isCar(v))
     .sort((a, b) => (by > 0 ? b.x - a.x : a.x - b.x));
   for (const v of list) {
     v.plan = { kind: 'hold' };
@@ -345,7 +376,7 @@ export function orderForecast(
     };
     const by = (order === 'brake' ? -1 : 1) * (moodOf(s) === 'nervous' ? 2 : 1);
     const free = chariotsOf(copy)
-      .filter((v) => !v.hooked)
+      .filter((v) => !v.hooked && !isCar(v))
       .sort((a, b) => (by > 0 ? b.x - a.x : a.x - b.x));
     for (const v of free) {
       const slot = slipSlot(copy, v, by);
@@ -417,8 +448,10 @@ function swerve(ctx: Ctx, side: RoadSide, dice = SWERVE_DICE): void {
 }
 
 function atRim(v: RoadVehicle, c: Creature): boolean {
-  const outer = v.side === 'north' ? v.y : v.y + (v.kind === 'char' ? 1 : 2);
-  return c.pos.y === outer || c.pos.x === v.x || c.pos.x === v.x + (v.kind === 'char' ? 3 : 4);
+  const { w, h } = vehicleSize(v.kind);
+  const outer = v.side === 'north' ? v.y : v.y + h - 1;
+  if (isCar(v)) return c.pos.y === outer;
+  return c.pos.y === outer || c.pos.x === v.x || c.pos.x === v.x + w - 1;
 }
 
 /** Le char accroché dont ce personnage peut trancher les planches. */

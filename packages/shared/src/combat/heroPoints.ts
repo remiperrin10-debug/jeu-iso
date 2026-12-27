@@ -14,6 +14,7 @@ import { DEGREE_LABELS } from '../rules/checks.ts';
 import type { Creature } from '../state/types.ts';
 import type { Ctx } from './core.ts';
 import { decide, log } from './core.ts';
+import { moduleOn } from '../road/foeConvoy.ts';
 
 export const HERO_POINTS_MAX = 3;
 
@@ -52,7 +53,7 @@ export function offerReroll(
   first: string,
   degree: Degree,
 ): boolean {
-  const points = heroPointsOf(c);
+  const points = moduleOn(ctx.s, 'doom') ? 0 : heroPointsOf(c);
   if (points < 1 || c.dead || c.reactions.heroPoint === false) return false;
   if (degree !== 'failure' && degree !== 'critFailure') return false;
   const yes = decide(ctx, {

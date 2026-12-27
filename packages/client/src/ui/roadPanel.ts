@@ -15,8 +15,15 @@ import type {
   WorkKind,
 } from '@jeu-iso/shared';
 import {
+  ACTS,
   BARGAIN_DC,
   FOOT_MAPS,
+  MODULES,
+  carsOf,
+  chiefOf,
+  helps,
+  kitById,
+  midiMemory,
   whoIsNear,
   MOODS,
   ORDERS,
@@ -69,6 +76,7 @@ import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 import { crans, journeyPanel, nightPanel } from './journeyPanel.ts';
 import type { MapTool } from './survivalPanel.ts';
 import { walkPanel } from './walkPanel.ts';
+import { noteAnswer, noteRun, variantOpen } from './unlocks.ts';
 import './road.css';
 
 const TONGUES: readonly RoadTongue[] = ['diplomacy', 'deception', 'intimidation'];
@@ -130,6 +138,8 @@ export class RoadPanel {
   private tool: MapTool | null = null;
   private busy = false;
   private key = '';
+  /** La question de la victoire a sa réponse. */
+  private answered = false;
   /** « Recommencer » demande deux clics. */
   private sure = 0;
 
@@ -516,7 +526,7 @@ export class RoadPanel {
         h(
           'p',
           { class: 'gp-hint' },
-          'Elles comptent comme vous : tombées sur la route, elles peuvent se rattraper contre un point d’héroïsme. Vos deux gardes, eux, sont perdus pour la partie.',
+          'Tombées à 0 PV, elles ne sont pas perdues : elles s’affaiblissent, jusqu’à la défaite du boss de l’acte. Vos deux gardes, eux, meurent pour de bon.',
         ),
         h(
           'div',
@@ -677,6 +687,7 @@ export class RoadPanel {
       );
     const cheap = parley.price === 'braise';
     const again = (parley.count ?? 1) > 1;
+    const last = !!road.trip && pursuitOf(s).id === 'miroir';
     const tail = wagonsOf(s).slice(-(parley.count ?? 1));
     const lost = tail.map((v) => v.name).join(' et ');
     const p = pursuitOf(s);
@@ -688,17 +699,38 @@ export class RoadPanel {
         h(
           'p',
           { class: 'story' },
-          again
-            ? 'Le même char blanc, la même poussière. Il n’a pas changé de place depuis la dernière fois ; c’est vous qui êtes revenus à sa hauteur.'
-            : 'Le char blanc se range à votre hauteur, sans une arme sortie. Un homme immense s’y tient debout, le visage caché sous un masque de miroir : vous n’y voyez que vous. Autour, des chars, et des dizaines de fidèles qui se taisent.',
+          last
+            ? 'Un disque de verre, immense, et lui au milieu. Il a fait poser deux chaises. Les chars attendent en cercle, à l’arrêt. On entend le soleil.'
+            : again
+              ? 'Le même char blanc, la même poussière. Il n’a pas changé de place depuis la dernière fois ; c’est vous qui êtes revenus à sa hauteur.'
+              : 'Le char blanc se range à votre hauteur, sans une arme sortie. Un homme immense s’y tient debout, le visage caché sous un masque de miroir : vous n’y voyez que vous. Autour, des chars, et des dizaines de fidèles qui se taisent.',
         ),
         h(
           'p',
           { class: 'story' },
-          again
-            ? '« Bonjour. Vous avez été raisonnables, et j’ai tenu parole. Cette fois, il m’en faut deux. Vous voyez bien que cela vous allège. »'
-            : '« Bonjour. Je suis Midi. Vous traînez de l’ombre derrière vous, mes enfants, et c’est lourd, l’ombre. Laissez-moi ce dernier wagon, avec ce qu’il porte. Vous roulerez jusqu’à la prochaine halte, et personne ne vous touchera. Je tiens toujours parole. Demandez-leur. »',
+          last
+            ? '« Asseyez-vous. Non ? Comme vous voudrez. Voilà trente ans que je pose la même question, et tout le monde me répond en courant. Est-il mort, ou est-ce qu’il regarde ? Laissez-moi deux wagons, et vous serez de ceux qui n’ont rien su. Sinon, nous le lui demanderons ensemble. »'
+            : again
+              ? '« Bonjour. Vous avez été raisonnables, et j’ai tenu parole. Cette fois, il m’en faut deux. Vous voyez bien que cela vous allège. »'
+              : '« Bonjour. Je suis Midi. Vous traînez de l’ombre derrière vous, mes enfants, et c’est lourd, l’ombre. Laissez-moi ce dernier wagon, avec ce qu’il porte. Vous roulerez jusqu’à la prochaine halte, et personne ne vous touchera. Je tiens toujours parole. Demandez-leur. »',
         ),
+        ...(last && midiMemory(s).length > 0
+          ? [
+              h('h3', {}, 'Il se souvient'),
+              h(
+                'div',
+                { class: 'rr-memory' },
+                ...midiMemory(s).map((m) =>
+                  h(
+                    'div',
+                    { class: `rr-note ${m.good ? 'ok' : 'ko'}` },
+                    h('p', {}, `« ${m.says} »`),
+                    h('span', { class: 'fx' }, h('i', { class: m.good ? 'up' : 'down' }, m.effect)),
+                  ),
+                ),
+              ),
+            ]
+          : []),
         ...aidLine(s),
         parley.note
           ? h(
@@ -722,9 +754,11 @@ export class RoadPanel {
                     ['La poursuite n’a pas lieu', true],
                     [`${lost} et tout ce qu’il y a dessus : perdus`, false],
                     [
-                      again
-                        ? 'Vous arrivez, mais sans avoir gagné'
-                        : 'Ni pièces ni braise à la halte, et il demandera plus la prochaine fois',
+                      last
+                        ? 'Vous passez, mais il court toujours : pas de trophée, et les affaiblis le restent en partie'
+                        : again
+                          ? 'Vous arrivez, mais sans avoir gagné'
+                          : 'Ni pièces ni braise à la halte, et il demandera plus la prochaine fois',
                       false,
                     ],
                   ),
@@ -875,6 +909,7 @@ export class RoadPanel {
           Date.now() - this.sure < 4000 ? 'Tout perdre et recommencer ?' : 'Recommencer',
         ),
       ),
+      p.convoy ? this.convoyLine(s) : '',
       next || p.dark
         ? h(
             'div',
@@ -883,6 +918,37 @@ export class RoadPanel {
             ` ${[p.dark && round < p.rounds ? `Le noir gagne ${nightAdvance(s)} cases.` : '', next].filter(Boolean).join(' ')}`,
           )
         : '',
+    );
+  }
+
+  /** Un convoi ennemi : ses modules, et ce que chacun donne aux siens. */
+  private convoyLine(s: GameState): HTMLElement {
+    const chief = chiefOf(s);
+    return h(
+      'div',
+      { class: 'rr-next rr-modules' },
+      chief
+        ? h(
+            'span',
+            { title: 'S’il tombe, les autres se rendent, et vous choisissez un trophée.' },
+            h('b', {}, chief.name),
+            ` ${chief.hp}/${maxHpOf(this.session.world, chief)} PV`,
+          )
+        : null,
+      ...carsOf(s)
+        .filter((v) => v.module)
+        .map((v) => {
+          const m = MODULES[v.module ?? 'ac'];
+          return h(
+            'span',
+            {
+              class: helps(v) ? '' : 'off',
+              title: `${v.name}, ${v.hp}/${v.hpMax} PV. ${m.effect}. Pris (plus un ennemi debout, l’un des vôtres à bord) ou brisé, il n’aide plus personne.`,
+            },
+            h('b', {}, m.name),
+            ` ${m.effect.charAt(0).toLowerCase()}${m.effect.slice(1)}`,
+          );
+        }),
     );
   }
 
@@ -961,7 +1027,9 @@ export class RoadPanel {
                 disabled: !!why || !mine,
                 title:
                   why ??
-                  (mine ? 'Le convoi repart tout de suite.' : 'Pendant le tour d’un des vôtres.'),
+                  (mine
+                    ? `Le convoi repart tout de suite.${left.length > 0 ? ' Une recrue laissée en arrière vous rattrape, affaiblie.' : ''}`
+                    : 'Pendant le tour d’un des vôtres.'),
                 onclick: go,
               },
               left.length > 0 && !why
@@ -1077,7 +1145,45 @@ export class RoadPanel {
   // ------------------------------------------------------------------------------------------
   // Le bilan
 
+  /** La victoire pose sa question au héros ; la réponse ouvre une variante de son pouvoir. */
+  private question(s: GameState): HTMLElement | null {
+    const kit = kitById(s.survival?.hero?.kit);
+    if (!kit) return null;
+    const open = kit.variants.filter((v) => variantOpen(kit.id, v.id));
+    return h(
+      'div',
+      { class: 'rr-ending' },
+      h('h3', {}, 'Une question'),
+      h('p', { class: 'story' }, kit.question),
+      this.answered || open.length === kit.variants.length
+        ? h(
+            'p',
+            { class: 'gp-hint' },
+            `Ouvert pour ${kit.name} : ${open.map((v) => `${v.name} (${v.effect})`).join(' ')}`,
+          )
+        : h(
+            'div',
+            { class: 'rr-works' },
+            ...kit.variants
+              .filter((v) => !open.includes(v))
+              .map((v) =>
+                button(
+                  v.answer,
+                  () => {
+                    noteAnswer(kit.id, v.id);
+                    sound.play('bienfait', { duck: true });
+                    this.answered = true;
+                    this.drawEnd(this.session.state);
+                  },
+                  { title: `Ouvre « ${v.name} » : ${v.effect}` },
+                ),
+              ),
+          ),
+    );
+  }
+
   private drawEnd(s: GameState): void {
+    noteRun(s);
     const road = s.road;
     const report = road?.report;
     if (!road || !report) return;
@@ -1095,17 +1201,30 @@ export class RoadPanel {
         h(
           'span',
           { class: 'gp-title' },
-          report.result === 'passed'
-            ? 'Vous êtes passés'
-            : report.result === 'paid'
-              ? 'Vous avez payé'
-              : 'La route vous a pris',
+          report.ending
+            ? report.ending.name
+            : report.result === 'passed'
+              ? 'Vous êtes passés'
+              : report.result === 'paid'
+                ? 'Vous avez payé'
+                : 'La route vous a pris',
         ),
       ),
       h(
         'div',
         { class: 'gp-body' },
-        h('p', { class: 'story' }, report.text),
+        report.ending
+          ? h(
+              'div',
+              { class: 'rr-ending' },
+              h('p', { class: 'story' }, report.ending.text),
+              h('p', { class: 'story' }, report.ending.hero),
+            )
+          : h('p', { class: 'story' }, report.text),
+        report.ending ? this.question(s) : null,
+        report.act && !report.ending
+          ? line('Jusqu’où :', `acte ${'I'.repeat(report.act)}, ${ACTS[report.act].name}`)
+          : null,
         line('Encore debout :', mine.map((c) => `${c.name} (${c.hp} PV)`).join(', ') || 'personne'),
         t.lost.length ? line('Tombés du convoi :', t.lost.join(', ')) : null,
         t.wagons.length ? line('Wagons perdus :', t.wagons.join(', ')) : null,
@@ -1132,7 +1251,9 @@ export class RoadPanel {
         h(
           'p',
           { class: 'gp-hint' },
-          'Rogue Road est en chantier : l’acte I s’arrête au col. Pas encore de score.',
+          report.result === 'lost' && road.trip
+            ? 'Ce convoi vous attendra au bout du troisième acte. Rogue Road est en chantier : pas encore de classement.'
+            : 'Rogue Road est en chantier : pas encore de classement.',
         ),
         h(
           'div',

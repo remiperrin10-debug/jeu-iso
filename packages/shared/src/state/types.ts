@@ -77,6 +77,11 @@ export interface Creature {
   carries?: { works: number; fuel: number };
   /** Rescapé : coincé, puis à bord. */
   pinned?: boolean;
+  /** Il mène un convoi ennemi : s'il tombe, les autres se rendent. */
+  chief?: boolean;
+  /** Rogue Road : affaibli (chutes à 0 PV depuis le dernier boss) ; tombé pendant ce combat. */
+  worn?: number;
+  downed?: boolean;
   /** Venu aider, le temps d'un combat. */
   helper?: boolean;
   saved?: boolean;
@@ -777,6 +782,10 @@ export interface SurvivalState {
   fallen?: number;
   roseUp?: boolean;
   returns?: number;
+  /** Sourdine : rounds où il s'est allumé, pendant ce combat. */
+  lit?: number[];
+  /** Rogue Road, Cendre : l'éclat qu'elle porte (le cœur de la partie, lui, est Grand-Mère). */
+  emberId?: string;
   spared?: boolean;
   /** La Couturière : le premier fil de la vague est déjà cousu. */
   sewn?: boolean;
@@ -1176,6 +1185,8 @@ export type Intent =
   | { type: 'sew'; creatureId: string; targetIds: string[] }
   /** Cendre : faire battre le cœur (1 action). */
   | { type: 'heartbeat'; creatureId: string }
+  /** Sourdine s'allume. */
+  | { type: 'ignite'; creatureId: string }
   /** Le Locataire : l'âme du premier round (avant la vague) ; passer la main (Colocation). */
   | { type: 'soul'; creatureId: string; to: 0 | 1 | 2 }
   /** Décompte : choisir le dé qui sortira (`pick`), ou rejeter toute la main (`anew`). */

@@ -33,7 +33,7 @@ import {
 } from '@jeu-iso/shared';
 import type { AncestryId, FeatKind, SchoolId } from '@jeu-iso/shared';
 import { fetchTier, openTier } from './tiers.ts';
-import { customIsOpen, fetchRecord, kitOpen, variantOpen } from './unlocks.ts';
+import { customIsOpen, fetchRecord, kitOpen, roadOnly, variantOpen } from './unlocks.ts';
 import { heroRow, heroSheet, traitChip } from './heroPick.ts';
 import { fourStats } from './statCard.ts';
 import { grimoire, spellImage } from './grimoire.ts';
@@ -358,6 +358,8 @@ export class HeroSetupForm {
     if (handlers.daily)
       this.field = { mapId: handlers.daily.mapId, settings: handlers.daily.settings };
     this.spec = playable(last?.spec);
+    // Les héros du convoi ne quittent pas la Route.
+    if (!handlers.road && this.spec.kit && roadOnly(this.spec.kit)) this.spec = playable(undefined);
     this.prepared = fitPrepared(buildHeroTemplate(this.spec, 3).spellcasting, last?.prepared ?? []);
     this.el = h('div', { class: 'gp-panel hb-panel' });
     this.render();
@@ -375,7 +377,7 @@ export class HeroSetupForm {
         h(
           'p',
           { class: 'hb-road' },
-          'Un convoi de trois wagons, tiré par Grand-Mère, sur la bande de crépuscule entre le jour brûlant et la nuit. Vous choisissez la route sur une carte, et la nuit avance derrière vous. Des poursuites, chars contre wagons : on saute à bord, on pousse dans le vide, on choisit ce que tente le pilote. Aux arrêts, on répare, on soigne, on attelle d’autres wagons. Règles Challenger. Mode en chantier : l’acte I seulement, sans score.',
+          'Un convoi de trois wagons, tiré par Grand-Mère, sur la bande de crépuscule entre le jour brûlant et la nuit. Vous choisissez la route sur une carte, et la nuit avance derrière vous. Des poursuites, chars contre wagons : on saute à bord, on pousse dans le vide, on choisit ce que tente le pilote. Aux arrêts, on répare, on soigne, on attelle d’autres wagons. Règles Challenger. Qui tombe à 0 PV s’affaiblit jusqu’à la défaite du boss de l’acte. Trois actes, trois boss, cinq fins. Mode en chantier : pas encore de classement.',
         ),
       );
     const daily = this.handlers.daily;
@@ -563,8 +565,6 @@ export class HeroSetupForm {
 
   /** Ce qui empêche de partir avec ce personnage. */
   private problem(): string | null {
-    if (this.handlers.road && this.spec.kit === 'cendre')
-      return 'Cendre porte son propre cœur : elle montera à bord dans un prochain lot.';
     return heroSpecProblem(this.spec, 3);
   }
 
@@ -624,8 +624,8 @@ export class HeroSetupForm {
       h(
         'div',
         { class: 'gp-body hb-body hb-wide' },
-        heroRow(this.spec.kit, on),
-        heroSheet(this.spec, (t) => statBlock(t), on),
+        heroRow(this.spec.kit, on, !!this.handlers.road),
+        heroSheet(this.spec, (t) => statBlock(t), on, !!this.handlers.road),
         this.mapSection(),
       ),
       this.foot,
@@ -710,7 +710,7 @@ export class HeroSetupForm {
       h(
         'div',
         { class: 'gp-body hb-body hb-wide' },
-        heroRow(undefined, { pick: (x) => this.pick(x) }),
+        heroRow(undefined, { pick: (x) => this.pick(x) }, !!this.handlers.road),
         this.mapSection(),
         h(
           'div',

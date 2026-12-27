@@ -335,9 +335,9 @@ Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/sr
 | Classement  | `/api/scores?challenger=1` ; `hero.challenger` dans la table des scores                                                                                                                                                                    |
 | Simuler     | `npm run sim -- --challenger`                                                                                                                                                                                                              |
 
-### Rogue Road (en chantier, lots 1 à 6)
+### Rogue Road (en chantier, lots 1 à 7)
 
-Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Une partie suit une carte vers l'ouest, sept étapes jusqu'au col (fin de l'acte I), en règles Challenger, sans score. Essais : `?route=midi&etape=2` joue les trois poursuites du lot 2 d'affilée, sans carte, à partir de la deuxième. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`). À terme, ce mode remplacera la survie.
+Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Une partie suit trois cartes vers l'ouest, une par acte, sept étapes chacune, avec un boss au bout, en règles Challenger, sans score. Essais : `?route=midi&etape=2` joue les trois poursuites du lot 2 d'affilée, sans carte, à partir de la deuxième. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`). À terme, ce mode remplacera la survie.
 
 | Fichier (`packages/shared/src/road/`) | Rôle                                                                                  |
 | ------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -378,7 +378,7 @@ Lot 3 :
 - **S'attarder** : 1 cran pour rendre 10 PV à chacun (20 dans un abri), 15 PV à chaque wagon (30 avec la Forge), ou fouiller un os ou une épave (2 braise ou 3 pièces, deux fois).
 - **Marchand** : seulement aux lieux marqués ; améliorer un wagon demande un marchand ou une Forge.
 - **La nuit** (0 cran) : laisser le dernier wagon (3 crans), ou tenir 8 rounds (4 crans). Le noir est une zone de Ténèbres qui part de la queue et gagne 3 cases par round (4 si Grand-Mère est affamée ou emballée, 1 de plus tant qu'un Porteur de noir est debout) ; dedans, 1d6 de froid par round. Un galop lui reprend 5 cases ; louvoyer décroche deux Éteints.
-- **Niveaux** : un tous les deux combats, jusqu'à 6, pour le héros et ses recrues. Lanciers d'élite à partir du niveau 5, Cavaliers à partir du niveau 6.
+- **Niveaux** : un tous les trois combats (depuis le lot 7 ; et au moins 4 à l'acte II, 5 à l'acte III), jusqu'à 6, pour le héros et ses recrues. Lanciers d'élite à partir du niveau 5, Cavaliers à partir du niveau 6.
 
 Lot 4 :
 
@@ -448,6 +448,26 @@ Lot 6 :
 - **Mèches** : elles s'allument en annonçant leur zone, sautent et explosent à leur tour suivant (3d6 de feu, 10 ft, Réflexes DD 18), seulement si l'un des leurs les voit à 60 ft, ni effrayé, ni aveuglé, ni ébloui (le Crieur : aussi loin qu'il voit). Sans témoin, elles hésitent et perdent leur tour.
 - **Ennemis** : `data/roadFoes.ts`, d'après les tables de création de créatures (GM Core p. 112-126).
 - **Pas encore là** : Cendre (elle porte son propre cœur), les images peintes (figurines empruntées et teintées).
+
+Lot 7 :
+
+| Fichier                                        | Rôle                                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `road/acts.ts`                                 | Fin d'un acte : trophée, entracte, acte suivant, les fins                                  |
+| `data/convoys.ts`, `road/foeConvoy.ts`         | Les convois ennemis (`car`) : modules, prise d'un fourgon, reddition, convoi perdu         |
+| `road/memory.ts`                               | Ce dont Midi se souvient au Miroir, et ce que cela change                                  |
+| `road/worn.ts`                                 | Affaibli : relever ceux qui sont tombés, les remettre d'aplomb                             |
+| `data/roadHeroes.ts`                           | Le passé des dix héros sur la Route, leurs vingt événements, les trophées et les cinq fins |
+| `survival/heroes4.ts`, `combat/heroPowers4.ts` | Sourdine et Treize                                                                         |
+| `data/voices.ts`, `road/voices.ts`             | Les échanges aux haltes                                                                    |
+
+- **Actes** (`trip.act`, `ACTS` dans `road/journey.ts`) : Les Salines (boss : la Douane roulante), Le Miroir (Monseigneur Midi), Les Côtes (le convoi d'avant). Au Miroir, la troisième étape est toujours Midi. Le décor change de couleurs avec l'acte.
+- **Convoi ennemi** : des fourgons attelés au sud, à la hauteur des nôtres. Chacun porte un module qui aide tout l'équipage. Plus un ennemi debout à bord et l'un des nôtres dessus : il est pris, et son module s'éteint. Le chef vaincu, les autres se rendent.
+- **Convoi d'avant** : `ghostFrom(s)` résume une défaite (héros, recrues, wagons) ; le client la garde dans `localStorage` (`jeuIso.convoiPerdu`) et la passe à `createRoadState(world, { ghost })`. Sans défaite, c'est `LEGEND`, le convoi perdu de la Postillonne.
+- **Fin d'acte** : boss vaincu, un trophée au choix ; seulement passé (le temps, ou Midi payé), pas de trophée. Puis l'entracte : tout le monde retrouve ses PV, 30 PV par wagon, 35 à Grand-Mère, un marchand, 9 crans.
+- **Affaibli** (`worn`) : tomber à 0 PV ne supprime plus une recrue, elle perd un cinquième de ses PV maximum, trois fois au plus. Boss vaincu : effacé. Seulement passé : un cran de moins. Un garde meurt toujours pour de bon.
+- **Sourdine** : l'intention `ignite`. **Treize** : un ordre à Grand-Mère en plus du pilote (`drive`, voir `bareWord`), et la moitié des blessures de la bête (`shareWithTreize`). **Cendre** porte un éclat (`survival.emberId`) distinct de Grand-Mère.
+- **Écrire une voix** : dans `data/voices.ts`, un moment (`cue`), des conditions, au moins deux répliques. Aucune ne revient dans une partie.
 
 ### Carte de route (survie)
 

@@ -21,6 +21,8 @@ import { drawLevelTraits } from '../survival/heroRun.ts';
 import { eventBonus, offered } from '../survival/shop.ts';
 import { call, catchUp, loseVehicle, shout } from './falls.ts';
 import { heroPointsEligible } from '../combat/heroPoints.ts';
+import { heartOf } from '../combat/heroPowers3.ts';
+import { readyRoadHero } from '../combat/heroPowers4.ts';
 import { isLoosed, newWagon } from './convoy.ts';
 import {
   berths,
@@ -47,13 +49,18 @@ import {
   DAWN_LEAD,
   DROP_LEAD,
   STOPS,
+  actOf,
   drawTrip,
   stopAt,
   travelCost,
   travelProblem,
 } from './journey.ts';
 import { raise, setNight } from './night.ts';
-import { LAST_STAGE, pursuitOf, stageOf } from './stages.ts';
+import { LAST_STAGE, PURSUITS, pursuitOf, stageOf } from './stages.ts';
+import { bringConvoy } from './foeConvoy.ts';
+import { speak } from './voices.ts';
+import { closeAct, endRoad, isFinale, isTrophy, nextAct } from './acts.ts';
+import { recallMidi } from './memory.ts';
 import {
   choiceCost,
   choiceProblem,
@@ -67,6 +74,7 @@ import { board, dropOff, gripe, rides, seatProblem } from './passengers.ts';
 import { callAid, drawEvent, tryEvent } from './encounters.ts';
 import { climbBack, descend, tryFoot, walkWon } from './walk.ts';
 import { roadMoved } from './vehicles.ts';
+import type { GhostConvoy } from '../data/convoys.ts';
 import type { HaltAct, WalkAct, RoadState, RoadTongue, RoadVehicle, WagonKind } from './types.ts';
 
 export const ROAD_FUEL = 3;
@@ -74,6 +82,7 @@ export const ROAD_FUEL = 3;
 export const TRIP_FUEL = 4;
 export const ROAD_WORK_POINTS = 6;
 export const MAX_ROAD_LEVEL = 6;
+export const WINS_PER_LEVEL = 3;
 /** Marchander, et parler aux fidèles (difficile, très difficile pour une équipe de niveau 3). */
 export const BARGAIN_DC = 20;
 export const FAITHFUL_DC = 23;
@@ -106,7 +115,7 @@ function freshRoad(stage: number): RoadState {
 /** `stage` : commencer à une autre poursuite (essais). */
 export function createRoadState(
   world: World,
-  options: SurvivalOptions & { stage?: number; calm?: boolean } = {},
+  options: SurvivalOptions & { stage?: number; calm?: boolean; ghost?: GhostConvoy } = {},
 ): GameState {
   const s: GameState = {
     ...createSurvivalState(world, { ...options, setup: true }),
@@ -115,6 +124,7 @@ export function createRoadState(
       ...(options.stage === undefined ? { fuel: TRIP_FUEL } : {}),
       // Sans rencontres en chemin (essais).
       ...(options.calm ? { calm: true } : {}),
+      ...(options.ghost ? { ghost: options.ghost } : {}),
     },
   };
   const ctx: Ctx = { s, world: worldFor(world, s), dice: createRoller(s.rng), events: [] };
@@ -224,6 +234,7 @@ export function depart(ctx: Ctx): void {
   if (!road.trip) return rollOut(ctx, road);
   road.step = 'halt';
   road.site = { kind: 'depart' };
+  speak(ctx, ['depart']);
   log(ctx, 'turn', 'Le convoi s’ébranle. La nuit est loin derrière. Par où passe-t-on ?');
 }
 
@@ -280,6 +291,8 @@ function arrive(ctx: Ctx, road: RoadState): void {
     return rollOut(ctx, road);
   }
   road.step = 'halt';
+  if (ctx.dice.die(2) === 1) speak(ctx, []);
+  else delete road.voice;
   road.site = { kind: stop.kind, ...(stop.foot ? { foot: stop.foot } : {}) };
   road.gains = [];
   const works = ctx.s.survival?.works;
@@ -329,13 +342,18 @@ export function halt(ctx: Ctx, act: HaltAct): void {
 
 /** Monseigneur se présente au deuxième départ ; au troisième, seulement si on l'a déjà payé. */
 export const midiSpeaks = (road: RoadState): boolean =>
-  road.stage === undefined || road.stage === 1 || (road.stage === LAST_STAGE && !!road.paid);
+  // Sur la carte : quand il vous trouve, puis au rendez-vous du Miroir.
+  (!!road.trip && ['midi', 'miroir'].includes(PURSUITS[road.stage ?? 0]?.id ?? '')) ||
+  road.stage === undefined ||
+  road.stage === 1 ||
+  (road.stage === LAST_STAGE && !!road.paid);
 
 function rollOut(ctx: Ctx, road: RoadState): void {
   const { scene } = pursuitOf(ctx.s);
   if (scene) return openScene(ctx, road, scene);
   if (!midiSpeaks(road)) return chase(ctx, road);
   road.step = 'offer';
+  if (road.trip && pursuitOf(ctx.s).id === 'miroir') road.parley = { ...road.parley, count: 2 };
   log(
     ctx,
     'turn',
@@ -348,7 +366,10 @@ export function eventIntent(ctx: Ctx, option?: string, who?: string): void {
   const road = requireStep(ctx, 'event');
   if (option) return tryEvent(ctx, option, who);
   if (!road.event?.note) fail('not_allowed', 'Il faut d’abord choisir.');
+  const { id } = road.event;
+  if (isFinale(id)) return endRoad(ctx);
   delete road.event;
+  if (isTrophy(id)) return nextAct(ctx, true);
   arrive(ctx, road);
 }
 
@@ -484,6 +505,8 @@ export function answerMidi(
     case 'accept':
       return pay(ctx, road);
     case 'refuse':
+      if (road.trip && pursuitOf(ctx.s).id === 'midi')
+        road.flags = [...(road.flags ?? []), 'midi-non'];
       if (road.flags?.includes('midi-fils')) {
         road.flags = road.flags.filter((f) => f !== 'midi-fils');
         road.doubt += 3;
@@ -539,14 +562,27 @@ function pay(ctx: Ctx, road: RoadState): void {
   road.paid = true;
   gripe(ctx, 'midi');
   log(ctx, 'turn', text);
-  if (!road.trip && (road.stage ?? 1) < LAST_STAGE) return enterHalt(ctx, 0, true);
+  if (road.trip) {
+    const boss = stopAt(road.trip, road.trip.at)?.kind === 'col';
+    enterHalt(ctx, 0, true);
+    run.phase = 'prep';
+    if (boss) return closeAct(ctx, false);
+    road.site = { kind: 'passage' };
+    return;
+  }
+  if ((road.stage ?? 1) < LAST_STAGE) return enterHalt(ctx, 0, true);
   finish(ctx, road, 'paid', text);
   run.phase = 'won';
 }
 
 function finish(ctx: Ctx, road: RoadState, result: 'passed' | 'paid' | 'lost', text: string): void {
   road.step = 'over';
-  road.report = { result, text, midi: opinion(road, result) };
+  road.report = {
+    result,
+    text,
+    midi: opinion(road, result),
+    ...(road.trip ? { act: actOf(road.trip) } : {}),
+  };
   log(ctx, 'turn', text);
 }
 
@@ -582,12 +618,19 @@ function chase(ctx: Ctx, road: RoadState): void {
   run.tally = { heartLost: 0, guardsLost: 0, mageKills: 0, rounds: 0 };
   s.selectedIds = [];
   payVows(ctx, road);
+  readyRoadHero(ctx);
+  const ember = heartOf(s);
+  if (run.emberId && ember) ember.tempHp = Math.max(ember.tempHp, 10);
   if (rides(s, 'veuve')) road.tender = true;
   if (rides(s, 'precheur') && !pursuitOf(s).scene && !pursuitOf(s).dark) {
     road.doubt += 2;
     log(ctx, 'info', 'Frère Cendreux monte sur le toit et appelle deux Mèches par leur prénom.');
   }
   const p = pursuitOf(s);
+  delete road.yielded;
+  delete road.trophy;
+  delete road.unmasked;
+  if (road.trip && p.id === 'miroir') recallMidi(ctx);
   // Un mauvais tour en chemin, ou des Cavaliers qui vous cherchent : un char de plus.
   if (!p.scene && !p.dark && (road.trouble || (road.rep?.cavaliers ?? 0) <= -2)) road.extra = true;
   if (p.dark) setNight(ctx, convoyEnd(s) + 1);
@@ -595,7 +638,10 @@ function chase(ctx: Ctx, road: RoadState): void {
     ? setScene(ctx)
     : p.dark
       ? raise(ctx, 1)
-      : p.arrivals.filter((a) => a.round === 1).flatMap((a) => bringIn(ctx, a));
+      : [
+          ...bringConvoy(ctx),
+          ...p.arrivals.filter((a) => a.round === 1).flatMap((a) => bringIn(ctx, a)),
+        ];
   if (!p.dark) delete road.trouble;
   callAid(ctx);
   const lead = first[0];
@@ -609,7 +655,7 @@ function chase(ctx: Ctx, road: RoadState): void {
       'Monseigneur a répété vos paroles : ses Cavaliers ont +1 à l’attaque pour ce round.',
     );
   planChariots(ctx);
-  if (!p.dark && !p.scene) shout(ctx, lead, 'Midi ! Midi pour tous !');
+  if (!p.dark && !p.scene) shout(ctx, lead, p.cry ?? 'Midi ! Midi pour tous !');
   call(ctx, p.start, 'route');
 }
 
@@ -642,6 +688,7 @@ export function pursuitWon(ctx: Ctx): void {
   road.vehicles = road.vehicles.filter(isWagon);
   ctx.world = worldFor(ctx.world, s);
   const p = pursuitOf(s);
+  const { trophy } = road;
   const text = road.passed
     ? p.passed
     : p.scene
@@ -656,9 +703,7 @@ export function pursuitWon(ctx: Ctx): void {
     const id = who[ctx.dice.die(Math.max(1, who.length)) - 1];
     if (id) road.seatOffer = id;
   }
-  const more = trip
-    ? stopAt(trip, trip.at)?.kind !== 'col' || p.dark
-    : (road.stage ?? 1) < LAST_STAGE;
+  const more = !!trip || (road.stage ?? 1) < LAST_STAGE;
   if (more) {
     log(ctx, 'turn', text);
     run.phase = 'prep';
@@ -667,14 +712,15 @@ export function pursuitWon(ctx: Ctx): void {
       trip.wins += 1;
       road.site = { kind: p.dark ? 'aube' : 'victoire' };
       if (p.dark) trip.lead = DAWN_LEAD;
-      // Un niveau tous les deux combats.
+      // Un niveau tous les trois combats : de 3 à 6 sur trois actes.
       const level = run.level ?? 3;
-      if (trip.wins % 2 === 0 && level < MAX_ROAD_LEVEL) {
+      if (trip.wins % WINS_PER_LEVEL === 0 && level < MAX_ROAD_LEVEL) {
         run.pendingLevel = level + 1;
         drawLevelTraits(ctx);
       }
     }
     ctx.events.push({ type: 'waveEnded', wave: run.wave, result: 'repelled' });
+    if (trip && stopAt(trip, trip.at)?.kind === 'col' && !p.dark) closeAct(ctx, !!trophy);
     return;
   }
   run.phase = 'won';
@@ -716,5 +762,7 @@ export function pursuitLoss(s: GameState): string | null {
     ? 'Plus personne ne tient debout. Le convoi change de mains.'
     : s.road?.walk
       ? 'Personne ne remonte à bord. Le cocher attend jusqu’au soir, puis il détourne la tête.'
-      : 'Plus personne à bord ne tient debout. Les Cavaliers prennent les rênes.';
+      : pursuitOf(s).convoy === 'avant'
+        ? 'Plus personne ne tient debout. Il y a une place pour chacun, de l’autre côté.'
+        : 'Plus personne à bord ne tient debout. D’autres prennent les rênes.';
 }

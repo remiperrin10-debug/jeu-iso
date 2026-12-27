@@ -513,7 +513,7 @@ export function rollProblem(s: GameState): string | null {
   return null;
 }
 
-/** On repart : qui n'est pas à bord reste là, pour de bon. */
+/** On repart : un garde qui n'est pas à bord est perdu ; une recrue nous rattrape, affaiblie. */
 export function rollAway(ctx: Ctx): void {
   const s = ctx.s;
   const road = s.road;

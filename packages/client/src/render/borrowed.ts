@@ -34,6 +34,7 @@ export const BORROWED: Readonly<Record<string, string>> = {
   'puits-arbaletrier': 'garde-fortin',
   'puits-pavois': 'garde-fortin',
   'puits-contremaitre': 'brunehilde',
+  'puits-directrice': 'brunehilde',
   'ferraille-demonteur': 'goblin-commando',
   'ferraille-harponneur': 'orc-scrapper',
   'ferraille-boutefeu': 'goblin-war-chanter',
@@ -43,4 +44,5 @@ export const BORROWED: Readonly<Record<string, string>> = {
   rescape: 'aldric',
   'eteint-gardien': 'zombie-brute',
   'eteint-porteur': 'skeletal-mage',
+  'eteint-capitaine': 'skeleton-guard',
 };

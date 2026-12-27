@@ -4,7 +4,9 @@
  */
 import type { HeroSpec, KitDef, KitId, VariantId } from '@jeu-iso/shared';
 import {
+  HERO_ROADS,
   KITS,
+  ROAD_KITS,
   RARITY_NAMES,
   buildHeroTemplate,
   kitById,
@@ -23,7 +25,11 @@ export interface HeroPickHandlers {
 }
 
 /** La rangée : les héros dans l'ordre où ils s'ouvrent, puis le magicien personnalisé. */
-export function heroRow(chosen: KitId | undefined, on: HeroPickHandlers): HTMLElement {
+export function heroRow(
+  chosen: KitId | undefined,
+  on: HeroPickHandlers,
+  road = false,
+): HTMLElement {
   const card = (
     title: string,
     sub: string,
@@ -47,7 +53,7 @@ export function heroRow(chosen: KitId | undefined, on: HeroPickHandlers): HTMLEl
   return h(
     'div',
     { class: 'hp-row' },
-    ...KITS.map((k) =>
+    ...[...(road ? ROAD_KITS : []), ...KITS].map((k) =>
       card(
         k.name,
         k.title,
@@ -70,13 +76,34 @@ export function heroRow(chosen: KitId | undefined, on: HeroPickHandlers): HTMLEl
 
 /** Une carte propre au héros, en petit. */
 export function traitChip(t: KitDef['traits'][number]): HTMLElement {
-  return h(
+  const chip = h(
     'span',
     { class: `hp-trait r${t.rarity}`, title: RARITY_NAMES[t.rarity] },
     paint(PERK_ICONS[`heros-${t.id}`] ?? 'niveau'),
     h('b', {}, t.name),
     h('small', {}, t.effect),
   );
+  // La page de la Route a son adresse à elle.
+  return new URLSearchParams(location.search).has('route') ? roadWords(chip) : chip;
+}
+
+/** Sur la Route, il n'y a pas de vagues : des combats, et des haltes. */
+const FIGHT_WORDS: readonly (readonly [RegExp, string])[] = [
+  [/entre deux vagues/gi, 'aux haltes'],
+  [/la vague suivante/g, 'le combat suivant'],
+  [/de la vague/g, 'du combat'],
+  [/la vague/g, 'le combat'],
+  [/vague/g, 'combat'],
+];
+
+export function roadWords<T extends Node>(root: T): T {
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const n = walk.currentNode;
+    if (/vague/.test(n.nodeValue ?? ''))
+      n.nodeValue = FIGHT_WORDS.reduce((t, [a, b]) => t.replace(a, b), n.nodeValue ?? '');
+  }
+  return root;
 }
 
 /** La fiche du héros choisi. */
@@ -84,6 +111,7 @@ export function heroSheet(
   spec: HeroSpec,
   stats: (t: ReturnType<typeof buildHeroTemplate>) => HTMLElement,
   on: HeroPickHandlers,
+  road = false,
 ): HTMLElement {
   const k = kitById(spec.kit);
   if (!k) return h('div', {});
@@ -112,7 +140,7 @@ export function heroSheet(
   };
   const line = (label: string, kind: string, text: string): HTMLElement =>
     h('p', { class: `hp-line ${kind}` }, h('b', {}, label), ' ', text);
-  return h(
+  const sheet = h(
     'div',
     { class: 'hp-sheet' },
     h('div', { class: 'hp-face' }, portraitImg(kitArt(k.id))),
@@ -121,9 +149,16 @@ export function heroSheet(
       { class: 'hp-text' },
       h('h3', {}, `${k.name}, ${k.title}`),
       h('span', { class: 'hp-role' }, k.role),
-      h('p', { class: 'story' }, k.story),
+      h('p', { class: 'story' }, road ? HERO_ROADS[k.id].story : k.story),
       line('Pouvoir.', 'power', k.power),
       line('Prix.', 'price', k.price),
+      road && k.id === 'cendre'
+        ? line(
+            'Sur la Route.',
+            'relic',
+            'Le cœur, ici, est un éclat du dieu : 60 PV, soigné aux haltes comme les autres. Grand-Mère reste à part : si l’éclat se brise, la partie continue.',
+          )
+        : null,
       line(`${k.relic.name}.`, 'relic', k.relic.effect),
       ...(k.souls
         ? k.souls.map((x, soul) =>
@@ -149,4 +184,5 @@ export function heroSheet(
       h('div', {}, ...k.traits.map(traitChip)),
     ),
   );
+  return road ? roadWords(sheet) : sheet;
 }

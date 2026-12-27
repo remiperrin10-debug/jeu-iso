@@ -3,7 +3,7 @@
  * questions de la victoire. Gardé dans ce navigateur et, avec un compte, sur le serveur.
  */
 import type { GameState, HeroRecord, KitId, VariantId } from '@jeu-iso/shared';
-import { FIRST_UNLOCK_WAVE, customOpen, openKits } from '@jeu-iso/shared';
+import { FIRST_UNLOCK_WAVE, ROAD_KITS, customOpen, openKits } from '@jeu-iso/shared';
 import { api } from '../net/api.ts';
 
 const KEY = 'jeuIso.heros';
@@ -48,7 +48,9 @@ export const record = (): HeroRecord => ({
   wins: Math.max(saved.wins, saved.won.length),
 });
 
-export const kitOpen = (id: KitId): boolean => openKits(record()).includes(id);
+/** Sourdine et Treize : ouverts d'emblée, mais seulement sur la Route. */
+export const roadOnly = (id: KitId): boolean => ROAD_KITS.some((k) => k.id === id);
+export const kitOpen = (id: KitId): boolean => roadOnly(id) || openKits(record()).includes(id);
 export const customIsOpen = (): boolean => customOpen(record());
 export const variantOpen = (kit: KitId, v: VariantId): boolean =>
   saved.answers.includes(`${kit}:${v}`);
@@ -57,6 +59,7 @@ export const variantOpen = (kit: KitId, v: VariantId): boolean =>
 export function noteRun(s: GameState): KitId[] {
   const run = s.survival;
   if (!run || run.phase === 'setup') return [];
+  if (s.road) return noteRoad(s, String(s.seed));
   const before = openKits(record());
   const held = run.phase === 'fight' ? run.wave - 1 : run.wave;
   const fifth = saved.fifth || (run.phase !== 'lost' && held >= FIRST_UNLOCK_WAVE);
@@ -65,6 +68,14 @@ export function noteRun(s: GameState): KitId[] {
     run.victory && !saved.won.includes(seed) ? [...saved.won, seed].slice(-200) : saved.won;
   if (fifth === saved.fifth && won === saved.won) return [];
   write({ ...saved, fifth, won });
+  return openKits(record()).filter((id) => !before.includes(id));
+}
+
+/** Une Route menée au bout compte comme une victoire. */
+function noteRoad(s: GameState, seed: string): KitId[] {
+  if (!s.road?.report?.ending || saved.won.includes(seed)) return [];
+  const before = openKits(record());
+  write({ ...saved, won: [...saved.won, seed].slice(-200) });
   return openKits(record()).filter((id) => !before.includes(id));
 }
 

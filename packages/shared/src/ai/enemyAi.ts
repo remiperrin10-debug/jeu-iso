@@ -4,7 +4,7 @@
  * Elle sert aux ennemis, et aussi au groupe dans les combats simulés des tests.
  */
 import { multishotProblem, stanceProblem } from '../combat/ranged.ts';
-import { beatCost, beatProblem, beatTargets, bearerOf } from '../combat/heroPowers3.ts';
+import { beatCost, beatProblem, beatTargets, bearerOf, heartOf } from '../combat/heroPowers3.ts';
 import {
   ballistaInReach,
   ballistaLoaded,
@@ -1126,7 +1126,7 @@ function planSewing(s: GameState, world: World, me: Creature): PlannedIntent | n
 function planBeat(s: GameState, world: World, me: Creature): PlannedIntent | null {
   const left = s.combat?.actionsLeft ?? 0;
   if (bearerOf(s)?.id !== me.id || left < 1 || !canAct(me) || beatProblem(s)) return null;
-  const heart = s.creatures.find((c) => c.id === s.survival?.heartId);
+  const heart = heartOf(s);
   if (!heart || heart.hp < 20 + beatCost(s)) return null;
   const n = beatTargets(s, world).length;
   return n >= 2 || (n === 1 && left === 1)

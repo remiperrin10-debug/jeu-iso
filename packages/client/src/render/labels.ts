@@ -17,11 +17,13 @@ const CODES: Readonly<Record<string, string>> = {
   catapulte: 'CT',
   eteint: 'É',
   'puits-contremaitre': 'CM',
+  'puits-directrice': 'DD',
   'puits-arbaletrier': 'PG',
   'puits-pavois': 'PV',
   'detele-capitaine': 'CP',
   'eteint-gardien': 'ÉG',
   'eteint-porteur': 'PN',
+  'eteint-capitaine': 'CA',
 };
 
 const GUARD_CODES: Readonly<Record<string, string>> = {

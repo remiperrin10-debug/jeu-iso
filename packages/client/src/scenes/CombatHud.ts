@@ -45,6 +45,16 @@ import {
   driveProblem,
   hookInReach,
   onBench,
+  orderCost,
+  isBound,
+  wordCost,
+  wordsLeft,
+  blazeDc,
+  blazeDice,
+  blazeRange,
+  blazeTargets,
+  litProblem,
+  onlookers,
   onBridge,
   ladderInReach,
   survivalMapOf,
@@ -594,7 +604,7 @@ export class CombatHud extends Phaser.Scene {
       const chance = kind === 'steady' ? 'sans jet' : `${pct} %`;
       const now = orderForecast(s, me, kind, side);
       return {
-        label: `${def.name}${where} ${'◆'.repeat(def.cost)}${orderFuel(me, kind) ? ` · ${orderFuel(me, kind)} braise` : ''} · ${why ? why.replace(/\.$/, '') : chance}`,
+        label: `${def.name}${where} ${'◆'.repeat(orderCost(s, me, kind))}${orderFuel(me, kind, s) ? ` · ${orderFuel(me, kind, s)} braise` : ''} · ${why ? why.replace(/\.$/, '') : chance}`,
         enabled: !why,
         ...(why ? { why } : {}),
         tip: `${def.name}${where}\n${def.text}${kind === 'steady' ? '' : `\n${how} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc} : ${pct} % de réussir ; échec critique : Grand-Mère s’emballe`}\nMaintenant : ${now.lines.join(' ; ')}`,
@@ -611,17 +621,20 @@ export class CombatHud extends Phaser.Scene {
       order('swerve', 'north'),
       order('swerve', 'south'),
     ];
-    const seated = onBench(me.pos);
+    const bound = isBound(s, me);
+    const seated = bound || onBench(me.pos);
     list.unshift({
       tab: 'actions',
-      label: 'Les rênes ▸',
+      label: bound ? `Parler à Grand-Mère${wordCost(s) ? ' ◆' : ''} ▸` : 'Les rênes ▸',
       enabled: seated && reins.some((o) => o.enabled),
       ...(seated
         ? reins.some((o) => o.enabled)
           ? {}
           : { why: reins.map((o) => o.label).join('\n') }
         : { why: 'Il faut être au siège des rênes, juste derrière Grand-Mère.' }),
-      tip: 'Prendre la place du pilote : un ordre par round. S’il a seulement tenu droit, vous pouvez encore en donner un autre.',
+      tip: bound
+        ? `Un ordre de plus que le pilote, d’où qu’elle soit${wordCost(s) ? '' : ', sans action'} (encore ${wordsLeft(s)} ce round-ci).`
+        : 'Prendre la place du pilote : un ordre par round. S’il a seulement tenu droit, vous pouvez encore en donner un autre.',
       run: () => this.openPopover('Quel ordre à Grand-Mère ?', reins),
     });
     this.wagonActions(me, list, noAction);
@@ -1587,6 +1600,26 @@ export class CombatHud extends Phaser.Scene {
         noAction ?? beatProblem(this.state) ?? (n === 0 ? 'Aucun ennemi à portée' : undefined),
         () => this.act({ type: 'heartbeat', creatureId: me.id }),
         `Le cœur bat : ${beatDice(this.state)}d6 de feu à tous les ennemis à ${beatRange(this.state)} ft (Réflexes de base DD ${t.spellcasting?.dc ?? 10}).${cost ? ` Coûte ${cost} PV au cœur.` : ''} Maintenant : ${n === 0 ? 'personne' : `${n} ennemi${n > 1 ? 's' : ''}`}.`,
+      );
+    }
+    if (me.id === this.state.survival?.heroId && hasKit(this.state, 'sourdine')) {
+      const n = blazeTargets(this.state, world).length;
+      const seen = onlookers(this.state, world);
+      const alone = hasVariant(this.state, 'sourdine', 'b');
+      const doomed = seen.length === 0 && !alone;
+      add(
+        'actions',
+        `S’allumer ◆${doomed ? ' (personne ne regarde !)' : ''}`,
+        noAction ??
+          litProblem(this.state) ??
+          // Une mort bête d'un seul clic : non.
+          (doomed
+            ? 'Personne ne le voit : il en mourrait'
+            : n === 0
+              ? 'Aucun ennemi à portée'
+              : undefined),
+        () => this.act({ type: 'ignite', creatureId: me.id }),
+        `${blazeDice(this.state, Math.max(0, me.hp - 1))}d6 de feu${alone ? ', moitié' : ''} à tous les ennemis à ${blazeRange(this.state)} ft (Réflexes DD ${blazeDc(this.state)}), et il tombe à ${hasVariant(this.state, 'sourdine', 'a') ? 'un quart de ses PV' : '1 PV'}. Maintenant : ${n === 0 ? 'personne' : `${n} ennemi${n > 1 ? 's' : ''}`}. Témoins : ${seen.map((c) => c.name).join(', ') || 'aucun'}. À 0 PV, il s’allume tout seul s’il est vu.`,
       );
     }
     if (me.id === this.state.survival?.heroId && hasVariant(this.state, 'locataire', 'a')) {

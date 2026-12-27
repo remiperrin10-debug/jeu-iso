@@ -34,7 +34,7 @@ export interface FootFx {
   trouble?: boolean;
   /** Un garde de plus, ou un wagon d'occasion. */
   guard?: boolean;
-  oldWagon?: boolean;
+  oldWagon?: boolean | 'new';
   passenger?: PassengerId;
   /** Ceux qui sortent de l'ombre : on se bat, puis on touche `spoils`. */
   fight?: readonly string[];

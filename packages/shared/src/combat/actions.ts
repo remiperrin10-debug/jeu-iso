@@ -5,6 +5,7 @@
 import { BANDOLIER } from '../data/runes.ts';
 import { comesBack, multishot, recallThrown, reloadWeapon, takeStance } from './ranged.ts';
 import { heartbeat, pickSoul } from './heroPowers3.ts';
+import { lightUp } from './heroPowers4.ts';
 import { d20For, setHand, sew, sewCost } from './heroPowers2.ts';
 import { planNextAction } from '../ai/enemyAi.ts';
 import { isChallenger } from '../survival/relics.ts';
@@ -35,7 +36,7 @@ import {
   wagonActCost,
   wagonActProblem,
 } from '../road/convoy.ts';
-import { cutHook, drive, hookInReach } from '../road/drive.ts';
+import { bareWord, cutHook, drive, hookInReach } from '../road/drive.ts';
 import { SITE_COST, rollAway, siteAct, siteProblem } from '../road/scene.ts';
 import { blaze, lightFuse } from '../road/fuse.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
@@ -1383,6 +1384,12 @@ function dispatchCombatIntent(
       spend(ctx, 1);
       return settle(ctx);
     }
+    case 'ignite': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      spend(ctx, 1);
+      lightUp(ctx, c);
+      return settle(ctx);
+    }
     case 'soul':
       requireActive(ctx, intent.creatureId, 1);
       pickSoul(ctx, intent);
@@ -1568,7 +1575,7 @@ function dispatchCombatIntent(
     }
     // Rogue Road
     case 'drive': {
-      const c = requireActive(ctx, intent.creatureId, 1);
+      const c = requireActive(ctx, intent.creatureId, bareWord(ctx.s, intent.creatureId) ? 0 : 1);
       drive(ctx, c, intent.order, intent.side);
       return settle(ctx);
     }

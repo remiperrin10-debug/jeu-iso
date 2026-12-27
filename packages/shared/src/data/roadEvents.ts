@@ -4,7 +4,9 @@
  * ses effets avant qu'on le prenne.
  */
 import type { FootFx, FootOption } from './foot.ts';
+import { ACT_EVENTS, HERO_ROAD_EVENTS } from './roadHeroes.ts';
 import type { PassengerId } from './passengers.ts';
+import type { KitId } from '../survival/heroes.ts';
 import type { FactionId } from './scenes.ts';
 import type { WagonKind } from '../road/types.ts';
 
@@ -19,10 +21,15 @@ export interface EventNeeds {
   /** Réputation au moins à ce niveau, ou au plus. */
   liked?: readonly [FactionId, number];
   hated?: readonly [FactionId, number];
+  /** Le héros, et l'acte à partir duquel cela arrive. */
+  kit?: KitId;
+  act?: 1 | 2 | 3;
 }
 
 export interface EventOption extends FootOption {
   needs?: EventNeeds;
+  /** Au bout de la Route : le nom de cette fin. */
+  end?: string;
 }
 
 export interface RoadEvent {
@@ -32,6 +39,8 @@ export interface RoadEvent {
   name: string;
   text: string;
   needs?: EventNeeds;
+  /** Jamais tiré en chemin : trophée, ou fin. */
+  fixed?: boolean;
   options: readonly EventOption[];
 }
 
@@ -44,6 +53,7 @@ export const TALES: Readonly<Record<string, string>> = {
   huit: 'Huit',
   brasse: 'Le convoi de Brasse',
   dieu: 'Celui qui poussait',
+  origine: 'D’où vous venez',
 };
 
 type Extra = Omit<EventOption, 'id' | 'name' | 'ok'>;
@@ -54,7 +64,7 @@ const o = (id: string, name: string, ok: FootFx, extra: Extra = {}): EventOption
   ...extra,
 });
 
-export const ROAD_EVENTS: readonly RoadEvent[] = [
+const TOLD: readonly RoadEvent[] = [
   // ------------------------------------------------------------------------------------------
   // Le convoi d'à côté
   {
@@ -1530,6 +1540,8 @@ export const ROAD_EVENTS: readonly RoadEvent[] = [
     ],
   },
 ];
+
+export const ROAD_EVENTS: readonly RoadEvent[] = [...TOLD, ...HERO_ROAD_EVENTS, ...ACT_EVENTS];
 
 export const roadEventById = (id: string | undefined): RoadEvent | undefined =>
   ROAD_EVENTS.find((e) => e.id === id);

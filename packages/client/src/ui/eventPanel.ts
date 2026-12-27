@@ -10,6 +10,7 @@ import {
   WAGONS,
   aidFor,
   eventProblem,
+  isFinale,
   meets,
   repOf,
   roadEventById,
@@ -69,6 +70,7 @@ export function eventPanel(v: EventView): HTMLElement[] {
                   why: eventProblem(s, o),
                   team,
                   thanks: thanksTo(o.needs),
+                  ...(isFinale(e.id) ? { blank: 'le voyage finit ainsi' } : {}),
                   pick: (who) => v.pick(o.id, who),
                 }),
               ),
@@ -79,8 +81,12 @@ export function eventPanel(v: EventView): HTMLElement[] {
           h(
             'div',
             { class: 'gp-foot' },
-            h('span', { class: 'gp-sub rr-lead' }, 'La nuit, elle, ne s’est pas arrêtée.'),
-            button('Reprendre la route', v.onward, { primary: true }),
+            h(
+              'span',
+              { class: 'gp-sub rr-lead' },
+              isFinale(e.id) ? '' : 'La nuit, elle, ne s’est pas arrêtée.',
+            ),
+            button(isFinale(e.id) ? 'La fin' : 'Reprendre la route', v.onward, { primary: true }),
           ),
         ]
       : []),

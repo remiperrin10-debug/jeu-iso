@@ -16,6 +16,8 @@ export interface OptionView {
   team: readonly Creature[];
   /** Pourquoi ce choix s'offre à vous : un passager, un wagon, une réputation. */
   thanks?: string;
+  /** À la place de « sans suite ». */
+  blank?: string;
   extra?: HTMLElement | null;
   pick: (who?: string) => void;
 }
@@ -45,7 +47,9 @@ export function optionCard(o: FootOption, v: OptionView): HTMLElement {
       ...cost.map((t) => h('i', { class: 'down' }, t)),
       ...(check ? [h('i', {}, 'Réussi :')] : []),
       ...line(o.ok),
-      ...(o.ok.fight || !fxLines(o.ok).length ? [h('i', {}, o.ok.fight ? '' : 'sans suite')] : []),
+      ...(o.ok.fight || !fxLines(o.ok).length
+        ? [h('i', {}, o.ok.fight ? '' : (v.blank ?? 'sans suite'))]
+        : []),
     ),
     o.crit ? h('span', { class: 'fx' }, h('i', {}, 'Réussite critique :'), ...line(o.crit)) : null,
     check && o.ko

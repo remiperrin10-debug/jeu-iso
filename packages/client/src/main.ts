@@ -1,11 +1,12 @@
 import { installTips } from './ui/tips.ts';
 import { dailyDate } from '@jeu-iso/shared';
 import Phaser from 'phaser';
-import type { GameState, InitMessage, World } from '@jeu-iso/shared';
+import type { GameState, GhostConvoy, InitMessage, World } from '@jeu-iso/shared';
 import {
   createInitialState,
   LAST_STAGE,
   createRoadState,
+  ghostFrom,
   createSurvivalState,
   createWorld,
   parseTmj,
@@ -269,6 +270,17 @@ function forgetRoad(): void {
   }
 }
 
+/** Rogue Road : le convoi de la dernière défaite, boss du troisième acte. */
+const GHOST_KEY = 'jeuIso.convoiPerdu';
+function lostConvoy(): GhostConvoy | undefined {
+  try {
+    const g = JSON.parse(localStorage.getItem(GHOST_KEY) ?? 'null') as GhostConvoy | null;
+    return g && Array.isArray(g.wagons) && Array.isArray(g.recruits) ? g : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function playRoad(world: World): void {
   const url = new URL(window.location.href);
   // Essais : `&etape=2` joue les poursuites d'affilée, sans carte, à partir de la deuxième.
@@ -285,6 +297,7 @@ function playRoad(world: World): void {
   } catch {
     /* sauvegarde illisible : on recommence */
   }
+  const ghost = lostConvoy();
   const seed = Math.floor(Math.random() * 1_000_000) + 1;
   const session = new Session(
     world,
@@ -293,11 +306,14 @@ function playRoad(world: World): void {
         seed,
         askReactions: true,
         ...(stage === undefined ? {} : { stage }),
+        ...(ghost ? { ghost } : {}),
       }),
   );
   session.subscribe((s) => {
     try {
       localStorage.setItem(ROAD_KEY, JSON.stringify(s));
+      const lost = ghostFrom(s);
+      if (lost) localStorage.setItem(GHOST_KEY, JSON.stringify(lost));
     } catch {
       /* stockage plein : la partie continue sans sauvegarde */
     }

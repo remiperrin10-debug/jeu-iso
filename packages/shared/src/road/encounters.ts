@@ -10,6 +10,7 @@ import type { Creature, GameState } from '../state/types.ts';
 import { applyFx, resolve } from './fx.ts';
 import { freeDeck } from './halt.ts';
 import { ROAD_MAP } from './layout.ts';
+import { actOf } from './journey.ts';
 import { rides, seatProblem } from './passengers.ts';
 import { sceneOf } from './scene.ts';
 import { pursuitOf } from './stages.ts';
@@ -28,16 +29,21 @@ export function meets(s: GameState, n: EventNeeds | undefined): boolean {
     (!n.passenger || rides(s, n.passenger)) &&
     (!n.wagon || road.vehicles.some((v) => v.kind === n.wagon && v.hp > 0)) &&
     (!n.liked || rep(n.liked[0]) >= n.liked[1]) &&
-    (!n.hated || rep(n.hated[0]) <= n.hated[1])
+    (!n.hated || rep(n.hated[0]) <= n.hated[1]) &&
+    (!n.kit || s.survival?.hero?.kit === n.kit) &&
+    (!n.act || actOf(road.trip) >= n.act)
   );
 }
 
 /** Ce qui peut arriver maintenant : jamais deux fois la même chose. */
 export const possibleEvents = (s: GameState): RoadEvent[] =>
-  ROAD_EVENTS.filter((e) => !s.road?.tales?.some((t) => t.id === e.id) && meets(s, e.needs));
+  ROAD_EVENTS.filter(
+    (e) => !e.fixed && !s.road?.tales?.some((t) => t.id === e.id) && meets(s, e.needs),
+  );
 
 /** Une histoire commencée revient bien plus volontiers que le reste. */
-const weightOf = (e: RoadEvent): number => (e.needs?.flag ? 20 : e.needs ? 4 : e.tale ? 2 : 1);
+const weightOf = (e: RoadEvent): number =>
+  e.needs?.kit ? 10 : e.needs?.flag ? 20 : e.needs ? 4 : e.tale ? 2 : 1;
 
 /** Tire ce qui arrive en chemin ; faux : la route est tranquille. */
 export function drawEvent(ctx: Ctx): boolean {

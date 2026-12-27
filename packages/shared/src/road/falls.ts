@@ -38,6 +38,7 @@ import {
   wagonsOf,
   working,
 } from './layout.ts';
+import { closeRanks, moduleOn } from './foeConvoy.ts';
 import { gripe } from './passengers.ts';
 import type { RoadVehicle, WagonKind } from './types.ts';
 import { roadMoved } from './vehicles.ts';
@@ -87,7 +88,8 @@ export function retire(ctx: Ctx, midi: Creature, words: string): void {
 export function swept(ctx: Ctx, c: Creature): void {
   const road = ctx.s.road;
   if (!road || c.dead) return;
-  if (c.templateId === MIDI_ID) return retire(ctx, c, 'Voilà qui est mérité. À midi, mon enfant.');
+  if (c.templateId === MIDI_ID && !road.unmasked)
+    return retire(ctx, c, 'Voilà qui est mérité. À midi, mon enfant.');
   const from = toPos(c.pos);
   if (c.side === 'enemy' || !heroPointsEligible(c)) {
     ctx.events.push({ type: 'fell', creatureId: c.id, from, to: null });
@@ -100,7 +102,7 @@ export function swept(ctx: Ctx, c: Creature): void {
     c.fallen = true;
     return;
   }
-  const points = heroPointsOf(c);
+  const points = moduleOn(ctx.s, 'doom') ? 0 : heroPointsOf(c);
   const spot = points > 0 ? rearCell(ctx, c) : undefined;
   const saved =
     !!spot &&
@@ -220,6 +222,7 @@ export function loseVehicle(ctx: Ctx, v: RoadVehicle, why: string): void {
   road.vehicles = road.vehicles.filter((x) => x.id !== v.id);
   roadMoved(ctx);
   for (const c of aboard) if (!c.structure) swept(ctx, c);
+  if (v.kind === 'fourgon') closeRanks(ctx, v);
 }
 
 /** Dégâts à un véhicule. Un wagon brisé tient tant que d'autres le suivent ; la queue se décroche. */

@@ -205,10 +205,12 @@ describe('Les combats et les niveaux', () => {
     expect(road(s).gains?.join()).toMatch(/pièces/);
   });
 
-  it('un niveau tous les deux combats : le héros et ses recrues', () => {
+  it('un niveau tous les trois combats : le héros et ses recrues', () => {
     let s = won(goTo(fresh(), 'chasse', 'meute'));
     expect(s.survival?.pendingLevel ?? null).toBeNull();
     s = won(goTo(s, 'chasse', 'ornieres'));
+    expect(s.survival?.pendingLevel ?? null).toBeNull();
+    s = won(goTo(s, 'chasse', 'salines'));
     expect(s.survival?.pendingLevel).toBe(4);
     const traits = s.survival?.levelTraits ?? [];
     expect(traits).toHaveLength(3);
@@ -221,19 +223,18 @@ describe('Les combats et les niveaux', () => {
     expect(s.creatures.find((c) => c.companion === 'bram')?.templateId).toBe('renfort-bram-4');
   });
 
-  it('le col finit l’acte', () => {
+  it('le boss finit l’acte ; seulement passé, pas de trophée', () => {
     const s = fresh();
     const t = trip(s);
     t.at = t.stops.find((x) => x.leg === LEGS - 1)?.id ?? null;
     expect(ahead(t).map((x) => x.kind)).toEqual(['col']);
     const col = ahead(t)[0] as Stop;
     let g = act(s, { do: 'travel', to: col.id });
-    expect(road(g).step).toBe('offer');
-    g = apply(g, { type: 'roadAnswer', answer: 'refuse' }, world);
-    expect(pursuitOf(g).id).toBe('midi');
+    expect(pursuitOf(g).id).toBe('douane');
     g = won(g);
-    expect(road(g).step).toBe('over');
-    expect(road(g).report?.result).toBe('passed');
+    expect(road(g).step).toBe('halt');
+    expect(road(g).site?.kind).toBe('entracte');
+    expect(trip(g).act).toBe(2);
   });
 });
 

@@ -2,7 +2,15 @@
  * Rogue Road, lot 2 : les trois poursuites d'une partie, en attendant la carte de route. Les chars,
  * les obstacles et les sermons de chacune.
  */
-import { CRIER_ID, DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
+import {
+  CRIER_ID,
+  DRIVER_ID,
+  HUSK_BEARER,
+  HUSK_BRUTE,
+  HUSK_ID,
+  MIDI_ID,
+  TORCH_ID,
+} from '../data/roadFoes.ts';
 import { SCENES } from '../data/scenes.ts';
 import type { SceneId } from '../data/scenes.ts';
 import type { GameState } from '../state/types.ts';
@@ -45,6 +53,10 @@ export interface Pursuit {
   loot: { works: number; fuel: number };
   /** Rencontre à l'arrêt : pas de chars (data/scenes.ts). */
   scene?: SceneId;
+  /** Un convoi ennemi roule au sud, wagon contre wagon (data/convoys.ts). */
+  convoy?: 'douane' | 'avant';
+  /** Ce qui remplace le cri des Cavaliers. */
+  cry?: string;
   /** Phrase du départ, et celle de l'arrivée. */
   start: string;
   passed: string;
@@ -53,6 +65,12 @@ export interface Pursuit {
 const CAVALIER = 'zenith-cavalier';
 const LANCER = 'zenith-lancier';
 const SPITTER = 'zenith-cracheur';
+const SHIELD = 'puits-pavois';
+const BOLT = 'puits-arbaletrier';
+const FOREMAN = 'puits-contremaitre';
+const HARPOON = 'ferraille-harponneur';
+const WRECKER = 'ferraille-demonteur';
+const BOMBER = 'ferraille-boutefeu';
 
 /** Le char de plus : promis par Monseigneur, ou par un vœu. */
 const PROMISED: Arrival = {
@@ -697,6 +715,303 @@ export const PURSUITS: readonly Pursuit[] = [
     { works: 0, fuel: 0 },
     'On ne parle pas beaucoup, après. On compte les caisses.',
   ),
+  // --- Lot 7 : les autres factions prennent la route, et deux convois entiers ---
+  {
+    id: 'gabelous',
+    name: 'Les Gabelous',
+    goal: 'la dernière borne de la Compagnie',
+    danger: 2,
+    summary:
+      'La Compagnie envoie ses chars : des pavois devant, des arbalètes derrière. Peu d’abordages, beaucoup de tirs.',
+    rounds: 8,
+    arches: [4],
+    bridges: [],
+    pulpit: 99,
+    loot: { works: 10, fuel: 1 },
+    cry: 'Contrôle ! Rangez-vous !',
+    start: 'La Compagnie voudrait vous dire deux mots. Huit rounds jusqu’à la dernière borne.',
+    passed:
+      'Passé la borne, ils freinent tous ensemble. De l’autre côté, ils n’ont plus de formulaire.',
+    sermons: { 4: 'Des gens honnêtes. Ils ne croient à rien, et ils le font bien.' },
+    arrivals: [
+      {
+        id: 'char-1',
+        round: 1,
+        kind: 'char',
+        name: 'Char de relance',
+        side: 'north',
+        rear: 1,
+        crew: [DRIVER_ID, SHIELD, BOLT, BOLT],
+      },
+      {
+        id: 'char-2',
+        round: 1,
+        kind: 'char',
+        name: 'Char de mise en demeure',
+        side: 'south',
+        rear: 1,
+        crew: [DRIVER_ID, SHIELD, BOLT],
+      },
+      PROMISED,
+      {
+        id: 'lourd-1',
+        round: 4,
+        kind: 'lourd',
+        name: 'Char de recouvrement',
+        side: 'south',
+        rear: 0,
+        crew: [DRIVER_ID, FOREMAN, SHIELD, SHIELD, BOLT],
+        notice: 'Un char lourd de la Compagnie, avec une Contremaîtresse à bord.',
+      },
+    ],
+  },
+  {
+    id: 'casse',
+    name: 'La Casse',
+    goal: 'le bout du cimetière',
+    danger: 3,
+    summary:
+      'Un cimetière de convois, et des Ferrailleurs qui y chassent : harpons, bombes à clous, et des grappins partout.',
+    rounds: 9,
+    arches: [3, 7],
+    bridges: [],
+    pulpit: 99,
+    loot: { works: 13, fuel: 2 },
+    cry: 'Tout se démonte !',
+    start: 'Des carcasses des deux côtés, et des moteurs dedans. Neuf rounds jusqu’à la sortie.',
+    passed: 'La dernière carcasse passe. Derrière, on vous applaudit avec des clés à molette.',
+    sermons: { 5: 'Ils démontent même leurs morts. C’est une forme de tendresse.' },
+    arrivals: [
+      {
+        id: 'lourd-1',
+        round: 1,
+        kind: 'lourd',
+        name: 'La Pince',
+        side: 'north',
+        rear: 1,
+        crew: [DRIVER_ID, HARPOON, HARPOON, WRECKER, WRECKER],
+      },
+      {
+        id: 'char-1',
+        round: 1,
+        kind: 'char',
+        name: 'Char à deux moteurs',
+        side: 'south',
+        rear: 0,
+        crew: [DRIVER_ID, HARPOON, BOMBER],
+      },
+      PROMISED,
+      {
+        id: 'char-2',
+        round: 4,
+        kind: 'char',
+        name: 'Char en trois morceaux',
+        side: 'south',
+        rear: 1,
+        crew: [DRIVER_ID, HARPOON, HARPOON, BOMBER],
+        notice: 'Un char se décroche d’une carcasse, au sud.',
+      },
+      {
+        id: 'lourd-2',
+        round: 6,
+        kind: 'lourd',
+        name: 'La Presse',
+        side: 'north',
+        rear: 0,
+        crew: [DRIVER_ID, BOMBER, HARPOON, HARPOON, WRECKER],
+        notice: 'La Presse sort des carcasses, au nord.',
+      },
+    ],
+  },
+  {
+    id: 'corbillards',
+    name: 'Les Corbillards',
+    goal: 'la première côte',
+    danger: 3,
+    summary:
+      'Des chars que la nuit a rendus, avec leurs équipages. Ils ne crient pas. Des Gardiens éteints, et un Porteur de noir.',
+    rounds: 8,
+    arches: [],
+    bridges: [{ round: 5, side: 'north' }],
+    pulpit: 99,
+    loot: { works: 9, fuel: 3 },
+    cry: '…',
+    start: 'Des roues derrière vous, et aucune voix. Huit rounds jusqu’à la première côte.',
+    passed: 'Ils ralentissent tous à la même seconde, comme un cortège qui arrive quelque part.',
+    sermons: { 4: 'Ceux-là, je les avais bénis. Dites-leur que je pense à eux.' },
+    arrivals: [
+      {
+        id: 'char-1',
+        round: 1,
+        kind: 'char',
+        name: 'Corbillard sans fleurs',
+        side: 'north',
+        rear: 1,
+        crew: [HUSK_ID, HUSK_BRUTE, HUSK_ID, HUSK_ID],
+      },
+      {
+        id: 'char-2',
+        round: 1,
+        kind: 'char',
+        name: 'Corbillard des cadets',
+        side: 'south',
+        rear: 1,
+        crew: [HUSK_ID, HUSK_BRUTE, HUSK_ID],
+      },
+      PROMISED,
+      {
+        id: 'lourd-1',
+        round: 3,
+        kind: 'lourd',
+        name: 'Le grand Corbillard',
+        side: 'south',
+        rear: 0,
+        crew: [HUSK_ID, HUSK_BEARER, HUSK_BRUTE, HUSK_ID, HUSK_ID],
+        notice: 'Quelque chose de large remonte par le sud, sans lanterne.',
+      },
+      {
+        id: 'char-3',
+        round: 5,
+        kind: 'char',
+        name: 'Corbillard au grelot',
+        side: 'south',
+        rear: 1,
+        crew: [HUSK_ID, HUSK_BRUTE, HUSK_BRUTE],
+        notice: 'Un grelot, au sud. Un seul.',
+      },
+    ],
+  },
+  {
+    id: 'feux',
+    name: 'Les Feux follets',
+    goal: 'le creux des Côtes',
+    danger: 3,
+    summary:
+      'Des Mèches entrées dans la nuit pour que quelqu’un les voie enfin. Beaucoup de Mèches, et deux Crieurs pour les regarder.',
+    rounds: 7,
+    arches: [],
+    bridges: [],
+    pulpit: 99,
+    loot: { works: 8, fuel: 5 },
+    cry: 'Ici ! Regardez ici !',
+    start: 'De petites lumières courent dans le noir. Sept rounds jusqu’au creux des Côtes.',
+    passed: 'Les lumières s’éteignent une à une. Il en reste une, qui vous fait signe.',
+    sermons: { 3: 'Je leur avais dit de ne pas entrer là. Personne ne m’écoute, au fond.' },
+    arrivals: [
+      {
+        id: 'char-1',
+        round: 1,
+        kind: 'char',
+        name: 'Char aux lampions',
+        side: 'north',
+        rear: 1,
+        crew: [DRIVER_ID, CRIER_ID, TORCH_ID, TORCH_ID],
+      },
+      {
+        id: 'char-2',
+        round: 1,
+        kind: 'char',
+        name: 'Char aux allumettes',
+        side: 'south',
+        rear: 0,
+        crew: [DRIVER_ID, LANCER, TORCH_ID, TORCH_ID],
+      },
+      PROMISED,
+      {
+        id: 'lourd-1',
+        round: 3,
+        kind: 'lourd',
+        name: 'Le Lustre',
+        side: 'south',
+        rear: 1,
+        crew: [DRIVER_ID, CRIER_ID, SPITTER, TORCH_ID, TORCH_ID, LANCER],
+        notice: 'Un char lourd couvert de bougies arrive par le sud.',
+      },
+      {
+        id: 'char-3',
+        round: 5,
+        kind: 'char',
+        name: 'Char de la dernière heure',
+        side: 'north',
+        rear: 0,
+        crew: [DRIVER_ID, LANCER, TORCH_ID, TORCH_ID],
+        notice: 'Encore deux lumières, au nord.',
+      },
+    ],
+  },
+  {
+    id: 'douane',
+    name: 'La Douane roulante',
+    goal: 'la frontière de la Compagnie',
+    danger: 3,
+    summary:
+      'Un convoi blindé de quatre fourgons vient se coller au vôtre. Chaque fourgon aide tous les autres. La Directrice est dans le dernier.',
+    rounds: 11,
+    arches: [],
+    bridges: [],
+    pulpit: 99,
+    loot: { works: 8, fuel: 3 },
+    convoy: 'douane',
+    cry: 'Contrôle général. Vos papiers, votre charge, et la date.',
+    start:
+      'La Douane roulante arrive au sud. Prenez les fourgons un par un, jusqu’à la Directrice, ou tenez onze rounds.',
+    passed: 'La frontière. La Douane freine net : au-delà, ils n’ont plus compétence.',
+    sermons: { 6: 'Je les laisse faire. Il faut bien que quelqu’un compte.' },
+    arrivals: [
+      PROMISED,
+      {
+        id: 'char-1',
+        round: 6,
+        kind: 'char',
+        name: 'Char de constat',
+        side: 'north',
+        rear: 1,
+        crew: [DRIVER_ID, SHIELD, BOLT],
+        notice: 'Un char de la Compagnie arrive par le nord.',
+      },
+    ],
+  },
+  {
+    id: 'avant',
+    name: 'Le convoi d’avant',
+    goal: 'le bout de la Route',
+    danger: 4,
+    summary:
+      'Il a vos wagons, vos lanternes, et le dernier équipage que vous avez perdu. Il ne vous en veut pas. Il voudrait finir.',
+    rounds: 12,
+    arches: [],
+    bridges: [],
+    pulpit: 99,
+    loot: { works: 0, fuel: 0 },
+    convoy: 'avant',
+    cry: 'On vous attendait.',
+    start: 'Le même convoi, à votre hauteur. Trouvez celui qui le mène, ou tenez douze rounds.',
+    passed: 'Il ralentit. Vous continuez. C’est la seule différence entre vous deux.',
+    sermons: {},
+    arrivals: [
+      PROMISED,
+      {
+        id: 'char-1',
+        round: 4,
+        kind: 'char',
+        name: 'Corbillard de tête',
+        side: 'north',
+        rear: 1,
+        crew: [HUSK_ID, HUSK_BRUTE, HUSK_ID, HUSK_ID],
+        notice: 'Un corbillard au nord. Et celui qui mène l’autre convoi s’est levé.',
+      },
+      {
+        id: 'lourd-1',
+        round: 7,
+        kind: 'lourd',
+        name: 'Corbillard de queue',
+        side: 'north',
+        rear: 0,
+        crew: [HUSK_ID, HUSK_BEARER, HUSK_BRUTE, HUSK_ID, HUSK_ID],
+        notice: 'Un second corbillard, plus large, au nord.',
+      },
+    ],
+  },
 ];
 
 /** Dernière poursuite d'une partie sans carte de route (lot 2). */

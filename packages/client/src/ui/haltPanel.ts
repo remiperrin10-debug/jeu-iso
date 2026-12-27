@@ -4,6 +4,8 @@
  */
 import type { GameState, HaltAct, RoadVehicle, WagonKind, World } from '@jeu-iso/shared';
 import {
+  ACTS,
+  actOf,
   FEED_FUEL,
   FOOT_MAPS,
   GUARD_FUEL,
@@ -20,6 +22,9 @@ import {
   UPGRADE_COST,
   VOWS,
   WAGONS,
+  WORN_SHARE,
+  speakerName,
+  voiceById,
   berths,
   companionSpec,
   descendProblem,
@@ -87,6 +92,14 @@ function siteOf(s: GameState): { name: string; text: string; icon: string } {
         text: 'Le convoi est attelé. Derrière, la nuit n’est encore qu’un trait.',
         icon: 'abri',
       };
+    case 'entracte': {
+      const act = actOf(s.road?.trip);
+      return {
+        name: `Acte ${'I'.repeat(act)}, ${ACTS[act].name}`,
+        text: `${ACTS[act].intro} Avant, une vraie halte : on dort, on répare, et un marchand attendait.`,
+        icon: 'abri',
+      };
+    }
     case 'victoire':
       return {
         name: 'Après le combat',
@@ -164,7 +177,13 @@ export function haltPanel(v: HaltView): HTMLElement[] {
       'div',
       { class: 'gp-head' },
       h('span', { class: 'gp-title' }, siteOf(s).name),
-      trip ? h('span', { class: 'gp-sub' }, `Étape ${legOf(trip)}/${LEGS}`) : null,
+      trip
+        ? h(
+            'span',
+            { class: 'gp-sub' },
+            `Acte ${'I'.repeat(actOf(trip))}, étape ${legOf(trip)}/${LEGS}`,
+          )
+        : null,
       h(
         'span',
         { class: 'gp-sub rr-purse' },
@@ -243,6 +262,7 @@ function place(v: HaltView, buy: Buy): HTMLElement[] {
     );
   };
   const gains = road?.gains ?? [];
+  const talk = voiceById(road?.voice);
   const level = s.survival?.pendingLevel;
   return [
     h(
@@ -263,6 +283,17 @@ function place(v: HaltView, buy: Buy): HTMLElement[] {
       : []),
     ...(gains.length > 0
       ? [h('ul', { class: 'rr-gains' }, ...gains.map((t) => h('li', {}, t)))]
+      : []),
+    ...(talk
+      ? [
+          h(
+            'div',
+            { class: 'rr-talk' },
+            ...talk.lines.map(([who, text]) =>
+              h('p', { class: who }, h('b', {}, speakerName(s, who)), ` ${text}`),
+            ),
+          ),
+        ]
       : []),
     ...(kind === 'pied'
       ? [
@@ -518,6 +549,8 @@ function care(v: HaltView, buy: Buy): HTMLElement[] {
   const { state: s, world } = v;
   const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
   const ours = s.creatures.filter((c) => c.side === 'party' && !c.dead && !c.structure);
+  const ember = s.creatures.find((c) => c.id === s.survival?.emberId && !c.dead);
+  const weak = ours.filter((c) => c.worn);
   const row = (id: string, name: string, hp: number, max: number, by: number): HTMLElement =>
     h(
       'div',
@@ -539,7 +572,17 @@ function care(v: HaltView, buy: Buy): HTMLElement[] {
       { class: 'gp-hint' },
       'Les sorts et les états reviennent avec le repos. Les blessures, non : une pièce, une fois.',
     ),
+    ...(weak.length > 0
+      ? [
+          h(
+            'p',
+            { class: 'rr-worn' },
+            `${weak.map((c) => `${c.name} : −${Math.round(100 * WORN_SHARE * (c.worn ?? 0))} % de PV maximum`).join(' · ')}. Tombés à 0 PV, ils resteront affaiblis jusqu’à la défaite du boss de l’acte.`,
+          ),
+        ]
+      : []),
     ...ours.map((c) => row(c.id, c.name, c.hp, maxHpOf(world, c), healHp(s))),
+    ...(ember ? [row(ember.id, ember.name, ember.hp, maxHpOf(world, ember), HEAL_HP)] : []),
     h('h3', {}, 'Grand-Mère'),
     ...(beast ? [row(beast.id, 'Grand-Mère', beast.hp, maxHpOf(world, beast), HEAL_HP)] : []),
     h(

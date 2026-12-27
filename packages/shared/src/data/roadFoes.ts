@@ -92,6 +92,14 @@ export const ROAD_FOES: readonly CreatureTemplate[] = [
     70,
     'La bête qui tire le convoi : si elle tombe, tout est perdu (Solidité 5, 70 PV, choix de jeu)',
   ),
+  structureTemplate(
+    'eclat',
+    'heart',
+    'L’éclat du dieu',
+    0,
+    60,
+    'Ce que Cendre porte sur la Route : 60 PV, réparé comme Grand-Mère à la halte (choix de jeu)',
+  ),
   {
     ...human,
     id: 'zenith-cavalier',
@@ -310,6 +318,31 @@ export const ROAD_FOES: readonly CreatureTemplate[] = [
     intimidation: 12,
     athletics: 10,
     attacks: [{ weaponId: 'zombie-fist', bonus: 13, damageBonus: 6 }],
+  },
+  {
+    // Boss du troisième acte : créature 7, PV hauts, frappe haute. Il porte le nom de votre dernier
+    // héros perdu.
+    ...husk,
+    noHands: false,
+    id: 'eteint-capitaine',
+    name: 'Celui d’avant',
+    level: 7,
+    summary: 'Celui d’avant, créature 7 (mort-vivant) : il mène le convoi que vous avez perdu',
+    attributes: { str: 6, dex: 3, con: 4, int: 2, wis: 4, cha: 5 },
+    hpMax: 130,
+    ac: 24,
+    speedFeet: 25,
+    perception: 15,
+    fortitude: 15,
+    reflex: 12,
+    will: 18,
+    intimidation: 18,
+    athletics: 17,
+    attacks: [
+      { weaponId: 'greatclub', bonus: 18, damageBonus: 9, striking: 1 },
+      { weaponId: 'javelin', bonus: 16, damageBonus: 9, striking: 1 },
+    ],
+    abilities: { battleCry: true },
   },
 ];
 

@@ -546,7 +546,8 @@ export function repairsInReach(s: GameState, world: World, c: Creature): Creatur
   if (!s.survival?.works) return [];
   // Le cœur que porte Cendre se répare sur elle.
   const bearer = bearerOf(s);
-  const at = (x: Creature): Creature => (bearer && x.id === s.survival?.heartId ? bearer : x);
+  const at = (x: Creature): Creature =>
+    bearer && x.id === (s.survival?.emberId ?? s.survival?.heartId) ? bearer : x;
   return s.creatures
     .filter(
       (x) =>

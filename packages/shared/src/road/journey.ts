@@ -49,7 +49,7 @@ export const STOPS: Readonly<Record<StopKind, { name: string; text: string }>> =
     name: 'Un autel au bord',
     text: 'On peut y prononcer un vœu, même sans Chapelle noire.',
   },
-  col: { name: 'Le col de la Mâchoire', text: 'La fin de l’acte. Quelqu’un vous y attend.' },
+  col: { name: 'Le bout de l’acte', text: 'Quelqu’un vous y attend.' },
 };
 
 type Lane = Stop['lane'];
@@ -71,31 +71,109 @@ const PLAN: readonly (readonly StopKind[])[] = [
   ['chasse', 'arret', 'epave'],
   ['marchand', 'abri', 'pied'],
 ];
-const FIGHTS: readonly (readonly string[])[] = [
-  ['ornieres', 'meute'],
-  ['salines', 'pelerins'],
-  ['faucheurs', 'cortege'],
-];
 
-/** Rencontres à l'arrêt possibles à ces mêmes étapes. */
-const SITES: readonly (readonly string[])[] = [
-  ['gue', 'pillards'],
-  ['pillards', 'sauvetage', 'barrage', 'veillee'],
-  ['defile', 'barrage', 'sauvetage', 'veillee'],
-];
+export type ActId = 1 | 2 | 3;
+export interface ActDef {
+  name: string;
+  /** Ce que l'on lit en y entrant. */
+  intro: string;
+  /** Le lieu du boss. */
+  end: { name: string; text: string };
+  boss: string;
+  fights: readonly (readonly string[])[];
+  sites: readonly (readonly string[])[];
+}
 
-export function drawTrip(dice: Roller): Trip {
+export const ACTS: Readonly<Record<ActId, ActDef>> = {
+  1: {
+    name: 'Les Salines',
+    intro: 'Du sel, de la poussière, et la Ligne entre les deux. La nuit est loin derrière.',
+    end: {
+      name: 'La frontière',
+      text: 'La Douane roulante y attend tout le monde. Fin du premier acte.',
+    },
+    boss: 'douane',
+    fights: [
+      ['ornieres', 'meute'],
+      ['salines', 'pelerins'],
+      ['gabelous', 'cortege'],
+    ],
+    sites: [
+      ['gue', 'pillards'],
+      ['pillards', 'sauvetage', 'barrage', 'veillee'],
+      ['defile', 'barrage', 'sauvetage', 'veillee'],
+    ],
+  },
+  2: {
+    name: 'Le Miroir',
+    intro:
+      'Plein jour, et plus une ombre. Le sable a fondu : on roule sur du verre. C’est chez Midi, ici.',
+    end: {
+      name: 'Le Miroir',
+      text: 'Monseigneur Midi vous y donne rendez-vous. Fin du deuxième acte.',
+    },
+    boss: 'miroir',
+    fights: [['faucheurs', 'pelerins'], ['midi'], ['casse', 'cortege']],
+    sites: [['sauvetage', 'gue', 'veillee'], [], ['barrage', 'defile', 'pillards']],
+  },
+  3: {
+    name: 'Les Côtes',
+    intro:
+      'Les os du dieu, enfin, dressés comme des piles de pont. Il fait nuit dessous depuis trente ans. Quelqu’un y a allumé vos lanternes.',
+    end: {
+      name: 'Le bout de la Route',
+      text: 'Un convoi y roule, qui ressemble au vôtre. Fin de la Route.',
+    },
+    boss: 'avant',
+    fights: [
+      ['corbillards', 'feux'],
+      ['faucheurs', 'corbillards', 'feux'],
+      ['casse', 'cortege'],
+    ],
+    sites: [
+      ['veillee', 'pillards'],
+      ['defile', 'barrage', 'gue'],
+      ['sauvetage', 'veillee', 'barrage'],
+    ],
+  },
+};
+export const LAST_ACT = 3;
+export const actOf = (t: Trip | undefined): ActId => t?.act ?? 1;
+
+/** `seen` : ce que l'on a déjà vécu, qu'on évite de resservir. */
+export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] = []): Trip {
+  const def = ACTS[act];
   const stops: Stop[] = [];
   // Une fois par acte, un campement mal gardé prend la place d'un os du dieu.
   const camp = dice.die(2) === 1 ? 1 : 3;
-  const seen = new Set<string>();
-  const walks = shuffled(dice, FOOT_IDS);
+  const known = new Set(seen);
+  const walks = shuffled(
+    dice,
+    FOOT_IDS.filter((id) => !known.has(id)),
+  );
+  /** Du neuf d'abord. */
+  const pick = (from: readonly string[]): string | undefined => {
+    const fresh = from.filter((id) => !known.has(id));
+    const id = shuffled(dice, fresh.length > 0 ? fresh : from)[0];
+    if (id) known.add(id);
+    return id;
+  };
   PLAN.forEach((plan, i) => {
-    const kinds = plan.map((k) => (i === camp && k === 'gisement' ? ('arret' as const) : k));
+    const leg = i / 2;
+    const kinds: StopKind[] =
+      // Une seule piste : c'est lui qui vous a trouvés.
+      def.sites[leg]?.length === 0
+        ? ['chasse']
+        : plan.map((k) =>
+            i === camp && k === 'gisement'
+              ? 'arret'
+              : k === 'pied' && walks.length < 1
+                ? 'epave'
+                : k,
+          );
     const lanes = shuffled(dice, LANES).slice(0, kinds.length);
     // Deux lieux seulement : la voie du milieu en fait partie, pour qu'on y accède toujours.
-    if (kinds.length === 2 && !lanes.includes(0)) lanes[0] = 0;
-    const fights = shuffled(dice, FIGHTS[i / 2] ?? []);
+    if (kinds.length <= 2 && !lanes.includes(0)) lanes[0] = 0;
     kinds.forEach((kind, k) => {
       const lane = lanes[k] ?? 0;
       const other = shuffled(
@@ -104,22 +182,18 @@ export function drawTrip(dice: Roller): Trip {
       )[0];
       const pursuit =
         kind === 'chasse'
-          ? fights.shift()
+          ? pick(def.fights[leg] ?? [])
           : kind !== 'arret'
             ? undefined
             : i === camp
               ? 'pillage'
-              : shuffled(
-                  dice,
-                  (SITES[i / 2] ?? []).filter((id) => !seen.has(id)),
-                )[0];
-      if (pursuit) seen.add(pursuit);
+              : pick(def.sites[leg] ?? []);
       const foot = kind === 'pied' ? walks.shift() : undefined;
       stops.push({
         id: stops.length,
         leg: i + 1,
         lane,
-        kind,
+        kind: kind === 'pied' && !foot ? 'epave' : kind,
         other: other ?? 'epave',
         ...(pursuit ? { pursuit } : {}),
         ...(foot ? { foot } : {}),
@@ -133,7 +207,7 @@ export function drawTrip(dice: Roller): Trip {
     lane: 0,
     kind: 'col',
     other: 'col',
-    pursuit: 'midi',
+    pursuit: def.boss,
     next: [],
   });
   // On passe d'une voie à la voisine ; au col, toutes se rejoignent.
@@ -142,7 +216,7 @@ export function drawTrip(dice: Roller): Trip {
     const near = ahead.filter((b) => b.kind === 'col' || Math.abs(b.lane - a.lane) <= 1);
     a.next = (near.length > 0 ? near : ahead).map((b) => b.id);
   }
-  return { stops, at: null, lead: START_LEAD, wins: 0, path: [] };
+  return { act, stops, at: null, lead: START_LEAD, wins: 0, path: [] };
 }
 
 export const stopAt = (t: Trip, id: number | null | undefined): Stop | undefined =>

@@ -5,13 +5,17 @@
  * Images provisoires, dessinées ici : la peinture viendra à la fin du lot.
  */
 import type Phaser from 'phaser';
-import type { GameState, OrderForecast, RoadVehicle } from '@jeu-iso/shared';
+import type { ChariotKind, GameState, OrderForecast, RoadVehicle } from '@jeu-iso/shared';
 import {
   BENCH_X,
   CONVOY_BOTTOM,
   CONVOY_TOP,
   DECK,
   slotX,
+  MODULES,
+  actOf,
+  helps,
+  isCar,
   convoyEnd,
   depthOf,
   gridToScreen,
@@ -45,9 +49,19 @@ const mix = (a: number, b: number, t: number): number => {
 };
 
 /** De l'ouest en plein jour à l'est où la nuit gagne. */
-const SAND = { day: 0xb97a42, dusk: 0x6a4136, night: 0x2a2233 };
-const ROAD = { day: 0x9a6338, dusk: 0x55352d, night: 0x211b2a };
-const hue = (p: typeof SAND, t: number): number =>
+type Hues = { day: number; dusk: number; night: number };
+/** Les Salines au crépuscule, le Miroir en plein jour, les Côtes dans la nuit. */
+const SAND: Readonly<Record<1 | 2 | 3, Hues>> = {
+  1: { day: 0xb97a42, dusk: 0x6a4136, night: 0x2a2233 },
+  2: { day: 0xe6c892, dusk: 0xcf9f66, night: 0xa06f4c },
+  3: { day: 0x3f3a52, dusk: 0x282640, night: 0x14131f },
+};
+const ROAD: Readonly<Record<1 | 2 | 3, Hues>> = {
+  1: { day: 0x9a6338, dusk: 0x55352d, night: 0x211b2a },
+  2: { day: 0xc4e0da, dusk: 0x9dbdb8, night: 0x76827e },
+  3: { day: 0x34304a, dusk: 0x211f35, night: 0x100f19 },
+};
+const hue = (p: Hues, t: number): number =>
   t < 0.5 ? mix(p.day, p.dusk, t * 2) : mix(p.dusk, p.night, (t - 0.5) * 2);
 
 interface Drift {
@@ -165,8 +179,10 @@ export class RoadView {
         }
   }
 
+  private act: 1 | 2 | 3 = 1;
+
   private paintGround(): void {
-    const g = this.ground;
+    const g = this.ground.clear();
     const strip = (x0: number, x1: number, y0: number, y1: number, color: number): void => {
       const p = [
         gridToScreen(x0, y0, 0),
@@ -180,8 +196,8 @@ export class RoadView {
     for (let i = 0; i < n; i++) {
       const a = X0 + ((X1 - X0) * i) / n;
       const b = X0 + ((X1 - X0) * (i + 1)) / n + 0.15;
-      strip(a, b, Y0, Y1, hue(SAND, i / n));
-      strip(a, b, -1.6, 21, hue(ROAD, i / n));
+      strip(a, b, Y0, Y1, hue(SAND[this.act], i / n));
+      strip(a, b, -1.6, 21, hue(ROAD[this.act], i / n));
     }
     // Ornières, dans le sens de la marche.
     for (const y of [1, 2.4, 5, 6.2, 8.6, 11, 13.6, 14.8, 17.4, 18.6]) {
@@ -238,6 +254,11 @@ export class RoadView {
 
   update(deltaMs: number, state: GameState): void {
     const road = state.road;
+    const act = actOf(road?.trip);
+    if (act !== this.act) {
+      this.act = act;
+      this.paintGround();
+    }
     const want =
       road?.step === 'chase' && !road.scene
         ? road.pace === 'bolt'
@@ -386,7 +407,7 @@ export class RoadView {
       ];
       g.fillStyle(0x0e0807, 0.35).fillPoints(s, true);
       for (const dx of spots) wheel(g, at.x + dx, side + 0.04, r, this.phase / r);
-      if (!isWagon(v)) prow(g, at.x, at.y, h, v.kind === 'chaire');
+      if (!isWagon(v) && !isCar(v)) prow(g, at.x, at.y, h, v.kind === 'chaire');
     }
   }
 
@@ -561,7 +582,9 @@ export class RoadView {
           ? hurt || v.leaving !== undefined
             ? `${v.name} ${v.hp}/${v.hpMax}${v.leaving !== undefined ? `\n${manoeuvreText(state, v)}` : ''}`
             : ''
-          : `${v.name}${hurt ? ` ${v.hp}/${v.hpMax}` : ''}\n${manoeuvreText(state, v)}`;
+          : isCar(v)
+            ? `${v.name}${hurt ? ` ${v.hp}/${v.hpMax}` : ''}\n${v.taken ? 'à vous' : v.leaving !== undefined ? manoeuvreText(state, v) : !v.module ? 'le chef est ici' : helps(v) ? MODULES[v.module].short : 'brisé'}`
+            : `${v.name}${hurt ? ` ${v.hp}/${v.hpMax}` : ''}\n${manoeuvreText(state, v)}`;
     let t = this.labels.get(v.id);
     if (!text || (!chase && !rest)) {
       t?.setVisible(false);
@@ -591,7 +614,15 @@ export class RoadView {
       .setOrigin(0.5, up ? 1 : 0)
       .setPosition(p.x, p.y)
       .setColor(
-        v.leaving !== undefined ? (wagon ? '#ff8f6b' : '#a9e08a') : bad ? '#ffb45e' : '#ecdfc4',
+        v.taken
+          ? '#a9e08a'
+          : v.leaving !== undefined
+            ? wagon
+              ? '#ff8f6b'
+              : '#a9e08a'
+            : bad
+              ? '#ffb45e'
+              : '#ecdfc4',
       );
   }
 
@@ -615,7 +646,7 @@ export class RoadView {
   private announce(g: Phaser.GameObjects.Graphics, state: GameState, v: RoadVehicle): void {
     const p = v.plan;
     if (!p || v.leaving !== undefined || v.slot === undefined || !v.side || !v.lane) return;
-    const kind = v.kind as 'char' | 'lourd' | 'chaire';
+    const kind = v.kind as ChariotKind;
     const { w, h } = vehicleSize(v.kind);
     const to =
       p.kind === 'slide'

@@ -4,6 +4,7 @@
  */
 import { blocksMovement, evaluateStrike, occupant, templateOf } from '../combat/core.ts';
 import { leapTargets } from '../combat/actions.ts';
+import { blazeTargets, isBound, litProblem, onlookers, wordsLeft } from '../combat/heroPowers4.ts';
 import { immobilizedByEffect } from '../combat/effects.ts';
 import { trapAt } from '../combat/traps.ts';
 import { DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
@@ -15,7 +16,10 @@ import type { Cell, Pos } from '../grid/types.ts';
 import { shortestPathTree } from '../pathfinding/dijkstra.ts';
 import { canAct, distanceFeet, inMeleeReach } from '../rules/geometry.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
+import { CHIEF_CUSTOMS } from '../data/convoys.ts';
 import { isLoosed } from './convoy.ts';
+import { customsRoused, isCar } from './foeConvoy.ts';
+import { wholeTally } from './halt.ts';
 import { isNight } from './night.ts';
 import { isParked } from './scene.ts';
 import { planSite } from './siteAi.ts';
@@ -35,13 +39,36 @@ import type { RoadOrder, RoadSide, RoadVehicle } from './types.ts';
 
 type Plan = Intent & { note?: string };
 
+/** Round où celui qui mène le convoi d'avant vient vous chercher. */
+export const GHOST_COMES = 5;
+
 /** Décision propre à la route, ou null : l'IA ordinaire décide. */
 export function planRoad(s: GameState, world: World, me: Creature): Plan | null {
   const combat = s.combat;
   if (!s.road || !combat || me.mapId !== ROAD_MAP || !canAct(me) || combat.actionsLeft <= 0)
     return null;
+  const own = me.side === 'party' ? planHero(s, world, me) : null;
+  if (own) return own;
   if (isParked(s)) return planSite(s, world, me);
   return me.side === 'enemy' ? planFoe(s, world, me) : planAlly(s, world, me);
+}
+
+/** Sourdine et Treize joués par l'ordinateur (simulations). */
+function planHero(s: GameState, world: World, me: Creature): Plan | null {
+  if (me.id !== s.survival?.heroId || me.prone) return null;
+  if (!litProblem(s)) {
+    const n = blazeTargets(s, world).length;
+    const seen = onlookers(s, world).length > 0;
+    if (seen && (n >= 3 || (n >= 2 && me.hp < 20)))
+      return { type: 'ignite', creatureId: me.id, note: `${me.name} s’allume.` };
+  }
+  if (!isBound(s, me) || isParked(s) || wordsLeft(s) < 1) return null;
+  const plan = pilotChoice(s, me);
+  return plan.type === 'drive' &&
+    plan.order !== 'steady' &&
+    !driveProblem(s, me, plan.order, plan.side)
+    ? plan
+    : null;
 }
 
 const end = (me: Creature, note?: string): Plan => ({
@@ -77,11 +104,14 @@ function planFoe(s: GameState, world: World, me: Creature): Plan | null {
   const aboard = vehicleAt(s, me.pos);
   if (!index || onConvoy(me.pos)) return null;
   // Le conducteur ne quitte pas ses rênes : il frappe ce qui monte, ou tire.
-  if (me.templateId === DRIVER_ID)
+  if (me.templateId === DRIVER_ID || aboard?.driverId === me.id)
     return touch.length > 0 ? strikeBest(s, world, me, touch) : shoot(s, world, me, foes);
   if (touch.length > 0) return null;
   const cry = templateOf(world, me).abilities.battleCry;
-  if (cry && me.battleCryBy !== me.id && combat.actionsLeft >= 2)
+  // Au Miroir, il a dit trop de noms : plus de voix.
+  const hoarse =
+    me.templateId === MIDI_ID && !!me.chief && (s.road ? wholeTally(s.road).seen.length : 0) >= 3;
+  if (cry && !hoarse && me.battleCryBy !== me.id && combat.actionsLeft >= 2)
     return { type: 'battleCry', creatureId: me.id, note: `${me.name} harangue les siens.` };
   const breath = templateOf(world, me).abilities.breath;
   if (breath && combat.actionsLeft >= 2 && (me.breathReadyRound ?? 0) <= combat.round) {
@@ -97,11 +127,23 @@ function planFoe(s: GameState, world: World, me: Creature): Plan | null {
       };
   }
   // Monseigneur ne descend de sa chaire que lorsque les planches sont jetées.
-  const rooted = me.templateId === MIDI_ID && !aboard?.hooked && aboard?.leaving === undefined;
+  const rooted =
+    aboard?.leaving === undefined &&
+    (me.templateId === MIDI_ID
+      ? !aboard?.hooked
+      : // La Directrice garde sa Caisse ; celui d'avant finit par venir.
+        !!me.chief &&
+        (me.templateId === CHIEF_CUSTOMS ? !customsRoused(s) : combat.round < GHOST_COMES));
   // Le Crieur reste à bord : on a besoin de ses yeux.
   const watcher = cry && me.templateId !== MIDI_ID && aboard?.leaving === undefined;
   const jump = rooted || watcher || !aboard ? null : planJump(s, world, me, onConvoy);
   if (jump) return jump;
+  // Un fourgon sans rien en face : ceux qui n'ont pas d'arbalète passent par les planches du voisin.
+  const archer = attacksOf(world, me).some((a) => weaponById(a.weaponId).kind === 'ranged');
+  if (!rooted && !watcher && aboard && isCar(aboard) && (!archer || me.chief)) {
+    const walk = walkOff(s, world, me, onConvoy);
+    if (walk) return { ...walk, note: `${me.name} remonte leur convoi.` };
+  }
   return shoot(s, world, me, foes);
 }
 
@@ -175,7 +217,13 @@ function strikeBest(
 
 /** Tir sur la cible la plus rentable ; sinon il attend. */
 function shoot(s: GameState, world: World, me: Creature, foes: readonly Creature[]): Plan {
-  const bows = attacksOf(world, me).filter((a) => weaponById(a.weaponId).kind === 'ranged');
+  // Recharger puis tirer : deux actions.
+  const left = s.combat?.actionsLeft ?? 0;
+  const bows = attacksOf(world, me).filter(
+    (a) =>
+      weaponById(a.weaponId).kind === 'ranged' &&
+      left >= ((me.unloaded ?? []).includes(a.weaponId) ? 2 : 1),
+  );
   if ((s.combat?.attacksThisTurn ?? 0) >= 2) return end(me);
   if (bows.length === 0) return end(me, `${me.name} attend d’être plus près.`);
   const options = bows
@@ -312,7 +360,7 @@ function planAlly(s: GameState, world: World, me: Creature): Plan | null {
     if (melee && !caster && !foesOf(s, me).some((x) => onConvoy(x.pos)))
       return planJump(s, world, me, (p) => {
         const v = vehicleAt(s, p);
-        return !!v && !onConvoy(p) && v.leaving === undefined;
+        return !!v && !onConvoy(p) && v.leaving === undefined && !v.taken;
       });
   }
   return null;
