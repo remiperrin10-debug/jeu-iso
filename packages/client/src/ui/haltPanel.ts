@@ -67,7 +67,7 @@ function siteOf(s: GameState): { name: string; text: string; icon: string } {
       };
     case 'victoire':
       return {
-        name: 'Après la poursuite',
+        name: 'Après le combat',
         text: 'La poussière retombe. On compte les siens, et on souffle.',
         icon: 'marcher',
       };
