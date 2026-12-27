@@ -1,0 +1,205 @@
+/* Rogue Road : équipage, offre, bandeau de la poursuite, bilan. */
+.rr-crew {
+  left: 12px;
+  top: 70px;
+  bottom: 96px;
+  width: min(430px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+}
+.rr-crew .gp-body {
+  flex: 1;
+  overflow-y: auto;
+}
+.rr-crew h3 {
+  margin-top: 10px;
+}
+.rr-crew .gp-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.rr-recruits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 6px;
+}
+.rr-recruit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  background: #241a12;
+  border: 1px solid #5a4628;
+  color: #ecdfc4;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+.rr-recruit:hover {
+  border-color: #b98d45;
+}
+.rr-recruit.on {
+  border-color: #f3d68c;
+  background: #3d2b18;
+  box-shadow: inset 0 0 0 1px #f3d68c;
+}
+.rr-recruit img {
+  width: 54px;
+  height: 54px;
+}
+.rr-recruit small {
+  color: #bda986;
+  font-size: 12.5px;
+  line-height: 1.2;
+}
+.rr-works {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rr-offer {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(860px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  z-index: 8;
+}
+.rr-offer .gp-body,
+.rr-end .gp-body {
+  overflow-y: auto;
+}
+.rr-note {
+  margin: 8px 0;
+  padding: 6px 12px;
+  border-left: 3px solid #8fbf6a;
+  background: rgba(0, 0, 0, 0.25);
+}
+.rr-note.ko {
+  border-color: #d9633f;
+}
+.rr-note p {
+  margin: 2px 0 0;
+}
+.rr-note small {
+  color: #bda986;
+}
+.rr-end {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  z-index: 8;
+}
+.rr-end.hidden,
+.rr-offer.hidden,
+.rr-crew.hidden {
+  display: none;
+}
+.rr-fact {
+  margin: 4px 0;
+}
+.rr-fact b {
+  color: #f3d68c;
+}
+.rr-midi {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-left: 3px solid #f3d68c;
+  background: rgba(243, 214, 140, 0.08);
+}
+.rr-midi p {
+  margin: 4px 0 0;
+  font-style: italic;
+}
+.rr-strip {
+  position: fixed;
+  top: var(--sous-initiative, 92px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  width: max-content;
+  max-width: calc(100vw - 360px);
+  padding: 4px 12px;
+  background: rgba(24, 17, 11, 0.82);
+  border: 1px solid #b98d45;
+  color: #ecdfc4;
+  font:
+    14px 'Texte Jeu',
+    Arial,
+    sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+.rr-strip.hidden {
+  display: none;
+}
+.rr-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 14px;
+}
+.rr-line b,
+.rr-next b {
+  color: #f3d68c;
+}
+.rr-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.rr-item.ok {
+  color: #a9e08a;
+}
+.rr-item.warn,
+.rr-item .warn {
+  color: #ffb45e;
+}
+.rr-item .bad {
+  color: #ff7a5c;
+  font-weight: bold;
+}
+.rr-bar {
+  display: inline-block;
+  width: 54px;
+  height: 8px;
+  background: #1a120c;
+  border: 1px solid #6b5330;
+}
+.rr-bar i {
+  display: block;
+  height: 100%;
+  background: #8fbf6a;
+}
+.rr-bar.low i {
+  background: #e0523a;
+}
+.rr-next {
+  margin-top: 2px;
+  color: #ffd9a0;
+}
+
+.rr-again {
+  pointer-events: auto;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #bda986;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.rr-again:hover {
+  color: #f3d68c;
+}

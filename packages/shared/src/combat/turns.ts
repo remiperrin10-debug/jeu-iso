@@ -6,6 +6,8 @@
  * Endormi : test de Perception contre le bruit du combat (DD 10, hypothèse) au début du tour.
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
+import { foesOnRoad, moreToCome, roadRound, roadWatch } from '../road/pursuit.ts';
+import { pursuitLoss, pursuitLost, pursuitWon } from '../road/setup.ts';
 import { soulTurn } from './heroPowers3.ts';
 import { fillHand, tidyThreads } from './heroPowers2.ts';
 import { dreadTouch, endDread, inDread } from './feats24.ts';
@@ -449,7 +451,7 @@ function windUp(ctx: Ctx): void {
 /** Survie : le dernier ennemi debout est repéré, et fonce sur le cœur : plus de cache-cache. */
 function exposeLast(ctx: Ctx): void {
   const s = ctx.s;
-  if (!s.survival || s.survival.phase !== 'fight') return;
+  if (!s.survival || s.survival.phase !== 'fight' || s.road) return;
   const left = s.creatures.filter(
     (c) =>
       c.side === 'enemy' && !c.dead && c.hp > 0 && !c.structure && !templateOf(ctx.world, c).engine,
@@ -490,10 +492,11 @@ function advance(ctx: Ctx, turnEnded = true): void {
       catapultRound(ctx);
       wearWorks(ctx);
       windUp(ctx);
+      if (ctx.s.road) roadRound(ctx);
     }
     const id = combat.order[next] ?? '';
     const c = ctx.s.creatures.find((x) => x.id === id);
-    if (!c || c.dead) continue;
+    if (!c || c.dead || c.leftBehind) continue;
     // Lot 9 : un tour retardé tout un round sans revenir : on reprend sa place, actions perdues.
     if ((combat.delayed ?? []).some((d) => d.id === id)) {
       combat.delayed = (combat.delayed ?? []).filter((d) => d.id !== id);
@@ -555,6 +558,7 @@ export function delayTurn(ctx: Ctx, intent: Extract<Intent, { type: 'delay' }>):
 export function settle(ctx: Ctx): void {
   // Boss passé sous la moitié de ses PV : la seconde phase part au coup même.
   if (ctx.s.combat && !ctx.s.combat.outcome) bossPhase(ctx);
+  if (ctx.s.road) roadWatch(ctx);
   tidyThreads(ctx);
   for (let guard = 0; guard < 100; guard++) {
     if (checkOutcome(ctx)) return;
@@ -594,10 +598,16 @@ export function checkOutcome(ctx: Ctx): boolean {
   const combat = s.combat;
   if (!combat || combat.outcome) return true;
   // Lot 7 : un ennemi assommé (attaque non létale) est hors de combat.
-  const enemiesLeft = s.creatures.some(
-    (c) =>
-      c.side === 'enemy' && c.group === combat.group && !c.dead && !(c.unconscious && c.hp === 0),
-  );
+  const enemiesLeft = s.road
+    ? // Rogue Road : le col atteint, la poursuite est finie ; sinon, des chars peuvent encore venir.
+      !s.road.passed && (foesOnRoad(s).length > 0 || moreToCome(s))
+    : s.creatures.some(
+        (c) =>
+          c.side === 'enemy' &&
+          c.group === combat.group &&
+          !c.dead &&
+          !(c.unconscious && c.hp === 0),
+      );
   // Le héros est tombé avec le dernier ennemi : la run est perdue quand même.
   const alone = s.survival?.heroId;
   const heroGone = !!alone && !s.creatures.some((c) => c.id === alone && !c.dead);
@@ -674,7 +684,8 @@ export function checkOutcome(ctx: Ctx): boolean {
     s.creatures = s.creatures.filter((x) => x.structure !== 'stoneWall');
     // Lot 7 : mode survie : vague repoussée ; sinon (lot 5) drapeau « vaincu:<groupe> » (quêtes)
     // et tas de butin à fouiller.
-    if (s.survival) waveRepelled(ctx, combat.group);
+    if (s.road) pursuitWon(ctx);
+    else if (s.survival) waveRepelled(ctx, combat.group);
     else groupDefeated(ctx, combat.group);
     ctx.events.push({ type: 'combatEnded', result: 'victory' });
     log(
@@ -690,11 +701,12 @@ export function checkOutcome(ctx: Ctx): boolean {
   }
   // Lot 7 : mode survie : cœur détruit, magicien mort, ou plus aucun défenseur.
   if (s.survival) {
-    const reason = survivalLoss(s);
+    const reason = s.road ? pursuitLoss(s) : survivalLoss(s);
     if (!reason) return false;
     combat.outcome = 'defeat';
     ctx.events.push({ type: 'combatEnded', result: 'defeat' });
-    survivalLost(ctx, reason);
+    if (s.road) pursuitLost(ctx, reason);
+    else survivalLost(ctx, reason);
     return true;
   }
   // Lot 7 : les créatures convoquées ne comptent pas (sans leur lanceur, elles disparaissent).

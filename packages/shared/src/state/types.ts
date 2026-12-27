@@ -7,6 +7,7 @@ import type { PactOffer, Threat } from '../survival/threats.ts';
 import type { ArmorRunes, WeaponRunes } from '../data/runes.ts';
 import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts';
 import type { SurvivalMapId } from '../maps/survivalMaps.ts';
+import type { RoadAnswer, RoadOrder, RoadSide, RoadState, RoadTongue } from '../road/types.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from '../survival/hero.ts';
 import type { VariantId } from '../survival/heroes.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
@@ -59,6 +60,8 @@ export interface Creature {
   shieldRaised: boolean;
   /** Tombé au fond du ravin : plus de corps à montrer ni à relever. */
   fallen?: boolean;
+  /** Rogue Road : tombé du convoi, il manque le reste du combat. */
+  leftBehind?: boolean;
   /** PV du bouclier (0 si la créature n'en a pas). */
   shieldHp: number;
   shieldBroken: boolean;
@@ -618,6 +621,8 @@ export interface GameState {
   survival?: SurvivalState | null;
   /** Pièges posés sur les cartes (chausse-trappes). */
   traps?: Trap[];
+  /** Rogue Road : la poursuite en cours. */
+  road?: RoadState | null;
   /** Lot 7, étape 3 : profils propres à cette partie (le magicien créé par le joueur). */
   customTemplates?: Record<string, CreatureTemplate>;
   /** Lot 8 : lumières des sorts (Lumière), posées sur une case ou attachées à une créature. */
@@ -1056,6 +1061,20 @@ export type Intent =
   | { type: 'removeWork'; pos: Pos }
   /** Couper un pont depuis le côté défendu (2 actions, Interagir). */
   | { type: 'cutBridge'; creatureId: string; bridgeId: string }
+  // Rogue Road
+  /** Équipage : les recrues qui montent à bord. */
+  | { type: 'roadCrew'; companions: string[] }
+  /** En route : Monseigneur Midi se présente. */
+  | { type: 'roadDepart' }
+  | { type: 'roadAnswer'; answer: RoadAnswer; heroId?: string; tongue?: RoadTongue }
+  /** Aux rênes de Grand-Mère. */
+  | { type: 'drive'; creatureId: string; order: RoadOrder; side?: RoadSide }
+  | { type: 'cutHook'; creatureId: string; vehicleId: string }
+  /** Se jeter à terre. */
+  | { type: 'dropProne'; creatureId: string }
+  /** Mèche : s'allumer en visant une case, puis sauter. */
+  | { type: 'lightFuse'; creatureId: string; at: { x: number; y: number } }
+  | { type: 'blaze'; creatureId: string }
   /** Étape D : dresser (ennemi) ou renverser (défenseur) une échelle : Interagir, 1 action. */
   | { type: 'raiseLadder'; creatureId: string; structureId: string }
   | { type: 'dropLadder'; creatureId: string; structureId: string }
@@ -1220,6 +1239,22 @@ export type GameEvent =
   | { type: 'roll'; creatureId: string; targetId?: string; from?: Pos; detail: RollDetail }
   /** Lot 12 : une porte s'ouvre ou se ferme. */
   | { type: 'bridgeCut'; bridgeId: string; creatureId: string }
+  // Rogue Road
+  | {
+      type: 'vehicleMoved';
+      vehicleId: string;
+      from: { x: number; y: number };
+      to: { x: number; y: number };
+      riders: string[];
+    }
+  /** Quitte la route : on le voit partir en arrière. */
+  | { type: 'vehicleLost'; vehicleId: string; name: string }
+  | { type: 'vehicleJoined'; vehicleId: string; riders: string[] }
+  | { type: 'vehicleHit'; vehicleId: string; amount: number; by?: string }
+  /** Annonce de la route : arche, pont, ordre donné, Grand-Mère qui s'emballe. */
+  | { type: 'roadCall'; text: string; tone: 'route' | 'good' | 'bad' }
+  /** Quelqu'un parle : la bulle s'affiche au-dessus de lui. */
+  | { type: 'shout'; creatureId: string; text: string }
   | { type: 'lastFoe'; creatureId: string }
   | { type: 'doorToggled'; doorId: string; open: boolean; creatureId: string }
   /** `absorbed` : part encaissée par les PV temporaires. */

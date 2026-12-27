@@ -18,6 +18,8 @@ export interface MapIndex {
   /** Clé numérique unique d'une position (utilisée par le pathfinding). */
   keyOf(pos: Pos): number;
   cellByKey(key: number): Cell | undefined;
+  /** Rogue Road : la route sans ses véhicules, dont cette carte est faite. */
+  readonly base?: MapIndex;
 }
 
 export function inBounds(def: Pick<MapDef, 'width' | 'height'>, x: number, y: number): boolean {

@@ -26,6 +26,8 @@ import { checkLever, pullLever } from './levers.ts';
 import { flurryOfBlows, tigerSlash } from './monk.ts';
 import { extravagantParry, finisher } from './swashbuckler.ts';
 import { cutBridgeProblem, dropBridge } from './chasm.ts';
+import { cutHook, drive, hookInReach } from '../road/drive.ts';
+import { blaze, lightFuse } from '../road/fuse.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
 import { endOwnSanctuary, sanctuaryBlocks } from './spells10.ts';
 import {
@@ -642,6 +644,8 @@ export function leapTargets(s: GameState, world: World, c: Creature): Cell[] {
       const wallHigher =
         !!ground &&
         (!ground.walkable || ground.z > z0) &&
+        // Au-dessus du vide : on saute par-dessus.
+        !(ground.decor === 'chasm' && ground.z <= z0) &&
         !column.some((cell) => cell.walkable && cell.z <= z0);
       if (wallHigher) break;
       const enemy = s.creatures.some(
@@ -1163,7 +1167,8 @@ function battleCry(ctx: Ctx, intent: Extract<Intent, { type: 'battleCry' }>): vo
       (x.side === c.side &&
         !x.dead &&
         x.mapId === c.mapId &&
-        (templateOf(ctx.world, x).traits ?? []).includes('orc') &&
+        // Les orques du commandant ; sur la route, tous les Cavaliers.
+        (!!ctx.s.road || (templateOf(ctx.world, x).traits ?? []).includes('orc')) &&
         distanceFeet(c.pos, x.pos) <= 60),
   );
   for (const x of allies) x.battleCryBy = c.id;
@@ -1171,7 +1176,7 @@ function battleCry(ctx: Ctx, intent: Extract<Intent, { type: 'battleCry' }>): vo
   log(
     ctx,
     'info',
-    `${c.name} pousse un cri de guerre : +1 aux attaques et aux dégâts pour ${allies.length} orque${allies.length > 1 ? 's' : ''}.`,
+    `${c.name} pousse un cri de guerre : +1 aux attaques et aux dégâts pour ${allies.length} ${ctx.s.road ? 'combattant' : 'orque'}${allies.length > 1 ? 's' : ''}.`,
   );
   settle(ctx);
 }
@@ -1545,6 +1550,34 @@ function dispatchCombatIntent(
       if (tryReactiveStrikes(ctx, c, 'coupe un pont')) dropBridge(ctx, c, intent.bridgeId);
       return settle(ctx);
     }
+    // Rogue Road
+    case 'drive': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      drive(ctx, c, intent.order, intent.side);
+      return settle(ctx);
+    }
+    case 'cutHook': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      notProne(c);
+      const v = hookInReach(ctx.s, c);
+      if (v?.id !== intent.vehicleId) fail('not_allowed', 'Pas de grappins à portée.');
+      spend(ctx, 1);
+      if (tryReactiveStrikes(ctx, c, 'tranche les grappins')) cutHook(ctx, c, intent.vehicleId);
+      return settle(ctx);
+    }
+    case 'dropProne': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      if (c.prone) fail('not_allowed', `${c.name} est déjà à terre.`);
+      spend(ctx, 1);
+      setProne(ctx, c, 'se couche');
+      return settle(ctx);
+    }
+    case 'lightFuse':
+      lightFuse(ctx, requireActive(ctx, intent.creatureId, 2), intent.at);
+      return settle(ctx);
+    case 'blaze':
+      blaze(ctx, requireActive(ctx, intent.creatureId, 1));
+      return settle(ctx);
     case 'hungryWinds':
       hungryWinds(ctx, intent);
       return settle(ctx);

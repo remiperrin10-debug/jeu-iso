@@ -15,7 +15,13 @@ import {
   patchRect,
 } from './builder.ts';
 import { buildFortin } from './fortMap.ts';
-import { buildCrypte, buildEscalier, buildPonts, buildVillage } from './survivalMaps.ts';
+import {
+  buildCrypte,
+  buildEscalier,
+  buildPonts,
+  buildRoute,
+  buildVillage,
+} from './survivalMaps.ts';
 
 /**
  * Carte extérieure 30 × 30 (x vers le bas-droite de l'écran, y vers le bas-gauche) :
@@ -130,5 +136,6 @@ export function buildTestMaps(): MapDef[] {
     buildPonts(),
     buildCrypte(),
     buildEscalier(),
+    buildRoute(),
   ];
 }

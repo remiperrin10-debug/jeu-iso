@@ -200,7 +200,7 @@ function freeNear(ctx: Ctx, from: Pos, mapId: string): Pos[] {
 }
 
 /** Inscrit un arrivant à la fin de l'ordre d'initiative. */
-function enroll(ctx: Ctx, c: Creature): void {
+export function enroll(ctx: Ctx, c: Creature): void {
   const combat = ctx.s.combat;
   if (!combat || combat.order.includes(c.id)) return;
   combat.order.push(c.id);

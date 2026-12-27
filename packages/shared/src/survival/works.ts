@@ -9,6 +9,7 @@
  * fosse ou un baril), ni de façon à
  * fermer tout chemin vers le cœur (une porte ou une barricade compte comme un passage : elle cède).
  */
+import { onConvoy } from '../road/layout.ts';
 import type { Ctx } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { fail, log } from '../combat/core.ts';
@@ -162,6 +163,9 @@ export function workCost(s: GameState, kind: WorkKind): number {
 }
 export const MAX_CAULDRONS = 3;
 
+/** Ce qui tient sur un wagon (Rogue Road, lot 1). */
+export const ROAD_WORKS: readonly WorkKind[] = ['barricade', 'caltrops', 'oil', 'standard'];
+
 /** Porte extérieure de cette case, à doubler d'une herse. */
 export function gateAt(s: GameState, p: Pos): Creature | undefined {
   return s.creatures.find(
@@ -224,6 +228,9 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
   if (s.combat || run.phase !== 'prep') return 'On bâtit entre les vagues.';
   const def = WORKS[kind];
   if (!def) return 'Ouvrage inconnu.';
+  if (s.road && !ROAD_WORKS.includes(kind)) return 'Pas sur un wagon.';
+  if (s.road && (s.road.step !== 'crew' || !onConvoy(p)))
+    return 'On bâtit sur le convoi, avant le départ.';
   if (kind === 'palisade' && !usefulWork(s, kind)) return 'Inutile sous terre.';
   if (run.works.points < workCost(s, kind)) return 'Pas assez de pièces de construction.';
   const map = survivalMapOf(s);

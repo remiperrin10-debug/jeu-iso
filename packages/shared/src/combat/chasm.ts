@@ -26,6 +26,7 @@ import { survivalMapOf } from '../maps/survivalMaps.ts';
 import { cellsByDistance } from '../state/formation.ts';
 import { newCreature } from '../state/initialState.ts';
 import { heartReachable } from '../survival/works.ts';
+import { fallOffRoad } from '../road/falls.ts';
 import type { Creature } from '../state/types.ts';
 
 export const CHASM_FEET = 60;
@@ -56,6 +57,7 @@ function ownSide(ctx: Ctx, t: Creature, from: Pos): Pos | undefined {
 
 /** `t` bascule dans le vide depuis `edge` (sa dernière case sûre). */
 export function fallIntoChasm(ctx: Ctx, t: Creature, edge: Pos): void {
+  if (ctx.s.road) return fallOffRoad(ctx, t, edge);
   if (flies(ctx.world, t)) {
     log(ctx, 'info', `${t.name} bat des ailes et ne tombe pas.`);
     return;

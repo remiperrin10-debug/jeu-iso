@@ -2,7 +2,13 @@ import { installTips } from './ui/tips.ts';
 import { dailyDate } from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type { GameState, InitMessage, World } from '@jeu-iso/shared';
-import { createInitialState, createSurvivalState, createWorld, parseTmj } from '@jeu-iso/shared';
+import {
+  createInitialState,
+  createRoadState,
+  createSurvivalState,
+  createWorld,
+  parseTmj,
+} from '@jeu-iso/shared';
 import { MAP_FILES, START_MAP, START_SPAWN } from './config.ts';
 import { Lobby } from './lobby/lobby.ts';
 import { api } from './net/api.ts';
@@ -26,6 +32,7 @@ import { SpeedBar } from './ui/speedBar.ts';
 import { HeroStrip } from './ui/heroStrip.ts';
 import { ViewBar } from './ui/viewBar.ts';
 import { SurvivalPanel } from './ui/survivalPanel.ts';
+import { RoadPanel } from './ui/roadPanel.ts';
 // Après les autres feuilles de style : habillage des panneaux.
 import './ui/skin.css';
 import './ui/hud.css';
@@ -134,7 +141,15 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
   // Lot 6 : réactions en direct et points de sauvegarde.
   new ReactionPrompt(session, game);
   // Lot 7 : mode survie : bandeau de la run, sans points de sauvegarde (pas de retour en arrière).
-  if (session.state.survival)
+  if (session.state.road)
+    new RoadPanel(session, game, {
+      restart: () => {
+        forgetRoad();
+        window.location.reload();
+      },
+      home: () => window.location.assign(window.location.pathname),
+    });
+  else if (session.state.survival)
     new SurvivalPanel(session, game, {
       ...(saved?.saver
         ? {
@@ -243,6 +258,41 @@ function playSurvivalTrial(world: World): void {
   );
 }
 
+/** Rogue Road : la poursuite en cours, gardée dans ce navigateur (pas de compte, pas de score). */
+const ROAD_KEY = 'jeuIso.route';
+function forgetRoad(): void {
+  try {
+    localStorage.removeItem(ROAD_KEY);
+  } catch {
+    /* stockage indisponible */
+  }
+}
+
+function playRoad(world: World): void {
+  const url = new URL(window.location.href);
+  url.search = '?route=midi';
+  window.history.replaceState(null, '', url.toString());
+  document.title = 'Rogue Road — en chantier';
+  let state: GameState | null = null;
+  try {
+    const raw = localStorage.getItem(ROAD_KEY);
+    const saved = raw ? (JSON.parse(raw) as GameState) : null;
+    if (saved?.road && saved.road.step !== 'over') state = saved;
+  } catch {
+    /* sauvegarde illisible : on recommence */
+  }
+  const seed = Math.floor(Math.random() * 1_000_000) + 1;
+  const session = new Session(world, state ?? createRoadState(world, { seed, askReactions: true }));
+  session.subscribe((s) => {
+    try {
+      localStorage.setItem(ROAD_KEY, JSON.stringify(s));
+    } catch {
+      /* stockage plein : la partie continue sans sauvegarde */
+    }
+  });
+  startGame(session);
+}
+
 /** Lot 6 : partie solo gardée sur le compte, jouée dans ce navigateur. */
 async function playSaved(code: string): Promise<void> {
   const world = await worldPromise;
@@ -294,6 +344,8 @@ if (params.get('essai') === 'magicien') {
   void worldPromise.then(playEssai);
 } else if (params.get('survie') === 'essai') {
   void worldPromise.then(playSurvivalTrial);
+} else if (params.has('route')) {
+  void worldPromise.then(playRoad);
 } else if (params.has('solo') || params.has('graine')) {
   void worldPromise.then(playSolo);
 } else {
@@ -301,6 +353,7 @@ if (params.get('essai') === 'magicien') {
     playSolo: () => void worldPromise.then(playSolo),
     playEssai: () => void worldPromise.then(playEssai),
     playTrial: () => void worldPromise.then(playSurvivalTrial),
+    playRoad: () => void worldPromise.then(playRoad),
     playOnline,
     playSaved,
   }).start();

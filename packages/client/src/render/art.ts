@@ -142,6 +142,12 @@ const BORROWED_TINTS: readonly [RegExp, number][] = [
   [/^renfort-orme/, 0xaee6a4],
   [/^renfort-zelie/, 0xffc878],
   [/^renfort-valere/, 0xff9aa8],
+  // Rogue Road : peaux tannées, tissus au soleil.
+  [/^zenith-(cavalier|lancier)$/, 0xffc89a],
+  [/^zenith-conducteur$/, 0xffb08a],
+  [/^zenith-crieur$/, 0xffd9a0],
+  [/^zenith-cracheur$/, 0xff9a7a],
+  [/^zenith-midi$/, 0xffe28a],
 ];
 
 export function borrowedTint(c: Creature): number | null {

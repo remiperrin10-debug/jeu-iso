@@ -1,4 +1,5 @@
 import { drillGuard } from '../survival/drill.ts';
+import { answerMidi, chooseCrew, depart } from '../road/setup.ts';
 import { pickSoul } from '../combat/heroPowers3.ts';
 import { chooseOmen } from '../survival/omens.ts';
 import { mendWork } from '../survival/challenger.ts';
@@ -133,7 +134,27 @@ export function applyIntent(
       if (state.survival)
         return reject('not_allowed', 'En mode survie, les ennemis arrivent par vagues.');
       return applyCombat(state, intent, world, answers);
+    // Rogue Road : l'équipage, le départ, la réponse à Monseigneur Midi.
+    case 'roadCrew':
+      return applyWithCtx(
+        state,
+        world,
+        (ctx) => chooseCrew(ctx, intent.companions),
+        intent,
+        answers,
+      );
+    case 'roadDepart':
+      return applyWithCtx(state, world, (ctx) => depart(ctx), intent, answers);
+    case 'roadAnswer':
+      return applyWithCtx(
+        state,
+        world,
+        (ctx) => answerMidi(ctx, intent.answer, intent.heroId, intent.tongue),
+        intent,
+        answers,
+      );
     case 'nextWave':
+      if (state.road) return reject('not_allowed', 'Pas de vagues sur la route.');
       return applyWithCtx(state, world, (ctx) => startNextWave(ctx), intent, answers);
     // Lot 7, étape 3 : écran de création et écran entre deux vagues.
     case 'configureHero':

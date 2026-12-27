@@ -6,6 +6,8 @@ import { isInert } from '../data/templates.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import { SURVIVAL_MAPS, isSurvivalMap } from '../maps/survivalMaps.ts';
 import type { SurvivalMapId } from '../maps/survivalMaps.ts';
+import { ROAD_MAP } from '../road/layout.ts';
+import { roadExtras } from '../road/setup.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, SurvivalSettings, Trap, World } from '../state/types.ts';
 import { forgetVision } from '../vision/view.ts';
@@ -53,6 +55,7 @@ export function fieldOf(
     mapId,
     pos: { x, y, layer: 0 as const },
   }));
+  if (mapId === ROAD_MAP) creatures.push(...roadExtras(world));
   return { creatures, traps };
 }
 
@@ -61,7 +64,8 @@ export function moveToMap(ctx: Ctx, mapId: string, wanted?: SurvivalSettings): v
   const s = ctx.s;
   const run = s.survival;
   if (!run || run.phase !== 'setup') fail('not_allowed', 'La carte se choisit avant la run.');
-  if (!isSurvivalMap(mapId)) fail('unknown_map', 'Carte de survie inconnue.');
+  if (!isSurvivalMap(mapId) && !(mapId === ROAD_MAP && s.road))
+    fail('unknown_map', 'Carte de survie inconnue.');
   const index = ctx.world.maps[mapId];
   const start = index?.def.spawns['depart'];
   if (!index || !start) fail('unknown_map', 'Carte de survie absente.');

@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { Cell, MapIndex } from '@jeu-iso/shared';
 import {
   LEVEL_PX,
+  ROAD_MAP,
   SURVIVAL_MAPS,
   depthOf,
   gridToScreen,
@@ -45,6 +46,8 @@ export const RIM_COLOR = 0xc9b98f;
 function faceLevels(index: MapIndex, cell: Cell): number {
   const front = [index.cellAt(cell.x + 1, cell.y, 0), index.cellAt(cell.x, cell.y + 1, 0)];
   const lowest = Math.min(...front.map((c) => c?.z ?? 0));
+  // Rogue Road : le plancher d'un véhicule ne touche pas la route.
+  if (index.def.id === ROAD_MAP && lowest === 0) return Math.max(0, cell.z - 1);
   return Math.max(0, cell.z - lowest);
 }
 
@@ -91,7 +94,12 @@ const dim = (c: number, k: number): number =>
   (Math.round(((c >> 8) & 255) * k) << 8) |
   Math.round((c & 255) * k);
 
-const isRoom = (mapId: string, cell: Cell): boolean => mapId === 'crypte' && cell.walkable;
+const isRoom = (mapId: string, cell: Cell): boolean =>
+  mapId === ROAD_MAP || (mapId === 'crypte' && cell.walkable);
+
+/** Rogue Road : la route et le corps de Grand-Mère se dessinent à part (render/roadView.ts). */
+const offRoad = (index: MapIndex, cell: Cell): boolean =>
+  index.def.id === ROAD_MAP && (cell.decor === 'chasm' || cell.decor === 'rock');
 
 /** Affichage d'une carte : un bloc par case, trié en profondeur. */
 export class MapView {
@@ -101,9 +109,14 @@ export class MapView {
   private readonly painter: TilePainter | null;
   private flat = false;
 
-  constructor(scene: Phaser.Scene, index: MapIndex) {
+  constructor(
+    scene: Phaser.Scene,
+    index: MapIndex,
+    /** Pinceau d'une vue précédente de la même carte (véhicules qui bougent) : tuiles gardées. */
+    painter?: TilePainter | null,
+  ) {
     this.index = index;
-    this.painter = hasTerrain(scene) ? new TilePainter(scene, index.def.id) : null;
+    this.painter = painter ?? (hasTerrain(scene) ? new TilePainter(scene, index.def.id) : null);
     this.byKey = new Array<TileRecord | undefined>(index.size).fill(undefined);
     const indoor = index.def.id === 'interieur';
     if (mapViewMode() !== 'relief') {
@@ -112,6 +125,7 @@ export class MapView {
       return;
     }
     for (const cell of index.def.cells) {
+      if (offRoad(index, cell)) continue;
       const { x: cx, y: cy } = gridToScreen(cell.x, cell.y, cell.z);
       let key: string;
       let facePx: number;
@@ -184,6 +198,7 @@ export class MapView {
     const low = Math.min(...heights);
     const span = Math.max(1, Math.max(...heights) - low);
     for (const cell of index.def.cells) {
+      if (offRoad(index, cell)) continue;
       const { x: cx, y: cy } = gridToScreen(cell.x, cell.y, cell.z);
       const empty = cell.decor === 'chasm' || cell.decor === 'water';
       const block = !cell.walkable && !empty && cell.npcId === undefined;
@@ -283,12 +298,18 @@ export class MapView {
   }
 
   destroy(): void {
+    this.release();
+    this.painter?.destroy();
+  }
+
+  /** Retire les cases mais garde le pinceau, pour la vue suivante de la même carte. */
+  release(): TilePainter | null {
     for (const r of this.records) {
       r.image.destroy();
       r.prop?.destroy();
       for (const x of r.rims) x.destroy();
     }
     this.records.length = 0;
-    this.painter?.destroy();
+    return this.painter;
   }
 }

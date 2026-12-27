@@ -24,10 +24,18 @@ import {
   isCut,
   omenCells,
   survivalMapOf,
+  ROADSIDE,
+  ROAD_MAP,
+  fuseCells,
+  hopPlan,
+  roadIndex,
+  vehicleCells,
+  vehicleAt,
   workProblem,
 } from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type {
+  RoadVehicle,
   MapViewMode,
   Awareness,
   Cell,
@@ -166,6 +174,7 @@ import { DEGREE_COLORS, floatText, setFloatPace } from '../render/floatingText.t
 import type { FxPoint } from '../render/spellFx.ts';
 import { SpellFx } from '../render/spellFx.ts';
 import { MapView } from '../render/mapView.ts';
+import { RoadView } from '../render/roadView.ts';
 import { isOccluded } from '../render/occlusion.ts';
 import { PathPreview } from '../render/pathPreview.ts';
 import { RangeOverlay } from '../render/rangeOverlay.ts';
@@ -354,6 +363,9 @@ const FRIEND_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
 export class WorldScene extends Phaser.Scene {
   private session!: Session;
   private mapView: MapView | undefined;
+  /** Rogue Road : la route, et les véhicules tels qu'ils sont affichés (en retard d'une animation). */
+  private road: RoadView | null = null;
+  private rolling: RoadVehicle[] = [];
   private readonly views = new Map<string, CharacterView>();
   /** Lot 5 : personnages non joueurs et coffres de la carte affichée. */
   private readonly npcViews = new Map<string, NpcView>();
@@ -499,6 +511,7 @@ export class WorldScene extends Phaser.Scene {
     this.fx = new SpellFx(this, (name, at, o) => this.say({ sound: name, ...o }, at));
     this.buildMap();
     this.centerOnSelection(false);
+    if (this.session.state.road?.step === 'chase') this.frameRoad();
 
     bindShortcuts(this, {
       selectIndex: (i, add) => {
@@ -732,6 +745,10 @@ export class WorldScene extends Phaser.Scene {
     this.mapView?.destroy();
     setMapViewMode(wantedView());
     this.mapView = new MapView(this, index);
+    this.road?.destroy();
+    this.road = state.road && state.mapId === ROAD_MAP ? new RoadView(this) : null;
+    this.rolling = structuredClone(state.road?.vehicles ?? []);
+    this.road?.setVehicles(this.rolling);
     this.fog.repaint();
     this.arrivals.clear();
     this.routes.clear();
@@ -740,7 +757,7 @@ export class WorldScene extends Phaser.Scene {
       this.tweens.killTweensOf(m);
       m.destroy();
     }
-    this.mist = chasmMist(this, this.mapView);
+    this.mist = this.road ? [] : chasmMist(this, this.mapView);
     for (const v of this.views.values()) v.destroy();
     this.views.clear();
     for (const c of state.creatures) {
@@ -973,8 +990,8 @@ export class WorldScene extends Phaser.Scene {
     const dark = here.filter((z) => z.kind === 'darkness').flatMap((z) => z.cells);
     if (dark.length === 0) this.darkZones.clear();
     else this.darkZones.show(this.index, dark, DARKNESS_COLOR, 0.7);
-    const omen = (s.survival?.mapId === s.mapId ? omenCells(s) : []).flatMap((p) =>
-      this.index.cellsAt(p.x, p.y).filter((c) => c.walkable),
+    const omen = (s.survival?.mapId === s.mapId ? [...omenCells(s), ...fuseCells(s)] : []).flatMap(
+      (p) => this.index.cellsAt(p.x, p.y).filter((c) => c.walkable),
     );
     if (omen.length === 0) this.omenZone.clear();
     else this.omenZone.show(this.index, omen, OMEN_COLOR, 0.8);
@@ -1071,7 +1088,10 @@ export class WorldScene extends Phaser.Scene {
     const ids = new Set(
       this.session.state.creatures
         // Le cœur que Cendre a ramassé n'est plus sur son socle.
-        .filter((c) => c.mapId !== CARRIED_MAP && (!tidy || c.structure || !c.dead))
+        .filter(
+          (c) =>
+            c.mapId !== CARRIED_MAP && c.mapId !== ROADSIDE && (!tidy || c.structure || !c.dead),
+        )
         .map((c) => c.id),
     );
     for (const [id, v] of this.views) {
@@ -1113,6 +1133,7 @@ export class WorldScene extends Phaser.Scene {
             ?.recordAt(x, y, 1)
             ?.image.setVisible(!cut && this.fog.known(this.index, { x, y, layer: 1 }));
       }
+    this.road?.sync(state);
     this.frameDuel();
     const doubled = state.survival?.works?.herses ?? [];
     for (const c of state.creatures) {
@@ -1309,6 +1330,175 @@ export class WorldScene extends Phaser.Scene {
       return p ? [{ x: p.x, y: p.y, name: sideName(s, this.session.world, side) }] : [];
     });
     this.arrivals.show(map, at, heartCell(s, survivalMapOf(s).heart));
+  }
+
+  // -------------------------------------------------------------------------
+  // Rogue Road : véhicules
+
+  /** Toute la largeur de la route à l'écran. */
+  private frameRoad(): void {
+    const cam = this.cameras.main;
+    cam.zoomTo(Math.min(cam.zoom, Math.max(0.6, this.scale.width / 2050)), 700, 'Sine.easeInOut');
+    const at = gridToScreen(16, 10.6, 1);
+    this.cameraCtl.centerOn(at.x, at.y, true);
+  }
+
+  /** Redessine les cases d'après les véhicules affichés, en gardant les pions. */
+  private redrawRoad(): void {
+    const base = this.session.world.maps[ROAD_MAP];
+    if (!this.road || !base || !this.mapView) return;
+    const index = roadIndex(base, this.rolling);
+    if (index !== this.mapView.index) {
+      const painter = this.mapView.release();
+      this.mapView = new MapView(this, index, painter);
+      this.fog.repaint();
+      this.debug.refresh(index);
+      this.hoverKey = '';
+      this.rangeKey = '#';
+      for (const v of this.views.values()) v.setIndex(index);
+    }
+    this.road.setVehicles(this.rolling);
+  }
+
+  /** Les animations sont finies : la carte affichée est celle de la partie. */
+  private catchUpRoad(): void {
+    const now = this.session.state.road?.vehicles;
+    if (!this.road || !now) return;
+    this.rolling = structuredClone(now);
+    this.redrawRoad();
+    this.refreshZones();
+  }
+
+  /** Planches jetées ou tranchées : visibles dès l'annonce. */
+  private catchUpHooks(): void {
+    const now = this.session.state.road?.vehicles ?? [];
+    let changed = false;
+    for (const v of this.rolling) {
+      const hooked = !!now.find((x) => x.id === v.id)?.hooked;
+      if (!!v.hooked === hooked) continue;
+      if (hooked) v.hooked = true;
+      else delete v.hooked;
+      changed = true;
+    }
+    if (changed) this.redrawRoad();
+  }
+
+  /** Ce qui compose un véhicule à l'écran : ses cases, et ceux qu'il porte. */
+  private partsOf(id: string): { tiles: Phaser.GameObjects.Image[]; riders: CharacterView[] } {
+    const v = this.rolling.find((x) => x.id === id);
+    if (!v) return { tiles: [], riders: [] };
+    const cells = new Set(vehicleCells(v).map((c) => `${c.x},${c.y}`));
+    const tiles = (this.mapView?.records ?? [])
+      .filter((r) => cells.has(`${r.cell.x},${r.cell.y}`))
+      .flatMap((r) => [r.image, ...(r.prop ? [r.prop] : []), ...r.rims]);
+    const riders = [...this.views.values()].filter(
+      (x) => vehicleAt({ road: { ...roadOf(this.session.state), vehicles: [v] } }, x.gridPos) === v,
+    );
+    return { tiles, riders };
+  }
+
+  /** Fait glisser un véhicule de `by` cases (à partir de `from`), sans changer la carte. */
+  private slide(id: string, from: Pt, by: Pt, ms: number, ease: string, done?: () => void): void {
+    const { tiles, riders } = this.partsOf(id);
+    const all = [...tiles, ...riders.map((r) => r.container)];
+    const rest = all.map((o) => ({ o, x: o.x, y: o.y }));
+    const k = { t: 0 };
+    const at = (): void => {
+      const x = from.x + by.x * k.t;
+      const y = from.y + by.y * k.t;
+      const d = gridToScreen(x, y, 0);
+      for (const r of rest) if (r.o.active) r.o.setPosition(r.x + d.x, r.y + d.y);
+      this.road?.offsets.set(id, { x, y });
+    };
+    at();
+    this.tweens.add({
+      targets: k,
+      t: 1,
+      duration: ms,
+      ease,
+      onUpdate: at,
+      onComplete: () => {
+        this.road?.offsets.delete(id);
+        done?.();
+      },
+    });
+  }
+
+  private slideVehicles(batch: Extract<GameEvent, { type: 'vehicleMoved' }>[]): number {
+    if (!this.road || this.skipFrom) {
+      for (const e of batch) this.shiftRolling(e);
+      this.redrawRoad();
+      return 0;
+    }
+    const ms = 850;
+    let left = batch.length;
+    for (const e of batch)
+      this.slide(
+        e.vehicleId,
+        { x: 0, y: 0 },
+        { x: e.to.x - e.from.x, y: e.to.y - e.from.y },
+        ms,
+        'Sine.easeInOut',
+        () => {
+          left -= 1;
+          if (left > 0) return;
+          const moves = batch.map((b) => ({ b, riders: this.partsOf(b.vehicleId).riders }));
+          for (const { b } of moves) this.shiftRolling(b);
+          this.redrawRoad();
+          for (const { b, riders } of moves)
+            for (const r of riders) {
+              const p = r.gridPos;
+              r.snapTo(
+                { x: p.x + b.to.x - b.from.x, y: p.y + b.to.y - b.from.y, layer: p.layer },
+                this.creature(r.id)?.facing ?? 0,
+              );
+            }
+          this.fog.refresh(
+            this.session.state,
+            this.session.world,
+            this.mapView as MapView,
+            (id) => this.session.canControl(id),
+            this.garrison(),
+          );
+        },
+      );
+    this.say({ sound: 'rocher', volume: 0.25 });
+    return ms + 60;
+  }
+
+  private shiftRolling(e: Extract<GameEvent, { type: 'vehicleMoved' }>): void {
+    const v = this.rolling.find((x) => x.id === e.vehicleId);
+    if (!v) return;
+    v.x = e.to.x;
+    v.y = e.to.y;
+  }
+
+  /** Un char remonte de l'arrière. */
+  private rollIn(id: string): number {
+    if (this.skipFrom) return 0;
+    this.slide(id, { x: 12, y: 0 }, { x: -12, y: 0 }, 900, 'Cubic.easeOut');
+    return 950;
+  }
+
+  /** Un véhicule reste en arrière et disparaît dans la poussière. */
+  private rollOut(id: string): void {
+    const done = (): void => {
+      this.rolling = this.rolling.filter((x) => x.id !== id);
+      this.redrawRoad();
+    };
+    if (this.skipFrom) return done();
+    const { tiles, riders } = this.partsOf(id);
+    this.tweens.add({
+      targets: [...tiles, ...riders.map((r) => r.container)],
+      alpha: 0,
+      delay: 200,
+      duration: 260,
+    });
+    this.slide(id, { x: 0, y: 0 }, { x: 14, y: 0 }, 460, 'Cubic.easeIn', () => {
+      for (const r of riders) r.container.setAlpha(1);
+      done();
+      for (const r of riders) r.snapTo(r.gridPos, this.creature(r.id)?.facing ?? 0);
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -1630,6 +1820,7 @@ export class WorldScene extends Phaser.Scene {
     const e = this.queue.shift();
     if (!e) {
       this.playing = false;
+      this.catchUpRoad();
       this.syncAll();
       sound.setMood(moodOf(this.session.state));
       this.game.events.emit('combat-busy', false);
@@ -1843,6 +2034,7 @@ export class WorldScene extends Phaser.Scene {
       case 'combatStarted':
         this.setMode({ kind: 'auto' });
         this.syncAll();
+        if (this.road) this.frameRoad();
         this.game.events.emit('banner', 'Combat !');
         if (!this.session.state.survival) sound.play('combat', { duck: true });
         sound.setMood(moodOf(this.session.state));
@@ -1926,6 +2118,52 @@ export class WorldScene extends Phaser.Scene {
         this.breakBridge(e.bridgeId);
         this.cameras.main.shake(320, 0.007);
         return next(260);
+      }
+      case 'vehicleMoved': {
+        // Tous les chars glissent ensemble.
+        const batch = [e];
+        while (this.queue[0]?.type === 'vehicleMoved')
+          batch.push(this.queue.shift() as Extract<GameEvent, { type: 'vehicleMoved' }>);
+        return next(this.slideVehicles(batch));
+      }
+      case 'vehicleJoined': {
+        const v = this.session.state.road?.vehicles.find((x) => x.id === e.vehicleId);
+        if (!v || this.rolling.some((x) => x.id === v.id)) return next(0);
+        this.rolling.push(structuredClone(v));
+        this.redrawRoad();
+        this.addMissingViews();
+        sound.play('presage', { volume: 0.5 });
+        return next(this.rollIn(v.id));
+      }
+      case 'vehicleLost': {
+        this.rollOut(e.vehicleId);
+        sound.play('rocher', { volume: 0.7 });
+        this.cameras.main.shake(260, 0.005);
+        return next(500);
+      }
+      case 'vehicleHit': {
+        const v = this.rolling.find((x) => x.id === e.vehicleId);
+        if (v) {
+          const at = gridToScreen(v.x + 2, v.y + 1, 3);
+          floatText(this, at.x, at.y, `−${e.amount}`, '#ffb347', { size: 17 });
+          this.say({ sound: 'rocher', volume: 0.5 }, at);
+          this.cameras.main.shake(180, 0.004);
+        }
+        return next(260);
+      }
+      case 'roadCall': {
+        // Les prévisions restent dans le bandeau ; ce qui arrive s'affiche en grand.
+        if (e.text.startsWith('Au prochain round')) return next(0);
+        this.catchUpHooks();
+        this.game.events.emit('banner', e.text);
+        sound.play(e.tone === 'bad' ? 'presage' : 'tour', { volume: 0.7 });
+        return next(950);
+      }
+      case 'shout': {
+        const c = this.creature(e.creatureId);
+        const v = c ? this.views.get(c.id) : undefined;
+        if (v) this.road?.shout(v.feet, e.text, this.cameras.main.zoom);
+        return next(v ? 700 : 0);
       }
       case 'fell': {
         const c = this.creature(e.creatureId);
@@ -2323,7 +2561,10 @@ export class WorldScene extends Phaser.Scene {
           if (x.id === this.fog.viewerId) return false;
           const d = detectionOf(this.session.state, this.session.world, x, c);
           return d === 'observed' || d === 'concealed';
-        }) ?? null;
+        }) ??
+        // Rogue Road : sur la route en plein jour, un char ne se cache pas.
+        (this.road ? this.garrison().find((x) => x.id !== this.fog.viewerId) : undefined) ??
+        null;
       this.spotters.set(c.id, by);
     }
     return by;
@@ -2685,6 +2926,24 @@ export class WorldScene extends Phaser.Scene {
     this.covered.show(this.index, seen, REACH_COLOR, 0.32);
   }
 
+  /** Rogue Road : saut d'un plancher à l'autre, course comprise. */
+  private hopOver(me: Creature, cell: Cell): ReturnType<typeof hopPlan> {
+    const s = this.session.state;
+    return s.road ? hopPlan(s, this.session.world, me, cell) : null;
+  }
+
+  /** Clic au-delà du vide : course puis bond. '' si c'est fait, null si l'on y va à pied. */
+  private hopTo(me: Creature, cell: Cell): string | null {
+    if (!this.session.state.road || this.session.planCombatMove(cell)) return null;
+    const hop = this.hopOver(me, cell);
+    if (!hop) return null;
+    const r = this.session.dispatch([
+      ...(hop.path ? [{ type: 'stride' as const, creatureId: me.id, path: hop.path }] : []),
+      { type: 'leap' as const, creatureId: me.id, to: hop.to },
+    ]);
+    return r.rejected[0] ?? '';
+  }
+
   /** Clic pendant notre tour : renvoie ce qui l'empêche, ou null si l'action est partie. */
   private combatClick(
     me: Creature,
@@ -2781,7 +3040,7 @@ export class WorldScene extends Phaser.Scene {
           weaponId: mode.weaponId,
           cell: { x: cell.x, y: cell.y, layer: cell.layer },
         });
-      else if (mode.kind === 'auto') err = this.session.combatMove(cell);
+      else if (mode.kind === 'auto') err = this.hopTo(me, cell) ?? this.session.combatMove(cell);
       else err = 'Choisissez une cible.';
     }
     if (!err) {
@@ -4181,6 +4440,25 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const plan = this.session.planCombatMove(cell);
+    const hop = plan ? null : this.hopOver(me, cell);
+    if (hop) {
+      this.preview.showHover(cell, true);
+      this.preview.showPath(
+        this.index,
+        [...(hop.path ?? [me.pos]), hop.to],
+        hop.run,
+        hop.actions,
+        cam.zoom,
+      );
+      const there = vehicleAt(this.session.state, cell);
+      this.game.events.emit('hud-tooltip', [
+        `${hop.path ? 'Clic : courir jusqu’au bord et bondir' : 'Clic : bondir'} (${hop.actions} action${hop.actions > 1 ? 's' : ''}), sans jet`,
+        ...(there?.leaving !== undefined
+          ? [`${there.name} quitte bientôt la route : prévoyez le retour`]
+          : []),
+      ]);
+      return;
+    }
     if (!plan) {
       this.preview.showHover(cell, false);
       this.preview.showInaccessible(
@@ -4671,6 +4949,7 @@ export class WorldScene extends Phaser.Scene {
     for (const v of this.views.values()) {
       v.setOccluded(isOccluded(this.mapView, v.feet, v.depth, v.gridPos.x, v.gridPos.y, works));
     }
+    this.road?.update(delta, this.session.state);
     this.drawThreads();
     this.drawEmber(this.time.now);
     this.veilFront();
@@ -4687,6 +4966,13 @@ export class WorldScene extends Phaser.Scene {
     this.lastUi = { bottom: this.hudBottom(), rects: this.hudRects() };
   }
 }
+
+type Pt = { x: number; y: number };
+
+const roadOf = (s: GameState): NonNullable<GameState['road']> => {
+  if (!s.road) throw new Error('Pas de route.');
+  return s.road;
+};
 
 /** Vue demandée par les réglages. */
 const wantedView = (): MapViewMode =>

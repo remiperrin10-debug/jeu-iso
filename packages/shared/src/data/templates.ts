@@ -197,6 +197,8 @@ export interface Abilities {
    * aux dégâts pour lui et ses alliés orques à 60 ft, jusqu'au début de son prochain tour.
    */
   battleCry?: boolean;
+  /** Mèche (Rogue Road) : s'allume, puis saute et explose si l'un des siens la voit. */
+  martyr?: { count: number; sides: number; dc: number };
   // --- Lot 7, étape 3 : dons du magicien du mode survie ---
   /** Allonge de sort (don de magicien 1) : métamagie, +30 ft de portée. */
   reachSpell?: boolean;

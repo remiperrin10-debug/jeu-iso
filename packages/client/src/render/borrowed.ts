@@ -14,4 +14,12 @@ export const BORROWED: Readonly<Record<string, string>> = {
   orme: 'aldric',
   zelie: 'sora',
   valere: 'elio',
+  // Rogue Road
+  'zenith-cavalier': 'orc-scrapper',
+  'zenith-lancier': 'orc-veteran',
+  'zenith-conducteur': 'brunehilde',
+  'zenith-meche': 'boss-surtha',
+  'zenith-crieur': 'magicien-orc',
+  'zenith-cracheur': 'boss-morgash',
+  'zenith-midi': 'orc-warchief',
 };

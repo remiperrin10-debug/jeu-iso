@@ -17,12 +17,22 @@ import {
   patchRect,
 } from './builder.ts';
 import type { CellPatch, MapDraft } from './builder.ts';
+import {
+  BENCH_X,
+  CONVOY_BOTTOM,
+  CONVOY_TOP,
+  DECK,
+  ROAD_H,
+  ROAD_MAP,
+  ROAD_W,
+} from '../road/layout.ts';
 import { FORT_CALTROPS, FORT_GUARDS, FORT_HEART, insideFort, withinFortWalls } from './fortMap.ts';
 
 type XY = readonly [number, number];
 
 export const SURVIVAL_MAP_IDS = ['escalier', 'fortin', 'village', 'ponts', 'crypte'] as const;
-export type SurvivalMapId = (typeof SURVIVAL_MAP_IDS)[number];
+/** « route » : le convoi de Rogue Road, à part des cartes que l'on défend. */
+export type SurvivalMapId = (typeof SURVIVAL_MAP_IDS)[number] | 'route';
 
 /** Pont qu'un défenseur peut couper (ses cases sont sur la couche 1). */
 export interface CuttableBridge {
@@ -271,6 +281,28 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
     inside: box(12, 12, 23, 23),
     walls: box(11, 11, 24, 24),
   },
+  route: {
+    id: 'route',
+    name: 'La Route de Midi',
+    summary: 'Un convoi lancé à pleine allure, et les Cavaliers du Zénith tout autour.',
+    heartName: 'Grand-Mère',
+    the: 'le convoi',
+    of: 'du convoi',
+    held: 'Le convoi est passé !',
+    fallen: 'Le convoi est tombé',
+    ground: 2,
+    outdoor: true,
+    heart: [5, 9],
+    guards: [
+      [6, 9],
+      [24, 9],
+    ],
+    caltrops: [],
+    bridges: [],
+    pressure: 1,
+    inside: box(1, 8, 26, 11),
+    walls: box(1, 8, 26, 11),
+  },
 };
 
 function rect(x0: number, y0: number, x1: number, y1: number): XY[] {
@@ -279,7 +311,7 @@ function rect(x0: number, y0: number, x1: number, y1: number): XY[] {
   return out;
 }
 
-export function isSurvivalMap(id: string): id is SurvivalMapId {
+export function isSurvivalMap(id: string): id is (typeof SURVIVAL_MAP_IDS)[number] {
   return (SURVIVAL_MAP_IDS as readonly string[]).includes(id);
 }
 
@@ -361,6 +393,25 @@ function defenders(d: MapDraft, id: SurvivalMapId, start: XY, spawns: readonly X
 // ---------------------------------------------------------------------------------------------
 // Le village assiégé
 // ---------------------------------------------------------------------------------------------
+
+/**
+ * Rogue Road : la route est du vide (on ne marche pas dessus à cette allure). Seule Grand-Mère fait
+ * partie de la carte : son corps au milieu, un marchepied de chaque côté, le siège des rênes
+ * derrière. Les wagons et les chars s'y ajoutent (road/vehicles.ts).
+ */
+export function buildRoute(): MapDef {
+  const d = createDraft(ROAD_MAP, ROAD_W, ROAD_H);
+  patchRect(d, 0, 0, ROAD_W - 1, ROAD_H - 1, { z: 0, walkable: false, decor: 'chasm' });
+  const deck: CellPatch = { z: DECK, walkable: true, decor: 'wood' };
+  patchRect(d, 2, CONVOY_TOP, BENCH_X, CONVOY_BOTTOM, deck);
+  patchRect(d, 1, 9, 4, 10, { z: DECK + 2, walkable: false, decor: 'rock' });
+  cell(d, 5, 10, { z: DECK + 2, walkable: false, decor: 'rock' });
+  const m = SURVIVAL_MAPS.route;
+  addEnemy(d, 'coeur', 'grand-mere', 'fortin', m.heart[0], m.heart[1]);
+  works(d, 'garde-fortin', 'garde', [[BENCH_X, 9]]);
+  addSpawn(d, 'depart', BENCH_X, 10);
+  return finalizeDraft(d);
+}
 
 /**
  * Six maisons autour d'une chapelle, deux rues en croix. Des murets et des barricades ferment les

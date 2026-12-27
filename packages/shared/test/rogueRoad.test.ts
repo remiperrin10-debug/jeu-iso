@@ -1,0 +1,446 @@
+/** Rogue Road, lot 1 : véhicules, chutes, rênes, Mèches, obstacles (27/12/2026). */
+import { describe, expect, it } from 'vitest';
+import {
+  BENCH_X,
+  FOE_GROUP,
+  MIDI_ID,
+  ROADSIDE,
+  ROAD_MAP,
+  SLOTS,
+  applyIntent,
+  chariotsOf,
+  createRoadState,
+  driveProblem,
+  driveSkill,
+  evaluateStrike,
+  fuseCells,
+  fuseOf,
+  hookInReach,
+  hopPlan,
+  kitSpec,
+  leapTargets,
+  newCreature,
+  planNextAction,
+  pushPath,
+  roadRound,
+  seedState,
+  swept,
+  vehicleAt,
+  wagonsOf,
+  witnessesOf,
+  worldFor,
+} from '../src/index.ts';
+import type { Creature, Ctx, GameState, RoadVehicle, World } from '../src/index.ts';
+import { P, apply, arenaWorld, creature } from './helpers/combat.ts';
+import { constantRoller } from './helpers/survie.ts';
+
+const world: World = arenaWorld(5, 5);
+
+/** À la veille du départ, avec Bram et Aldis. */
+function crewed(seed = 5): GameState {
+  let s = createRoadState(world, { seed });
+  s = apply(s, { type: 'configureHero', spec: kitSpec('ost'), prepared: [] }, world);
+  return apply(s, { type: 'roadCrew', companions: ['bram', 'aldis'] }, world);
+}
+function chase(seed = 5): GameState {
+  const s = apply(crewed(seed), { type: 'roadDepart' }, world);
+  return apply(s, { type: 'roadAnswer', answer: 'refuse' }, world);
+}
+const char = (s: GameState, id: string): RoadVehicle => {
+  const v = s.road?.vehicles.find((x) => x.id === id);
+  if (!v) throw new Error(`pas de véhicule ${id}`);
+  return v;
+};
+/** C'est à `id` de jouer, avec trois actions. */
+function turnOf(s: GameState, id: string): GameState {
+  if (!s.combat) throw new Error('pas de combat');
+  Object.assign(s.combat, { activeId: id, actionsLeft: 3, attacksThisTurn: 0, turnFresh: true });
+  return s;
+}
+function ctxOf(s: GameState, die = 10): Ctx {
+  return { s, world: worldFor(world, s), dice: constantRoller(die), events: [] };
+}
+/** Joue le début du round `round`. */
+function round(s: GameState, n: number, die = 10): Ctx {
+  if (s.combat) s.combat.round = n;
+  if (s.road) s.road.order = { round: n - 1, by: 'garde-1', kind: 'steady' };
+  const ctx = ctxOf(s, die);
+  roadRound(ctx);
+  return ctx;
+}
+const hero = (s: GameState): Creature => creature(s, s.survival?.heroId ?? '');
+
+describe('le convoi', () => {
+  it('ses wagons sont des morceaux de carte posés sur le vide', () => {
+    const s = crewed();
+    const index = worldFor(world, s).maps[ROAD_MAP];
+    expect(index?.cellAt(9, 9, 0)?.walkable).toBe(true);
+    expect(index?.cellAt(9, 6, 0)?.walkable).toBe(false);
+    // La route seule, elle, n'a pas de wagon ; et une composition ne se fait pas deux fois.
+    expect(world.maps[ROAD_MAP]?.cellAt(9, 9, 0)?.walkable).toBe(false);
+    expect(worldFor(world, structuredClone(s)).maps[ROAD_MAP]).toBe(index);
+    expect(worldFor(worldFor(world, s), s).maps[ROAD_MAP]).toBe(index);
+  });
+  it('on va de Grand-Mère à la Tour à pied', () => {
+    const s = crewed();
+    const r = applyIntent(
+      s,
+      { type: 'move', characterId: 'bram', path: [creature(s, 'bram').pos] },
+      world,
+    );
+    expect(r.ok).toBe(false);
+    expect(wagonsOf(s).map((w) => w.kind)).toEqual(['plateau', 'dortoir', 'tour']);
+    expect(creature(s, 'garde-1').pos.x).toBe(BENCH_X);
+  });
+  it('trois recrues, ou une recrue inconnue : refusé', () => {
+    const s = crewed();
+    const three = { type: 'roadCrew' as const, companions: ['bram', 'aldis', 'kael'] };
+    expect(applyIntent(s, three, world).ok).toBe(false);
+    expect(applyIntent(s, { type: 'roadCrew', companions: ['isaure'] }, world).ok).toBe(false);
+    const one = apply(s, { type: 'roadCrew', companions: ['kael'] }, world);
+    expect(one.creatures.flatMap((c) => c.companion ?? [])).toEqual(['kael']);
+  });
+  it('on bâtit sur les wagons, pas de fosse', () => {
+    const s = crewed();
+    const before = s.survival?.works?.points ?? 0;
+    const built = apply(s, { type: 'buildWork', kind: 'barricade', pos: P(12, 9) }, world);
+    expect(built.survival?.works?.points).toBe(before - 1);
+    expect(applyIntent(s, { type: 'buildWork', kind: 'pit', pos: P(12, 9) }, world).ok).toBe(false);
+  });
+});
+
+describe('l’offre de Monseigneur Midi', () => {
+  const offer = (seed = 5): GameState => apply(crewed(seed), { type: 'roadDepart' }, world);
+  it('accepter : la Tour reste derrière, personne n’est perdu, pas de combat', () => {
+    const s = apply(offer(), { type: 'roadAnswer', answer: 'accept' }, world);
+    expect(s.combat).toBeNull();
+    expect(wagonsOf(s).map((w) => w.kind)).toEqual(['plateau', 'dortoir']);
+    expect(s.road?.report?.result).toBe('paid');
+    for (const c of s.creatures)
+      if (!c.structure)
+        expect(worldFor(world, s).maps[ROAD_MAP]?.cellAtPos(c.pos)?.walkable).toBe(true);
+  });
+  it('marchander : moins cher, ou un char de plus', () => {
+    const seen = { cheap: false, extra: false };
+    for (let n = 1; n < 40; n++) {
+      const s = apply(
+        { ...offer(), rng: seedState(n) },
+        { type: 'roadAnswer', answer: 'bargain' },
+        world,
+      );
+      if (s.road?.parley.price === 'braise') {
+        seen.cheap = true;
+        const paid = apply(s, { type: 'roadAnswer', answer: 'accept' }, world);
+        expect(paid.road?.fuel).toBe(1);
+        expect(wagonsOf(paid)).toHaveLength(3);
+      } else {
+        seen.extra = true;
+        expect(s.road?.extra).toBe(true);
+      }
+      expect(applyIntent(s, { type: 'roadAnswer', answer: 'bargain' }, world).ok).toBe(false);
+    }
+    expect(seen).toEqual({ cheap: true, extra: true });
+  });
+  it('parler aux fidèles : il s’en souvient, réussi ou non', () => {
+    const s = apply(offer(), { type: 'roadAnswer', answer: 'faithful' }, world);
+    expect(s.road?.grudge).toBe(true);
+    const f = apply(s, { type: 'roadAnswer', answer: 'refuse' }, world);
+    expect(f.road?.zeal).toBe(1);
+  });
+});
+
+describe('les chars', () => {
+  it('annoncent leur manœuvre et la font au round suivant, avec leur équipage', () => {
+    const s = chase();
+    const v = char(s, 'char-1');
+    expect(v.plan).toEqual({ kind: 'close' });
+    const crew = s.creatures.filter((c) => vehicleAt(s, c.pos) === v);
+    const before = crew.map((c) => c.pos.y);
+    round(s, 2);
+    expect(v.lane).toBe('near');
+    expect(crew.map((c) => c.pos.y)).toEqual(before.map((y) => y + 4));
+  });
+  it('collé : on saute d’un bord à l’autre par-dessus le vide', () => {
+    const s = chase();
+    round(s, 2);
+    const w = worldFor(world, s);
+    const me = Object.assign(creature(s, 'bram'), { pos: P(24, 8) });
+    turnOf(s, 'bram');
+    const near = leapTargets(s, w, me).filter((c) => c.y === 6);
+    expect(near.length).toBeGreaterThan(0);
+    // Course et bond en une décision.
+    Object.assign(me, { pos: P(21, 10) });
+    const hop = hopPlan(s, w, me, P(23, 6));
+    expect(hop?.actions).toBe(2);
+    expect(hopPlan(s, w, me, P(9, 9))).toBeNull();
+  });
+  it('sans conducteur : il quitte la route à la fin du round suivant, avec ceux qui restent', () => {
+    const s = chase();
+    round(s, 2);
+    creature(s, char(s, 'char-1').driverId ?? '').hp = 0;
+    creature(s, char(s, 'char-1').driverId ?? '').dead = true;
+    const left = s.creatures.filter(
+      (c) => !c.dead && vehicleAt(s, c.pos)?.id === 'char-1' && c.side === 'enemy',
+    );
+    expect(left.length).toBeGreaterThan(0);
+    // Le round en cours s'achève, le suivant passe.
+    const after = apply(turnOf(s, 'bram'), { type: 'endTurn', creatureId: 'bram' }, world);
+    expect(char(after, 'char-1').leaving).toBe(4);
+    round(after, 3);
+    expect(char(after, 'char-1')).toBeDefined();
+    round(after, 4);
+    expect(after.road?.vehicles.some((v) => v.id === 'char-1')).toBe(false);
+    for (const c of left) expect(creature(after, c.id).dead).toBe(true);
+  });
+  it('le pont étroit : un char resté au sud s’écrase', () => {
+    const s = chase();
+    round(s, 2);
+    const v = char(s, 'char-2');
+    expect(v.side).toBe('south');
+    if (s.combat) s.combat.round = 6;
+    v.plan = { kind: 'hold' };
+    round(s, 7);
+    expect(s.road?.vehicles.some((x) => x.id === 'char-2')).toBe(false);
+  });
+  it('l’arche fauche qui est debout sur la Tour, pas qui est couché', () => {
+    const s = chase();
+    const me = Object.assign(creature(s, 'bram'), { pos: P(23, 9), hp: 55, tempHp: 0 });
+    const other = Object.assign(creature(s, 'aldis'), { pos: P(24, 9), prone: true, tempHp: 0 });
+    const hp = other.hp;
+    round(s, 4, 3);
+    expect(me.hp).toBeLessThan(55);
+    expect(me.prone).toBe(true);
+    expect(other.hp).toBe(hp);
+  });
+  it('le wagon de queue brisé se décroche au bout d’un round, avec sa baliste', () => {
+    const s = chase();
+    round(s, 2);
+    const v = char(s, 'char-1');
+    v.plan = { kind: 'ram' };
+    char(s, 'tour').hp = 1;
+    round(s, 3);
+    expect(char(s, 'tour').hp).toBe(0);
+    expect(char(s, 'tour').leaving).toBe(5);
+    Object.assign(creature(s, 'bram'), { pos: P(9, 9) });
+    round(s, 4);
+    round(s, 5);
+    expect(wagonsOf(s).map((w) => w.kind)).toEqual(['plateau', 'dortoir']);
+    expect(s.creatures.some((c) => c.id === 'baliste-tour')).toBe(false);
+  });
+  it('au onzième round, le col est passé', () => {
+    const s = chase();
+    const c = s.combat;
+    if (!c) throw new Error();
+    c.round = 10;
+    const last = c.order[c.order.length - 1] ?? '';
+    const after = apply(turnOf(s, last), { type: 'endTurn', creatureId: last }, world);
+    expect(after.combat).toBeNull();
+    expect(after.survival?.phase).toBe('won');
+    expect(after.road?.report?.result).toBe('passed');
+    expect(after.creatures.some((x) => x.side === 'enemy')).toBe(false);
+  });
+});
+
+describe('tomber sur la route', () => {
+  it('un ennemi est éliminé, un garde est perdu', () => {
+    const s = chase();
+    const foe = s.creatures.find((c) => c.group === FOE_GROUP);
+    if (!foe) throw new Error();
+    swept(ctxOf(s), foe);
+    expect(foe.dead).toBe(true);
+    const guard = creature(s, 'garde-2');
+    swept(ctxOf(s), guard);
+    expect(guard.dead).toBe(true);
+    expect(s.road?.tally.thrown).toBe(1);
+  });
+  it('un héros dépense un point pour revenir à l’arrière, à terre', () => {
+    const s = chase();
+    const me = hero(s);
+    expect(me.heroPoints ?? 1).toBe(1);
+    swept(ctxOf(s), me);
+    expect(me.heroPoints).toBe(0);
+    expect(me.prone).toBe(true);
+    expect(vehicleAt(s, me.pos)?.id).toBe('tour');
+  });
+  it('sans point, il manque le combat et le rattrape ensuite', () => {
+    const s = chase();
+    const me = creature(s, 'bram');
+    me.heroPoints = 0;
+    swept(ctxOf(s), me);
+    expect(me.leftBehind).toBe(true);
+    expect(me.mapId).toBe(ROADSIDE);
+    expect(me.dead).toBe(false);
+    if (s.combat) s.combat.round = 10;
+    const last = s.combat?.order.at(-1) ?? '';
+    const after = apply(turnOf(s, last), { type: 'endTurn', creatureId: last }, world);
+    expect(creature(after, 'bram').mapId).toBe(ROAD_MAP);
+    expect(creature(after, 'bram').leftBehind).toBeUndefined();
+  });
+  it('pousser depuis le bord du convoi, c’est pousser dans le vide', () => {
+    const s = chase();
+    const w = worldFor(world, s);
+    const me = Object.assign(creature(s, 'bram'), { pos: P(9, 9) });
+    const foe = Object.assign(creature(s, 'char-1-2'), { pos: P(9, 8) });
+    expect(pushPath(s, w, me, foe, 5).over).toBe(true);
+    expect(pushPath(s, w, foe, me, 5).over).toBe(false);
+  });
+});
+
+describe('les rênes', () => {
+  it('il faut être au siège, et un seul ordre par round', () => {
+    const s = chase();
+    const me = hero(s);
+    expect(driveProblem(turnOf(s, me.id), me, 'steady')).toBeNull();
+    const held = apply(s, { type: 'drive', creatureId: me.id, order: 'steady' }, world);
+    expect(driveProblem(held, hero(held), 'steady')).toMatch(/tient déjà/);
+    // Le Cocher qui tient n'empêche pas un vrai ordre.
+    expect(driveProblem(held, hero(held), 'brake')).toBeNull();
+    me.pos = P(9, 9);
+    expect(driveProblem(s, me, 'brake')).toMatch(/siège/);
+  });
+  it('personne aux rênes : −4 à tous, et reprendre les rênes la calme', () => {
+    const s = chase();
+    if (s.combat) s.combat.round = 2;
+    if (s.road) delete s.road.order;
+    roadRound(ctxOf(s));
+    expect(s.road?.pace).toBe('bolt');
+    const w = worldFor(world, s);
+    const me = Object.assign(creature(s, 'bram'), { pos: P(9, 9) });
+    const foe = Object.assign(creature(s, 'char-1-2'), { pos: P(9, 8) });
+    turnOf(s, 'bram');
+    const parts = evaluateStrike(s, w, me, foe, 'greataxe').modifierParts;
+    expect(parts.find((p) => /emballe/.test(p.label))?.value).toBe(-4);
+    turnOf(s, hero(s).id);
+    const calm = apply(s, { type: 'drive', creatureId: hero(s).id, order: 'steady' }, world);
+    expect(calm.road?.pace).toBe('steady');
+  });
+  it('freiner : les chars filent devant et perdent leur manœuvre', () => {
+    const base = turnOf(chase(), '');
+    const me = hero(base);
+    turnOf(base, me.id);
+    let done = false;
+    for (let n = 1; n < 60 && !done; n++) {
+      const s = apply(
+        { ...base, rng: seedState(n) },
+        { type: 'drive', creatureId: me.id, order: 'brake' },
+        world,
+      );
+      if (s.road?.pace === 'bolt' || char(s, 'char-1').slot === 3) continue;
+      done = true;
+      expect(char(s, 'char-1').x).toBe(SLOTS[char(s, 'char-1').slot ?? 0]);
+      expect(char(s, 'char-1').plan).toEqual({ kind: 'hold' });
+      expect(s.combat?.actionsLeft).toBe(2);
+    }
+    expect(done).toBe(true);
+  });
+  it('une embardée arrache les grappins ; on peut aussi les trancher', () => {
+    const s = chase();
+    round(s, 2);
+    char(s, 'char-1').hooked = true;
+    const me = Object.assign(creature(s, 'bram'), { pos: P(23, 8) });
+    expect(hookInReach(s, me)?.id).toBe('char-1');
+    const cut = apply(
+      turnOf(s, 'bram'),
+      { type: 'cutHook', creatureId: 'bram', vehicleId: 'char-1' },
+      world,
+    );
+    expect(char(cut, 'char-1').hooked).toBeUndefined();
+    const h = hero(s);
+    const base = turnOf(s, h.id);
+    let hit = false;
+    for (let n = 1; n < 80 && !hit; n++) {
+      const x = apply(
+        { ...base, rng: seedState(n) },
+        { type: 'drive', creatureId: h.id, order: 'swerve', side: 'north' },
+        world,
+      );
+      const v = x.road?.vehicles.find((k) => k.id === 'char-1');
+      if (x.road?.pace !== 'rough' || !v) continue;
+      hit = true;
+      expect(v.hooked).toBeUndefined();
+      expect(v.lane).toBe('far');
+      expect(v.hp).toBeLessThan(v.hpMax);
+    }
+    expect(hit).toBe(true);
+  });
+  it('chacun mène la bête avec ce qui lui réussit', () => {
+    const s = chase();
+    const w = worldFor(world, s);
+    expect(driveSkill(w, creature(s, 'bram')).label).toBe('Athlétisme');
+    expect(driveSkill(w, creature(s, 'garde-1')).dc).toBeGreaterThanOrEqual(18);
+  });
+});
+
+describe('les Mèches', () => {
+  function torch(): { s: GameState; c: Creature } {
+    const s = chase();
+    round(s, 2);
+    const t = world.templates['zenith-meche'];
+    if (!t) throw new Error();
+    const c = newCreature(t, 'meche', 'Mèche', ROAD_MAP, P(22, 6), FOE_GROUP);
+    c.side = 'enemy';
+    s.creatures.push(c);
+    s.combat?.order.push('meche');
+    Object.assign(creature(s, 'bram'), { pos: P(23, 8), tempHp: 0 });
+    return { s: turnOf(s, 'meche'), c };
+  }
+  it('s’allume, annonce sa zone, puis saute et explose sous les yeux des siens', () => {
+    const { s } = torch();
+    const w = worldFor(world, s);
+    expect(planNextAction(s, w).type).toBe('lightFuse');
+    const lit = apply(s, { type: 'lightFuse', creatureId: 'meche', at: { x: 23, y: 8 } }, world);
+    expect(fuseOf(lit, 'meche')).toBeDefined();
+    expect(fuseCells(lit).some((k) => k.x === 23 && k.y === 8)).toBe(true);
+    turnOf(lit, 'meche');
+    expect(planNextAction(lit, worldFor(world, lit)).type).toBe('blaze');
+    const wagon = char(lit, 'tour').hp;
+    const after = apply(lit, { type: 'blaze', creatureId: 'meche' }, world);
+    expect(creature(after, 'meche').dead).toBe(true);
+    expect(after.road?.tally.seen).toEqual(['Mèche']);
+    expect(after.road?.zeal).toBe((lit.combat?.round ?? 0) + 1);
+    expect(char(after, 'tour').hp).toBeLessThan(wagon);
+  });
+  it('sans témoin, elle hésite et perd son tour', () => {
+    const { s } = torch();
+    for (const c of s.creatures) if (c.side === 'enemy' && c.id !== 'meche') c.frightened = 1;
+    expect(witnessesOf(s, worldFor(world, s), creature(s, 'meche'))).toEqual([]);
+    const lit = apply(s, { type: 'lightFuse', creatureId: 'meche', at: { x: 23, y: 8 } }, world);
+    const hp = creature(lit, 'bram').hp;
+    const after = apply(turnOf(lit, 'meche'), { type: 'blaze', creatureId: 'meche' }, world);
+    expect(creature(after, 'meche').dead).toBe(false);
+    expect(creature(after, 'meche').frightened).toBeGreaterThan(0);
+    expect(creature(after, 'bram').hp).toBe(hp);
+    expect(after.road?.tally.unseen).toEqual(['Mèche']);
+  });
+  it('tuée avant, elle ne saute pas', () => {
+    const { s } = torch();
+    const lit = apply(s, { type: 'lightFuse', creatureId: 'meche', at: { x: 23, y: 8 } }, world);
+    Object.assign(creature(lit, 'meche'), { dead: true, hp: 0 });
+    const after = apply(turnOf(lit, 'bram'), { type: 'endTurn', creatureId: 'bram' }, world);
+    expect(after.road?.fuses).toEqual([]);
+  });
+});
+
+describe('une poursuite entière', () => {
+  it('se joue jusqu’au bout sans action refusée, et finit toujours', () => {
+    for (const seed of [1, 2, 3]) {
+      let s = chase(seed);
+      let n = 0;
+      let midi = false;
+      while (s.combat && !s.combat.outcome && n++ < 3000) {
+        const plan = planNextAction(s, worldFor(world, s));
+        const r = applyIntent(s, plan, world);
+        if (!r.ok) throw new Error(`${plan.type} : ${r.message}`);
+        s = r.state;
+        midi ||= s.creatures.some((c) => c.templateId === MIDI_ID);
+        // Personne ne flotte au-dessus de la route.
+        const index = worldFor(world, s).maps[ROAD_MAP];
+        for (const c of s.creatures)
+          if (!c.dead && c.mapId === ROAD_MAP) expect(index?.cellAtPos(c.pos)?.walkable).toBe(true);
+      }
+      expect(s.road?.step).toBe('over');
+      expect(s.road?.report?.midi.length).toBeGreaterThan(20);
+      expect(chariotsOf(s).every((v) => v.hp >= 0)).toBe(true);
+    }
+  }, 60000);
+});

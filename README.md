@@ -335,6 +335,29 @@ Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/sr
 | Classement  | `/api/scores?challenger=1` ; `hero.challenger` dans la table des scores                                                                                                                                                                    |
 | Simuler     | `npm run sim -- --challenger`                                                                                                                                                                                                              |
 
+### Rogue Road (en chantier, lot 1)
+
+Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Lot 1 : une seule poursuite de dix rounds, « La Route de Midi », en règles Challenger, sans score. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`). À terme, ce mode remplacera la survie.
+
+| Fichier (`packages/shared/src/road/`) | Rôle                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `layout.ts`                           | Géométrie : wagons, chars, bandes, positions ; `roadIndex` compose la carte du moment |
+| `vehicles.ts`                         | Déplacer un véhicule avec ce qu'il porte                                              |
+| `pursuit.ts`                          | Les renforts, les manœuvres annoncées, l'arche, le pont, la fin                       |
+| `drive.ts`                            | Les ordres à Grand-Mère, les grappins                                                 |
+| `falls.ts`                            | Tomber, se rattraper, perdre un char ou un wagon                                      |
+| `fuse.ts`                             | Les Mèches et leurs témoins                                                           |
+| `setup.ts`                            | Équipage, offre de Monseigneur Midi, bilan                                            |
+| `ai.ts`, `hop.ts`                     | Aborder, se jeter d'un bord à l'autre                                                 |
+
+- **Véhicules** : des morceaux de carte posés sur du vide. `worldFor` recompose la carte `route` d'après `state.road.vehicles` ; tout le reste (déplacement, vue, abri, zones) fonctionne sans le savoir. Le convoi est fixe à l'écran, la route défile dessous (`packages/client/src/render/roadView.ts`).
+- **Au début de chaque round** : les véhicules condamnés partent, puis l'arche, les manœuvres annoncées, le pont, les renforts, et l'annonce des manœuvres suivantes.
+- **Rênes** : quelqu'un doit les tenir à chaque round (1 action, sans jet), sinon Grand-Mère s'emballe : −4 aux attaques de tous (GM Core p. 212, véhicule sans conducteur). Freiner (1 action), galoper (2 actions, 1 braise) ou faire une embardée (2 actions) demande un jet de Nature DD 18 ; Athlétisme ou Intimidation DD 20 (choix du jeu). −2 aux attaques après un galop ou une embardée ; aucun malus à l'allure normale (le livre dit −2, décision de Rémi).
+- **Chute** : Réflexes DD 20 pour se retenir ; sinon un point d'héroïsme ramène un héros ou une recrue à l'arrière, à terre ; sinon il manque le reste du combat. Un garde est perdu, un ennemi éliminé.
+- **Mèches** : elles s'allument en annonçant leur zone, sautent et explosent à leur tour suivant (3d6 de feu, 10 ft, Réflexes DD 18), seulement si l'un des leurs les voit à 60 ft, ni effrayé, ni aveuglé, ni ébloui (le Crieur : aussi loin qu'il voit). Sans témoin, elles hésitent et perdent leur tour.
+- **Ennemis** : `data/roadFoes.ts`, d'après les tables de création de créatures (GM Core p. 112-126).
+- **Pas encore là** : Cendre (elle porte son propre cœur), les images peintes (figurines empruntées et teintées).
+
 ### Carte de route (survie)
 
 Données et règles pures : `packages/shared/src/survival/region.ts` ; sorties : `outing.ts` ; effets des lieux : `places.ts` ; fenêtre : `packages/client/src/ui/regionPanel.ts` ; fond : `tools/assets/region.py`. Inventé pour le jeu, d'après l'exploration de Renowned Explorers.

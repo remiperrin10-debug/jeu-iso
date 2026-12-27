@@ -13,6 +13,8 @@
  * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
+import { ROAD_MAP } from '../road/layout.ts';
+import { ROAD_SETTINGS, boardHero } from '../road/setup.ts';
 import {
   DRILL_FROM,
   GUARD_SPECS,
@@ -2276,7 +2278,8 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
     if (daily.pactId === 'brume') run.settings = { ...daily.settings, fog: true };
     for (const c of s.creatures)
       if (c.structure) c.hp = Math.min(c.hp, repairedHp(s, c.structure, maxHpOf(ctx.world, c)));
-  } else if (intent.mapId || intent.settings)
+  } else if (s.road) moveToMap(ctx, ROAD_MAP, ROAD_SETTINGS);
+  else if (intent.mapId || intent.settings)
     moveToMap(ctx, intent.mapId ?? 'fortin', intent.settings);
   const cursed = hasTier(s, TIER.pact)
     ? pick(
@@ -2311,6 +2314,14 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
   run.offer = null;
   run.stock = { caltrops: 0 };
   run.phase = 'prep';
+  if (s.road) {
+    // Rogue Road : ni étal, ni serment, ni prédiction ; on compose l'équipage.
+    rebuildHero(ctx, 'new', prepared);
+    if (hasVariant(s, 'decompte', 'a')) hero.noFate = true;
+    fillHand(ctx);
+    boardHero(ctx);
+    return;
+  }
   planSides(ctx);
   rebuildHero(ctx, 'new', prepared);
   if (spec.kit === 'ost') {

@@ -28,6 +28,7 @@ import {
 } from '../combat/swashbuckler.ts';
 import { leverHits, leverInReach, leverOf, leverReady } from '../combat/levers.ts';
 import { isInert } from '../data/templates.ts';
+import { planRoad } from '../road/ai.ts';
 import { inOmen } from '../combat/bosses.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { WEAPONS, weaponById } from '../data/items.ts';
@@ -1146,6 +1147,9 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   // L'état a pu changer depuis la dernière décision, même si c'est le même objet.
   treesFor = null;
   const me = s.creatures.find((c) => c.id === s.combat?.activeId);
+  // Rogue Road : sauter d'un char à l'autre, tenir les rênes, s'allumer.
+  const onRoad = me && s.road ? planRoad(s, world, me) : null;
+  if (onRoad) return onRoad;
   if (me && s.survival) {
     if (isEngine(world, me)) return planEngine(s, world, me);
     const job = inOmen(s, me.pos) ? null : (planLadder(s, me) ?? planCrew(s, world, me));

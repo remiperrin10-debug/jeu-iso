@@ -1,0 +1,333 @@
+/**
+ * Rogue Road : décisions propres à la route. Les autres (frapper, approcher, soigner) restent celles
+ * de l'IA ordinaire (ai/enemyAi.ts), qui appelle `planRoad` d'abord.
+ */
+import { blocksMovement, evaluateStrike, occupant, templateOf } from '../combat/core.ts';
+import { leapTargets } from '../combat/actions.ts';
+import { immobilizedByEffect } from '../combat/effects.ts';
+import { trapAt } from '../combat/traps.ts';
+import { DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
+import { weaponById } from '../data/items.ts';
+import { attacksOf } from '../inventory/hands.ts';
+import { toPos } from '../grid/mapIndex.ts';
+import type { Cell, Pos } from '../grid/types.ts';
+import { shortestPathTree } from '../pathfinding/dijkstra.ts';
+import { canAct, distanceFeet, inMeleeReach } from '../rules/geometry.ts';
+import type { Creature, GameState, Intent, World } from '../state/types.ts';
+import { driveProblem, hookInReach } from './drive.ts';
+import { FUSE_LEAP, blastCells, fuseCells, fuseOf } from './fuse.ts';
+import { ROAD_MAP, onBench, onConvoy, vehicleAt } from './layout.ts';
+
+type Plan = Intent & { note?: string };
+
+/** Décision propre à la route, ou null : l'IA ordinaire décide. */
+export function planRoad(s: GameState, world: World, me: Creature): Plan | null {
+  const combat = s.combat;
+  if (!s.road || !combat || me.mapId !== ROAD_MAP || !canAct(me) || combat.actionsLeft <= 0)
+    return null;
+  return me.side === 'enemy' ? planFoe(s, world, me) : planAlly(s, world, me);
+}
+
+const end = (me: Creature, note?: string): Plan => ({
+  type: 'endTurn',
+  creatureId: me.id,
+  ...(note ? { note } : {}),
+});
+
+function foesOf(s: GameState, me: Creature): Creature[] {
+  return s.creatures.filter(
+    (c) =>
+      c.mapId === ROAD_MAP &&
+      c.side !== me.side &&
+      !c.dead &&
+      c.hp > 0 &&
+      !c.structure &&
+      canAct(c),
+  );
+}
+
+function planFoe(s: GameState, world: World, me: Creature): Plan | null {
+  const combat = s.combat;
+  if (!combat) return null;
+  if (me.templateId === TORCH_ID) {
+    const torch = planTorch(s, me);
+    if (torch) return torch;
+  }
+  if (me.prone) return { type: 'stand', creatureId: me.id, note: `${me.name} se relève.` };
+  if (me.restraint || immobilizedByEffect(me)) return null;
+  const foes = foesOf(s, me);
+  const touch = foes.filter((x) => inMeleeReach(world, me, x));
+  const index = world.maps[ROAD_MAP];
+  const aboard = vehicleAt(s, me.pos);
+  if (!index || onConvoy(me.pos)) return null;
+  // Le conducteur ne quitte pas ses rênes : il frappe ce qui monte, ou tire.
+  if (me.templateId === DRIVER_ID)
+    return touch.length > 0 ? strikeBest(s, world, me, touch) : shoot(s, world, me, foes);
+  if (touch.length > 0) return null;
+  const cry = templateOf(world, me).abilities.battleCry;
+  if (cry && me.battleCryBy !== me.id && combat.actionsLeft >= 2)
+    return { type: 'battleCry', creatureId: me.id, note: `${me.name} harangue les siens.` };
+  const breath = templateOf(world, me).abilities.breath;
+  if (breath && combat.actionsLeft >= 2 && (me.breathReadyRound ?? 0) <= combat.round) {
+    const prey = foes
+      .filter((x) => distanceFeet(me.pos, x.pos) <= breath.range)
+      .sort((a, b) => distanceFeet(me.pos, a.pos) - distanceFeet(me.pos, b.pos))[0];
+    if (prey)
+      return {
+        type: 'breath',
+        creatureId: me.id,
+        point: toPos(prey.pos),
+        note: `${me.name} crache le feu.`,
+      };
+  }
+  // Monseigneur ne descend de sa chaire que lorsque les planches sont jetées.
+  const rooted = me.templateId === MIDI_ID && !aboard?.hooked && aboard?.leaving === undefined;
+  // Le Crieur reste à bord : on a besoin de ses yeux.
+  const watcher = cry && me.templateId !== MIDI_ID && aboard?.leaving === undefined;
+  const jump = rooted || watcher || !aboard ? null : planJump(s, world, me, onConvoy);
+  if (jump) return jump;
+  return shoot(s, world, me, foes);
+}
+
+/** Mèche : s'allumer là où cela fait le plus mal, puis sauter. */
+function planTorch(s: GameState, me: Creature): Plan | null {
+  if (fuseOf(s, me.id)) return { type: 'blaze', creatureId: me.id };
+  if ((s.combat?.actionsLeft ?? 0) < 2) return end(me);
+  const near = foesOf(s, me).filter((x) => distanceFeet(me.pos, x.pos) <= FUSE_LEAP - 5);
+  const taken = new Set(fuseCells(s).map((c) => `${c.x},${c.y}`));
+  let best: { at: Pos; score: number } | null = null;
+  for (const t of near) {
+    if (taken.has(`${t.pos.x},${t.pos.y}`)) continue;
+    const cells = blastCells(t.pos);
+    const inside = s.creatures.filter(
+      (c) =>
+        c.mapId === ROAD_MAP &&
+        !c.dead &&
+        c.id !== me.id &&
+        cells.some((k) => k.x === c.pos.x && k.y === c.pos.y),
+    );
+    const score = inside.reduce(
+      (n, c) =>
+        n +
+        (c.side === me.side
+          ? -2
+          : c.structure === 'heart'
+            ? 2
+            : c.structure
+              ? 0.5
+              : c.npcAlly
+                ? 1
+                : 2),
+      0,
+    );
+    if (score > 0 && (!best || score > best.score)) best = { at: t.pos, score };
+  }
+  if (best)
+    return {
+      type: 'lightFuse',
+      creatureId: me.id,
+      at: { x: best.at.x, y: best.at.y },
+      note: `${me.name} a choisi son endroit.`,
+    };
+  return null;
+}
+
+/** Frappe la plus utile parmi ceux qui sont au contact. */
+function strikeBest(
+  s: GameState,
+  world: World,
+  me: Creature,
+  targets: readonly Creature[],
+): Plan | null {
+  if ((s.combat?.attacksThisTurn ?? 0) >= 2) return end(me);
+  const options = attacksOf(world, me)
+    .filter((a) => weaponById(a.weaponId).kind === 'melee')
+    .flatMap((a) => targets.map((x) => ({ a, x, ev: evaluateStrike(s, world, me, x, a.weaponId) })))
+    .filter((o) => o.ev.possible)
+    .sort((a, b) => b.ev.expectedDamage - a.ev.expectedDamage);
+  const o = options[0];
+  return o
+    ? {
+        type: 'strike',
+        creatureId: me.id,
+        targetId: o.x.id,
+        weaponId: o.a.weaponId,
+        note: `${me.name} défend sa place.`,
+      }
+    : end(me);
+}
+
+/** Tir sur la cible la plus rentable ; sinon il attend. */
+function shoot(s: GameState, world: World, me: Creature, foes: readonly Creature[]): Plan {
+  const bows = attacksOf(world, me).filter((a) => weaponById(a.weaponId).kind === 'ranged');
+  if ((s.combat?.attacksThisTurn ?? 0) >= 2) return end(me);
+  if (bows.length === 0) return end(me, `${me.name} attend d’être plus près.`);
+  const options = bows
+    .flatMap((a) => foes.map((x) => ({ a, x, ev: evaluateStrike(s, world, me, x, a.weaponId) })))
+    .filter((o) => o.ev.possible)
+    .sort((a, b) => b.ev.expectedDamage - a.ev.expectedDamage);
+  const o = options[0];
+  if (!o) {
+    const w = bows.find(
+      (a) => weaponById(a.weaponId).reload && (me.unloaded ?? []).includes(a.weaponId),
+    );
+    if (w)
+      return {
+        type: 'reload',
+        creatureId: me.id,
+        weaponId: w.weaponId,
+        note: `${me.name} recharge.`,
+      };
+    return end(me, `${me.name} attend d’être plus près.`);
+  }
+  return {
+    type: 'strike',
+    creatureId: me.id,
+    targetId: o.x.id,
+    weaponId: o.a.weaponId,
+    note: `${me.name} vise ${o.x.name}.`,
+  };
+}
+
+/** Marcher jusqu'au bord, puis bondir là où `goal` le veut. */
+export function planJump(
+  s: GameState,
+  world: World,
+  me: Creature,
+  goal: (p: { x: number; y: number }) => boolean,
+): Plan | null {
+  const combat = s.combat;
+  const index = world.maps[ROAD_MAP];
+  const here = vehicleAt(s, me.pos);
+  if (!combat || !index) return null;
+  const prey = foesOf(s, me);
+  const heart = s.creatures.find((c) => c.id === s.survival?.heartId && !c.dead);
+  const heroes = prey.filter((c) => !c.npcAlly);
+  // Un briseur vise les rênes et Grand-Mère ; un chasseur, les héros.
+  const marks =
+    me.side === 'enemy' && me.role !== 'hunter' && heart
+      ? [heart, ...prey]
+      : heroes.length > 0
+        ? heroes
+        : prey;
+  if (marks.length === 0) return null;
+  const tree = shortestPathTree(index, me.pos, {
+    isBlocked: (c) => blocksMovement(s, me, c),
+    startParity: combat.diagonalParity,
+  });
+  const starts = index.def.cells.filter(
+    (c) =>
+      c.walkable &&
+      vehicleAt(s, c) === here &&
+      onConvoy(c) === onConvoy(me.pos) &&
+      ((c.x === me.pos.x && c.y === me.pos.y) ||
+        (combat.actionsLeft >= 2 &&
+          !occupant(s, ROAD_MAP, c, me.id) &&
+          tree.costTo(c) <= me.speedFeet)),
+  );
+  let best: { from: Cell; to: Cell; score: number } | null = null;
+  for (const from of starts) {
+    const stay = from.x === me.pos.x && from.y === me.pos.y;
+    for (const to of leapTargets(s, world, { ...me, pos: toPos(from) })) {
+      if (!goal(to) || vehicleAt(s, to) === here || trapAt(s, ROAD_MAP, to)) continue;
+      const away = Math.min(...marks.map((m) => distanceFeet(to, m.pos)));
+      const crowd = prey.filter((x) => distanceFeet(to, x.pos) <= 5).length;
+      const score = away + (stay ? 0 : 4) + Math.max(0, crowd - 1) * 4;
+      if (!best || score < best.score) best = { from, to, score };
+    }
+  }
+  if (!best) return null;
+  if (best.from.x === me.pos.x && best.from.y === me.pos.y)
+    return {
+      type: 'leap',
+      creatureId: me.id,
+      to: toPos(best.to),
+      note: `${me.name} saute à l’abordage !`,
+    };
+  const path = tree.pathTo(best.from);
+  return path && path.length >= 2
+    ? {
+        type: 'stride',
+        creatureId: me.id,
+        path: path.map(toPos),
+        note: `${me.name} prend son élan.`,
+      }
+    : null;
+}
+
+/** Les nôtres menés par l'ordinateur : le cocher tient les rênes, on quitte ce qui se décroche. */
+function planAlly(s: GameState, world: World, me: Creature): Plan | null {
+  const combat = s.combat;
+  if (!combat || me.prone || me.restraint || immobilizedByEffect(me)) return null;
+  if (onBench(me.pos) && !driveProblem(s, me, 'steady'))
+    return {
+      type: 'drive',
+      creatureId: me.id,
+      order: 'steady',
+      note: `${me.name} tient les rênes.`,
+    };
+  const here = vehicleAt(s, me.pos);
+  // Le wagon se décroche : passer devant.
+  if (here?.leaving !== undefined) {
+    const flight = walkOff(s, world, me, (p) => onConvoy(p) && vehicleAt(s, p) !== here);
+    if (flight) return flight;
+    if (!onConvoy(me.pos)) return planJump(s, world, me, onConvoy);
+  }
+  // Un garde tranche les planches à sa portée.
+  if (me.npcAlly && hookInReach(s, me)) {
+    const v = hookInReach(s, me);
+    if (v && foesOf(s, me).every((x) => !inMeleeReach(world, me, x)))
+      return {
+        type: 'cutHook',
+        creatureId: me.id,
+        vehicleId: v.id,
+        note: `${me.name} s’attaque aux grappins.`,
+      };
+  }
+  // Un personnage joué par l'ordinateur (simulations) : convoi dégagé, il va prendre un char.
+  if (!me.npcAlly && onConvoy(me.pos) && !onBench(me.pos)) {
+    const melee = attacksOf(world, me).some((a) => weaponById(a.weaponId).kind === 'melee');
+    const caster = !!templateOf(world, me).spellcasting;
+    if (melee && !caster && !foesOf(s, me).some((x) => onConvoy(x.pos)))
+      return planJump(s, world, me, (p) => {
+        const v = vehicleAt(s, p);
+        return !!v && !onConvoy(p) && v.leaving === undefined;
+      });
+  }
+  return null;
+}
+
+function walkOff(
+  s: GameState,
+  world: World,
+  me: Creature,
+  ok: (p: { x: number; y: number }) => boolean,
+): Plan | null {
+  const index = world.maps[ROAD_MAP];
+  if (!index || !s.combat) return null;
+  const tree = shortestPathTree(index, me.pos, {
+    isBlocked: (c) => blocksMovement(s, me, c),
+    startParity: s.combat.diagonalParity,
+  });
+  const cells = index.def.cells
+    .filter((c) => c.walkable && ok(c) && !occupant(s, ROAD_MAP, c, me.id))
+    .map((c) => ({ c, cost: tree.costTo(c) }))
+    .filter((o) => Number.isFinite(o.cost))
+    .sort((a, b) => a.cost - b.cost);
+  const goal = cells[0];
+  if (!goal) return null;
+  const path = tree.pathTo(goal.c);
+  if (!path) return null;
+  // Aussi loin que la Vitesse le permet, sur une case libre.
+  for (let i = path.length - 1; i > 0; i--) {
+    const p = path[i];
+    if (!p || tree.costTo(p) > me.speedFeet || occupant(s, ROAD_MAP, p, me.id)) continue;
+    return {
+      type: 'stride',
+      creatureId: me.id,
+      path: path.slice(0, i + 1).map(toPos),
+      note: `${me.name} quitte le wagon.`,
+    };
+  }
+  return null;
+}

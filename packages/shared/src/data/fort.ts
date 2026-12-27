@@ -50,7 +50,7 @@ const STRUCTURE_HEIGHT: Readonly<Record<StructureKind, number>> = {
   seal: 3,
 };
 
-function structure(
+export function structureTemplate(
   id: string,
   kind: StructureKind,
   name: string,
@@ -149,7 +149,7 @@ function guard(
 }
 
 export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
-  structure(
+  structureTemplate(
     'palissade',
     'palisade',
     'Palissade',
@@ -157,7 +157,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     40,
     'Pieux de bois (structure en bois : Solidité 10, 40 PV)',
   ),
-  structure(
+  structureTemplate(
     'mur-de-pierre',
     'stoneWall',
     'Mur de pierre',
@@ -165,11 +165,18 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     50,
     'Mur de pierre d’un sort (Solidité 14, 50 PV)',
   ),
-  structure('porte-fortin', 'gate', 'Porte', 5, 20, 'Porte du fortin (bois : Solidité 5, 20 PV)'),
+  structureTemplate(
+    'porte-fortin',
+    'gate',
+    'Porte',
+    5,
+    20,
+    'Porte du fortin (bois : Solidité 5, 20 PV)',
+  ),
   // Lot 12 : porte du donjon : les deux camps l'ouvrent et la ferment (Interagir, 1 action).
   // Fermée, elle arrête le passage, la vue et les tirs ; on peut la briser (porte simple en bois,
   // GM Core) ; elle est réparée après la vague, comme les autres ouvrages.
-  structure(
+  structureTemplate(
     'porte-donjon',
     'door',
     'Porte du donjon',
@@ -177,7 +184,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     20,
     'Porte du donjon (bois : Solidité 5, 20 PV) : Interagir pour l’ouvrir ou la fermer',
   ),
-  structure(
+  structureTemplate(
     'porte-maison',
     'door',
     'Porte de maison',
@@ -185,7 +192,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     20,
     'Porte de maison (bois : Solidité 5, 20 PV) : Interagir pour l’ouvrir ou la fermer',
   ),
-  structure(
+  structureTemplate(
     'porte-chapelle',
     'door',
     'Porte de la chapelle',
@@ -193,7 +200,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     20,
     'Porte de la chapelle (bois : Solidité 5, 20 PV) : Interagir pour l’ouvrir ou la fermer',
   ),
-  structure(
+  structureTemplate(
     'porte-crypte',
     'door',
     'Porte de la crypte',
@@ -202,7 +209,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     'Porte de la crypte (bois : Solidité 5, 20 PV) : Interagir pour l’ouvrir ou la fermer',
   ),
   // Construction du joueur : brasero (20 ft de lumière vive tant qu'il est debout).
-  structure(
+  structureTemplate(
     'brasero',
     'brazier',
     'Brasero',
@@ -210,7 +217,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     20,
     'Brasero : éclaire à 20 ft (Solidité 5, 20 PV)',
   ),
-  structure(
+  structureTemplate(
     'baliste',
     'ballista',
     'Baliste',
@@ -218,7 +225,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     40,
     'Baliste : tir à 120 ft, 3d8 + 4 perforants (2 actions) ; recharger : 1 action. Solidité 5, 40 PV',
   ),
-  structure(
+  structureTemplate(
     'chaudron',
     'cauldron',
     'Chaudron d’huile',
@@ -226,7 +233,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     36,
     'Huile bouillante : 4d6 feu, une fois par vague (fer : Solidité 9, 36 PV)',
   ),
-  structure(
+  structureTemplate(
     'baril',
     'barrel',
     'Baril incendiaire',
@@ -234,7 +241,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     8,
     'Baril de poix : détruit, il explose à 10 ft (feu, autant de d6 que le niveau du magicien). 8 PV',
   ),
-  structure(
+  structureTemplate(
     'etendard',
     'standard',
     'Étendard',
@@ -245,7 +252,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
   // Herse : elle prend la place d'une porte extérieure détruite (« gate » : tout ce qui vaut pour une
   // porte vaut pour elle), mais on voit et on tire à travers.
   {
-    ...structure(
+    ...structureTemplate(
       'herse',
       'gate',
       'Herse',
@@ -255,7 +262,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     ),
     structureHeight: 1,
   },
-  structure(
+  structureTemplate(
     'porte-trone',
     'door',
     'Porte du trône',
@@ -263,7 +270,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     36,
     'Porte du trône (fer : Solidité 9, 36 PV) : Interagir pour l’ouvrir ou la fermer',
   ),
-  structure(
+  structureTemplate(
     'boule-pierre',
     'lever',
     'Boule de pierre',
@@ -271,7 +278,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     1,
     'Un défenseur voisin la pousse dans l’escalier (2 actions), une fois par vague',
   ),
-  structure(
+  structureTemplate(
     'treuil-lustre',
     'lever',
     'Treuil du lustre',
@@ -279,11 +286,25 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     1,
     'Un défenseur voisin lâche le lustre sur le premier palier (2 actions), une fois par vague',
   ),
-  structure('mur-perce', 'seal', 'Mur fissuré', 7, 1, 'Passage muré : il s’effondre à la vague 6'),
-  structure('pont-coupe', 'gap', 'Pont coupé', 0, 1, 'Pont coupé : infranchissable à pied'),
+  structureTemplate(
+    'mur-perce',
+    'seal',
+    'Mur fissuré',
+    7,
+    1,
+    'Passage muré : il s’effondre à la vague 6',
+  ),
+  structureTemplate('pont-coupe', 'gap', 'Pont coupé', 0, 1, 'Pont coupé : infranchissable à pied'),
   // Lot 8, étape 3 : petite porte dérobée côté ouest.
-  structure('poterne', 'gate', 'Poterne', 5, 20, 'Poterne (porte de bois : Solidité 5, 20 PV)'),
-  structure(
+  structureTemplate(
+    'poterne',
+    'gate',
+    'Poterne',
+    5,
+    20,
+    'Poterne (porte de bois : Solidité 5, 20 PV)',
+  ),
+  structureTemplate(
     'barricade',
     'barricade',
     'Barricade',
@@ -293,7 +314,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
   ),
   // Lot 8, étape 4 : 80 PV (au lieu de 60) : il est désormais au fond du donjon (réglé par
   // simulation).
-  structure(
+  structureTemplate(
     'coeur-fortin',
     'heart',
     'Cœur du fortin',

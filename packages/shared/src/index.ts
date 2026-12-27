@@ -86,6 +86,16 @@ export {
   shadeProblem,
 } from './combat/heroPowers.ts';
 export * from './survival/shop.ts';
+// Rogue Road
+export * from './road/types.ts';
+export * from './road/layout.ts';
+export * from './road/drive.ts';
+export * from './road/falls.ts';
+export * from './road/hop.ts';
+export * from './road/fuse.ts';
+export * from './road/pursuit.ts';
+export * from './road/setup.ts';
+export * from './data/roadFoes.ts';
 export * from './survival/cards.ts';
 export * from './survival/second.ts';
 export * from './survival/threats.ts';

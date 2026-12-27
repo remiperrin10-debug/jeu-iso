@@ -40,12 +40,25 @@ import {
   CHASM_FEET,
   GRAB_EDGE_DC,
   cutBridgeProblem,
+  ORDERS,
+  degreeChances,
+  driveSkill,
+  driveProblem,
+  hookInReach,
+  onBench,
   onBridge,
   ladderInReach,
   survivalMapOf,
 } from '@jeu-iso/shared';
 import Phaser from 'phaser';
-import type { Creature, GameState, ManeuverKind, SpellshapeKind } from '@jeu-iso/shared';
+import type {
+  Creature,
+  GameState,
+  ManeuverKind,
+  RoadOrder,
+  RoadSide,
+  SpellshapeKind,
+} from '@jeu-iso/shared';
 import { ZONE_NAMES, castCost, spellForm } from '@jeu-iso/shared';
 import { addPortrait, heroLook, portraitOf } from '../render/art.ts';
 import {
@@ -542,6 +555,68 @@ export class CombatHud extends Phaser.Scene {
         ...this.scrollButtons(me),
       ]),
     ];
+  }
+
+  /** Rogue Road : les rênes, les grappins, se coucher. */
+  private roadActions(me: Creature, list: ActionButton[], noAction: string | undefined): void {
+    const s = this.state;
+    const world = this.session.world;
+    const { label: how, bonus, dc } = driveSkill(world, me);
+    const odds = degreeChances(bonus, dc);
+    const pct = Math.round((odds.success + odds.critSuccess) * 100);
+    const order = (kind: RoadOrder, side?: RoadSide): ActionButton => {
+      const def = ORDERS[kind];
+      const why = driveProblem(s, me, kind, side) ?? undefined;
+      const where = side ? ` au ${side === 'north' ? 'nord' : 'sud'}` : '';
+      const chance = kind === 'steady' ? 'sans jet' : `${pct} %`;
+      return {
+        label: `${def.name}${where} ${'◆'.repeat(def.cost)}${def.fuel ? ` · ${def.fuel} braise` : ''} · ${why ? why.replace(/\.$/, '') : chance}`,
+        enabled: !why,
+        ...(why ? { why } : {}),
+        tip: `${def.name}${where}\n${def.text}${kind === 'steady' ? '' : `\n${how} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc} : ${pct} % de réussir ; échec critique : Grand-Mère s’emballe`}`,
+        run: () =>
+          this.act({ type: 'drive', creatureId: me.id, order: kind, ...(side ? { side } : {}) }),
+      };
+    };
+    const reins = [
+      order('steady'),
+      order('brake'),
+      order('gallop'),
+      order('swerve', 'north'),
+      order('swerve', 'south'),
+    ];
+    const seated = onBench(me.pos);
+    list.unshift({
+      tab: 'actions',
+      label: 'Les rênes ▸',
+      enabled: seated && reins.some((o) => o.enabled),
+      ...(seated
+        ? reins.some((o) => o.enabled)
+          ? {}
+          : { why: reins.map((o) => o.label).join('\n') }
+        : { why: 'Il faut être au siège des rênes, juste derrière Grand-Mère.' }),
+      tip: 'Donner un ordre à Grand-Mère, un par round : tenir, freiner, galoper, faire une embardée.',
+      run: () => this.openPopover('Quel ordre à Grand-Mère ?', reins),
+    });
+    const hooked = hookInReach(s, me);
+    if (hooked)
+      list.unshift({
+        tab: 'actions',
+        label: `Trancher les grappins ◆`,
+        enabled: !noAction,
+        ...(noAction ? { why: noAction } : {}),
+        tip: `Interagir (1 action, sans jet) : ${hooked.name} se décroche. Qui se tient sur les planches recule et tombe à terre.`,
+        run: () => this.act({ type: 'cutHook', creatureId: me.id, vehicleId: hooked.id }),
+      });
+    if (!me.prone)
+      list.push({
+        tab: 'actions',
+        label: 'Se coucher ◆',
+        enabled: !noAction,
+        ...(noAction ? { why: noAction } : {}),
+        tip: 'Se jeter à terre (1 action) : l’arche basse passe au-dessus. −2 à vos attaques, pris au dépourvu, une action pour se relever.',
+        run: () => this.act({ type: 'dropProne', creatureId: me.id }),
+      });
   }
 
   private openPopover(title: string, items: ActionButton[]): void {
@@ -1704,6 +1779,7 @@ export class CombatHud extends Phaser.Scene {
         () => this.act({ type: 'dropLadder', creatureId: me.id, structureId: ladder.id }),
         'Interagir (1 action, manipulation). Qui grimpe à cette échelle tombe.',
       );
+    if (!summoned && this.state.road) this.roadActions(me, list, noAction);
     // Carte des ponts : toujours là, avec ce qui manque et qui tomberait.
     const bridges = !summoned && this.state.survival ? survivalMapOf(this.state).bridges : [];
     if (bridges.length > 0) {

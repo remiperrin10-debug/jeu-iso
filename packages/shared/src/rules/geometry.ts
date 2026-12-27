@@ -33,6 +33,7 @@ export function canAct(c: Creature): boolean {
   // Lot 9, étape 3 : étourdi : ne peut pas agir (Player Core p. 445).
   return (
     !c.dead &&
+    !c.leftBehind &&
     !c.unconscious &&
     !c.asleep &&
     c.hp > 0 &&

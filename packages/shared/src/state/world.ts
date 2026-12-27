@@ -5,10 +5,12 @@ import { STORY_JSON } from '../content/story.gen.ts';
 import { BESTIARY, SURVIVAL_ELITES, SURVIVAL_WEAKS } from '../data/bestiary.ts';
 import { FORT_TEMPLATES, SIEGE_TEMPLATES } from '../data/fort.ts';
 import { COMPANION_TEMPLATES, FENN_LEVEL3, PREGENS } from '../data/pregens.ts';
+import { ROAD_FOES } from '../data/roadFoes.ts';
 import type { CreatureTemplate } from '../data/templates.ts';
 import { indexMap } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { MapDef } from '../grid/types.ts';
+import { ROAD_MAP, roadIndex } from '../road/layout.ts';
 import type { GameState, World } from './types.ts';
 
 export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
@@ -22,6 +24,8 @@ export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
   ...SIEGE_TEMPLATES,
   ...SURVIVAL_WEAKS,
   ...FORT_TEMPLATES,
+  // Rogue Road : les humains de la route.
+  ...ROAD_FOES,
 ];
 
 /**
@@ -77,12 +81,28 @@ export function createWorld(
  */
 const merged = new WeakMap<object, { base: World; world: World }>();
 
-export function worldFor(world: World, s: Pick<GameState, 'customTemplates'>): World {
+export function worldFor(world: World, s: Pick<GameState, 'customTemplates' | 'road'>): World {
+  const known = onTheRoad(world, s);
   const ct = s.customTemplates;
-  if (!ct || Object.keys(ct).length === 0) return world;
+  if (!ct || Object.keys(ct).length === 0) return known;
   const hit = merged.get(ct);
-  if (hit && hit.base === world) return hit.world;
-  const out: World = { ...world, templates: { ...world.templates, ...ct } };
-  merged.set(ct, { base: world, world: out });
+  if (hit && hit.base === known) return hit.world;
+  const out: World = { ...known, templates: { ...known.templates, ...ct } };
+  merged.set(ct, { base: known, world: out });
+  return out;
+}
+
+/** Rogue Road : la carte de la route, avec les véhicules là où ils sont maintenant. */
+const roads = new WeakMap<object, World>();
+
+function onTheRoad(world: World, s: Pick<GameState, 'road'>): World {
+  const base = world.maps[ROAD_MAP];
+  if (!s.road || !base) return world;
+  const index = roadIndex(base, s.road.vehicles);
+  if (index === base) return world;
+  const hit = roads.get(index);
+  if (hit && hit.templates === world.templates) return hit;
+  const out: World = { ...world, maps: { ...world.maps, [ROAD_MAP]: index } };
+  roads.set(index, out);
   return out;
 }

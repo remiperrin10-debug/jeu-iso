@@ -1,0 +1,538 @@
+/**
+ * Rogue Road : tout ce qui n'est pas le combat. Choix du héros, équipage et wagons, l'offre de
+ * Monseigneur Midi, le bandeau de la poursuite, et le bilan.
+ */
+import type Phaser from 'phaser';
+import type { GameState, Intent, RoadAnswer, RoadTongue, WorkKind } from '@jeu-iso/shared';
+import {
+  BARGAIN_DC,
+  BRAISE_PRICE,
+  CHECK_NAMES,
+  FAITHFUL_DC,
+  PURSUIT_ROUNDS,
+  ROAD_CREW,
+  ROAD_WORKS,
+  WORKS,
+  companionSpec,
+  degreeChances,
+  eventBonus,
+  isWagon,
+  maxHpOf,
+  roadBeat,
+  roadRecruits,
+  workCost,
+} from '@jeu-iso/shared';
+import { sound } from '../audio/engine.ts';
+import type { Session } from '../session.ts';
+import { button, h, portraitImg, priceTag } from './dom.ts';
+import { artId, heroLook } from '../render/art.ts';
+import { ESCAPE, onEscape } from './escape.ts';
+import { HeroSetupForm } from './heroBuilder.ts';
+import type { MapTool } from './survivalPanel.ts';
+import './road.css';
+
+const TONGUES: readonly RoadTongue[] = ['diplomacy', 'deception', 'intimidation'];
+
+export interface RoadLinks {
+  /** Une nouvelle poursuite, depuis le début. */
+  restart: () => void;
+  home: () => void;
+}
+
+export class RoadPanel {
+  private readonly session: Session;
+  private readonly game: Phaser.Game;
+  private readonly links: RoadLinks;
+  private readonly modal = h('div', { class: 'hb-backdrop hidden' });
+  private readonly veil = h('div', { class: 'sv-veil hidden' });
+  private readonly crew = h('div', { class: 'gp-panel rr-crew hidden' });
+  private readonly offer = h('div', { class: 'gp-panel rr-offer hidden' });
+  private readonly strip = h('div', { class: 'rr-strip hidden' });
+  private readonly end = h('div', { class: 'gp-panel rr-end hidden' });
+  private form: HeroSetupForm | null = null;
+  private tool: MapTool | null = null;
+  private busy = false;
+  private key = '';
+  /** « Recommencer » demande deux clics. */
+  private sure = 0;
+
+  constructor(session: Session, game: Phaser.Game, links: RoadLinks) {
+    this.session = session;
+    this.game = game;
+    this.links = links;
+    document.body.append(this.veil, this.strip, this.crew, this.offer, this.end, this.modal);
+    session.subscribe(() => this.refresh());
+    game.events.on('combat-busy', (b: boolean) => {
+      this.busy = b;
+      this.refresh();
+    });
+    game.events.on('trap-mode', (tool: MapTool | null) => {
+      if (this.tool === tool) return;
+      this.tool = tool;
+      this.refresh();
+    });
+    onEscape(ESCAPE.tool, () => {
+      const placing = !!this.tool;
+      this.setTool(null);
+      return placing;
+    });
+    this.refresh();
+  }
+
+  private act(intent: Intent): string | null {
+    const err = this.session.act(intent);
+    if (err) this.game.events.emit('toast', err, 'error');
+    return err;
+  }
+
+  private setTool(tool: MapTool | null): void {
+    if (this.tool === tool) return;
+    this.tool = tool;
+    this.game.events.emit('trap-mode', tool);
+    this.refresh();
+  }
+
+  private refresh(): void {
+    const s = this.session.state;
+    const road = s.road;
+    if (!road) return;
+    const show = (el: HTMLElement, on: boolean): void => void el.classList.toggle('hidden', !on);
+    this.refreshSetup(road.step === 'setup');
+    show(this.crew, road.step === 'crew');
+    show(this.offer, road.step === 'offer');
+    show(this.veil, road.step === 'offer');
+    show(this.strip, road.step === 'chase');
+    // Le dernier coup d'abord, le bilan ensuite.
+    show(this.end, road.step === 'over' && !this.busy);
+    if (road.step !== 'crew' && this.tool) this.setTool(null);
+    if (road.step === 'chase') this.drawStrip(s);
+    const key = `${road.step}|${s.rev}|${this.tool ?? ''}`;
+    if (key === this.key) return;
+    this.key = key;
+    if (road.step === 'crew') this.drawCrew(s);
+    if (road.step === 'offer') this.drawOffer(s);
+    if (road.step === 'over') this.drawEnd(s);
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Le héros
+
+  private refreshSetup(on: boolean): void {
+    if (!on) {
+      this.form?.el.remove();
+      this.form = null;
+      this.modal.classList.add('hidden');
+      return;
+    }
+    if (this.form) return;
+    this.form = new HeroSetupForm({
+      road: true,
+      submit: (spec, prepared) => this.session.act({ type: 'configureHero', spec, prepared }),
+    });
+    this.modal.replaceChildren(this.form.el);
+    this.modal.classList.remove('hidden');
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // L'équipage et les wagons
+
+  private drawCrew(s: GameState): void {
+    const aboard = s.creatures.flatMap((c) => (c.companion ? [c.companion] : []));
+    const toggle = (id: string): void => {
+      const next = aboard.includes(id)
+        ? aboard.filter((x) => x !== id)
+        : [...aboard.slice(aboard.length >= ROAD_CREW ? 1 : 0), id];
+      if (!this.act({ type: 'roadCrew', companions: next })) sound.play('ui-clic');
+    };
+    const works = s.survival?.works?.points ?? 0;
+    const scroll = this.crew.querySelector('.gp-body')?.scrollTop ?? 0;
+    this.crew.replaceChildren(
+      h(
+        'div',
+        { class: 'gp-head' },
+        h('span', { class: 'gp-title' }, 'Avant de partir'),
+        h('span', { class: 'gp-sub' }, 'chantier en cours'),
+      ),
+      h(
+        'div',
+        { class: 'gp-body' },
+        h('h3', {}, `Deux recrues (${aboard.length}/${ROAD_CREW})`),
+        h(
+          'p',
+          { class: 'gp-hint' },
+          'Elles comptent comme vous : tombées sur la route, elles peuvent se rattraper contre un point d’héroïsme. Vos deux gardes, eux, sont perdus pour la partie.',
+        ),
+        h(
+          'div',
+          { class: 'rr-recruits' },
+          ...roadRecruits(s).map((id) => {
+            const spec = companionSpec(id);
+            const t = this.session.world.templates[`renfort-${id}-3`];
+            return h(
+              'button',
+              {
+                type: 'button',
+                class: `rr-recruit${aboard.includes(id) ? ' on' : ''}`,
+                title: t?.summary ?? '',
+                onclick: () => toggle(id),
+              },
+              portraitImg(id),
+              h('b', {}, spec.name),
+              h('small', {}, (t?.summary ?? '').split(',').slice(0, 2).join(',')),
+            );
+          }),
+        ),
+        h('h3', {}, `Sur les wagons : ${works} pièce${works > 1 ? 's' : ''} de construction`),
+        h(
+          'div',
+          { class: 'rr-works' },
+          ...ROAD_WORKS.map((kind: WorkKind) => {
+            const cost = workCost(s, kind);
+            return h(
+              'button',
+              {
+                type: 'button',
+                class: `gp-btn${this.tool === kind ? ' primary' : ''}`,
+                disabled: cost > works,
+                title: WORKS[kind].text,
+                onclick: () => this.setTool(this.tool === kind ? null : kind),
+              },
+              `${WORKS[kind].name} · ${priceTag(cost)}`,
+            );
+          }),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: `gp-btn${this.tool === 'remove' ? ' primary' : ''}`,
+              onclick: () => this.setTool(this.tool === 'remove' ? null : 'remove'),
+            },
+            'Reprendre',
+          ),
+          h(
+            'button',
+            {
+              type: 'button',
+              class: `gp-btn${this.tool === 'guard' ? ' primary' : ''}`,
+              title: 'Cliquez un garde, puis sa case.',
+              onclick: () => this.setTool(this.tool === 'guard' ? null : 'guard'),
+            },
+            'Poster un garde',
+          ),
+        ),
+        h(
+          'p',
+          { class: 'gp-hint' },
+          'Placez chacun en cliquant sur les wagons. Le siège des rênes est juste derrière Grand-Mère : le Cocher les tient, mais lui ne sait que tenir. Pour freiner, galoper ou faire une embardée, il faut l’un de vous au siège.',
+        ),
+      ),
+      h(
+        'div',
+        { class: 'gp-foot' },
+        aboard.length < ROAD_CREW
+          ? h('span', { class: 'gp-sub' }, 'Il reste de la place à bord.')
+          : null,
+        button(
+          'En route',
+          () => {
+            this.setTool(null);
+            sound.play('evenement', { duck: true });
+            this.act({ type: 'roadDepart' });
+          },
+          { primary: true },
+        ),
+      ),
+    );
+    const body = this.crew.querySelector('.gp-body');
+    if (body) body.scrollTop = scroll;
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // L'offre
+
+  private drawOffer(s: GameState): void {
+    const road = s.road;
+    if (!road) return;
+    const { parley } = road;
+    const say = (answer: RoadAnswer, heroId?: string, tongue?: RoadTongue): void => {
+      sound.play('ui-clic');
+      this.act({
+        type: 'roadAnswer',
+        answer,
+        ...(heroId ? { heroId } : {}),
+        ...(tongue ? { tongue } : {}),
+      });
+    };
+    const speakers = s.creatures.filter((c) => c.id === s.survival?.heroId || !!c.companion);
+    /** Chacun avec sa meilleure langue. */
+    const tries = (answer: RoadAnswer, dc: number): HTMLElement[] =>
+      speakers
+        .map((c) => {
+          const best = TONGUES.map((k) => ({
+            k,
+            bonus: eventBonus(this.session.world, c, k),
+          })).sort((a, b) => b.bonus - a.bonus)[0] ?? { k: 'diplomacy' as const, bonus: 0 };
+          const ch = degreeChances(best.bonus, dc);
+          return { c, ...best, pct: Math.round((ch.success + ch.critSuccess) * 100) };
+        })
+        .sort((a, b) => b.pct - a.pct)
+        .map(({ c, k, bonus, pct }) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'sv-try',
+              title: `${CHECK_NAMES[k]} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc}`,
+              onclick: () => say(answer, c.id, k),
+            },
+            portraitImg(artId(c, heroLook(s))),
+            h('span', {}, `${c.name}, ${CHECK_NAMES[k]}`),
+            h('b', {}, `${pct} %`),
+          ),
+        );
+    const fx = (...lines: [string, boolean | null][]): HTMLElement =>
+      h(
+        'span',
+        { class: 'fx' },
+        ...lines.map(([t, good]) =>
+          h('i', { class: good === null ? '' : good ? 'up' : 'down' }, t),
+        ),
+      );
+    const choice = (title: string, body: (HTMLElement | null)[], who: HTMLElement[]): HTMLElement =>
+      h(
+        'div',
+        { class: 'sv-choice' },
+        h('div', { class: 'head' }, h('b', {}, title)),
+        ...body,
+        h('div', { class: 'who' }, ...who),
+      );
+    const cheap = parley.price === 'braise';
+    this.offer.replaceChildren(
+      h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, 'Monseigneur Midi')),
+      h(
+        'div',
+        { class: 'gp-body' },
+        h(
+          'p',
+          { class: 'story' },
+          'Le char blanc se range à votre hauteur, sans une arme sortie. Un homme immense s’y tient debout, le visage caché sous un masque de miroir : vous n’y voyez que vous. Autour, des chars, et des dizaines de fidèles qui se taisent.',
+        ),
+        h(
+          'p',
+          { class: 'story' },
+          '« Bonjour. Je suis Midi. Vous traînez de l’ombre derrière vous, mes enfants, et c’est lourd, l’ombre. Laissez-moi ce dernier wagon, avec ce qu’il porte. Vous passerez le col, et pendant deux rencontres personne ne vous touchera. Je tiens toujours parole. Demandez-leur. »',
+        ),
+        parley.note
+          ? h(
+              'div',
+              { class: `rr-note ${parley.note.ok ? 'ok' : 'ko'}` },
+              h('small', {}, parley.note.roll),
+              h('p', {}, parley.note.text),
+            )
+          : null,
+        h(
+          'div',
+          { class: 'sv-choices' },
+          choice(
+            cheap ? `Payer ${BRAISE_PRICE} mesures de braise` : 'Céder la Tour',
+            [
+              cheap
+                ? fx(['La poursuite n’a pas lieu', true], [`−${BRAISE_PRICE} braise`, false])
+                : fx(
+                    ['La poursuite n’a pas lieu', true],
+                    ['Les Cavaliers vous laissent en paix pendant deux rencontres', true],
+                    ['La Tour, sa baliste et tout ce qu’elle porte sont perdus', false],
+                  ),
+            ],
+            [button('Accepter', () => say('accept'))],
+          ),
+          parley.bargained
+            ? null
+            : choice(
+                'Marchander',
+                [
+                  fx(
+                    [`Réussi : il ne demande plus que ${BRAISE_PRICE} mesures de braise`, true],
+                    ['Raté : un char de plus si vous refusez', false],
+                  ),
+                ],
+                tries('bargain', BARGAIN_DC),
+              ),
+          parley.spoke
+            ? null
+            : choice(
+                'Parler à ses fidèles, par-dessus son épaule',
+                [
+                  fx(
+                    ['Réussi : deux Mèches hésiteront au moment de sauter', true],
+                    [
+                      'Dans tous les cas : ses Cavaliers ont +1 à l’attaque au premier round',
+                      false,
+                    ],
+                  ),
+                ],
+                tries('faithful', FAITHFUL_DC),
+              ),
+          choice(
+            'Refuser',
+            [
+              h(
+                'p',
+                { class: 'gp-hint' },
+                'Toujours possible, sans jet. Il s’incline, et il s’éloigne.',
+              ),
+              fx([`Poursuite : ${PURSUIT_ROUNDS} rounds jusqu’au col de la Mâchoire`, null]),
+            ],
+            [button('Refuser', () => say('refuse'), { primary: true })],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Le bandeau de la poursuite
+
+  private drawStrip(s: GameState): void {
+    const road = s.road;
+    if (!road) return;
+    const round = s.combat?.round ?? 1;
+    const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
+    const max = beast ? maxHpOf(this.session.world, beast) : 1;
+    const held = road.order?.round === round;
+    const pace =
+      road.pace === 'bolt'
+        ? h('span', { class: 'bad' }, 'emballée, −4 aux attaques')
+        : road.pace === 'rough'
+          ? h('span', { class: 'warn' }, 'lancée, −2 aux attaques')
+          : h('span', {}, 'au pas de course');
+    const next = roadBeat(s, round + 1);
+    const bar = (now: number, top: number): HTMLElement =>
+      h(
+        'span',
+        { class: `rr-bar${now / top <= 0.35 ? ' low' : ''}` },
+        h('i', { style: `width:${Math.max(0, Math.round((100 * now) / top))}%` }),
+      );
+    this.strip.replaceChildren(
+      h(
+        'div',
+        { class: 'rr-line' },
+        h('b', {}, `Round ${Math.min(round, PURSUIT_ROUNDS)}/${PURSUIT_ROUNDS}`),
+        h(
+          'span',
+          { class: 'rr-item' },
+          'Grand-Mère',
+          bar(beast?.dead ? 0 : (beast?.hp ?? 0), max),
+          `${beast?.dead ? 0 : (beast?.hp ?? 0)}`,
+          pace,
+        ),
+        ...road.vehicles
+          .filter(isWagon)
+          .map((w) =>
+            h(
+              'span',
+              { class: 'rr-item' },
+              w.name.replace(/^(Le|La) /, ''),
+              bar(w.hp, w.hpMax),
+              `${w.hp}`,
+            ),
+          ),
+        h(
+          'span',
+          { class: 'rr-item', title: 'Mesures de braise : une par galop' },
+          `Braise ${road.fuel}`,
+        ),
+        h(
+          'span',
+          { class: `rr-item ${held ? 'ok' : 'warn'}` },
+          held ? 'Rênes tenues' : 'Rênes : personne encore',
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'rr-again',
+            onclick: () => {
+              if (Date.now() - this.sure < 4000) return this.links.restart();
+              this.sure = Date.now();
+              this.drawStrip(this.session.state);
+            },
+          },
+          Date.now() - this.sure < 4000 ? 'Tout perdre et recommencer ?' : 'Recommencer',
+        ),
+      ),
+      next ? h('div', { class: 'rr-next' }, h('b', {}, 'Prochain round'), ` ${next}`) : '',
+    );
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Le bilan
+
+  private drawEnd(s: GameState): void {
+    const road = s.road;
+    const report = road?.report;
+    if (!road || !report) return;
+    const t = road.tally;
+    const by = Object.values(s.survival?.tally?.by ?? {}).sort((a, b) => b.damage - a.damage);
+    const line = (label: string, text: string): HTMLElement =>
+      h('p', { class: 'rr-fact' }, h('b', {}, label), ` ${text}`);
+    const mine = s.creatures.filter(
+      (c) => c.side === 'party' && !c.structure && !c.npcAlly && !c.dead,
+    );
+    this.end.replaceChildren(
+      h(
+        'div',
+        { class: 'gp-head' },
+        h(
+          'span',
+          { class: 'gp-title' },
+          report.result === 'passed'
+            ? 'Vous êtes passés'
+            : report.result === 'paid'
+              ? 'Vous avez payé'
+              : 'La route vous a pris',
+        ),
+      ),
+      h(
+        'div',
+        { class: 'gp-body' },
+        h('p', { class: 'story' }, report.text),
+        line('Encore debout :', mine.map((c) => `${c.name} (${c.hp} PV)`).join(', ') || 'personne'),
+        t.lost.length ? line('Tombés du convoi :', t.lost.join(', ')) : null,
+        t.wagons.length ? line('Wagons perdus :', t.wagons.join(', ')) : null,
+        t.chariots || t.thrown
+          ? line(
+              'Laissés dans la poussière :',
+              [
+                t.chariots ? `${t.chariots} char${t.chariots > 1 ? 's' : ''}` : '',
+                t.thrown ? `${t.thrown} Cavalier${t.thrown > 1 ? 's' : ''}` : '',
+              ]
+                .filter(Boolean)
+                .join(' et '),
+            )
+          : null,
+        t.seen.length ? line('Partis sous les yeux des leurs :', t.seen.join(', ')) : null,
+        t.unseen.length ? line('Personne ne regardait :', t.unseen.join(', ')) : null,
+        by.length ? line('Dégâts :', by.map((x) => `${x.name} ${x.damage}`).join(' · ')) : null,
+        h(
+          'blockquote',
+          { class: 'rr-midi' },
+          h('b', {}, 'Monseigneur Midi'),
+          h('p', {}, `« ${report.midi} »`),
+        ),
+        h(
+          'p',
+          { class: 'gp-hint' },
+          'Rogue Road est en chantier : cette poursuite est la première étape. Pas de score, rejouez-la autant que vous voulez.',
+        ),
+        h(
+          'div',
+          { class: 'sv-run-buttons' },
+          button('Nouvelle poursuite', () => this.links.restart(), { primary: true }),
+          button('Accueil', () => this.links.home()),
+          button('Voir la route', () => this.end.classList.add('hidden')),
+        ),
+      ),
+    );
+  }
+}

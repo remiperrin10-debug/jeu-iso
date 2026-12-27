@@ -95,6 +95,11 @@ export function sightGrid(state: GameState | null, world: World, mapId: string):
   return grid;
 }
 
+/** La carte elle-même a changé (véhicules de Rogue Road). */
+export function forgetSight(state: GameState): void {
+  gridCache.delete(state);
+}
+
 /** Hauteur du sol d'une position (couche 1 : tablier d'un pont), en pieds. */
 export function floorFeet(index: MapIndex, p: Pos): number {
   return (index.cellAtPos(p)?.z ?? 0) * CELL_FEET;

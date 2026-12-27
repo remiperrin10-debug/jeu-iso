@@ -11,7 +11,14 @@
  * La mémoire du terrain est gardée par carte dans le navigateur (localStorage, par partie).
  */
 import type { Creature, GameState, MapIndex, World } from '@jeu-iso/shared';
-import { SEEN_CLEAR, SEEN_CONCEALED, SEEN_DARKVISION, SEEN_NONE, viewOf } from '@jeu-iso/shared';
+import {
+  ROAD_MAP,
+  SEEN_CLEAR,
+  SEEN_CONCEALED,
+  SEEN_DARKVISION,
+  SEEN_NONE,
+  viewOf,
+} from '@jeu-iso/shared';
 import type { MapView } from './mapView.ts';
 import { RIM_COLOR } from './mapView.ts';
 
@@ -163,7 +170,7 @@ export class Fog {
         const shade = (c: number): number =>
           code === 1
             ? r.room
-              ? scale(c, 0.42)
+              ? scale(c, index.def.id === ROAD_MAP ? 0.72 : 0.42)
               : grey(c, 0.32)
             : v === SEEN_DARKVISION
               ? grey(c, 0.62)

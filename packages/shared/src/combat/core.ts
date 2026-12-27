@@ -572,6 +572,13 @@ function attackParts(
   const st = statusPenalty(attacker, false, false, strBased);
   if (st) parts.push(st);
   if (attacker.prone) parts.push({ label: 'à terre', value: -2 });
+  // Rogue Road : l'allure du convoi (GM Core p. 212 : véhicule lancé, ou sans conducteur).
+  if (s.road?.step === 'chase' && s.road.pace !== 'steady')
+    parts.push(
+      s.road.pace === 'bolt'
+        ? { label: 'Grand-Mère s’emballe', value: -4 }
+        : { label: 'secousses', value: -2 },
+    );
   if (attacker.edge?.attack)
     parts.push({ label: attacker.edge.label, value: attacker.edge.attack });
   if (underCommand(s, attacker)) parts.push({ label: 'voix sans bouche', value: 1 });
@@ -581,6 +588,10 @@ function attackParts(
     blessedBy(s, attacker) ? { label: 'Bénédiction', value: 1 } : null,
     underStandard(s, attacker) ? { label: 'Étendard', value: 1 } : null,
     battleCryActive(s, attacker) ? { label: 'Cri de guerre', value: 1 } : null,
+    // Rogue Road : les Cavaliers ont vu l'une des leurs partir en feu.
+    attacker.side === 'enemy' && (s.road?.zeal ?? 0) >= (s.combat?.round ?? 1)
+      ? { label: 'témoins', value: 1 }
+      : null,
     // Lot 11 : Hymne de courage du barde.
     hasEffect(attacker, 'anthem') ? { label: ANTHEM_LABEL, value: 1 } : null,
     // Lot 10 : Héroïsme, fortifié, Assistance divine (gardée pour un jet qui en a besoin).
@@ -1647,7 +1658,7 @@ function dropPortcullis(ctx: Ctx, gate: Creature): boolean {
   return true;
 }
 
-function die(ctx: Ctx, c: Creature): void {
+export function die(ctx: Ctx, c: Creature): void {
   if (c.structure === 'gate' && dropPortcullis(ctx, c)) return;
   const linceul = c.npcAlly && !c.risen && hasRelic(ctx.s, 'linceul');
   if (c.npcAlly && !linceul && guardFalls(ctx, c)) return;

@@ -1,0 +1,231 @@
+/**
+ * Rogue Road : tomber sur la route, perdre un char ou un wagon.
+ *
+ * Agripper le bord (Player Core : Réflexes) d'abord. Raté : un héros ou une recrue peut dépenser un
+ * point d'héroïsme pour se rattraper à l'arrière du convoi, à terre ; sinon il manque le reste du
+ * combat. Un garde est perdu pour la partie, un ennemi est éliminé.
+ */
+import type { Ctx } from '../combat/core.ts';
+import {
+  decide,
+  die,
+  flies,
+  log,
+  occupant,
+  rollCheck,
+  saveParts,
+  setProne,
+  templateOf,
+} from '../combat/core.ts';
+import { GRAB_EDGE_DC } from '../combat/chasm.ts';
+import { heroPointsEligible, heroPointsOf } from '../combat/heroPoints.ts';
+import { MIDI_ID } from '../data/roadFoes.ts';
+import { toPos } from '../grid/mapIndex.ts';
+import type { Pos } from '../grid/types.ts';
+import type { Creature } from '../state/types.ts';
+import { ROADSIDE, ROAD_MAP, isWagon, onConvoy, ridersOf, vehicleAt, wagonsOf } from './layout.ts';
+import type { RoadVehicle } from './types.ts';
+import { roadMoved } from './vehicles.ts';
+
+/** Solidité des véhicules (structure en bois, GM Core p. 252, arrondie pour des chars légers). */
+export const VEHICLE_HARDNESS = 5;
+
+/** Case libre la plus en arrière du convoi. */
+function rearCell(ctx: Ctx, who: Creature): Pos | undefined {
+  const index = ctx.world.maps[ROAD_MAP];
+  if (!index) return undefined;
+  const cells = index.def.cells
+    .filter(
+      (c) =>
+        c.walkable &&
+        onConvoy(c) &&
+        !!vehicleAt(ctx.s, c) &&
+        !occupant(ctx.s, ROAD_MAP, c, who.id) &&
+        !(ctx.s.traps ?? []).some((t) => t.pos.x === c.x && t.pos.y === c.y),
+    )
+    .sort((a, b) => b.x - a.x || Math.abs(a.y - 9.5) - Math.abs(b.y - 9.5));
+  return cells[0] ? toPos(cells[0]) : undefined;
+}
+
+/** Monseigneur ne tombe pas : un char le cueille, et il s'en va. On le reverra. */
+export function retire(ctx: Ctx, midi: Creature, words: string): void {
+  const road = ctx.s.road;
+  if (!road || road.midiGone) return;
+  road.midiGone = true;
+  shout(ctx, midi, words);
+  log(ctx, 'turn', `${midi.name} se retire : un char le cueille au passage.`);
+  ctx.events.push({ type: 'fell', creatureId: midi.id, from: toPos(midi.pos), to: null });
+  midi.leftBehind = true;
+  midi.mapId = ROADSIDE;
+}
+
+/** `c` a quitté le convoi (ou son char) : ce qu'il devient. */
+export function swept(ctx: Ctx, c: Creature): void {
+  const road = ctx.s.road;
+  if (!road || c.dead) return;
+  if (c.templateId === MIDI_ID) return retire(ctx, c, 'Voilà qui est mérité. À midi, mon enfant.');
+  const from = toPos(c.pos);
+  if (c.side === 'enemy' || !heroPointsEligible(c)) {
+    ctx.events.push({ type: 'fell', creatureId: c.id, from, to: null });
+    log(ctx, 'damage', `${c.name} tombe sur la route et disparaît dans la poussière.`);
+    c.tempHp = 0;
+    if (c.side === 'enemy') road.tally = { ...road.tally, thrown: road.tally.thrown + 1 };
+    else road.tally = { ...road.tally, lost: [...road.tally.lost, c.name] };
+    c.hp = 0;
+    die(ctx, c);
+    c.fallen = true;
+    return;
+  }
+  const points = heroPointsOf(c);
+  const spot = points > 0 ? rearCell(ctx, c) : undefined;
+  const saved =
+    !!spot &&
+    decide(ctx, {
+      creatureId: c.id,
+      reaction: 'heroPoint',
+      title: `Point d’héroïsme (${points} restant${points > 1 ? 's' : ''})`,
+      text: `${c.name} tombe sur la route. Dépenser un point pour se rattraper à l’arrière du convoi, à terre ? Sinon, il manquera le reste du combat.`,
+      defaultYes: true,
+    });
+  if (saved && spot) {
+    c.heroPoints = points - 1;
+    c.pos = spot;
+    ctx.events.push({ type: 'reaction', creatureId: c.id, name: 'Point d’héroïsme' });
+    ctx.events.push({ type: 'fell', creatureId: c.id, from, to: spot });
+    log(
+      ctx,
+      'reaction',
+      `${c.name} dépense un point d’héroïsme : une chaîne, une main, il se hisse à l’arrière.`,
+    );
+    setProne(ctx, c, 'se hisse à bord');
+    return;
+  }
+  ctx.events.push({ type: 'fell', creatureId: c.id, from, to: null });
+  log(ctx, 'damage', `${c.name} tombe sur la route : il manquera le reste du combat.`);
+  road.tally = { ...road.tally, lost: [...road.tally.lost, c.name] };
+  c.leftBehind = true;
+  c.mapId = ROADSIDE;
+  c.prone = false;
+  c.restraint = null;
+}
+
+/** `c` bascule d'un plancher ; `edge` : la dernière case sûre, où il peut se retenir. */
+export function fallOffRoad(ctx: Ctx, c: Creature, edge: Pos): void {
+  if (flies(ctx.world, c)) {
+    log(ctx, 'info', `${c.name} bat des ailes et ne tombe pas.`);
+    return;
+  }
+  const canGrab = !c.unconscious && !c.asleep;
+  const degree = canGrab
+    ? rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex', 0, true), GRAB_EDGE_DC, {
+        label: 'Se rattraper au bord',
+      })
+    : 'failure';
+  if ((degree === 'success' || degree === 'critSuccess') && !occupant(ctx.s, c.mapId, edge, c.id)) {
+    c.pos = toPos(edge);
+    if (degree === 'success') setProne(ctx, c, 'se rattrape au bord');
+    else log(ctx, 'info', `${c.name} se rattrape au bord.`);
+    return;
+  }
+  swept(ctx, c);
+}
+
+/** Un véhicule quitte la route, avec tout ce qui est resté dessus. */
+export function loseVehicle(ctx: Ctx, v: RoadVehicle, why: string): void {
+  const s = ctx.s;
+  const road = s.road;
+  if (!road) return;
+  const aboard = ridersOf(s, v);
+  log(ctx, 'turn', `${v.name} ${why}.`);
+  ctx.events.push({ type: 'vehicleLost', vehicleId: v.id, name: v.name });
+  if (isWagon(v)) road.tally = { ...road.tally, wagons: [...road.tally.wagons, v.name] };
+  else road.tally = { ...road.tally, chariots: road.tally.chariots + 1 };
+  s.traps = (s.traps ?? []).filter((t) => vehicleAt(s, t.pos) !== v);
+  s.zones = s.zones.filter((z) => !z.cells.some((k) => vehicleAt(s, k) === v));
+  road.fuses = road.fuses.filter((f) => vehicleAt(s, f.at) !== v);
+  // Les ouvrages partent avec le wagon.
+  const works = new Set(aboard.filter((c) => c.structure).map((c) => c.id));
+  s.creatures = s.creatures.filter((c) => !works.has(c.id));
+  road.vehicles = road.vehicles.filter((x) => x.id !== v.id);
+  roadMoved(ctx);
+  for (const c of aboard) if (!c.structure) swept(ctx, c);
+}
+
+/** Dégâts à un véhicule. Un wagon brisé tient tant que d'autres le suivent ; la queue se décroche. */
+export function hurtVehicle(ctx: Ctx, v: RoadVehicle, amount: number, by: string): void {
+  const road = ctx.s.road;
+  if (!road) return;
+  const after = Math.max(0, amount - VEHICLE_HARDNESS);
+  if (after <= 0) {
+    log(ctx, 'damage', `${by} : ${v.name} encaisse (Solidité ${VEHICLE_HARDNESS}).`);
+    return;
+  }
+  const dealt = Math.min(v.hp, after);
+  v.hp -= dealt;
+  ctx.events.push({ type: 'vehicleHit', vehicleId: v.id, amount: after, by });
+  log(ctx, 'damage', `${by} : ${v.name} perd ${after} PV (${v.hp}/${v.hpMax}).`);
+  if (v.hp > 0) return;
+  if (!isWagon(v)) {
+    if (v.leaving === undefined) {
+      v.leaving = (ctx.s.combat?.round ?? 0) + 1;
+      call(ctx, `${v.name} se disloque : il quitte la route à la fin du round.`, 'good');
+    }
+    return;
+  }
+  const tail = wagonsOf(ctx.s).at(-1);
+  if (!tail) return;
+  // Brisé au milieu du convoi : ses attelages tiennent, et le reste du choc passe à la queue.
+  if (tail.id !== v.id) {
+    if (after > dealt) hurtVehicle(ctx, tail, after - dealt, `Les attelages de ${v.name}`);
+    return;
+  }
+  if (v.leaving !== undefined) return;
+  v.leaving = (ctx.s.combat?.round ?? 0) + 2;
+  call(
+    ctx,
+    `${v.name} se décroche ! Tout le monde vers l’avant avant la fin du prochain round.`,
+    'bad',
+  );
+}
+
+/** Annonce de la route, à l'écran et au journal. */
+export function call(ctx: Ctx, text: string, tone: 'route' | 'good' | 'bad'): void {
+  ctx.events.push({ type: 'roadCall', text, tone });
+  log(ctx, 'turn', text);
+}
+
+export function shout(ctx: Ctx, c: Creature | undefined, text: string): void {
+  if (!c) return;
+  ctx.events.push({ type: 'shout', creatureId: c.id, text });
+  log(ctx, 'info', `${c.name} : « ${text} »`);
+}
+
+/** Tous ceux de ces cases : Réflexes, ou à terre ; au bord sur un échec critique, ils basculent. */
+export function jolt(
+  ctx: Ctx,
+  who: readonly Creature[],
+  dc: number,
+  label: string,
+  edgeFalls: (c: Creature) => boolean = () => false,
+): void {
+  for (const c of [...who]) {
+    if (c.dead || c.structure || c.mapId !== ROAD_MAP || !ctx.s.creatures.includes(c)) continue;
+    if (templateOf(ctx.world, c).engine) continue;
+    const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex', 0, true), dc, { label });
+    if (degree === 'critFailure' && edgeFalls(c)) fallOffRoad(ctx, c, toPos(c.pos));
+    else if (degree === 'failure' || degree === 'critFailure')
+      setProne(ctx, c, label.toLowerCase());
+  }
+}
+
+/** Fin du combat : ceux que la poussière avait pris rattrapent le convoi. */
+export function catchUp(ctx: Ctx): void {
+  for (const c of ctx.s.creatures) {
+    if (!c.leftBehind || c.side !== 'party') continue;
+    const spot = rearCell(ctx, c);
+    if (!spot) continue;
+    delete c.leftBehind;
+    c.mapId = ROAD_MAP;
+    c.pos = spot;
+  }
+}

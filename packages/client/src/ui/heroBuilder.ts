@@ -318,6 +318,8 @@ function keepStart(x: LastStart): void {
 export interface SetupFormHandlers {
   /** Défi du jour : carte, réglages et pacte imposés. */
   daily?: DailyChallenge;
+  /** Rogue Road : pas de carte à choisir. */
+  road?: boolean;
   submit: (spec: HeroSpec, prepared: string[], field: FieldChoice) => string | null;
   /** La carte choisie, pour le titre de l'écran. */
   onMap?: (mapId: SurvivalMapId) => void;
@@ -365,6 +367,17 @@ export class HeroSetupForm {
 
   /** Choix de la carte et réglages (jour ou nuit, brume, fortifications). */
   private mapSection(): HTMLElement {
+    if (this.handlers.road)
+      return h(
+        'div',
+        { class: 'hb-field' },
+        h('label', { class: 'hb-label' }, 'La Route de Midi'),
+        h(
+          'p',
+          { class: 'hb-road' },
+          'Un convoi de trois wagons, tiré par Grand-Mère, sur la bande de crépuscule entre le jour brûlant et la nuit. Un prophète au masque de miroir veut votre dernier wagon. Dix rounds de poursuite, chars contre wagons : on saute à bord, on pousse dans le vide, on tient les rênes. Règles Challenger. Mode en chantier : une seule rencontre, sans score.',
+        ),
+      );
     const daily = this.handlers.daily;
     if (daily) {
       const m = SURVIVAL_MAPS[daily.mapId];
@@ -548,14 +561,25 @@ export class HeroSetupForm {
     this.fillFoot();
   }
 
+  /** Ce qui empêche de partir avec ce personnage. */
+  private problem(): string | null {
+    if (this.handlers.road && this.spec.kit === 'cendre')
+      return 'Cendre porte son propre cœur : elle montera à bord dans un prochain lot.';
+    return heroSpecProblem(this.spec, 3);
+  }
+
   private fillFoot(): void {
-    const problem = heroSpecProblem(this.spec, 3);
+    const problem = this.problem();
     this.foot.replaceChildren(
       h('span', { class: 'hb-error' }, this.error || problem || ''),
-      button(`Défendre ${SURVIVAL_MAPS[this.field.mapId].the}`, () => this.submit(), {
-        primary: true,
-        disabled: problem ?? false,
-      }),
+      button(
+        this.handlers.road ? 'Prendre la route' : `Défendre ${SURVIVAL_MAPS[this.field.mapId].the}`,
+        () => this.submit(),
+        {
+          primary: true,
+          disabled: problem ?? false,
+        },
+      ),
     );
   }
 
@@ -586,8 +610,16 @@ export class HeroSetupForm {
       h(
         'div',
         { class: 'gp-head' },
-        h('span', { class: 'gp-title' }, 'Qui défend ?'),
-        h('span', { class: 'gp-sub' }, 'Une victoire en ouvre un autre'),
+        h(
+          'span',
+          { class: 'gp-title' },
+          this.handlers.road ? 'Qui mène le convoi ?' : 'Qui défend ?',
+        ),
+        h(
+          'span',
+          { class: 'gp-sub' },
+          this.handlers.road ? 'Rogue Road, en chantier' : 'Une victoire en ouvre un autre',
+        ),
       ),
       h(
         'div',
@@ -816,7 +848,7 @@ export class HeroSetupForm {
       ? { ...this.field, settings: { ...settings, tier: settings.tier ?? openTier() } }
       : this.field;
     const err = this.handlers.submit(this.spec, this.prepared, field);
-    if (!err && !this.handlers.daily)
+    if (!err && !this.handlers.daily && !this.handlers.road)
       keepStart({ spec: this.spec, prepared: this.prepared, field });
     if (err) {
       this.error = err;

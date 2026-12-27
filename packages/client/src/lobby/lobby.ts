@@ -20,6 +20,8 @@ export interface LobbyHooks {
   playSaved(code: string): Promise<void>;
   /** Run de survie sans compte ni sauvegarde. */
   playTrial(): void;
+  /** Rogue Road (en chantier) : sans compte, gardé dans ce navigateur. */
+  playRoad(): void;
   /** Lot 7 : essai du magicien de niveau 3 et des convocations (hors ligne). */
   playEssai(): void;
 }
@@ -209,7 +211,7 @@ export class Lobby {
       ...this.head(),
       h('p', {}, h('span', { class: 'acc-spinner' }), 'Connexion au serveur…'),
       h('p', { class: 'hint' }, ''),
-      h('div', { class: 'acc-foot' }, this.soloButton()),
+      h('div', { class: 'acc-foot' }, this.soloButton(), this.roadButton('btn')),
     );
     const info = await api<{ base: 'postgres' | 'memoire' }>('/api/info', { timeoutMs: 75000 });
     window.clearTimeout(slow);
@@ -358,7 +360,7 @@ export class Lobby {
         { class: 'hint' },
         'Mot de passe oublié ? Demande à l’administrateur (le tout premier compte créé) de le réinitialiser.',
       ),
-      h('div', { class: 'acc-foot' }, this.soloButton()),
+      h('div', { class: 'acc-foot' }, this.soloButton(), this.roadButton('btn')),
     );
     window.setTimeout(() => pseudo.focus(), 30);
   }
@@ -527,6 +529,7 @@ export class Lobby {
           ),
         ),
         this.dailyBox(),
+        this.roadBox(),
       ),
       this.homeMsg,
       this.gamesBox,
@@ -627,6 +630,36 @@ export class Lobby {
               ),
             ),
           ),
+    );
+  }
+
+  private roadButton(cls: string, label = 'Rogue Road (en chantier)'): HTMLElement {
+    return h(
+      'button',
+      {
+        class: cls,
+        type: 'button',
+        title: 'Une poursuite de dix rounds, sans compte ; la partie reste dans ce navigateur',
+        onclick: () => {
+          this.hide();
+          this.hooks.playRoad();
+        },
+      },
+      label,
+    );
+  }
+
+  private roadBox(): HTMLElement {
+    return h(
+      'div',
+      { class: 'acc-box acc-survie acc-road' },
+      h('h2', {}, 'Rogue Road', h('small', {}, ' en chantier')),
+      h(
+        'p',
+        { class: 'hint' },
+        'Un convoi de wagons, une bête à demi machine, et les Cavaliers du Zénith tout autour. Première étape à essayer : une poursuite de dix rounds. Pas de score ; la partie reste dans ce navigateur.',
+      ),
+      this.roadButton('btn primary big', 'Prendre la route'),
     );
   }
 
