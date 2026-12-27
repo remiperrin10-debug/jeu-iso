@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 1 : « La Route de Midi », une poursuite de dix rounds jusqu'au col de la Mâchoire.
+ * Rogue Road : le déroulement d'une poursuite (stages.ts dit lesquelles).
  *
  * Tout ce qui roule bouge au début du round, comme annoncé au round précédent : les manœuvres des
  * chars, puis les obstacles de la route, puis les renforts. Un char sans conducteur quitte la route
@@ -18,144 +18,67 @@ import {
 } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { basicSaveFactor } from '../combat/spells.ts';
-import { CRIER_ID, DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
+import { CRIER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
 import { isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
+import { WAGONS } from '../data/wagons.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import { canAct } from '../rules/geometry.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState } from '../state/types.ts';
 import { braced } from './board.ts';
+import { blowUp } from './convoy.ts';
 import { call, hurtVehicle, jolt, loseVehicle, retire, shout } from './falls.ts';
 import {
   CONVOY_BOTTOM,
   CONVOY_TOP,
   DECK,
   ROAD_MAP,
-  SLOTS,
-  SLOT_NAMES,
   chariotsOf,
   driverOf,
   laneY,
+  lastSlot,
   onConvoy,
   pilotOf,
   ridersOf,
   roomFor,
+  slotName,
+  slotX,
+  slotsOf,
   vehicleAt,
   vehicleCells,
   wagonAtSlot,
 } from './layout.ts';
-import type { ChariotKind, Manoeuvre, RoadLane, RoadSide, RoadVehicle } from './types.ts';
+import { NERVOUS_HURT } from './mood.ts';
+import { bridgeAt, pursuitOf } from './stages.ts';
+import type { Arrival } from './stages.ts';
+import type {
+  ChariotKind,
+  Manoeuvre,
+  RoadLane,
+  RoadSide,
+  RoadVehicle,
+  WagonKind,
+} from './types.ts';
 import { moveVehicle, roadMoved } from './vehicles.ts';
 
-export const PURSUIT_ROUNDS = 10;
 export const FOE_GROUP = 'poursuite';
-/** Obstacles : l'arche basse, puis le pont étroit (la bande sud disparaît le temps d'un round). */
-export const ARCH_ROUND = 4;
-export const BRIDGE_ROUND = 7;
-export const BRIDGE_SIDE: RoadSide = 'south';
 const ARCH_DC = 18;
-
-interface Arrival {
-  id: string;
-  round: number;
-  kind: ChariotKind;
-  name: string;
-  side: RoadSide;
-  slot: number;
-  crew: readonly string[];
-  /** Seulement si un marchandage a mal tourné. */
-  extra?: boolean;
-  /** Ce que l'on annonce au round précédent. */
-  notice?: string;
-}
-
-const CAVALIER = 'zenith-cavalier';
 const LANCER = 'zenith-lancier';
-const SPITTER = 'zenith-cracheur';
 
-/** Chars de la poursuite, dans l'ordre. L'équipage commence toujours par le conducteur. */
-export const ARRIVALS: readonly Arrival[] = [
-  {
-    id: 'char-1',
-    round: 1,
-    kind: 'char',
-    name: 'Char au soleil rouge',
-    side: 'north',
-    slot: 3,
-    crew: [DRIVER_ID, CAVALIER, CAVALIER, LANCER],
-  },
-  {
-    id: 'char-2',
-    round: 1,
-    kind: 'char',
-    name: 'Char aux miroirs',
-    side: 'south',
-    slot: 3,
-    crew: [DRIVER_ID, CAVALIER, CAVALIER, LANCER],
-  },
-  {
-    id: 'char-promis',
-    round: 2,
-    kind: 'char',
-    name: 'Char de la parole donnée',
-    side: 'north',
-    slot: 4,
-    crew: [DRIVER_ID, CAVALIER, LANCER, TORCH_ID],
-    extra: true,
-  },
-  {
-    id: 'char-3',
-    round: 2,
-    kind: 'char',
-    name: 'Char à cornes',
-    side: 'south',
-    slot: 4,
-    crew: [DRIVER_ID, CAVALIER, CAVALIER, LANCER],
-    notice: 'Un autre char léger remonte par le sud.',
-  },
-  {
-    id: 'lourd-1',
-    round: 3,
-    kind: 'lourd',
-    name: 'Char lourd',
-    side: 'north',
-    slot: 3,
-    crew: [DRIVER_ID, CRIER_ID, LANCER, TORCH_ID, TORCH_ID, CAVALIER],
-    notice: 'Un char lourd approche : un Crieur et deux Mèches à bord.',
-  },
-  {
-    id: 'chaire',
-    round: 5,
-    kind: 'chaire',
-    name: 'La Chaire',
-    side: 'north',
-    slot: 4,
-    crew: [DRIVER_ID, MIDI_ID, SPITTER, TORCH_ID, CAVALIER, LANCER],
-    notice: 'La Chaire approche : Monseigneur Midi vient prêcher de plus près.',
-  },
-  {
-    id: 'char-4',
-    round: 7,
-    kind: 'char',
-    name: 'Char aux crânes',
-    side: 'north',
-    slot: 3,
-    crew: [DRIVER_ID, LANCER, LANCER, TORCH_ID],
-    notice: 'Un char léger de plus, par le nord.',
-  },
-  {
-    id: 'lourd-2',
-    round: 8,
-    kind: 'lourd',
-    name: 'Char lance-braise',
-    side: 'south',
-    slot: 3,
-    crew: [DRIVER_ID, SPITTER, LANCER, CAVALIER, CAVALIER, LANCER],
-    notice: 'Dernier assaut : un char lance-braise remonte par le sud.',
-  },
+const TORCH_NAMES = [
+  'Juillet',
+  'Cigale',
+  'Soufre',
+  'Aurore',
+  'Lampion',
+  'Étoupe',
+  'Midinette',
+  'Tison',
+  'Paille',
+  'Aubaine',
+  'Suie',
+  'Zénobie',
 ];
-
-const TORCH_NAMES = ['Juillet', 'Cigale', 'Soufre', 'Aurore', 'Lampion', 'Étoupe'];
 
 /** Où s'installe l'équipage, en cases depuis le coin du char : conducteur, puis les autres. */
 const SEATS: Readonly<Record<ChariotKind, readonly (readonly [number, number])[]>> = {
@@ -195,17 +118,23 @@ const RAM: Readonly<Record<ChariotKind, { count: number; dc: number }>> = {
 /** Ce que la route réserve au round `round`, ou null. */
 export function roadBeat(s: GameState, round: number): string | null {
   const due = pending(s).filter((a) => a.round === round);
-  if (round === ARCH_ROUND)
-    return 'Arche basse : qui est debout sur la Tour sera fauché (couchez-vous, ou descendez).';
-  if (round === BRIDGE_ROUND)
-    return 'Pont étroit : plus de bande au sud. Tout char resté au sud s’écrase.';
-  if (round === PURSUIT_ROUNDS + 1) return 'Le col de la Mâchoire : vous êtes passés.';
+  const p = pursuitOf(s);
+  if (p.arches.includes(round))
+    return 'Arche basse : qui est debout en hauteur sera fauché (couchez-vous, ou descendez).';
+  const side = bridgeAt(s, round);
+  if (side) {
+    const at = side === 'north' ? 'nord' : 'sud';
+    return `Pont étroit : plus de bande au ${at}. Tout char resté au ${at} s’écrase.`;
+  }
+  if (round === p.rounds + 1) return `En vue : ${p.goal}. Vous êtes passés.`;
   return due.map((a) => a.notice ?? `${a.name} en vue.`)[0] ?? null;
 }
 
 function pending(s: GameState): Arrival[] {
   const road = s.road;
-  return ARRIVALS.filter((a) => !road?.arrived.includes(a.id) && (!a.extra || !!road?.extra));
+  return pursuitOf(s).arrivals.filter(
+    (a) => !road?.arrived.includes(a.id) && (!a.extra || !!road?.extra),
+  );
 }
 
 /** Encore des chars à venir : le combat continue même si la route est vide. */
@@ -225,12 +154,13 @@ function berth(
   lanes: readonly RoadLane[] = ['far'],
 ): { side: RoadSide; lane: RoadLane; slot: number } | null {
   const kind = v.kind as ChariotKind;
-  const slots = SLOTS.map((_, i) => i)
+  const slots = slotsOf(s)
+    .map((_, i) => i)
     .filter((i) => i > 0)
     .sort((a, b) => Math.abs(a - slot) - Math.abs(b - slot) || b - a);
   for (const lane of lanes)
     for (const i of slots)
-      if (roomFor(s, v, SLOTS[i] ?? 0, laneY(kind, side, lane))) return { side, lane, slot: i };
+      if (roomFor(s, v, slotX(s, i), laneY(kind, side, lane))) return { side, lane, slot: i };
   return null;
 }
 
@@ -250,12 +180,13 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
     hpMax: CHARIOT_HP[a.kind],
   };
   const other: RoadSide = a.side === 'north' ? 'south' : 'north';
-  const closed = s.combat?.round === BRIDGE_ROUND ? BRIDGE_SIDE : null;
+  const closed = bridgeAt(s, s.combat?.round ?? 0);
+  const slot = Math.max(1, lastSlot(s) - a.rear);
   const at =
-    (a.side === closed ? null : berth(s, v, a.side, a.slot)) ??
-    (other === closed ? null : berth(s, v, other, a.slot));
+    (a.side === closed ? null : berth(s, v, a.side, slot)) ??
+    (other === closed ? null : berth(s, v, other, slot));
   if (!at) return [];
-  Object.assign(v, at, { x: SLOTS[at.slot] ?? 0, y: laneY(a.kind, at.side, at.lane) });
+  Object.assign(v, at, { x: slotX(s, at.slot), y: laneY(a.kind, at.side, at.lane) });
   road.vehicles = [...road.vehicles, v];
   roadMoved(ctx);
   const crew: Creature[] = [];
@@ -266,7 +197,9 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
     const n = s.creatures.filter((c) => c.templateId === templateId).length + 1;
     const alone = templateId === MIDI_ID || templateId === CRIER_ID;
     // Une Mèche a un nom : Monseigneur les dit tous à midi.
-    const called = templateId === TORCH_ID ? TORCH_NAMES[n - 1] : undefined;
+    const called =
+      templateId === TORCH_ID ? TORCH_NAMES[(road.torches ?? 0) % TORCH_NAMES.length] : undefined;
+    if (called) road.torches = (road.torches ?? 0) + 1;
     const c = newCreature(
       t,
       `${a.id}-${i + 1}`,
@@ -276,6 +209,7 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
       FOE_GROUP,
     );
     c.side = 'enemy';
+    if (road.vows?.includes('effroi')) c.frightened = 2;
     c.role = templateId === LANCER ? 'hunter' : 'breaker';
     if (templateId === MIDI_ID) c.role = 'hunter';
     // Monseigneur se mesure à toute l'équipe : moitié de PV en plus par recrue.
@@ -304,19 +238,27 @@ export function planChariot(s: GameState, v: RoadVehicle): Manoeuvre | undefined
   if (!side || !lane || slot === undefined || v.leaving !== undefined || !driverOf(s, v))
     return undefined;
   if (v.hooked) return { kind: 'haul' };
-  if (round + 1 === BRIDGE_ROUND && side === BRIDGE_SIDE) return { kind: 'merge' };
-  // On aborde le Plateau ou la Tour : les parois du Dortoir ne se passent pas.
-  const goals = [1, 3].filter((i) => !!wagonAtSlot(s, i));
+  if (bridgeAt(s, round + 1) === side) return { kind: 'merge' };
+  // On n'aborde pas un wagon à parois pleines ; la Citerne d'abord. Plus de wagon : Grand-Mère.
+  const open = slotsOf(s).flatMap((_, i) => {
+    const w = wagonAtSlot(s, i);
+    return w && !w.cut && !WAGONS[w.kind as WagonKind].walled ? [{ i, w }] : [];
+  });
+  const water = open.filter((o) => o.w.kind === 'citerne');
+  const goals = open.length > 0 ? open.map((o) => o.i) : [0];
   const clear = (i: number, l: RoadLane): boolean =>
-    roomFor(s, v, SLOTS[i] ?? 0, laneY(kind, side, l));
+    roomFor(s, v, slotX(s, i), laneY(kind, side, l));
   const toward = (l: RoadLane): number | null => {
-    const near = [...goals].sort((a, b) => Math.abs(a - slot) - Math.abs(b - slot));
+    const thirst = (i: number): number => (water.some((o) => o.i === i) ? 0 : 1);
+    const near = [...goals].sort(
+      (a, b) => thirst(a) - thirst(b) || Math.abs(a - slot) - Math.abs(b - slot),
+    );
     const goal = near.find((i) => (i === slot || clear(i, l)) && clear(i, 'near'));
     return goal ?? null;
   };
   // La Chaire reste au loin jusqu'au dernier assaut.
-  if (kind === 'chaire' && round < BRIDGE_ROUND) {
-    const watch = 2;
+  if (kind === 'chaire' && round < pursuitOf(s).pulpit) {
+    const watch = Math.max(1, lastSlot(s) - 2);
     return slot !== watch && clear(slot + Math.sign(watch - slot), 'far')
       ? { kind: 'slide', slot: slot + Math.sign(watch - slot) }
       : { kind: 'hold' };
@@ -336,7 +278,7 @@ export function planChariot(s: GameState, v: RoadVehicle): Manoeuvre | undefined
     return clear(next, 'near') ? { kind: 'slide', slot: next } : { kind: 'drift' };
   }
   const boarders = ridersOf(s, v).filter((c) => c.id !== v.driverId && canAct(c)).length;
-  if (kind !== 'char') return boarders > 0 ? { kind: 'hook' } : { kind: 'ram' };
+  if (kind !== 'char' && slot > 0) return boarders > 0 ? { kind: 'hook' } : { kind: 'ram' };
   return boarders > 0 ? { kind: 'hold' } : { kind: 'ram' };
 }
 
@@ -352,7 +294,7 @@ export function planChariots(ctx: Ctx): void {
 
 /** « se colle au convoi à hauteur de la Tour ». */
 export function manoeuvreText(s: GameState, v: RoadVehicle): string {
-  const place = SLOT_NAMES[v.slot ?? 0] ?? '';
+  const place = slotName(s, v.slot ?? 0);
   if (v.leaving !== undefined) {
     const left = v.leaving - (s.combat?.round ?? 0);
     return left <= 1
@@ -362,13 +304,13 @@ export function manoeuvreText(s: GameState, v: RoadVehicle): string {
   const p = v.plan;
   switch (p?.kind) {
     case 'slide':
-      return `glisse à hauteur ${SLOT_NAMES[p.slot] ?? ''}`;
+      return `glisse à hauteur ${slotName(s, p.slot)}`;
     case 'close':
       return `se colle au convoi, à hauteur ${place}`;
     case 'drift':
       return 's’écarte';
     case 'merge':
-      return 'passe au nord avant le pont';
+      return `passe au ${v.side === 'north' ? 'sud' : 'nord'} avant le pont`;
     case 'ram':
       return `va heurter le convoi, à hauteur ${place}`;
     case 'hook':
@@ -418,7 +360,7 @@ function carryOut(ctx: Ctx, v: RoadVehicle): void {
   if (!plan || !side || !lane || slot === undefined || !driverOf(s, v)) return;
   const go = (to: { side?: RoadSide; lane?: RoadLane; slot?: number }): boolean => {
     const next = { side, lane, slot, ...to };
-    const x = SLOTS[next.slot] ?? 0;
+    const x = slotX(s, next.slot);
     const y = laneY(kind, next.side, next.lane);
     if (!roomFor(s, v, x, y)) return false;
     // La place d'abord : la carte se compose avec le côté des planches.
@@ -489,6 +431,9 @@ export function unhook(ctx: Ctx, v: RoadVehicle): void {
 
 const mapNow = (ctx: Ctx) => ctx.world.maps[ROAD_MAP];
 
+/** L'amélioration qui met ce wagon à l'abri de l'arche. */
+const sheltered = (v: RoadVehicle | undefined): boolean => v?.kind === 'tour' && v.up === 'b';
+
 function lowArch(ctx: Ctx): void {
   const s = ctx.s;
   const index = mapNow(ctx);
@@ -497,6 +442,7 @@ function lowArch(ctx: Ctx): void {
       c.mapId === ROAD_MAP &&
       !c.dead &&
       !c.structure &&
+      !sheltered(vehicleAt(s, c.pos)) &&
       (index?.cellAtPos(c.pos)?.z ?? 0) >= DECK + 2,
   );
   const standing = up.filter((c) => !c.prone);
@@ -523,11 +469,11 @@ function lowArch(ctx: Ctx): void {
   }
 }
 
-function narrowBridge(ctx: Ctx): void {
+function narrowBridge(ctx: Ctx, side: RoadSide): void {
   const s = ctx.s;
-  call(ctx, 'Le pont étroit : la bande sud disparaît !', 'route');
+  call(ctx, `Le pont étroit : la bande ${side === 'north' ? 'nord' : 'sud'} disparaît !`, 'route');
   for (const v of chariotsOf(s))
-    if (v.side === BRIDGE_SIDE) loseVehicle(ctx, v, 's’écrase contre le parapet');
+    if (v.side === side) loseVehicle(ctx, v, 's’écrase contre le parapet');
 }
 
 /** Un char vient de perdre son conducteur ; Monseigneur est à bout. Vérifié après chaque action. */
@@ -569,13 +515,6 @@ export function roadWatch(ctx: Ctx): void {
   retire(ctx, midi, 'Il suffit. Je vous reverrai à midi, mon enfant.');
 }
 
-const SERMONS: Readonly<Record<number, string>> = {
-  2: 'Vous voyez comme ils courent ? Ils courent vers l’ombre. Aidons-les.',
-  5: 'Bonjour. Je tenais à être là. C’est important, d’être là.',
-  6: 'Le soleil ne court pas, lui. Il attend. Il a toujours raison d’attendre.',
-  9: 'Presque ! Ne lâchez pas maintenant, mon enfant, vous le regretteriez.',
-};
-
 /** Début d'un round : tout ce qui était annoncé arrive, puis on annonce la suite. */
 export function roadRound(ctx: Ctx): void {
   const s = ctx.s;
@@ -583,7 +522,8 @@ export function roadRound(ctx: Ctx): void {
   const combat = s.combat;
   if (!road || road.step !== 'chase' || !combat) return;
   const round = combat.round;
-  if (round > PURSUIT_ROUNDS) {
+  const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
+  if (round > pursuitOf(s).rounds) {
     road.passed = true;
     return;
   }
@@ -593,20 +533,36 @@ export function roadRound(ctx: Ctx): void {
       call(ctx, 'Personne aux rênes : Grand-Mère s’emballe ! −4 aux attaques de tous.', 'bad');
     road.pace = 'bolt';
   } else road.pace = 'steady';
+  // Blessée au round précédent, elle s'énerve (si elle ne boude pas déjà).
+  if (road.mood && road.mood.until < round) delete road.mood;
+  const lost = (road.beastHp ?? beast?.hp ?? 0) - (beast?.hp ?? 0);
+  if (!road.mood && lost >= NERVOUS_HURT) {
+    road.mood = { kind: 'nervous', until: round };
+    call(
+      ctx,
+      'Grand-Mère saigne et s’énerve : ordres plus difficiles, réponses plus vives.',
+      'bad',
+    );
+  }
+  if (beast) road.beastHp = beast.hp;
   if (road.zeal !== undefined && road.zeal < round) delete road.zeal;
+  for (const v of road.vehicles.filter((x) => x.rigged && (x.leaving ?? 99) <= round))
+    blowUp(ctx, v);
   for (const v of [...road.vehicles])
-    if (v.leaving !== undefined && v.leaving <= round) loseVehicle(ctx, v, 'quitte la route');
-  if (round === ARCH_ROUND) lowArch(ctx);
+    if (v.leaving !== undefined && v.leaving <= round && road.vehicles.includes(v))
+      loseVehicle(ctx, v, v.cut ? 'reste derrière' : 'quitte la route');
+  if (pursuitOf(s).arches.includes(round)) lowArch(ctx);
   for (const v of chariotsOf(s)) carryOut(ctx, v);
-  if (round === BRIDGE_ROUND) narrowBridge(ctx);
+  const bridge = bridgeAt(s, round);
+  if (bridge) narrowBridge(ctx, bridge);
   // Plus personne sur la route : les suivants arrivent plus tôt.
   const due = pending(s).filter((a) => a.round <= round);
   const next = due.length === 0 && foesOnRoad(s).length === 0 ? pending(s).slice(0, 1) : due;
   for (const a of next) bringIn(ctx, a);
   planChariots(ctx);
   const midi = s.creatures.find((c) => c.templateId === MIDI_ID && canAct(c) && !c.leftBehind);
-  const words = SERMONS[round];
-  if (words && (midi || round < 5)) {
+  const words = pursuitOf(s).sermons[round];
+  if (words) {
     if (midi) shout(ctx, midi, words);
     else log(ctx, 'info', `Au loin, la voix de Monseigneur Midi : « ${words} »`);
   }

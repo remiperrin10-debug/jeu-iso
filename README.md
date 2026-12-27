@@ -335,9 +335,9 @@ Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/sr
 | Classement  | `/api/scores?challenger=1` ; `hero.challenger` dans la table des scores                                                                                                                                                                    |
 | Simuler     | `npm run sim -- --challenger`                                                                                                                                                                                                              |
 
-### Rogue Road (en chantier, lot 1)
+### Rogue Road (en chantier, lots 1 et 2)
 
-Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Lot 1 : une seule poursuite de dix rounds, « La Route de Midi », en règles Challenger, sans score. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`). À terme, ce mode remplacera la survie.
+Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Une partie : trois poursuites (7, 10 et 10 rounds) et une halte entre chaque, en règles Challenger, sans score. Essais : `?route=midi&etape=2` part de la deuxième poursuite. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`). À terme, ce mode remplacera la survie.
 
 | Fichier (`packages/shared/src/road/`) | Rôle                                                                                  |
 | ------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -350,18 +350,34 @@ Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons t
 | `setup.ts`                            | Équipage, offre de Monseigneur Midi, bilan                                            |
 | `ai.ts`, `hop.ts`                     | Aborder, se jeter d'un bord à l'autre                                                 |
 
+Lot 2 :
+
+| Fichier                           | Rôle                                                                                     |
+| --------------------------------- | ---------------------------------------------------------------------------------------- |
+| `data/wagons.ts`                  | Les huit wagons : prix, PV, rôle, point faible, deux améliorations exclusives ; les vœux |
+| `road/stages.ts`                  | Les trois poursuites : chars, arches, ponts, sermons, butin                              |
+| `road/convoy.ts`                  | Ranger, atteler, améliorer, décrocher, piéger ; Forge, Citerne, Cage en combat           |
+| `road/halt.ts`, `ui/haltPanel.ts` | La halte : achats, réparations, soins, recrues, pilotes, formation, vœux                 |
+| `road/mood.ts`                    | L'humeur de Grand-Mère : têtue, nerveuse, affamée, tendre                                |
+
+- **Convoi** : six wagons au plus. `road.slots` fixe au départ les places des chars à côté de chacun. Un wagon brisé (0 PV) perd son effet ; en queue, il se décroche au bout d'un round.
+- **Décrocher** : 1 action à l'attelage ; ce wagon et tout ce qui suit restent derrière au début du round suivant, chars accrochés compris. Piégé (1 action et 1 braise de plus), il explose : 6d6 de feu aux chars qui le longent ou le suivent, Réflexes DD 18.
+- **Monnaies** : les pièces paient wagons (3 à 5), améliorations (3), réparations et soins (1 pièce pour 10 PV) ; la braise paie recrues (2), gardes (1), pilotes (1 ou 2), formation (2), et le galop.
+- **Humeurs** : têtue après deux ordres ratés de suite (refuse le dernier un round, Solidité +5) ; nerveuse après 8 PV perdus en un round (ordres DD +2, frein et galop doublés) ; affamée sans braise (tenir droit n'aide plus) ; tendre si on la nourrit à la halte (un ordre raté devient réussi).
+- **Monseigneur Midi** se présente avant la deuxième poursuite. Payé, il laisse passer jusqu'à la halte suivante, sans butin, et revient demander deux wagons avant la troisième.
+
 - **Véhicules** : des morceaux de carte posés sur du vide. `worldFor` recompose la carte `route` d'après `state.road.vehicles` ; tout le reste (déplacement, vue, abri, zones) fonctionne sans le savoir. Le convoi est fixe à l'écran, la route défile dessous (`packages/client/src/render/roadView.ts`).
 - **Au début de chaque round** : les véhicules condamnés partent, puis l'arche, les manœuvres annoncées, le pont, les renforts, et l'annonce des manœuvres suivantes.
 - **Pilote** : le Cocher, un allié (créature 2, 32 PV, Nature +8, sans arme à distance), ouvre chaque round. La partie s'arrête (`awaitsOrder`) tant que le joueur n'a pas choisi ce qu'il tente ; l'ordinateur joue le reste de son tour. S'il tombe, l'autre garde court aux rênes et attend des ordres à son tour, moins habile. Un héros au siège peut encore donner un ordre si le pilote a seulement tenu droit. Simulations : `pilotChoice` choisit.
-- **Recruter un pilote** (`data/roadPilots.ts`) : avant le départ, contre des pièces de construction (`roadPilot`), rendues si l'on change d'avis. Le Cocher est gratuit ; les autres rejoindront marchands et événements avec la carte de route.
+- **Recruter un pilote** (`data/roadPilots.ts`) : avant le départ (`roadPilot`) ou à une halte, contre de la braise. Au départ, le Cocher est gratuit, et changer d'avis rend la braise.
 
-| Pilote         | Pièces | Talent                                                                   | Revers                          |
+| Pilote         | Braise | Talent                                                                   | Revers                          |
 | -------------- | ------ | ------------------------------------------------------------------------ | ------------------------------- |
-| Cocher aguerri | 3      | Nature +11, 45 PV, CA 18                                                 |                                 |
-| Rixe           | 2      | Embardée : DD −4, 6d8 au lieu de 4d8                                     | Tenir droit : rien aux attaques |
-| Vieux Sillon   | 2      | Tenir droit : +1 à la CA aussi ; pas d'emballement sur un échec critique | Galop et embardée : DD +4       |
-| Murmure        | 2      | Frein et galop : DD −4, galop sans braise                                | 18 PV                           |
-| Anguille       | 2      | Louvoyer : DD −4, sauts au DD 22 ; répéter un ordre ne coûte rien        | Freiner : DD +4                 |
+| Cocher aguerri | 2      | Nature +11, 45 PV, CA 18                                                 |                                 |
+| Rixe           | 1      | Embardée : DD −4, 6d8 au lieu de 4d8                                     | Tenir droit : rien aux attaques |
+| Vieux Sillon   | 1      | Tenir droit : +1 à la CA aussi ; pas d'emballement sur un échec critique | Galop et embardée : DD +4       |
+| Murmure        | 1      | Frein et galop : DD −4, galop sans braise                                | 18 PV                           |
+| Anguille       | 1      | Louvoyer : DD −4, sauts au DD 22 ; répéter un ordre ne coûte rien        | Freiner : DD +4                 |
 
 - **Ordres** : jet de Nature DD 18 (Athlétisme ou Intimidation DD 20, choix du jeu), sauf pour tenir droit ; DD +5 pour le même ordre deux rounds de suite ; échec critique : Grand-Mère s'emballe. `orderForecast` donne l'aperçu affiché dans la fenêtre et sur la route.
 

@@ -1356,7 +1356,7 @@ function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | nul
   }
   const crewed = me.guardOrder === 'crew';
   if (me.guardOrder === 'hold' || me.guardOrder === 'charge') return null;
-  if (!crewed && leaveBallista(s, me)) return null;
+  if (combat.actionsLeft < 1 || (!crewed && leaveBallista(s, me))) return null;
   // Une baliste sans servant, à deux déplacements au plus : le garde le plus proche y va.
   for (const free of s.creatures) {
     if (free.structure !== 'ballista' || free.dead || free.mapId !== me.mapId) continue;

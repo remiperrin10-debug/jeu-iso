@@ -11,7 +11,7 @@ import {
   CONVOY_BOTTOM,
   CONVOY_TOP,
   DECK,
-  SLOTS,
+  slotX,
   depthOf,
   gridToScreen,
   isWagon,
@@ -25,10 +25,10 @@ const GROUND = -6_000_000;
 const MARKS = 1_900_000;
 const LABELS = 2_050_000;
 /** Bornes du décor, en cases. */
-const X0 = -26;
-const X1 = 70;
+const X0 = -50;
+const X1 = 84;
 const Y0 = -36;
-const Y1 = 48;
+const Y1 = 74;
 
 type XY = { x: number; y: number };
 
@@ -83,7 +83,7 @@ export class RoadView {
     textures(scene);
     this.ground = scene.add.graphics().setDepth(GROUND);
     this.paintGround();
-    for (let i = 0; i < 130; i++) this.drifts.push(this.newDrift(i));
+    for (let i = 0; i < 190; i++) this.drifts.push(this.newDrift(i));
     for (let i = 0; i < 46; i++)
       this.dust.push({
         image: scene.add.image(0, 0, 'route-poussiere').setVisible(false),
@@ -386,13 +386,17 @@ export class RoadView {
     const chase = state.road?.step === 'chase';
     const wagon = isWagon(v);
     const hurt = v.hp < v.hpMax;
-    const text = wagon
-      ? hurt || v.leaving !== undefined
-        ? `${v.name} ${v.hp}/${v.hpMax}${v.leaving !== undefined ? `\n${manoeuvreText(state, v)}` : ''}`
-        : ''
-      : `${v.name}${hurt ? ` ${v.hp}/${v.hpMax}` : ''}\n${manoeuvreText(state, v)}`;
+    const rest = state.road?.step === 'halt' || state.road?.step === 'crew';
+    const text =
+      rest && wagon
+        ? v.name
+        : wagon
+          ? hurt || v.leaving !== undefined
+            ? `${v.name} ${v.hp}/${v.hpMax}${v.leaving !== undefined ? `\n${manoeuvreText(state, v)}` : ''}`
+            : ''
+          : `${v.name}${hurt ? ` ${v.hp}/${v.hpMax}` : ''}\n${manoeuvreText(state, v)}`;
     let t = this.labels.get(v.id);
-    if (!text || !chase) {
+    if (!text || (!chase && !rest)) {
       t?.setVisible(false);
       return;
     }
@@ -448,7 +452,7 @@ export class RoadView {
     const { w, h } = vehicleSize(v.kind);
     const to =
       p.kind === 'slide'
-        ? { x: SLOTS[p.slot] ?? v.x, y: v.y }
+        ? { x: slotX(state, p.slot), y: v.y }
         : p.kind === 'close' || p.kind === 'drift'
           ? { x: v.x, y: laneY(kind, v.side, p.kind === 'close' ? 'near' : 'far') }
           : null;

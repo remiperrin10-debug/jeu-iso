@@ -184,7 +184,7 @@ export function blaze(ctx: Ctx, c: Creature): void {
       applyDamage(ctx, x, adjustDamage(ctx, x, amount, 'fire'), degree === 'critFailure');
   }
   ctx.quietDamage = quiet ?? false;
-  if (wagon && isWagon(wagon)) hurtVehicle(ctx, wagon, roll.total, 'L’explosion');
+  if (wagon && isWagon(wagon)) hurtVehicle(ctx, wagon, roll.total, 'L’explosion', true);
   road.zeal = s.combat.round + 1;
   const teller = witnesses.find((w) => w.templateId === CRIER_ID) ?? witnesses[0];
   shout(ctx, teller, 'Vue !');

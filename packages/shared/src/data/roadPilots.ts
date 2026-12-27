@@ -13,7 +13,7 @@ export interface Pilot {
   name: string;
   /** Dans une phrase : « le Cocher », « Rixe ». */
   called: string;
-  /** Pièces de construction à verser avant le départ. */
+  /** Prix, en braise. */
   cost: number;
   role: string;
   /** Ce qu'il sait faire, et ce que cela coûte. */
@@ -50,7 +50,7 @@ export const PILOTS: readonly Pilot[] = [
     id: 'cocher-aguerri',
     name: 'Cocher aguerri',
     called: 'le Cocher aguerri',
-    cost: 3,
+    cost: 2,
     role: 'Trente ans de route',
     strong: 'Tous les ordres réussissent plus souvent, et il encaisse mieux.',
   },
@@ -58,7 +58,7 @@ export const PILOTS: readonly Pilot[] = [
     id: 'cocher-rixe',
     name: 'Rixe',
     called: 'Rixe',
-    cost: 2,
+    cost: 1,
     role: 'Casse-cou',
     strong: 'Embardée : plus facile, et 6d8 au lieu de 4d8.',
     weak: 'Tenir droit ne donne pas de bonus aux attaques.',
@@ -70,7 +70,7 @@ export const PILOTS: readonly Pilot[] = [
     id: 'cocher-sillon',
     name: 'Vieux Sillon',
     called: 'le Vieux Sillon',
-    cost: 2,
+    cost: 1,
     role: 'Prudent',
     strong: 'Tenir droit donne aussi +1 à la CA. Grand-Mère ne s’emballe jamais sur un ordre raté.',
     weak: 'Galop et embardée plus difficiles.',
@@ -82,7 +82,7 @@ export const PILOTS: readonly Pilot[] = [
     id: 'cocher-murmure',
     name: 'Murmure',
     called: 'Murmure',
-    cost: 2,
+    cost: 1,
     role: 'Parle aux bêtes',
     strong: 'Freiner et galoper plus facilement, et le galop ne coûte pas de braise.',
     weak: 'Fragile : 18 PV.',
@@ -93,7 +93,7 @@ export const PILOTS: readonly Pilot[] = [
     id: 'cocher-anguille',
     name: 'Anguille',
     called: 'Anguille',
-    cost: 2,
+    cost: 1,
     role: 'Contrebandière',
     strong:
       'Louvoyer plus facilement, et les sauts passent au DD 22. Peut répéter un ordre sans malus.',

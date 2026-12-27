@@ -28,6 +28,13 @@ import { extravagantParry, finisher } from './swashbuckler.ts';
 import { cutBridgeProblem, dropBridge } from './chasm.ts';
 import { riskyLeap } from '../road/board.ts';
 import { clearsTheGap, fallOffRoad } from '../road/falls.ts';
+import {
+  couplingInReach,
+  uncouple,
+  wagonAct,
+  wagonActCost,
+  wagonActProblem,
+} from '../road/convoy.ts';
 import { cutHook, drive, hookInReach } from '../road/drive.ts';
 import { blaze, lightFuse } from '../road/fuse.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
@@ -1571,6 +1578,27 @@ function dispatchCombatIntent(
       if (v?.id !== intent.vehicleId) fail('not_allowed', 'Pas de grappins à portée.');
       spend(ctx, 1);
       if (tryReactiveStrikes(ctx, c, 'tranche les grappins')) cutHook(ctx, c, intent.vehicleId);
+      return settle(ctx);
+    }
+    case 'uncouple': {
+      const cost = intent.rig ? 2 : 1;
+      const c = requireActive(ctx, intent.creatureId, cost);
+      notProne(c);
+      const w = couplingInReach(ctx.s, c);
+      if (!w || w.id !== intent.vehicleId) fail('not_allowed', 'Il faut être à l’attelage.');
+      if (intent.rig && (ctx.s.road?.fuel ?? 0) < 1) fail('not_allowed', 'Plus de braise.');
+      spend(ctx, cost);
+      if (tryReactiveStrikes(ctx, c, 'décroche un wagon')) uncouple(ctx, c, w, !!intent.rig);
+      return settle(ctx);
+    }
+    case 'wagonAct': {
+      const cost = wagonActCost(ctx.s, intent.wagon);
+      const c = requireActive(ctx, intent.creatureId, cost);
+      notProne(c);
+      const why = wagonActProblem(ctx.s, c, intent.wagon);
+      if (why) fail('not_allowed', why);
+      spend(ctx, cost);
+      if (tryReactiveStrikes(ctx, c, 's’affaire')) wagonAct(ctx, c, intent.wagon, intent.targetId);
       return settle(ctx);
     }
     case 'dropProne': {

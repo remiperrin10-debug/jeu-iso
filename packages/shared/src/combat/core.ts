@@ -6,6 +6,7 @@
  */
 import { heldBonus } from '../road/board.ts';
 import { onConvoy } from '../road/layout.ts';
+import { STUBBORN_HARDNESS, moodOf } from '../road/mood.ts';
 import {
   CARRIED_MAP,
   bearerOf,
@@ -2077,6 +2078,9 @@ function hurt(
   const hardness =
     (bare ? 0 : (templateOf(ctx.world, target).hardness ?? 0)) +
     (target.plated ? 3 : 0) +
+    (target.structure === 'heart' && ctx.s.road && moodOf(ctx.s) === 'stubborn'
+      ? STUBBORN_HARDNESS
+      : 0) +
     (target.structure && hasRelic(ctx.s, 'macon') ? 2 : 0) +
     (['gate', 'door', 'palisade', 'barricade'].includes(target.structure ?? '') &&
     hasUpgrade(ctx.s, 'madriers')

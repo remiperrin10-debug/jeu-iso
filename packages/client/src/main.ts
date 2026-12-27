@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import type { GameState, InitMessage, World } from '@jeu-iso/shared';
 import {
   createInitialState,
+  LAST_STAGE,
   createRoadState,
   createSurvivalState,
   createWorld,
@@ -270,19 +271,24 @@ function forgetRoad(): void {
 
 function playRoad(world: World): void {
   const url = new URL(window.location.href);
+  // Essais : `&etape=2` part directement de la deuxième poursuite.
+  const stage = Math.max(0, Math.min(LAST_STAGE, Number(url.searchParams.get('etape') ?? 1) - 1));
   url.search = '?route=midi';
   window.history.replaceState(null, '', url.toString());
   document.title = 'Rogue Road — en chantier';
   let state: GameState | null = null;
   try {
-    const raw = localStorage.getItem(ROAD_KEY);
+    const raw = stage ? null : localStorage.getItem(ROAD_KEY);
     const saved = raw ? (JSON.parse(raw) as GameState) : null;
     if (saved?.road && saved.road.step !== 'over') state = saved;
   } catch {
     /* sauvegarde illisible : on recommence */
   }
   const seed = Math.floor(Math.random() * 1_000_000) + 1;
-  const session = new Session(world, state ?? createRoadState(world, { seed, askReactions: true }));
+  const session = new Session(
+    world,
+    state ?? createRoadState(world, { seed, askReactions: true, stage }),
+  );
   session.subscribe((s) => {
     try {
       localStorage.setItem(ROAD_KEY, JSON.stringify(s));

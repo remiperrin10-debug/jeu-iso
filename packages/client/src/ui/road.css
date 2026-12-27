@@ -334,3 +334,99 @@
 .rr-lead {
   margin-right: auto;
 }
+
+/* La halte. */
+.rr-halt {
+  width: min(560px, calc(100vw - 24px));
+}
+.rr-halt.hidden {
+  display: none;
+}
+.rr-purse {
+  margin-left: auto;
+  color: #f3d68c;
+  font-size: 16px;
+}
+.rr-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 12px 0;
+}
+.rr-tab {
+  padding: 5px 12px;
+  background: #241a12;
+  border: 1px solid #5a4628;
+  color: #d6c5a2;
+  font: inherit;
+  cursor: pointer;
+}
+.rr-tab.on {
+  border-color: #f3d68c;
+  background: #3d2b18;
+  color: #f3d68c;
+}
+.rr-gains {
+  margin: 0 0 8px;
+  padding: 6px 12px 6px 26px;
+  background: rgba(143, 191, 106, 0.1);
+  color: #cfe6b8;
+}
+.rr-wagon {
+  margin-bottom: 6px;
+  padding: 7px 10px;
+  background: #241a12;
+  border: 1px solid #5a4628;
+}
+.rr-wagon small {
+  display: block;
+  color: #bda986;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.rr-wagon-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.rr-wagon-head b {
+  color: #f3d68c;
+}
+.rr-move {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.rr-care {
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(90, 70, 40, 0.5);
+}
+.rr-care b {
+  min-width: 120px;
+}
+.rr-ups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
+}
+.rr-ups .gp-btn {
+  width: 100%;
+}
+.rr-wagon .plus {
+  color: #b9dc9a;
+}
+.rr-wagon .moins {
+  color: #ffb08a;
+}
+.rr-halt .rr-pilot {
+  cursor: default;
+}
+.rr-halt .rr-pilot > span {
+  flex: 1;
+}
+.rr-halt .rr-pilot > .gp-btn {
+  align-self: center;
+  white-space: nowrap;
+}

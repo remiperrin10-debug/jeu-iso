@@ -22,6 +22,8 @@ const GUARD_CODES: Readonly<Record<string, string>> = {
   'garde-hallebarde': 'Ha',
   'garde-archer': 'Ar',
   cocher: 'Co',
+  'bete-sables': 'Bê',
+  'bete-mere': 'Bê',
   'cocher-aguerri': 'Co',
   'cocher-rixe': 'Ri',
   'cocher-sillon': 'Vi',

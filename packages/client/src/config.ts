@@ -23,7 +23,7 @@ export const MAP_LABELS: Readonly<Record<string, string>> = {
   ponts: 'Les trois ponts (mode survie)',
   crypte: 'La crypte (mode survie)',
   escalier: 'L’Escalier des Rois (mode survie)',
-  route: 'La Route de Midi (Rogue Road)',
+  route: 'Rogue Road',
 };
 
 /** Durée d'un pas animé, en millisecondes. */

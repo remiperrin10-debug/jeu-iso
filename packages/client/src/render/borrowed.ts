@@ -8,6 +8,8 @@ export const BORROWED: Readonly<Record<string, string>> = {
   'garde-hallebarde': 'garde-fortin',
   'garde-archer': 'garde-fortin',
   cocher: 'garde-fortin',
+  'bete-sables': 'tiger',
+  'bete-mere': 'grizzly',
   'cocher-aguerri': 'garde-fortin',
   'cocher-rixe': 'bram',
   'cocher-sillon': 'aldric',

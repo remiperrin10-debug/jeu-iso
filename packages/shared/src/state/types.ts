@@ -7,7 +7,15 @@ import type { PactOffer, Threat } from '../survival/threats.ts';
 import type { ArmorRunes, WeaponRunes } from '../data/runes.ts';
 import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts';
 import type { SurvivalMapId } from '../maps/survivalMaps.ts';
-import type { RoadAnswer, RoadOrder, RoadSide, RoadState, RoadTongue } from '../road/types.ts';
+import type {
+  HaltAct,
+  RoadAnswer,
+  RoadOrder,
+  RoadSide,
+  RoadState,
+  RoadTongue,
+} from '../road/types.ts';
+import type { WorkingWagon } from '../road/convoy.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from '../survival/hero.ts';
 import type { VariantId } from '../survival/heroes.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
@@ -1069,6 +1077,12 @@ export type Intent =
   /** En route : Monseigneur Midi se présente. */
   | { type: 'roadDepart' }
   | { type: 'roadAnswer'; answer: RoadAnswer; heroId?: string; tongue?: RoadTongue }
+  /** Rogue Road : une affaire à la halte, ou repartir. */
+  | { type: 'roadHalt'; act: HaltAct }
+  /** Décrocher un wagon et tout ce qui le suit, piégé ou non. */
+  | { type: 'uncouple'; creatureId: string; vehicleId: string; rig?: boolean }
+  /** Se servir de la Forge (un wagon), de la Citerne (une Mèche) ou de la Cage. */
+  | { type: 'wagonAct'; creatureId: string; wagon: WorkingWagon; targetId?: string }
   /** Aux rênes de Grand-Mère. */
   | { type: 'drive'; creatureId: string; order: RoadOrder; side?: RoadSide }
   | { type: 'cutHook'; creatureId: string; vehicleId: string }

@@ -657,7 +657,7 @@ export class Lobby {
       h(
         'p',
         { class: 'hint' },
-        'Un convoi de wagons, une bête à demi machine, et les Cavaliers du Zénith tout autour. Première étape à essayer : une poursuite de dix rounds. Pas de score ; la partie reste dans ce navigateur.',
+        'Un convoi de wagons, une bête à demi machine, et les Cavaliers du Zénith tout autour. Trois poursuites, et deux haltes pour agrandir le convoi. Pas de score ; la partie reste dans ce navigateur.',
       ),
       this.roadButton('btn primary big', 'Prendre la route'),
     );

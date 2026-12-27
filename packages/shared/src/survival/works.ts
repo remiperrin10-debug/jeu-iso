@@ -229,7 +229,7 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
   const def = WORKS[kind];
   if (!def) return 'Ouvrage inconnu.';
   if (s.road && !ROAD_WORKS.includes(kind)) return 'Pas sur un wagon.';
-  if (s.road && (s.road.step !== 'crew' || !onConvoy(p)))
+  if (s.road && ((s.road.step !== 'crew' && s.road.step !== 'halt') || !onConvoy(p)))
     return 'On bâtit sur le convoi, avant le départ.';
   if (kind === 'palisade' && !usefulWork(s, kind)) return 'Inutile sous terre.';
   if (run.works.points < workCost(s, kind)) return 'Pas assez de pièces de construction.';

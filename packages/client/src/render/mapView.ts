@@ -200,7 +200,8 @@ export class MapView {
     for (const cell of index.def.cells) {
       if (offRoad(index, cell)) continue;
       const { x: cx, y: cy } = gridToScreen(cell.x, cell.y, cell.z);
-      const empty = cell.decor === 'chasm' || cell.decor === 'water';
+      // Sur la route, l'eau est dans une cuve : un bloc plein.
+      const empty = cell.decor === 'chasm' || (cell.decor === 'water' && index.def.id !== ROAD_MAP);
       const block = !cell.walkable && !empty && cell.npcId === undefined;
       const facePx = block ? SLAB : 0;
       const depth = depthOf(cell.x, cell.y, cell.z, false);

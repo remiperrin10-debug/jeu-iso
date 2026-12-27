@@ -283,7 +283,7 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
   },
   route: {
     id: 'route',
-    name: 'La Route de Midi',
+    name: 'La Route',
     summary: 'Un convoi lancé à pleine allure, et les Cavaliers du Zénith tout autour.',
     heartName: 'Grand-Mère',
     the: 'le convoi',
@@ -300,8 +300,8 @@ export const SURVIVAL_MAPS: Readonly<Record<SurvivalMapId, SurvivalMap>> = {
     caltrops: [],
     bridges: [],
     pressure: 1,
-    inside: box(1, 8, 26, 11),
-    walls: box(1, 8, 26, 11),
+    inside: box(1, 8, ROAD_W - 1, 11),
+    walls: box(1, 8, ROAD_W - 1, 11),
   },
 };
 

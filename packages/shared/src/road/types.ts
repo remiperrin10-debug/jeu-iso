@@ -4,10 +4,13 @@
  * Le convoi reste fixe à l'écran, la route défile dessous. Les chars ennemis glissent le long de
  * bandes parallèles : proche (on saute à bord) ou lointaine, au nord ou au sud.
  */
+import type { VowId } from '../data/wagons.ts';
+
 export type RoadSide = 'north' | 'south';
 export type RoadLane = 'near' | 'far';
 
-export type WagonKind = 'plateau' | 'dortoir' | 'tour';
+export type WagonKind =
+  'plateau' | 'dortoir' | 'tour' | 'forge' | 'serre' | 'citerne' | 'chapelle' | 'cage';
 export type ChariotKind = 'char' | 'lourd' | 'chaire';
 
 /** Manœuvre annoncée un round d'avance, jouée au début du round suivant. */
@@ -49,7 +52,50 @@ export interface RoadVehicle {
   plan?: Manoeuvre;
   /** Au début de ce round, il quitte la route avec ceux qui sont restés dessus. */
   leaving?: number;
+  /** Wagon : amélioration choisie. */
+  up?: 'a' | 'b';
+  /** Wagon décroché par les nôtres. */
+  cut?: boolean;
+  /** Wagon piégé : il explose en quittant la route. */
+  rigged?: boolean;
 }
+
+/** Humeur passagère de Grand-Mère (affamée et tendre se lisent ailleurs, voir road/mood.ts). */
+export interface BeastMood {
+  kind: 'stubborn' | 'nervous';
+  /** Dernier round où elle dure. */
+  until: number;
+  /** Têtue : l'ordre qu'elle refuse. */
+  refuses?: RoadOrder;
+}
+
+/** Ce que le marchand propose à cette halte. */
+export interface RoadMarket {
+  wagons: WagonKind[];
+  recruits: string[];
+  pilots: string[];
+  /** Ce que la poursuite a rapporté, ligne par ligne. */
+  gains: string[];
+  /** Déjà fait à cette halte. */
+  fed?: boolean;
+  trained?: boolean;
+}
+
+/** Ce que l'on fait à une halte. */
+export type HaltAct =
+  | { do: 'buy'; wagon: WagonKind }
+  | { do: 'upgrade'; wagon: string; pick: 'a' | 'b' }
+  | { do: 'repair'; id: string }
+  | { do: 'heal'; id: string }
+  | { do: 'order'; ids: string[] }
+  | { do: 'recruit'; companion: string }
+  | { do: 'guard' }
+  | { do: 'pilot'; pilot: string }
+  | { do: 'train' }
+  | { do: 'feed' }
+  | { do: 'swap'; give: 'works' | 'fuel' }
+  | { do: 'vow'; vow: VowId }
+  | { do: 'leave' };
 
 export type RoadOrder = 'steady' | 'weave' | 'brake' | 'gallop' | 'swerve';
 /** Allure du convoi : elle gêne les attaques de tout le monde. */
@@ -88,13 +134,41 @@ export interface RoadParley {
   spoke?: boolean;
   /** Prix demandé : le dernier wagon, ou deux mesures de braise après un marchandage réussi. */
   price: 'wagon' | 'braise';
+  /** Wagons demandés (1 par défaut ; 2 la seconde fois). */
+  count?: number;
   /** Ce que la dernière tentative a donné. */
   note?: { ok: boolean; text: string; roll: string };
 }
 
 export interface RoadState {
   /** crew : on compose l'équipage ; offer : Monseigneur parle ; chase : poursuite ; over : fini. */
-  step: 'setup' | 'crew' | 'offer' | 'chase' | 'over';
+  step: 'setup' | 'crew' | 'halt' | 'offer' | 'chase' | 'over';
+  /** Poursuite en cours, de 0 à 2 (absent : partie du lot 1, « La Route de Midi »). */
+  stage?: number;
+  /** Abscisse des positions le long du convoi, fixée au départ : un wagon perdu laisse sa place vide. */
+  slots?: number[];
+  market?: RoadMarket;
+  mood?: BeastMood;
+  /** Ordres ratés de suite. */
+  missed?: number;
+  /** Bien nourrie : une fois, elle rattrape un ordre raté. */
+  tender?: boolean;
+  /** PV de Grand-Mère au début du round. */
+  beastHp?: number;
+  /** Pilote formé à une halte. */
+  trained?: boolean;
+  /** Vœux en cours. */
+  vows?: VowId[];
+  /** Dernier round où la Forge a servi. */
+  forged?: number;
+  /** La bête de la Cage est lâchée. */
+  loosed?: boolean;
+  /** Mèches déjà nommées depuis le départ. */
+  torches?: number;
+  /** On a payé Monseigneur : il demandera plus. */
+  paid?: boolean;
+  /** Bilan des poursuites déjà passées. */
+  total?: RoadTally;
   vehicles: RoadVehicle[];
   /** Mesures de braise. */
   fuel: number;

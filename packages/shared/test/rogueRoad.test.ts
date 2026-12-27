@@ -46,7 +46,8 @@ const world: World = arenaWorld(5, 5);
 
 /** À la veille du départ, avec Bram et Aldis. */
 function crewed(seed = 5): GameState {
-  let s = createRoadState(world, { seed });
+  // « La Route de Midi », la poursuite du lot 1 : la deuxième d'une partie.
+  let s = createRoadState(world, { seed, stage: 1 });
   s = apply(s, { type: 'configureHero', spec: kitSpec('ost'), prepared: [] }, world);
   return apply(s, { type: 'roadCrew', companions: ['bram', 'aldis'] }, world);
 }
@@ -125,7 +126,7 @@ describe('l’offre de Monseigneur Midi', () => {
     const s = apply(offer(), { type: 'roadAnswer', answer: 'accept' }, world);
     expect(s.combat).toBeNull();
     expect(wagonsOf(s).map((w) => w.kind)).toEqual(['plateau', 'dortoir']);
-    expect(s.road?.report?.result).toBe('paid');
+    expect(s.road).toMatchObject({ step: 'halt', paid: true });
     for (const c of s.creatures)
       if (!c.structure)
         expect(worldFor(world, s).maps[ROAD_MAP]?.cellAtPos(c.pos)?.walkable).toBe(true);
@@ -237,7 +238,7 @@ describe('les chars', () => {
     expect(wagonsOf(s).map((w) => w.kind)).toEqual(['plateau', 'dortoir']);
     expect(s.creatures.some((c) => c.id === 'baliste-tour')).toBe(false);
   });
-  it('au onzième round, le col est passé', () => {
+  it('au onzième round, le col est passé : une halte', () => {
     const s = chase();
     const c = s.combat;
     if (!c) throw new Error();
@@ -245,8 +246,8 @@ describe('les chars', () => {
     const last = c.order[c.order.length - 1] ?? '';
     const after = apply(turnOf(s, last), { type: 'endTurn', creatureId: last }, world);
     expect(after.combat).toBeNull();
-    expect(after.survival?.phase).toBe('won');
-    expect(after.road?.report?.result).toBe('passed');
+    expect(after.survival?.phase).toBe('prep');
+    expect(after.road?.step).toBe('halt');
     expect(after.creatures.some((x) => x.side === 'enemy')).toBe(false);
   });
 });
@@ -477,24 +478,24 @@ describe('le pilote', () => {
 });
 
 describe('recruter un pilote', () => {
-  const points = (s: GameState): number => s.survival?.works?.points ?? 0;
+  const points = (s: GameState): number => s.road?.fuel ?? 0;
   const led = (pilot: string): GameState => {
     let s = apply(crewed(), { type: 'roadPilot', pilot }, world);
     s = apply(s, { type: 'roadDepart' }, world);
     return apply(s, { type: 'roadAnswer', answer: 'refuse' }, world);
   };
-  it('il se paie en pièces, et changer d’avis les rend', () => {
+  it('il se paie en braise, et changer d’avis la rend', () => {
     const s = crewed();
     const start = points(s);
     const vet = apply(s, { type: 'roadPilot', pilot: 'cocher-aguerri' }, world);
-    expect(points(vet)).toBe(start - 3);
+    expect(points(vet)).toBe(start - 2);
     expect(creature(vet, 'garde-1')).toMatchObject({ name: 'Cocher aguerri', hp: 45 });
     expect(creature(vet, 'garde-1').pos.x).toBe(BENCH_X);
     const rixe = apply(vet, { type: 'roadPilot', pilot: 'cocher-rixe' }, world);
-    expect(points(rixe)).toBe(start - 2);
+    expect(points(rixe)).toBe(start - 1);
     expect(points(apply(rixe, { type: 'roadPilot', pilot: 'cocher' }, world))).toBe(start);
-    if (s.survival?.works) s.survival.works.points = 1;
-    expect(pilotProblem(s, 'cocher-rixe')).toMatch(/pièces/);
+    if (s.road) s.road.fuel = 0;
+    expect(pilotProblem(s, 'cocher-rixe')).toMatch(/braise/);
     expect(applyIntent(s, { type: 'roadPilot', pilot: 'cocher-rixe' }, world).ok).toBe(false);
     expect(applyIntent(chase(), { type: 'roadPilot', pilot: 'cocher-rixe' }, world).ok).toBe(false);
   });
@@ -617,8 +618,8 @@ describe('une poursuite entière', () => {
           if (!c.dead && c.mapId === ROAD_MAP && s.road?.step === 'chase')
             expect(index?.cellAtPos(c.pos)?.walkable).toBe(true);
       }
-      expect(s.road?.step).toBe('over');
-      expect(s.road?.report?.midi.length).toBeGreaterThan(20);
+      expect(['over', 'halt']).toContain(s.road?.step);
+      if (s.road?.step === 'over') expect(s.road.report?.midi.length).toBeGreaterThan(20);
       expect(chariotsOf(s).every((v) => v.hp >= 0)).toBe(true);
     }
   }, 60000);

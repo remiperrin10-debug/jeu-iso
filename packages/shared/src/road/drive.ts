@@ -12,22 +12,24 @@ import { fail, log, rollCheck, rollDice } from '../combat/core.ts';
 import { eventBonus } from '../survival/shop.ts';
 import { distanceFeet } from '../rules/geometry.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
-import { pilotOfTemplate } from '../data/roadPilots.ts';
+import { isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
 import { BOARD_DC } from './board.ts';
 import { call, hurtVehicle, jolt } from './falls.ts';
 import {
-  LAST_SLOT,
   ROAD_MAP,
-  SLOTS,
   chariotsOf,
   laneY,
+  lastSlot,
   onBench,
   onConvoy,
   plankCells,
   ridersOf,
   roomFor,
+  slotX,
 } from './layout.ts';
-import { BRIDGE_ROUND, onEdge, unhook } from './pursuit.ts';
+import { NERVOUS_DC, moodOf, refuses } from './mood.ts';
+import { onEdge, unhook } from './pursuit.ts';
+import { bridgeAt } from './stages.ts';
 import type { ChariotKind, RoadOrder, RoadSide, RoadVehicle } from './types.ts';
 import { moveVehicle } from './vehicles.ts';
 
@@ -99,13 +101,19 @@ export function driveSkill(world: World, c: Creature, more = 0): DriveSkill {
   return ways.reduce((a, b) => (b.bonus - b.dc > a.bonus - a.dc ? b : a));
 }
 
+/** Pilote formé à une halte : chaque ordre lui est plus facile. */
+export const TRAINED_DC = 2;
+
 /** Son jet pour cet ordre, maintenant : talent, et même ordre deux rounds de suite. */
 export function orderSkill(s: GameState, world: World, c: Creature, order: RoadOrder): DriveSkill {
   const p = pilotOfTemplate(c.templateId);
   return driveSkill(
     world,
     c,
-    (p.dc?.[order] ?? 0) + (isRepeat(s, order) && !p.fickle ? REPEAT_DC : 0),
+    (p.dc?.[order] ?? 0) +
+      (isRepeat(s, order) && !p.fickle ? REPEAT_DC : 0) +
+      (moodOf(s) === 'nervous' ? NERVOUS_DC : 0) -
+      (s.road?.trained && isPilot(c.templateId) ? TRAINED_DC : 0),
   );
 }
 
@@ -126,6 +134,7 @@ export function driveProblem(
     return now.kind === 'steady'
       ? 'Quelqu’un tient déjà les rênes ce round-ci.'
       : 'Grand-Mère a déjà reçu un ordre ce round-ci.';
+  if (refuses(s, order)) return 'Grand-Mère, têtue, refuse cet ordre ce round-ci.';
   const def = ORDERS[order];
   if (road.fuel < orderFuel(c, order)) return 'Plus de braise.';
   if (s.combat.actionsLeft < def.cost)
@@ -159,10 +168,28 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
     return;
   }
   road.fuel -= orderFuel(c, order);
-  const degree = rollCheck(ctx, c, [{ label: way.label, value: way.bonus }], way.dc, {
+  const mood = moodOf(s);
+  let degree = rollCheck(ctx, c, [{ label: way.label, value: way.bonus }], way.dc, {
     label: def.name,
   });
-  if (degree === 'critFailure' || degree === 'failure') road.order.failed = true;
+  if ((degree === 'critFailure' || degree === 'failure') && road.tender) {
+    delete road.tender;
+    degree = 'success';
+    call(ctx, 'Grand-Mère, tendre, fait d’elle-même ce qu’il fallait.', 'good');
+  }
+  if (degree === 'critFailure' || degree === 'failure') {
+    road.order.failed = true;
+    road.missed = (road.missed ?? 0) + 1;
+    if (road.missed >= 2) {
+      road.missed = 0;
+      road.mood = { kind: 'stubborn', until: s.combat.round + 1, refuses: order };
+      call(
+        ctx,
+        `Grand-Mère se bute : au prochain round, plus de « ${def.name.toLowerCase()} ». Mais sa peau devient dure.`,
+        'bad',
+      );
+    }
+  } else road.missed = 0;
   if (degree === 'critFailure' && !talent.calm) {
     road.pace = 'bolt';
     call(ctx, 'Grand-Mère prend le mors aux dents ! −4 aux attaques de tous.', 'bad');
@@ -177,7 +204,7 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
     call(ctx, 'Grand-Mère louvoie : gare à qui saute !', 'good');
     return;
   }
-  const far = degree === 'critSuccess' ? 2 : 1;
+  const far = degree === 'critSuccess' || mood === 'nervous' ? 2 : 1;
   if (order === 'swerve') {
     road.pace = 'rough';
     swerve(ctx, side ?? 'north', talent.swerveDice);
@@ -205,7 +232,7 @@ function slip(ctx: Ctx, by: number): void {
     const slot = slipSlot(s, v, by);
     if (slot === v.slot) continue;
     v.slot = slot;
-    moveVehicle(ctx, v, SLOTS[slot] ?? 0, v.y);
+    moveVehicle(ctx, v, slotX(s, slot), v.y);
   }
 }
 
@@ -213,8 +240,8 @@ function slip(ctx: Ctx, by: number): void {
 function slipSlot(s: GameState, v: RoadVehicle, by: number): number {
   const y = laneY(v.kind as ChariotKind, v.side ?? 'north', v.lane ?? 'far');
   for (let k = Math.abs(by); k > 0; k--) {
-    const slot = Math.max(0, Math.min(LAST_SLOT, (v.slot ?? 0) + Math.sign(by) * k));
-    if (slot !== v.slot && roomFor(s, v, SLOTS[slot] ?? 0, y)) return slot;
+    const slot = Math.max(0, Math.min(lastSlot(s), (v.slot ?? 0) + Math.sign(by) * k));
+    if (slot !== v.slot && roomFor(s, v, slotX(s, slot), y)) return slot;
   }
   return v.slot ?? 0;
 }
@@ -243,7 +270,8 @@ export function orderForecast(
   if (isRepeat(s, order) && !talent.fickle)
     lines.push(`Deux fois de suite, ils s’y attendent : DD +${REPEAT_DC}`);
   if (order === 'steady') {
-    const { attack, ac } = talent.steady ?? { attack: 1, ac: 0 };
+    const { attack, ac } =
+      moodOf(s) === 'hungry' ? { attack: 0, ac: 0 } : (talent.steady ?? { attack: 1, ac: 0 });
     const gains = [
       ...(attack ? [`+${attack} aux attaques`] : []),
       ...(ac ? [`+${ac} à la CA`] : []),
@@ -272,7 +300,7 @@ export function orderForecast(
       ...s,
       road: { ...road, vehicles: road.vehicles.map((v) => ({ ...v })) },
     };
-    const by = order === 'brake' ? -1 : 1;
+    const by = (order === 'brake' ? -1 : 1) * (moodOf(s) === 'nervous' ? 2 : 1);
     const free = chariotsOf(copy)
       .filter((v) => !v.hooked)
       .sort((a, b) => (by > 0 ? b.x - a.x : a.x - b.x));
@@ -280,7 +308,7 @@ export function orderForecast(
       const slot = slipSlot(copy, v, by);
       if (slot === v.slot) continue;
       v.slot = slot;
-      v.x = SLOTS[slot] ?? 0;
+      v.x = slotX(s, slot);
       moves.push({ id: v.id, x: v.x, y: v.y });
     }
     const busy = free.filter((v) => v.plan && v.plan.kind !== 'hold').length;
@@ -295,9 +323,10 @@ export function orderForecast(
     if (by < 0 && beside > 0)
       lines.push(`Danger : ${some(beside, 'char', 'chars')} à hauteur de Grand-Mère`);
     const doomed = free.filter((v) => v.plan?.kind === 'merge').length;
-    if (doomed > 0 && round + 1 === BRIDGE_ROUND)
+    const bridge = bridgeAt(s, round + 1);
+    if (doomed > 0 && bridge)
       lines.push(
-        `Resté${doomed > 1 ? 's' : ''} au sud, ${some(doomed, 'char s’écrasera', 'chars s’écraseront')} contre le pont`,
+        `Resté${doomed > 1 ? 's' : ''} au ${bridge === 'north' ? 'nord' : 'sud'}, ${some(doomed, 'char s’écrasera', 'chars s’écraseront')} contre le pont`,
       );
     if (list.some((v) => v.hooked)) lines.push('Un char accroché ne bouge pas');
     if (order === 'gallop') lines.push('−2 aux attaques de tous ce round');

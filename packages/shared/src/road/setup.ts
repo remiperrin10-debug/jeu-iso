@@ -5,10 +5,8 @@ import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { startCombat } from '../combat/turns.ts';
 import { companionSpec, COMPANION_IDS, companionTemplateId } from '../data/pregens.ts';
-import { PILOTS, PILOT_ID, isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
+import { PILOTS, PILOT_ID, pilotOfTemplate } from '../data/roadPilots.ts';
 import { toPos } from '../grid/mapIndex.ts';
-import type { MapIndex } from '../grid/mapIndex.ts';
-import type { Pos } from '../grid/types.ts';
 import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import { createRoller } from '../rules/dice.ts';
 import { cellsByDistance } from '../state/formation.ts';
@@ -21,31 +19,33 @@ import type { SurvivalOptions } from '../survival/run.ts';
 import { CHECK_NAMES } from '../survival/events.ts';
 import { eventBonus, offered } from '../survival/shop.ts';
 import { call, catchUp, loseVehicle, shout } from './falls.ts';
-import { ROAD_MAP, isWagon, onConvoy, vehicleSize, wagonsOf } from './layout.ts';
-import { ARRIVALS, bringIn, planChariots } from './pursuit.ts';
-import type { RoadState, RoadTongue, RoadVehicle, WagonKind } from './types.ts';
+import { heroPointsEligible } from '../combat/heroPoints.ts';
+import { isLoosed, newWagon } from './convoy.ts';
+import { berths, deal, enterHalt, freeDeck, freshTally, seatPilot, wholeTally } from './halt.ts';
+import { ROAD_MAP, convoyLayout, isWagon, onConvoy, vehicleSize, wagonsOf } from './layout.ts';
+import { bringIn, planChariots } from './pursuit.ts';
+import { LAST_STAGE, pursuitOf } from './stages.ts';
+import type { HaltAct, RoadState, RoadTongue, RoadVehicle, WagonKind } from './types.ts';
 
 export const ROAD_FUEL = 3;
 export const ROAD_WORK_POINTS = 6;
-export const ROAD_CREW = 2;
 /** Marchander, et parler aux fidèles (difficile, très difficile pour une équipe de niveau 3). */
 export const BARGAIN_DC = 20;
 export const FAITHFUL_DC = 23;
 export const BRAISE_PRICE = 2;
 
-const WAGONS: readonly [WagonKind, string, number, number][] = [
-  ['plateau', 'Le Plateau', 7, 70],
-  ['dortoir', 'Le Dortoir', 13, 90],
-  ['tour', 'La Tour', 20, 70],
-];
+/** Le convoi du départ. */
+const START: readonly WagonKind[] = ['plateau', 'dortoir', 'tour'];
 
 function startingWagons(): RoadVehicle[] {
-  return WAGONS.map(([kind, name, x, hp]) => ({ id: kind, kind, name, x, y: 8, hp, hpMax: hp }));
+  const { xs } = convoyLayout(START);
+  return START.map((kind, i) => ({ ...newWagon(kind), x: xs[i] ?? 0 }));
 }
 
-function freshRoad(): RoadState {
+function freshRoad(stage: number): RoadState {
   return {
     step: 'setup',
+    stage,
     vehicles: startingWagons(),
     fuel: ROAD_FUEL,
     pace: 'steady',
@@ -53,15 +53,19 @@ function freshRoad(): RoadState {
     arrived: [],
     doubt: 0,
     fuses: [],
-    tally: { seen: [], unseen: [], thrown: 0, lost: [], wagons: [], chariots: 0 },
+    tally: freshTally(),
   };
 }
 
 /** Nouvelle partie de Rogue Road : le convoi à l'arrêt, avant le choix du héros. */
-export function createRoadState(world: World, options: SurvivalOptions = {}): GameState {
+/** `stage` : commencer à une autre poursuite (essais). */
+export function createRoadState(
+  world: World,
+  options: SurvivalOptions & { stage?: number } = {},
+): GameState {
   const s: GameState = {
     ...createSurvivalState(world, { ...options, setup: true }),
-    road: freshRoad(),
+    road: freshRoad(options.stage ?? 0),
   };
   const ctx: Ctx = { s, world: worldFor(world, s), dice: createRoller(s.rng), events: [] };
   moveToMap(ctx, ROAD_MAP, ROAD_SETTINGS);
@@ -124,7 +128,7 @@ export function chooseCrew(ctx: Ctx, companions: readonly string[]): void {
   requireStep(ctx, 'crew');
   const s = ctx.s;
   const wanted = [...new Set(companions)];
-  if (wanted.length > ROAD_CREW) fail('not_allowed', `${ROAD_CREW} recrues au plus.`);
+  if (wanted.length > berths(s)) fail('not_allowed', `${berths(s)} recrues au plus.`);
   const known = roadRecruits(s);
   if (wanted.some((id) => !known.includes(id))) fail('not_allowed', 'Recrue inconnue.');
   s.creatures = s.creatures.filter((c) => !c.companion || wanted.includes(c.companion));
@@ -135,7 +139,7 @@ export function chooseCrew(ctx: Ctx, companions: readonly string[]): void {
   for (const id of wanted) {
     if (s.creatures.some((c) => c.companion === id)) continue;
     const t = ctx.world.templates[companionTemplateId(id, 3)];
-    const spot = freeDeck(s, index, { x: 10, y: 9, layer: 0 });
+    const spot = freeDeck(ctx, { x: 10, y: 9, layer: 0 });
     if (!t || !spot) fail('not_allowed', 'Plus de place à bord.');
     const c = newCreature(t, id, companionSpec(id).name, ROAD_MAP, spot);
     c.companion = id;
@@ -145,59 +149,47 @@ export function chooseCrew(ctx: Ctx, companions: readonly string[]): void {
   }
 }
 
-/** Pourquoi on ne peut pas recruter ce pilote, ou null. */
+/** Pourquoi on ne peut pas recruter ce pilote avant le départ, ou null. */
 export function pilotProblem(s: GameState, id: string): string | null {
   const p = PILOTS.find((x) => x.id === id);
   if (!p || s.road?.step !== 'crew') return 'Ce n’est pas le moment.';
   const back = pilotOfTemplate(s.road.pilot).cost;
-  return (s.survival?.works?.points ?? 0) + back < p.cost
-    ? 'Pas assez de pièces de construction.'
-    : null;
+  return s.road.fuel + back < p.cost ? 'Pas assez de braise.' : null;
 }
 
-/** On change de pilote avant de partir : celui d'avant rend ses pièces et descend. */
+/** On change de pilote avant de partir : celui d'avant rend sa braise et descend. */
 export function choosePilot(ctx: Ctx, id: string): void {
   const road = requireStep(ctx, 'crew');
-  const s = ctx.s;
-  const run = s.survival;
-  const problem = pilotProblem(s, id);
+  const problem = pilotProblem(ctx.s, id);
   if (problem) fail('not_allowed', problem);
-  const t = ctx.world.templates[id];
-  const old = s.creatures.find((c) => isPilot(c.templateId));
-  if (!t || !old || !run?.works) fail('not_allowed', 'Personne ne tient les rênes.');
-  if (old.templateId === id) return;
-  const next = pilotOfTemplate(id);
-  run.works = {
-    ...run.works,
-    points: run.works.points + pilotOfTemplate(road.pilot).cost - next.cost,
-  };
-  const c = newCreature(t, old.id, next.name, old.mapId, old.pos, old.group);
-  c.guardOrder = 'hold';
-  s.creatures = s.creatures.map((x) => (x.id === old.id ? c : x));
-  road.pilot = id;
-  log(ctx, 'info', `${next.name} prend les rênes. ${next.strong}`);
-}
-
-function freeDeck(s: GameState, index: MapIndex, from: Pos): Pos | undefined {
-  return cellsByDistance(
-    index,
-    from,
-    (c) =>
-      onConvoy(c) &&
-      !s.creatures.some(
-        (o) => o.mapId === ROAD_MAP && !o.dead && o.pos.x === c.x && o.pos.y === c.y,
-      ) &&
-      !(s.traps ?? []).some((t) => t.pos.x === c.x && t.pos.y === c.y),
-  ).map(toPos)[0];
+  if (pilotOfTemplate(road.pilot).id === id) return;
+  road.fuel += pilotOfTemplate(road.pilot).cost - pilotOfTemplate(id).cost;
+  seatPilot(ctx, id);
 }
 
 export function depart(ctx: Ctx): void {
-  const road = requireStep(ctx, 'crew');
+  rollOut(ctx, requireStep(ctx, 'crew'));
+}
+
+/** Une affaire à la halte, ou le départ. */
+export function halt(ctx: Ctx, act: HaltAct): void {
+  if (act.do !== 'leave') return deal(ctx, act);
+  const road = requireStep(ctx, 'halt');
+  delete road.market;
+  rollOut(ctx, road);
+}
+
+/** Monseigneur se présente au deuxième départ ; au troisième, seulement si on l'a déjà payé. */
+export const midiSpeaks = (road: RoadState): boolean =>
+  road.stage === undefined || road.stage === 1 || (road.stage === LAST_STAGE && !!road.paid);
+
+function rollOut(ctx: Ctx, road: RoadState): void {
+  if (!midiSpeaks(road)) return chase(ctx, road);
   road.step = 'offer';
   log(
     ctx,
     'turn',
-    'La Tour signale de la poussière au sud. Un char blanc vient à votre hauteur, sans armes sorties. Monseigneur Midi demande à vous parler.',
+    'De la poussière au sud. Un char blanc vient à votre hauteur, sans armes sorties. Monseigneur Midi demande à vous parler.',
   );
 }
 
@@ -284,8 +276,8 @@ function pay(ctx: Ctx, road: RoadState): void {
     road.fuel = Math.max(0, road.fuel - BRAISE_PRICE);
     text = `Vous lui laissez ${BRAISE_PRICE} mesures de braise. Il vous souhaite une bonne route, et il est sincère.`;
   } else {
-    const tail = wagonsOf(s).at(-1);
-    if (tail) {
+    const tails = wagonsOf(s).slice(-(road.parley.count ?? 1));
+    for (const tail of [...tails].reverse()) {
       // On fait passer tout le monde vers l'avant avant de dételer.
       const index = ctx.world.maps[ROAD_MAP];
       const { w } = vehicleSize(tail.kind);
@@ -304,11 +296,13 @@ function pay(ctx: Ctx, road: RoadState): void {
       }
       loseVehicle(ctx, tail, 'est dételé, et reste derrière');
     }
-    text = `${tail?.name ?? 'Le dernier wagon'} reste au bord de la route. Les Cavaliers tiennent parole : ils ne vous toucheront plus pendant deux rencontres.`;
+    text = `${tails.map((v) => v.name).join(' et ') || 'Rien'} reste${tails.length > 1 ? 'nt' : ''} au bord de la route. Les Cavaliers tiennent parole : ils vous laissent rouler.`;
   }
+  road.paid = true;
+  log(ctx, 'turn', text);
+  if ((road.stage ?? 1) < LAST_STAGE) return enterHalt(ctx, 0, true);
   finish(ctx, road, 'paid', text);
   run.phase = 'won';
-  run.victory = true;
 }
 
 function finish(ctx: Ctx, road: RoadState, result: 'passed' | 'paid' | 'lost', text: string): void {
@@ -319,8 +313,9 @@ function finish(ctx: Ctx, road: RoadState, result: 'passed' | 'paid' | 'lost', t
 
 /** Ce que Monseigneur Midi pense de tout cela. */
 function opinion(road: RoadState, result: 'passed' | 'paid' | 'lost'): string {
-  const { unseen, chariots } = road.tally;
-  const seen = road.tally.seen.map((n) => n.replace(/^Mèche /, ''));
+  const all = wholeTally(road);
+  const { unseen, chariots } = all;
+  const seen = all.seen.map((n) => n.replace(/^Mèche /, ''));
   if (result === 'paid')
     return road.parley.price === 'braise'
       ? 'Vous parlez bien. J’aime les gens qui parlent bien. Nous reparlerons.'
@@ -330,8 +325,8 @@ function opinion(road: RoadState, result: 'passed' | 'paid' | 'lost'): string {
   if (unseen.length > seen.length)
     return 'Vous leur avez pris leur mort. C’est la chose la plus cruelle que j’aie vue sur cette route.';
   if (seen.length > 0)
-    return `J’ai vu ${seen.join(' et ')}. Je dirai ${seen.length > 1 ? 'leurs noms' : 'son nom'} à midi. Le vôtre aussi, bientôt.`;
-  if (chariots >= 4)
+    return `J’ai vu ${seen.slice(-3).join(' et ')}. Je dirai ${seen.length > 1 ? 'leurs noms' : 'son nom'} à midi. Le vôtre aussi, bientôt.`;
+  if (chariots >= 8)
     return 'Tant de bons chars. Vous conduisez comme quelqu’un qui a peur du soleil.';
   return 'Vous êtes passés. Tant mieux : il m’aurait déplu que ce soit si court.';
 }
@@ -342,12 +337,14 @@ function chase(ctx: Ctx, road: RoadState): void {
   const run = s.survival;
   if (!run) return;
   road.step = 'chase';
-  road.fuel = ROAD_FUEL;
+  road.slots = convoyLayout(wagonsOf(s).map((w) => w.kind as WagonKind)).slots;
   run.phase = 'fight';
-  run.wave = 1;
+  run.wave = (road.stage ?? 1) + 1;
   run.tally = { heartLost: 0, guardsLost: 0, mageKills: 0, rounds: 0 };
   s.selectedIds = [];
-  const first = ARRIVALS.filter((a) => a.round === 1).flatMap((a) => bringIn(ctx, a));
+  payVows(ctx, road);
+  const p = pursuitOf(s);
+  const first = p.arrivals.filter((a) => a.round === 1).flatMap((a) => bringIn(ctx, a));
   const lead = first[0];
   if (!lead) fail('not_allowed', 'Les chars ne trouvent pas la route.');
   if (road.grudge) road.zeal = 1;
@@ -360,31 +357,46 @@ function chase(ctx: Ctx, road: RoadState): void {
     );
   planChariots(ctx);
   shout(ctx, lead, 'Midi ! Midi pour tous !');
-  call(ctx, 'Dix rounds jusqu’au col de la Mâchoire. Tenez.', 'route');
+  call(ctx, p.start, 'route');
 }
 
-/** Le col est atteint, ou la route est vide. */
+function payVows(ctx: Ctx, road: RoadState): void {
+  const s = ctx.s;
+  const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
+  if (road.vows?.includes('chair')) {
+    if (beast) beast.hp = Math.max(1, beast.hp - 10);
+    for (const c of s.creatures)
+      if (c.side === 'party' && !c.structure && !c.dead) c.tempHp = Math.max(c.tempHp, 12);
+  }
+  if (road.vows?.includes('effroi'))
+    for (const c of s.creatures) if (heroPointsEligible(c)) c.heroPoints = 0;
+}
+
+/** L'arrivée est en vue, ou la route est vide. */
 export function pursuitWon(ctx: Ctx): void {
   const s = ctx.s;
   const road = s.road;
   const run = s.survival;
   if (!road || !run) return;
   catchUp(ctx);
+  const kills = s.creatures.filter((c) => c.side === 'enemy' && c.dead).length;
   s.creatures = s.creatures.filter((c) => c.side !== 'enemy');
   road.fuses = [];
   road.vehicles = road.vehicles.filter(isWagon);
   ctx.world = worldFor(ctx.world, s);
+  const p = pursuitOf(s);
+  const text = road.passed ? p.passed : `Plus rien ne roule derrière vous. En vue : ${p.goal}.`;
+  if ((road.stage ?? 1) < LAST_STAGE) {
+    log(ctx, 'turn', text);
+    run.phase = 'prep';
+    enterHalt(ctx, kills, false);
+    ctx.events.push({ type: 'waveEnded', wave: run.wave, result: 'repelled' });
+    return;
+  }
   run.phase = 'won';
   run.victory = true;
-  finish(
-    ctx,
-    road,
-    'passed',
-    road.passed
-      ? 'Le col de la Mâchoire se referme derrière vous. La poussière retombe. Vous êtes passés.'
-      : 'Plus rien ne roule derrière vous. Le col de la Mâchoire vous attend, grand ouvert.',
-  );
-  ctx.events.push({ type: 'waveEnded', wave: 1, result: 'won' });
+  finish(ctx, road, 'passed', text);
+  ctx.events.push({ type: 'waveEnded', wave: run.wave, result: 'won' });
 }
 
 export function pursuitLost(ctx: Ctx, reason: string): void {
@@ -394,7 +406,7 @@ export function pursuitLost(ctx: Ctx, reason: string): void {
   run.phase = 'lost';
   run.lostReason = reason;
   finish(ctx, road, 'lost', reason);
-  ctx.events.push({ type: 'waveEnded', wave: 1, result: 'lost' });
+  ctx.events.push({ type: 'waveEnded', wave: run.wave, result: 'lost' });
 }
 
 /** Raison de la défaite sur la route, ou null. */
@@ -409,6 +421,7 @@ export function pursuitLoss(s: GameState): string | null {
       c.side === 'party' &&
       !c.structure &&
       !c.leftBehind &&
+      !isLoosed(c) &&
       c.mapId === ROAD_MAP &&
       !c.dead &&
       c.hp > 0 &&

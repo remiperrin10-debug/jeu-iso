@@ -15,7 +15,13 @@ import type {
 } from '@jeu-iso/shared';
 import {
   BARGAIN_DC,
+  MOODS,
   ORDERS,
+  berths,
+  moodOf,
+  pursuitOf,
+  wagonsOf,
+  wholeTally,
   PILOTS,
   isPilot,
   orderFuel,
@@ -30,8 +36,6 @@ import {
   BRAISE_PRICE,
   CHECK_NAMES,
   FAITHFUL_DC,
-  PURSUIT_ROUNDS,
-  ROAD_CREW,
   ROAD_WORKS,
   WORKS,
   companionSpec,
@@ -48,6 +52,8 @@ import type { Session } from '../session.ts';
 import { button, h, portraitImg, priceTag } from './dom.ts';
 import { artId, heroLook } from '../render/art.ts';
 import { ESCAPE, onEscape } from './escape.ts';
+import { haltPanel } from './haltPanel.ts';
+import type { HaltTab } from './haltPanel.ts';
 import { HeroSetupForm } from './heroBuilder.ts';
 import type { MapTool } from './survivalPanel.ts';
 import './road.css';
@@ -84,6 +90,9 @@ export class RoadPanel {
   private readonly modal = h('div', { class: 'hb-backdrop hidden' });
   private readonly veil = h('div', { class: 'sv-veil hidden' });
   private readonly crew = h('div', { class: 'gp-panel rr-crew hidden' });
+  /** La halte entre deux poursuites. */
+  private readonly halt = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
+  private haltTab: HaltTab = 'convoi';
   private readonly offer = h('div', { class: 'gp-panel rr-offer hidden' });
   private readonly strip = h('div', { class: 'rr-strip hidden' });
   /** Que tente le pilote ? */
@@ -105,6 +114,7 @@ export class RoadPanel {
       this.strip,
       this.orders,
       this.crew,
+      this.halt,
       this.offer,
       this.end,
       this.modal,
@@ -155,18 +165,21 @@ export class RoadPanel {
     const show = (el: HTMLElement, on: boolean): void => void el.classList.toggle('hidden', !on);
     this.refreshSetup(road.step === 'setup');
     show(this.crew, road.step === 'crew');
+    show(this.halt, road.step === 'halt' && !this.busy);
     show(this.offer, road.step === 'offer');
     show(this.veil, road.step === 'offer');
     show(this.strip, road.step === 'chase');
     // Le dernier coup d'abord, le bilan ensuite.
     show(this.end, road.step === 'over' && !this.busy);
     this.drawOrders(s);
-    if (road.step !== 'crew' && this.tool) this.setTool(null);
+    if (road.step !== 'crew' && road.step !== 'halt' && this.tool) this.setTool(null);
+    if (road.step === 'chase') this.haltTab = 'convoi';
     if (road.step === 'chase') this.drawStrip(s);
     const key = `${road.step}|${s.rev}|${this.tool ?? ''}`;
     if (key === this.key) return;
     this.key = key;
     if (road.step === 'crew') this.drawCrew(s);
+    if (road.step === 'halt') this.drawHalt(s);
     if (road.step === 'offer') this.drawOffer(s);
     if (road.step === 'over') this.drawEnd(s);
   }
@@ -193,12 +206,82 @@ export class RoadPanel {
   // ------------------------------------------------------------------------------------------
   // L'équipage et les wagons
 
+  /** Ouvrages à poser sur les wagons, et gardes à poster. */
+  private worksRow(s: GameState): HTMLElement {
+    const works = s.survival?.works?.points ?? 0;
+    return h(
+      'div',
+      { class: 'rr-works' },
+      ...ROAD_WORKS.map((kind: WorkKind) => {
+        const cost = workCost(s, kind);
+        return h(
+          'button',
+          {
+            type: 'button',
+            class: `gp-btn${this.tool === kind ? ' primary' : ''}`,
+            disabled: cost > works,
+            title: WORKS[kind].text,
+            onclick: () => this.setTool(this.tool === kind ? null : kind),
+          },
+          `${WORKS[kind].name} · ${priceTag(cost)}`,
+        );
+      }),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `gp-btn${this.tool === 'remove' ? ' primary' : ''}`,
+          onclick: () => this.setTool(this.tool === 'remove' ? null : 'remove'),
+        },
+        'Reprendre',
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `gp-btn${this.tool === 'guard' ? ' primary' : ''}`,
+          title: 'Cliquez un garde, puis sa case.',
+          onclick: () => this.setTool(this.tool === 'guard' ? null : 'guard'),
+        },
+        'Poster un garde',
+      ),
+    );
+  }
+
+  private drawHalt(s: GameState): void {
+    const scroll = this.halt.querySelector('.gp-body')?.scrollTop ?? 0;
+    this.halt.replaceChildren(
+      ...haltPanel({
+        state: s,
+        world: this.session.world,
+        tab: this.haltTab,
+        setTab: (tab) => {
+          this.haltTab = tab;
+          if (tab !== 'ouvrages') this.setTool(null);
+          this.key = '';
+          this.refresh();
+          this.halt.querySelector('.gp-body')?.scrollTo(0, 0);
+        },
+        deal: (act) => {
+          if (act.do === 'leave') {
+            this.setTool(null);
+            sound.play('evenement', { duck: true });
+          }
+          if (!this.act({ type: 'roadHalt', act }) && act.do !== 'leave') sound.play('ui-clic');
+        },
+        works: () => this.worksRow(s),
+      }),
+    );
+    const body = this.halt.querySelector('.gp-body');
+    if (body) body.scrollTop = scroll;
+  }
+
   private drawCrew(s: GameState): void {
     const aboard = s.creatures.flatMap((c) => (c.companion ? [c.companion] : []));
     const toggle = (id: string): void => {
       const next = aboard.includes(id)
         ? aboard.filter((x) => x !== id)
-        : [...aboard.slice(aboard.length >= ROAD_CREW ? 1 : 0), id];
+        : [...aboard.slice(aboard.length >= berths(s) ? 1 : 0), id];
       if (!this.act({ type: 'roadCrew', companions: next })) sound.play('ui-clic');
     };
     const works = s.survival?.works?.points ?? 0;
@@ -213,7 +296,7 @@ export class RoadPanel {
       h(
         'div',
         { class: 'gp-body' },
-        h('h3', {}, `Deux recrues (${aboard.length}/${ROAD_CREW})`),
+        h('h3', {}, `Vos recrues (${aboard.length}/${berths(s)})`),
         h(
           'p',
           { class: 'gp-hint' },
@@ -239,11 +322,11 @@ export class RoadPanel {
             );
           }),
         ),
-        h('h3', {}, 'Aux rênes'),
+        h('h3', {}, `Aux rênes : ${s.road?.fuel ?? 0} braise`),
         h(
           'p',
           { class: 'gp-hint' },
-          'À chaque round, vous choisissez ce que votre pilote tente. Les spécialistes se paient en pièces de construction. Tombé, un pilote est perdu, et un garde le remplace.',
+          'À chaque round, vous choisissez ce que votre pilote tente. Les autres se paient en braise : autant de galops en moins. Tombé, un pilote est perdu, et un garde le remplace.',
         ),
         h(
           'div',
@@ -266,7 +349,7 @@ export class RoadPanel {
                 'span',
                 {},
                 h('b', {}, p.name),
-                h('i', {}, `${p.role} · ${p.cost ? priceTag(p.cost) : 'gratuit'}`),
+                h('i', {}, `${p.role} · ${p.cost ? `${p.cost} braise` : 'gratuit'}`),
                 h('small', { class: 'plus' }, p.strong),
                 p.weak ? h('small', { class: 'moins' }, p.weak) : null,
               ),
@@ -274,43 +357,7 @@ export class RoadPanel {
           }),
         ),
         h('h3', {}, `Sur les wagons : ${works} pièce${works > 1 ? 's' : ''} de construction`),
-        h(
-          'div',
-          { class: 'rr-works' },
-          ...ROAD_WORKS.map((kind: WorkKind) => {
-            const cost = workCost(s, kind);
-            return h(
-              'button',
-              {
-                type: 'button',
-                class: `gp-btn${this.tool === kind ? ' primary' : ''}`,
-                disabled: cost > works,
-                title: WORKS[kind].text,
-                onclick: () => this.setTool(this.tool === kind ? null : kind),
-              },
-              `${WORKS[kind].name} · ${priceTag(cost)}`,
-            );
-          }),
-          h(
-            'button',
-            {
-              type: 'button',
-              class: `gp-btn${this.tool === 'remove' ? ' primary' : ''}`,
-              onclick: () => this.setTool(this.tool === 'remove' ? null : 'remove'),
-            },
-            'Reprendre',
-          ),
-          h(
-            'button',
-            {
-              type: 'button',
-              class: `gp-btn${this.tool === 'guard' ? ' primary' : ''}`,
-              title: 'Cliquez un garde, puis sa case.',
-              onclick: () => this.setTool(this.tool === 'guard' ? null : 'guard'),
-            },
-            'Poster un garde',
-          ),
-        ),
+        this.worksRow(s),
         h(
           'p',
           { class: 'gp-hint' },
@@ -335,7 +382,7 @@ export class RoadPanel {
           },
           `Pilote : ${pilotOfTemplate(s.road?.pilot).name}`,
         ),
-        aboard.length < ROAD_CREW
+        aboard.length < berths(s)
           ? h('span', { class: 'gp-sub' }, 'Il reste de la place à bord.')
           : null,
         button(
@@ -413,6 +460,10 @@ export class RoadPanel {
         h('div', { class: 'who' }, ...who),
       );
     const cheap = parley.price === 'braise';
+    const again = (parley.count ?? 1) > 1;
+    const tail = wagonsOf(s).slice(-(parley.count ?? 1));
+    const lost = tail.map((v) => v.name).join(' et ');
+    const p = pursuitOf(s);
     this.offer.replaceChildren(
       h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, 'Monseigneur Midi')),
       h(
@@ -421,12 +472,16 @@ export class RoadPanel {
         h(
           'p',
           { class: 'story' },
-          'Le char blanc se range à votre hauteur, sans une arme sortie. Un homme immense s’y tient debout, le visage caché sous un masque de miroir : vous n’y voyez que vous. Autour, des chars, et des dizaines de fidèles qui se taisent.',
+          again
+            ? 'Le même char blanc, la même poussière. Il n’a pas changé de place depuis la dernière fois ; c’est vous qui êtes revenus à sa hauteur.'
+            : 'Le char blanc se range à votre hauteur, sans une arme sortie. Un homme immense s’y tient debout, le visage caché sous un masque de miroir : vous n’y voyez que vous. Autour, des chars, et des dizaines de fidèles qui se taisent.',
         ),
         h(
           'p',
           { class: 'story' },
-          '« Bonjour. Je suis Midi. Vous traînez de l’ombre derrière vous, mes enfants, et c’est lourd, l’ombre. Laissez-moi ce dernier wagon, avec ce qu’il porte. Vous passerez le col, et pendant deux rencontres personne ne vous touchera. Je tiens toujours parole. Demandez-leur. »',
+          again
+            ? '« Bonjour. Vous avez été raisonnables, et j’ai tenu parole. Cette fois, il m’en faut deux. Vous voyez bien que cela vous allège. »'
+            : '« Bonjour. Je suis Midi. Vous traînez de l’ombre derrière vous, mes enfants, et c’est lourd, l’ombre. Laissez-moi ce dernier wagon, avec ce qu’il porte. Vous roulerez jusqu’à la prochaine halte, et personne ne vous touchera. Je tiens toujours parole. Demandez-leur. »',
         ),
         parley.note
           ? h(
@@ -440,14 +495,19 @@ export class RoadPanel {
           'div',
           { class: 'sv-choices' },
           choice(
-            cheap ? `Payer ${BRAISE_PRICE} mesures de braise` : 'Céder la Tour',
+            cheap ? `Payer ${BRAISE_PRICE} mesures de braise` : `Céder ${lost.replace(/^L/, 'l').replace(/ et L/g, ' et l')}`,
             [
               cheap
                 ? fx(['La poursuite n’a pas lieu', true], [`−${BRAISE_PRICE} braise`, false])
                 : fx(
                     ['La poursuite n’a pas lieu', true],
-                    ['Les Cavaliers vous laissent en paix pendant deux rencontres', true],
-                    ['La Tour, sa baliste et tout ce qu’elle porte sont perdus', false],
+                    [`${lost} et tout ce qu’il y a dessus : perdus`, false],
+                    [
+                      again
+                        ? 'Vous arrivez, mais sans avoir gagné'
+                        : 'Ni pièces ni braise à la halte, et il demandera plus la prochaine fois',
+                      false,
+                    ],
                   ),
             ],
             [button('Accepter', () => say('accept'))],
@@ -487,7 +547,7 @@ export class RoadPanel {
                 { class: 'gp-hint' },
                 'Toujours possible, sans jet. Il s’incline, et il s’éloigne.',
               ),
-              fx([`Poursuite : ${PURSUIT_ROUNDS} rounds jusqu’au col de la Mâchoire`, null]),
+              fx([`Poursuite : ${p.rounds} rounds. Au bout : ${p.goal}`, null]),
             ],
             [button('Refuser', () => say('refuse'), { primary: true })],
           ),
@@ -513,6 +573,8 @@ export class RoadPanel {
           ? h('span', { class: 'warn' }, 'lancée, −2 aux attaques')
           : h('span', {}, 'au pas de course');
     const next = roadBeat(s, round + 1);
+    const p = pursuitOf(s);
+    const mood = moodOf(s);
     const bar = (now: number, top: number): HTMLElement =>
       h(
         'span',
@@ -523,13 +585,20 @@ export class RoadPanel {
       h(
         'div',
         { class: 'rr-line' },
-        h('b', {}, `Round ${Math.min(round, PURSUIT_ROUNDS)}/${PURSUIT_ROUNDS}`),
+        h('b', {}, `${p.name} · round ${Math.min(round, p.rounds)}/${p.rounds}`),
         h(
           'span',
           { class: 'rr-item' },
           'Grand-Mère',
           bar(beast?.dead ? 0 : (beast?.hp ?? 0), max),
           `${beast?.dead ? 0 : (beast?.hp ?? 0)}`,
+          mood === 'calm'
+            ? null
+            : h(
+                'span',
+                { class: mood === 'tender' ? 'ok' : 'warn', title: MOODS[mood].text },
+                MOODS[mood].name,
+              ),
           pace,
         ),
         ...road.vehicles
@@ -673,7 +742,7 @@ export class RoadPanel {
     const road = s.road;
     const report = road?.report;
     if (!road || !report) return;
-    const t = road.tally;
+    const t = wholeTally(road);
     const by = Object.values(s.survival?.tally?.by ?? {}).sort((a, b) => b.damage - a.damage);
     const line = (label: string, text: string): HTMLElement =>
       h('p', { class: 'rr-fact' }, h('b', {}, label), ` ${text}`);
@@ -724,12 +793,12 @@ export class RoadPanel {
         h(
           'p',
           { class: 'gp-hint' },
-          'Rogue Road est en chantier : cette poursuite est la première étape. Pas de score, rejouez-la autant que vous voulez.',
+          'Rogue Road est en chantier : trois poursuites et deux haltes, en attendant la carte de route. Pas de score.',
         ),
         h(
           'div',
           { class: 'sv-run-buttons' },
-          button('Nouvelle poursuite', () => this.links.restart(), { primary: true }),
+          button('Repartir', () => this.links.restart(), { primary: true }),
           button('Accueil', () => this.links.home()),
           button('Voir la route', () => this.end.classList.add('hidden')),
         ),

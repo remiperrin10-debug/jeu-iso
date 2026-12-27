@@ -607,6 +607,31 @@ export function waveRepelled(ctx: Ctx, group: string): void {
   regroupInside(ctx);
   // Lot 8 : préparatifs quotidiens : les orbes de Lumière s'éteignent.
   s.lights = [];
+  restParty(ctx);
+  refillForgotten(ctx);
+  const triumph = isTriumph(run);
+  const won = triumph || (run.wave >= WAVE_COUNT && !run.endless);
+  const gold = goldOf(s, run.wave) + (hasRelic(s, 'passeur') ? fallen.length * 100 : 0);
+  run.phase = won ? 'won' : 'prep';
+  if (won) run.victory = true;
+  if (triumph) run.triumph = true;
+  else spoils(ctx, fallen, gold);
+  ageScars(s);
+  // Lot 9 : un point d'héroïsme par vague repoussée.
+  if (!won && !hasPact(s, 'etoile')) gainHeroPoints(ctx, `vague ${run.wave} repoussée`);
+  ctx.events.push({ type: 'waveEnded', wave: run.wave, result: won ? 'won' : 'repelled' });
+  log(
+    ctx,
+    'turn',
+    won
+      ? `${bossById(run.boss?.id)?.name ?? 'Le chef de guerre'} : vaincu ! Les ${triumph ? SECOND_HALF : WAVE_COUNT} vagues sont repoussées ! (${run.kills} ennemis, ${run.xp} XP)`
+      : `Vague ${run.wave} repoussée ! ${challenger ? 'Challenger : ni soins ni réparations' : 'Chacun récupère la moitié de ses PV perdus ; les ouvrages sont réparés'} ; +${formatMoney(gold)}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
+  );
+}
+
+/** Le repos entre deux combats : les sorts et les états, pas les PV. */
+export function restParty(ctx: Ctx): void {
+  const s = ctx.s;
   // Sorts : emplacements, objet lié et focalisation reviennent (« tout est récupéré »).
   for (const c of s.creatures) {
     if (c.side !== 'party' || c.dead) continue;
@@ -636,25 +661,6 @@ export function waveRepelled(ctx: Ctx, group: string): void {
       c.spellcasting.focusPoints = t.spellcasting?.focus?.points ?? 0;
     }
   }
-  refillForgotten(ctx);
-  const triumph = isTriumph(run);
-  const won = triumph || (run.wave >= WAVE_COUNT && !run.endless);
-  const gold = goldOf(s, run.wave) + (hasRelic(s, 'passeur') ? fallen.length * 100 : 0);
-  run.phase = won ? 'won' : 'prep';
-  if (won) run.victory = true;
-  if (triumph) run.triumph = true;
-  else spoils(ctx, fallen, gold);
-  ageScars(s);
-  // Lot 9 : un point d'héroïsme par vague repoussée.
-  if (!won && !hasPact(s, 'etoile')) gainHeroPoints(ctx, `vague ${run.wave} repoussée`);
-  ctx.events.push({ type: 'waveEnded', wave: run.wave, result: won ? 'won' : 'repelled' });
-  log(
-    ctx,
-    'turn',
-    won
-      ? `${bossById(run.boss?.id)?.name ?? 'Le chef de guerre'} : vaincu ! Les ${triumph ? SECOND_HALF : WAVE_COUNT} vagues sont repoussées ! (${run.kills} ennemis, ${run.xp} XP)`
-      : `Vague ${run.wave} repoussée ! ${challenger ? 'Challenger : ni soins ni réparations' : 'Chacun récupère la moitié de ses PV perdus ; les ouvrages sont réparés'} ; +${formatMoney(gold)}.${run.pendingLevel ? ` Niveau ${run.pendingLevel} !` : ''}`,
-  );
 }
 
 /**

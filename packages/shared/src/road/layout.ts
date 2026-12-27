@@ -4,6 +4,7 @@
  * (Aucune règle ici : les cartes et le monde lisent ce fichier.)
  */
 import { isPilot } from '../data/roadPilots.ts';
+import { WAGONS } from '../data/wagons.ts';
 import { indexMap } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, CellDecor } from '../grid/types.ts';
@@ -15,27 +16,22 @@ export const ROAD_MAP = 'route';
 /** Là où attendent ceux qui sont tombés jusqu'à la fin du combat. */
 export const ROADSIDE = 'poussiere';
 
-export const ROAD_W = 36;
+/** Assez long pour six wagons et un char derrière. */
+export const ROAD_W = 58;
 export const ROAD_H = 20;
 /** Hauteur des planchers (niveaux de 5 ft). */
 export const DECK = 2;
 /** Convoi : rangées 8 à 11. */
 export const CONVOY_TOP = 8;
 export const CONVOY_BOTTOM = 11;
-export const CONVOY_END = 26;
 /** Le siège des rênes, juste derrière Grand-Mère. */
 export const BENCH_X = 6;
 
 /** Positions le long du convoi : Grand-Mère, Plateau, Dortoir, Tour, puis la queue. */
 export const SLOTS: readonly number[] = [2, 8, 15, 22, 29];
-export const SLOT_NAMES: readonly string[] = [
-  'de Grand-Mère',
-  'du Plateau',
-  'du Dortoir',
-  'de la Tour',
-  'de la queue du convoi',
-];
-export const LAST_SLOT = SLOTS.length - 1;
+export const slotsOf = (s: Pick<GameState, 'road'>): readonly number[] => s.road?.slots ?? SLOTS;
+export const slotX = (s: Pick<GameState, 'road'>, slot: number): number => slotsOf(s)[slot] ?? 0;
+export const lastSlot = (s: Pick<GameState, 'road'>): number => slotsOf(s).length - 1;
 
 /** Dessin d'un véhicule : une lettre par case. */
 const PLANS: Readonly<Record<WagonKind | ChariotKind, readonly string[]>> = {
@@ -44,13 +40,18 @@ const PLANS: Readonly<Record<WagonKind | ChariotKind, readonly string[]>> = {
   plateau: ['....o.', '......', '......', '.o....'],
   dortoir: [' #=##=#', '+......', '+......', ' #=##=#'],
   tour: [' ......', '+./^^^.', '+..^^^.', ' ......'],
+  // s foyer de pierre ; g plantes ; T cuve ; S pierre ; w vitrail ; = barreaux
+  forge: [' .ss...', '+......', '+....o.', ' ......'],
+  serre: [' gg.gg.', '+......', '+......', ' gg.gg.'],
+  citerne: [' ......', '+.TTT..', '+.TTT..', ' ......'],
+  chapelle: [' Sw..wS', '+......', '+......', ' Sw..wS'],
+  cage: [' ......', '+.=..=.', '+.=..=.', ' ......'],
   char: ['....', '....'],
   lourd: ['.....', '.....', '.....'],
   chaire: ['.....', './^^.', '.....'],
 };
 
-export const isWagon = (v: Pick<RoadVehicle, 'kind'>): boolean =>
-  v.kind === 'plateau' || v.kind === 'dortoir' || v.kind === 'tour';
+export const isWagon = (v: Pick<RoadVehicle, 'kind'>): boolean => v.kind in WAGONS;
 
 export const vehicleSize = (kind: RoadVehicle['kind']): { w: number; h: number } => ({
   w: PLANS[kind][0]?.length ?? 0,
@@ -63,6 +64,11 @@ const GLYPHS: Readonly<Record<string, Partial<Cell> & { decor: CellDecor }>> = {
   o: { z: DECK + 1, walkable: false, decor: 'wood' },
   '#': { z: DECK + 2, walkable: false, decor: 'wood' },
   '=': { z: DECK + 2, walkable: false, decor: 'wood', opening: 'window' },
+  s: { z: DECK + 1, walkable: false, decor: 'stone' },
+  g: { z: DECK + 1, walkable: false, decor: 'foliage' },
+  T: { z: DECK + 2, walkable: false, decor: 'water' },
+  S: { z: DECK + 2, walkable: false, decor: 'stone' },
+  w: { z: DECK + 2, walkable: false, decor: 'stone', opening: 'window' },
   '/': { z: DECK + 1, walkable: true, stairs: true, decor: 'wood' },
   '^': { z: DECK + 2, walkable: true, decor: 'wood' },
 };
@@ -151,7 +157,7 @@ export function ridersOf(s: GameState, v: RoadVehicle): Creature[] {
 
 /** Sur le convoi (Grand-Mère comprise). */
 export const onConvoy = (p: { x: number; y: number }): boolean =>
-  p.y >= CONVOY_TOP && p.y <= CONVOY_BOTTOM && p.x <= CONVOY_END;
+  p.y >= CONVOY_TOP && p.y <= CONVOY_BOTTOM;
 
 /** Au siège des rênes. */
 export const onBench = (p: { x: number; y: number }): boolean =>
@@ -182,8 +188,34 @@ export const chariotsOf = (s: GameState): RoadVehicle[] =>
 
 /** Le wagon (ou Grand-Mère : undefined) à hauteur de cette position. */
 export function wagonAtSlot(s: GameState, slot: number): RoadVehicle | undefined {
-  const x = (SLOTS[slot] ?? 0) + 1;
+  const x = slotX(s, slot) + 1;
   return wagonsOf(s).find((w) => x >= w.x && x < w.x + vehicleSize(w.kind).w);
+}
+
+/** « de la Tour », « de la queue du convoi ». */
+export function slotName(s: GameState, slot: number): string {
+  if (slot === 0) return 'de Grand-Mère';
+  const w = wagonAtSlot(s, slot);
+  return w ? WAGONS[w.kind as WagonKind].of : 'de la queue du convoi';
+}
+
+/** Le wagon de cette sorte, s'il roule encore et n'est pas brisé : ses effets jouent. */
+export const working = (s: GameState, kind: WagonKind): RoadVehicle | undefined =>
+  s.road?.vehicles.find((v) => v.kind === kind && v.hp > 0);
+
+/** Abscisses du convoi rangé dans cet ordre, et positions des chars à côté. */
+export function convoyLayout(kinds: readonly WagonKind[]): { xs: number[]; slots: number[] } {
+  const xs: number[] = [];
+  const slots = [2];
+  let x = BENCH_X + 1;
+  for (const kind of kinds) {
+    const { w } = vehicleSize(kind);
+    xs.push(x);
+    slots.push(x + Math.round((w - 4) / 2));
+    x += w;
+  }
+  slots.push(x + 2);
+  return { xs, slots };
 }
 
 /** Le conducteur de ce char tient-il encore les rênes ? */

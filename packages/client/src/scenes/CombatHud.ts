@@ -97,6 +97,16 @@ import {
   leapFeet,
   leapTargets,
   orderFuel,
+  FORGE_HP,
+  HOSE_FEET,
+  RIG_DC,
+  couplingInReach,
+  cutLoss,
+  litInReach,
+  vehicleAt,
+  wagonActCost,
+  wagonActProblem,
+  wagonsOf,
   orderSkill,
   orderForecast,
   nextToCoverFeature,
@@ -603,6 +613,7 @@ export class CombatHud extends Phaser.Scene {
       tip: 'Prendre la place du pilote : un ordre par round. S’il a seulement tenu droit, vous pouvez encore en donner un autre.',
       run: () => this.openPopover('Quel ordre à Grand-Mère ?', reins),
     });
+    this.wagonActions(me, list, noAction);
     const hooked = hookInReach(s, me);
     if (hooked)
       list.unshift({
@@ -622,6 +633,119 @@ export class CombatHud extends Phaser.Scene {
         tip: 'Se jeter à terre (1 action) : l’arche basse passe au-dessus. −2 à vos attaques, pris au dépourvu, une action pour se relever.',
         run: () => this.act({ type: 'dropProne', creatureId: me.id }),
       });
+  }
+
+  /** Lot 2 : décrocher, la Forge, la Citerne, la Cage. */
+  private wagonActions(me: Creature, list: ActionButton[], noAction: string | undefined): void {
+    const s = this.state;
+    const road = s.road;
+    if (!road || me.prone) return;
+    const add = (
+      label: string,
+      why: string | null | undefined,
+      tip: string,
+      run: () => void,
+    ): void =>
+      void list.unshift({
+        tab: 'actions',
+        label,
+        enabled: !why,
+        ...(why ? { why } : {}),
+        tip,
+        run,
+      });
+    const left = s.combat?.actionsLeft ?? 0;
+    const w = couplingInReach(s, me);
+    if (w) {
+      const loss = cutLoss(s, w);
+      const lines = [
+        `Perdus pour de bon : ${loss.wagons.join(', ')}`,
+        ...(loss.ours.length
+          ? [
+              `Les vôtres encore dessus : ${loss.ours.join(', ')} (ils ont ce round pour passer devant)`,
+            ]
+          : []),
+        ...(loss.foes.length ? [`Ennemis à bord : ${loss.foes.join(', ')}`] : []),
+        ...(loss.hooked.length ? [`Emporté avec : ${loss.hooked.join(', ')}`] : []),
+      ].join('\n');
+      const cut = (rig: boolean): ActionButton => {
+        const why =
+          (left < (rig ? 2 : 1) ? `Il faut ${rig ? 2 : 1} action${rig ? 's' : ''}` : undefined) ??
+          (rig && road.fuel < 1 ? 'Plus de braise' : undefined);
+        return {
+          label: rig
+            ? `Piéger et décrocher ◆◆ · 1 braise${why ? ` · ${why}` : ''}`
+            : `Décrocher ◆${why ? ` · ${why}` : ''}`,
+          enabled: !why,
+          ...(why ? { why } : {}),
+          tip: `${lines}\n${rig ? `En quittant la route, ${w.name} explose : 6d6 de feu aux chars qui le longent ou le suivent, et à leurs équipages (Réflexes DD ${RIG_DC}).` : 'Au début du prochain round, tout cela reste derrière.'}`,
+          run: () =>
+            this.act({
+              type: 'uncouple',
+              creatureId: me.id,
+              vehicleId: w.id,
+              ...(rig ? { rig } : {}),
+            }),
+        };
+      };
+      add(
+        `Décrocher ${w.name.replace(/^L/, 'l')} ▸`,
+        noAction,
+        `${lines}\nCliquez pour choisir : le décrocher, ou le piéger d’abord.`,
+        () => this.openPopover(`On perd ${loss.wagons.join(', ')}`, [cut(false), cut(true)]),
+      );
+    }
+    const on = vehicleAt(s, me.pos)?.kind;
+    if (on === 'forge') {
+      const why = wagonActProblem(s, me, 'forge');
+      const cost = '◆'.repeat(wagonActCost(s, 'forge'));
+      add(
+        `Réparer un wagon ${cost} ▸`,
+        why,
+        `À la Forge : +${FORGE_HP} PV à un wagon, une fois par round. Réparé à temps, un wagon qui se décroche tient de nouveau.`,
+        () =>
+          this.openPopover(
+            'Quel wagon ?',
+            wagonsOf(s)
+              .filter((x) => x.hp < x.hpMax && !x.cut)
+              .map((x) => ({
+                label: `${x.name} · ${x.hp}/${x.hpMax} PV`,
+                enabled: true,
+                run: () =>
+                  this.act({ type: 'wagonAct', creatureId: me.id, wagon: 'forge', targetId: x.id }),
+              })),
+          ),
+      );
+    }
+    if (on === 'citerne') {
+      const why = wagonActProblem(s, me, 'citerne');
+      add(
+        `Éteindre une Mèche ${'◆'.repeat(wagonActCost(s, 'citerne'))} ▸`,
+        why,
+        `À la Citerne : une Mèche allumée à ${HOSE_FEET} ft est éteinte, sans jet. Elle devra se rallumer.`,
+        () =>
+          this.openPopover(
+            'Laquelle ?',
+            litInReach(s, me).map((x) => ({
+              label: x.name,
+              enabled: true,
+              run: () =>
+                this.act({ type: 'wagonAct', creatureId: me.id, wagon: 'citerne', targetId: x.id }),
+            })),
+          ),
+      );
+    }
+    if (on === 'cage') {
+      const cage = road.vehicles.find((v) => v.kind === 'cage');
+      add(
+        'Ouvrir la Cage ◆',
+        wagonActProblem(s, me, 'cage'),
+        cage?.up === 'a'
+          ? 'Lâcher la bête des sables, muselée : elle ne s’en prend qu’aux ennemis.'
+          : 'Lâcher la bête des sables : elle se jette sur le plus proche, ami ou ennemi.',
+        () => this.act({ type: 'wagonAct', creatureId: me.id, wagon: 'cage' }),
+      );
+    }
   }
 
   private openPopover(title: string, items: ActionButton[]): void {

@@ -371,11 +371,11 @@ export class HeroSetupForm {
       return h(
         'div',
         { class: 'hb-field' },
-        h('label', { class: 'hb-label' }, 'La Route de Midi'),
+        h('label', { class: 'hb-label' }, 'La Route'),
         h(
           'p',
           { class: 'hb-road' },
-          'Un convoi de trois wagons, tiré par Grand-Mère, sur la bande de crépuscule entre le jour brûlant et la nuit. Un prophète au masque de miroir veut votre dernier wagon. Dix rounds de poursuite, chars contre wagons : on saute à bord, on pousse dans le vide, on tient les rênes. Règles Challenger. Mode en chantier : une seule rencontre, sans score.',
+          'Un convoi de trois wagons, tiré par Grand-Mère, sur la bande de crépuscule entre le jour brûlant et la nuit. Trois poursuites, chars contre wagons : on saute à bord, on pousse dans le vide, on choisit ce que tente le pilote. Entre deux, une halte pour réparer, soigner, atteler d’autres wagons. Règles Challenger. Mode en chantier : pas encore de carte de route ni de score.',
         ),
       );
     const daily = this.handlers.daily;

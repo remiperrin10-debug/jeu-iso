@@ -129,6 +129,8 @@ import {
   threadEnds,
   threadLength,
   awaitsOrder,
+  lastSlot,
+  slotX,
   isPilot,
   leapTargets,
   occupant,
@@ -363,8 +365,10 @@ const FRIEND_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><g fill="none" stroke="#102010" stroke-width="5"><circle cx="16" cy="16" r="10"/><path d="M16 1v9M16 22v9M1 16h9M22 16h9"/></g><g fill="none" stroke="#6fe07a" stroke-width="2.4"><circle cx="16" cy="16" r="10"/><path d="M16 1v9M16 22v9M1 16h9M22 16h9"/></g></svg>',
 )}") 16 16, crosshair`;
 
+const lastSlotX = (s: GameState): number => slotX(s, lastSlot(s));
+
 /** Hauteur que prend en bas la fenêtre « Que tente le Cocher ? ». */
-const ORDERS_PX = 190;
+const ORDERS_PX = 230;
 
 export class WorldScene extends Phaser.Scene {
   private session!: Session;
@@ -1019,7 +1023,8 @@ export class WorldScene extends Phaser.Scene {
     if (!run) return;
     this.refreshArt(this.creature(run.heroId));
     // Rogue Road : un autre pilote a pris les rênes.
-    if (this.session.state.road?.step === 'crew')
+    const step = this.session.state.road?.step;
+    if (step === 'crew' || step === 'halt')
       this.refreshArt(this.session.state.creatures.find((c) => isPilot(c.templateId)));
   }
   private refreshArt(c: Creature | undefined): void {
@@ -1121,6 +1126,7 @@ export class WorldScene extends Phaser.Scene {
   /** Aligne tous les pions sur l'état (PV, états, positions des pions immobiles, anneaux). */
   private syncAll(snap = false): void {
     this.refreshHeroArt();
+    this.frameHalt();
     const state = this.session.state;
     const combat = state.combat;
     this.removeGoneViews();
@@ -1153,6 +1159,13 @@ export class WorldScene extends Phaser.Scene {
     this.road?.sync(state);
     this.frameDuel();
     const doubled = state.survival?.works?.herses ?? [];
+    // La bête sort de sa Cage.
+    const loose = state.road?.loosed && this.creature('bete-cage');
+    if (loose && !loose.dead && !this.views.has(loose.id)) this.addMissingViews();
+    // Rogue Road : leur char n'a pas encore glissé à l'écran ; ils partiront avec lui.
+    const waiting = new Set(
+      snap ? [] : this.queue.flatMap((e) => (e.type === 'vehicleMoved' ? e.riders : [])),
+    );
     for (const c of state.creatures) {
       const v = this.views.get(c.id);
       if (!v) continue;
@@ -1164,7 +1177,8 @@ export class WorldScene extends Phaser.Scene {
         this.session.world.templates[c.templateId] ? maxHpOf(this.session.world, c) : 1,
         !!combat && (combat.order.includes(c.id) || !!c.summon || !!c.structure),
       );
-      if ((snap || !v.moving) && !samePos(v.gridPos, c.pos)) v.snapTo(c.pos, c.facing);
+      if (!waiting.has(c.id) && (snap || !v.moving) && !samePos(v.gridPos, c.pos))
+        v.snapTo(c.pos, c.facing);
       else if (!v.moving) v.setFacing(c.facing);
       v.setRing(
         combat
@@ -1353,14 +1367,32 @@ export class WorldScene extends Phaser.Scene {
   // Rogue Road : véhicules
 
   /** Toute la largeur de la route à l'écran. */
-  private frameRoad(covered = 0): void {
+  private frameRoad(covered = 0, left = 0): void {
     const cam = this.cameras.main;
-    const zoom = Math.min(cam.zoom, Math.max(0.6, this.scale.width / 2050));
+    // De Grand-Mère à la place derrière le dernier wagon, plus un char.
+    const end = lastSlotX(this.session.state) + 4;
+    const zoom = Math.min(
+      cam.zoom,
+      Math.max(0.5, ((this.scale.width - left) * (left ? 44 : 33)) / 2050 / end),
+    );
     cam.zoomTo(zoom, 700, 'Sine.easeInOut');
-    const at = gridToScreen(16, 10.6, 1);
+    const at = gridToScreen(end / 2 - 0.5, 10.6, 1);
     // `covered` : hauteur d'écran cachée en bas par une fenêtre.
-    this.cameraCtl.centerOn(at.x, at.y + covered / 2 / zoom, true);
+    // Et le bandeau de la poursuite, en haut.
+    const top = left ? 0 : 70;
+    this.cameraCtl.centerOn(at.x - left / 2 / zoom, at.y + (covered - top) / 2 / zoom, true);
   }
+
+  /** À l'arrêt, le convoi entier à droite de la fenêtre ; il se recadre quand il s'allonge. */
+  private frameHalt(): void {
+    const road = this.session.state.road;
+    if (!road || (road.step !== 'crew' && road.step !== 'halt') || this.queue.length > 0) return;
+    const key = `${road.step}${road.stage ?? 1}:${road.vehicles.length}`;
+    if (key === this.haltSeen) return;
+    this.haltSeen = key;
+    this.frameRoad(0, Math.min(580, this.scale.width * 0.4));
+  }
+  private haltSeen = '';
 
   /** Redessine les cases d'après les véhicules affichés, en gardant les pions. */
   private redrawRoad(): void {

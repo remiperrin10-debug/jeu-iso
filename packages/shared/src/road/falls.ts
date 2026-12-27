@@ -20,16 +20,36 @@ import {
 import { GRAB_EDGE_DC } from '../combat/chasm.ts';
 import { heroPointsEligible, heroPointsOf } from '../combat/heroPoints.ts';
 import { MIDI_ID } from '../data/roadFoes.ts';
+import { WAGONS } from '../data/wagons.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
 import type { Creature } from '../state/types.ts';
 import { boardSkill, braced, weaveDc } from './board.ts';
-import { ROADSIDE, ROAD_MAP, isWagon, onConvoy, ridersOf, vehicleAt, wagonsOf } from './layout.ts';
-import type { RoadVehicle } from './types.ts';
+import {
+  ROADSIDE,
+  ROAD_MAP,
+  chariotsOf,
+  isWagon,
+  onConvoy,
+  ridersOf,
+  vehicleAt,
+  wagonAtSlot,
+  wagonsOf,
+  working,
+} from './layout.ts';
+import type { RoadVehicle, WagonKind } from './types.ts';
 import { roadMoved } from './vehicles.ts';
 
 /** Solidité des véhicules (structure en bois, GM Core p. 252, arrondie pour des chars légers). */
 export const VEHICLE_HARDNESS = 5;
+export function solidity(s: Ctx['s'], v: RoadVehicle): number {
+  if (!isWagon(v)) return VEHICLE_HARDNESS;
+  return (
+    VEHICLE_HARDNESS +
+    (v.kind === 'plateau' && v.up === 'b' ? 5 : 0) +
+    (working(s, 'forge')?.up === 'b' ? 3 : 0)
+  );
+}
 
 /** Case libre la plus en arrière du convoi. */
 function rearCell(ctx: Ctx, who: Creature): Pos | undefined {
@@ -41,6 +61,7 @@ function rearCell(ctx: Ctx, who: Creature): Pos | undefined {
         c.walkable &&
         onConvoy(c) &&
         !!vehicleAt(ctx.s, c) &&
+        vehicleAt(ctx.s, c)?.leaving === undefined &&
         !occupant(ctx.s, ROAD_MAP, c, who.id) &&
         !(ctx.s.traps ?? []).some((t) => t.pos.x === c.x && t.pos.y === c.y),
     )
@@ -152,6 +173,11 @@ export function loseVehicle(ctx: Ctx, v: RoadVehicle, why: string): void {
   const road = s.road;
   if (!road) return;
   const aboard = ridersOf(s, v);
+  // Un char accroché part avec le wagon qu'il tenait.
+  if (isWagon(v))
+    for (const o of chariotsOf(s))
+      if (o.hooked && wagonAtSlot(s, o.slot ?? 0) === v)
+        loseVehicle(ctx, o, 'est emporté avec le wagon qu’il tenait');
   log(ctx, 'turn', `${v.name} ${why}.`);
   ctx.events.push({ type: 'vehicleLost', vehicleId: v.id, name: v.name });
   if (isWagon(v)) road.tally = { ...road.tally, wagons: [...road.tally.wagons, v.name] };
@@ -168,18 +194,25 @@ export function loseVehicle(ctx: Ctx, v: RoadVehicle, why: string): void {
 }
 
 /** Dégâts à un véhicule. Un wagon brisé tient tant que d'autres le suivent ; la queue se décroche. */
-export function hurtVehicle(ctx: Ctx, v: RoadVehicle, amount: number, by: string): void {
+export function hurtVehicle(ctx: Ctx, v: RoadVehicle, raw: number, by: string, fire = false): void {
+  const burns = fire && isWagon(v) && !!WAGONS[v.kind as WagonKind].burns;
+  const amount = burns ? raw * 2 : raw;
+  const hard = solidity(ctx.s, v);
   const road = ctx.s.road;
   if (!road) return;
-  const after = Math.max(0, amount - VEHICLE_HARDNESS);
+  const after = Math.max(0, amount - hard);
   if (after <= 0) {
-    log(ctx, 'damage', `${by} : ${v.name} encaisse (Solidité ${VEHICLE_HARDNESS}).`);
+    log(ctx, 'damage', `${by} : ${v.name} encaisse (Solidité ${hard}).`);
     return;
   }
   const dealt = Math.min(v.hp, after);
   v.hp -= dealt;
   ctx.events.push({ type: 'vehicleHit', vehicleId: v.id, amount: after, by });
-  log(ctx, 'damage', `${by} : ${v.name} perd ${after} PV (${v.hp}/${v.hpMax}).`);
+  log(
+    ctx,
+    'damage',
+    `${by} : ${v.name} ${burns ? 's’embrase et ' : ''}perd ${after} PV (${v.hp}/${v.hpMax}).`,
+  );
   if (v.hp > 0) return;
   if (!isWagon(v)) {
     if (v.leaving === undefined) {
@@ -195,7 +228,7 @@ export function hurtVehicle(ctx: Ctx, v: RoadVehicle, amount: number, by: string
     if (after > dealt) hurtVehicle(ctx, tail, after - dealt, `Les attelages de ${v.name}`);
     return;
   }
-  if (v.leaving !== undefined) return;
+  if (v.leaving !== undefined || ctx.s.road?.step !== 'chase') return;
   v.leaving = (ctx.s.combat?.round ?? 0) + 2;
   call(
     ctx,
@@ -227,14 +260,21 @@ export function jolt(
   for (const c of [...who]) {
     if (c.dead || c.structure || c.mapId !== ROAD_MAP || !ctx.s.creatures.includes(c)) continue;
     if (templateOf(ctx.world, c).engine) continue;
+    // Tour au parapet : rien ne s'y passe. Plateau aux rambardes : on s'y tient mieux.
+    const on = vehicleAt(ctx.s, c.pos);
+    if (on?.kind === 'tour' && on.up === 'b') continue;
+    const rail = on?.kind === 'plateau' && on.up === 'a' && c.side === 'party';
     const degree = rollCheck(
       ctx,
       c,
-      [...saveParts(ctx.world, c, 'reflex', 0, true), ...braced(ctx.s, c)],
+      [
+        ...saveParts(ctx.world, c, 'reflex', 0, true),
+        ...(rail ? [{ label: 'rambardes', value: 2 }] : braced(ctx.s, c)),
+      ],
       dc,
       { label },
     );
-    if (degree === 'critFailure' && edgeFalls(c)) fallOffRoad(ctx, c, toPos(c.pos));
+    if (degree === 'critFailure' && edgeFalls(c) && !rail) fallOffRoad(ctx, c, toPos(c.pos));
     else if (degree === 'failure' || degree === 'critFailure')
       setProne(ctx, c, label.toLowerCase());
   }

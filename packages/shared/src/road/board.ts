@@ -11,6 +11,7 @@ import type { Creature, GameState, World } from '../state/types.ts';
 import { pilotOfTemplate } from '../data/roadPilots.ts';
 import type { Pilot } from '../data/roadPilots.ts';
 import { onConvoy } from './layout.ts';
+import { moodOf } from './mood.ts';
 
 export const BOARD_DC = 18;
 
@@ -25,7 +26,9 @@ export const weaveDc = (s: GameState): number => driverTalent(s).weaveDc ?? BOAR
 
 /** Ce que l'allure tenue donne aux nôtres sur le convoi, ce round-ci. */
 export const heldBonus = (s: GameState): { attack: number; ac: number } =>
-  isHeld(s) ? (driverTalent(s).steady ?? { attack: 1, ac: 0 }) : { attack: 0, ac: 0 };
+  isHeld(s) && moodOf(s) !== 'hungry'
+    ? (driverTalent(s).steady ?? { attack: 1, ac: 0 })
+    : { attack: 0, ac: 0 };
 
 export const isWeaving = (s: GameState): boolean =>
   !!s.road && !!s.combat && s.road.weaving === s.combat.round;

@@ -15,6 +15,7 @@ import type { Cell, Pos } from '../grid/types.ts';
 import { shortestPathTree } from '../pathfinding/dijkstra.ts';
 import { canAct, distanceFeet, inMeleeReach } from '../rules/geometry.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
+import { isLoosed } from './convoy.ts';
 import { ORDERS, driveProblem, hookInReach, isRepeat } from './drive.ts';
 import { FUSE_LEAP, blastCells, fuseCells, fuseOf } from './fuse.ts';
 import {
@@ -271,6 +272,7 @@ function planAlly(s: GameState, world: World, me: Creature): Plan | null {
   const combat = s.combat;
   if (!combat || me.prone || me.restraint || immobilizedByEffect(me)) return null;
   if (awaitsOrder(s)?.id === me.id) return pilotChoice(s, me);
+  if (isLoosed(me)) return planBeast(s, world, me);
   // Plus de pilote au siège : un garde y court (le Cocher d'abord, s'il a été délogé).
   if (me.npcAlly && !pilotOf(s) && !heldByHero(s)) {
     const first = s.creatures.find(
@@ -310,6 +312,48 @@ function planAlly(s: GameState, world: World, me: Creature): Plan | null {
       });
   }
   return null;
+}
+
+/** La bête de la Cage : le plus proche, ami ou ennemi (seulement l'ennemi, muselée). */
+function planBeast(s: GameState, world: World, me: Creature): Plan {
+  const combat = s.combat;
+  const index = world.maps[ROAD_MAP];
+  if (!combat || !index) return end(me);
+  const tame = s.road?.vehicles.some((v) => v.kind === 'cage' && v.up === 'a');
+  const prey = s.creatures
+    .filter(
+      (c) =>
+        c.id !== me.id &&
+        c.mapId === ROAD_MAP &&
+        !c.dead &&
+        c.hp > 0 &&
+        !c.structure &&
+        (!tame || c.side === 'enemy'),
+    )
+    .sort((a, b) => distanceFeet(me.pos, a.pos) - distanceFeet(me.pos, b.pos));
+  const touch = prey.filter((x) => inMeleeReach(world, me, x));
+  if (touch[0]) {
+    const x = touch[0];
+    const best = attacksOf(world, me).find(
+      (a) => evaluateStrike(s, world, me, x, a.weaponId).possible,
+    );
+    if (!best || combat.attacksThisTurn >= 2) return end(me);
+    return {
+      type: 'strike',
+      creatureId: me.id,
+      targetId: x.id,
+      weaponId: best.weaponId,
+      note: `${me.name} se jette sur ${x.name}.`,
+    };
+  }
+  for (const x of prey.slice(0, 6)) {
+    const run = walkOff(s, world, me, (p) => distanceFeet({ ...p, layer: 0 }, x.pos) <= 5);
+    if (run) return { ...run, note: `${me.name} court vers ${x.name}.` };
+  }
+  return (
+    planJump(s, world, me, (p) => !onConvoy(p)) ??
+    end(me, `${me.name} gronde, sans personne à mordre.`)
+  );
 }
 
 /** Un personnage du joueur mène la bête : on ne lui prend pas les rênes. */
