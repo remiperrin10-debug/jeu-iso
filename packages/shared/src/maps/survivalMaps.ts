@@ -408,7 +408,7 @@ export function buildRoute(): MapDef {
   cell(d, 5, 10, { z: DECK + 2, walkable: false, decor: 'rock' });
   const m = SURVIVAL_MAPS.route;
   addEnemy(d, 'coeur', 'grand-mere', 'fortin', m.heart[0], m.heart[1]);
-  works(d, 'garde-fortin', 'garde', [[BENCH_X, 9]]);
+  works(d, 'cocher', 'garde', [[BENCH_X, 9]]);
   addSpawn(d, 'depart', BENCH_X, 10);
   return finalizeDraft(d);
 }

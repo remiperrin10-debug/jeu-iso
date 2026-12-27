@@ -22,7 +22,8 @@ import { canAct, distanceFeet } from '../rules/geometry.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
 import { sees } from '../vision/view.ts';
 import { CRIER_ID } from '../data/roadFoes.ts';
-import { hurtVehicle, shout } from './falls.ts';
+import { braced, riskyLeap } from './board.ts';
+import { clearsTheGap, hurtVehicle, shout, swept } from './falls.ts';
 import { ROAD_MAP, isWagon, vehicleAt } from './layout.ts';
 import type { Fuse } from './types.ts';
 
@@ -119,8 +120,14 @@ export function blaze(ctx: Ctx, c: Creature): void {
     );
     return;
   }
-  road.tally = { ...road.tally, seen: [...road.tally.seen, c.name] };
   shout(ctx, c, 'TÉMOINS !');
+  // Le convoi louvoie : elle peut manquer son saut, et la route la prend.
+  if (riskyLeap(s, c.pos, fuse.at) && !clearsTheGap(ctx, c)) {
+    log(ctx, 'turn', `${c.name} saute au moment où le convoi se dérobe.`);
+    swept(ctx, c);
+    return;
+  }
+  road.tally = { ...road.tally, seen: [...road.tally.seen, c.name] };
   const cells = blastCells(fuse.at);
   const from = toPos(c.pos);
   const landing = { x: fuse.at.x, y: fuse.at.y, layer: 0 as const };
@@ -162,10 +169,16 @@ export function blaze(ctx: Ctx, c: Creature): void {
       applyDamage(ctx, x, roll.total, false, 0, 'fire');
       continue;
     }
-    const degree = rollCheck(ctx, x, saveParts(ctx.world, x, 'reflex'), martyr.dc, {
-      label: 'Réflexes contre l’explosion',
-      sourceId: c.id,
-    });
+    const degree = rollCheck(
+      ctx,
+      x,
+      [...saveParts(ctx.world, x, 'reflex'), ...braced(s, x)],
+      martyr.dc,
+      {
+        label: 'Réflexes contre l’explosion',
+        sourceId: c.id,
+      },
+    );
     const amount = Math.floor(roll.total * basicSaveFactor(degree));
     if (amount > 0)
       applyDamage(ctx, x, adjustDamage(ctx, x, amount, 'fire'), degree === 'critFailure');

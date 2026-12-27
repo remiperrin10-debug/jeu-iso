@@ -7,6 +7,7 @@
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
 import { foesOnRoad, moreToCome, roadRound, roadWatch } from '../road/pursuit.ts';
+import { pilotOf } from '../road/layout.ts';
 import { pursuitLoss, pursuitLost, pursuitWon } from '../road/setup.ts';
 import { soulTurn } from './heroPowers3.ts';
 import { fillHand, tidyThreads } from './heroPowers2.ts';
@@ -155,8 +156,11 @@ export function startCombat(ctx: Ctx, target: Creature): void {
   }
   // Lot 8, étape 2 : Éviter d'être remarqué : on peut commencer inaperçu.
   avoidNoticeAtStart(ctx, participants, totals, skills);
+  // Rogue Road : le pilote ouvre chaque round, avant tout le monde.
+  const pilot = pilotOf(s)?.id;
   const order = [...participants]
     .sort((a, b) => {
+      if (a.id === pilot || b.id === pilot) return a.id === pilot ? -1 : 1;
       const d = (totals[b.id] ?? 0) - (totals[a.id] ?? 0);
       if (d !== 0) return d;
       if (a.side !== b.side) return a.side === 'enemy' ? -1 : 1;

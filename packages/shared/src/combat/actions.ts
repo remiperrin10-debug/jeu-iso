@@ -26,6 +26,8 @@ import { checkLever, pullLever } from './levers.ts';
 import { flurryOfBlows, tigerSlash } from './monk.ts';
 import { extravagantParry, finisher } from './swashbuckler.ts';
 import { cutBridgeProblem, dropBridge } from './chasm.ts';
+import { riskyLeap } from '../road/board.ts';
+import { clearsTheGap, fallOffRoad } from '../road/falls.ts';
 import { cutHook, drive, hookInReach } from '../road/drive.ts';
 import { blaze, lightFuse } from '../road/fuse.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
@@ -683,6 +685,12 @@ function leap(ctx: Ctx, intent: Extract<Intent, { type: 'leap' }>): void {
     return;
   }
   face(c, target);
+  // Rogue Road : le convoi louvoie, on peut manquer le bord d'en face.
+  if (riskyLeap(ctx.s, from, target) && !clearsTheGap(ctx, c)) {
+    fallOffRoad(ctx, c, from);
+    settle(ctx);
+    return;
+  }
   c.pos = toPos(target);
   emitMoved(ctx, c, [from, c.pos]);
   log(ctx, 'info', `${c.name} bondit.`);

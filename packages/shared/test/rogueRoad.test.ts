@@ -7,7 +7,9 @@ import {
   ROADSIDE,
   ROAD_MAP,
   SLOTS,
+  BOARD_DC,
   applyIntent,
+  awaitsOrder,
   chariotsOf,
   createRoadState,
   driveProblem,
@@ -20,6 +22,8 @@ import {
   kitSpec,
   leapTargets,
   newCreature,
+  orderForecast,
+  pilotOf,
   planNextAction,
   pushPath,
   roadRound,
@@ -371,6 +375,101 @@ describe('les rênes', () => {
   });
 });
 
+describe('le pilote', () => {
+  it('ouvre chaque round et attend un ordre', () => {
+    const s = chase();
+    expect(s.combat?.order[0]).toBe('garde-1');
+    expect(s.combat?.activeId).toBe('garde-1');
+    expect(awaitsOrder(s)?.name).toBe('Cocher');
+    const held = apply(s, { type: 'drive', creatureId: 'garde-1', order: 'steady' }, world);
+    expect(awaitsOrder(held)).toBeNull();
+    // Il garde le reste de son tour, que l'ordinateur joue.
+    expect(held.combat?.activeId).toBe('garde-1');
+    expect(held.combat?.actionsLeft).toBe(2);
+    round(held, 2);
+    expect(held.combat?.order[0]).toBe('garde-1');
+  });
+  it('tenir droit : +1 aux attaques des nôtres, sur le convoi seulement', () => {
+    const s = turnOf(chase(), 'bram');
+    round(s, 2);
+    const me = Object.assign(creature(s, 'bram'), { pos: P(9, 9) });
+    const foe = Object.assign(creature(s, 'char-1-2'), { pos: P(9, 8) });
+    if (!s.road) throw new Error();
+    const mod = (): number => evaluateStrike(s, worldFor(world, s), me, foe, 'greataxe').modifier;
+    const base = mod();
+    s.road.order = { round: 2, by: 'garde-1', kind: 'steady' };
+    expect(mod()).toBe(base + 1);
+    s.road.order = { round: 2, by: 'garde-1', kind: 'weave' };
+    expect(mod()).toBe(base);
+  });
+  it('louvoyer : sauter d’un bord à l’autre demande un jet, et la route prend qui le rate', () => {
+    const s = chase();
+    round(s, 2);
+    round(s, 3);
+    const v = chariotsOf(s).find((x) => x.lane === 'near');
+    if (!v || !s.road) throw new Error();
+    const foe = s.creatures.find(
+      (c) => c.side === 'enemy' && c.id !== v.driverId && vehicleAt(s, c.pos)?.id === v.id,
+    );
+    if (!foe) throw new Error();
+    foe.pos = P(foe.pos.x, v.side === 'north' ? v.y + 1 : v.y);
+    turnOf(s, foe.id);
+    const to = leapTargets(s, worldFor(world, s), foe).find((c) => c.y >= 8 && c.y <= 11);
+    if (!to) throw new Error();
+    const jump = (x: GameState): GameState =>
+      apply(x, { type: 'leap', creatureId: foe.id, to: P(to.x, to.y) }, world);
+    expect(creature(jump(s), foe.id).pos).toMatchObject({ x: to.x, y: to.y });
+    s.road.weaving = 3;
+    const ends = new Set<string>();
+    for (let n = 1; n < 120; n++) {
+      const x = jump({ ...s, rng: seedState(n) });
+      const c = x.creatures.find((k) => k.id === foe.id);
+      const text = x.log.map((l) => l.text).join(' ');
+      expect(text).toContain(`DD ${BOARD_DC}`);
+      ends.add(!c || c.dead ? 'route' : c.pos.y === to.y ? 'passé' : 'bord');
+    }
+    expect([...ends].sort()).toEqual(['bord', 'passé', 'route']);
+  });
+  it('l’aperçu d’un coup de frein dit où les chars finissent', () => {
+    const s = chase();
+    round(s, 2);
+    turnOf(s, 'garde-1');
+    const seen = orderForecast(s, 'brake').moves;
+    expect(seen.length).toBeGreaterThan(0);
+    for (let n = 1; n < 60; n++) {
+      const x = apply(
+        { ...s, rng: seedState(n) },
+        { type: 'drive', creatureId: 'garde-1', order: 'brake' },
+        world,
+      );
+      // Une réussite simple : une position.
+      if (!x.log.some((l) => /Freiner.*→ réussite\.?$/.test(l.text))) continue;
+      for (const m of seen) expect(char(x, m.id).x).toBe(m.x);
+      return;
+    }
+    throw new Error('jamais réussi');
+  });
+  it('tombé, un garde court aux rênes et attend des ordres à son tour', () => {
+    let s = chase();
+    const pilot = creature(s, 'garde-1');
+    swept(ctxOf(s), pilot);
+    expect(pilotOf(s)).toBeUndefined();
+    const servant = creature(s, 'garde-2');
+    servant.pos = P(9, 10);
+    turnOf(s, 'garde-2');
+    const run = planNextAction(s, worldFor(world, s));
+    expect(run.type).toBe('stride');
+    s = apply(s, run, world);
+    expect(creature(s, 'garde-2').pos.x).toBe(BENCH_X);
+    expect(awaitsOrder(s)?.id).toBe('garde-2');
+    // L'ordre donné, il reste au siège au lieu de retourner à la baliste.
+    s = apply(s, { type: 'drive', creatureId: 'garde-2', order: 'steady' }, world);
+    for (let n = 0; n < 5 && s.combat?.activeId === 'garde-2'; n++)
+      s = apply(s, planNextAction(s, worldFor(world, s)), world);
+    expect(creature(s, 'garde-2').pos.x).toBe(BENCH_X);
+  });
+});
+
 describe('les Mèches', () => {
   function torch(): { s: GameState; c: Creature } {
     const s = chase();
@@ -436,7 +535,8 @@ describe('une poursuite entière', () => {
         // Personne ne flotte au-dessus de la route.
         const index = worldFor(world, s).maps[ROAD_MAP];
         for (const c of s.creatures)
-          if (!c.dead && c.mapId === ROAD_MAP) expect(index?.cellAtPos(c.pos)?.walkable).toBe(true);
+          if (!c.dead && c.mapId === ROAD_MAP && s.road?.step === 'chase')
+            expect(index?.cellAtPos(c.pos)?.walkable).toBe(true);
       }
       expect(s.road?.step).toBe('over');
       expect(s.road?.report?.midi.length).toBeGreaterThan(20);

@@ -5,6 +5,7 @@ import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { startCombat } from '../combat/turns.ts';
 import { companionSpec, COMPANION_IDS, companionTemplateId } from '../data/pregens.ts';
+import { PILOT_ID } from '../data/roadFoes.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
@@ -95,8 +96,8 @@ export function boardHero(ctx: Ctx): void {
   if (!road || !run) return;
   road.step = 'crew';
   run.works = { points: ROAD_WORK_POINTS, placed: [] };
-  // Le garde du siège tient les rênes ; celui de la Tour sert la baliste.
-  const cocher = s.creatures.find((c) => c.npcAlly && c.pos.x === 6);
+  // Le Cocher tient les rênes ; le garde de la Tour sert la baliste.
+  const cocher = s.creatures.find((c) => c.templateId === PILOT_ID);
   if (cocher) {
     cocher.name = 'Cocher';
     cocher.guardOrder = 'hold';

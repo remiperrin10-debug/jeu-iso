@@ -3,9 +3,25 @@
  * Monseigneur Midi, le bandeau de la poursuite, et le bilan.
  */
 import type Phaser from 'phaser';
-import type { GameState, Intent, RoadAnswer, RoadTongue, WorkKind } from '@jeu-iso/shared';
+import type {
+  GameState,
+  Intent,
+  RoadAnswer,
+  RoadOrder,
+  RoadSide,
+  RoadTongue,
+  WorkKind,
+} from '@jeu-iso/shared';
 import {
   BARGAIN_DC,
+  ORDERS,
+  REPEAT_DC,
+  isRepeat,
+  pilotOf,
+  awaitsOrder,
+  driveProblem,
+  driveSkill,
+  orderForecast,
   BRAISE_PRICE,
   CHECK_NAMES,
   FAITHFUL_DC,
@@ -39,6 +55,18 @@ export interface RoadLinks {
   home: () => void;
 }
 
+const CHOICES: readonly (readonly [RoadOrder, RoadSide?])[] = [
+  ['steady'],
+  ['weave'],
+  ['brake'],
+  ['gallop'],
+  ['swerve', 'north'],
+  ['swerve', 'south'],
+];
+
+/** « Cocher » → « le Cocher ». */
+const article = (name: string): string => (/^(Cocher|Servant)$/.test(name) ? `le ${name}` : name);
+
 export class RoadPanel {
   private readonly session: Session;
   private readonly game: Phaser.Game;
@@ -48,6 +76,8 @@ export class RoadPanel {
   private readonly crew = h('div', { class: 'gp-panel rr-crew hidden' });
   private readonly offer = h('div', { class: 'gp-panel rr-offer hidden' });
   private readonly strip = h('div', { class: 'rr-strip hidden' });
+  /** Que tente le pilote ? */
+  private readonly orders = h('div', { class: 'gp-panel rr-orders hidden' });
   private readonly end = h('div', { class: 'gp-panel rr-end hidden' });
   private form: HeroSetupForm | null = null;
   private tool: MapTool | null = null;
@@ -60,7 +90,15 @@ export class RoadPanel {
     this.session = session;
     this.game = game;
     this.links = links;
-    document.body.append(this.veil, this.strip, this.crew, this.offer, this.end, this.modal);
+    document.body.append(
+      this.veil,
+      this.strip,
+      this.orders,
+      this.crew,
+      this.offer,
+      this.end,
+      this.modal,
+    );
     session.subscribe(() => this.refresh());
     game.events.on('combat-busy', (b: boolean) => {
       this.busy = b;
@@ -70,6 +108,14 @@ export class RoadPanel {
       if (this.tool === tool) return;
       this.tool = tool;
       this.refresh();
+    });
+    // 1 à 6 : l'ordre du pilote, tant que la fenêtre est ouverte.
+    window.addEventListener('keydown', (e) => {
+      const n = /^(?:Digit|Numpad)([1-6])$/.exec(e.code)?.[1];
+      if (!n || e.repeat || this.choices.length === 0) return;
+      if (e.target instanceof HTMLInputElement) return;
+      const c = this.choices[Number(n) - 1];
+      if (c?.ok) c.pick();
     });
     onEscape(ESCAPE.tool, () => {
       const placing = !!this.tool;
@@ -104,6 +150,7 @@ export class RoadPanel {
     show(this.strip, road.step === 'chase');
     // Le dernier coup d'abord, le bilan ensuite.
     show(this.end, road.step === 'over' && !this.busy);
+    this.drawOrders(s);
     if (road.step !== 'crew' && this.tool) this.setTool(null);
     if (road.step === 'chase') this.drawStrip(s);
     const key = `${road.step}|${s.rev}|${this.tool ?? ''}`;
@@ -223,7 +270,7 @@ export class RoadPanel {
         h(
           'p',
           { class: 'gp-hint' },
-          'Placez chacun en cliquant sur les wagons. Le siège des rênes est juste derrière Grand-Mère : le Cocher les tient, mais lui ne sait que tenir. Pour freiner, galoper ou faire une embardée, il faut l’un de vous au siège.',
+          'Placez chacun en cliquant sur les wagons. Le siège des rênes est juste derrière Grand-Mère : le Cocher les tient, et vous choisissez à chaque round ce qu’il tente. S’il tombe, un garde le remplace, moins habile.',
         ),
       ),
       h(
@@ -444,8 +491,12 @@ export class RoadPanel {
         ),
         h(
           'span',
-          { class: `rr-item ${held ? 'ok' : 'warn'}` },
-          held ? 'Rênes tenues' : 'Rênes : personne encore',
+          { class: `rr-item ${held && !road.order?.failed ? 'ok' : 'warn'}` },
+          road.order && held
+            ? `${ORDERS[road.order.kind].name}${road.order.failed ? ' : raté' : ''}`
+            : pilotOf(s)
+              ? 'Rênes : pas d’ordre'
+              : 'Rênes : personne',
         ),
         h(
           'button',
@@ -462,6 +513,92 @@ export class RoadPanel {
         ),
       ),
       next ? h('div', { class: 'rr-next' }, h('b', {}, 'Prochain round'), ` ${next}`) : '',
+    );
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Le pilote
+
+  private ordersKey = '';
+  private choices: { ok: boolean; pick: () => void }[] = [];
+
+  /** Au début de chaque round, le pilote attend qu'on lui dise quoi tenter. */
+  private drawOrders(s: GameState): void {
+    // Une réaction en suspens (point d’héroïsme pendant l’embardée) : l’ordre est déjà donné.
+    const pilot = this.busy || s.pendingReaction ? null : awaitsOrder(s);
+    this.orders.classList.toggle('hidden', !pilot);
+    const key = pilot ? `${s.combat?.round}|${s.rev}` : '';
+    if (key === this.ordersKey) return;
+    this.ordersKey = key;
+    this.choices = [];
+    this.game.events.emit('order-preview', null);
+    if (!pilot) return;
+    const { label, bonus, dc } = driveSkill(this.session.world, pilot);
+    const odds = degreeChances(bonus, dc);
+    const pct = (x: number): number => Math.round(x * 100);
+    const hint = 'Survolez un ordre : la route montre où les chars finiraient.';
+    const rule = h('p', { class: 'rr-rule' }, hint);
+    const card = ([kind, side]: readonly [RoadOrder, RoadSide?], i: number): HTMLElement => {
+      const def = ORDERS[kind];
+      const why = driveProblem(s, pilot, kind, side);
+      const now = why ? null : orderForecast(s, kind, side);
+      const chance = degreeChances(bonus, dc + (isRepeat(s, kind) ? REPEAT_DC : 0));
+      const where = side ? ` au ${side === 'north' ? 'nord' : 'sud'}` : '';
+      const pick = (): void => {
+        this.game.events.emit('order-preview', null);
+        this.act({
+          type: 'drive',
+          creatureId: pilot.id,
+          order: kind,
+          ...(side ? { side } : {}),
+        });
+      };
+      this.choices.push({ ok: !why, pick });
+      const el = h(
+        'button',
+        {
+          type: 'button',
+          class: `rr-order${why ? ' ko' : ''}`,
+          onclick: () => (why ? this.game.events.emit('toast', why, 'warn') : pick()),
+        },
+        h('kbd', {}, String(i + 1)),
+        h('b', {}, `${def.name}${where}`),
+        h(
+          'span',
+          { class: 'rr-cost' },
+          [
+            '◆'.repeat(def.cost),
+            def.fuel ? `${def.fuel} braise` : '',
+            kind === 'steady' ? 'sans jet' : `${pct(chance.success + chance.critSuccess)} %`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        ),
+        ...(now?.lines ?? [why ?? '']).map((t) => h('small', {}, t)),
+      );
+      el.addEventListener('mouseenter', () => {
+        rule.textContent = def.text;
+        this.game.events.emit('order-preview', now?.moves ?? null);
+      });
+      el.addEventListener('mouseleave', () => {
+        rule.textContent = hint;
+        this.game.events.emit('order-preview', null);
+      });
+      return el;
+    };
+    this.orders.replaceChildren(
+      h(
+        'div',
+        { class: 'gp-head' },
+        h('span', { class: 'gp-title' }, `Que tente ${article(pilot.name)} ?`),
+        h(
+          'span',
+          { class: 'gp-sub' },
+          `${label} +${bonus} contre DD ${dc}. Échec critique (${pct(odds.critFailure)} %) : Grand-Mère s’emballe, −4 aux attaques de tous.`,
+        ),
+      ),
+      h('div', { class: 'rr-order-list' }, ...CHOICES.map(card)),
+      rule,
     );
   }
 

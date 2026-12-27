@@ -17,14 +17,40 @@ export const TORCH_ID = 'zenith-meche';
 export const CRIER_ID = 'zenith-crieur';
 export const MIDI_ID = 'zenith-midi';
 
+export const PILOT_ID = 'cocher';
+
 export const ROAD_FOES: readonly CreatureTemplate[] = [
+  {
+    // Il tient les rênes : le joueur choisit ce qu'il tente, l'ordinateur joue ce qui lui reste.
+    id: PILOT_ID,
+    name: 'Cocher',
+    level: 2,
+    side: 'party',
+    summary: 'Cocher de Grand-Mère, créature 2 (humain), allié',
+    attributes: { str: 3, dex: 2, con: 3, int: 0, wis: 4, cha: 1 },
+    hpMax: 32,
+    ac: 17,
+    speedFeet: 25,
+    perception: 9,
+    fortitude: 10,
+    reflex: 8,
+    will: 9,
+    intimidation: 6,
+    skills: { nature: 8, acrobatics: 7 },
+    athletics: 8,
+    attacks: [{ weaponId: 'club', bonus: 8, damageBonus: 3 }],
+    abilities: {},
+    traits: ['humanoid', 'human'],
+    npcAlly: true,
+    survivalOnly: true,
+  },
   structureTemplate(
     'grand-mere',
     'heart',
     'Grand-Mère',
     5,
-    90,
-    'La bête qui tire le convoi : si elle tombe, tout est perdu (Solidité 5, 90 PV, choix de jeu)',
+    70,
+    'La bête qui tire le convoi : si elle tombe, tout est perdu (Solidité 5, 70 PV, choix de jeu)',
   ),
   {
     ...human,

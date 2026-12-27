@@ -5,7 +5,7 @@
  * Images provisoires, dessinées ici : la peinture viendra à la fin du lot.
  */
 import type Phaser from 'phaser';
-import type { GameState, RoadVehicle } from '@jeu-iso/shared';
+import type { GameState, OrderForecast, RoadVehicle } from '@jeu-iso/shared';
 import {
   BENCH_X,
   CONVOY_BOTTOM,
@@ -58,6 +58,9 @@ interface Dust {
   x: number;
   y: number;
 }
+
+/** Aperçu d'un ordre du pilote : ce que ses chars feraient. */
+const ORDER_COLOR = 0x8fe36b;
 
 export class RoadView {
   private readonly scene: Phaser.Scene;
@@ -318,6 +321,14 @@ export class RoadView {
     }
   }
 
+  private foreseen: OrderForecast['moves'] = [];
+
+  /** Où les chars finiraient si le pilote donnait cet ordre (null : plus d'aperçu). */
+  foresee(moves: OrderForecast['moves'] | null, state: GameState): void {
+    this.foreseen = moves ?? [];
+    this.sync(state);
+  }
+
   /** Étiquettes et manœuvres annoncées. */
   sync(state: GameState): void {
     const road = state.road;
@@ -326,7 +337,11 @@ export class RoadView {
     for (const v of this.vehicles) {
       const real = road.vehicles.find((x) => x.id === v.id);
       if (!real) continue;
-      if (road.step === 'chase' && !isWagon(real)) this.announce(g, state, real);
+      if (road.step === 'chase' && !isWagon(real)) {
+        const move = this.foreseen.find((m) => m.id === real.id);
+        if (move) this.showMove(g, real, move, ORDER_COLOR);
+        else this.announce(g, state, real);
+      }
       this.label(state, real);
     }
     this.showFuses(g, state);
@@ -409,24 +424,28 @@ export class RoadView {
       );
   }
 
+  /** Le contour d'un char à sa prochaine place, et la flèche qui y mène. */
+  private showMove(g: Phaser.GameObjects.Graphics, v: RoadVehicle, to: XY, color: number): void {
+    const { w, h } = vehicleSize(v.kind);
+    const center = (x: number, y: number): XY =>
+      gridToScreen(x + (w - 1) / 2, y + (h - 1) / 2, DECK);
+    const c = [
+      gridToScreen(to.x - 0.5, to.y - 0.5, DECK),
+      gridToScreen(to.x + w - 0.5, to.y - 0.5, DECK),
+      gridToScreen(to.x + w - 0.5, to.y + h - 0.5, DECK),
+      gridToScreen(to.x - 0.5, to.y + h - 0.5, DECK),
+    ];
+    g.fillStyle(color, 0.12).fillPoints(c, true);
+    g.lineStyle(3, color, 0.85).strokePoints(c, true, true);
+    arrow(g, center(v.x, v.y), center(to.x, to.y), color);
+  }
+
   /** Où ce char sera au prochain round, ou ce qu'il va faire au convoi. */
   private announce(g: Phaser.GameObjects.Graphics, state: GameState, v: RoadVehicle): void {
     const p = v.plan;
     if (!p || v.leaving !== undefined || v.slot === undefined || !v.side || !v.lane) return;
     const kind = v.kind as 'char' | 'lourd' | 'chaire';
     const { w, h } = vehicleSize(v.kind);
-    const center = (x: number, y: number): XY =>
-      gridToScreen(x + (w - 1) / 2, y + (h - 1) / 2, DECK);
-    const outline = (x: number, y: number, color: number): void => {
-      const c = [
-        gridToScreen(x - 0.5, y - 0.5, DECK),
-        gridToScreen(x + w - 0.5, y - 0.5, DECK),
-        gridToScreen(x + w - 0.5, y + h - 0.5, DECK),
-        gridToScreen(x - 0.5, y + h - 0.5, DECK),
-      ];
-      g.fillStyle(color, 0.12).fillPoints(c, true);
-      g.lineStyle(3, color, 0.85).strokePoints(c, true, true);
-    };
     const to =
       p.kind === 'slide'
         ? { x: SLOTS[p.slot] ?? v.x, y: v.y }
@@ -434,8 +453,7 @@ export class RoadView {
           ? { x: v.x, y: laneY(kind, v.side, p.kind === 'close' ? 'near' : 'far') }
           : null;
     if (to) {
-      outline(to.x, to.y, p.kind === 'close' ? 0xff8a3c : 0xe8d9a8);
-      arrow(g, center(v.x, v.y), center(to.x, to.y), p.kind === 'close' ? 0xff8a3c : 0xe8d9a8);
+      this.showMove(g, v, to, p.kind === 'close' ? 0xff8a3c : 0xe8d9a8);
       return;
     }
     if (p.kind !== 'ram' && p.kind !== 'hook' && p.kind !== 'haul') return;

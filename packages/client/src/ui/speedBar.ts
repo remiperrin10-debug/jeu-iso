@@ -2,6 +2,7 @@
  * Pendant les tours de l'ordinateur : vitesse (×1, ×2, ×4, touche V) et « Passer » (touche F), qui
  * joue tout d'un coup jusqu'au prochain héros. En ligne, c'est le serveur qui donne le rythme.
  */
+import { awaitsOrder } from '@jeu-iso/shared';
 import type Phaser from 'phaser';
 import type { Session } from '../session.ts';
 import type { Settings } from '../settings.ts';
@@ -53,6 +54,7 @@ export class SpeedBar {
   private active(): boolean {
     const s = this.session.state;
     if (!this.session.drivesAi || !s.combat || s.combat.outcome) return false;
+    if (awaitsOrder(s)) return false;
     const c = s.creatures.find((x) => x.id === s.combat?.activeId);
     return !!c && (c.side === 'enemy' || !!c.npcAlly);
   }

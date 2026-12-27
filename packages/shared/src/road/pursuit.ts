@@ -18,11 +18,12 @@ import {
 } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { basicSaveFactor } from '../combat/spells.ts';
-import { CRIER_ID, DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
+import { CRIER_ID, DRIVER_ID, MIDI_ID, PILOT_ID, TORCH_ID } from '../data/roadFoes.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import { canAct } from '../rules/geometry.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState } from '../state/types.ts';
+import { braced } from './board.ts';
 import { call, hurtVehicle, jolt, loseVehicle, retire, shout } from './falls.ts';
 import {
   CONVOY_BOTTOM,
@@ -35,6 +36,7 @@ import {
   driverOf,
   laneY,
   onConvoy,
+  pilotOf,
   ridersOf,
   roomFor,
   vehicleAt,
@@ -107,7 +109,7 @@ export const ARRIVALS: readonly Arrival[] = [
     name: 'Char à cornes',
     side: 'south',
     slot: 4,
-    crew: [DRIVER_ID, CAVALIER, CAVALIER],
+    crew: [DRIVER_ID, CAVALIER, CAVALIER, LANCER],
     notice: 'Un autre char léger remonte par le sud.',
   },
   {
@@ -127,7 +129,7 @@ export const ARRIVALS: readonly Arrival[] = [
     name: 'La Chaire',
     side: 'north',
     slot: 4,
-    crew: [DRIVER_ID, MIDI_ID, SPITTER, TORCH_ID],
+    crew: [DRIVER_ID, MIDI_ID, SPITTER, TORCH_ID, CAVALIER, LANCER],
     notice: 'La Chaire approche : Monseigneur Midi vient prêcher de plus près.',
   },
   {
@@ -147,7 +149,7 @@ export const ARRIVALS: readonly Arrival[] = [
     name: 'Char lance-braise',
     side: 'south',
     slot: 3,
-    crew: [DRIVER_ID, SPITTER, LANCER, CAVALIER, CAVALIER],
+    crew: [DRIVER_ID, SPITTER, LANCER, CAVALIER, CAVALIER, LANCER],
     notice: 'Dernier assaut : un char lance-braise remonte par le sud.',
   },
 ];
@@ -176,6 +178,8 @@ const SEATS: Readonly<Record<ChariotKind, readonly (readonly [number, number])[]
     [2, 1],
     [3, 0],
     [4, 2],
+    [4, 1],
+    [1, 0],
   ],
 };
 
@@ -503,9 +507,15 @@ function lowArch(ctx: Ctx): void {
   if (standing.length === 0) return;
   const roll = rollDice(ctx, 4, 6);
   for (const c of standing) {
-    const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex'), ARCH_DC, {
-      label: 'Réflexes contre l’arche',
-    });
+    const degree = rollCheck(
+      ctx,
+      c,
+      [...saveParts(ctx.world, c, 'reflex'), ...braced(s, c)],
+      ARCH_DC,
+      {
+        label: 'Réflexes contre l’arche',
+      },
+    );
     const amount = Math.floor(roll.total * basicSaveFactor(degree));
     if (amount > 0) applyDamage(ctx, c, amount, degree === 'critFailure', 0, 'bludgeoning');
     if (!c.dead && (degree === 'failure' || degree === 'critFailure')) setProne(ctx, c, 'l’arche');
@@ -535,6 +545,14 @@ export function roadWatch(ctx: Ctx): void {
       'good',
     );
   }
+  const cocher = s.creatures.find((c) => c.templateId === PILOT_ID || c.name === 'Cocher');
+  if (!road.pilotDown && (!cocher || cocher.dead || cocher.unconscious)) {
+    road.pilotDown = true;
+    call(ctx, 'Le Cocher est tombé ! Un garde court aux rênes, s’il en reste un.', 'bad');
+  }
+  // Qui a pris les rênes y reste, au lieu de retourner à la baliste.
+  const reins = pilotOf(s);
+  if (reins) reins.guardOrder = 'hold';
   road.fuses = road.fuses.filter((f) =>
     s.creatures.some((c) => c.id === f.creatureId && canAct(c) && !c.leftBehind),
   );
@@ -589,6 +607,9 @@ export function roadRound(ctx: Ctx): void {
     if (midi) shout(ctx, midi, words);
     else log(ctx, 'info', `Au loin, la voix de Monseigneur Midi : « ${words} »`);
   }
+  // Le pilote ouvre le round : on choisit ce qu'il tente en connaissant les manœuvres annoncées.
+  const pilot = pilotOf(s);
+  if (pilot) combat.order = [pilot.id, ...combat.order.filter((id) => id !== pilot.id)];
   const soon = roadBeat(s, round + 1);
   if (soon) call(ctx, `Au prochain round — ${soon}`, 'route');
 }

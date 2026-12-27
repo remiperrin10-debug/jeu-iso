@@ -3,9 +3,11 @@
  * route (du vide) et emportent ce qui se trouve dessus. `roadIndex` compose la carte du moment.
  * (Aucune règle ici : les cartes et le monde lisent ce fichier.)
  */
+import { PILOT_ID } from '../data/roadFoes.ts';
 import { indexMap } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, CellDecor } from '../grid/types.ts';
+import { canAct } from '../rules/geometry.ts';
 import type { Creature, GameState } from '../state/types.ts';
 import type { ChariotKind, RoadLane, RoadSide, RoadVehicle, WagonKind } from './types.ts';
 
@@ -154,6 +156,23 @@ export const onConvoy = (p: { x: number; y: number }): boolean =>
 /** Au siège des rênes. */
 export const onBench = (p: { x: number; y: number }): boolean =>
   p.x === BENCH_X && p.y >= CONVOY_TOP && p.y <= CONVOY_BOTTOM;
+
+/** L'allié qui tient les rênes : c'est le joueur qui choisit ce qu'il tente. */
+export const pilotOf = (s: GameState): Creature | undefined =>
+  s.road
+    ? s.creatures
+        .filter((c) => c.npcAlly && c.side === 'party' && c.mapId === ROAD_MAP)
+        .filter((c) => onBench(c.pos) && canAct(c))
+        .sort((a, b) => Number(b.templateId === PILOT_ID) - Number(a.templateId === PILOT_ID))[0]
+    : undefined;
+
+/** Au pilote de jouer, et il attend un ordre : la partie s'arrête jusqu'au choix du joueur. */
+export function awaitsOrder(s: GameState): Creature | null {
+  const { road, combat } = s;
+  if (road?.step !== 'chase' || !combat || combat.outcome || combat.actionsLeft < 1) return null;
+  const c = pilotOf(s);
+  return c && c.id === combat.activeId && !c.prone && road.order?.round !== combat.round ? c : null;
+}
 
 export const wagonsOf = (s: GameState): RoadVehicle[] =>
   (s.road?.vehicles ?? []).filter(isWagon).sort((a, b) => a.x - b.x);

@@ -4,6 +4,8 @@
  * Les fonctions de ce fichier travaillent sur une COPIE de l'état (ctx.s), créée par applyIntent :
  * l'état reçu n'est jamais modifié.
  */
+import { isHeld } from '../road/board.ts';
+import { onConvoy } from '../road/layout.ts';
 import {
   CARRIED_MAP,
   bearerOf,
@@ -602,6 +604,9 @@ function attackParts(
     null,
   );
   if (best) parts.push(best);
+  // Rogue Road : le pilote tient l'allure (circonstance).
+  if (s.road && attacker.side === 'party' && isHeld(s) && onConvoy(attacker.pos))
+    parts.push({ label: 'allure tenue', value: 1 });
   return parts;
 }
 

@@ -51,7 +51,7 @@ export interface RoadVehicle {
   leaving?: number;
 }
 
-export type RoadOrder = 'steady' | 'brake' | 'gallop' | 'swerve';
+export type RoadOrder = 'steady' | 'weave' | 'brake' | 'gallop' | 'swerve';
 /** Allure du convoi : elle gêne les attaques de tout le monde. */
 export type RoadPace = 'steady' | 'rough' | 'bolt';
 
@@ -100,7 +100,11 @@ export interface RoadState {
   fuel: number;
   pace: RoadPace;
   /** Dernier ordre donné, et le round où il l'a été. */
-  order?: { round: number; by: string; kind: RoadOrder };
+  order?: { round: number; by: string; kind: RoadOrder; failed?: boolean };
+  /** Le convoi zigzague : sauter d'un bord à l'autre demande un jet, jusqu'à la fin de ce round. */
+  weaving?: number;
+  /** Le Cocher est tombé (annoncé une fois). */
+  pilotDown?: boolean;
   parley: RoadParley;
   /** Renforts déjà sur la route. */
   arrived: string[];

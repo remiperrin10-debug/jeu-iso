@@ -97,6 +97,9 @@ import {
   shadeOf,
   leapFeet,
   leapTargets,
+  REPEAT_DC,
+  isRepeat,
+  orderForecast,
   nextToCoverFeature,
   spellAvailability,
   spellDamageText,
@@ -561,25 +564,28 @@ export class CombatHud extends Phaser.Scene {
   private roadActions(me: Creature, list: ActionButton[], noAction: string | undefined): void {
     const s = this.state;
     const world = this.session.world;
-    const { label: how, bonus, dc } = driveSkill(world, me);
-    const odds = degreeChances(bonus, dc);
-    const pct = Math.round((odds.success + odds.critSuccess) * 100);
     const order = (kind: RoadOrder, side?: RoadSide): ActionButton => {
       const def = ORDERS[kind];
+      const { label: how, bonus, dc } = driveSkill(world, me, isRepeat(s, kind) ? REPEAT_DC : 0);
+      const odds = degreeChances(bonus, dc);
+      const pct = Math.round((odds.success + odds.critSuccess) * 100);
       const why = driveProblem(s, me, kind, side) ?? undefined;
       const where = side ? ` au ${side === 'north' ? 'nord' : 'sud'}` : '';
       const chance = kind === 'steady' ? 'sans jet' : `${pct} %`;
+      const now = orderForecast(s, kind, side);
       return {
         label: `${def.name}${where} ${'◆'.repeat(def.cost)}${def.fuel ? ` · ${def.fuel} braise` : ''} · ${why ? why.replace(/\.$/, '') : chance}`,
         enabled: !why,
         ...(why ? { why } : {}),
-        tip: `${def.name}${where}\n${def.text}${kind === 'steady' ? '' : `\n${how} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc} : ${pct} % de réussir ; échec critique : Grand-Mère s’emballe`}`,
+        tip: `${def.name}${where}\n${def.text}${kind === 'steady' ? '' : `\n${how} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc} : ${pct} % de réussir ; échec critique : Grand-Mère s’emballe`}\nMaintenant : ${now.lines.join(' ; ')}`,
+        hover: (over) => this.game.events.emit('order-preview', over ? now.moves : null),
         run: () =>
           this.act({ type: 'drive', creatureId: me.id, order: kind, ...(side ? { side } : {}) }),
       };
     };
     const reins = [
       order('steady'),
+      order('weave'),
       order('brake'),
       order('gallop'),
       order('swerve', 'north'),
@@ -595,7 +601,7 @@ export class CombatHud extends Phaser.Scene {
           ? {}
           : { why: reins.map((o) => o.label).join('\n') }
         : { why: 'Il faut être au siège des rênes, juste derrière Grand-Mère.' }),
-      tip: 'Donner un ordre à Grand-Mère, un par round : tenir, freiner, galoper, faire une embardée.',
+      tip: 'Prendre la place du pilote : un ordre par round. S’il a seulement tenu droit, vous pouvez encore en donner un autre.',
       run: () => this.openPopover('Quel ordre à Grand-Mère ?', reins),
     });
     const hooked = hookInReach(s, me);

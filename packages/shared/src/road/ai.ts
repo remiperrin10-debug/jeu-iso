@@ -6,7 +6,7 @@ import { blocksMovement, evaluateStrike, occupant, templateOf } from '../combat/
 import { leapTargets } from '../combat/actions.ts';
 import { immobilizedByEffect } from '../combat/effects.ts';
 import { trapAt } from '../combat/traps.ts';
-import { DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
+import { DRIVER_ID, MIDI_ID, PILOT_ID, TORCH_ID } from '../data/roadFoes.ts';
 import { weaponById } from '../data/items.ts';
 import { attacksOf } from '../inventory/hands.ts';
 import { toPos } from '../grid/mapIndex.ts';
@@ -14,9 +14,19 @@ import type { Cell, Pos } from '../grid/types.ts';
 import { shortestPathTree } from '../pathfinding/dijkstra.ts';
 import { canAct, distanceFeet, inMeleeReach } from '../rules/geometry.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
-import { driveProblem, hookInReach } from './drive.ts';
+import { ORDERS, driveProblem, hookInReach, isRepeat } from './drive.ts';
 import { FUSE_LEAP, blastCells, fuseCells, fuseOf } from './fuse.ts';
-import { ROAD_MAP, onBench, onConvoy, vehicleAt } from './layout.ts';
+import {
+  ROAD_MAP,
+  awaitsOrder,
+  chariotsOf,
+  onBench,
+  onConvoy,
+  pilotOf,
+  ridersOf,
+  vehicleAt,
+} from './layout.ts';
+import type { RoadOrder, RoadSide, RoadVehicle } from './types.ts';
 
 type Plan = Intent & { note?: string };
 
@@ -259,13 +269,17 @@ export function planJump(
 function planAlly(s: GameState, world: World, me: Creature): Plan | null {
   const combat = s.combat;
   if (!combat || me.prone || me.restraint || immobilizedByEffect(me)) return null;
-  if (onBench(me.pos) && !driveProblem(s, me, 'steady'))
-    return {
-      type: 'drive',
-      creatureId: me.id,
-      order: 'steady',
-      note: `${me.name} tient les rênes.`,
-    };
+  if (awaitsOrder(s)?.id === me.id) return pilotChoice(s, me);
+  // Plus de pilote au siège : un garde y court (le Cocher d'abord, s'il a été délogé).
+  if (me.npcAlly && !pilotOf(s) && !heldByHero(s)) {
+    const first = s.creatures.find(
+      (c) => c.npcAlly && c.mapId === ROAD_MAP && c.templateId === PILOT_ID && canAct(c),
+    );
+    if (!first || first.id === me.id) {
+      const run = walkOff(s, world, me, onBench);
+      if (run) return { ...run, note: `${me.name} court aux rênes !` };
+    }
+  }
   const here = vehicleAt(s, me.pos);
   // Le wagon se décroche : passer devant.
   if (here?.leaving !== undefined) {
@@ -295,6 +309,49 @@ function planAlly(s: GameState, world: World, me: Creature): Plan | null {
       });
   }
   return null;
+}
+
+/** Un personnage du joueur mène la bête : on ne lui prend pas les rênes. */
+function heldByHero(s: GameState): boolean {
+  const { order } = s.road ?? {};
+  const by = s.creatures.find((c) => c.id === order?.by);
+  return (
+    !!by && !by.npcAlly && (order?.round ?? 0) >= (s.combat?.round ?? 0) - 1 && onBench(by.pos)
+  );
+}
+
+/**
+ * Ce que tente le pilote quand personne ne choisit pour lui (simulations et essais : dans le jeu,
+ * c'est toujours le joueur).
+ */
+export function pilotChoice(s: GameState, me: Creature): Plan {
+  const order = (kind: RoadOrder, side?: RoadSide): Plan | null =>
+    driveProblem(s, me, kind, side) || isRepeat(s, kind)
+      ? null
+      : {
+          type: 'drive',
+          creatureId: me.id,
+          order: kind,
+          ...(side ? { side } : {}),
+          note: `${me.name} : ${ORDERS[kind].name.toLowerCase()}.`,
+        };
+  const list = chariotsOf(s);
+  const near = (side: RoadSide): RoadVehicle[] =>
+    list.filter((v) => v.side === side && v.lane === 'near' && v.leaving === undefined);
+  const aboard = (v: RoadVehicle): number =>
+    ridersOf(s, v).filter((c) => c.id !== v.driverId).length;
+  if (list.some((v) => v.plan?.kind === 'merge'))
+    return order('brake') ?? order('steady') ?? end(me);
+  for (const side of ['north', 'south'] as const)
+    if (near(side).some((v) => v.hooked || aboard(v) >= 4)) {
+      const go = order('swerve', side);
+      if (go) return go;
+    }
+  const coming = list.filter((v) => ['close', 'hook', 'ram'].includes(v.plan?.kind ?? '')).length;
+  if (coming >= 2) return order('brake') ?? order('steady') ?? end(me);
+  const ready = [...near('north'), ...near('south')].reduce((n, v) => n + aboard(v), 0);
+  if (ready + (s.road?.fuses.length ?? 0) >= 3) return order('weave') ?? order('steady') ?? end(me);
+  return order('steady') ?? end(me);
 }
 
 function walkOff(

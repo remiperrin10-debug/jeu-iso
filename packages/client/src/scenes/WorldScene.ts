@@ -35,6 +35,7 @@ import {
 } from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type {
+  OrderForecast,
   RoadVehicle,
   MapViewMode,
   Awareness,
@@ -127,6 +128,7 @@ import {
   sewRange,
   threadEnds,
   threadLength,
+  awaitsOrder,
   leapTargets,
   occupant,
   mapViewMode,
@@ -360,6 +362,9 @@ const FRIEND_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><g fill="none" stroke="#102010" stroke-width="5"><circle cx="16" cy="16" r="10"/><path d="M16 1v9M16 22v9M1 16h9M22 16h9"/></g><g fill="none" stroke="#6fe07a" stroke-width="2.4"><circle cx="16" cy="16" r="10"/><path d="M16 1v9M16 22v9M1 16h9M22 16h9"/></g></svg>',
 )}") 16 16, crosshair`;
 
+/** Hauteur que prend en bas la fenêtre « Que tente le Cocher ? ». */
+const ORDERS_PX = 190;
+
 export class WorldScene extends Phaser.Scene {
   private session!: Session;
   private mapView: MapView | undefined;
@@ -587,6 +592,10 @@ export class WorldScene extends Phaser.Scene {
       else this.pointed.clear();
     };
     this.game.events.on('mark-cells', onMark);
+    const onOrder = (moves: OrderForecast['moves'] | null): void => {
+      this.road?.foresee(moves, this.session.state);
+    };
+    this.game.events.on('order-preview', onOrder);
     const onTour = (): void => this.startTour();
     this.game.events.on('show-map', onTour);
     const onLook = (p: Pos): void => {
@@ -608,6 +617,7 @@ export class WorldScene extends Phaser.Scene {
       this.game.events.off('card-click', onCardClick);
       this.game.events.off('skip-turns', onSkip);
       this.game.events.off('mark-cells', onMark);
+      this.game.events.off('order-preview', onOrder);
       this.game.events.off('show-map', onTour);
       this.game.events.off('look-cell', onLook);
     });
@@ -1336,11 +1346,13 @@ export class WorldScene extends Phaser.Scene {
   // Rogue Road : véhicules
 
   /** Toute la largeur de la route à l'écran. */
-  private frameRoad(): void {
+  private frameRoad(covered = 0): void {
     const cam = this.cameras.main;
-    cam.zoomTo(Math.min(cam.zoom, Math.max(0.6, this.scale.width / 2050)), 700, 'Sine.easeInOut');
+    const zoom = Math.min(cam.zoom, Math.max(0.6, this.scale.width / 2050));
+    cam.zoomTo(zoom, 700, 'Sine.easeInOut');
     const at = gridToScreen(16, 10.6, 1);
-    this.cameraCtl.centerOn(at.x, at.y, true);
+    // `covered` : hauteur d'écran cachée en bas par une fenêtre.
+    this.cameraCtl.centerOn(at.x, at.y + covered / 2 / zoom, true);
   }
 
   /** Redessine les cases d'après les véhicules affichés, en gardant les pions. */
@@ -1794,9 +1806,12 @@ export class WorldScene extends Phaser.Scene {
   private othersPlay(): boolean {
     const combat = this.session.state.combat;
     if (!combat || combat.outcome || !this.session.drivesAi) return false;
+    if (awaitsOrder(this.session.state)) return false;
     const c = this.creature(combat.activeId);
     return !!c && (c.side === 'enemy' || !!c.npcAlly);
   }
+  /** Dernier round où la caméra a cadré la route pour le choix du pilote. */
+  private orderSeen = 0;
 
   /** Rien de cet événement ne se voit : inutile d'attendre. */
   private unseen(e: GameEvent): boolean {
@@ -4827,6 +4842,13 @@ export class WorldScene extends Phaser.Scene {
     const active = this.creature(combat.activeId);
     // Lot 7 : l'ordinateur mène aussi les gardes du fortin.
     if (!active || (active.side !== 'enemy' && !active.npcAlly)) return;
+    // Rogue Road : le pilote attend qu'on choisisse ce qu'il tente.
+    if (awaitsOrder(state)) {
+      const now = combat.round;
+      if (this.orderSeen !== now) this.frameRoad(ORDERS_PX);
+      this.orderSeen = now;
+      return;
+    }
     if (this.skipFrom) {
       // Tours passés : plusieurs actions par image, sans rien montrer.
       const start = performance.now();

@@ -1,0 +1,41 @@
+/**
+ * Rogue Road : ce que l'ordre du pilote change pour ceux qui sont à bord.
+ *
+ * Aborder un véhicule lancé demande un jet d'Acrobaties ou d'Athlétisme contre sa CA (GM Core
+ * p. 212). À l'allure normale, le jeu s'en passe ; quand le convoi louvoie, le jet revient, pour tout
+ * le monde, au DD 18 (choix du jeu).
+ */
+import type { ModifierPart } from '../combat/core.ts';
+import { eventBonus } from '../survival/shop.ts';
+import type { Creature, GameState, World } from '../state/types.ts';
+import { onConvoy } from './layout.ts';
+
+export const BOARD_DC = 18;
+
+export const isWeaving = (s: GameState): boolean =>
+  !!s.road && !!s.combat && s.road.weaving === s.combat.round;
+
+/** Sauter de `from` à `to` demande-t-il un jet ? */
+export const riskyLeap = (
+  s: GameState,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): boolean => isWeaving(s) && onConvoy(from) !== onConvoy(to);
+
+/** Sa meilleure façon de sauter. */
+export function boardSkill(world: World, c: Creature): { label: string; bonus: number } {
+  const acro = eventBonus(world, c, 'acrobatics');
+  const ath = eventBonus(world, c, 'athletics');
+  return acro >= ath ? { label: 'Acrobaties', bonus: acro } : { label: 'Athlétisme', bonus: ath };
+}
+
+/** Le pilote tient Grand-Mère bien droite, ce round-ci. */
+export const isHeld = (s: GameState): boolean =>
+  s.road?.step === 'chase' &&
+  !!s.combat &&
+  s.road.order?.kind === 'steady' &&
+  s.road.order.round === s.combat.round;
+
+/** Allure tenue : +2 de circonstance aux Réflexes des nôtres, sur le convoi. */
+export const braced = (s: GameState, c: Creature): ModifierPart[] =>
+  isHeld(s) && c.side === 'party' && onConvoy(c.pos) ? [{ label: 'allure tenue', value: 2 }] : [];

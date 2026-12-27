@@ -203,3 +203,80 @@
 .rr-again:hover {
   color: #f3d68c;
 }
+
+/* Que tente le pilote ? En bas, la route reste visible. */
+.rr-orders {
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  z-index: 7;
+}
+.rr-orders.hidden {
+  display: none;
+}
+.rr-order-list {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(150px, 200px));
+  gap: 6px;
+  padding: 8px;
+}
+.rr-order {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 8px 10px;
+  background: #241a12;
+  border: 1px solid #6b5330;
+  color: #ecdfc4;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rr-order:hover {
+  border-color: #f3d68c;
+  background: #3d2b18;
+}
+.rr-order b {
+  padding-right: 18px;
+  color: #f3d68c;
+  font-size: 16px;
+}
+.rr-order small {
+  color: #d6c5a2;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.rr-order kbd {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  color: #bda986;
+  font: inherit;
+  font-size: 13px;
+}
+.rr-order.ko {
+  opacity: 0.55;
+  cursor: default;
+}
+.rr-rule {
+  /* Deux lignes au plus, sans que la fenêtre bouge. */
+  width: 0;
+  min-width: calc(100% - 20px);
+  min-height: 2.6em;
+  margin: 0 10px 6px;
+  color: #d6c5a2;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.rr-cost {
+  color: #ffd9a0;
+}
+@media (max-width: 1100px) {
+  .rr-order-list {
+    grid-template-columns: repeat(3, minmax(140px, 1fr));
+  }
+}

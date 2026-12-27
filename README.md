@@ -344,7 +344,7 @@ Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons t
 | `layout.ts`                           | Géométrie : wagons, chars, bandes, positions ; `roadIndex` compose la carte du moment |
 | `vehicles.ts`                         | Déplacer un véhicule avec ce qu'il porte                                              |
 | `pursuit.ts`                          | Les renforts, les manœuvres annoncées, l'arche, le pont, la fin                       |
-| `drive.ts`                            | Les ordres à Grand-Mère, les grappins                                                 |
+| `drive.ts`, `board.ts`                | Les ordres à Grand-Mère et leur aperçu, les grappins, les effets pour ceux à bord     |
 | `falls.ts`                            | Tomber, se rattraper, perdre un char ou un wagon                                      |
 | `fuse.ts`                             | Les Mèches et leurs témoins                                                           |
 | `setup.ts`                            | Équipage, offre de Monseigneur Midi, bilan                                            |
@@ -352,7 +352,18 @@ Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons t
 
 - **Véhicules** : des morceaux de carte posés sur du vide. `worldFor` recompose la carte `route` d'après `state.road.vehicles` ; tout le reste (déplacement, vue, abri, zones) fonctionne sans le savoir. Le convoi est fixe à l'écran, la route défile dessous (`packages/client/src/render/roadView.ts`).
 - **Au début de chaque round** : les véhicules condamnés partent, puis l'arche, les manœuvres annoncées, le pont, les renforts, et l'annonce des manœuvres suivantes.
-- **Rênes** : quelqu'un doit les tenir à chaque round (1 action, sans jet), sinon Grand-Mère s'emballe : −4 aux attaques de tous (GM Core p. 212, véhicule sans conducteur). Freiner (1 action), galoper (2 actions, 1 braise) ou faire une embardée (2 actions) demande un jet de Nature DD 18 ; Athlétisme ou Intimidation DD 20 (choix du jeu). −2 aux attaques après un galop ou une embardée ; aucun malus à l'allure normale (le livre dit −2, décision de Rémi).
+- **Pilote** : le Cocher, un allié (créature 2, 32 PV, Nature +8, sans arme à distance), ouvre chaque round. La partie s'arrête (`awaitsOrder`) tant que le joueur n'a pas choisi ce qu'il tente ; l'ordinateur joue le reste de son tour. S'il tombe, l'autre garde court aux rênes et attend des ordres à son tour, moins habile. Un héros au siège peut encore donner un ordre si le pilote a seulement tenu droit. Simulations : `pilotChoice` choisit.
+- **Ordres** : jet de Nature DD 18 (Athlétisme ou Intimidation DD 20, choix du jeu), sauf pour tenir droit ; DD +5 pour le même ordre deux rounds de suite ; échec critique : Grand-Mère s'emballe. `orderForecast` donne l'aperçu affiché dans la fenêtre et sur la route.
+
+| Ordre                  | Actions     | Effet jusqu'à la fin du round (inventions du jeu)                                                                                                                                      |
+| ---------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tenir droit            | 1           | Sur le convoi : +1 aux attaques des nôtres, +2 aux Réflexes contre secousses, arche et explosions                                                                                      |
+| Louvoyer               | 1           | Sauter entre un char et le convoi demande Acrobaties ou Athlétisme DD 18, sinon on se rattrape au bord ou on tombe (d'après Embarquer, GM Core p. 212, où le DD est la CA du véhicule) |
+| Freiner                | 1           | Les chars libres filent d'une position vers l'avant et perdent leur manœuvre                                                                                                           |
+| Lancer au galop        | 2, 1 braise | L'inverse, vers l'arrière ; −2 aux attaques de tous                                                                                                                                    |
+| Embardée (nord ou sud) | 2           | 4d8 aux chars collés de ce côté, grappins arrachés, Réflexes pour tous ; −2 aux attaques de tous                                                                                       |
+
+- **Personne aux rênes** pendant un round : Grand-Mère s'emballe, −4 aux attaques de tous (GM Core p. 212, véhicule sans conducteur). Aucun malus à l'allure normale (le livre dit −2, décision de Rémi).
 - **Chute** : Réflexes DD 20 pour se retenir ; sinon un point d'héroïsme ramène un héros ou une recrue à l'arrière, à terre ; sinon il manque le reste du combat. Un garde est perdu, un ennemi éliminé.
 - **Mèches** : elles s'allument en annonçant leur zone, sautent et explosent à leur tour suivant (3d6 de feu, 10 ft, Réflexes DD 18), seulement si l'un des leurs les voit à 60 ft, ni effrayé, ni aveuglé, ni ébloui (le Crieur : aussi loin qu'il voit). Sans témoin, elles hésitent et perdent leur tour.
 - **Ennemis** : `data/roadFoes.ts`, d'après les tables de création de créatures (GM Core p. 112-126).

@@ -23,6 +23,7 @@ import { MIDI_ID } from '../data/roadFoes.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
 import type { Creature } from '../state/types.ts';
+import { BOARD_DC, boardSkill, braced } from './board.ts';
 import { ROADSIDE, ROAD_MAP, isWagon, onConvoy, ridersOf, vehicleAt, wagonsOf } from './layout.ts';
 import type { RoadVehicle } from './types.ts';
 import { roadMoved } from './vehicles.ts';
@@ -117,9 +118,15 @@ export function fallOffRoad(ctx: Ctx, c: Creature, edge: Pos): void {
   }
   const canGrab = !c.unconscious && !c.asleep;
   const degree = canGrab
-    ? rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex', 0, true), GRAB_EDGE_DC, {
-        label: 'Se rattraper au bord',
-      })
+    ? rollCheck(
+        ctx,
+        c,
+        [...saveParts(ctx.world, c, 'reflex', 0, true), ...braced(ctx.s, c)],
+        GRAB_EDGE_DC,
+        {
+          label: 'Se rattraper au bord',
+        },
+      )
     : 'failure';
   if ((degree === 'success' || degree === 'critSuccess') && !occupant(ctx.s, c.mapId, edge, c.id)) {
     c.pos = toPos(edge);
@@ -128,6 +135,15 @@ export function fallOffRoad(ctx: Ctx, c: Creature, edge: Pos): void {
     return;
   }
   swept(ctx, c);
+}
+
+/** Sauter pendant que le convoi louvoie : false s'il n'arrive pas en face. */
+export function clearsTheGap(ctx: Ctx, c: Creature): boolean {
+  const { label, bonus } = boardSkill(ctx.world, c);
+  const degree = rollCheck(ctx, c, [{ label, value: bonus }], BOARD_DC, {
+    label: 'Sauter, le convoi louvoie',
+  });
+  return degree === 'success' || degree === 'critSuccess';
 }
 
 /** Un véhicule quitte la route, avec tout ce qui est resté dessus. */
@@ -211,7 +227,13 @@ export function jolt(
   for (const c of [...who]) {
     if (c.dead || c.structure || c.mapId !== ROAD_MAP || !ctx.s.creatures.includes(c)) continue;
     if (templateOf(ctx.world, c).engine) continue;
-    const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex', 0, true), dc, { label });
+    const degree = rollCheck(
+      ctx,
+      c,
+      [...saveParts(ctx.world, c, 'reflex', 0, true), ...braced(ctx.s, c)],
+      dc,
+      { label },
+    );
     if (degree === 'critFailure' && edgeFalls(c)) fallOffRoad(ctx, c, toPos(c.pos));
     else if (degree === 'failure' || degree === 'critFailure')
       setProne(ctx, c, label.toLowerCase());

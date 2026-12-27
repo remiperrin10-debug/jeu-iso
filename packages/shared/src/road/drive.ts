@@ -2,8 +2,9 @@
  * Rogue Road : aux rênes de Grand-Mère, et sur les wagons.
  *
  * Conduire (GM Core p. 212) : un jet de Nature contre le DD de la bête, 1 ou 2 actions. Ici la bête
- * tient seule son allure tant qu'une main est sur les rênes : « tenir » ne demande pas de jet. Choix
- * du jeu : on peut aussi la mener à la force des bras (Athlétisme) ou à la voix (Intimidation), à
+ * tient seule son allure tant qu'une main est sur les rênes : « tenir » ne demande pas de jet. C'est
+ * d'abord l'affaire du pilote, un allié : il ouvre chaque round, et le joueur choisit ce qu'il tente.
+ * Choix du jeu : on peut aussi la mener à la force des bras (Athlétisme) ou à la voix (Intimidation), à
  * un DD plus haut de 2 ; chacun prend ce qui lui réussit le mieux.
  */
 import type { Ctx } from '../combat/core.ts';
@@ -24,7 +25,7 @@ import {
   ridersOf,
   roomFor,
 } from './layout.ts';
-import { onEdge, unhook } from './pursuit.ts';
+import { BRIDGE_ROUND, onEdge, unhook } from './pursuit.ts';
 import type { ChariotKind, RoadOrder, RoadSide, RoadVehicle } from './types.ts';
 import { moveVehicle } from './vehicles.ts';
 
@@ -35,10 +36,16 @@ export const ORDERS: Readonly<
   Record<RoadOrder, { name: string; cost: number; fuel: number; text: string }>
 > = {
   steady: {
-    name: 'Tenir les rênes',
+    name: 'Tenir droit',
     cost: 1,
     fuel: 0,
-    text: 'Grand-Mère garde son allure. Pas de jet. Si personne ne tient les rênes pendant un round, elle s’emballe : −4 aux attaques de tous.',
+    text: 'Pas de jet. Sur le convoi, les vôtres ont +1 aux attaques et +2 aux Réflexes contre les secousses, l’arche et les explosions, jusqu’à la fin du round.',
+  },
+  weave: {
+    name: 'Louvoyer',
+    cost: 1,
+    fuel: 0,
+    text: 'Jusqu’à la fin du round, sauter entre un char et le convoi demande Acrobaties ou Athlétisme DD 18 : raté, on tombe si on ne se rattrape pas au bord. Vaut pour les Cavaliers, les Mèches et les vôtres.',
   },
   brake: {
     name: 'Freiner',
@@ -53,12 +60,21 @@ export const ORDERS: Readonly<
     text: 'Les chars qui ne sont pas accrochés perdent une position (deux sur un succès critique), et leur manœuvre est perdue. −2 aux attaques de tous jusqu’à la fin du round.',
   },
   swerve: {
-    name: 'Faire une embardée',
+    name: 'Embardée',
     cost: 2,
     fuel: 0,
     text: 'Le convoi heurte les chars proches de ce côté : 4d8 au char, les grappins s’arrachent, chacun à bord fait Réflexes ou tombe à terre (sur la route, au bord, en cas d’échec critique). Sur le convoi : Réflexes DD 13, ou à terre. −2 aux attaques de tous jusqu’à la fin du round.',
   },
 };
+
+/** Le même tour deux rounds de suite : les Cavaliers s'y attendent. */
+export const REPEAT_DC = 5;
+
+/** Cet ordre vient-il d'être tenté au round précédent ? */
+export const isRepeat = (s: GameState, order: RoadOrder): boolean =>
+  order !== 'steady' &&
+  s.road?.order?.kind === order &&
+  s.road.order.round === (s.combat?.round ?? 0) - 1;
 
 export interface DriveSkill {
   label: string;
@@ -67,11 +83,11 @@ export interface DriveSkill {
 }
 
 /** La meilleure façon de mener la bête, pour ce conducteur. */
-export function driveSkill(world: World, c: Creature): DriveSkill {
+export function driveSkill(world: World, c: Creature, more = 0): DriveSkill {
   const ways: DriveSkill[] = [
-    { label: 'Nature', bonus: eventBonus(world, c, 'nature'), dc: DRIVE_DC },
-    { label: 'Athlétisme', bonus: eventBonus(world, c, 'athletics'), dc: DRIVE_DC + 2 },
-    { label: 'Intimidation', bonus: eventBonus(world, c, 'intimidation'), dc: DRIVE_DC + 2 },
+    { label: 'Nature', bonus: eventBonus(world, c, 'nature'), dc: DRIVE_DC + more },
+    { label: 'Athlétisme', bonus: eventBonus(world, c, 'athletics'), dc: DRIVE_DC + more + 2 },
+    { label: 'Intimidation', bonus: eventBonus(world, c, 'intimidation'), dc: DRIVE_DC + more + 2 },
   ];
   return ways.reduce((a, b) => (b.bonus - b.dc > a.bonus - a.dc ? b : a));
 }
@@ -113,6 +129,7 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
   const problem = driveProblem(s, c, order, side);
   if (problem || !road || !s.combat) fail('not_allowed', problem ?? 'Pas de rênes.');
   const def = ORDERS[order];
+  const way = driveSkill(ctx.world, c, isRepeat(s, order) ? REPEAT_DC : 0);
   s.combat.actionsLeft -= def.cost;
   road.order = { round: s.combat.round, by: c.id, kind: order };
   if (road.pace === 'bolt') {
@@ -124,10 +141,10 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
     return;
   }
   road.fuel -= def.fuel;
-  const way = driveSkill(ctx.world, c);
   const degree = rollCheck(ctx, c, [{ label: way.label, value: way.bonus }], way.dc, {
     label: def.name,
   });
+  if (degree === 'critFailure' || degree === 'failure') road.order.failed = true;
   if (degree === 'critFailure') {
     road.pace = 'bolt';
     call(ctx, 'Grand-Mère prend le mors aux dents ! −4 aux attaques de tous.', 'bad');
@@ -135,6 +152,11 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
   }
   if (degree === 'failure') {
     call(ctx, 'Grand-Mère n’écoute pas.', 'bad');
+    return;
+  }
+  if (order === 'weave') {
+    road.weaving = s.combat.round;
+    call(ctx, 'Grand-Mère louvoie : gare à qui saute !', 'good');
     return;
   }
   const far = degree === 'critSuccess' ? 2 : 1;
@@ -162,15 +184,99 @@ function slip(ctx: Ctx, by: number): void {
     .sort((a, b) => (by > 0 ? b.x - a.x : a.x - b.x));
   for (const v of list) {
     v.plan = { kind: 'hold' };
-    for (let k = Math.abs(by); k > 0; k--) {
-      const slot = Math.max(0, Math.min(LAST_SLOT, (v.slot ?? 0) + Math.sign(by) * k));
-      const y = laneY(v.kind as ChariotKind, v.side ?? 'north', v.lane ?? 'far');
-      if (slot === v.slot || !roomFor(s, v, SLOTS[slot] ?? 0, y)) continue;
-      v.slot = slot;
-      moveVehicle(ctx, v, SLOTS[slot] ?? 0, y);
-      break;
-    }
+    const slot = slipSlot(s, v, by);
+    if (slot === v.slot) continue;
+    v.slot = slot;
+    moveVehicle(ctx, v, SLOTS[slot] ?? 0, v.y);
   }
+}
+
+/** Où ce char finit s'il glisse de `by` positions, ou aussi loin que la place le permet. */
+function slipSlot(s: GameState, v: RoadVehicle, by: number): number {
+  const y = laneY(v.kind as ChariotKind, v.side ?? 'north', v.lane ?? 'far');
+  for (let k = Math.abs(by); k > 0; k--) {
+    const slot = Math.max(0, Math.min(LAST_SLOT, (v.slot ?? 0) + Math.sign(by) * k));
+    if (slot !== v.slot && roomFor(s, v, SLOTS[slot] ?? 0, y)) return slot;
+  }
+  return v.slot ?? 0;
+}
+
+export interface OrderForecast {
+  /** Ce que l'ordre ferait maintenant, s'il réussit. */
+  lines: string[];
+  /** Chars touchés, et la place où ils finiraient. */
+  moves: { id: string; x: number; y: number }[];
+}
+
+const some = (n: number, one: string, many: string): string => `${n} ${n > 1 ? many : one}`;
+
+/** Aperçu d'un ordre sur la situation du moment (rien n'est joué). */
+export function orderForecast(s: GameState, order: RoadOrder, side?: RoadSide): OrderForecast {
+  const lines: string[] = [];
+  const moves: OrderForecast['moves'] = [];
+  const list = chariotsOf(s);
+  const round = s.combat?.round ?? 0;
+  if (isRepeat(s, order)) lines.push(`Deux fois de suite, ils s’y attendent : DD +${REPEAT_DC}`);
+  if (order === 'steady') lines.push('+1 aux attaques et +2 aux Réflexes, sur le convoi');
+  if (order === 'weave') {
+    const near = list.filter((v) => v.lane === 'near' && !v.hooked);
+    const ready = near.flatMap((v) => ridersOf(s, v).filter((c) => c.id !== v.driverId)).length;
+    const fuses = s.road?.fuses.length ?? 0;
+    lines.push(
+      ready > 0
+        ? `${some(ready, 'Cavalier prêt à sauter risque', 'Cavaliers prêts à sauter risquent')} la chute`
+        : 'Personne n’est prêt à sauter',
+    );
+    if (fuses > 0) lines.push(`${some(fuses, 'Mèche allumée aussi', 'Mèches allumées aussi')}`);
+    if (list.some((v) => v.hooked)) lines.push('Sur des planches, on passe sans jet');
+    lines.push('Vos sauts aussi demandent un jet');
+  }
+  if (order === 'brake' || order === 'gallop') {
+    // On rejoue la glissade sur une copie.
+    const road = s.road;
+    if (!road) return { lines, moves };
+    const copy: GameState = {
+      ...s,
+      road: { ...road, vehicles: road.vehicles.map((v) => ({ ...v })) },
+    };
+    const by = order === 'brake' ? -1 : 1;
+    const free = chariotsOf(copy)
+      .filter((v) => !v.hooked)
+      .sort((a, b) => (by > 0 ? b.x - a.x : a.x - b.x));
+    for (const v of free) {
+      const slot = slipSlot(copy, v, by);
+      if (slot === v.slot) continue;
+      v.slot = slot;
+      v.x = SLOTS[slot] ?? 0;
+      moves.push({ id: v.id, x: v.x, y: v.y });
+    }
+    const busy = free.filter((v) => v.plan && v.plan.kind !== 'hold').length;
+    if (busy > 0)
+      lines.push(`${some(busy, 'char perd sa manœuvre', 'chars perdent leur manœuvre')}`);
+    if (moves.length > 0)
+      lines.push(
+        `${some(moves.length, 'char file', 'chars filent')} vers ${by < 0 ? 'l’avant' : 'l’arrière'}`,
+      );
+    const doomed = free.filter((v) => v.plan?.kind === 'merge').length;
+    if (doomed > 0 && round + 1 === BRIDGE_ROUND)
+      lines.push(
+        `Resté${doomed > 1 ? 's' : ''} au sud, ${some(doomed, 'char s’écrasera', 'chars s’écraseront')} contre le pont`,
+      );
+    if (list.some((v) => v.hooked)) lines.push('Un char accroché ne bouge pas');
+    if (order === 'gallop') lines.push('−2 aux attaques de tous ce round');
+  }
+  if (order === 'swerve') {
+    for (const v of list.filter((x) => x.side === side && x.lane === 'near')) {
+      const n = ridersOf(s, v).length;
+      const y = laneY(v.kind as ChariotKind, v.side ?? 'north', 'far');
+      if (roomFor(s, v, v.x, y)) moves.push({ id: v.id, x: v.x, y });
+      lines.push(
+        `${v.name} : 4d8${v.hooked ? ', grappins arrachés' : ''}, ${n} à bord risque${n > 1 ? 'nt' : ''} la chute`,
+      );
+    }
+    lines.push('Les vôtres : Réflexes DD 13 ou à terre, −2 aux attaques de tous');
+  }
+  return { lines, moves };
 }
 
 function swerve(ctx: Ctx, side: RoadSide): void {
@@ -181,13 +287,14 @@ function swerve(ctx: Ctx, side: RoadSide): void {
     unhook(ctx, v);
     v.plan = { kind: 'hold' };
     hurtVehicle(ctx, v, rollDice(ctx, 4, 8).total, 'L’embardée');
-    // Le bord opposé au convoi : c'est par là qu'on tombe.
-    jolt(ctx, aboard, DRIVE_DC, 'Embardée', (c) => atRim(v, c));
+    // Le char est repoussé d'abord : à l'écran, l'équipage part avec lui, puis tombe.
     const y = laneY(v.kind as ChariotKind, side, 'far');
     if (roomFor(s, v, v.x, y)) {
       v.lane = 'far';
       moveVehicle(ctx, v, v.x, y);
     }
+    // Le bord opposé au convoi : c'est par là qu'on tombe.
+    jolt(ctx, aboard, DRIVE_DC, 'Embardée', (c) => atRim(v, c));
   }
   jolt(
     ctx,
