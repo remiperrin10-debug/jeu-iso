@@ -1390,7 +1390,7 @@ export class WorldScene extends Phaser.Scene {
   /** À l'arrêt, le convoi entier à droite de la fenêtre ; il se recadre quand il s'allonge. */
   private frameHalt(): void {
     const road = this.session.state.road;
-    if (!road || (road.step !== 'crew' && road.step !== 'halt') || this.queue.length > 0) return;
+    if (!road || !['crew', 'halt', 'approach'].includes(road.step) || this.queue.length > 0) return;
     const key = `${road.step}${road.stage ?? 1}:${road.vehicles.length}`;
     if (key === this.haltSeen) return;
     this.haltSeen = key;
@@ -1402,7 +1402,7 @@ export class WorldScene extends Phaser.Scene {
   private redrawRoad(): void {
     const base = this.session.world.maps[ROAD_MAP];
     if (!this.road || !base || !this.mapView) return;
-    const index = roadIndex(base, this.rolling);
+    const index = roadIndex(base, this.rolling, this.session.state.road?.scene);
     if (index !== this.mapView.index) {
       const painter = this.mapView.release();
       this.mapView = new MapView(this, index, painter);
@@ -2213,7 +2213,13 @@ export class WorldScene extends Phaser.Scene {
         // Les Éteints se hissent à bord : la caméra reste sur le convoi.
         this.addMissingViews();
         this.syncAll();
-        for (const id of e.creatureIds) this.float(this.creature(id), 'Il monte !', '#aebbe8', 13);
+        for (const id of e.creatureIds)
+          this.float(
+            this.creature(id),
+            this.session.state.road?.scene ? 'Il arrive !' : 'Il monte !',
+            '#aebbe8',
+            13,
+          );
         sound.play('presage', { volume: 0.6 });
         return next(520);
       }

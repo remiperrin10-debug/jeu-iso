@@ -7,6 +7,7 @@
  */
 import type { Ctx } from '../combat/core.ts';
 import {
+  applyDamage,
   decide,
   die,
   flies,
@@ -137,6 +138,7 @@ export function fallOffRoad(ctx: Ctx, c: Creature, edge: Pos): void {
     log(ctx, 'info', `${c.name} bat des ailes et ne tombe pas.`);
     return;
   }
+  if (ctx.s.road?.scene) return drop(ctx, c, edge);
   const canGrab = !c.unconscious && !c.asleep;
   const degree = canGrab
     ? rollCheck(
@@ -156,6 +158,29 @@ export function fallOffRoad(ctx: Ctx, c: Creature, edge: Pos): void {
     return;
   }
   swept(ctx, c);
+}
+
+/** Convoi à l'arrêt : on tombe de 10 ft, pas sous les roues (Player Core p. 421). */
+function drop(ctx: Ctx, c: Creature, edge: Pos): void {
+  const index = ctx.world.maps[ROAD_MAP];
+  const spot = index?.def.cells
+    .filter(
+      (k) =>
+        k.walkable &&
+        k.z === 0 &&
+        Math.max(Math.abs(k.x - edge.x), Math.abs(k.y - edge.y)) <= 2 &&
+        !occupant(ctx.s, ROAD_MAP, k, c.id),
+    )
+    .sort(
+      (a, b) => Math.hypot(a.x - edge.x, a.y - edge.y) - Math.hypot(b.x - edge.x, b.y - edge.y),
+    )[0];
+  if (!spot) return;
+  const from = toPos(c.pos);
+  c.pos = toPos(spot);
+  ctx.events.push({ type: 'fell', creatureId: c.id, from, to: c.pos });
+  log(ctx, 'damage', `${c.name} tombe du convoi (10 ft).`);
+  applyDamage(ctx, c, 5, false, 0, 'bludgeoning');
+  if (!c.dead && c.hp > 0) setProne(ctx, c, 'chute');
 }
 
 /** Sauter pendant que le convoi louvoie : false s'il n'arrive pas en face. */
@@ -228,7 +253,11 @@ export function hurtVehicle(ctx: Ctx, v: RoadVehicle, raw: number, by: string, f
     if (after > dealt) hurtVehicle(ctx, tail, after - dealt, `Les attelages de ${v.name}`);
     return;
   }
-  if (v.leaving !== undefined || ctx.s.road?.step !== 'chase') return;
+  if (road.scene) {
+    call(ctx, `${v.name} est brisé.`, 'bad');
+    return;
+  }
+  if (v.leaving !== undefined || road.step !== 'chase') return;
   v.leaving = (ctx.s.combat?.round ?? 0) + 2;
   call(
     ctx,

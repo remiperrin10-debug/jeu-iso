@@ -4,6 +4,7 @@
  * Le convoi reste fixe à l'écran, la route défile dessous. Les chars ennemis glissent le long de
  * bandes parallèles : proche (on saute à bord) ou lointaine, au nord ou au sud.
  */
+import type { FactionId, SceneId } from '../data/scenes.ts';
 import type { VowId } from '../data/wagons.ts';
 
 export type RoadSide = 'north' | 'south';
@@ -70,7 +71,8 @@ export interface BeastMood {
 }
 
 /** Lieux de la Route (road/journey.ts). */
-export type StopKind = 'chasse' | 'marchand' | 'gisement' | 'epave' | 'abri' | 'autel' | 'col';
+export type StopKind =
+  'chasse' | 'arret' | 'marchand' | 'gisement' | 'epave' | 'abri' | 'autel' | 'col';
 
 export interface Stop {
   id: number;
@@ -97,6 +99,20 @@ export interface Trip {
   /** Où l'on allait quand la nuit est venue. */
   pending?: number;
   path: number[];
+}
+
+export interface RoadScene {
+  id: SceneId;
+  /** Travail fait, gens à bord ou caisses prises. */
+  done: number;
+  /** Caisses déjà prises, « x,y ». */
+  gone: string[];
+  /** On peut repartir. */
+  open?: boolean;
+  /** Round où l'alerte a été donnée. */
+  alarm?: number;
+  /** Ennemis de plus, après une parole de trop. */
+  extra?: number;
 }
 
 /** Ce que le marchand propose à cette halte. */
@@ -174,11 +190,15 @@ export interface RoadParley {
 
 export interface RoadState {
   /** crew : on compose l'équipage ; offer : Monseigneur parle ; chase : poursuite ; over : fini. */
-  step: 'setup' | 'crew' | 'halt' | 'night' | 'offer' | 'chase' | 'over';
+  step: 'setup' | 'crew' | 'halt' | 'approach' | 'night' | 'offer' | 'chase' | 'over';
   /** La carte de la Route (absente : poursuites d'affilée, lot 2). */
   trip?: Trip;
+  /** Rencontre à l'arrêt : le convoi est garé, le décor change (road/scene.ts). */
+  scene?: RoadScene;
+  /** Ce que chaque faction pense de vous, de −3 à 3. */
+  rep?: Partial<Record<FactionId, number>>;
   /** Où l'on s'arrête, et combien de fois on y a fouillé. */
-  site?: { kind: StopKind | 'depart' | 'victoire' | 'aube'; digs?: number };
+  site?: { kind: StopKind | 'depart' | 'victoire' | 'aube' | 'passage'; digs?: number };
   /** Ce que l'arrivée a rapporté, ligne par ligne. */
   gains?: string[];
   /** Combat de nuit : première colonne dans le noir, et Éteints déjà montés. */

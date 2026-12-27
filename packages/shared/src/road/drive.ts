@@ -133,6 +133,7 @@ export function driveProblem(
 ): string | null {
   const road = s.road;
   if (!road || road.step !== 'chase' || !s.combat) return 'Pas de rênes à tenir.';
+  if (road.scene) return 'Le convoi est à l’arrêt.';
   if (!onBench(c.pos) || c.mapId !== ROAD_MAP)
     return 'Il faut être au siège des rênes, juste derrière Grand-Mère.';
   if (c.prone) return `${c.name} est à terre.`;

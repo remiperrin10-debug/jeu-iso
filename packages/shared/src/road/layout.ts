@@ -10,7 +10,15 @@ import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, CellDecor } from '../grid/types.ts';
 import { canAct } from '../rules/geometry.ts';
 import type { Creature, GameState } from '../state/types.ts';
-import type { ChariotKind, RoadLane, RoadSide, RoadVehicle, WagonKind } from './types.ts';
+import { groundCell } from './ground.ts';
+import type {
+  ChariotKind,
+  RoadLane,
+  RoadScene,
+  RoadSide,
+  RoadVehicle,
+  WagonKind,
+} from './types.ts';
 
 export const ROAD_MAP = 'route';
 /** Là où attendent ceux qui sont tombés jusqu'à la fin du combat. */
@@ -175,7 +183,8 @@ export const pilotOf = (s: GameState): Creature | undefined =>
 /** Au pilote de jouer, et il attend un ordre : la partie s'arrête jusqu'au choix du joueur. */
 export function awaitsOrder(s: GameState): Creature | null {
   const { road, combat } = s;
-  if (road?.step !== 'chase' || !combat || combat.outcome || combat.actionsLeft < 1) return null;
+  if (road?.step !== 'chase' || road.scene || !combat || combat.outcome || combat.actionsLeft < 1)
+    return null;
   const c = pilotOf(s);
   return c && c.id === combat.activeId && !c.prone && road.order?.round !== combat.round ? c : null;
 }
@@ -225,15 +234,49 @@ export function driverOf(s: GameState, v: RoadVehicle): Creature | undefined {
   );
 }
 
+/** La première colonne après le dernier wagon. */
+const endOf = (wagons: readonly RoadVehicle[]): number => {
+  const tail = wagons.at(-1);
+  return tail ? tail.x + vehicleSize(tail.kind).w : BENCH_X + 1;
+};
+export const convoyEnd = (s: GameState): number => endOf(wagonsOf(s));
+
+/** Marchepieds du convoi garé : au siège des rênes, et un de chaque côté par wagon ouvert. */
+function stepsOf(
+  wagons: readonly RoadVehicle[],
+  over: ReadonlyMap<number, Cell>,
+  width: number,
+): Set<string> {
+  const out = new Set([`${BENCH_X},${CONVOY_TOP - 1}`, `${BENCH_X},${CONVOY_BOTTOM + 1}`]);
+  for (const w of wagons) {
+    const mid = w.x + Math.floor(vehicleSize(w.kind).w / 2);
+    for (const [y, foot] of [
+      [CONVOY_TOP, CONVOY_TOP - 1],
+      [CONVOY_BOTTOM, CONVOY_BOTTOM + 1],
+    ] as const) {
+      const x = [mid, mid + 1, mid - 1, mid + 2, mid - 2].find((k) => {
+        const c = over.get(y * width + k);
+        return !!c && c.walkable && c.z === DECK;
+      });
+      if (x !== undefined) out.add(`${x},${foot}`);
+    }
+  }
+  return out;
+}
+
 const composed = new Map<string, { base: MapIndex; index: MapIndex }>();
 const KEPT = 48;
 
 /** Carte de la route avec ses véhicules, gardée en mémoire par disposition. */
-export function roadIndex(base: MapIndex, vehicles: readonly RoadVehicle[]): MapIndex {
+export function roadIndex(
+  base: MapIndex,
+  vehicles: readonly RoadVehicle[],
+  scene?: RoadScene,
+): MapIndex {
   const road = base.base ?? base;
-  const key = vehicles
-    .map((v) => `${v.kind}${v.x},${v.y}${v.hooked ? `h${v.side ?? ''}` : ''}`)
-    .join('|');
+  const key =
+    (scene ? `${scene.id}:${scene.gone.join(';')}|` : '') +
+    vehicles.map((v) => `${v.kind}${v.x},${v.y}${v.hooked ? `h${v.side ?? ''}` : ''}`).join('|');
   const hit = composed.get(key);
   if (hit && hit.base === road) return hit.index;
   const over = new Map<number, Cell>();
@@ -241,9 +284,16 @@ export function roadIndex(base: MapIndex, vehicles: readonly RoadVehicle[]): Map
     for (const c of vehicleCells(v))
       if (c.x >= 0 && c.y >= 0 && c.x < road.width && c.y < road.height)
         over.set(c.y * road.width + c.x, c);
-  const cells = road.def.cells.map((c) =>
-    c.layer === 0 ? (over.get(c.y * road.width + c.x) ?? c) : c,
-  );
+  const wagons = vehicles.filter(isWagon).sort((a, b) => a.x - b.x);
+  const end = endOf(wagons);
+  const steps = scene ? stepsOf(wagons, over, road.width) : new Set<string>();
+  const gone = new Set(scene?.gone);
+  const cells = road.def.cells.map((c) => {
+    if (c.layer !== 0) return c;
+    const top = over.get(c.y * road.width + c.x);
+    if (top) return top;
+    return scene && c.decor === 'chasm' ? groundCell(scene.id, c.x, c.y, end, steps, gone) : c;
+  });
   const index: MapIndex = { ...indexMap({ ...road.def, cells }), base: road };
   composed.set(key, { base: road, index });
   if (composed.size > KEPT) {

@@ -50,6 +50,7 @@ import {
 } from './layout.ts';
 import { NERVOUS_HURT } from './mood.ts';
 import { isNight, nightRound } from './night.ts';
+import { isParked, sceneBeat, sceneGoesOn, sceneRound, sceneWatch } from './scene.ts';
 import { bridgeAt, pursuitOf } from './stages.ts';
 import type { Arrival } from './stages.ts';
 import type {
@@ -124,6 +125,7 @@ const NIGHT_NOTES: Readonly<Record<number, string>> = {
 
 /** Ce que la route réserve au round `round`, ou null. */
 export function roadBeat(s: GameState, round: number): string | null {
+  if (isParked(s)) return sceneBeat(s, round);
   const due = pending(s).filter((a) => a.round === round);
   const p = pursuitOf(s);
   if (p.arches.includes(round))
@@ -146,7 +148,8 @@ function pending(s: GameState): Arrival[] {
 }
 
 /** Encore des chars à venir : le combat continue même si la route est vide. */
-export const moreToCome = (s: GameState): boolean => isNight(s) || pending(s).length > 0;
+export const moreToCome = (s: GameState): boolean =>
+  isParked(s) ? sceneGoesOn(s) : isNight(s) || pending(s).length > 0;
 
 export const foesOnRoad = (s: GameState): Creature[] =>
   s.creatures.filter(
@@ -499,6 +502,7 @@ export function roadWatch(ctx: Ctx): void {
   const road = s.road;
   const combat = s.combat;
   if (!road || road.step !== 'chase' || !combat || combat.outcome) return;
+  if (road.scene) return sceneWatch(ctx);
   for (const v of chariotsOf(s)) {
     if (v.leaving !== undefined || driverOf(s, v)) continue;
     v.leaving = combat.round + 2;
@@ -539,6 +543,7 @@ export function roadRound(ctx: Ctx): void {
   const combat = s.combat;
   if (!road || road.step !== 'chase' || !combat) return;
   const round = combat.round;
+  if (road.scene) return sceneRound(ctx, round);
   const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
   if (round > pursuitOf(s).rounds) {
     road.passed = true;

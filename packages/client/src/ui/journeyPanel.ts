@@ -2,12 +2,13 @@
  * Rogue Road, lot 3 : la carte de la Route. On va vers l'ouest (la gauche), la nuit vient de l'est.
  * Les lieux de la prochaine étape sont connus, avec leur prix ; au-delà, des rumeurs.
  */
-import type { GameState, Stop, StopKind } from '@jeu-iso/shared';
+import type { Pursuit, GameState, SceneId, Stop, StopKind } from '@jeu-iso/shared';
 import {
   DAWN_LEAD,
   DROP_LEAD,
   LEGS,
   PURSUITS,
+  SCENES,
   STOPS,
   ahead,
   knownOf,
@@ -38,6 +39,7 @@ function svg(
 
 export const STOP_ICONS: Readonly<Record<StopKind, string>> = {
   chasse: 'danger-1',
+  arret: 'porte',
   marchand: 'or',
   gisement: 'relique-braise',
   epave: 'pacte-outils',
@@ -45,9 +47,19 @@ export const STOP_ICONS: Readonly<Record<StopKind, string>> = {
   autel: 'pacte-dette',
   col: 'danger-3',
 };
+/** Rencontres à l'arrêt. */
+const SITE_ICONS: Readonly<Record<SceneId, string>> = {
+  gue: 'pacte-source',
+  pillards: 'reparer',
+  barrage: 'ouvrage-herse',
+  sauvetage: 'infirmerie',
+  defile: 'escalader',
+  pillage: 'sac',
+};
 /** Nom court, sous le lieu. */
 const SHORT: Readonly<Record<StopKind, string>> = {
   chasse: 'Poursuite',
+  arret: 'À l’arrêt',
   marchand: 'Marchand',
   gisement: 'Os du dieu',
   epave: 'Épave',
@@ -62,6 +74,19 @@ const spotOf = (x: Stop): [number, number] => [legX(x.leg), 150 + x.lane * 96];
 const nightX = (leg: number, lead: number): number => legX(leg) + 34 + lead * 40;
 
 export const crans = (n: number): string => `${n} cran${n > 1 ? 's' : ''}`;
+/** Ce que rapporte une rencontre à l'arrêt. */
+function siteGain(p: Pursuit): string {
+  const scene = p.scene ? SCENES[p.scene] : undefined;
+  const what = (n: { works: number; fuel: number }): string =>
+    [n.works ? `${n.works} pièce${n.works > 1 ? 's' : ''}` : '', n.fuel ? `${n.fuel} braise` : '']
+      .filter(Boolean)
+      .join(', ');
+  const each = scene?.each
+    ? `${what(scene.each)} par ${scene.goal === 'rescue' ? 'personne sauvée' : 'caisse'}`
+    : '';
+  return `À l’arrêt, autour du convoi. À gagner : ${[what(p.loot), each].filter(Boolean).join(', plus ')}.`;
+}
+
 const pursuitAt = (x: Stop) => (x.pursuit ? PURSUITS[stageOf(x.pursuit)] : undefined);
 
 export interface JourneyView {
@@ -141,7 +166,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
     if (known)
       g.append(
         svg('image', {
-          href: `images/icones/${p ? `danger-${Math.min(3, p.danger)}` : STOP_ICONS[x.kind]}.webp`,
+          href: `images/icones/${p?.scene ? SITE_ICONS[p.scene] : p ? `danger-${Math.min(3, p.danger)}` : STOP_ICONS[x.kind]}.webp`,
           x: -21,
           y: -21,
           width: 42,
@@ -209,7 +234,9 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
           ? h(
               'small',
               { class: 'plus' },
-              `${p.rounds} rounds. Au bout : ${p.loot.works} pièces, ${p.loot.fuel} braise, et ce que les chars laissent.`,
+              p.scene
+                ? siteGain(p)
+                : `${p.rounds} rounds. Au bout : ${p.loot.works} pièces, ${p.loot.fuel} braise, et ce que les chars laissent.`,
             )
           : null,
         h(

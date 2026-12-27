@@ -151,6 +151,11 @@ const BORROWED_TINTS: readonly [RegExp, number][] = [
   [/^zenith-cracheur$/, 0xff9a7a],
   [/^zenith-midi$/, 0xffe28a],
   [/^eteint/, 0x8fa0c8],
+  [/^puits-arbaletrier$/, 0x9cc4ff],
+  [/^puits-/, 0x7fa8f0],
+  [/^ferraille-/, 0xd9a066],
+  [/^detele-/, 0xb9d08a],
+  [/^rescape$/, 0xe8d8b0],
 ];
 
 export function borrowedTint(c: Creature): number | null {

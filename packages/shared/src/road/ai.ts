@@ -17,6 +17,8 @@ import { canAct, distanceFeet, inMeleeReach } from '../rules/geometry.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
 import { isLoosed } from './convoy.ts';
 import { isNight } from './night.ts';
+import { isParked } from './scene.ts';
+import { planSite } from './siteAi.ts';
 import { ORDERS, driveProblem, hookInReach, isRepeat } from './drive.ts';
 import { FUSE_LEAP, blastCells, fuseCells, fuseOf } from './fuse.ts';
 import {
@@ -38,6 +40,7 @@ export function planRoad(s: GameState, world: World, me: Creature): Plan | null 
   const combat = s.combat;
   if (!s.road || !combat || me.mapId !== ROAD_MAP || !canAct(me) || combat.actionsLeft <= 0)
     return null;
+  if (isParked(s)) return planSite(s, world, me);
   return me.side === 'enemy' ? planFoe(s, world, me) : planAlly(s, world, me);
 }
 
@@ -316,7 +319,7 @@ function planAlly(s: GameState, world: World, me: Creature): Plan | null {
 }
 
 /** La bête de la Cage : le plus proche, ami ou ennemi (seulement l'ennemi, muselée). */
-function planBeast(s: GameState, world: World, me: Creature): Plan {
+export function planBeast(s: GameState, world: World, me: Creature): Plan {
   const combat = s.combat;
   const index = world.maps[ROAD_MAP];
   if (!combat || !index) return end(me);
@@ -404,7 +407,7 @@ export function pilotChoice(s: GameState, me: Creature): Plan {
   return order('steady') ?? end(me);
 }
 
-function walkOff(
+export function walkOff(
   s: GameState,
   world: World,
   me: Creature,

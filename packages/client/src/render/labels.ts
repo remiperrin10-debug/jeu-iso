@@ -16,6 +16,8 @@ const CODES: Readonly<Record<string, string>> = {
   belier: 'BE',
   catapulte: 'CT',
   eteint: 'É',
+  'puits-contremaitre': 'CM',
+  'detele-capitaine': 'CP',
   'eteint-gardien': 'ÉG',
   'eteint-porteur': 'PN',
 };
@@ -25,6 +27,7 @@ const GUARD_CODES: Readonly<Record<string, string>> = {
   'garde-hallebarde': 'Ha',
   'garde-archer': 'Ar',
   cocher: 'Co',
+  rescape: 'Re',
   'bete-sables': 'Bê',
   'bete-mere': 'Bê',
   'cocher-aguerri': 'Co',

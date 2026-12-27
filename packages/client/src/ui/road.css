@@ -607,3 +607,6 @@
 .rr-site p {
   margin: 0;
 }
+.rr-go {
+  pointer-events: auto;
+}

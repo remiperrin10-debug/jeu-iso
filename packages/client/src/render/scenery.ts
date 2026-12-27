@@ -3,6 +3,7 @@
  * les règles : la case garde sa hauteur, sa couverture et son terrain ; seul son dessin change.
  */
 import type { Cell, MapIndex } from '@jeu-iso/shared';
+import { ROAD_MAP } from '@jeu-iso/shared';
 
 export interface Prop {
   id: string;
@@ -41,9 +42,12 @@ export function propOf(index: MapIndex, cell: Cell): Prop | null {
   ].filter((c) => c !== undefined);
   const ground = around.find((c) => c.walkable && c.z < cell.z);
   if (!ground) return null;
+  if (cell.prop) return { id: cell.prop, ground, flip: false, behind: false };
   const named = NAMED[`${index.def.id}:${cell.x},${cell.y}`];
   if (named) return { id: named, ground, flip: false, behind: false };
-  if (around.some((c) => c.z >= cell.z)) return null;
+  // Rogue Road, à l'arrêt : un rocher ou une caisse par case, même en tas.
+  const pile = index.def.id === ROAD_MAP && cell.z === 1;
+  if (!pile && around.some((c) => c.z >= cell.z)) return null;
   // Les braseros sont posés sur leur socle de pierre.
   if ((index.def.lights ?? []).some((l) => l.pos.x === cell.x && l.pos.y === cell.y)) return null;
   if (cell.decor === 'foliage')

@@ -145,7 +145,8 @@ export function upgrade(ctx: Ctx, id: string, pick: 'a' | 'b'): void {
 
 /** Le wagon dont l'attelage est à portée de main (il se décroche, avec tout ce qui le suit). */
 export function couplingInReach(s: GameState, c: Creature): RoadVehicle | undefined {
-  if (c.mapId !== ROAD_MAP || !onConvoy(c.pos) || s.road?.step !== 'chase') return undefined;
+  if (c.mapId !== ROAD_MAP || !onConvoy(c.pos) || s.road?.step !== 'chase' || s.road.scene)
+    return undefined;
   return wagonsOf(s).find((w) => !w.cut && (c.pos.x === w.x || c.pos.x === w.x - 1));
 }
 

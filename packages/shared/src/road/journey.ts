@@ -25,6 +25,7 @@ export const MAX_DIGS = 2;
 
 export const STOPS: Readonly<Record<StopKind, { name: string; text: string }>> = {
   chasse: { name: 'Une poursuite', text: 'Les Cavaliers tiennent ce tronçon.' },
+  arret: { name: 'Une rencontre à l’arrêt', text: 'Il faudra s’arrêter, et peut-être se battre.' },
   marchand: {
     name: 'Un marchand',
     text: 'Wagons, améliorations, recrues, gardes et pilotes. C’est le seul endroit où acheter.',
@@ -60,11 +61,11 @@ function shuffled<T>(dice: Roller, list: readonly T[]): T[] {
 
 /** Ce que chaque étape peut offrir, une case par voie. */
 const PLAN: readonly (readonly StopKind[])[] = [
-  ['chasse', 'chasse'],
+  ['chasse', 'arret'],
   ['marchand', 'epave', 'gisement'],
-  ['chasse', 'chasse', 'autel'],
+  ['chasse', 'arret', 'autel'],
   ['abri', 'gisement', 'marchand'],
-  ['chasse', 'chasse', 'epave'],
+  ['chasse', 'arret', 'epave'],
   ['marchand', 'abri', 'marchand'],
 ];
 const FIGHTS: readonly (readonly string[])[] = [
@@ -73,9 +74,22 @@ const FIGHTS: readonly (readonly string[])[] = [
   ['faucheurs', 'cortege'],
 ];
 
+/** Rencontres à l'arrêt possibles à ces mêmes étapes. */
+const SITES: readonly (readonly string[])[] = [
+  ['gue', 'pillards'],
+  ['pillards', 'sauvetage', 'barrage'],
+  ['defile', 'barrage', 'sauvetage'],
+];
+
 export function drawTrip(dice: Roller): Trip {
   const stops: Stop[] = [];
-  PLAN.forEach((kinds, i) => {
+  // Une fois par acte, un campement mal gardé prend la place d'une épave ou d'un os.
+  const camp = dice.die(2) === 1 ? 1 : 3;
+  const seen = new Set<string>();
+  PLAN.forEach((plan, i) => {
+    const kinds = plan.map((k) =>
+      i === camp && k === (camp === 1 ? 'epave' : 'gisement') ? ('arret' as const) : k,
+    );
     const lanes = shuffled(dice, LANES).slice(0, kinds.length);
     // Deux lieux seulement : la voie du milieu en fait partie, pour qu'on y accède toujours.
     if (kinds.length === 2 && !lanes.includes(0)) lanes[0] = 0;
@@ -86,7 +100,18 @@ export function drawTrip(dice: Roller): Trip {
         dice,
         (Object.keys(STOPS) as StopKind[]).filter((x) => x !== kind && x !== 'col'),
       )[0];
-      const pursuit = kind === 'chasse' ? fights.shift() : undefined;
+      const pursuit =
+        kind === 'chasse'
+          ? fights.shift()
+          : kind !== 'arret'
+            ? undefined
+            : i === camp
+              ? 'pillage'
+              : shuffled(
+                  dice,
+                  (SITES[i / 2] ?? []).filter((id) => !seen.has(id)),
+                )[0];
+      if (pursuit) seen.add(pursuit);
       stops.push({
         id: stops.length,
         leg: i + 1,

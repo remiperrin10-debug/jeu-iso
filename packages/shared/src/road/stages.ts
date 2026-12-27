@@ -3,6 +3,8 @@
  * les obstacles et les sermons de chacune.
  */
 import { CRIER_ID, DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
+import { SCENES } from '../data/scenes.ts';
+import type { SceneId } from '../data/scenes.ts';
 import type { GameState } from '../state/types.ts';
 import type { ChariotKind, RoadSide } from './types.ts';
 
@@ -41,6 +43,8 @@ export interface Pursuit {
   pulpit: number;
   /** Pièces et braise trouvées en chemin, si l'on passe. */
   loot: { works: number; fuel: number };
+  /** Rencontre à l'arrêt : pas de chars (data/scenes.ts). */
+  scene?: SceneId;
   /** Phrase du départ, et celle de l'arrivée. */
   start: string;
   passed: string;
@@ -61,6 +65,33 @@ const PROMISED: Arrival = {
   crew: [DRIVER_ID, CAVALIER, LANCER, TORCH_ID],
   extra: true,
 };
+
+/** Les rencontres à l'arrêt, telles qu'on les annonce sur la carte. */
+const parked = (
+  id: SceneId,
+  name: string,
+  danger: Pursuit['danger'],
+  summary: string,
+  goal: string,
+  loot: Pursuit['loot'],
+  passed: string,
+): Pursuit => ({
+  id,
+  scene: id,
+  name,
+  danger,
+  summary,
+  goal,
+  loot,
+  passed,
+  rounds: SCENES[id].goal === 'hold' ? SCENES[id].need : 99,
+  arches: [],
+  bridges: [],
+  arrivals: [],
+  sermons: {},
+  pulpit: 99,
+  start: `${SCENES[id].aim.split('.')[0] ?? ''}.`,
+});
 
 export const PURSUITS: readonly Pursuit[] = [
   {
@@ -603,6 +634,60 @@ export const PURSUITS: readonly Pursuit[] = [
     sermons: {},
     arrivals: [],
   },
+  parked(
+    'gue',
+    'Le Gué',
+    1,
+    'Les roues s’enlisent, et des Dételés attendent dans les roseaux. Ils volent plus qu’ils ne tuent.',
+    'l’autre rive',
+    { works: 6, fuel: 2 },
+    'Les roues mordent enfin le gravier. Grand-Mère sort de l’eau sans se presser.',
+  ),
+  parked(
+    'pillards',
+    'L’Essieu',
+    2,
+    'Une panne, et des Ferrailleurs qui viennent démonter vos wagons pendant que vous les défendez.',
+    'la route dégagée',
+    { works: 10, fuel: 2 },
+    'L’essieu tient. Ils ont laissé leurs outils, et ce sont de bons outils.',
+  ),
+  parked(
+    'barrage',
+    'Le Barrage',
+    3,
+    'La Compagnie des Puits fait payer le passage. On paie, on discute, ou on tourne le treuil soi-même.',
+    'l’autre côté de la barrière',
+    { works: 7, fuel: 2 },
+    'La barrière est restée levée. Quelqu’un, derrière, écrit déjà le rapport.',
+  ),
+  parked(
+    'sauvetage',
+    'Le Wagon couché',
+    2,
+    'Trois personnes coincées sous leur wagon, et des Ferrailleurs déjà au travail. On peut aussi ne pas s’arrêter.',
+    'la route',
+    { works: 4, fuel: 1 },
+    'Personne ne se retourne. Au bout d’un moment, quelqu’un demande s’il y a de l’eau.',
+  ),
+  parked(
+    'defile',
+    'Le Défilé',
+    3,
+    'Une embuscade de Ferrailleurs : des tireurs sur les corniches, un éboulis devant, du monde derrière.',
+    'la sortie du défilé',
+    { works: 10, fuel: 3 },
+    'La dernière roche roule sur le côté. Grand-Mère passe dessus quand même, par principe.',
+  ),
+  parked(
+    'pillage',
+    'Un campement de la Compagnie',
+    2,
+    'Quatre caisses, peu de gardes, personne ne vous a vus. C’est vous, cette fois, qui attaqueriez.',
+    'la route',
+    { works: 0, fuel: 0 },
+    'On ne parle pas beaucoup, après. On compte les caisses.',
+  ),
 ];
 
 /** Dernière poursuite d'une partie sans carte de route (lot 2). */

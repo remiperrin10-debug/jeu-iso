@@ -15,10 +15,12 @@ import {
   convoyEnd,
   depthOf,
   gridToScreen,
+  groundNow,
   isWagon,
   laneY,
   manoeuvreText,
   nightAdvance,
+  sceneOf,
   vehicleSize,
 } from '@jeu-iso/shared';
 import { FONT_TEXT, FONT_TITLE } from './skin.ts';
@@ -79,6 +81,7 @@ export class RoadView {
   readonly offsets = new Map<string, XY>();
   private vehicles: readonly RoadVehicle[] = [];
   /** Première colonne dans le noir, telle qu'affichée (elle glisse), et le voile sur le reste. */
+  private readonly under: Phaser.GameObjects.Graphics;
   private readonly night: Phaser.GameObjects.Graphics;
   private readonly veil: Phaser.GameObjects.Graphics;
   private shownDark: number | null = null;
@@ -101,8 +104,38 @@ export class RoadView {
       });
     this.beast = scene.add.graphics().setDepth(depthOf(4, 10, DECK, false) + 3);
     this.ghosts = scene.add.graphics().setDepth(MARKS);
+    this.under = scene.add.graphics().setDepth(GROUND + 4000);
     this.night = scene.add.graphics().setDepth(NIGHT);
     this.veil = scene.add.graphics().setDepth(GROUND + 5000);
+  }
+
+  /** À l'arrêt : l'ombre sous le convoi, et la rivière qui continue hors de la carte. */
+  private site = '';
+  private paintSite(state: GameState): void {
+    const id = state.road?.scene?.id;
+    const end = convoyEnd(state);
+    const key = id ? `${id}${end}` : '';
+    if (key === this.site) return;
+    this.site = key;
+    const g = this.under.clear();
+    if (!id) return;
+    const slab = (x0: number, x1: number, y0: number, y1: number, color: number): void =>
+      void g
+        .fillStyle(color, 1)
+        .fillPoints(
+          [
+            gridToScreen(x0, y0, 0),
+            gridToScreen(x1, y0, 0),
+            gridToScreen(x1, y1, 0),
+            gridToScreen(x0, y1, 0),
+          ],
+          true,
+        );
+    if (id === 'gue') {
+      slab(X0, X1, -0.5, 19.5, 0x5a4030);
+      slab(X0, X1, 2.5, 16.5, 0x2c4d57);
+    }
+    slab(1.5, end - 0.5, CONVOY_TOP - 0.5, CONVOY_BOTTOM + 0.6, 0x1c1411);
   }
 
   private paintGround(): void {
@@ -179,7 +212,7 @@ export class RoadView {
   update(deltaMs: number, state: GameState): void {
     const road = state.road;
     const want =
-      road?.step === 'chase'
+      road?.step === 'chase' && !road.scene
         ? road.pace === 'bolt'
           ? 17
           : road.pace === 'rough'
@@ -202,6 +235,7 @@ export class RoadView {
     }
     for (const t of this.labels.values()) t.setScale(1 / this.scene.cameras.main.zoom);
     this.drawNight(deltaMs, state);
+    this.paintSite(state);
     this.blow(deltaMs);
     this.roll();
     this.drawBeast();
@@ -419,6 +453,38 @@ export class RoadView {
       this.label(state, real);
     }
     this.showFuses(g, state);
+    this.showGoals(g, state);
+  }
+
+  /** À l'arrêt : les cases où l'on travaille, et ceux qu'il faut dégager. */
+  private showGoals(g: Phaser.GameObjects.Graphics, state: GameState): void {
+    const sc = state.road?.scene;
+    if (!sc || (sc.open && sceneOf(state)?.goal === 'work')) return;
+    const mark = (x: number, y: number, z: number): void => {
+      const p = [
+        gridToScreen(x - 0.5, y - 0.5, z),
+        gridToScreen(x + 0.5, y - 0.5, z),
+        gridToScreen(x + 0.5, y + 0.5, z),
+        gridToScreen(x - 0.5, y + 0.5, z),
+      ];
+      g.lineStyle(4, 0xffe2a0, 0.95).strokePoints(p, true, true);
+    };
+    const gone = new Set(sc.gone);
+    const spots = (groundNow(state)?.spots ?? []).filter((p) => !gone.has(`${p.x},${p.y}`));
+    // Un éboulis d'un seul tenant : un seul contour.
+    if (spots.length > 6) {
+      const ys = spots.map((p) => p.y);
+      const x = spots[0]?.x ?? 0;
+      const [a, b] = [Math.min(...ys) - 0.5, Math.max(...ys) + 0.5];
+      const p = [
+        gridToScreen(x - 0.5, a, 0),
+        gridToScreen(x + 0.5, a, 0),
+        gridToScreen(x + 0.5, b, 0),
+        gridToScreen(x - 0.5, b, 0),
+      ];
+      g.lineStyle(3, 0xffe2a0, 0.8).strokePoints(p, true, true);
+    } else for (const p of spots) mark(p.x, p.y, 0);
+    for (const c of state.creatures) if (c.pinned && !c.dead) mark(c.pos.x, c.pos.y, 0);
   }
 
   /** Qui va sauter, et où. */
@@ -577,6 +643,7 @@ export class RoadView {
     this.beast.destroy();
     this.ghosts.destroy();
     this.night.destroy();
+    this.under.destroy();
     this.veil.destroy();
     for (const d of [...this.drifts, ...this.dust]) d.image.destroy();
     for (const g of this.wheels.values()) g.destroy();

@@ -6,6 +6,7 @@ import { BESTIARY, SURVIVAL_ELITES, SURVIVAL_WEAKS } from '../data/bestiary.ts';
 import { FORT_TEMPLATES, SIEGE_TEMPLATES } from '../data/fort.ts';
 import { COMPANION_TEMPLATES, FENN_LEVEL3, PREGENS } from '../data/pregens.ts';
 import { ROAD_ELITES, ROAD_FOES } from '../data/roadFoes.ts';
+import { SITE_FOES } from '../data/siteFoes.ts';
 import type { CreatureTemplate } from '../data/templates.ts';
 import { indexMap } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
@@ -26,6 +27,7 @@ export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
   ...FORT_TEMPLATES,
   // Rogue Road : les humains de la route.
   ...ROAD_FOES,
+  ...SITE_FOES,
   ...ROAD_ELITES,
 ];
 
@@ -99,7 +101,7 @@ const roads = new WeakMap<object, World>();
 function onTheRoad(world: World, s: Pick<GameState, 'road'>): World {
   const base = world.maps[ROAD_MAP];
   if (!s.road || !base) return world;
-  const index = roadIndex(base, s.road.vehicles);
+  const index = roadIndex(base, s.road.vehicles, s.road.scene);
   if (index === base) return world;
   const hit = roads.get(index);
   if (hit && hit.templates === world.templates) return hit;

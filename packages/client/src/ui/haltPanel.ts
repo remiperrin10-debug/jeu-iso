@@ -77,6 +77,12 @@ function siteOf(s: GameState): { name: string; text: string; icon: string } {
         text: 'Le jour, devant. Personne ne parle de ce qui marchait derrière.',
         icon: 'light',
       };
+    case 'passage':
+      return {
+        name: 'De l’autre côté',
+        text: 'On est passés. Personne n’a tiré, et tout le monde fait comme si c’était normal.',
+        icon: 'porte',
+      };
     case undefined:
       return { name: 'Halte', text: '', icon: 'abri' };
     default:

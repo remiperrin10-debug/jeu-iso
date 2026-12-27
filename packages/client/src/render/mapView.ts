@@ -1,6 +1,8 @@
 import type Phaser from 'phaser';
 import type { Cell, MapIndex } from '@jeu-iso/shared';
 import {
+  CONVOY_BOTTOM,
+  CONVOY_TOP,
   LEVEL_PX,
   ROAD_MAP,
   SURVIVAL_MAPS,
@@ -39,6 +41,10 @@ export interface TileRecord {
 /** Couleur du liseré des hauts de mur. */
 export const RIM_COLOR = 0xc9b98f;
 
+/** Le plancher d'un véhicule : le convoi, ou un char au-dessus du vide. */
+const isPlanking = (cell: Cell, front: readonly (Cell | undefined)[]): boolean =>
+  (cell.y >= CONVOY_TOP && cell.y <= CONVOY_BOTTOM) || front.some((c) => c?.decor === 'chasm');
+
 /**
  * Hauteur de faces à dessiner sous une case de sol : jusqu'à la plus basse des deux cases
  * placées devant elle à l'écran ((x+1, y) et (x, y+1)), ou jusqu'au niveau 0 en bord de carte.
@@ -47,7 +53,8 @@ function faceLevels(index: MapIndex, cell: Cell): number {
   const front = [index.cellAt(cell.x + 1, cell.y, 0), index.cellAt(cell.x, cell.y + 1, 0)];
   const lowest = Math.min(...front.map((c) => c?.z ?? 0));
   // Rogue Road : le plancher d'un véhicule ne touche pas la route.
-  if (index.def.id === ROAD_MAP && lowest === 0) return Math.max(0, cell.z - 1);
+  if (index.def.id === ROAD_MAP && lowest === 0 && isPlanking(cell, front))
+    return Math.max(0, cell.z - 1);
   return Math.max(0, cell.z - lowest);
 }
 
@@ -70,6 +77,13 @@ function stairTint(cell: Cell, tint: number): number {
 /** Crypte : la grande salle, les caveaux et les couloirs n'ont pas la même couleur de dalles. */
 function roomTint(mapId: string, cell: Cell, m: Material): Material {
   if (mapId === 'escalier') return { ...m, tint: stairTint(cell, m.tint) };
+  // Rogue Road, à l'arrêt : le sol du désert.
+  if (mapId === ROAD_MAP && cell.z === 0 && cell.decor === undefined)
+    return cell.terrain === 'normal'
+      ? { top: 'boue', side: 'boue', tint: 0xffdcae }
+      : { top: 'boue', side: 'boue', tint: 0xb08d72 };
+  if (mapId === ROAD_MAP && cell.decor === 'ruin')
+    return { top: 'pierre', side: 'pierre', tint: cell.walkable ? 0xe0b083 : 0xb0805c };
   if (mapId !== 'crypte' || !cell.walkable || SURVIVAL_MAPS.crypte.walls(cell)) return { ...m };
   const vault = (cell.x <= 9 || cell.x >= 26) && (cell.y <= 9 || cell.y >= 26);
   return { ...m, tint: vault ? 0xa3b4c6 : 0xc9a87c };
@@ -201,7 +215,9 @@ export class MapView {
       if (offRoad(index, cell)) continue;
       const { x: cx, y: cy } = gridToScreen(cell.x, cell.y, cell.z);
       // Sur la route, l'eau est dans une cuve : un bloc plein.
-      const empty = cell.decor === 'chasm' || (cell.decor === 'water' && index.def.id !== ROAD_MAP);
+      const empty =
+        cell.decor === 'chasm' ||
+        (cell.decor === 'water' && !cell.walkable && index.def.id !== ROAD_MAP);
       const block = !cell.walkable && !empty && cell.npcId === undefined;
       const facePx = block ? SLAB : 0;
       const depth = depthOf(cell.x, cell.y, cell.z, false);

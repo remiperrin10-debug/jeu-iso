@@ -36,6 +36,7 @@ import {
   wagonActProblem,
 } from '../road/convoy.ts';
 import { cutHook, drive, hookInReach } from '../road/drive.ts';
+import { SITE_COST, rollAway, siteAct, siteProblem } from '../road/scene.ts';
 import { blaze, lightFuse } from '../road/fuse.ts';
 import { wornById, wornSkillBonus, wornUsed } from '../data/worn.ts';
 import { endOwnSanctuary, sanctuaryBlocks } from './spells10.ts';
@@ -1578,6 +1579,21 @@ function dispatchCombatIntent(
       if (v?.id !== intent.vehicleId) fail('not_allowed', 'Pas de grappins à portée.');
       spend(ctx, 1);
       if (tryReactiveStrikes(ctx, c, 'tranche les grappins')) cutHook(ctx, c, intent.vehicleId);
+      return settle(ctx);
+    }
+    case 'siteAct': {
+      const cost = SITE_COST[intent.act];
+      const c = requireActive(ctx, intent.creatureId, cost);
+      notProne(c);
+      const why = siteProblem(ctx.s, c, intent.act);
+      if (why) fail('not_allowed', why);
+      spend(ctx, cost);
+      if (tryReactiveStrikes(ctx, c, 's’affaire')) siteAct(ctx, c, intent.act);
+      return settle(ctx);
+    }
+    case 'rollAway': {
+      requireActive(ctx, intent.creatureId, 0);
+      rollAway(ctx);
       return settle(ctx);
     }
     case 'uncouple': {

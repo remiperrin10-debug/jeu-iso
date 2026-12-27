@@ -523,6 +523,11 @@ export function pushPath(
       .find((n) => cur !== undefined && isValidStep(index, cur, n));
     // Rien où poser le pied : le vide d'un ravin.
     if (!next && isChasm(index, cur.x + dx, cur.y + dy)) return { path, over: true };
+    // Rogue Road, à l'arrêt : du plancher d'un wagon, on tombe sur le sol.
+    if (!next && s.road?.scene && cur.z > 0) {
+      const low = index.cellsAt(cur.x + dx, cur.y + dy).find((n) => n.walkable && n.z === 0);
+      if (low) return { path, over: true };
+    }
     if (!next || occupant(s, t.mapId, next, t.id)) break;
     cur = next;
     path.push({ x: next.x, y: next.y, layer: next.layer });

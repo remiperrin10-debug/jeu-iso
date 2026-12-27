@@ -16,6 +16,7 @@ import type {
   RoadTongue,
 } from '../road/types.ts';
 import type { WorkingWagon } from '../road/convoy.ts';
+import type { SiteAct } from '../road/scene.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from '../survival/hero.ts';
 import type { VariantId } from '../survival/heroes.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
@@ -70,6 +71,12 @@ export interface Creature {
   fallen?: boolean;
   /** Rogue Road : tombé du convoi, il manque le reste du combat. */
   leftBehind?: boolean;
+  /** Rogue Road, à l'arrêt : son métier (voler, saboter, garder), ce qu'il emporte. */
+  job?: 'thief' | 'wrecker' | 'holder';
+  carries?: { works: number; fuel: number };
+  /** Rescapé : coincé, puis à bord. */
+  pinned?: boolean;
+  saved?: boolean;
   /** PV du bouclier (0 si la créature n'en a pas). */
   shieldHp: number;
   shieldBroken: boolean;
@@ -1081,6 +1088,8 @@ export type Intent =
   | { type: 'roadHalt'; act: HaltAct }
   /** La nuit a rattrapé le convoi : l'affronter, ou lui laisser un wagon. */
   | { type: 'roadNight'; answer: 'face' | 'drop' }
+  /** Devant une rencontre à l'arrêt : ce que l'on décide. */
+  | { type: 'roadApproach'; choice: string; heroId?: string }
   /** Décrocher un wagon et tout ce qui le suit, piégé ou non. */
   | { type: 'uncouple'; creatureId: string; vehicleId: string; rig?: boolean }
   /** Se servir de la Forge (un wagon), de la Citerne (une Mèche) ou de la Cage. */
@@ -1088,6 +1097,9 @@ export type Intent =
   /** Aux rênes de Grand-Mère. */
   | { type: 'drive'; creatureId: string; order: RoadOrder; side?: RoadSide }
   | { type: 'cutHook'; creatureId: string; vehicleId: string }
+  /** À l'arrêt : travailler, dégager, prendre ; repartir. */
+  | { type: 'siteAct'; creatureId: string; act: SiteAct }
+  | { type: 'rollAway'; creatureId: string }
   /** Se jeter à terre. */
   | { type: 'dropProne'; creatureId: string }
   /** Mèche : s'allumer en visant une case, puis sauter. */

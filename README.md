@@ -335,7 +335,7 @@ Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/sr
 | Classement  | `/api/scores?challenger=1` ; `hero.challenger` dans la table des scores                                                                                                                                                                    |
 | Simuler     | `npm run sim -- --challenger`                                                                                                                                                                                                              |
 
-### Rogue Road (en chantier, lots 1 à 3)
+### Rogue Road (en chantier, lots 1 à 4)
 
 Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Une partie suit une carte vers l'ouest, sept étapes jusqu'au col (fin de l'acte I), en règles Challenger, sans score. Essais : `?route=midi&etape=2` joue les trois poursuites du lot 2 d'affilée, sans carte, à partir de la deuxième. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`). À terme, ce mode remplacera la survie.
 
@@ -379,6 +379,20 @@ Lot 3 :
 - **Marchand** : seulement aux lieux marqués ; améliorer un wagon demande un marchand ou une Forge.
 - **La nuit** (0 cran) : laisser le dernier wagon (3 crans), ou tenir 8 rounds (4 crans). Le noir est une zone de Ténèbres qui part de la queue et gagne 3 cases par round (4 si Grand-Mère est affamée ou emballée, 1 de plus tant qu'un Porteur de noir est debout) ; dedans, 1d6 de froid par round. Un galop lui reprend 5 cases ; louvoyer décroche deux Éteints.
 - **Niveaux** : un tous les deux combats, jusqu'à 6, pour le héros et ses recrues. Lanciers d'élite à partir du niveau 5, Cavaliers à partir du niveau 6.
+
+Lot 4 :
+
+| Fichier                              | Rôle                                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------------------ |
+| `data/scenes.ts`, `data/siteFoes.ts` | Les six rencontres à l'arrêt : but, choix, vagues ; Compagnie, Ferrailleurs, Dételés |
+| `road/ground.ts`                     | Le terrain autour du convoi garé, centré sur lui quelle que soit sa longueur         |
+| `road/scene.ts`, `road/siteAi.ts`    | Déroulement, travail à la main, vols, sabotage, départ ; décisions des ennemis       |
+| `ui/approachPanel.ts`                | Avant de se battre : ce qui se passe, les choix et leurs effets, les ouvrages        |
+
+- **À l'arrêt** (`road.scene`) : `roadIndex` remplace le vide par du sol (hauteur 0) ; les wagons restent des planchers à 10 ft, avec un marchepied de chaque côté des wagons ouverts. Pas de rênes ni de décrochage. Tomber d'un wagon : 10 ft, 5 dégâts, à terre.
+- **Cinq buts** : tenir (gué), travailler à la main (éboulis, treuil : Athlétisme DD 16, 2 actions), vaincre (essieu), ramener des gens (wagon couché), prendre et repartir (campement). `rollAway` fait repartir le convoi ; qui n'est pas à bord est perdu.
+- **Métiers des ennemis** (`job`) : le Détrousseur prend 2 pièces et s'enfuit par le bord (abattu, il les rend) ; le Démonteur abîme un wagon (2d8 + 3) ; les gardes d'un campement attendent l'alerte.
+- **Réputation** (`road.rep`, de −3 à 3 par faction) : fâchée, une faction vient avec un ou deux ennemis de plus ; amie, elle laisse passer.
 
 - **Véhicules** : des morceaux de carte posés sur du vide. `worldFor` recompose la carte `route` d'après `state.road.vehicles` ; tout le reste (déplacement, vue, abri, zones) fonctionne sans le savoir. Le convoi est fixe à l'écran, la route défile dessous (`packages/client/src/render/roadView.ts`).
 - **Au début de chaque round** : les véhicules condamnés partent, puis l'arche, les manœuvres annoncées, le pont, les renforts, et l'annonce des manœuvres suivantes.

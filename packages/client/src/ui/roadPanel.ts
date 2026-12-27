@@ -46,6 +46,9 @@ import {
   isWagon,
   maxHpOf,
   roadBeat,
+  rollProblem,
+  sceneOf,
+  strandedOf,
   roadRecruits,
   workCost,
 } from '@jeu-iso/shared';
@@ -53,6 +56,7 @@ import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 import { button, h, portraitImg, priceTag } from './dom.ts';
 import { artId, heroLook } from '../render/art.ts';
+import { approachPanel } from './approachPanel.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { haltPanel } from './haltPanel.ts';
 import type { HaltTab } from './haltPanel.ts';
@@ -99,6 +103,7 @@ export class RoadPanel {
   /** La carte de la Route, et ce que la nuit demande. */
   private readonly journey = h('div', { class: 'gp-panel jr-panel hidden' });
   private readonly night = h('div', { class: 'gp-panel rr-offer hidden' });
+  private readonly approach = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
   private mapOpen = false;
   /** Lieu pour lequel la carte s'est déjà ouverte seule. */
   private mapSeen = '';
@@ -128,6 +133,7 @@ export class RoadPanel {
       this.halt,
       this.offer,
       this.journey,
+      this.approach,
       this.night,
       this.end,
       this.modal,
@@ -193,13 +199,14 @@ export class RoadPanel {
     show(this.halt, halted && !this.mapOpen);
     show(this.journey, halted && this.mapOpen);
     show(this.night, road.step === 'night');
+    show(this.approach, road.step === 'approach');
     show(this.offer, road.step === 'offer');
     show(this.veil, road.step === 'offer' || road.step === 'night' || (halted && this.mapOpen));
     show(this.strip, road.step === 'chase');
     // Le dernier coup d'abord, le bilan ensuite.
     show(this.end, road.step === 'over' && !this.busy);
     this.drawOrders(s);
-    if (road.step !== 'crew' && road.step !== 'halt' && this.tool) this.setTool(null);
+    if (!['crew', 'halt', 'approach'].includes(road.step) && this.tool) this.setTool(null);
     if (road.step !== 'halt') this.haltTab = 'lieu';
     if (road.step === 'chase') this.drawStrip(s);
     const key = `${road.step}|${s.rev}|${this.tool ?? ''}|${this.mapOpen}`;
@@ -216,6 +223,7 @@ export class RoadPanel {
         }),
       );
     if (road.step === 'offer') this.drawOffer(s);
+    if (road.step === 'approach') this.drawApproach(s);
     if (road.step === 'over') this.drawEnd(s);
   }
 
@@ -347,6 +355,24 @@ export class RoadPanel {
     this.levelForm = { level, form };
     this.modal.replaceChildren(form.el);
     this.modal.classList.remove('hidden');
+  }
+
+  private drawApproach(s: GameState): void {
+    const scroll = this.approach.querySelector('.gp-body')?.scrollTop ?? 0;
+    this.approach.replaceChildren(
+      ...approachPanel({
+        state: s,
+        world: this.session.world,
+        works: () => this.worksRow(s),
+        choose: (choice, heroId) => {
+          this.setTool(null);
+          sound.play('evenement', { duck: true });
+          this.act({ type: 'roadApproach', choice, ...(heroId ? { heroId } : {}) });
+        },
+      }),
+    );
+    const body = this.approach.querySelector('.gp-body');
+    if (body) body.scrollTop = scroll;
   }
 
   private drawHalt(s: GameState): void {
@@ -667,6 +693,7 @@ export class RoadPanel {
   private drawStrip(s: GameState): void {
     const road = s.road;
     if (!road) return;
+    if (road.scene) return this.drawSiteStrip(s);
     const round = s.combat?.round ?? 1;
     const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
     const max = beast ? maxHpOf(this.session.world, beast) : 1;
@@ -762,6 +789,101 @@ export class RoadPanel {
         : '',
     );
   }
+
+  /** À l'arrêt : le but, où l'on en est, et le départ. */
+  private drawSiteStrip(s: GameState): void {
+    const { road } = s;
+    const scene = sceneOf(s);
+    if (!road?.scene || !scene) return;
+    const round = s.combat?.round ?? 1;
+    const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
+    const hp = beast && !beast.dead ? beast.hp : 0;
+    const bar = (now: number, top: number): HTMLElement =>
+      h(
+        'span',
+        { class: `rr-bar${now / top <= 0.35 ? ' low' : ''}` },
+        h('i', { style: `width:${Math.max(0, Math.round((100 * now) / top))}%` }),
+      );
+    const { done, open } = road.scene;
+    const progress = {
+      hold: `round ${Math.min(round, scene.need)}/${scene.need}`,
+      work: open
+        ? 'le passage est libre'
+        : `${scene.work?.act ?? 'Travail'} : ${done}/${scene.need}`,
+      slay: 'les chasser tous',
+      rescue: `à bord : ${done}/${scene.need}`,
+      loot: `caisses : ${done}/${scene.need}`,
+    }[scene.goal];
+    const taken = s.creatures.reduce(
+      (n, c) => n + (c.carries && !c.dead ? c.carries.works + c.carries.fuel : 0),
+      0,
+    );
+    const why = rollProblem(s);
+    const me = s.creatures.find((c) => c.id === s.combat?.activeId);
+    const mine = !!me && me.side === 'party' && !me.npcAlly && !me.structure && !this.busy;
+    const left = strandedOf(s);
+    const next = roadBeat(s, round + 1);
+    const go = (): void => {
+      if (!me) return;
+      if (left.length > 0 && Date.now() - this.leaving > 4000) {
+        this.leaving = Date.now();
+        this.drawSiteStrip(this.session.state);
+        return;
+      }
+      this.act({ type: 'rollAway', creatureId: me.id });
+    };
+    this.strip.replaceChildren(
+      h(
+        'div',
+        { class: 'rr-line' },
+        h('b', {}, `${pursuitOf(s).name} · ${progress}`),
+        scene.goal === 'hold' ? null : h('span', { class: 'rr-item' }, `round ${round}`),
+        h(
+          'span',
+          { class: 'rr-item' },
+          'Grand-Mère',
+          bar(hp, beast ? maxHpOf(this.session.world, beast) : 1),
+          `${hp}`,
+        ),
+        ...wagonsOf(s).map((w) =>
+          h(
+            'span',
+            { class: 'rr-item' },
+            w.name.replace(/^(Le|La) /, ''),
+            bar(w.hp, w.hpMax),
+            `${w.hp}`,
+          ),
+        ),
+        taken > 0 ? h('span', { class: 'rr-item warn' }, `Volé : ${taken}. Rattrapez-les !`) : null,
+        scene.goal === 'hold' || scene.goal === 'slay'
+          ? null
+          : h(
+              'button',
+              {
+                type: 'button',
+                class: 'gp-btn rr-go',
+                disabled: !!why || !mine,
+                title:
+                  why ??
+                  (mine ? 'Le convoi repart tout de suite.' : 'Pendant le tour d’un des vôtres.'),
+                onclick: go,
+              },
+              left.length > 0 && !why
+                ? Date.now() - this.leaving < 4000
+                  ? `Abandonner ${left.map((c) => c.name).join(', ')} ?`
+                  : `Repartir sans ${left.map((c) => c.name).join(', ')}`
+                : 'Repartir',
+            ),
+      ),
+      h(
+        'div',
+        { class: 'rr-next' },
+        next ? h('b', {}, 'Prochain round') : null,
+        next ? ` ${next}` : scene.aim,
+      ),
+    );
+  }
+  private leaving = 0;
 
   // ------------------------------------------------------------------------------------------
   // Le pilote

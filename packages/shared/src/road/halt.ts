@@ -19,7 +19,10 @@ import { restParty } from '../survival/run.ts';
 import { addWagon, arrange, isLoosed, upgrade, upgradeProblem } from './convoy.ts';
 import { BENCH_X, ROAD_MAP, onConvoy, wagonsOf, working } from './layout.ts';
 import { linger, lingerProblem, travelProblem } from './journey.ts';
+import { onDeck, sceneSpoils } from './scene.ts';
 import { pursuitOf } from './stages.ts';
+import { isRefugee } from '../data/scenes.ts';
+import { roadMoved } from './vehicles.ts';
 import type { HaltAct, RoadState, RoadTally, WagonKind } from './types.ts';
 
 export const WAGON_MEND = 10;
@@ -146,6 +149,14 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     const scrap = Math.min(4, road.tally.chariots);
     if (scrap)
       earn(scrap, 0, `${plural(road.tally.chariots, 'char')} démonté${scrap > 1 ? 's' : ''}`);
+  }
+  for (const x of paid ? [] : sceneSpoils(s)) earn(x.works, x.fuel, x.why);
+  if (road.scene) {
+    // Le décor s'en va : ce qui restait au sol aussi.
+    s.traps = (s.traps ?? []).filter((t) => t.mapId !== ROAD_MAP || onDeck(s, t.pos));
+    s.creatures = s.creatures.filter((c) => !isRefugee(c));
+    delete road.scene;
+    roadMoved(ctx);
   }
   const water = working(s, 'citerne');
   if (water) earn(water.up === 'b' ? 6 : 3, 0, 'Eau vendue');

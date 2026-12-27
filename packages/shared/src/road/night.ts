@@ -18,12 +18,11 @@ import { call } from './falls.ts';
 import {
   CONVOY_BOTTOM,
   CONVOY_TOP,
+  convoyEnd,
   ROAD_H,
   ROAD_MAP,
   ROAD_W,
   onConvoy,
-  vehicleSize,
-  wagonsOf,
 } from './layout.ts';
 import { pursuitOf } from './stages.ts';
 
@@ -37,12 +36,6 @@ const CROWD = 9;
 const HUSK_GROUP = 'poursuite';
 
 export const isNight = (s: Pick<GameState, 'road'>): boolean => !!pursuitOf(s).dark;
-
-/** La première colonne après le dernier wagon. */
-export function convoyEnd(s: GameState): number {
-  const tail = wagonsOf(s).at(-1);
-  return tail ? tail.x + vehicleSize(tail.kind).w : 7;
-}
 
 export const inNight = (s: GameState, p: { x: number }): boolean =>
   s.road?.dark !== undefined && p.x >= s.road.dark;

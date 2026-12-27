@@ -55,6 +55,7 @@ import type {
   GameState,
   ManeuverKind,
   RoadOrder,
+  SiteAct,
   RoadSide,
   SpellshapeKind,
 } from '@jeu-iso/shared';
@@ -107,7 +108,12 @@ import {
   wagonActCost,
   wagonActProblem,
   wagonsOf,
+  SITE_COST,
+  WORK_DC,
+  eventBonus,
   orderSkill,
+  sceneOf,
+  siteProblem,
   orderForecast,
   nextToCoverFeature,
   spellAvailability,
@@ -572,6 +578,10 @@ export class CombatHud extends Phaser.Scene {
   /** Rogue Road : les rênes, les grappins, se coucher. */
   private roadActions(me: Creature, list: ActionButton[], noAction: string | undefined): void {
     const s = this.state;
+    if (s.road?.scene) {
+      this.siteActions(me, list);
+      return this.wagonActions(me, list, noAction);
+    }
     const world = this.session.world;
     const order = (kind: RoadOrder, side?: RoadSide): ActionButton => {
       const def = ORDERS[kind];
@@ -633,6 +643,51 @@ export class CombatHud extends Phaser.Scene {
         tip: 'Se jeter à terre (1 action) : l’arche basse passe au-dessus. −2 à vos attaques, pris au dépourvu, une action pour se relever.',
         run: () => this.act({ type: 'dropProne', creatureId: me.id }),
       });
+  }
+
+  /** Lot 4, à l'arrêt : travailler, dégager quelqu'un, prendre une caisse. */
+  private siteActions(me: Creature, list: ActionButton[]): void {
+    const s = this.state;
+    const scene = sceneOf(s);
+    if (!scene || me.prone) return;
+    const add = (act: SiteAct, label: string, tip: string): void => {
+      const cost = SITE_COST[act];
+      const why =
+        siteProblem(s, me, act) ??
+        ((s.combat?.actionsLeft ?? 0) < cost
+          ? `Il faut ${cost} action${cost > 1 ? 's' : ''}.`
+          : null);
+      list.unshift({
+        tab: 'actions',
+        label: `${label} ${'◆'.repeat(cost)}`,
+        enabled: !why,
+        ...(why ? { why } : {}),
+        tip,
+        run: () => this.act({ type: 'siteAct', creatureId: me.id, act }),
+      });
+    };
+    if (scene.goal === 'work' && !s.road?.scene?.open) {
+      const bonus = eventBonus(this.session.world, me, 'athletics');
+      const odds = degreeChances(bonus, WORK_DC);
+      const pct = Math.round((odds.success + odds.critSuccess) * 100);
+      add(
+        'work',
+        `${scene.work?.act ?? 'Travailler'} (${pct} %)`,
+        `Athlétisme ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${WORK_DC} : 1 cran, 2 sur une réussite critique. Il en faut ${scene.need}, il y en a ${s.road?.scene?.done ?? 0}.`,
+      );
+    }
+    if (scene.goal === 'rescue')
+      add(
+        'free',
+        'Dégager',
+        'Sans jet : il se lève, et court vers le convoi à chacun de ses tours.',
+      );
+    if (scene.goal === 'loot')
+      add(
+        'grab',
+        'Prendre la caisse',
+        `Sans jet : ${scene.each?.works ?? 0} pièces et ${scene.each?.fuel ?? 0} braise, si vous repartez avec. L’alerte est donnée.`,
+      );
   }
 
   /** Lot 2 : décrocher, la Forge, la Citerne, la Cage. */
@@ -2970,8 +3025,11 @@ export class CombatHud extends Phaser.Scene {
 
   private showBanner(text: string): void {
     this.tweens.killTweensOf(this.banner);
-    this.banner.setText(text).setAlpha(1).setScale(0.8);
-    this.tweens.add({ targets: this.banner, scale: 1, duration: 250, ease: 'Back.easeOut' });
+    this.banner.setText(text).setAlpha(1);
+    // Une longue annonce rétrécit plutôt que de sortir de l'écran.
+    const fit = Math.min(1, (this.scale.width - 80) / Math.max(1, this.banner.width));
+    this.banner.setScale(0.8 * fit);
+    this.tweens.add({ targets: this.banner, scale: fit, duration: 250, ease: 'Back.easeOut' });
     this.tweens.add({ targets: this.banner, alpha: 0, delay: 1100, duration: 500 });
   }
 
@@ -2985,7 +3043,9 @@ export class CombatHud extends Phaser.Scene {
         run.phase === 'won'
           ? survivalMapOf(this.state).held
           : result === 'victory'
-            ? `Vague ${run.wave} repoussée !`
+            ? this.state.road
+              ? 'Vous êtes passés'
+              : `Vague ${run.wave} repoussée !`
             : `${survivalMapOf(this.state).fallen}…`,
       );
       this.endPanel.setVisible(false);
