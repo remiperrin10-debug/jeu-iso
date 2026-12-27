@@ -20,6 +20,7 @@ import { call, hurtVehicle } from './falls.ts';
 import { groundOf } from './ground.ts';
 import type { Ground } from './ground.ts';
 import { DECK, ROADSIDE, ROAD_MAP, convoyEnd, onConvoy, vehicleAt, wagonsOf } from './layout.ts';
+import { gripe, rides } from './passengers.ts';
 import type { RoadScene, RoadState } from './types.ts';
 import { roadMoved } from './vehicles.ts';
 
@@ -71,7 +72,8 @@ export function choiceProblem(s: GameState, c: SceneChoice): string | null {
   const road = s.road;
   if (!scene || road?.step !== 'approach') return 'Ce n’est pas le moment.';
   const faction = FACTIONS[scene.faction];
-  if (c.friend && repOf(s, scene.faction) < 1)
+  const signed = scene.id === 'barrage' && rides(s, 'percepteur');
+  if (c.friend && !signed && repOf(s, scene.faction) < 1)
     return `Il faudrait que ${faction.the} ${faction.likes}.`;
   const cost = choiceCost(c);
   if ((s.survival?.works?.points ?? 0) < cost.works) return `Il faut ${cost.works} pièces.`;
@@ -519,7 +521,10 @@ export function rollAway(ctx: Ctx): void {
     die(ctx, c);
     c.fallen = true;
   }
-  if (left.length > 0) remember(ctx, 'deteles', -1);
+  if (left.length > 0) {
+    remember(ctx, 'deteles', -1);
+    gripe(ctx, 'abandon');
+  }
   road.passed = true;
 }
 

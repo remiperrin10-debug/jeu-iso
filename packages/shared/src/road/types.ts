@@ -5,6 +5,9 @@
  * bandes parallèles : proche (on saute à bord) ou lointaine, au nord ou au sud.
  */
 import type { FactionId, SceneId } from '../data/scenes.ts';
+import type { Pos } from '../grid/types.ts';
+import type { FootFx, FootId } from '../data/foot.ts';
+import type { PassengerId } from '../data/passengers.ts';
 import type { VowId } from '../data/wagons.ts';
 
 export type RoadSide = 'north' | 'south';
@@ -72,7 +75,7 @@ export interface BeastMood {
 
 /** Lieux de la Route (road/journey.ts). */
 export type StopKind =
-  'chasse' | 'arret' | 'marchand' | 'gisement' | 'epave' | 'abri' | 'autel' | 'col';
+  'chasse' | 'arret' | 'pied' | 'marchand' | 'gisement' | 'epave' | 'abri' | 'autel' | 'col';
 
 export interface Stop {
   id: number;
@@ -85,6 +88,8 @@ export interface Stop {
   other: StopKind;
   /** Poursuite qui s'y joue (stages.ts). */
   pursuit?: string;
+  /** Carte où l'on descend à pied. */
+  foot?: FootId;
   next: number[];
 }
 
@@ -114,6 +119,28 @@ export interface RoadScene {
   /** Ennemis de plus, après une parole de trop. */
   extra?: number;
 }
+
+export interface WalkState {
+  id: FootId;
+  /** Endroits déjà tentés. */
+  done: number[];
+  /** Ce que l'on rapporte, pour la halte. */
+  gains: string[];
+  /** Où chacun se tenait sur le convoi. */
+  back: Record<string, Pos>;
+  /** Ce qui vient d'arriver. */
+  note?: { spot: number; ok: boolean; text: string; roll?: string; lines: [string, boolean][] };
+  /** Combat en cours, et ce qu'il rapportera. */
+  fight?: { spot: number; spoils?: Omit<FootFx, 'fight' | 'spoils'> };
+}
+
+/** À pied, et les passagers. */
+export type WalkAct =
+  | { do: 'down' }
+  | { do: 'up' }
+  | { do: 'try'; spot: number; option: string; who?: string }
+  | { do: 'seat'; take: boolean }
+  | { do: 'dropOff'; passenger: PassengerId };
 
 /** Ce que le marchand propose à cette halte. */
 export interface RoadMarket {
@@ -190,15 +217,26 @@ export interface RoadParley {
 
 export interface RoadState {
   /** crew : on compose l'équipage ; offer : Monseigneur parle ; chase : poursuite ; over : fini. */
-  step: 'setup' | 'crew' | 'halt' | 'approach' | 'night' | 'offer' | 'chase' | 'over';
+  step: 'setup' | 'crew' | 'halt' | 'approach' | 'walk' | 'night' | 'offer' | 'chase' | 'over';
   /** La carte de la Route (absente : poursuites d'affilée, lot 2). */
   trip?: Trip;
   /** Rencontre à l'arrêt : le convoi est garé, le décor change (road/scene.ts). */
   scene?: RoadScene;
+  /** À pied : la carte, ce qu'on y a déjà vu (road/walk.ts). */
+  walk?: WalkState;
+  /** Passagers à bord, déjà rencontrés, descendus depuis la dernière étape ; place proposée. */
+  passengers?: PassengerId[];
+  met?: PassengerId[];
+  departed?: PassengerId[];
+  seatOffer?: PassengerId;
   /** Ce que chaque faction pense de vous, de −3 à 3. */
   rep?: Partial<Record<FactionId, number>>;
   /** Où l'on s'arrête, et combien de fois on y a fouillé. */
-  site?: { kind: StopKind | 'depart' | 'victoire' | 'aube' | 'passage'; digs?: number };
+  site?: {
+    kind: StopKind | 'depart' | 'victoire' | 'aube' | 'passage';
+    digs?: number;
+    foot?: FootId;
+  };
   /** Ce que l'arrivée a rapporté, ligne par ligne. */
   gains?: string[];
   /** Combat de nuit : première colonne dans le noir, et Éteints déjà montés. */

@@ -9,6 +9,7 @@ import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts
 import type { SurvivalMapId } from '../maps/survivalMaps.ts';
 import type {
   HaltAct,
+  WalkAct,
   RoadAnswer,
   RoadOrder,
   RoadSide,
@@ -1090,6 +1091,8 @@ export type Intent =
   | { type: 'roadNight'; answer: 'face' | 'drop' }
   /** Devant une rencontre à l'arrêt : ce que l'on décide. */
   | { type: 'roadApproach'; choice: string; heroId?: string }
+  /** À pied, et les passagers. */
+  | { type: 'roadWalk'; act: WalkAct }
   /** Décrocher un wagon et tout ce qui le suit, piégé ou non. */
   | { type: 'uncouple'; creatureId: string; vehicleId: string; rig?: boolean }
   /** Se servir de la Forge (un wagon), de la Citerne (une Mèche) ou de la Cage. */

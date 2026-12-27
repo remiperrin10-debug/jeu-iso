@@ -149,7 +149,7 @@ function pending(s: GameState): Arrival[] {
 
 /** Encore des chars à venir : le combat continue même si la route est vide. */
 export const moreToCome = (s: GameState): boolean =>
-  isParked(s) ? sceneGoesOn(s) : isNight(s) || pending(s).length > 0;
+  s.road?.walk ? false : isParked(s) ? sceneGoesOn(s) : isNight(s) || pending(s).length > 0;
 
 export const foesOnRoad = (s: GameState): Creature[] =>
   s.creatures.filter(

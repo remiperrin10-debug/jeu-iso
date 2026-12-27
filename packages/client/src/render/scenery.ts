@@ -3,7 +3,8 @@
  * les règles : la case garde sa hauteur, sa couverture et son terrain ; seul son dessin change.
  */
 import type { Cell, MapIndex } from '@jeu-iso/shared';
-import { ROAD_MAP } from '@jeu-iso/shared';
+import type { FootId, FootMap } from '@jeu-iso/shared';
+import { FOOT_MAPS, ROAD_MAP, spotsOf } from '@jeu-iso/shared';
 
 export interface Prop {
   id: string;
@@ -26,6 +27,17 @@ function pick(x: number, y: number): number {
   return n - Math.floor(n);
 }
 
+const isRoad = (index: MapIndex): boolean =>
+  index.def.id === ROAD_MAP || index.def.id.startsWith('pied-');
+
+/** Rogue Road, à pied : l'objet de chaque endroit à voir. */
+function footProp(mapId: string, cell: Cell): string | undefined {
+  const map = FOOT_MAPS[mapId as FootId] as FootMap | undefined;
+  if (!map) return undefined;
+  const i = spotsOf(map.id).findIndex((p) => p.x === cell.x && p.y === cell.y);
+  return map.spots[i]?.prop;
+}
+
 export function propOf(index: MapIndex, cell: Cell): Prop | null {
   if (cell.layer !== 0) return null;
   const r = pick(cell.x, cell.y);
@@ -42,11 +54,14 @@ export function propOf(index: MapIndex, cell: Cell): Prop | null {
   ].filter((c) => c !== undefined);
   const ground = around.find((c) => c.walkable && c.z < cell.z);
   if (!ground) return null;
+  const foot = footProp(index.def.id, cell);
+  if (foot) return { id: foot, ground, flip: false, behind: false };
   if (cell.prop) return { id: cell.prop, ground, flip: false, behind: false };
   const named = NAMED[`${index.def.id}:${cell.x},${cell.y}`];
   if (named) return { id: named, ground, flip: false, behind: false };
-  // Rogue Road, à l'arrêt : un rocher ou une caisse par case, même en tas.
-  const pile = index.def.id === ROAD_MAP && cell.z === 1;
+  // Rogue Road : un rocher (ou une caisse, à l'arrêt) par case, même en tas.
+  const pile =
+    cell.z === 1 && (index.def.id === ROAD_MAP || cell.decor === 'stone') && isRoad(index);
   if (!pile && around.some((c) => c.z >= cell.z)) return null;
   // Les braseros sont posés sur leur socle de pierre.
   if ((index.def.lights ?? []).some((l) => l.pos.x === cell.x && l.pos.y === cell.y)) return null;

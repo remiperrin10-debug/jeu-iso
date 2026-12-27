@@ -30,6 +30,7 @@ import {
   fuseCells,
   hopPlan,
   roadIndex,
+  spotsOf,
   vehicleCells,
   vehicleAt,
   workProblem,
@@ -180,6 +181,7 @@ import { DEGREE_COLORS, floatText, setFloatPace } from '../render/floatingText.t
 import type { FxPoint } from '../render/spellFx.ts';
 import { SpellFx } from '../render/spellFx.ts';
 import { MapView } from '../render/mapView.ts';
+import { FootMarks } from '../render/footMarks.ts';
 import { RoadView } from '../render/roadView.ts';
 import { isOccluded } from '../render/occlusion.ts';
 import { PathPreview } from '../render/pathPreview.ts';
@@ -376,6 +378,8 @@ export class WorldScene extends Phaser.Scene {
   private mapView: MapView | undefined;
   /** Rogue Road : la route, et les véhicules tels qu'ils sont affichés (en retard d'une animation). */
   private road: RoadView | null = null;
+  /** Rogue Road, à pied : les endroits à voir. */
+  private marks: FootMarks | null = null;
   private rolling: RoadVehicle[] = [];
   private readonly views = new Map<string, CharacterView>();
   /** Lot 5 : personnages non joueurs et coffres de la carte affichée. */
@@ -523,6 +527,10 @@ export class WorldScene extends Phaser.Scene {
     this.buildMap();
     this.centerOnSelection(false);
     if (this.session.state.road?.step === 'chase') this.frameRoad();
+    if (this.session.state.road?.walk) {
+      this.haltSeen = '';
+      this.frameHalt();
+    }
 
     bindShortcuts(this, {
       selectIndex: (i, add) => {
@@ -580,6 +588,8 @@ export class WorldScene extends Phaser.Scene {
       if (tool !== 'guard') this.posted = null;
       this.hoverKey = '';
     };
+    const onFootGo = (i: number): void => this.footGo(i);
+    this.game.events.on('foot-go', onFootGo);
     this.game.events.on('trap-mode', onTrapMode);
     // Portraits de la barre d'initiative : les survoler montre la créature, les cliquer la vise.
     const onCard = (id: string | null): void => {
@@ -618,6 +628,7 @@ export class WorldScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       unsubscribe();
       this.game.events.off('combat-mode', onMode);
+      this.game.events.off('foot-go', onFootGo);
       this.game.events.off('trap-mode', onTrapMode);
       this.game.events.off('card-hover', onCard);
       this.game.events.off('card-click', onCardClick);
@@ -763,6 +774,9 @@ export class WorldScene extends Phaser.Scene {
     this.mapView = new MapView(this, index);
     this.road?.destroy();
     this.road = state.road && state.mapId === ROAD_MAP ? new RoadView(this) : null;
+    this.haltSeen = '';
+    this.marks?.destroy();
+    this.marks = state.road?.walk ? new FootMarks(this, state.road.walk.id) : null;
     this.rolling = structuredClone(state.road?.vehicles ?? []);
     this.road?.setVehicles(this.rolling);
     this.fog.repaint();
@@ -1161,6 +1175,7 @@ export class WorldScene extends Phaser.Scene {
             ?.image.setVisible(!cut && this.fog.known(this.index, { x, y, layer: 1 }));
       }
     this.road?.sync(state);
+    this.marks?.sync(state);
     this.frameDuel();
     const doubled = state.survival?.works?.herses ?? [];
     // La bête sort de sa Cage.
@@ -1387,9 +1402,32 @@ export class WorldScene extends Phaser.Scene {
     this.cameraCtl.centerOn(at.x - left / 2 / zoom, at.y + (covered - top) / 2 / zoom, true);
   }
 
+  /** À pied : l'équipe va jusqu'à cet endroit. */
+  private footGo(i: number): void {
+    const s = this.session.state;
+    const p = s.road?.walk ? spotsOf(s.road.walk.id)[i] : undefined;
+    const lead = this.creature(s.selectedIds[0] ?? '') ?? this.creature(s.survival?.heroId ?? '');
+    if (!p || !lead || s.combat) return;
+    const plan = this.approach(lead, p);
+    if (!plan) return void this.game.events.emit('toast', 'Aucun chemin n’y mène.');
+    if (plan.length > 0) this.session.dispatch(plan);
+    const at = gridToScreen(p.x, p.y, 1);
+    this.cameraCtl.centerOn(at.x - 180 / this.cameras.main.zoom, at.y, true);
+  }
+
   /** À l'arrêt, le convoi entier à droite de la fenêtre ; il se recadre quand il s'allonge. */
   private frameHalt(): void {
     const road = this.session.state.road;
+    if (road?.walk && this.marks && this.haltSeen !== road.walk.id) {
+      // À pied : la carte entière, à droite de la liste.
+      this.haltSeen = road.walk.id;
+      const { width, height } = this.index.def;
+      const left = Math.min(580, this.scale.width * 0.4);
+      const zoom = Math.max(0.5, (this.scale.width - left) / ((width + height) * 34));
+      this.cameras.main.setZoom(Math.min(1, zoom));
+      const at = gridToScreen(width / 2, height / 2, 0);
+      this.cameraCtl.centerOn(at.x - left / 2 / this.cameras.main.zoom, at.y, false);
+    }
     if (!road || !['crew', 'halt', 'approach'].includes(road.step) || this.queue.length > 0) return;
     const key = `${road.step}${road.stage ?? 1}:${road.vehicles.length}`;
     if (key === this.haltSeen) return;
@@ -2216,7 +2254,7 @@ export class WorldScene extends Phaser.Scene {
         for (const id of e.creatureIds)
           this.float(
             this.creature(id),
-            this.session.state.road?.scene ? 'Il arrive !' : 'Il monte !',
+            this.session.state.road?.dark === undefined ? 'Il arrive !' : 'Il monte !',
             '#aebbe8',
             13,
           );
@@ -2898,6 +2936,9 @@ export class WorldScene extends Phaser.Scene {
         return;
       }
       if (state.selectedIds.length === 0 || !cell) return;
+      const walk = state.road?.walk;
+      const spot = walk ? spotsOf(walk.id).findIndex((p) => samePos(p, cell)) : -1;
+      if (spot >= 0) return this.footGo(spot);
       if (!this.session.moveSelection(cell)) this.game.events.emit('toast', 'Case inaccessible');
       return;
     }

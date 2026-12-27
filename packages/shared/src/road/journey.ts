@@ -13,7 +13,9 @@ import { maxHpOf } from '../combat/conditions.ts';
 import type { GameState } from '../state/types.ts';
 import type { Roller } from '../rules/dice.ts';
 import { wagonsOf, working } from './layout.ts';
+import { rides } from './passengers.ts';
 import type { Stop, StopKind, Trip } from './types.ts';
+import { FOOT_IDS } from '../data/foot.ts';
 
 export const START_LEAD = 9;
 /** Étapes d'un acte ; la dernière est le col. */
@@ -26,6 +28,7 @@ export const MAX_DIGS = 2;
 export const STOPS: Readonly<Record<StopKind, { name: string; text: string }>> = {
   chasse: { name: 'Une poursuite', text: 'Les Cavaliers tiennent ce tronçon.' },
   arret: { name: 'Une rencontre à l’arrêt', text: 'Il faudra s’arrêter, et peut-être se battre.' },
+  pied: { name: 'À pied', text: 'On peut descendre, et aller voir.' },
   marchand: {
     name: 'Un marchand',
     text: 'Wagons, améliorations, recrues, gardes et pilotes. C’est le seul endroit où acheter.',
@@ -62,11 +65,11 @@ function shuffled<T>(dice: Roller, list: readonly T[]): T[] {
 /** Ce que chaque étape peut offrir, une case par voie. */
 const PLAN: readonly (readonly StopKind[])[] = [
   ['chasse', 'arret'],
-  ['marchand', 'epave', 'gisement'],
+  ['marchand', 'pied', 'gisement'],
   ['chasse', 'arret', 'autel'],
-  ['abri', 'gisement', 'marchand'],
+  ['pied', 'gisement', 'marchand'],
   ['chasse', 'arret', 'epave'],
-  ['marchand', 'abri', 'marchand'],
+  ['marchand', 'abri', 'pied'],
 ];
 const FIGHTS: readonly (readonly string[])[] = [
   ['ornieres', 'meute'],
@@ -83,13 +86,12 @@ const SITES: readonly (readonly string[])[] = [
 
 export function drawTrip(dice: Roller): Trip {
   const stops: Stop[] = [];
-  // Une fois par acte, un campement mal gardé prend la place d'une épave ou d'un os.
+  // Une fois par acte, un campement mal gardé prend la place d'un os du dieu.
   const camp = dice.die(2) === 1 ? 1 : 3;
   const seen = new Set<string>();
+  const walks = shuffled(dice, FOOT_IDS);
   PLAN.forEach((plan, i) => {
-    const kinds = plan.map((k) =>
-      i === camp && k === (camp === 1 ? 'epave' : 'gisement') ? ('arret' as const) : k,
-    );
+    const kinds = plan.map((k) => (i === camp && k === 'gisement' ? ('arret' as const) : k));
     const lanes = shuffled(dice, LANES).slice(0, kinds.length);
     // Deux lieux seulement : la voie du milieu en fait partie, pour qu'on y accède toujours.
     if (kinds.length === 2 && !lanes.includes(0)) lanes[0] = 0;
@@ -112,6 +114,7 @@ export function drawTrip(dice: Roller): Trip {
                   (SITES[i / 2] ?? []).filter((id) => !seen.has(id)),
                 )[0];
       if (pursuit) seen.add(pursuit);
+      const foot = kind === 'pied' ? walks.shift() : undefined;
       stops.push({
         id: stops.length,
         leg: i + 1,
@@ -119,6 +122,7 @@ export function drawTrip(dice: Roller): Trip {
         kind,
         other: other ?? 'epave',
         ...(pursuit ? { pursuit } : {}),
+        ...(foot ? { foot } : {}),
         next: [],
       });
     });
@@ -152,9 +156,11 @@ export function ahead(t: Trip): Stop[] {
 }
 
 /** Ce que l'on sait d'un lieu : tout, une rumeur (deux possibilités, une vraie), ou rien. */
-export function knownOf(t: Trip, x: Stop): 'known' | 'rumor' {
-  return x.kind === 'col' || x.leg <= legOf(t) + 1 ? 'known' : 'rumor';
+export function knownOf(t: Trip, x: Stop, sight = 1): 'known' | 'rumor' {
+  return x.kind === 'col' || x.leg <= legOf(t) + sight ? 'known' : 'rumor';
 }
+/** Étapes que l'on voit devant soi : une, ou deux avec la cartographe. */
+export const sightOf = (s: GameState): number => (rides(s, 'cartographe') ? 2 : 1);
 /** Les deux possibilités d'une rumeur, dans un ordre qui ne dit rien. */
 export const rumorOf = (x: Stop): StopKind[] => [x.kind, x.other].sort();
 
@@ -171,7 +177,8 @@ export function travelCost(s: GameState, to: Stop): TravelCost {
   const here = t ? stopAt(t, t.at) : undefined;
   const need = wagonsOf(s).length >= 5 ? 2 : 1;
   const fuel = Math.min(s.road?.fuel ?? 0, need);
-  const detour = !!here && to.kind !== 'col' && to.lane !== here.lane;
+  // Nine connaît les pistes.
+  const detour = !!here && to.kind !== 'col' && to.lane !== here.lane && !rides(s, 'nine');
   return { fuel, short: need - fuel, detour, lead: 1 + (detour ? 1 : 0) + (need - fuel) };
 }
 
@@ -191,7 +198,8 @@ export function travelProblem(s: GameState, to: number): string | null {
 export type Linger = 'repair' | 'rest' | 'dig';
 export const LINGER_REPAIR = 15;
 
-export const restHp = (s: GameState): number => (s.road?.site?.kind === 'abri' ? 20 : 10);
+export const restHp = (s: GameState): number =>
+  (s.road?.site?.kind === 'abri' ? 20 : 10) + (rides(s, 'medecin') ? 10 : 0);
 export const lingerRepairHp = (s: GameState): number =>
   LINGER_REPAIR * (working(s, 'forge') ? 2 : 1);
 

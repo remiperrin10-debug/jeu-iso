@@ -6,6 +6,7 @@ import type { Pursuit, GameState, SceneId, Stop, StopKind } from '@jeu-iso/share
 import {
   DAWN_LEAD,
   DROP_LEAD,
+  FOOT_MAPS,
   LEGS,
   PURSUITS,
   SCENES,
@@ -14,6 +15,7 @@ import {
   knownOf,
   legOf,
   rumorOf,
+  sightOf,
   stageOf,
   stopAt,
   travelCost,
@@ -40,6 +42,7 @@ function svg(
 export const STOP_ICONS: Readonly<Record<StopKind, string>> = {
   chasse: 'danger-1',
   arret: 'porte',
+  pied: 'marcher',
   marchand: 'or',
   gisement: 'relique-braise',
   epave: 'pacte-outils',
@@ -60,6 +63,7 @@ const SITE_ICONS: Readonly<Record<SceneId, string>> = {
 const SHORT: Readonly<Record<StopKind, string>> = {
   chasse: 'Poursuite',
   arret: 'À l’arrêt',
+  pied: 'À pied',
   marchand: 'Marchand',
   gisement: 'Os du dieu',
   epave: 'Épave',
@@ -154,7 +158,8 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       );
     }
   for (const x of trip.stops) {
-    const known = knownOf(trip, x) === 'known';
+    const known = knownOf(trip, x, sightOf(s)) === 'known';
+    const foot = x.foot ? FOOT_MAPS[x.foot] : undefined;
     const [px, py] = spotOf(x);
     const past = x.leg <= leg && !trip.path.includes(x.id);
     const p = known ? pursuitAt(x) : undefined;
@@ -173,7 +178,11 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
           height: 42,
           'clip-path': 'url(#jr-disc)',
         }),
-        svg('text', { class: 'name', y: 42 }, p && x.kind !== 'col' ? p.name : SHORT[x.kind]),
+        svg(
+          'text',
+          { class: 'name', y: 42 },
+          p && x.kind !== 'col' ? p.name : (foot?.name ?? SHORT[x.kind]),
+        ),
       );
     else {
       const [a, b] = rumorOf(x);
@@ -210,6 +219,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       const left = trip.lead - cost.lead;
       const p = pursuitAt(x);
       const why = travelProblem(s, x.id);
+      const foot = x.foot ? FOOT_MAPS[x.foot] : undefined;
       const extra = [
         ...(cost.detour ? ['1 de détour'] : []),
         ...(cost.short ? [`${cost.short} faute de braise`] : []),
@@ -220,7 +230,12 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
         h(
           'div',
           { class: 'jr-card-head' },
-          h('b', {}, p ? (x.kind === 'col' ? STOPS.col.name : p.name) : STOPS[x.kind].name),
+          h(
+            'b',
+            {},
+            p ? (x.kind === 'col' ? STOPS.col.name : p.name) : (foot?.name ?? STOPS[x.kind].name),
+          ),
+          foot ? h('span', { class: 'jr-danger foot' }, 'À pied') : null,
           p
             ? h(
                 'span',
@@ -229,7 +244,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
               )
             : null,
         ),
-        h('small', {}, p ? p.summary : STOPS[x.kind].text),
+        h('small', {}, p ? p.summary : (foot?.summary ?? STOPS[x.kind].text)),
         p && x.kind !== 'col'
           ? h(
               'small',

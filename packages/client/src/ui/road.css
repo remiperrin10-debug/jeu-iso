@@ -610,3 +610,6 @@
 .rr-go {
   pointer-events: auto;
 }
+.jr-danger.foot {
+  color: #cfe6b8;
+}

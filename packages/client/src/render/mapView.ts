@@ -78,11 +78,12 @@ function stairTint(cell: Cell, tint: number): number {
 function roomTint(mapId: string, cell: Cell, m: Material): Material {
   if (mapId === 'escalier') return { ...m, tint: stairTint(cell, m.tint) };
   // Rogue Road, à l'arrêt : le sol du désert.
-  if (mapId === ROAD_MAP && cell.z === 0 && cell.decor === undefined)
+  const desert = mapId === ROAD_MAP || mapId.startsWith('pied-');
+  if (desert && cell.z === 0 && cell.decor === undefined)
     return cell.terrain === 'normal'
       ? { top: 'boue', side: 'boue', tint: 0xffdcae }
       : { top: 'boue', side: 'boue', tint: 0xb08d72 };
-  if (mapId === ROAD_MAP && cell.decor === 'ruin')
+  if (desert && cell.decor === 'ruin')
     return { top: 'pierre', side: 'pierre', tint: cell.walkable ? 0xe0b083 : 0xb0805c };
   if (mapId !== 'crypte' || !cell.walkable || SURVIVAL_MAPS.crypte.walls(cell)) return { ...m };
   const vault = (cell.x <= 9 || cell.x >= 26) && (cell.y <= 9 || cell.y >= 26);

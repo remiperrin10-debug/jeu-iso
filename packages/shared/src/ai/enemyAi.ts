@@ -1527,7 +1527,7 @@ function heartMarch(
   if (me.role !== 'breaker' && !me.exposed && combat.round < MARCH_ROUND) return null;
   if (me.prone || me.restraint || immobilizedByEffect(me) || me.climb) return null;
   const heart = s.creatures.find((c) => c.id === s.survival?.heartId && !c.dead);
-  if (!heart || inMeleeReach(world, me, heart)) return null;
+  if (!heart || heart.mapId !== me.mapId || inMeleeReach(world, me, heart)) return null;
   if (!attacksOf(world, me).some((a) => weaponById(a.weaponId).kind === 'melee')) return null;
   // Le dernier ennemi ne se laisse distraire que par qui le tient au contact.
   const bother = me.exposed ? 5 : MARCH_FEET;
@@ -1591,6 +1591,7 @@ function planUsual(s: GameState, world: World): PlannedIntent {
   // Étape 4 : le magicien du mode survie joué par l'ordinateur (simulations) tient aussi le fortin.
   const holdFort =
     !!s.survival &&
+    !s.road?.walk &&
     ((!!me.npcAlly && me.guardOrder !== 'charge') || me.id === s.survival.heroId) &&
     !isSortie(s);
   // Lot 8, étape 3 : pour forcer le passage, on vise d'abord ce que ses coups entament (la

@@ -5,10 +5,12 @@
 import type { GameState, HaltAct, RoadVehicle, WagonKind, World } from '@jeu-iso/shared';
 import {
   FEED_FUEL,
+  FOOT_MAPS,
   GUARD_FUEL,
   HEAL_HP,
   LEGS,
   MAX_DIGS,
+  PASSENGERS,
   PURSUITS,
   RECRUIT_FUEL,
   STOPS,
@@ -19,6 +21,7 @@ import {
   WAGONS,
   berths,
   companionSpec,
+  descendProblem,
   haltProblem,
   healHp,
   legOf,
@@ -26,6 +29,9 @@ import {
   lingerRepairHp,
   restHp,
   maxHpOf,
+  passengersOf,
+  seatProblem,
+  seatsOf,
   midiSpeaks,
   pilotAboard,
   pilotFuel,
@@ -35,11 +41,12 @@ import {
   vowsAllowed,
   wagonsOf,
 } from '@jeu-iso/shared';
-import type { Linger, VowId } from '@jeu-iso/shared';
+import type { Linger, PassengerId, VowId, WalkAct } from '@jeu-iso/shared';
 import { button, h, portraitImg, priceTag } from './dom.ts';
 import { STOP_ICONS, crans } from './journeyPanel.ts';
+import { passengerCard } from './walkPanel.ts';
 
-export type HaltTab = 'lieu' | 'convoi' | 'marchand' | 'soins' | 'ouvrages' | 'voeux';
+export type HaltTab = 'lieu' | 'passagers' | 'convoi' | 'marchand' | 'soins' | 'ouvrages' | 'voeux';
 
 export interface HaltView {
   state: GameState;
@@ -53,11 +60,15 @@ export interface HaltView {
   map: () => void;
   /** Choisir la montée de niveau. */
   level: () => void;
+  /** Descendre à pied, prendre ou déposer un passager. */
+  walk: (act: WalkAct) => void;
 }
 
 /** Où l'on est arrêté : son nom, et ce qu'on y voit. */
 function siteOf(s: GameState): { name: string; text: string; icon: string } {
   const kind = s.road?.site?.kind;
+  const foot = s.road?.site?.foot;
+  if (foot) return { name: FOOT_MAPS[foot].name, text: FOOT_MAPS[foot].summary, icon: 'marcher' };
   switch (kind) {
     case 'depart':
       return {
@@ -113,6 +124,7 @@ export function haltPanel(v: HaltView): HTMLElement[] {
   const tabs: [HaltTab, string][] = [
     ...(trip ? [['lieu', 'Le lieu'] as [HaltTab, string]] : []),
     ['convoi', 'Le convoi'],
+    ...(passengersOf(s).length > 0 ? [['passagers', 'Passagers'] as [HaltTab, string]] : []),
     ...(market ? [['marchand', 'Le marchand'] as [HaltTab, string]] : []),
     ['soins', 'Soins'],
     ['ouvrages', 'Ouvrages'],
@@ -122,6 +134,7 @@ export function haltPanel(v: HaltView): HTMLElement[] {
   const next = PURSUITS[road.stage ?? 1];
   const body = {
     lieu: () => place(v, buy),
+    passagers: () => passengers(v),
     convoi: () => convoy(v, buy),
     marchand: () => trader(v, buy),
     soins: () => care(v, buy),
@@ -236,6 +249,37 @@ function place(v: HaltView, buy: Buy): HTMLElement[] {
     ...(gains.length > 0
       ? [h('ul', { class: 'rr-gains' }, ...gains.map((t) => h('li', {}, t)))]
       : []),
+    ...(kind === 'pied'
+      ? [
+          h(
+            'div',
+            { class: 'rr-pilot' },
+            h('img', { src: 'images/icones/marcher.webp', alt: '' }),
+            h(
+              'span',
+              {},
+              h('b', {}, 'Descendre'),
+              h(
+                'small',
+                {},
+                'Toute l’équipe, sauf les gardes et le pilote. Cinq endroits à voir ; les plus longs prennent un cran.',
+              ),
+            ),
+            button('Y aller à pied', () => v.walk({ do: 'down' }), {
+              primary: true,
+              disabled: descendProblem(s) ?? false,
+            }),
+          ),
+        ]
+      : []),
+    ...(road?.departed ?? []).map((id) =>
+      h(
+        'div',
+        { class: 'rr-note ko' },
+        h('p', {}, `${PASSENGERS[id].name} vous a quittés. ${PASSENGERS[id].bye}`),
+      ),
+    ),
+    ...(road?.seatOffer ? seatOffer(v, road.seatOffer) : []),
     h('h3', {}, 'S’attarder'),
     h(
       'p',
@@ -497,6 +541,50 @@ function care(v: HaltView, buy: Buy): HTMLElement[] {
         ),
       ),
       buy(braise(FEED_FUEL), { do: 'feed' }),
+    ),
+  ];
+}
+
+/** Quelqu'un demande à monter. */
+function seatOffer(v: HaltView, id: PassengerId): HTMLElement[] {
+  const why = seatProblem(v.state, id);
+  return [
+    h('h3', {}, 'Quelqu’un demande à monter'),
+    passengerCard(id),
+    h(
+      'div',
+      { class: 'rr-works' },
+      button('Lui faire une place', () => v.walk({ do: 'seat', take: true }), {
+        primary: true,
+        disabled: why ?? false,
+        ...(why ? { title: why } : {}),
+      }),
+      button('Refuser', () => v.walk({ do: 'seat', take: false })),
+      why ? h('small', { class: 'gp-hint' }, why) : null,
+    ),
+  ];
+}
+
+function passengers(v: HaltView): HTMLElement[] {
+  const s = v.state;
+  const list = passengersOf(s);
+  return [
+    h(
+      'p',
+      { class: 'gp-hint' },
+      `${list.length}/${seatsOf(s)} place${seatsOf(s) > 1 ? 's' : ''}. Un passager ne se bat pas et ne trahit pas. Si vous rompez sa condition, il descend et ne revient pas.`,
+    ),
+    h(
+      'div',
+      { class: 'rr-pilots' },
+      ...list.map((id) =>
+        passengerCard(
+          id,
+          button('Déposer', () => v.walk({ do: 'dropOff', passenger: id }), {
+            title: 'Pour de bon : il ne remontera pas.',
+          }),
+        ),
+      ),
     ),
   ];
 }

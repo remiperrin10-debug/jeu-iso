@@ -63,8 +63,10 @@ import {
   setScene,
   sceneSpoils,
 } from './scene.ts';
+import { board, dropOff, gripe, rides, seatProblem } from './passengers.ts';
+import { climbBack, descend, tryFoot, walkWon } from './walk.ts';
 import { roadMoved } from './vehicles.ts';
-import type { HaltAct, RoadState, RoadTongue, RoadVehicle, WagonKind } from './types.ts';
+import type { HaltAct, WalkAct, RoadState, RoadTongue, RoadVehicle, WagonKind } from './types.ts';
 
 export const ROAD_FUEL = 3;
 /** Braise au départ quand chaque étape en coûte. */
@@ -234,11 +236,23 @@ function travel(ctx: Ctx, road: RoadState, to: number): void {
   trip.pending = to;
   delete road.market;
   delete road.gains;
+  delete road.departed;
+  delete road.seatOffer;
+  payWages(ctx);
   if (trip.lead > 0) return arrive(ctx, road);
   trip.lead = 0;
   road.step = 'night';
   delete road.site;
   log(ctx, 'turn', 'Le ciel s’éteint derrière vous, puis au-dessus. La nuit vous a rattrapés.');
+  gripe(ctx, 'night');
+}
+
+/** La veuve du cocher se paie à chaque étape. */
+function payWages(ctx: Ctx): void {
+  const run = ctx.s.survival;
+  if (!rides(ctx.s, 'veuve') || !run?.works) return;
+  if (run.works.points < 1) return gripe(ctx, 'wage');
+  run.works = { ...run.works, points: run.works.points - 1 };
 }
 
 function arrive(ctx: Ctx, road: RoadState): void {
@@ -255,18 +269,21 @@ function arrive(ctx: Ctx, road: RoadState): void {
     return rollOut(ctx, road);
   }
   road.step = 'halt';
-  road.site = { kind: stop.kind };
+  road.site = { kind: stop.kind, ...(stop.foot ? { foot: stop.foot } : {}) };
   road.gains = [];
   const works = ctx.s.survival?.works;
   if (stop.kind === 'gisement') {
-    road.fuel += 2;
+    const more = rides(ctx.s, 'braconnier') ? 2 : 0;
+    road.fuel += 2 + more;
     road.gains.push('Ramassé au pied de l’os : +2 braise');
+    if (more) road.gains.push('Sosthène et sa cuillère : +2 braise');
   }
   if (stop.kind === 'epave' && works && ctx.s.survival) {
     ctx.s.survival.works = { ...works, points: works.points + 3 };
     road.gains.push('Ramassé autour de l’épave : +3 pièces');
   }
   if (stop.kind === 'marchand') openShop(ctx);
+  if (road.fuel <= 0) gripe(ctx, 'hungry');
   log(ctx, 'turn', `${STOPS[stop.kind].name}. ${STOPS[stop.kind].text}`);
 }
 
@@ -315,6 +332,34 @@ function rollOut(ctx: Ctx, road: RoadState): void {
   );
 }
 
+/** À pied, et les passagers. */
+export function walkIntent(ctx: Ctx, act: WalkAct): void {
+  const road = ctx.s.road;
+  switch (act.do) {
+    case 'down':
+      return descend(ctx);
+    case 'up':
+      return climbBack(ctx);
+    case 'try':
+      return tryFoot(ctx, act.spot, act.option, act.who);
+    case 'seat': {
+      const id = road?.seatOffer;
+      if (!road || !id) fail('not_allowed', 'Personne ne demande à monter.');
+      if (!act.take) {
+        road.met = [...(road.met ?? []), id];
+        delete road.seatOffer;
+        return;
+      }
+      const why = seatProblem(ctx.s, id);
+      if (why) fail('not_allowed', why);
+      return board(ctx, id);
+    }
+    case 'dropOff':
+      if (road?.step !== 'halt') fail('not_allowed', 'On ne descend pas en marche.');
+      return dropOff(ctx, act.passenger);
+  }
+}
+
 /** Devant une rencontre à l'arrêt : payer, parler, passer, ou se battre. */
 export function answerApproach(ctx: Ctx, choiceId: string, heroId?: string): void {
   const s = ctx.s;
@@ -335,6 +380,10 @@ export function answerApproach(ctx: Ctx, choiceId: string, heroId?: string): voi
     const { degree } = tryWords(ctx, heroId, choice.check.tongue, choice.check.dc);
     pass = isSuccess(degree);
     if (!pass) road.scene.extra = 1;
+  }
+  if (scene.faction === 'compagnie') {
+    if (!pass) gripe(ctx, 'raid');
+    else if (cost.works > 0) gripe(ctx, 'toll');
   }
   if (!pass) return chase(ctx, road);
   log(ctx, 'turn', choice.check ? 'On vous laisse passer.' : choice.text);
@@ -459,6 +508,7 @@ function pay(ctx: Ctx, road: RoadState): void {
     text = `${gone} reste${n > 1 ? 'nt' : ''} au bord de la route. Les Cavaliers tiennent parole : ils vous laissent rouler.`;
   }
   road.paid = true;
+  gripe(ctx, 'midi');
   log(ctx, 'turn', text);
   if (!road.trip && (road.stage ?? 1) < LAST_STAGE) return enterHalt(ctx, 0, true);
   finish(ctx, road, 'paid', text);
@@ -503,6 +553,11 @@ function chase(ctx: Ctx, road: RoadState): void {
   run.tally = { heartLost: 0, guardsLost: 0, mageKills: 0, rounds: 0 };
   s.selectedIds = [];
   payVows(ctx, road);
+  if (rides(s, 'veuve')) road.tender = true;
+  if (rides(s, 'precheur') && !pursuitOf(s).scene && !pursuitOf(s).dark) {
+    road.doubt += 2;
+    log(ctx, 'info', 'Frère Cendreux monte sur le toit et appelle deux Mèches par leur prénom.');
+  }
   const p = pursuitOf(s);
   if (p.dark) setNight(ctx, convoyEnd(s) + 1);
   const first = p.scene
@@ -539,6 +594,7 @@ function payVows(ctx: Ctx, road: RoadState): void {
 
 /** L'arrivée est en vue, ou la route est vide. */
 export function pursuitWon(ctx: Ctx): void {
+  if (ctx.s.road?.walk) return walkWon(ctx);
   const s = ctx.s;
   const road = s.road;
   const run = s.survival;
@@ -557,7 +613,13 @@ export function pursuitWon(ctx: Ctx): void {
       : `Plus rien ne roule derrière vous. En vue : ${p.goal}.`;
   const trip = road.trip;
   // Des gens sauvés le racontent.
-  if (p.scene === 'sauvetage' && sceneSpoils(s).length > 0) remember(ctx, 'deteles', 1);
+  if (p.scene === 'sauvetage' && sceneSpoils(s).length > 0) {
+    remember(ctx, 'deteles', 1);
+    // L'un d'eux demande à rester.
+    const who = (['medecin', 'nine'] as const).filter((id) => !road.met?.includes(id));
+    const id = who[ctx.dice.die(Math.max(1, who.length)) - 1];
+    if (id) road.seatOffer = id;
+  }
   const more = trip
     ? stopAt(trip, trip.at)?.kind !== 'col' || p.dark
     : (road.stage ?? 1) < LAST_STAGE;
@@ -608,7 +670,7 @@ export function pursuitLoss(s: GameState): string | null {
       !c.structure &&
       !c.leftBehind &&
       !isLoosed(c) &&
-      c.mapId === ROAD_MAP &&
+      c.mapId === s.mapId &&
       !c.dead &&
       c.hp > 0 &&
       !c.unconscious,
@@ -616,5 +678,7 @@ export function pursuitLoss(s: GameState): string | null {
   if (aboard) return null;
   return s.road?.scene
     ? 'Plus personne ne tient debout. Le convoi change de mains.'
-    : 'Plus personne à bord ne tient debout. Les Cavaliers prennent les rênes.';
+    : s.road?.walk
+      ? 'Personne ne remonte à bord. Le cocher attend jusqu’au soir, puis il détourne la tête.'
+      : 'Plus personne à bord ne tient debout. Les Cavaliers prennent les rênes.';
 }

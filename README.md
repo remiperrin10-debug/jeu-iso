@@ -335,7 +335,7 @@ Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/sr
 | Classement  | `/api/scores?challenger=1` ; `hero.challenger` dans la table des scores                                                                                                                                                                    |
 | Simuler     | `npm run sim -- --challenger`                                                                                                                                                                                                              |
 
-### Rogue Road (en chantier, lots 1 à 4)
+### Rogue Road (en chantier, lots 1 à 5)
 
 Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Une partie suit une carte vers l'ouest, sept étapes jusqu'au col (fin de l'acte I), en règles Challenger, sans score. Essais : `?route=midi&etape=2` joue les trois poursuites du lot 2 d'affilée, sans carte, à partir de la deuxième. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`). À terme, ce mode remplacera la survie.
 
@@ -393,6 +393,18 @@ Lot 4 :
 - **Cinq buts** : tenir (gué), travailler à la main (éboulis, treuil : Athlétisme DD 16, 2 actions), vaincre (essieu), ramener des gens (wagon couché), prendre et repartir (campement). `rollAway` fait repartir le convoi ; qui n'est pas à bord est perdu.
 - **Métiers des ennemis** (`job`) : le Détrousseur prend 2 pièces et s'enfuit par le bord (abattu, il les rend) ; le Démonteur abîme un wagon (2d8 + 3) ; les gardes d'un campement attendent l'alerte.
 - **Réputation** (`road.rep`, de −3 à 3 par faction) : fâchée, une faction vient avec un ou deux ennemis de plus ; amie, elle laisse passer.
+
+Lot 5 :
+
+| Fichier                                    | Rôle                                                                           |
+| ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `data/foot.ts`, `maps/footMaps.ts`         | Quatre petites cartes dessinées en lettres, cinq endroits chacune, leurs choix |
+| `road/walk.ts`, `ui/walkPanel.ts`          | Descendre, tenter, se battre sur place, remonter                               |
+| `data/passengers.ts`, `road/passengers.ts` | Huit passagers : un service, une condition, et ce qui les fait partir          |
+
+- **À pied** (`road.walk`, étape `walk`) : toute l'équipe change de carte (`pied-…`), sauf les gardes et le pilote. Un endroit se tente à 10 ft, une seule fois ; certains prennent un cran. Après avoir changé une carte, lancer `npm run maps`.
+- **Combats à pied** : les ennemis surgissent autour de l'endroit ; ils ne comptent pas pour la montée de niveau.
+- **Passagers** : une place, deux avec un Dortoir. `gripe(ctx, raison)` fait descendre ceux dont on vient de rompre la condition.
 
 - **Véhicules** : des morceaux de carte posés sur du vide. `worldFor` recompose la carte `route` d'après `state.road.vehicles` ; tout le reste (déplacement, vue, abri, zones) fonctionne sans le savoir. Le convoi est fixe à l'écran, la route défile dessous (`packages/client/src/render/roadView.ts`).
 - **Au début de chaque round** : les véhicules condamnés partent, puis l'arche, les manœuvres annoncées, le pont, les renforts, et l'annonce des manœuvres suivantes.

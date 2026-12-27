@@ -11,10 +11,13 @@ import type {
   RoadOrder,
   RoadSide,
   RoadTongue,
+  WalkAct,
   WorkKind,
 } from '@jeu-iso/shared';
 import {
   BARGAIN_DC,
+  FOOT_MAPS,
+  whoIsNear,
   MOODS,
   ORDERS,
   berths,
@@ -63,6 +66,7 @@ import type { HaltTab } from './haltPanel.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 import { crans, journeyPanel, nightPanel } from './journeyPanel.ts';
 import type { MapTool } from './survivalPanel.ts';
+import { walkPanel } from './walkPanel.ts';
 import './road.css';
 
 const TONGUES: readonly RoadTongue[] = ['diplomacy', 'deception', 'intimidation'];
@@ -104,6 +108,11 @@ export class RoadPanel {
   private readonly journey = h('div', { class: 'gp-panel jr-panel hidden' });
   private readonly night = h('div', { class: 'gp-panel rr-offer hidden' });
   private readonly approach = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
+  private readonly walk = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
+  /** À pied : l'endroit dont on lit le détail, et le dernier où l'on est arrivé. */
+  private spot: number | null = null;
+  private near = '';
+  private wish: number | null = null;
   private mapOpen = false;
   /** Lieu pour lequel la carte s'est déjà ouverte seule. */
   private mapSeen = '';
@@ -134,6 +143,7 @@ export class RoadPanel {
       this.offer,
       this.journey,
       this.approach,
+      this.walk,
       this.night,
       this.end,
       this.modal,
@@ -200,6 +210,9 @@ export class RoadPanel {
     show(this.journey, halted && this.mapOpen);
     show(this.night, road.step === 'night');
     show(this.approach, road.step === 'approach');
+    show(this.walk, road.step === 'walk' && !s.combat && !this.busy);
+    if (road.step === 'walk') this.watchSpots(s);
+    else this.spot = null;
     show(this.offer, road.step === 'offer');
     show(this.veil, road.step === 'offer' || road.step === 'night' || (halted && this.mapOpen));
     show(this.strip, road.step === 'chase');
@@ -209,7 +222,7 @@ export class RoadPanel {
     if (!['crew', 'halt', 'approach'].includes(road.step) && this.tool) this.setTool(null);
     if (road.step !== 'halt') this.haltTab = 'lieu';
     if (road.step === 'chase') this.drawStrip(s);
-    const key = `${road.step}|${s.rev}|${this.tool ?? ''}|${this.mapOpen}`;
+    const key = `${road.step}|${s.rev}|${this.tool ?? ''}|${this.mapOpen}|${this.spot}`;
     if (key === this.key) return;
     this.key = key;
     if (road.step === 'crew') this.drawCrew(s);
@@ -224,6 +237,7 @@ export class RoadPanel {
       );
     if (road.step === 'offer') this.drawOffer(s);
     if (road.step === 'approach') this.drawApproach(s);
+    if (road.step === 'walk' && !s.combat) this.drawWalk(s);
     if (road.step === 'over') this.drawEnd(s);
   }
 
@@ -357,6 +371,56 @@ export class RoadPanel {
     this.modal.classList.remove('hidden');
   }
 
+  /** L'équipe arrive quelque part : le détail s'ouvre de lui-même. */
+  private watchSpots(s: GameState): void {
+    const walk = s.road?.walk;
+    if (!walk || s.combat) return;
+    const here = FOOT_MAPS[walk.id].spots.flatMap((_, i) =>
+      !walk.done.includes(i) && whoIsNear(s, i).length > 0 ? [i] : [],
+    );
+    const key = here.join(',');
+    if (key === this.near) return;
+    this.near = key;
+    if (this.wish !== null && here.includes(this.wish)) this.spot = this.wish;
+    else if (this.spot === null || !here.includes(this.spot)) this.spot = here[0] ?? null;
+  }
+
+  private drawWalk(s: GameState): void {
+    const scroll = this.walk.querySelector('.gp-body')?.scrollTop ?? 0;
+    const top = this.walk.dataset['spot'] !== String(this.spot);
+    this.walk.dataset['spot'] = String(this.spot);
+    this.walk.replaceChildren(
+      ...walkPanel({
+        state: s,
+        world: this.session.world,
+        open: this.spot,
+        setOpen: (i) => {
+          this.spot = i;
+          this.refresh();
+        },
+        go: (i) => {
+          sound.play('ui-clic');
+          this.wish = i;
+          this.game.events.emit('foot-go', i);
+        },
+        attempt: (spot, option, who) => {
+          if (this.walkAct({ do: 'try', spot, option, ...(who ? { who } : {}) })) return;
+          sound.play('evenement', { duck: true });
+          this.spot = null;
+          this.refresh();
+          this.walk.querySelector('.gp-body')?.scrollTo(0, 0);
+        },
+        back: () => void this.walkAct({ do: 'up' }),
+      }),
+    );
+    const body = this.walk.querySelector('.gp-body');
+    if (body) body.scrollTop = top ? 0 : scroll;
+  }
+
+  private walkAct(act: WalkAct): string | null {
+    return this.act({ type: 'roadWalk', act });
+  }
+
   private drawApproach(s: GameState): void {
     const scroll = this.approach.querySelector('.gp-body')?.scrollTop ?? 0;
     this.approach.replaceChildren(
@@ -399,6 +463,9 @@ export class RoadPanel {
         works: () => this.worksRow(s),
         map: () => this.openMap(true),
         level: this.chooseLevel,
+        walk: (act) => {
+          if (!this.walkAct(act)) sound.play('ui-clic');
+        },
       }),
     );
     const body = this.halt.querySelector('.gp-body');

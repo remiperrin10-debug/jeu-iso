@@ -4,6 +4,7 @@ import {
   chooseCrew,
   choosePilot,
   answerApproach,
+  walkIntent,
   answerNight,
   halt,
   depart,
@@ -159,6 +160,8 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => halt(ctx, intent.act), intent, answers);
     case 'roadNight':
       return applyWithCtx(state, world, (ctx) => answerNight(ctx, intent.answer), intent, answers);
+    case 'roadWalk':
+      return applyWithCtx(state, world, (ctx) => walkIntent(ctx, intent.act), intent, answers);
     case 'roadApproach':
       return applyWithCtx(
         state,

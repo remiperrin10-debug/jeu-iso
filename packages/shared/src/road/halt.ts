@@ -22,6 +22,7 @@ import { linger, lingerProblem, travelProblem } from './journey.ts';
 import { onDeck, sceneSpoils } from './scene.ts';
 import { pursuitOf } from './stages.ts';
 import { isRefugee } from '../data/scenes.ts';
+import { rides } from './passengers.ts';
 import { roadMoved } from './vehicles.ts';
 import type { HaltAct, RoadState, RoadTally, WagonKind } from './types.ts';
 
@@ -157,6 +158,13 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     s.creatures = s.creatures.filter((c) => !isRefugee(c));
     delete road.scene;
     roadMoved(ctx);
+  }
+  if (!paid && rides(s, 'charronne')) {
+    const worst = [...wagonsOf(s)].sort((a, b) => a.hp / a.hpMax - b.hp / b.hpMax)[0];
+    if (worst && worst.hp < worst.hpMax) {
+      worst.hp = Math.min(worst.hpMax, worst.hp + 20);
+      gains.push(`Odile Brême : 20 PV rendus à ${worst.name.replace(/^L/, 'l')}`);
+    }
   }
   const water = working(s, 'citerne');
   if (water) earn(water.up === 'b' ? 6 : 3, 0, 'Eau vendue');

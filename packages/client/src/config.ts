@@ -10,6 +10,10 @@ export const MAP_FILES = [
   'crypte',
   'escalier',
   'route',
+  'pied-convoi',
+  'pied-puits',
+  'pied-cote',
+  'pied-relais',
 ] as const;
 export const START_MAP = 'exterieur';
 export const START_SPAWN = 'depart';
@@ -24,6 +28,10 @@ export const MAP_LABELS: Readonly<Record<string, string>> = {
   crypte: 'La crypte (mode survie)',
   escalier: 'L’Escalier des Rois (mode survie)',
   route: 'Rogue Road',
+  'pied-convoi': 'Le Convoi mort',
+  'pied-puits': 'Le Puits numéro 9',
+  'pied-cote': 'La Côte',
+  'pied-relais': 'Le Relais brûlé',
 };
 
 /** Durée d'un pas animé, en millisecondes. */

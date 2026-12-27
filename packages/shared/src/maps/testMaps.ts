@@ -3,6 +3,7 @@
  * tools/gen-test-maps.ts les écrit au format Tiled (.tmj) dans packages/client/public/maps.
  */
 import type { MapDef } from '../grid/types.ts';
+import { buildFootMaps } from './footMaps.ts';
 import {
   addDeck,
   addContainer,
@@ -137,5 +138,6 @@ export function buildTestMaps(): MapDef[] {
     buildCrypte(),
     buildEscalier(),
     buildRoute(),
+    ...buildFootMaps(),
   ];
 }

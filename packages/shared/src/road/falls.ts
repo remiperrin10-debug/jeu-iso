@@ -38,6 +38,7 @@ import {
   wagonsOf,
   working,
 } from './layout.ts';
+import { gripe } from './passengers.ts';
 import type { RoadVehicle, WagonKind } from './types.ts';
 import { roadMoved } from './vehicles.ts';
 
@@ -205,8 +206,11 @@ export function loseVehicle(ctx: Ctx, v: RoadVehicle, why: string): void {
         loseVehicle(ctx, o, 'est emporté avec le wagon qu’il tenait');
   log(ctx, 'turn', `${v.name} ${why}.`);
   ctx.events.push({ type: 'vehicleLost', vehicleId: v.id, name: v.name });
-  if (isWagon(v)) road.tally = { ...road.tally, wagons: [...road.tally.wagons, v.name] };
-  else road.tally = { ...road.tally, chariots: road.tally.chariots + 1 };
+  if (isWagon(v)) {
+    road.tally = { ...road.tally, wagons: [...road.tally.wagons, v.name] };
+    gripe(ctx, 'wagon');
+  }
+  if (!isWagon(v)) road.tally = { ...road.tally, chariots: road.tally.chariots + 1 };
   s.traps = (s.traps ?? []).filter((t) => vehicleAt(s, t.pos) !== v);
   s.zones = s.zones.filter((z) => !z.cells.some((k) => vehicleAt(s, k) === v));
   road.fuses = road.fuses.filter((f) => vehicleAt(s, f.at) !== v);

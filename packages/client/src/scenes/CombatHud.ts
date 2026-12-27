@@ -578,6 +578,7 @@ export class CombatHud extends Phaser.Scene {
   /** Rogue Road : les rênes, les grappins, se coucher. */
   private roadActions(me: Creature, list: ActionButton[], noAction: string | undefined): void {
     const s = this.state;
+    if (s.road?.walk) return;
     if (s.road?.scene) {
       this.siteActions(me, list);
       return this.wagonActions(me, list, noAction);
