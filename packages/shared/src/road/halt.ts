@@ -25,6 +25,10 @@ import { linger, lingerProblem, travelProblem } from './journey.ts';
 import { onDeck, sceneSpoils } from './scene.ts';
 import { pursuitOf } from './stages.ts';
 import { isRefugee } from '../data/scenes.ts';
+import type { FootOption } from '../data/foot.ts';
+import { applyFx, resolve } from './fx.ts';
+import { BUGGY } from './buggy.ts';
+import { GEAR, gearProblem } from './gear.ts';
 import { rides } from './passengers.ts';
 import { roadMoved } from './vehicles.ts';
 import type { FactionId } from '../data/scenes.ts';
@@ -49,7 +53,7 @@ export function berths(s: GameState): number {
 const repIs = (s: GameState, f: FactionId): number => s.road?.rep?.[f] ?? 0;
 /** Prix d'un wagon : la Compagnie tient les marchands. */
 export const wagonPrice = (s: GameState, kind: WagonKind): number =>
-  WAGONS[kind].cost - Math.sign(repIs(s, 'compagnie'));
+  WAGONS[kind].cost - Math.sign(repIs(s, 'compagnie')) + (s.road?.robbed ?? 0);
 /** Prix d'une recrue : les Dételés connaissent tout le monde. */
 export const recruitFuel = (s: GameState): number =>
   RECRUIT_FUEL - (repIs(s, 'deteles') >= 1 ? 1 : 0);
@@ -261,6 +265,9 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     'trophy',
     'unmasked',
     'bound',
+    'elite',
+    'called',
+    'salvo',
   ] as const)
     delete road[k];
   for (const v of road.vehicles) {
@@ -323,8 +330,27 @@ export function openShop(ctx: Ctx): void {
 // Acheter
 // ---------------------------------------------------------------------------------------------
 
+/** Un wagon, ou la Guêpe. */
+const mendable = (
+  s: GameState,
+  id: string,
+): { name: string; hp: number; hpMax: number } | undefined => {
+  const own = s.road?.buggy;
+  if (id !== 'guepe' || !own) return wagonsOf(s).find((v) => v.id === id);
+  return Object.assign(own, { name: BUGGY.name });
+};
+
 /** Ce qui ne se fait que chez un marchand. */
-const TRADE: readonly HaltAct['do'][] = ['buy', 'recruit', 'guard', 'pilot', 'train', 'swap'];
+const TRADE: readonly HaltAct['do'][] = [
+  'buy',
+  'recruit',
+  'guard',
+  'pilot',
+  'train',
+  'swap',
+  'buggy',
+  'extort',
+];
 
 /** Pourquoi ce n'est pas possible à cette halte, ou null. */
 export function haltProblem(s: GameState, act: HaltAct): string | null {
@@ -332,7 +358,7 @@ export function haltProblem(s: GameState, act: HaltAct): string | null {
   const market = road?.market;
   if (!road || road.step !== 'halt') return 'Ce n’est pas une halte.';
   if (!market && TRADE.includes(act.do)) return 'Il faut un marchand.';
-  if (!market && act.do === 'upgrade' && !working(s, 'forge'))
+  if (!market && (act.do === 'upgrade' || act.do === 'gear') && !working(s, 'forge'))
     return 'Il faut un marchand, ou une Forge.';
   const pay = (n: number, what: 'works' | 'fuel'): string | null =>
     (what === 'works' ? works(s) : fuel(s)) < n
@@ -347,8 +373,16 @@ export function haltProblem(s: GameState, act: HaltAct): string | null {
       return pay(wagonPrice(s, act.wagon), 'works');
     case 'upgrade':
       return upgradeProblem(s, act.wagon);
+    case 'gear':
+      return gearProblem(s, act.wagon, act.gear);
+    case 'extort':
+      return road.site?.kind === 'marchand'
+        ? null
+        : 'Trop de monde, ici, pour ce genre de conversation.';
+    case 'buggy':
+      return road.buggy ? 'Une Guêpe suffit.' : pay(BUGGY.cost, 'works');
     case 'repair': {
-      const w = wagonsOf(s).find((v) => v.id === act.id);
+      const w = mendable(s, act.id);
       if (!w) return 'Wagon inconnu.';
       return w.hp >= w.hpMax ? 'Rien à réparer.' : pay(1, 'works');
     }
@@ -443,8 +477,28 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       spend(UPGRADE_COST, 0);
       upgrade(ctx, act.wagon, act.pick);
       return;
+    case 'gear': {
+      const v = wagonsOf(s).find((w) => w.id === act.wagon);
+      if (!v) return;
+      spend(GEAR[act.gear].cost, 0);
+      v.gear = act.gear;
+      log(ctx, 'info', `${v.name} : ${GEAR[act.gear].name.toLowerCase()} monté.`);
+      return;
+    }
+    case 'extort':
+      extort(ctx, road, act.who);
+      return;
+    case 'buggy':
+      spend(BUGGY.cost, 0);
+      road.buggy = { hp: BUGGY.hp, hpMax: BUGGY.hp };
+      log(
+        ctx,
+        'info',
+        'La Guêpe est arrimée au convoi. Elle est petite, et elle a mauvais caractère.',
+      );
+      return;
     case 'repair': {
-      const w = wagonsOf(s).find((v) => v.id === act.id);
+      const w = mendable(s, act.id);
       if (!w) return;
       spend(1, 0);
       w.hp = Math.min(w.hpMax, w.hp + repairHp(s));
@@ -514,6 +568,45 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
     case 'vow':
       vow(ctx, road, act.vow);
   }
+}
+
+export const EXTORT_DC = 20;
+/** Ce que l'on risque en racketant : les effets sont montrés avant. */
+export const EXTORT: FootOption = {
+  id: 'racket',
+  name: 'Le racketter',
+  check: { skill: 'intimidation', dc: EXTORT_DC },
+  ok: {
+    text: 'Il vide sa caisse sur la table, très calmement. Il vous regarde comme on apprend un visage.',
+    works: 7,
+    fuel: 2,
+    rep: ['compagnie', -1],
+  },
+  ko: {
+    text: 'Il siffle entre ses dents. Derrière la tente, quelqu’un démarre un char.',
+    trouble: true,
+    rep: ['compagnie', -1],
+  },
+};
+
+/** Le marchand ne vend plus rien ici, et les autres sauront. */
+function extort(ctx: Ctx, road: RoadState, whoId?: string): void {
+  const s = ctx.s;
+  const team = s.creatures.filter(
+    (c) => (c.id === s.survival?.heroId || !!c.companion) && !c.dead && !c.structure,
+  );
+  const who = team.find((c) => c.id === whoId) ?? team[0];
+  if (!who) fail('not_allowed', 'Personne ne s’avance.');
+  const { fx, roll } = resolve(ctx, EXTORT, who);
+  const lines = applyFx(ctx, road, fx, who);
+  delete road.market;
+  road.robbed = (road.robbed ?? 0) + 1;
+  road.gains = [
+    fx.text,
+    ...(roll ? [roll] : []),
+    ...lines.map(([t]) => t),
+    'Il remballe. Chez les marchands suivants, chaque wagon coûte 1 pièce de plus',
+  ];
 }
 
 function vow(ctx: Ctx, road: RoadState, id: VowId): void {

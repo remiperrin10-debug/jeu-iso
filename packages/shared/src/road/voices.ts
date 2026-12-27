@@ -35,7 +35,12 @@ export function speak(ctx: Ctx, cues: readonly VoiceCue[]): void {
   delete road.voice;
   const said = new Set(road.said ?? []);
   for (const cue of [...cues, ...cuesOf(ctx), 'idle' as const]) {
-    const list = VOICES.filter((v) => v.cue === cue && !said.has(v.id));
+    const all = VOICES.filter(
+      (v) => v.cue === cue && !said.has(v.id) && (!v.degree || v.degree === road.degree),
+    );
+    // Ce qui appartient à ce degré passe d'abord : c'est l'histoire qui avance.
+    const own = all.filter((v) => v.degree);
+    const list = own.length > 0 ? own : all;
     const v = list[ctx.dice.die(Math.max(1, list.length)) - 1];
     if (!v) continue;
     road.voice = v.id;

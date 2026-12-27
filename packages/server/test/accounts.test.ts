@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Accounts, checkPassword, hashPassword, resetLimits, sha } from '../src/accounts.ts';
 import type { Store } from '../src/store.ts';
-import { MAX_POINTS, SqlStore } from '../src/store.ts';
+import { MAX_POINTS, SqlStore, roadTable } from '../src/store.ts';
 import { STORES, pgliteQueryable } from './helpers.ts';
 
 describe('mots de passe', () => {
@@ -232,6 +232,35 @@ describe.each(STORES)('comptes et parties — %s', (_name, make) => {
     expect(await store.heroRecord(b.user.id)).toEqual(none);
   });
 
+  it('Rogue Road : une partie par graine, la meilleure de chacun au tableau', async () => {
+    const a = await acc.register('Rémi', 'secret12', '1');
+    const b = await acc.register('Bob', 'secret12', '2');
+    if (!a.ok || !b.ok) throw new Error('inscription');
+    const base = {
+      won: false,
+      degree: 0,
+      act: 1 as const,
+      leg: 3,
+      fights: 2,
+      chariots: 4,
+      hero: 'Ost',
+      kit: 'ost',
+      start: 'postale',
+      ending: null,
+    };
+    expect(await store.addRoad(a.user.id, 'Rémi', { ...base, seed: 1 })).toBe(true);
+    expect(await store.addRoad(a.user.id, 'Rémi', { ...base, seed: 1, leg: 6 })).toBe(false);
+    expect(await store.addRoad(a.user.id, 'Rémi', { ...base, seed: 2, act: 2 })).toBe(true);
+    const won = { ...base, seed: 3, won: true, act: 3 as const, leg: 7, ending: 'Le jour repart' };
+    expect(await store.addRoad(b.user.id, 'Bob', won)).toBe(true);
+    expect(roadTable(await store.listRoad()).map((r) => [r.pseudo, r.act, r.won])).toEqual([
+      ['Bob', 3, true],
+      ['Rémi', 2, false],
+    ]);
+    expect(await store.listRoad(a.user.id)).toHaveLength(2);
+    expect((await store.heroRecord(b.user.id)).wins).toBe(1);
+  });
+
   it('étape E : victoire poursuivie sans fin, et classement du défi du jour', async () => {
     const a = await acc.register('Rémi', 'secret12', '1');
     const b = await acc.register('Bob', 'secret12', '1');
@@ -276,6 +305,6 @@ describe('migrations Postgres', () => {
     await new SqlStore(q).init();
     await new SqlStore(q).init();
     const r = await q.query('SELECT count(*)::int AS n FROM jeu_iso.schema_migrations');
-    expect(r.rows[0]?.n).toBe(4);
+    expect(r.rows[0]?.n).toBe(5);
   });
 });

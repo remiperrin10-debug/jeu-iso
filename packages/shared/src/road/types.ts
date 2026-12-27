@@ -10,13 +10,18 @@ import type { FootFx, FootId } from '../data/foot.ts';
 import type { PassengerId } from '../data/passengers.ts';
 import type { GhostConvoy, ModuleFx } from '../data/convoys.ts';
 import type { VowId } from '../data/wagons.ts';
+import type { EliteId } from '../data/elites.ts';
+import type { StartId } from '../data/starts.ts';
 
 export type RoadSide = 'north' | 'south';
 export type RoadLane = 'near' | 'far';
 
 export type WagonKind =
   'plateau' | 'dortoir' | 'tour' | 'forge' | 'serre' | 'citerne' | 'chapelle' | 'cage';
-export type ChariotKind = 'char' | 'lourd' | 'chaire' | 'fourgon';
+/** `batterie` : un char à mangonneau ; `guepe` : votre char à vous. */
+export type ChariotKind = 'char' | 'lourd' | 'chaire' | 'fourgon' | 'batterie' | 'guepe';
+/** Équipement d'un wagon ouvert : un tremplin, ou un harpon à filin. */
+export type WagonGear = 'ramp' | 'harpoon';
 
 /** Manœuvre annoncée un round d'avance, jouée au début du round suivant. */
 export type Manoeuvre =
@@ -35,7 +40,11 @@ export type Manoeuvre =
   /** Accroché : tire sur le wagon, qui s'arrache. */
   | { kind: 'haul' }
   /** Reste où il est. */
-  | { kind: 'hold' };
+  | { kind: 'hold' }
+  /** Mangonneau : le pot à braise tombera là au début du round. */
+  | { kind: 'fire'; at: { x: number; y: number } }
+  /** Mangonneau : on recharge. */
+  | { kind: 'load' };
 
 export interface RoadVehicle {
   id: string;
@@ -61,6 +70,15 @@ export interface RoadVehicle {
   module?: ModuleFx;
   taken?: boolean;
   sealed?: boolean;
+  /** Mangonneau en état, ou brisé pendant la salve ; dernier round où il a tiré. */
+  gun?: 'ready' | 'broken';
+  shot?: number;
+  /** Votre char. */
+  own?: boolean;
+  /** Tenu par un filin tiré de cette case, jusqu'au début de ce round. */
+  line?: { x: number; y: number; until: number };
+  /** Wagon : tremplin ou harpon. */
+  gear?: WagonGear;
   /** Wagon : amélioration choisie. */
   up?: 'a' | 'b';
   /** Wagon décroché par les nôtres. */
@@ -80,7 +98,16 @@ export interface BeastMood {
 
 /** Lieux de la Route (road/journey.ts). */
 export type StopKind =
-  'chasse' | 'arret' | 'pied' | 'marchand' | 'gisement' | 'epave' | 'abri' | 'autel' | 'col';
+  | 'chasse'
+  | 'arret'
+  | 'pied'
+  | 'marchand'
+  | 'gisement'
+  | 'epave'
+  | 'abri'
+  | 'autel'
+  | 'captif'
+  | 'col';
 
 export interface Stop {
   id: number;
@@ -93,6 +120,8 @@ export interface Stop {
   other: StopKind;
   /** Poursuite qui s'y joue (stages.ts). */
   pursuit?: string;
+  /** Une élite la mène (data/elites.ts). */
+  elite?: EliteId;
   /** Carte où l'on descend à pied. */
   foot?: FootId;
   next: number[];
@@ -163,6 +192,11 @@ export interface RoadMarket {
 export type HaltAct =
   | { do: 'buy'; wagon: WagonKind }
   | { do: 'upgrade'; wagon: string; pick: 'a' | 'b' }
+  /** Monter un tremplin ou un harpon sur un wagon ouvert ; acheter un char à soi. */
+  | { do: 'gear'; wagon: string; gear: WagonGear }
+  | { do: 'buggy' }
+  /** Racketter le marchand, au lieu de lui acheter. */
+  | { do: 'extort'; who?: string }
   | { do: 'repair'; id: string }
   | { do: 'heal'; id: string }
   | { do: 'order'; ids: string[] }
@@ -225,6 +259,19 @@ export interface RoadParley {
   note?: { ok: boolean; text: string; roll: string };
 }
 
+/** Ce que vise un tir de la salve. */
+export type SalvoAim = 'hull' | 'driver' | 'crew' | 'gun';
+export interface Salvo {
+  /** Vos balistes qui n'ont pas encore tiré. */
+  left: string[];
+  /** Ce que leurs mangonneaux visent, annoncé d'avance. */
+  threats: { id: string; at: { x: number; y: number } }[];
+  notes: { ok: boolean; roll: string; text: string }[];
+}
+
+/** Ordres du conducteur de votre char. */
+export type SteerOrder = 'launch' | 'slide' | 'lane' | 'cross' | 'ram' | 'dock';
+
 export interface RoadState {
   /** crew : on compose l'équipage ; offer : Monseigneur parle ; chase : poursuite ; over : fini. */
   step:
@@ -236,10 +283,15 @@ export interface RoadState {
     | 'event'
     | 'night'
     | 'offer'
+    | 'salvo'
     | 'chase'
     | 'over';
   /** La carte de la Route (absente : poursuites d'affilée, lot 2). */
   trip?: Trip;
+  /** Avant l'abordage : on tire de loin (road/guns.ts). */
+  salvo?: Salvo;
+  /** Votre char, s'il vous en reste un ; `out` : il roule. */
+  buggy?: { hp: number; hpMax: number; name?: string; out?: boolean };
   /** Rencontre à l'arrêt : le convoi est garé, le décor change (road/scene.ts). */
   scene?: RoadScene;
   /** À pied : la carte, ce qu'on y a déjà vu (road/walk.ts). */
@@ -254,6 +306,14 @@ export interface RoadState {
   flags?: string[];
   /** Rien n'arrive en chemin (essais). */
   calm?: boolean;
+  /** Degré choisi au départ, de 0 à 5 (data/degrees.ts) ; convoi de départ. */
+  degree?: number;
+  start?: StartId;
+  /** L'élite que l'on affronte ; une créature a déjà été appelée dans ce combat. */
+  elite?: EliteId;
+  called?: boolean;
+  /** Marchands rackettés : les suivants l'ont su. */
+  robbed?: number;
   /** Un ennemi de plus au prochain combat. */
   trouble?: boolean;
   /** Le chef est tombé, les autres se sont rendus ; un trophée attend. */

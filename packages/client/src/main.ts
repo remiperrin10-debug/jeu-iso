@@ -288,7 +288,7 @@ function playRoad(world: World): void {
   const stage = from === null ? undefined : Math.max(0, Math.min(LAST_STAGE, Number(from) - 1));
   url.search = '?route=midi';
   window.history.replaceState(null, '', url.toString());
-  document.title = 'Rogue Road — en chantier';
+  document.title = 'Rogue Road';
   let state: GameState | null = null;
   try {
     const raw = stage !== undefined ? null : localStorage.getItem(ROAD_KEY);

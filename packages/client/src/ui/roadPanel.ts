@@ -17,6 +17,12 @@ import type {
 import {
   ACTS,
   BARGAIN_DC,
+  ELITES,
+  MAX_DEGREE,
+  roadScore,
+  buggyOf,
+  degreeDef,
+  noDeal,
   FOOT_MAPS,
   MODULES,
   carsOf,
@@ -67,6 +73,7 @@ import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 import { button, h, portraitImg, priceTag } from './dom.ts';
 import { artId, heroLook } from '../render/art.ts';
+import { api, getToken } from '../net/api.ts';
 import { approachPanel } from './approachPanel.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { aidLine, eventPanel } from './eventPanel.ts';
@@ -75,6 +82,8 @@ import type { HaltTab } from './haltPanel.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 import { crans, journeyPanel, nightPanel } from './journeyPanel.ts';
 import type { MapTool } from './survivalPanel.ts';
+import { rememberRoadStart } from './roadStart.ts';
+import { salvoPanel } from './salvoPanel.ts';
 import { walkPanel } from './walkPanel.ts';
 import { noteAnswer, noteRun, variantOpen } from './unlocks.ts';
 import './road.css';
@@ -118,6 +127,7 @@ export class RoadPanel {
   private readonly journey = h('div', { class: 'gp-panel jr-panel hidden' });
   private readonly night = h('div', { class: 'gp-panel rr-offer hidden' });
   private readonly event = h('div', { class: 'gp-panel rr-offer hidden' });
+  private readonly salvo = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
   private readonly approach = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
   private readonly walk = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
   /** À pied : l'endroit dont on lit le détail, et le dernier où l'on est arrivé. */
@@ -156,6 +166,7 @@ export class RoadPanel {
       this.offer,
       this.journey,
       this.approach,
+      this.salvo,
       this.event,
       this.walk,
       this.night,
@@ -224,7 +235,8 @@ export class RoadPanel {
     show(this.journey, halted && this.mapOpen);
     show(this.night, road.step === 'night');
     show(this.approach, road.step === 'approach');
-    show(this.event, road.step === 'event');
+    show(this.salvo, road.step === 'salvo');
+    show(this.event, road.step === 'event' && !this.busy);
     show(this.walk, road.step === 'walk' && !s.combat && !this.busy);
     if (road.step === 'walk') this.watchSpots(s);
     else this.spot = null;
@@ -252,6 +264,21 @@ export class RoadPanel {
       );
     if (road.step === 'offer') this.drawOffer(s);
     if (road.step === 'approach') this.drawApproach(s);
+    if (road.step === 'salvo')
+      this.salvo.replaceChildren(
+        ...salvoPanel({
+          state: s,
+          world: this.session.world,
+          shoot: (shot) => {
+            sound.play('evenement', { duck: true });
+            this.act({ type: 'roadSalvo', shot });
+          },
+          go: () => {
+            sound.play('presage');
+            this.act({ type: 'roadSalvo' });
+          },
+        }),
+      );
     if (road.step === 'event')
       this.event.replaceChildren(
         ...eventPanel({
@@ -284,10 +311,18 @@ export class RoadPanel {
       return;
     }
     if (this.form) return;
-    this.form = new HeroSetupForm({
+    const form: HeroSetupForm = new HeroSetupForm({
       road: true,
-      submit: (spec, prepared) => this.session.act({ type: 'configureHero', spec, prepared }),
+      submit: (spec, prepared) => {
+        rememberRoadStart(form.roadStart);
+        // La même fenêtre peut être renvoyée après un refus : on prépare, puis on choisit.
+        return (
+          this.session.act({ type: 'roadSetup', ...form.roadStart }) ??
+          this.session.act({ type: 'configureHero', spec, prepared })
+        );
+      },
     });
+    this.form = form;
     this.modal.replaceChildren(this.form.el);
     this.modal.classList.remove('hidden');
   }
@@ -517,7 +552,7 @@ export class RoadPanel {
         'div',
         { class: 'gp-head' },
         h('span', { class: 'gp-title' }, 'Avant de partir'),
-        h('span', { class: 'gp-sub' }, 'chantier en cours'),
+        h('span', { class: 'gp-sub' }, s.road?.degree ? `degré ${s.road.degree}` : ''),
       ),
       h(
         'div',
@@ -688,6 +723,8 @@ export class RoadPanel {
     const cheap = parley.price === 'braise';
     const again = (parley.count ?? 1) > 1;
     const last = !!road.trip && pursuitOf(s).id === 'miroir';
+    const degree = degreeDef(road.degree);
+    const shut = noDeal(road);
     const tail = wagonsOf(s).slice(-(parley.count ?? 1));
     const lost = tail.map((v) => v.name).join(' et ');
     const p = pursuitOf(s);
@@ -700,7 +737,7 @@ export class RoadPanel {
           'p',
           { class: 'story' },
           last
-            ? 'Un disque de verre, immense, et lui au milieu. Il a fait poser deux chaises. Les chars attendent en cercle, à l’arrêt. On entend le soleil.'
+            ? `Un disque de verre, immense, et lui au milieu${shut ? ', debout' : '. Il a fait poser deux chaises'}. Les chars attendent en cercle, à l’arrêt. On entend le soleil.`
             : again
               ? 'Le même char blanc, la même poussière. Il n’a pas changé de place depuis la dernière fois ; c’est vous qui êtes revenus à sa hauteur.'
               : 'Le char blanc se range à votre hauteur, sans une arme sortie. Un homme immense s’y tient debout, le visage caché sous un masque de miroir : vous n’y voyez que vous. Autour, des chars, et des dizaines de fidèles qui se taisent.',
@@ -708,11 +745,13 @@ export class RoadPanel {
         h(
           'p',
           { class: 'story' },
-          last
-            ? '« Asseyez-vous. Non ? Comme vous voudrez. Voilà trente ans que je pose la même question, et tout le monde me répond en courant. Est-il mort, ou est-ce qu’il regarde ? Laissez-moi deux wagons, et vous serez de ceux qui n’ont rien su. Sinon, nous le lui demanderons ensemble. »'
-            : again
-              ? '« Bonjour. Vous avez été raisonnables, et j’ai tenu parole. Cette fois, il m’en faut deux. Vous voyez bien que cela vous allège. »'
-              : '« Bonjour. Je suis Midi. Vous traînez de l’ombre derrière vous, mes enfants, et c’est lourd, l’ombre. Laissez-moi ce dernier wagon, avec ce qu’il porte. Vous roulerez jusqu’à la prochaine halte, et personne ne vous touchera. Je tiens toujours parole. Demandez-leur. »',
+          degree
+            ? `« ${last ? degree.mirror : degree.meets} »`
+            : last
+              ? '« Asseyez-vous. Non ? Comme vous voudrez. Voilà trente ans que je pose la même question, et tout le monde me répond en courant. Est-il mort, ou est-ce qu’il regarde ? Laissez-moi deux wagons, et vous serez de ceux qui n’ont rien su. Sinon, nous le lui demanderons ensemble. »'
+              : again
+                ? '« Bonjour. Vous avez été raisonnables, et j’ai tenu parole. Cette fois, il m’en faut deux. Vous voyez bien que cela vous allège. »'
+                : '« Bonjour. Je suis Midi. Vous traînez de l’ombre derrière vous, mes enfants, et c’est lourd, l’ombre. Laissez-moi ce dernier wagon, avec ce qu’il porte. Vous roulerez jusqu’à la prochaine halte, et personne ne vous touchera. Je tiens toujours parole. Demandez-leur. »',
         ),
         ...(last && midiMemory(s).length > 0
           ? [
@@ -743,29 +782,31 @@ export class RoadPanel {
         h(
           'div',
           { class: 'sv-choices' },
-          choice(
-            cheap
-              ? `Payer ${BRAISE_PRICE} mesures de braise`
-              : `Céder ${lost.replace(/^L/, 'l').replace(/ et L/g, ' et l')}`,
-            [
-              cheap
-                ? fx(['La poursuite n’a pas lieu', true], [`−${BRAISE_PRICE} braise`, false])
-                : fx(
-                    ['La poursuite n’a pas lieu', true],
-                    [`${lost} et tout ce qu’il y a dessus : perdus`, false],
-                    [
-                      last
-                        ? 'Vous passez, mais il court toujours : pas de trophée, et les affaiblis le restent en partie'
-                        : again
-                          ? 'Vous arrivez, mais sans avoir gagné'
-                          : 'Ni pièces ni braise à la halte, et il demandera plus la prochaine fois',
-                      false,
-                    ],
-                  ),
-            ],
-            [button('Accepter', () => say('accept'))],
-          ),
-          parley.bargained
+          shut
+            ? null
+            : choice(
+                cheap
+                  ? `Payer ${BRAISE_PRICE} mesures de braise`
+                  : `Céder ${lost.replace(/^L/, 'l').replace(/ et L/g, ' et l')}`,
+                [
+                  cheap
+                    ? fx(['La poursuite n’a pas lieu', true], [`−${BRAISE_PRICE} braise`, false])
+                    : fx(
+                        ['La poursuite n’a pas lieu', true],
+                        [`${lost} et tout ce qu’il y a dessus : perdus`, false],
+                        [
+                          last
+                            ? 'Vous passez, mais il court toujours : pas de trophée, et les affaiblis le restent en partie'
+                            : again
+                              ? 'Vous arrivez, mais sans avoir gagné'
+                              : 'Ni pièces ni braise à la halte, et il demandera plus la prochaine fois',
+                          false,
+                        ],
+                      ),
+                ],
+                [button('Accepter', () => say('accept'))],
+              ),
+          parley.bargained || shut
             ? null
             : choice(
                 'Marchander',
@@ -793,24 +834,26 @@ export class RoadPanel {
                 tries('faithful', FAITHFUL_DC),
               ),
           choice(
-            'Refuser',
+            shut ? 'Rouler' : 'Refuser',
             [
               h(
                 'p',
                 { class: 'gp-hint' },
-                'Toujours possible, sans jet. Il s’incline, et il s’éloigne.',
+                shut
+                  ? 'Il n’attend pas de réponse.'
+                  : 'Toujours possible, sans jet. Il s’incline, et il s’éloigne.',
               ),
               fx(
                 [`Poursuite : ${p.rounds} rounds. Au bout : ${p.goal}`, null],
                 ...(road.flags?.includes('midi-fils')
                   ? [['La lettre à son fils : trois Mèches n’oseront plus sauter', true] as const]
                   : []),
-                ...(road.trouble || road.extra || repOf(s, 'cavaliers') <= -2
+                ...(road.trouble || road.extra || road.degree || repOf(s, 'cavaliers') <= -2
                   ? [['Un char de plus', false] as const]
                   : []),
               ),
             ],
-            [button('Refuser', () => say('refuse'), { primary: true })],
+            [button(shut ? 'En route' : 'Refuser', () => say('refuse'), { primary: true })],
           ),
         ),
       ),
@@ -879,6 +922,17 @@ export class RoadPanel {
           { class: 'rr-item', title: 'Mesures de braise : une par galop, une par étape' },
           `Braise ${road.fuel}`,
         ),
+        ...(road.buggy
+          ? [
+              h(
+                'span',
+                { class: 'rr-item', title: 'Votre char' },
+                'Guêpe',
+                bar(buggyOf(s)?.hp ?? road.buggy.hp, road.buggy.hpMax),
+                `${buggyOf(s)?.hp ?? road.buggy.hp}`,
+              ),
+            ]
+          : []),
         road.trip && !p.dark
           ? h(
               'span',
@@ -910,6 +964,14 @@ export class RoadPanel {
         ),
       ),
       p.convoy ? this.convoyLine(s) : '',
+      road.elite
+        ? h(
+            'div',
+            { class: 'rr-next' },
+            h('b', {}, ELITES[road.elite].name),
+            ` ${ELITES[road.elite].rule}`,
+          )
+        : '',
       next || p.dark
         ? h(
             'div',
@@ -1182,8 +1244,31 @@ export class RoadPanel {
     );
   }
 
+  /** Rang de cette partie, une fois le serveur prévenu. */
+  private rank = '';
+  private sent = false;
+
+  /** Une partie finie part au classement (avec un compte). */
+  private async sendScore(s: GameState): Promise<void> {
+    const score = roadScore(s);
+    if (this.sent || !score) return;
+    this.sent = true;
+    const r = await api<{ rank: number; total: number }>('/api/route', {
+      method: 'POST',
+      body: score,
+      timeoutMs: 60000,
+    });
+    this.rank = r.ok
+      ? `${r.rank}${r.rank === 1 ? 'er' : 'e'} sur ${r.total}`
+      : r.needAuth || !getToken()
+        ? 'connectez-vous depuis l’accueil pour y entrer'
+        : r.error;
+    this.drawEnd(this.session.state);
+  }
+
   private drawEnd(s: GameState): void {
     noteRun(s);
+    void this.sendScore(s);
     const road = s.road;
     const report = road?.report;
     if (!road || !report) return;
@@ -1248,13 +1333,20 @@ export class RoadPanel {
           h('b', {}, 'Monseigneur Midi'),
           h('p', {}, `« ${report.midi} »`),
         ),
-        h(
-          'p',
-          { class: 'gp-hint' },
-          report.result === 'lost' && road.trip
-            ? 'Ce convoi vous attendra au bout du troisième acte. Rogue Road est en chantier : pas encore de classement.'
-            : 'Rogue Road est en chantier : pas encore de classement.',
-        ),
+        report.ending && (road.degree ?? 0) < MAX_DEGREE
+          ? line(
+              'Ouvert :',
+              `le degré ${(road.degree ?? 0) + 1}, « ${degreeDef((road.degree ?? 0) + 1)?.name ?? ''} »`,
+            )
+          : null,
+        this.rank ? line('Classement :', this.rank) : null,
+        report.result === 'lost' && road.trip
+          ? h(
+              'p',
+              { class: 'gp-hint' },
+              'Ce convoi vous attendra au bout du troisième acte, de l’autre côté.',
+            )
+          : null,
         h(
           'div',
           { class: 'sv-run-buttons' },

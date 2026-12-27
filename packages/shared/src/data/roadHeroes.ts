@@ -762,6 +762,14 @@ export const ACT_EVENTS: readonly RoadEvent[] = [
         },
         { needs: { liked: ['cavaliers', 1] }, end: 'Le premier soir' },
       ),
+      o(
+        'enfant',
+        'Laisser Midi s’approcher de la main',
+        {
+          text: 'Il enlève ses chaussures. Dans la paume, arrondie, il y a un garçon de huit ans, endormi, avec de la poussière dans les cheveux. Trente ans, cela n’a pas de sens, ici : la main n’a pas bougé, le temps non plus. « J’ai lâché le reste », dit Quelqu’un, tout haut, pour la première fois. « Je vous l’ai gardé. Je ne savais pas à qui le rendre. » Midi s’assoit. Il ne dit rien. Il regarde. L’enfant ouvre un œil, voit le miroir, et fronce les sourcils : « C’est toi qui m’éblouissais ? » Et, très haut, quelqu’un qui a de nouveau les deux mains libres se remet au travail.',
+        },
+        { needs: { degree: 5 }, end: 'Il est quelle heure ?' },
+      ),
     ],
   },
 ];

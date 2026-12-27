@@ -35,6 +35,7 @@ import {
   CONVOY_TOP,
   DECK,
   ROAD_MAP,
+  buggyOf,
   chariotsOf,
   driverOf,
   laneY,
@@ -51,10 +52,16 @@ import {
   wagonAtSlot,
 } from './layout.ts';
 import { NERVOUS_HURT } from './mood.ts';
+import { buggyWatch } from './buggy.ts';
+import { fireGun, planGun } from './guns.ts';
 import { isNight, nightRound } from './night.ts';
 import { isParked, sceneBeat, sceneGoesOn, sceneRound, sceneWatch } from './scene.ts';
 import { bridgeAt, pursuitOf } from './stages.ts';
-import type { Arrival } from './stages.ts';
+import { BATTERY, LAST_RIDE } from './stages.ts';
+import type { Arrival, Pursuit } from './stages.ts';
+import { actOf } from './journey.ts';
+import { MAX_DEGREE } from '../data/degrees.ts';
+import { CAPTAIN, ELITES } from '../data/elites.ts';
 import type {
   ChariotKind,
   Manoeuvre,
@@ -110,6 +117,14 @@ const SEATS: Readonly<Record<ChariotKind, readonly (readonly [number, number])[]
     [1, 0],
   ],
   fourgon: [],
+  // Le conducteur, puis les servants du mangonneau.
+  batterie: [
+    [0, 1],
+    [3, 1],
+    [2, 2],
+    [4, 0],
+  ],
+  guepe: [],
 };
 
 const CHARIOT_HP: Readonly<Record<ChariotKind, number>> = {
@@ -117,6 +132,8 @@ const CHARIOT_HP: Readonly<Record<ChariotKind, number>> = {
   lourd: 60,
   chaire: 80,
   fourgon: 60,
+  batterie: 45,
+  guepe: 40,
 };
 /** Bélier : dégâts au wagon, et DD pour rester debout. */
 const RAM: Readonly<Record<ChariotKind, { count: number; dc: number }>> = {
@@ -124,6 +141,8 @@ const RAM: Readonly<Record<ChariotKind, { count: number; dc: number }>> = {
   lourd: { count: 4, dc: 18 },
   chaire: { count: 4, dc: 18 },
   fourgon: { count: 4, dc: 18 },
+  batterie: { count: 4, dc: 18 },
+  guepe: { count: 3, dc: 15 },
 };
 
 const NIGHT_NOTES: Readonly<Record<number, string>> = {
@@ -149,11 +168,33 @@ export function roadBeat(s: GameState, round: number): string | null {
   return due.map((a) => a.notice ?? `${a.name} en vue.`)[0] ?? null;
 }
 
+/** Degré 2 : un mangonneau de plus chez les Cavaliers. */
+const GUNS_DEGREE = 2;
+/** Une poursuite menée par les Cavaliers. */
+export const isZenith = (p: Pursuit): boolean =>
+  !p.scene &&
+  !p.dark &&
+  !p.convoy &&
+  p.arrivals.some(
+    (a) => !a.extra && (a.crew.includes('zenith-cavalier') || a.crew.includes(LANCER)),
+  );
+
+/** Tout ce qui viendra dans cette poursuite, avec ce qu'une élite ou un degré y ajoute. */
+export function arrivalsOf(s: GameState): readonly Arrival[] {
+  const road = s.road;
+  const p = pursuitOf(s);
+  if (!road || p.scene || p.dark) return p.arrivals;
+  const more: Arrival[] = [];
+  const act = actOf(road.trip);
+  if (road.elite === 'horloger' || (isZenith(p) && (road.degree ?? 0) >= GUNS_DEGREE && act >= 2))
+    more.push(BATTERY);
+  if ((road.degree ?? 0) >= MAX_DEGREE && p.id === 'avant') more.push(LAST_RIDE);
+  return more.length > 0 ? [...p.arrivals, ...more].sort((a, b) => a.round - b.round) : p.arrivals;
+}
+
 function pending(s: GameState): Arrival[] {
   const road = s.road;
-  return pursuitOf(s).arrivals.filter(
-    (a) => !road?.arrived.includes(a.id) && (!a.extra || !!road?.extra),
-  );
+  return arrivalsOf(s).filter((a) => !road?.arrived.includes(a.id) && (!a.extra || !!road?.extra));
 }
 
 /** Encore des chars à venir : le combat continue même si la route est vide. */
@@ -170,7 +211,7 @@ export const foesOnRoad = (s: GameState): Creature[] =>
   );
 
 /** Une place libre sur la bande lointaine, la plus proche de celle qu'on voulait. */
-function berth(
+export function berth(
   s: GameState,
   v: RoadVehicle,
   side: RoadSide,
@@ -209,6 +250,7 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
     y: 0,
     hp: CHARIOT_HP[a.kind],
     hpMax: CHARIOT_HP[a.kind],
+    ...(a.kind === 'batterie' ? { gun: 'ready' as const } : {}),
   };
   const other: RoadSide = a.side === 'north' ? 'south' : 'north';
   const closed = bridgeAt(s, s.combat?.round ?? 0);
@@ -245,6 +287,14 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
       if (road.vows?.includes('effroi')) c.frightened = 2;
       c.role = templateId.startsWith(LANCER) ? 'hunter' : 'breaker';
       if (templateId === MIDI_ID) c.role = 'hunter';
+      if (road.elite === 'cadence') c.tempHp = 8;
+      // D'un degré à l'autre, il s'enhardit.
+      if (templateId === MIDI_ID && road.degree) {
+        const more = Math.round(t.hpMax * 0.1 * road.degree);
+        c.bonusHp = (c.bonusHp ?? 0) + more;
+        c.hp += more;
+        if (road.degree >= 3) c.edge = { label: 'résolu', attack: 1 };
+      }
       // Monseigneur se mesure à toute l'équipe : moitié de PV en plus par recrue.
       if (templateId === MIDI_ID) {
         const more = Math.round(
@@ -272,6 +322,31 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
   return crew;
 }
 
+/** L'élite a un capitaine : le premier combattant de la première ligne. */
+export function crownCaptain(ctx: Ctx, crew: readonly Creature[]): Creature | undefined {
+  const s = ctx.s;
+  const id = s.road?.elite;
+  if (!id) return undefined;
+  const def = ELITES[id];
+  const drivers = new Set(chariotsOf(s).map((v) => v.driverId));
+  const c = [...crew]
+    .filter((x) => !drivers.has(x.id) && x.templateId !== TORCH_ID)
+    .sort((a, b) => b.hp - a.hp)[0];
+  if (!c) return undefined;
+  const proud = id === 'plein-sud';
+  const more = CAPTAIN.hp * (proud ? 2 : 1);
+  c.name = def.name;
+  c.bonusHp = (c.bonusHp ?? 0) + more;
+  c.hp += more;
+  c.edge = {
+    label: 'capitaine',
+    attack: CAPTAIN.attack,
+    damage: CAPTAIN.damage * (proud ? 2 : 1),
+    ...(proud ? { ac: 1 } : {}),
+  };
+  return c;
+}
+
 /** Ce que ce char fera au prochain round. */
 export function planChariot(s: GameState, v: RoadVehicle): Manoeuvre | undefined {
   const kind = v.kind as ChariotKind;
@@ -281,7 +356,10 @@ export function planChariot(s: GameState, v: RoadVehicle): Manoeuvre | undefined
   if (!side || !lane || slot === undefined || v.leaving !== undefined || !driverOf(s, v))
     return undefined;
   if (v.hooked) return { kind: 'haul' };
-  if (bridgeAt(s, round + 1) === side) return { kind: 'merge' };
+  if (bridgeAt(s, round + 1) === side && !v.line) return { kind: 'merge' };
+  if (v.line) return { kind: 'hold' };
+  const gun = planGun(s, v);
+  if (gun) return gun;
   // On n'aborde pas un wagon à parois pleines ; la Citerne d'abord. Plus de wagon : Grand-Mère.
   const open = slotsOf(s).flatMap((_, i) => {
     const w = wagonAtSlot(s, i);
@@ -300,7 +378,7 @@ export function planChariot(s: GameState, v: RoadVehicle): Manoeuvre | undefined
     return goal ?? null;
   };
   // La Chaire reste au loin jusqu'au dernier assaut.
-  if (kind === 'chaire' && round < pursuitOf(s).pulpit) {
+  if (kind === 'chaire' && round < (v.id === LAST_RIDE.id ? 6 : pursuitOf(s).pulpit)) {
     const watch = Math.max(1, lastSlot(s) - 2);
     return slot !== watch && clear(slot + Math.sign(watch - slot), 'far')
       ? { kind: 'slide', slot: slot + Math.sign(watch - slot) }
@@ -367,8 +445,12 @@ export function manoeuvreText(s: GameState, v: RoadVehicle): string {
       return `va jeter ses planches, à hauteur ${place}`;
     case 'haul':
       return `tire sur le wagon, à hauteur ${place}`;
+    case 'fire':
+      return 'va tirer : le pot à braise tombera dans la zone rouge';
+    case 'load':
+      return 'recharge son mangonneau';
     default:
-      return 'garde sa place';
+      return v.line ? 'tenu par votre filin' : 'garde sa place';
   }
 }
 
@@ -452,6 +534,10 @@ function carryOut(ctx: Ctx, v: RoadVehicle): void {
     case 'haul':
       strikeConvoy(ctx, v, 3, `Les grappins de ${v.name}`);
       return;
+    case 'fire':
+      fireGun(ctx, v, plan.at);
+      return;
+    case 'load':
     case 'hold':
   }
 }
@@ -523,7 +609,8 @@ function lowArch(ctx: Ctx): void {
 function narrowBridge(ctx: Ctx, side: RoadSide): void {
   const s = ctx.s;
   call(ctx, `Le pont étroit : la bande ${side === 'north' ? 'nord' : 'sud'} disparaît !`, 'route');
-  for (const v of chariotsOf(s))
+  const own = buggyOf(s);
+  for (const v of [...chariotsOf(s), ...(own ? [own] : [])])
     if (v.side === side) loseVehicle(ctx, v, 's’écrase contre le parapet');
 }
 
@@ -546,6 +633,7 @@ export function roadWatch(ctx: Ctx): void {
       'good',
     );
   }
+  buggyWatch(ctx);
   const cocher = s.creatures.find((c) => isPilot(c.templateId) || c.name === 'Cocher');
   if (!road.pilotDown && (!cocher || cocher.dead || cocher.unconscious)) {
     road.pilotDown = true;
@@ -624,6 +712,11 @@ export function roadRound(ctx: Ctx): void {
     if (v.leaving !== undefined && v.leaving <= round && road.vehicles.includes(v))
       loseVehicle(ctx, v, v.cut ? 'reste derrière' : 'quitte la route');
   if (isNight(s)) nightRound(ctx, round);
+  for (const v of road.vehicles)
+    if (v.line && v.line.until <= round) {
+      delete v.line;
+      log(ctx, 'info', `Le filin casse : ${v.name} est libre.`);
+    }
   convoyRound(ctx, round);
   if (beast && !beast.dead && hasVariant(s, 'treize', 'a'))
     beast.hp = Math.min(maxHpOf(ctx.world, beast), beast.hp + 5);

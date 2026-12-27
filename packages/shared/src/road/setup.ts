@@ -7,6 +7,7 @@ import { startCombat } from '../combat/turns.ts';
 import { companionSpec, COMPANION_IDS, companionTemplateId } from '../data/pregens.ts';
 import { PILOTS, PILOT_ID, pilotOfTemplate } from '../data/roadPilots.ts';
 import { toPos } from '../grid/mapIndex.ts';
+import type { Pos } from '../grid/types.ts';
 import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import { createRoller } from '../rules/dice.ts';
 import { cellsByDistance } from '../state/formation.ts';
@@ -23,7 +24,7 @@ import { call, catchUp, loseVehicle, shout } from './falls.ts';
 import { heroPointsEligible } from '../combat/heroPoints.ts';
 import { heartOf } from '../combat/heroPowers3.ts';
 import { readyRoadHero } from '../combat/heroPowers4.ts';
-import { isLoosed, newWagon } from './convoy.ts';
+import { armTower, isLoosed, newWagon } from './convoy.ts';
 import {
   berths,
   deal,
@@ -44,13 +45,23 @@ import {
   vehicleSize,
   wagonsOf,
 } from './layout.ts';
-import { bringIn, planChariots } from './pursuit.ts';
+import { BUGGY, stow } from './buggy.ts';
+import { openSalvo, salvoDue, salvoShot, theyAnswer } from './guns.ts';
+import {
+  arrivalsOf,
+  bringIn,
+  crownCaptain,
+  foesOnRoad,
+  isZenith,
+  planChariots,
+} from './pursuit.ts';
 import {
   DAWN_LEAD,
   DROP_LEAD,
   STOPS,
   actOf,
   drawTrip,
+  startLead,
   stopAt,
   travelCost,
   travelProblem,
@@ -75,7 +86,20 @@ import { callAid, drawEvent, tryEvent } from './encounters.ts';
 import { climbBack, descend, tryFoot, walkWon } from './walk.ts';
 import { roadMoved } from './vehicles.ts';
 import type { GhostConvoy } from '../data/convoys.ts';
-import type { HaltAct, WalkAct, RoadState, RoadTongue, RoadVehicle, WagonKind } from './types.ts';
+import { MAX_DEGREE, degreeDef } from '../data/degrees.ts';
+import { ELITES } from '../data/elites.ts';
+import { roadEventById } from '../data/roadEvents.ts';
+import { startById } from '../data/starts.ts';
+import type { StartId } from '../data/starts.ts';
+import type {
+  HaltAct,
+  RoadState,
+  RoadTongue,
+  RoadVehicle,
+  SalvoAim,
+  WagonKind,
+  WalkAct,
+} from './types.ts';
 
 export const ROAD_FUEL = 3;
 /** Braise au départ quand chaque étape en coûte. */
@@ -122,7 +146,7 @@ export function createRoadState(
     road: {
       ...freshRoad(options.stage ?? 0),
       ...(options.stage === undefined ? { fuel: TRIP_FUEL } : {}),
-      // Sans rencontres en chemin (essais).
+      // Sans rencontres en chemin, ni salve (essais).
       ...(options.calm ? { calm: true } : {}),
       ...(options.ghost ? { ghost: options.ghost } : {}),
     },
@@ -161,7 +185,7 @@ export function boardHero(ctx: Ctx): void {
   const run = s.survival;
   if (!road || !run) return;
   road.step = 'crew';
-  run.works = { points: ROAD_WORK_POINTS, placed: [] };
+  run.works = { points: road.trip ? startById(road.start).works : ROAD_WORK_POINTS, placed: [] };
   // Le Cocher tient les rênes ; le garde de la Tour sert la baliste.
   const cocher = s.creatures.find((c) => c.templateId === PILOT_ID);
   if (cocher) {
@@ -173,7 +197,54 @@ export function boardHero(ctx: Ctx): void {
     gunner.name = 'Servant';
     gunner.guardOrder = 'crew';
   }
+  if (road.trip && road.start && road.start !== 'postale') settle(ctx);
   log(ctx, 'turn', 'Le convoi est attelé. Qui monte avec vous ?');
+}
+
+/** Avant de partir : le convoi de départ, et le degré. */
+export function prepareRoad(ctx: Ctx, start: StartId | undefined, degree: number): void {
+  const s = ctx.s;
+  const road = s.road;
+  if (!road?.trip || road.step !== 'setup') fail('not_allowed', 'Le convoi est déjà attelé.');
+  const def = startById(start);
+  road.start = def.id;
+  road.degree = Math.max(0, Math.min(MAX_DEGREE, Math.floor(degree)));
+  if (road.degree === 0) delete road.degree;
+  road.trip.lead = startLead(road.degree);
+  road.fuel = def.fuel;
+  delete road.buggy;
+  if (def.buggy) road.buggy = { hp: BUGGY.hp, hpMax: BUGGY.hp };
+  const { xs, slots } = convoyLayout(def.wagons);
+  road.vehicles = def.wagons.map((kind, i) => ({ ...newWagon(kind), x: xs[i] ?? 0 }));
+  road.slots = slots;
+  roadMoved(ctx);
+  settle(ctx);
+}
+
+/** Chacun à sa place sur ce convoi-là : les balistes suivent leur Tour, le Servant aussi. */
+function settle(ctx: Ctx): void {
+  const s = ctx.s;
+  const road = s.road;
+  if (!road) return;
+  const def = startById(road.start);
+  s.creatures = s.creatures.filter((c) => !c.id.startsWith('baliste-tour'));
+  const tower = road.vehicles.find((v) => v.kind === 'tour');
+  if (tower) {
+    armTower(ctx, 'baliste-tour');
+    if (def.guns) {
+      tower.up = 'a';
+      armTower(ctx, 'baliste-tour-2');
+    }
+  }
+  for (const c of s.creatures) {
+    if (c.structure || c.dead || c.mapId !== ROAD_MAP || c.templateId === PILOT_ID) continue;
+    const near: Pos =
+      tower && c.id === 'garde-2'
+        ? { x: tower.x + 3, y: tower.y + 2, layer: 0 }
+        : { x: 10, y: 9, layer: 0 };
+    c.pos = { x: -1, y: -1, layer: 0 };
+    c.pos = freeDeck(ctx, near) ?? { x: 8, y: 9, layer: 0 };
+  }
 }
 
 function requireStep(ctx: Ctx, step: RoadState['step']): RoadState {
@@ -259,7 +330,7 @@ function travel(ctx: Ctx, road: RoadState, to: number): void {
     log(ctx, 'info', 'Une pièce a disparu dans la nuit. Les Dételés savent où vous dormez.');
   }
   if (trip.lead > 0) {
-    if (stop.kind !== 'col' && drawEvent(ctx)) return;
+    if (stop.kind !== 'col' && stop.kind !== 'captif' && drawEvent(ctx)) return;
     return arrive(ctx, road);
   }
   trip.lead = 0;
@@ -286,7 +357,9 @@ function arrive(ctx: Ctx, road: RoadState): void {
   delete trip.pending;
   delete road.site;
   delete road.market;
+  delete road.elite;
   if (stop.pursuit) {
+    if (stop.elite) road.elite = stop.elite;
     road.stage = stageOf(stop.pursuit);
     return rollOut(ctx, road);
   }
@@ -295,6 +368,14 @@ function arrive(ctx: Ctx, road: RoadState): void {
   else delete road.voice;
   road.site = { kind: stop.kind, ...(stop.foot ? { foot: stop.foot } : {}) };
   road.gains = [];
+  if (stop.kind === 'captif') {
+    road.event = { id: `captif-${actOf(trip)}` };
+    road.step = 'event';
+    delete road.voice;
+    const e = roadEventById(road.event.id);
+    if (e) log(ctx, 'turn', `${e.name}. ${e.text}`);
+    return;
+  }
   const works = ctx.s.survival?.works;
   if (stop.kind === 'gisement') {
     const more = rides(ctx.s, 'braconnier') ? 2 : 0;
@@ -370,6 +451,11 @@ export function eventIntent(ctx: Ctx, option?: string, who?: string): void {
   if (isFinale(id)) return endRoad(ctx);
   delete road.event;
   if (isTrophy(id)) return nextAct(ctx, true);
+  // On était déjà arrivé : la halte reprend.
+  if (isOnSite(id)) {
+    road.step = 'halt';
+    return;
+  }
   arrive(ctx, road);
 }
 
@@ -455,6 +541,12 @@ function tryWords(
   return { degree, roll };
 }
 
+/** Degré 3 : Midi ne vend plus le passage. */
+export const noDeal = (road: RoadState): boolean => (road.degree ?? 0) >= 3;
+
+/** Trouvailles que l'on règle sur place : une captive, une prise. */
+const isOnSite = (id: string): boolean => /^(captif|prise)-/.test(id);
+
 export function answerMidi(
   ctx: Ctx,
   answer: 'accept' | 'refuse' | 'bargain' | 'faithful',
@@ -465,6 +557,7 @@ export function answerMidi(
   const { parley } = road;
   switch (answer) {
     case 'bargain': {
+      if (noDeal(road)) fail('not_allowed', 'Il ne propose plus rien.');
       if (parley.bargained) fail('not_allowed', 'Il a déjà répondu.');
       const { degree, roll } = tryWords(ctx, heroId, tongue, BARGAIN_DC);
       const ok = isSuccess(degree);
@@ -503,6 +596,7 @@ export function answerMidi(
       return;
     }
     case 'accept':
+      if (noDeal(road)) fail('not_allowed', 'Il ne propose plus rien.');
       return pay(ctx, road);
     case 'refuse':
       if (road.trip && pursuitOf(ctx.s).id === 'midi')
@@ -596,7 +690,10 @@ function opinion(road: RoadState, result: 'passed' | 'paid' | 'lost'): string {
       ? 'Vous parlez bien. J’aime les gens qui parlent bien. Nous reparlerons.'
       : 'Vous avez choisi la sagesse. C’est rare, et cela ne dure pas. Bonne route.';
   if (result === 'lost')
-    return 'Je l’avais dit, sans colère. Ramassez-les. Donnez-leur de l’eau, à ceux qui restent.';
+    return (
+      degreeDef(road.degree)?.lost ??
+      'Je l’avais dit, sans colère. Ramassez-les. Donnez-leur de l’eau, à ceux qui restent.'
+    );
   if (unseen.length > seen.length)
     return 'Vous leur avez pris leur mort. C’est la chose la plus cruelle que j’aie vue sur cette route.';
   if (seen.length > 0)
@@ -633,6 +730,8 @@ function chase(ctx: Ctx, road: RoadState): void {
   if (road.trip && p.id === 'miroir') recallMidi(ctx);
   // Un mauvais tour en chemin, ou des Cavaliers qui vous cherchent : un char de plus.
   if (!p.scene && !p.dark && (road.trouble || (road.rep?.cavaliers ?? 0) <= -2)) road.extra = true;
+  if (road.elite === 'brandon' || (road.degree && isZenith(p))) road.extra = true;
+  if (road.elite === 'cadence') road.zeal = 2;
   if (p.dark) setNight(ctx, convoyEnd(s) + 1);
   const first = p.scene
     ? setScene(ctx)
@@ -640,12 +739,47 @@ function chase(ctx: Ctx, road: RoadState): void {
       ? raise(ctx, 1)
       : [
           ...bringConvoy(ctx),
-          ...p.arrivals.filter((a) => a.round === 1).flatMap((a) => bringIn(ctx, a)),
+          ...arrivalsOf(s)
+            .filter((a) => a.round === 1)
+            .flatMap((a) => bringIn(ctx, a)),
         ];
   if (!p.dark) delete road.trouble;
+  crownCaptain(ctx, first);
+  if (!first[0]) fail('not_allowed', 'Les chars ne trouvent pas la route.');
+  if (road.trip && !road.calm && !p.scene && !p.dark && salvoDue(s)) {
+    // Rien n'est encore engagé : on tire de loin.
+    run.phase = 'prep';
+    return openSalvo(ctx);
+  }
+  engage(ctx, road);
+}
+
+/** Avant l'abordage : un tir, ou l'abordage. */
+export function salvoIntent(
+  ctx: Ctx,
+  shot?: { gun: string; vehicleId: string; aim: SalvoAim },
+): void {
+  const road = requireStep(ctx, 'salvo');
+  if (shot) return salvoShot(ctx, shot);
+  theyAnswer(ctx);
+  engage(ctx, road);
+}
+
+/** L'abordage. */
+function engage(ctx: Ctx, road: RoadState): void {
+  const s = ctx.s;
+  const run = s.survival;
+  if (!run) return;
+  const p = pursuitOf(s);
+  road.step = 'chase';
+  run.phase = 'fight';
   callAid(ctx);
-  const lead = first[0];
-  if (!lead) fail('not_allowed', 'Les chars ne trouvent pas la route.');
+  // Toute la première ligne est tombée avant d'arriver : les suivants pressent le pas.
+  for (const a of arrivalsOf(s))
+    if (foesOnRoad(s).length === 0 && !road.arrived.includes(a.id) && (!a.extra || road.extra))
+      bringIn(ctx, a);
+  const lead = foesOnRoad(s)[0];
+  if (!lead) return pursuitWon(ctx);
   if (road.grudge) road.zeal = 1;
   startCombat(ctx, lead);
   if (road.grudge)
@@ -655,7 +789,10 @@ function chase(ctx: Ctx, road: RoadState): void {
       'Monseigneur a répété vos paroles : ses Cavaliers ont +1 à l’attaque pour ce round.',
     );
   planChariots(ctx);
-  if (!p.dark && !p.scene) shout(ctx, lead, p.cry ?? 'Midi ! Midi pour tous !');
+  if (road.elite) {
+    const { name, cry } = ELITES[road.elite];
+    shout(ctx, foesOnRoad(s).find((c) => c.name === name) ?? lead, cry);
+  } else if (!p.dark && !p.scene) shout(ctx, lead, p.cry ?? 'Midi ! Midi pour tous !');
   call(ctx, p.start, 'route');
 }
 
@@ -685,10 +822,11 @@ export function pursuitWon(ctx: Ctx): void {
     log(ctx, 'info', 'Ceux qui sont venus vous aider repartent avec les leurs.');
   s.creatures = s.creatures.filter((c) => c.side !== 'enemy' && !c.helper);
   road.fuses = [];
+  stow(s);
   road.vehicles = road.vehicles.filter(isWagon);
   ctx.world = worldFor(ctx.world, s);
   const p = pursuitOf(s);
-  const { trophy } = road;
+  const { trophy, elite } = road;
   const text = road.passed
     ? p.passed
     : p.scene
@@ -721,6 +859,10 @@ export function pursuitWon(ctx: Ctx): void {
     }
     ctx.events.push({ type: 'waveEnded', wave: run.wave, result: 'repelled' });
     if (trip && stopAt(trip, trip.at)?.kind === 'col' && !p.dark) closeAct(ctx, !!trophy);
+    else if (elite && !p.dark) {
+      road.event = { id: `prise-${elite}` };
+      road.step = 'event';
+    }
     return;
   }
   run.phase = 'won';

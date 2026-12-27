@@ -31,7 +31,8 @@ export function meets(s: GameState, n: EventNeeds | undefined): boolean {
     (!n.liked || rep(n.liked[0]) >= n.liked[1]) &&
     (!n.hated || rep(n.hated[0]) <= n.hated[1]) &&
     (!n.kit || s.survival?.hero?.kit === n.kit) &&
-    (!n.act || actOf(road.trip) >= n.act)
+    (!n.act || actOf(road.trip) >= n.act) &&
+    (!n.degree || (road.degree ?? 0) >= n.degree)
   );
 }
 

@@ -335,9 +335,9 @@ Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/sr
 | Classement  | `/api/scores?challenger=1` ; `hero.challenger` dans la table des scores                                                                                                                                                                    |
 | Simuler     | `npm run sim -- --challenger`                                                                                                                                                                                                              |
 
-### Rogue Road (en chantier, lots 1 à 7)
+### Rogue Road (lots 1 à 8)
 
-Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Une partie suit trois cartes vers l'ouest, une par acte, sept étapes chacune, avec un boss au bout, en règles Challenger, sans score. Essais : `?route=midi&etape=2` joue les trois poursuites du lot 2 d'affilée, sans carte, à partir de la deuxième. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`). À terme, ce mode remplacera la survie.
+Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Une partie suit trois cartes vers l'ouest, une par acte, sept étapes chacune, avec un boss au bout, en règles Challenger, avec un classement à part. Premier mode de l'accueil ; la survie reste en dessous. Essais : `?route=midi&etape=2` joue les trois poursuites du lot 2 d'affilée, sans carte, à partir de la deuxième. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`).
 
 | Fichier (`packages/shared/src/road/`) | Rôle                                                                                  |
 | ------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -468,6 +468,28 @@ Lot 7 :
 - **Affaibli** (`worn`) : tomber à 0 PV ne supprime plus une recrue, elle perd un cinquième de ses PV maximum, trois fois au plus. Boss vaincu : effacé. Seulement passé : un cran de moins. Un garde meurt toujours pour de bon.
 - **Sourdine** : l'intention `ignite`. **Treize** : un ordre à Grand-Mère en plus du pilote (`drive`, voir `bareWord`), et la moitié des blessures de la bête (`shareWithTreize`). **Cendre** porte un éclat (`survival.emberId`) distinct de Grand-Mère.
 - **Écrire une voix** : dans `data/voices.ts`, un moment (`cue`), des conditions, au moins deux répliques. Aucune ne revient dans une partie.
+
+Lot 8 :
+
+| Fichier                             | Rôle                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------- |
+| `road/guns.ts`, `ui/salvoPanel.ts`  | La salve avant l'abordage ; les chars à mangonneau pendant le combat                  |
+| `road/gear.ts`                      | Tremplin et harpon à filin, montés sur un wagon                                       |
+| `road/buggy.ts`                     | La Guêpe, votre char : la lâcher, la conduire, percuter, la hisser                    |
+| `data/beasts.ts`, `road/beasts.ts`  | Trois créatures à libérer, une par acte, puis à appeler une fois par combat           |
+| `data/elites.ts`                    | Quatre capitaines d'élite, marqués d'une couronne sur la carte, et leur prise         |
+| `data/degrees.ts`                   | Cinq degrés : la règle, le chapitre, ce que dit Midi, les voix propres à chaque degré |
+| `data/starts.ts`, `ui/roadStart.ts` | Cinq convois de départ, et le choix du degré avant la partie                          |
+| `road/score.ts`                     | Le résultat envoyé au classement, ses bornes, et comment on compare                   |
+| `server/migrations/005_route.sql`   | Table `jeu_iso.road_scores` ; routes `GET` et `POST /api/route`                       |
+
+- **Salve** (`road.step === 'salvo'`) : seulement dans une partie avec carte, et si quelqu'un a de quoi tirer. Chaque baliste tire une fois (conducteur, pont, caisse, mangonneau), puis les mangonneaux encore en état répondent là où ils l'ont annoncé. `createRoadState(world, { calm: true })` la supprime aussi, pour les tests.
+- **Mangonneau** : annonce sa zone de 3 cases sur 3 au début d'un round, tire au suivant, puis recharge un round. 3d6 de feu, Réflexes DD 18 (4d6 et DD 20 à partir du niveau 5), et autant au wagon. Sans servant, il ne tire pas.
+- **Tremplin** (2 pièces) et **harpon** (3 pièces) : un équipement par wagon, chez un marchand ou avec une Forge.
+- **Guêpe** (5 pièces, 40 PV, trois places) : `road.buggy` à la halte, un véhicule `guepe` en combat. Le conducteur paie ses manœuvres en actions, avec sa meilleure compétence entre Acrobaties, Athlétisme et Nature. `chariotsOf` l'exclut : c'est un des nôtres (`onOurs`).
+- **Racket** : à un lieu Marchand, Intimidation DD 20. Il ne vend plus rien ensuite, et les wagons coûtent plus cher ailleurs.
+- **Degrés** : chaque règle s'ajoute aux précédentes. Finir une Route au degré N ouvre le degré N + 1. Côté client, `ui/unlocks.ts` garde ce qui est ouvert (`jeuIso.heros`) et le complète avec les résultats du serveur.
+- **Classement** : une Route menée au bout d'abord, au degré le plus haut, puis le plus loin, puis les chars détruits. Une graine ne compte qu'une fois par joueur.
 
 ### Carte de route (survie)
 

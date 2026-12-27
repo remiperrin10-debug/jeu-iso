@@ -141,12 +141,12 @@ describe('Les cartes à pied', () => {
     expect(PASSENGER_IDS.filter((id) => !found.has(id)).sort()).toEqual(['medecin', 'nine']);
   });
 
-  it('la Route en propose trois par acte, différentes', () => {
+  it('la Route en propose deux par acte, différentes', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const t = trip(createRoadState(world, { seed }));
       const feet = t.stops.flatMap((x) => (x.foot ? [x.foot] : []));
       expect(new Set(feet).size).toBe(feet.length);
-      expect(feet.length).toBe(3);
+      expect(feet.length).toBe(2);
       expect(t.stops.every((x) => (x.kind === 'pied') === !!x.foot)).toBe(true);
       expect(t.stops.filter((x) => x.leg === LEGS)).toHaveLength(1);
     }

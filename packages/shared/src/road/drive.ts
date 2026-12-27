@@ -40,6 +40,8 @@ import type { ChariotKind, RoadOrder, RoadSide, RoadVehicle } from './types.ts';
 import { moveVehicle } from './vehicles.ts';
 
 const SWERVE_DICE = 4;
+/** Ni accroché, ni attelé, ni tenu par un filin : une embardée d'allure le déplace. */
+const isLoose = (v: RoadVehicle): boolean => !v.hooked && !v.line && !isCar(v);
 /** DD d’un défi de niveau 3, celui de Grand-Mère. */
 export const DRIVE_DC = 18;
 
@@ -116,6 +118,9 @@ export function driveSkill(world: World, c: Creature, more = 0): DriveSkill {
   return ways.reduce((a, b) => (b.bonus - b.dc > a.bonus - a.dc ? b : a));
 }
 
+/** Treize parle à Grand-Mère sans tenir les rênes : un peu plus difficile. */
+export const WORD_DC = 2;
+
 /** Pilote formé à une halte : chaque ordre lui est plus facile. */
 export const TRAINED_DC = 2;
 
@@ -125,7 +130,8 @@ export function orderSkill(s: GameState, world: World, c: Creature, order: RoadO
   return driveSkill(
     world,
     c,
-    (isBound(s, c) && hasTrait(s, 'flair') ? -2 : 0) +
+    // De loin, elle entend moins bien (Treize) ; sauf avec le flair.
+    (isBound(s, c) ? (hasTrait(s, 'flair') ? 0 : WORD_DC) : 0) +
       (p.dc?.[order] ?? 0) +
       (isRepeat(s, order) && !p.fickle ? REPEAT_DC : 0) +
       (moodOf(s) === 'nervous' ? NERVOUS_DC : 0) -
@@ -178,10 +184,7 @@ export function driveProblem(
     if (!chariotsOf(s).some((v) => v.side === side && v.lane === 'near'))
       return `Aucun char collé au ${side === 'north' ? 'nord' : 'sud'}.`;
   }
-  if (
-    (order === 'brake' || order === 'gallop') &&
-    !chariotsOf(s).some((v) => !v.hooked && !isCar(v))
-  )
+  if ((order === 'brake' || order === 'gallop') && !chariotsOf(s).some(isLoose))
     return 'Aucun char à distancer.';
   return null;
 }
@@ -283,7 +286,7 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
 function slip(ctx: Ctx, by: number): void {
   const s = ctx.s;
   const list = chariotsOf(s)
-    .filter((v) => !v.hooked && !isCar(v))
+    .filter(isLoose)
     .sort((a, b) => (by > 0 ? b.x - a.x : a.x - b.x));
   for (const v of list) {
     v.plan = { kind: 'hold' };
@@ -376,7 +379,7 @@ export function orderForecast(
     };
     const by = (order === 'brake' ? -1 : 1) * (moodOf(s) === 'nervous' ? 2 : 1);
     const free = chariotsOf(copy)
-      .filter((v) => !v.hooked && !isCar(v))
+      .filter(isLoose)
       .sort((a, b) => (by > 0 ? b.x - a.x : a.x - b.x));
     for (const v of free) {
       const slot = slipSlot(copy, v, by);

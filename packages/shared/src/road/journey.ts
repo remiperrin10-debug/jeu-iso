@@ -15,9 +15,12 @@ import type { Roller } from '../rules/dice.ts';
 import { wagonsOf, working } from './layout.ts';
 import { rides } from './passengers.ts';
 import type { Stop, StopKind, Trip } from './types.ts';
+import { CAPTAIN_IDS } from '../data/elites.ts';
 import { FOOT_IDS } from '../data/foot.ts';
 
 export const START_LEAD = 9;
+/** Degré 3 : la nuit part plus tôt. */
+export const HASTE_DEGREE = 3;
 /** Étapes d'un acte ; la dernière est le col. */
 export const LEGS = 7;
 /** Avance reprise après une nuit passée, ou en lui laissant un wagon. */
@@ -49,6 +52,10 @@ export const STOPS: Readonly<Record<StopKind, { name: string; text: string }>> =
     name: 'Un autel au bord',
     text: 'On peut y prononcer un vœu, même sans Chapelle noire.',
   },
+  captif: {
+    name: 'Une créature captive',
+    text: 'Libre, elle pourra être appelée une fois par combat, jusqu’au bout.',
+  },
   col: { name: 'Le bout de l’acte', text: 'Quelqu’un vous y attend.' },
 };
 
@@ -69,7 +76,7 @@ const PLAN: readonly (readonly StopKind[])[] = [
   ['chasse', 'arret', 'autel'],
   ['pied', 'gisement', 'marchand'],
   ['chasse', 'arret', 'epave'],
-  ['marchand', 'abri', 'pied'],
+  ['marchand', 'abri', 'captif'],
 ];
 
 export type ActId = 1 | 2 | 3;
@@ -178,7 +185,9 @@ export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] =
       const lane = lanes[k] ?? 0;
       const other = shuffled(
         dice,
-        (Object.keys(STOPS) as StopKind[]).filter((x) => x !== kind && x !== 'col'),
+        (Object.keys(STOPS) as StopKind[]).filter(
+          (x) => x !== kind && x !== 'col' && x !== 'captif',
+        ),
       )[0];
       const pursuit =
         kind === 'chasse'
@@ -189,6 +198,15 @@ export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] =
               ? 'pillage'
               : pick(def.sites[leg] ?? []);
       const foot = kind === 'pied' ? walks.shift() : undefined;
+      // Une élite au troisième combat de l'acte, et une fois sur deux au deuxième (jamais Midi).
+      const elite =
+        kind === 'chasse' && pursuit !== 'midi' && (leg === 2 || (leg === 1 && dice.die(2) === 1))
+          ? shuffled(
+              dice,
+              CAPTAIN_IDS.filter((id) => !known.has(id)),
+            )[0]
+          : undefined;
+      if (elite) known.add(elite);
       stops.push({
         id: stops.length,
         leg: i + 1,
@@ -197,6 +215,7 @@ export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] =
         other: other ?? 'epave',
         ...(pursuit ? { pursuit } : {}),
         ...(foot ? { foot } : {}),
+        ...(elite ? { elite } : {}),
         next: [],
       });
     });
@@ -325,3 +344,6 @@ export function linger(ctx: Ctx, what: Linger): void {
     `On fouille encore : ${road.site.kind === 'gisement' ? '2 braise' : '3 pièces'}. La nuit gagne un cran.`,
   );
 }
+
+export const startLead = (degree: number | undefined): number =>
+  START_LEAD - ((degree ?? 0) >= HASTE_DEGREE ? 1 : 0);

@@ -3,6 +3,9 @@
  * sur la copie de travail ctx.s. Une règle non respectée lève une RuleError (intention refusée).
  */
 import { BANDOLIER } from '../data/runes.ts';
+import { callBeast, callProblem } from '../road/beasts.ts';
+import { STEER_COST, steer } from '../road/buggy.ts';
+import { launch, launchCost, launchTargets, lineTargets, shootLine } from '../road/gear.ts';
 import { comesBack, multishot, recallThrown, reloadWeapon, takeStance } from './ranged.ts';
 import { heartbeat, pickSoul } from './heroPowers3.ts';
 import { lightUp } from './heroPowers4.ts';
@@ -1577,6 +1580,49 @@ function dispatchCombatIntent(
     case 'drive': {
       const c = requireActive(ctx, intent.creatureId, bareWord(ctx.s, intent.creatureId) ? 0 : 1);
       drive(ctx, c, intent.order, intent.side);
+      return settle(ctx);
+    }
+    case 'callBeast': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      const why = callProblem(ctx.s, ctx.world, c, intent.beast);
+      if (why) fail('not_allowed', why);
+      spend(ctx, 1);
+      callBeast(ctx, c, intent.beast, intent.targetId);
+      return settle(ctx);
+    }
+    case 'launch': {
+      const cost = launchCost(intent.how);
+      const c = requireActive(ctx, intent.creatureId, cost);
+      notProne(c);
+      if (
+        !launchTargets(ctx.s, ctx.world, c, intent.how).some(
+          (p) => p.x === intent.to.x && p.y === intent.to.y,
+        )
+      )
+        fail('invalid_step', 'On ne peut pas se lancer jusque-là.');
+      spend(ctx, cost);
+      c.cover = 'none';
+      if (tryReactiveStrikes(ctx, c, 's’élance hors de sa portée'))
+        launch(ctx, c, intent.how, intent.to);
+      return settle(ctx);
+    }
+    case 'shootLine': {
+      const c = requireActive(ctx, intent.creatureId, 2);
+      notProne(c);
+      if (!lineTargets(ctx.s, c).some((v) => v.id === intent.vehicleId))
+        fail('invalid_target', 'Ce char est hors de portée du harpon.');
+      spend(ctx, 2);
+      if (tryReactiveStrikes(ctx, c, 'épaule le harpon')) shootLine(ctx, c, intent.vehicleId);
+      return settle(ctx);
+    }
+    case 'steer': {
+      const c = requireActive(ctx, intent.creatureId, STEER_COST[intent.order]);
+      const { order, side, slot, vehicleId } = intent;
+      steer(ctx, c, order, {
+        ...(side ? { side } : {}),
+        ...(slot !== undefined ? { slot } : {}),
+        ...(vehicleId ? { vehicleId } : {}),
+      });
       return settle(ctx);
     }
     case 'cutHook': {

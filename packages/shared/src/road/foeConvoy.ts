@@ -82,6 +82,8 @@ export function convoyCars(s: GameState): ConvoyCar[] {
       name: `${WAGONS[kind].name}, de l’autre côté`,
       fx: GHOST_FX[kind],
       ...(last ? { sealed: true } : {}),
+      // Votre baliste, de l'autre côté.
+      ...(kind === 'tour' ? { gun: true } : {}),
       crew: last
         ? [CHIEF_GHOST, HUSK_BRUTE]
         : [mate ?? HUSK_BRUTE, HUSK_ID, HUSK_ID, ...(i === 1 ? [HUSK_BRUTE] : [])],
@@ -119,6 +121,7 @@ export function bringConvoy(ctx: Ctx): Creature[] {
       slot,
       ...(car.fx ? { module: car.fx } : {}),
       ...(car.sealed ? { sealed: true } : {}),
+      ...(car.gun ? { gun: 'ready' as const } : {}),
     };
   });
   road.vehicles = [...road.vehicles, ...list];

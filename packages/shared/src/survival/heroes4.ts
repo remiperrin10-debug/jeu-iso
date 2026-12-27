@@ -143,7 +143,7 @@ export const TREIZE: KitDef = {
   story:
     'Treize wagons, c’est le convoi qu’elle a perdu. On l’appelle comme ça depuis. Elle et Grand-Mère ne se quittent plus.',
   power:
-    'Elle et Grand-Mère ne font qu’une : une fois par round, à son tour, elle lui donne un ordre de plus que le pilote, sans dépenser d’action, d’où qu’elle soit.',
+    'Elle et Grand-Mère ne font qu’une : une fois par round, à son tour, elle lui donne un ordre de plus que le pilote, sans dépenser d’action, d’où qu’elle soit (DD 2 de plus que du siège).',
   price: 'La moitié de chaque blessure de Grand-Mère passe sur elle.',
   relic: { name: 'Sifflet d’os', effect: 'Ses ordres ne coûtent jamais de braise.' },
   question:

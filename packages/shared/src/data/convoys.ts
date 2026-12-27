@@ -44,6 +44,8 @@ export interface ConvoyCar {
   crew: readonly string[];
   /** Pas de planches : on n'y vient que par le wagon voisin. */
   sealed?: boolean;
+  /** Un mangonneau à bord : il répond à la salve. */
+  gun?: boolean;
 }
 
 /** Qui a perdu, et avec quoi : le boss du troisième acte. */

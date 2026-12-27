@@ -2,7 +2,7 @@
  * Héros ouverts : ce que le joueur a déjà fait (boss de la vague 5, victoires) et ses réponses aux
  * questions de la victoire. Gardé dans ce navigateur et, avec un compte, sur le serveur.
  */
-import type { GameState, HeroRecord, KitId, VariantId } from '@jeu-iso/shared';
+import type { GameState, HeroRecord, KitId, StartId, VariantId } from '@jeu-iso/shared';
 import { FIRST_UNLOCK_WAVE, ROAD_KITS, customOpen, openKits } from '@jeu-iso/shared';
 import { api } from '../net/api.ts';
 
@@ -16,16 +16,26 @@ interface Saved {
   wins: number;
   /** « vesper:a ». */
   answers: string[];
+  /** Rogue Road : actes dont le boss a été battu, et degré le plus haut mené à son terme (−1 : aucun). */
+  bosses: number[];
+  degree: number;
 }
 
 function read(): Saved {
-  const none: Saved = { fifth: false, won: [], wins: 0, answers: [] };
+  const none: Saved = { fifth: false, won: [], wins: 0, answers: [], bosses: [], degree: -1 };
   try {
     const x = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Saved> | null;
     const list = (v: unknown): string[] =>
       Array.isArray(v) ? v.filter((i): i is string => typeof i === 'string') : [];
     return x
-      ? { fifth: !!x.fifth, won: list(x.won), wins: Number(x.wins) || 0, answers: list(x.answers) }
+      ? {
+          fifth: !!x.fifth,
+          won: list(x.won),
+          wins: Number(x.wins) || 0,
+          answers: list(x.answers),
+          bosses: Array.isArray(x.bosses) ? x.bosses.filter((n) => typeof n === 'number') : [],
+          degree: typeof x.degree === 'number' ? x.degree : -1,
+        }
       : none;
   } catch {
     return none;
@@ -73,15 +83,53 @@ export function noteRun(s: GameState): KitId[] {
 
 /** Une Route menée au bout compte comme une victoire. */
 function noteRoad(s: GameState, seed: string): KitId[] {
+  const road = s.road;
+  // Un trophée, ou la fin : le boss de cet acte est tombé.
+  const act = road?.report?.ending
+    ? 3
+    : Number(/^trophee-(\d)/.exec(road?.event?.id ?? '')?.[1] ?? 0);
+  if (act && !saved.bosses.includes(act)) write({ ...saved, bosses: [...saved.bosses, act] });
+  if (road?.report?.ending && (road.degree ?? 0) > saved.degree)
+    write({ ...saved, degree: road.degree ?? 0 });
   if (!s.road?.report?.ending || saved.won.includes(seed)) return [];
   const before = openKits(record());
   write({ ...saved, won: [...saved.won, seed].slice(-200) });
   return openKits(record()).filter((id) => !before.includes(id));
 }
 
+/** Degrés et convois de départ ouverts. */
+export const degreeOpen = (n: number): boolean => n <= saved.degree + 1;
+export const startOpen = (id: StartId): boolean => {
+  switch (id) {
+    case 'postale':
+      return true;
+    case 'menagerie':
+      return saved.bosses.includes(1);
+    case 'escadrille':
+      return saved.bosses.includes(2);
+    case 'arsenal':
+      return saved.degree >= 0;
+    case 'couvent':
+      return saved.degree >= 1;
+  }
+};
+
 export function noteAnswer(kit: KitId, v: VariantId): void {
   if (!variantOpen(kit, v)) write({ ...saved, answers: [...saved.answers, `${kit}:${v}`] });
   void api('/api/heros', { method: 'POST', body: { hero: kit, variant: v } }).catch(() => null);
+}
+
+/** Degrés et boss de la Route déjà battus avec ce compte, sur un autre appareil. */
+async function fetchRoad(): Promise<void> {
+  const r = await api<{ record: { degree: number; bosses: number[] } }>('/api/route').catch(
+    () => null,
+  );
+  if (!r?.ok) return;
+  write({
+    ...saved,
+    degree: Math.max(saved.degree, Number(r.record.degree)),
+    bosses: [...new Set([...saved.bosses, ...r.record.bosses])],
+  });
 }
 
 /** Demande au serveur ; sans compte ou hors ligne, on garde ce que dit le navigateur. */
@@ -90,6 +138,7 @@ export async function fetchRecord(): Promise<void> {
     () => null,
   );
   if (!r?.ok) return;
+  await fetchRoad();
   write({
     ...saved,
     fifth: saved.fifth || !!r.fifth,

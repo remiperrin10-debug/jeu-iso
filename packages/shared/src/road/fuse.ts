@@ -24,7 +24,7 @@ import { sees } from '../vision/view.ts';
 import { CRIER_ID } from '../data/roadFoes.ts';
 import { braced, riskyLeap } from './board.ts';
 import { clearsTheGap, hurtVehicle, shout, swept } from './falls.ts';
-import { ROAD_MAP, isWagon, vehicleAt } from './layout.ts';
+import { ROAD_MAP, chariotsOf, isWagon, vehicleAt } from './layout.ts';
 import type { Fuse } from './types.ts';
 
 /** Portée du saut d'une Mèche allumée, et rayon de l'explosion, en pieds. */
@@ -68,6 +68,11 @@ export function witnessesOf(s: GameState, world: World, torch: Creature): Creatu
   );
 }
 
+/** Degré 4 : un miroir à la proue de chaque char, tourné vers l'équipage. Il ne cligne pas. */
+export const mirrored = (s: GameState): boolean =>
+  (s.road?.degree ?? 0) >= 4 &&
+  chariotsOf(s).some((v) => v.leaving === undefined && v.kind !== 'fourgon');
+
 export function lightFuse(ctx: Ctx, c: Creature, at: { x: number; y: number }): void {
   const s = ctx.s;
   const road = s.road;
@@ -101,8 +106,9 @@ export function blaze(ctx: Ctx, c: Creature): void {
   const far = distanceFeet(c.pos, { ...fuse.at, layer: 0 }) > FUSE_LEAP;
   s.combat.actionsLeft = 0;
   snuff(s, c.id);
-  if (witnesses.length === 0 || doubts || far) {
-    if (doubts && witnesses.length > 0 && !far) road.doubt -= 1;
+  const alone = witnesses.length === 0 && !mirrored(s);
+  if (alone || doubts || far) {
+    if (doubts && !alone && !far) road.doubt -= 1;
     if (!far) {
       c.frightened = Math.max(c.frightened, 2);
       ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Hésite, effrayée 2' });
@@ -114,7 +120,7 @@ export function blaze(ctx: Ctx, c: Creature): void {
       'turn',
       far
         ? `${c.name} est trop loin pour sauter : sa braise s’éteint.`
-        : witnesses.length === 0
+        : alone
           ? `${c.name} cherche un regard et n’en trouve pas : elle hésite et perd son tour.`
           : `${c.name} repense à ce qu’on lui a dit : elle hésite et perd son tour.`,
     );

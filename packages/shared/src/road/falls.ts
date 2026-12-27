@@ -212,7 +212,8 @@ export function loseVehicle(ctx: Ctx, v: RoadVehicle, why: string): void {
     road.tally = { ...road.tally, wagons: [...road.tally.wagons, v.name] };
     gripe(ctx, 'wagon');
   }
-  if (!isWagon(v)) road.tally = { ...road.tally, chariots: road.tally.chariots + 1 };
+  if (v.own) delete road.buggy;
+  else if (!isWagon(v)) road.tally = { ...road.tally, chariots: road.tally.chariots + 1 };
   s.traps = (s.traps ?? []).filter((t) => vehicleAt(s, t.pos) !== v);
   s.zones = s.zones.filter((z) => !z.cells.some((k) => vehicleAt(s, k) === v));
   road.fuses = road.fuses.filter((f) => vehicleAt(s, f.at) !== v);
@@ -249,7 +250,9 @@ export function hurtVehicle(ctx: Ctx, v: RoadVehicle, raw: number, by: string, f
   if (!isWagon(v)) {
     if (v.leaving === undefined) {
       v.leaving = (ctx.s.combat?.round ?? 0) + 1;
-      call(ctx, `${v.name} se disloque : il quitte la route à la fin du round.`, 'good');
+      if (v.own)
+        call(ctx, `${v.name} se disloque : tout le monde saute avant la fin du round !`, 'bad');
+      else call(ctx, `${v.name} se disloque : il quitte la route à la fin du round.`, 'good');
     }
     return;
   }

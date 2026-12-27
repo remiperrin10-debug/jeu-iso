@@ -754,3 +754,52 @@
 .rr-memory .rr-note {
   margin: 0;
 }
+
+/* Lot 8 : la salve, les élites, le départ. */
+.rr-aims {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  opacity: 0.85;
+}
+.rr-aims b {
+  color: var(--gold, #e8c36a);
+}
+.jr-map .crown {
+  fill: #f2c14e;
+  stroke: #2a1608;
+  stroke-width: 2;
+}
+.jr-elite {
+  color: #f2c98a;
+}
+.rs {
+  margin-top: 10px;
+}
+.rs-starts,
+.rs-degrees {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+.rs-starts {
+  grid-template-columns: repeat(5, 1fr);
+}
+.rs-degrees {
+  grid-template-columns: repeat(6, 1fr);
+}
+.rs-chapter {
+  border-left: 3px solid #d9a441;
+  padding: 4px 12px;
+}
+.rs-chapter ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+@media (max-width: 1100px) {
+  .rs-starts,
+  .rs-degrees {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}

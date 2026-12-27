@@ -3,6 +3,8 @@
  * quelqu'un. Quelqu'un ne donne pas son nom, commente tout, et a un avis sur les virages. On devine au
  * bout de la Route de qui il s'agit. Monseigneur Midi, lui, écrit, crie, ou s'invite.
  */
+import { DEGREE_VOICES } from './degrees.ts';
+
 export type Speaker = 'voix' | 'heros' | 'midi' | 'pilote';
 
 export type VoiceCue =
@@ -24,6 +26,8 @@ export type VoiceCue =
 export interface Voice {
   id: string;
   cue: VoiceCue;
+  /** Seulement à ce degré (data/degrees.ts). */
+  degree?: number;
   lines: readonly (readonly [Speaker, string])[];
 }
 
@@ -32,7 +36,7 @@ export const SPEAKERS: Readonly<Record<Exclude<Speaker, 'heros' | 'pilote'>, str
   midi: 'Monseigneur Midi',
 };
 
-export const VOICES: readonly Voice[] = [
+const COMMON: readonly Voice[] = [
   {
     id: 'depart-1',
     cue: 'depart',
@@ -289,3 +293,5 @@ export const VOICES: readonly Voice[] = [
     ],
   },
 ];
+
+export const VOICES: readonly Voice[] = [...COMMON, ...DEGREE_VOICES];

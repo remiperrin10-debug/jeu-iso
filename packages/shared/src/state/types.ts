@@ -12,10 +12,14 @@ import type {
   WalkAct,
   RoadAnswer,
   RoadOrder,
+  SalvoAim,
+  SteerOrder,
   RoadSide,
   RoadState,
   RoadTongue,
 } from '../road/types.ts';
+import type { BeastId } from '../data/beasts.ts';
+import type { StartId } from '../data/starts.ts';
 import type { WorkingWagon } from '../road/convoy.ts';
 import type { SiteAct } from '../road/scene.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from '../survival/hero.ts';
@@ -1100,6 +1104,24 @@ export type Intent =
   | { type: 'roadHalt'; act: HaltAct }
   /** La nuit a rattrapé le convoi : l'affronter, ou lui laisser un wagon. */
   | { type: 'roadNight'; answer: 'face' | 'drop' }
+  /** Avant de choisir son héros : le convoi de départ, et le degré. */
+  | { type: 'roadSetup'; start?: StartId; degree: number }
+  /** Appeler une créature libérée (1 action), une fois par combat. */
+  | { type: 'callBeast'; creatureId: string; beast: BeastId; targetId?: string }
+  /** Avant l'abordage : un tir de baliste ; sans tir, on y va. */
+  | { type: 'roadSalvo'; shot?: { gun: string; vehicleId: string; aim: SalvoAim } }
+  /** Se lancer du tremplin (2 actions) ou le long du filin (1 action) ; tirer le harpon. */
+  | { type: 'launch'; creatureId: string; how: 'ramp' | 'line'; to: Pos }
+  | { type: 'shootLine'; creatureId: string; vehicleId: string }
+  /** Votre char : le mettre à la route, le conduire, le hisser. */
+  | {
+      type: 'steer';
+      creatureId: string;
+      order: SteerOrder;
+      side?: RoadSide;
+      slot?: number;
+      vehicleId?: string;
+    }
   /** Devant une rencontre à l'arrêt : ce que l'on décide. */
   | { type: 'roadApproach'; choice: string; heroId?: string }
   /** À pied, et les passagers. */
@@ -1302,6 +1324,8 @@ export type GameEvent =
   | { type: 'vehicleJoined'; vehicleId: string; riders: string[] }
   | { type: 'vehicleHit'; vehicleId: string; amount: number; by?: string }
   /** Annonce de la route : arche, pont, ordre donné, Grand-Mère qui s'emballe. */
+  /** Une créature libérée arrive (Rogue Road). */
+  | { type: 'roadBeast'; beast: BeastId; at?: { x: number; y: number } }
   | { type: 'roadCall'; text: string; tone: 'route' | 'good' | 'bad' }
   /** Quelqu'un parle : la bulle s'affiche au-dessus de lui. */
   | { type: 'shout'; creatureId: string; text: string }

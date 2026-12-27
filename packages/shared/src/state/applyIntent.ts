@@ -7,6 +7,8 @@ import {
   walkIntent,
   eventIntent,
   answerNight,
+  prepareRoad,
+  salvoIntent,
   halt,
   depart,
 } from '../road/setup.ts';
@@ -159,6 +161,16 @@ export function applyIntent(
       return applyWithCtx(state, world, (ctx) => depart(ctx), intent, answers);
     case 'roadHalt':
       return applyWithCtx(state, world, (ctx) => halt(ctx, intent.act), intent, answers);
+    case 'roadSetup':
+      return applyWithCtx(
+        state,
+        world,
+        (ctx) => prepareRoad(ctx, intent.start, intent.degree),
+        intent,
+        answers,
+      );
+    case 'roadSalvo':
+      return applyWithCtx(state, world, (ctx) => salvoIntent(ctx, intent.shot), intent, answers);
     case 'roadNight':
       return applyWithCtx(state, world, (ctx) => answerNight(ctx, intent.answer), intent, answers);
     case 'roadEvent':

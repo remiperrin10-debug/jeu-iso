@@ -4,6 +4,8 @@
  * ses effets avant qu'on le prenne.
  */
 import type { FootFx, FootOption } from './foot.ts';
+import { CAPTIVE_EVENTS } from './beasts.ts';
+import { PRIZE_EVENTS } from './elites.ts';
 import { ACT_EVENTS, HERO_ROAD_EVENTS } from './roadHeroes.ts';
 import type { PassengerId } from './passengers.ts';
 import type { KitId } from '../survival/heroes.ts';
@@ -24,6 +26,8 @@ export interface EventNeeds {
   /** Le héros, et l'acte à partir duquel cela arrive. */
   kit?: KitId;
   act?: 1 | 2 | 3;
+  /** Degré atteint. */
+  degree?: number;
 }
 
 export interface EventOption extends FootOption {
@@ -1541,7 +1545,13 @@ const TOLD: readonly RoadEvent[] = [
   },
 ];
 
-export const ROAD_EVENTS: readonly RoadEvent[] = [...TOLD, ...HERO_ROAD_EVENTS, ...ACT_EVENTS];
+export const ROAD_EVENTS: readonly RoadEvent[] = [
+  ...TOLD,
+  ...HERO_ROAD_EVENTS,
+  ...ACT_EVENTS,
+  ...CAPTIVE_EVENTS,
+  ...PRIZE_EVENTS,
+];
 
 export const roadEventById = (id: string | undefined): RoadEvent | undefined =>
   ROAD_EVENTS.find((e) => e.id === id);

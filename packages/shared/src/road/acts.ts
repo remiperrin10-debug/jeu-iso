@@ -2,11 +2,12 @@
 import type { Ctx } from '../combat/core.ts';
 import { log } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
+import { degreeDef } from '../data/degrees.ts';
 import { roadEventById } from '../data/roadEvents.ts';
 import { HERO_ROADS } from '../data/roadHeroes.ts';
 import { drawLevelTraits } from '../survival/heroRun.ts';
 import { openShop } from './halt.ts';
-import { ACTS, actOf, drawTrip, stopAt } from './journey.ts';
+import { ACTS, actOf, drawTrip, startLead, stopAt } from './journey.ts';
 import type { ActId } from './journey.ts';
 import { wagonsOf } from './layout.ts';
 import { speak } from './voices.ts';
@@ -43,10 +44,11 @@ export function nextAct(ctx: Ctx, won: boolean): void {
   const act = Math.min(3, actOf(old) + 1) as ActId;
   const been = old.path.flatMap((id) => {
     const x = stopAt(old, id);
-    return [x?.pursuit, x?.foot].filter((v) => v !== undefined);
+    return [x?.pursuit, x?.foot, x?.elite].filter((v) => v !== undefined);
   });
   road.seen = [...(road.seen ?? []), ...been];
-  road.trip = { ...drawTrip(ctx.dice, act, road.seen), wins: old.wins };
+  const next = drawTrip(ctx.dice, act, road.seen);
+  road.trip = { ...next, wins: old.wins, lead: startLead(road.degree) };
   road.aided = [];
   const worn = crewOf(s).some((c) => c.worn);
   mendCrew(ctx, won);
@@ -102,7 +104,7 @@ export function endRoad(ctx: Ctx): void {
     result: 'passed',
     act: 3,
     text: told?.text ?? '',
-    midi: 'Vous y êtes. Alors ? Il regardait, ou pas ?',
+    midi: degreeDef(road.degree)?.won ?? 'Vous y êtes. Alors ? Il regardait, ou pas ?',
     ending: {
       name: option?.end ?? 'Le bout de la Route',
       text: told?.text ?? '',

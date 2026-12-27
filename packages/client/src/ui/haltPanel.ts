@@ -6,6 +6,10 @@ import type { GameState, HaltAct, RoadVehicle, WagonKind, World } from '@jeu-iso
 import {
   ACTS,
   actOf,
+  BUGGY,
+  EXTORT,
+  GEAR,
+  speakersOf,
   FEED_FUEL,
   FOOT_MAPS,
   GUARD_FUEL,
@@ -51,7 +55,11 @@ import type { Linger, PassengerId, VowId, WalkAct } from '@jeu-iso/shared';
 import { button, h, portraitImg, priceTag } from './dom.ts';
 import { factionRows, taleRows } from './eventPanel.ts';
 import { STOP_ICONS, crans } from './journeyPanel.ts';
+import { optionCard } from './optionCard.ts';
 import { passengerCard } from './walkPanel.ts';
+
+const BUGGY_TEXT =
+  'Un char léger, arrimé au convoi. En poursuite, un héros ou une recrue le lance (2 actions) et le conduit : il file, percute, passe d’un côté à l’autre. Deux autres peuvent sauter dessus.';
 
 export type HaltTab =
   | 'factions'
@@ -414,8 +422,29 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
               ),
             ),
           ),
+      w.gear
+        ? h('small', { class: 'plus' }, `${GEAR[w.gear].name} : ${GEAR[w.gear].text}`)
+        : def.walled || !s.road?.trip
+          ? null
+          : h(
+              'div',
+              { class: 'rr-ups' },
+              ...(['ramp', 'harpoon'] as const).map((gear) =>
+                h(
+                  'div',
+                  {},
+                  buy(`${GEAR[gear].name} · ${priceTag(GEAR[gear].cost)}`, {
+                    do: 'gear',
+                    wagon: w.id,
+                    gear,
+                  }),
+                  h('small', {}, GEAR[gear].text),
+                ),
+              ),
+            ),
     );
   };
+  const own = s.road?.buggy;
   return [
     ...(s.road?.trip || !s.road?.gains?.length
       ? []
@@ -423,9 +452,31 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
     h(
       'p',
       { class: 'gp-hint' },
-      `Grand-Mère d’abord (${beast?.hp ?? 0}/${beast ? maxHpOf(world, beast) : 0} PV), puis vos wagons dans l’ordre. Le dernier est le plus exposé, et le premier que l’on décroche. Deux améliorations par wagon : l’une exclut l’autre.`,
+      `Grand-Mère d’abord (${beast?.hp ?? 0}/${beast ? maxHpOf(world, beast) : 0} PV), puis vos wagons dans l’ordre. Le dernier est le plus exposé, et le premier que l’on décroche. Deux améliorations par wagon, l’une exclut l’autre ; et, sur un wagon ouvert, un tremplin ou un harpon.`,
     ),
     ...list.map(card),
+    ...(own
+      ? [
+          h(
+            'div',
+            { class: 'rr-wagon' },
+            h(
+              'div',
+              { class: 'rr-wagon-head' },
+              h('b', {}, BUGGY.name),
+              bar(own.hp, own.hpMax),
+              h('span', {}, `${own.hp}/${own.hpMax}`),
+              own.hp < own.hpMax
+                ? buy(`Réparer ${Math.min(repairHp(s), own.hpMax - own.hp)} PV · ${priceTag(1)}`, {
+                    do: 'repair',
+                    id: 'guepe',
+                  })
+                : null,
+            ),
+            h('small', {}, BUGGY_TEXT),
+          ),
+        ]
+      : []),
   ];
 }
 
@@ -458,6 +509,28 @@ function trader(v: HaltView, buy: Buy): HTMLElement[] {
         h('small', { class: 'moins' }, def.weak),
       );
     }),
+    ...(s.road?.trip
+      ? [
+          h('h3', {}, 'Un char à vous'),
+          h(
+            'div',
+            { class: 'rr-wagon' },
+            h(
+              'div',
+              { class: 'rr-wagon-head' },
+              h('b', {}, BUGGY.name),
+              h('span', {}, `${BUGGY.hp} PV`),
+              h(
+                'span',
+                { class: 'rr-move' },
+                buy(`Acheter · ${priceTag(BUGGY.cost)}`, { do: 'buggy' }),
+              ),
+            ),
+            h('small', { class: 'plus' }, BUGGY_TEXT),
+            h('small', { class: 'moins' }, 'Brisée, ou laissée sans conducteur, elle est perdue.'),
+          ),
+        ]
+      : []),
     h('h3', {}, 'Aux rênes'),
     h(
       'p',
@@ -542,6 +615,30 @@ function trader(v: HaltView, buy: Buy): HTMLElement[] {
       }),
       buy(`${braise(SWAP.fuel.give)} → ${priceTag(SWAP.fuel.get)}`, { do: 'swap', give: 'fuel' }),
     ),
+    ...racket(v),
+  ];
+}
+
+/** Lui prendre sa caisse, plutôt que lui acheter. */
+function racket(v: HaltView): HTMLElement[] {
+  const s = v.state;
+  if (haltProblem(s, { do: 'extort' })) return [];
+  return [
+    h('h3', {}, 'Ou bien…'),
+    optionCard(EXTORT, {
+      state: s,
+      world: v.world,
+      why: null,
+      team: speakersOf(s),
+      extra: h(
+        'span',
+        { class: 'fx' },
+        h('i', {}, 'Dans tous les cas :'),
+        h('i', { class: 'down' }, 'il remballe, plus rien à acheter ici'),
+        h('i', { class: 'down' }, 'chaque wagon coûte 1 pièce de plus chez les suivants'),
+      ),
+      pick: (who) => v.deal({ do: 'extort', ...(who ? { who } : {}) }),
+    }),
   ];
 }
 

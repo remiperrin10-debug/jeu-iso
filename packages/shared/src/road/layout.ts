@@ -57,6 +57,8 @@ const PLANS: Readonly<Record<WagonKind | ChariotKind, readonly string[]>> = {
   char: ['....', '....'],
   lourd: ['.....', '.....', '.....'],
   chaire: ['.....', './^^.', '.....'],
+  batterie: ['.....', '.oo..', '.....'],
+  guepe: ['...', '...'],
   // Convoi ennemi : un attelage au milieu, des caisses pour s'abriter.
   fourgon: [' ...o..', '+......', ' .o....'],
 };
@@ -194,8 +196,17 @@ export function awaitsOrder(s: GameState): Creature | null {
 export const wagonsOf = (s: GameState): RoadVehicle[] =>
   (s.road?.vehicles ?? []).filter(isWagon).sort((a, b) => a.x - b.x);
 
+/** Les chars ennemis. */
 export const chariotsOf = (s: GameState): RoadVehicle[] =>
-  (s.road?.vehicles ?? []).filter((v) => !isWagon(v));
+  (s.road?.vehicles ?? []).filter((v) => !isWagon(v) && !v.own);
+/** Votre char, s'il roule. */
+export const buggyOf = (s: Pick<GameState, 'road'>): RoadVehicle | undefined =>
+  s.road?.vehicles.find((v) => v.own);
+/** Là où sont les vôtres : le convoi, ou votre char. */
+export const onOurs = (s: Pick<GameState, 'road'>, p: { x: number; y: number }): boolean => {
+  const own = buggyOf(s);
+  return onConvoy(p) || (!!own && vehicleAt(s, p) === own);
+};
 
 /** Le wagon (ou Grand-Mère : undefined) à hauteur de cette position. */
 export function wagonAtSlot(s: GameState, slot: number): RoadVehicle | undefined {

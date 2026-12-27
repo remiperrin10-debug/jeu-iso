@@ -67,6 +67,8 @@ import type {
   RoadOrder,
   SiteAct,
   RoadSide,
+  SteerOrder,
+  SteerTo,
   SpellshapeKind,
 } from '@jeu-iso/shared';
 import { ZONE_NAMES, castCost, spellForm } from '@jeu-iso/shared';
@@ -107,6 +109,28 @@ import {
   shadeOf,
   leapFeet,
   leapTargets,
+  BEASTS,
+  LINE_DC,
+  RAMP_FEET,
+  STEER_COST,
+  beastChars,
+  beastFoes,
+  buggyOf,
+  callProblem,
+  freedBeasts,
+  gearHere,
+  isWagon,
+  lastSlot,
+  launchTargets,
+  lineBonus,
+  lineTargets,
+  ramDc,
+  ramTargets,
+  rampSkill,
+  ridersOf,
+  slotName,
+  steerProblem,
+  steerSkill,
   orderFuel,
   FORGE_HP,
   HOSE_FEET,
@@ -591,6 +615,7 @@ export class CombatHud extends Phaser.Scene {
     if (s.road?.walk) return;
     if (s.road?.scene) {
       this.siteActions(me, list);
+      this.beastActions(me, list);
       return this.wagonActions(me, list, noAction);
     }
     const world = this.session.world;
@@ -638,6 +663,9 @@ export class CombatHud extends Phaser.Scene {
       run: () => this.openPopover('Quel ordre à Grand-Mère ?', reins),
     });
     this.wagonActions(me, list, noAction);
+    this.gearActions(me, list);
+    this.buggyActions(me, list);
+    this.beastActions(me, list);
     const hooked = hookInReach(s, me);
     if (hooked)
       list.unshift({
@@ -657,6 +685,211 @@ export class CombatHud extends Phaser.Scene {
         tip: 'Se jeter à terre (1 action) : l’arche basse passe au-dessus. −2 à vos attaques, pris au dépourvu, une action pour se relever.',
         run: () => this.act({ type: 'dropProne', creatureId: me.id }),
       });
+  }
+
+  /** Lot 8 : le tremplin, le harpon et son filin. */
+  private gearActions(me: Creature, list: ActionButton[]): void {
+    const s = this.state;
+    const world = this.session.world;
+    if (me.prone || me.npcAlly) return;
+    const left = s.combat?.actionsLeft ?? 0;
+    const need = (n: number): string | undefined =>
+      left < n ? `Il faut ${n} action${n > 1 ? 's' : ''}` : undefined;
+    const add = (label: string, why: string | undefined, tip: string, run: () => void): void =>
+      void list.unshift({
+        tab: 'actions',
+        label,
+        enabled: !why,
+        ...(why ? { why } : {}),
+        tip,
+        run,
+      });
+    if (gearHere(s, me, 'ramp')) {
+      const { label, bonus, dc } = rampSkill(s, world, me);
+      const odds = degreeChances(bonus, dc);
+      const pct = Math.round((odds.success + odds.critSuccess) * 100);
+      add(
+        `S’élancer du tremplin ◆◆ · ${pct} %`,
+        need(2) ?? (launchTargets(s, world, me, 'ramp').length ? undefined : 'Aucun char à 30 ft'),
+        `Bondir jusqu’à ${RAMP_FEET} ft, sur n’importe quel char. ${label} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc} : raté, on arrive à terre ; échec critique (${Math.round(odds.critFailure * 100)} %), on tombe.`,
+        () => this.setMode({ kind: 'leap', how: 'ramp' }),
+      );
+    }
+    if (gearHere(s, me, 'harpoon')) {
+      const bonus = lineBonus(world, me);
+      const odds = degreeChances(bonus, LINE_DC);
+      const pct = Math.round((odds.success + odds.critSuccess) * 100);
+      const marks = lineTargets(s, me);
+      add(
+        `Tirer le harpon ◆◆ · ${pct} % ▸`,
+        need(2) ?? (marks.length ? undefined : 'Aucun char libre à 60 ft'),
+        `Athlétisme ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${LINE_DC} : le char ne manœuvre plus pendant deux rounds, et l’on glisse jusqu’à lui pour 1 action, sans jet.`,
+        () =>
+          this.openPopover(
+            'Quel char ?',
+            marks.map((v) => ({
+              label: `${v.name} · ${ridersOf(s, v).length} à bord`,
+              enabled: true,
+              run: () => this.act({ type: 'shootLine', creatureId: me.id, vehicleId: v.id }),
+            })),
+          ),
+      );
+    }
+    if (launchTargets(s, world, me, 'line').length > 0)
+      add(
+        'Glisser le long du filin ◆',
+        need(1),
+        'Sans jet, jusqu’au char harponné. Le filin tient deux rounds.',
+        () => this.setMode({ kind: 'leap', how: 'line' }),
+      );
+  }
+
+  /** Lot 8 : la Guêpe, votre char. */
+  private buggyActions(me: Creature, list: ActionButton[]): void {
+    const s = this.state;
+    if (!s.road?.buggy || me.npcAlly) return;
+    const world = this.session.world;
+    const own = buggyOf(s);
+    const side = (x: RoadSide): string => (x === 'north' ? 'au nord' : 'au sud');
+    const order = (
+      label: string,
+      kind: SteerOrder,
+      tip: string,
+      to: SteerTo = {},
+    ): ActionButton => {
+      const why = steerProblem(s, me, kind, to)?.replace(/\.$/, '');
+      return {
+        label: `${label} ${'◆'.repeat(STEER_COST[kind])}${why ? ` · ${why}` : ''}`,
+        enabled: !why,
+        ...(why ? { why } : {}),
+        tip,
+        run: () => this.act({ type: 'steer', creatureId: me.id, order: kind, ...to }),
+      };
+    };
+    const open = (label: string, tip: string, title: string, items: ActionButton[]): void => {
+      const ok = items.some((i) => i.enabled);
+      list.unshift({
+        tab: 'actions',
+        label,
+        enabled: ok,
+        ...(ok ? {} : { why: items.map((i) => i.label).join('\n') }),
+        tip,
+        run: () => this.openPopover(title, items),
+      });
+    };
+    if (!own) {
+      const on = vehicleAt(s, me.pos);
+      if (!on || !isWagon(on) || me.prone) return;
+      open(
+        'Lancer la Guêpe ◆◆ ▸',
+        `Votre char touche la route à hauteur de ce wagon, et vous tenez ses rênes (${s.road.buggy.hp}/${s.road.buggy.hpMax} PV). Deux autres peuvent sauter dessus.`,
+        'De quel côté ?',
+        [
+          order('Au nord', 'launch', 'Bande collée au convoi, au nord.', { side: 'north' }),
+          order('Au sud', 'launch', 'Bande collée au convoi, au sud.', { side: 'south' }),
+        ],
+      );
+      return;
+    }
+    if (own.driverId !== me.id || vehicleAt(s, me.pos) !== own) return;
+    const { label: how, bonus } = steerSkill(world, me);
+    const odds = degreeChances(bonus, ramDc(s));
+    const pct = Math.round((odds.success + odds.critSuccess) * 100);
+    const here = own.slot ?? 0;
+    const slides = [-2, -1, 1, 2]
+      .map((d) => here + d)
+      .filter((i) => i >= 0 && i <= lastSlot(s))
+      .map((i) =>
+        order(
+          `Filer ${i < here ? 'vers l’avant' : 'vers l’arrière'}, à hauteur ${slotName(s, i)}`,
+          'slide',
+          'Une ou deux places le long du convoi, sans jet.',
+          { slot: i },
+        ),
+      );
+    const rams = ramTargets(s).map((v) =>
+      order(
+        `Percuter ${v.name} (${pct} %)`,
+        'ram',
+        `${how} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${ramDc(s)}. Réussi : 4d8 au char (6d8 en critique), sa manœuvre est perdue, et chacun à bord risque la chute. Dans tous les cas, 2d8 à la Guêpe.`,
+        { vehicleId: v.id },
+      ),
+    );
+    open(
+      'Conduire la Guêpe ▸',
+      `La Guêpe : ${own.hp}/${own.hpMax} PV, ${side(own.side ?? 'north')}. Elle ne bouge que si vous la menez ; sans conducteur, elle quitte la route.`,
+      'Que fait la Guêpe ?',
+      [
+        ...(rams.length
+          ? rams
+          : [order('Percuter', 'ram', 'Un char à sa hauteur, ou juste devant ou derrière.')]),
+        ...slides,
+        order(
+          own.lane === 'near' ? 'Prendre le large' : 'Se coller au convoi',
+          'lane',
+          'Change de bande, du même côté.',
+        ),
+        order('Passer de l’autre côté', 'cross', 'Par derrière le convoi, à la même hauteur.'),
+        order('La hisser à bord', 'dock', 'Tout le monde remonte sur le convoi, et elle avec.'),
+      ],
+    );
+  }
+
+  /** Lot 8 : siffler une créature qu'on a libérée. */
+  private beastActions(me: Creature, list: ActionButton[]): void {
+    const s = this.state;
+    const world = this.session.world;
+    const free = freedBeasts(s);
+    if (free.length === 0 || me.npcAlly) return;
+    const left = s.combat?.actionsLeft ?? 0;
+    const items = free.map((id): ActionButton => {
+      const b = BEASTS[id];
+      const why = (left < 1 ? 'Il faut 1 action.' : callProblem(s, world, me, id))?.replace(
+        /\.$/,
+        '',
+      );
+      const call = (targetId?: string): void =>
+        this.act({
+          type: 'callBeast',
+          creatureId: me.id,
+          beast: id,
+          ...(targetId ? { targetId } : {}),
+        });
+      const marks =
+        id === 'ver'
+          ? beastChars(s).map((v) => ({ id: v.id, name: v.name }))
+          : id === 'echassiere'
+            ? beastFoes(s, world, me).map((c) => ({ id: c.id, name: `${c.name} · ${c.hp} PV` }))
+            : [];
+      return {
+        label: `${b.name}${b.target === 'all' ? '' : ' ▸'}${why ? ` · ${why}` : ''}`,
+        enabled: !why,
+        ...(why ? { why } : {}),
+        tip: b.effect,
+        run: () =>
+          b.target === 'all'
+            ? call()
+            : this.openPopover(
+                id === 'ver' ? 'Sous quel char ?' : 'Qui emporte-t-elle ?',
+                marks.map((m) => ({ label: m.name, enabled: true, run: () => call(m.id) })),
+              ),
+      };
+    });
+    const ok = items.some((i) => i.enabled);
+    list.unshift({
+      tab: 'actions',
+      label: 'Siffler une créature ◆ ▸',
+      enabled: ok,
+      ...(ok
+        ? {}
+        : {
+            why: s.road?.called
+              ? 'Déjà appelée dans ce combat'
+              : items.map((i) => i.label).join('\n'),
+          }),
+      tip: free.map((id) => `${BEASTS[id].name} : ${BEASTS[id].effect}`).join('\n'),
+      run: () => this.openPopover('Qui appelez-vous ? (une seule fois par combat)', items),
+    });
   }
 
   /** Lot 4, à l'arrêt : travailler, dégager quelqu'un, prendre une caisse. */
@@ -2304,6 +2537,8 @@ export class CombatHud extends Phaser.Scene {
       case 'shade':
         return 'Ombre : cliquez sur une case libre en vue (Échap pour annuler)';
       case 'leap':
+        if (this.mode.how)
+          return `${this.mode.how === 'ramp' ? 'Tremplin' : 'Filin'} : cliquez sur une case en surbrillance (Échap pour annuler)`;
         return 'Sauter : cliquez sur une case en surbrillance (Échap pour annuler)';
       case 'suddenCharge':
         if (this.mode.shield)

@@ -35,6 +35,8 @@ import type { AncestryId, FeatKind, SchoolId } from '@jeu-iso/shared';
 import { fetchTier, openTier } from './tiers.ts';
 import { customIsOpen, fetchRecord, kitOpen, roadOnly, variantOpen } from './unlocks.ts';
 import { heroRow, heroSheet, traitChip } from './heroPick.ts';
+import { lastRoadStart, roadStartPicker } from './roadStart.ts';
+import type { RoadStart } from './roadStart.ts';
 import { fourStats } from './statCard.ts';
 import { grimoire, spellImage } from './grimoire.ts';
 import { button, h, portraitImg } from './gamePanels.ts';
@@ -373,12 +375,10 @@ export class HeroSetupForm {
       return h(
         'div',
         { class: 'hb-field' },
-        h('label', { class: 'hb-label' }, 'La Route'),
-        h(
-          'p',
-          { class: 'hb-road' },
-          'Un convoi de trois wagons, tiré par Grand-Mère, sur la bande de crépuscule entre le jour brûlant et la nuit. Vous choisissez la route sur une carte, et la nuit avance derrière vous. Des poursuites, chars contre wagons : on saute à bord, on pousse dans le vide, on choisit ce que tente le pilote. Aux arrêts, on répare, on soigne, on attelle d’autres wagons. Règles Challenger. Qui tombe à 0 PV s’affaiblit jusqu’à la défaite du boss de l’acte. Trois actes, trois boss, cinq fins. Mode en chantier : pas encore de classement.',
-        ),
+        roadStartPicker(this.roadStart, (x) => {
+          this.roadStart = x;
+          this.render();
+        }),
       );
     const daily = this.handlers.daily;
     if (daily) {
@@ -597,6 +597,9 @@ export class HeroSetupForm {
     this.error = '';
     this.render();
   }
+  /** Rogue Road : le convoi de départ et le degré. */
+  roadStart: RoadStart = lastRoadStart();
+
   /** Le magicien personnalisé en cours, gardé quand on regarde un héros. */
   private custom: HeroSpec | null = null;
 
@@ -618,7 +621,7 @@ export class HeroSetupForm {
         h(
           'span',
           { class: 'gp-sub' },
-          this.handlers.road ? 'Rogue Road, en chantier' : 'Une victoire en ouvre un autre',
+          this.handlers.road ? 'Rogue Road' : 'Une victoire en ouvre un autre',
         ),
       ),
       h(

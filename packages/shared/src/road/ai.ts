@@ -31,6 +31,7 @@ import {
   chariotsOf,
   onBench,
   onConvoy,
+  onOurs,
   pilotOf,
   ridersOf,
   vehicleAt,
@@ -136,7 +137,7 @@ function planFoe(s: GameState, world: World, me: Creature): Plan | null {
         (me.templateId === CHIEF_CUSTOMS ? !customsRoused(s) : combat.round < GHOST_COMES));
   // Le Crieur reste à bord : on a besoin de ses yeux.
   const watcher = cry && me.templateId !== MIDI_ID && aboard?.leaving === undefined;
-  const jump = rooted || watcher || !aboard ? null : planJump(s, world, me, onConvoy);
+  const jump = rooted || watcher || !aboard ? null : planJump(s, world, me, (p) => onOurs(s, p));
   if (jump) return jump;
   // Un fourgon sans rien en face : ceux qui n'ont pas d'arbalète passent par les planches du voisin.
   const archer = attacksOf(world, me).some((a) => weaponById(a.weaponId).kind === 'ranged');

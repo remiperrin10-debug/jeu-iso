@@ -4,7 +4,8 @@
  * - MemoryStore : sans DATABASE_URL, tout reste en mémoire (perdu au redémarrage du serveur).
  * Les deux respectent le même contrat, vérifié par les mêmes tests.
  */
-import { FIRST_UNLOCK_WAVE } from '@jeu-iso/shared';
+import { FIRST_UNLOCK_WAVE, compareRoad } from '@jeu-iso/shared';
+import type { RoadScore } from '@jeu-iso/shared';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -159,10 +160,28 @@ export interface Store {
   /** Ce que ce joueur a déjà fait (ouverture des héros), et ses réponses « vesper:a ». */
   heroRecord(userId: number): Promise<StoredRecord>;
   addAnswer(userId: number, hero: string, variant: string): Promise<void>;
+  /** Rogue Road : une partie finie (une fois par graine et par joueur) ; faux si déjà connue. */
+  addRoad(userId: number, pseudo: string, score: RoadScore): Promise<boolean>;
+  /** Toutes les parties de Rogue Road, ou celles d'un joueur. */
+  listRoad(userId?: number): Promise<RoadRow[]>;
   /** Classement d'un défi du jour : le meilleur essai de chaque joueur. */
   listDaily(date: string, limit: number): Promise<ScoreRow[]>;
   /** Score d'une run, avec son rang et le nombre de runs classées (dans son tableau). */
   scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null>;
+}
+
+export interface RoadRow extends RoadScore {
+  userId: number;
+  pseudo: string;
+  createdAt: string;
+}
+
+/** Le classement de la Route : la meilleure partie de chaque joueur. */
+export function roadTable(rows: readonly RoadRow[]): RoadRow[] {
+  const seen = new Set<number>();
+  return [...rows]
+    .sort((a, b) => compareRoad(a, b) || a.createdAt.localeCompare(b.createdAt))
+    .filter((r) => !seen.has(r.userId) && !!seen.add(r.userId));
 }
 
 export interface StoredRecord {
@@ -373,7 +392,9 @@ export class MemoryStore implements Store {
     const mine = this.scores.filter((x) => x.userId === userId);
     return {
       fifth: mine.some((x) => x.won || x.wave > FIRST_UNLOCK_WAVE),
-      wins: mine.filter((x) => x.won).length,
+      wins:
+        mine.filter((x) => x.won).length +
+        this.roads.filter((x) => x.userId === userId && x.won).length,
       answers: [...this.answers]
         .filter((x) => x.startsWith(`${userId}:`))
         .map((x) => x.slice(x.indexOf(':') + 1)),
@@ -381,6 +402,15 @@ export class MemoryStore implements Store {
   }
   async addAnswer(userId: number, hero: string, variant: string): Promise<void> {
     this.answers.add(`${userId}:${hero}:${variant}`);
+  }
+  private roads: RoadRow[] = [];
+  async addRoad(userId: number, pseudo: string, score: RoadScore): Promise<boolean> {
+    if (this.roads.some((r) => r.userId === userId && r.seed === score.seed)) return false;
+    this.roads.push({ ...score, userId, pseudo, createdAt: nowIso() });
+    return true;
+  }
+  async listRoad(userId?: number): Promise<RoadRow[]> {
+    return this.roads.filter((r) => userId === undefined || r.userId === userId);
   }
   async scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null> {
     const score = this.scores.find((x) => x.code === code);
@@ -692,7 +722,8 @@ export class SqlStore implements Store {
   }
   async heroRecord(userId: number): Promise<StoredRecord> {
     const r = await this.db.query(
-      `SELECT count(*) FILTER (WHERE won) AS wins, count(*) FILTER (WHERE won OR wave > $2) AS fifth
+      `SELECT count(*) FILTER (WHERE won) + (SELECT count(*) FROM jeu_iso.road_scores
+                WHERE user_id = $1 AND won) AS wins, count(*) FILTER (WHERE won OR wave > $2) AS fifth
          FROM jeu_iso.scores WHERE user_id = $1`,
       [userId, FIRST_UNLOCK_WAVE],
     );
@@ -711,6 +742,30 @@ export class SqlStore implements Store {
       'INSERT INTO jeu_iso.hero_answers (user_id, hero, variant) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
       [userId, hero, variant],
     );
+  }
+  async addRoad(userId: number, pseudo: string, score: RoadScore): Promise<boolean> {
+    const { seed, won, ...rest } = score;
+    const r = await this.db.query(
+      `INSERT INTO jeu_iso.road_scores (user_id, seed, pseudo, won, data)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING RETURNING user_id`,
+      [userId, seed, pseudo, won, JSON.stringify(rest)],
+    );
+    return r.rows.length > 0;
+  }
+  async listRoad(userId?: number): Promise<RoadRow[]> {
+    const r = await this.db.query(
+      `SELECT * FROM jeu_iso.road_scores WHERE $1::bigint IS NULL OR user_id = $1
+       ORDER BY created_at DESC LIMIT 5000`,
+      [userId ?? null],
+    );
+    return r.rows.map((x) => ({
+      ...(x.data as Omit<RoadScore, 'seed' | 'won'>),
+      seed: Number(x.seed),
+      won: x.won === true,
+      userId: Number(x.user_id),
+      pseudo: String(x.pseudo),
+      createdAt: new Date(x.created_at as string).toISOString(),
+    }));
   }
   async scoreOf(code: string): Promise<{ score: ScoreRow; rank: number; total: number } | null> {
     const r = await this.db.query('SELECT * FROM jeu_iso.scores WHERE partie_code = $1', [code]);

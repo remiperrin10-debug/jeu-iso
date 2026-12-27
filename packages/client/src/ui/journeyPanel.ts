@@ -6,6 +6,9 @@ import type { Pursuit, GameState, SceneId, Stop, StopKind } from '@jeu-iso/share
 import {
   ACTS,
   actOf,
+  BEASTS,
+  ELITES,
+  captiveOf,
   DAWN_LEAD,
   DROP_LEAD,
   FOOT_MAPS,
@@ -50,6 +53,7 @@ export const STOP_ICONS: Readonly<Record<StopKind, string>> = {
   epave: 'pacte-outils',
   abri: 'abri',
   autel: 'pacte-dette',
+  captif: 'summonAnimal',
   col: 'danger-3',
 };
 /** Rencontres à l'arrêt. */
@@ -72,6 +76,7 @@ const SHORT: Readonly<Record<StopKind, string>> = {
   epave: 'Épave',
   abri: 'Abri',
   autel: 'Autel',
+  captif: 'Créature captive',
   col: 'Le col',
 };
 
@@ -197,6 +202,13 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
         svg('text', { class: 'name', y: 57 }, b ? `ou ${SHORT[b].toLowerCase()}` : ''),
       );
     }
+    if (known && x.elite)
+      g.append(
+        svg('path', {
+          class: 'crown',
+          d: 'M -13 -26 l 0 -13 l 7 6 l 6 -10 l 6 10 l 7 -6 l 0 13 Z',
+        }),
+      );
     if (go.has(x.id)) {
       g.addEventListener('mouseenter', () => drawNight(x));
       g.addEventListener('mouseleave', () => drawNight());
@@ -253,7 +265,23 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
               )
             : null,
         ),
-        h('small', {}, p ? p.summary : (foot?.summary ?? STOPS[x.kind].text)),
+        h(
+          'small',
+          {},
+          p
+            ? p.summary
+            : x.kind === 'captif'
+              ? `${BEASTS[captiveOf(act).id].name}. ${STOPS.captif.text}`
+              : (foot?.summary ?? STOPS[x.kind].text),
+        ),
+        x.elite
+          ? h(
+              'small',
+              { class: 'jr-elite' },
+              h('b', {}, `Élite : ${ELITES[x.elite].name}. `),
+              `${ELITES[x.elite].rule} Au bout, une prise à choisir en plus.`,
+            )
+          : null,
         p && x.kind !== 'col'
           ? h(
               'small',
@@ -291,7 +319,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       h(
         'span',
         { class: 'gp-sub' },
-        `Acte ${'I'.repeat(act)}, ${ACTS[act].name}, étape ${leg}/${LEGS}`,
+        `Acte ${'I'.repeat(act)}, ${ACTS[act].name}, étape ${leg}/${LEGS}${s.road?.degree ? `, degré ${s.road.degree}` : ''}`,
       ),
       h(
         'span',

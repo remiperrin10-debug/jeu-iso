@@ -28,6 +28,8 @@ import {
   NIGHT_ZONE,
   ROAD_MAP,
   fuseCells,
+  launchTargets,
+  potZones,
   hopPlan,
   roadIndex,
   spotsOf,
@@ -245,7 +247,8 @@ export type CombatMode =
   /** Lot 9 : Retarder (choix dans la barre d'initiative). */
   | { kind: 'delay' }
   | { kind: 'huntPrey' }
-  | { kind: 'leap' }
+  /** `how` : du tremplin, ou le long du filin (Rogue Road). */
+  | { kind: 'leap'; how?: 'ramp' | 'line' }
   | { kind: 'suddenCharge'; weaponId: string; shield?: true }
   | { kind: 'battleMedicine' }
   /** Lot 10, étape 4 : objet porté à activer sur une cible (gants, masque). */
@@ -1023,9 +1026,9 @@ export class WorldScene extends Phaser.Scene {
       .flatMap((z) => z.cells);
     if (dark.length === 0) this.darkZones.clear();
     else this.darkZones.show(this.index, dark, DARKNESS_COLOR, 0.7);
-    const omen = (s.survival?.mapId === s.mapId ? [...omenCells(s), ...fuseCells(s)] : []).flatMap(
-      (p) => this.index.cellsAt(p.x, p.y).filter((c) => c.walkable),
-    );
+    const omen = (
+      s.survival?.mapId === s.mapId ? [...omenCells(s), ...fuseCells(s), ...potZones(s)] : []
+    ).flatMap((p) => this.index.cellsAt(p.x, p.y).filter((c) => c.walkable));
     if (omen.length === 0) this.omenZone.clear();
     else this.omenZone.show(this.index, omen, OMEN_COLOR, 0.8);
   }
@@ -2269,6 +2272,11 @@ export class WorldScene extends Phaser.Scene {
         sound.play(e.tone === 'bad' ? 'presage' : 'tour', { volume: 0.7 });
         return next(950);
       }
+      case 'roadBeast':
+        this.road?.beastPass(e.beast, e.at);
+        this.cameras.main.shake(700, 0.006);
+        sound.play('rocher', { volume: 0.8 });
+        return next(1100);
       case 'shout': {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
@@ -3120,7 +3128,11 @@ export class WorldScene extends Phaser.Scene {
     } else if (mode.kind === 'leap') {
       const to = cell ? this.leapCell(me, cell) : undefined;
       err = to
-        ? this.session.act({ type: 'leap', creatureId: me.id, to })
+        ? this.session.act(
+            mode.how
+              ? { type: 'launch', creatureId: me.id, how: mode.how, to }
+              : { type: 'leap', creatureId: me.id, to },
+          )
         : 'Bond impossible vers cette case.';
     } else if (mode.kind === 'climb') {
       const option = cell ? this.climbOptionAt(me, cell) : undefined;
@@ -3187,11 +3199,17 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  /** Cases d'arrivée du saut en cours : Bond, tremplin ou filin. */
+  private landings(me: Creature): Pos[] {
+    const s = this.session.state;
+    const world = this.session.world;
+    const how = this.mode.kind === 'leap' ? this.mode.how : undefined;
+    return how ? launchTargets(s, world, me, how) : leapTargets(s, world, me);
+  }
+
   /** Case d'arrivée d'un Bond correspondant à la colonne visée. */
   private leapCell(me: Creature, cell: Cell): Pos | undefined {
-    const c = leapTargets(this.session.state, this.session.world, me).find(
-      (x) => x.x === cell.x && x.y === cell.y,
-    );
+    const c = this.landings(me).find((x) => x.x === cell.x && x.y === cell.y);
     return c ? { x: c.x, y: c.y, layer: c.layer } : undefined;
   }
 
@@ -4298,6 +4316,12 @@ export class WorldScene extends Phaser.Scene {
       this.preview.clear();
       const to = cell ? this.leapCell(me, cell) : undefined;
       this.preview.showHover(cell, !!to);
+      if (to && mode.how) {
+        this.game.events.emit('hud-tooltip', [
+          mode.how === 'line' ? 'Glisser ici, sans jet' : 'S’élancer jusqu’ici',
+        ]);
+        return;
+      }
       if (to && cell) {
         const index = this.index;
         const drop = (zOf(this.session.world, me) - (index.cellAtPos(to)?.z ?? 0)) * 5;
@@ -4796,7 +4820,7 @@ export class WorldScene extends Phaser.Scene {
     if (!aimsArea) {
       const leapKey =
         me && !this.busy && (this.mode.kind === 'leap' || this.mode.kind === 'climb')
-          ? `${this.mode.kind}|${state.rev}|${me.id}`
+          ? `${this.mode.kind}|${'how' in this.mode ? (this.mode.how ?? '') : ''}|${state.rev}|${me.id}`
           : 'none';
       if (leapKey !== this.areaKey) {
         this.areaKey = leapKey;
@@ -4807,7 +4831,9 @@ export class WorldScene extends Phaser.Scene {
               ? climbOptions(state, this.session.world, me)
                   .map((o) => this.index.cellAtPos(o.to))
                   .filter((c): c is Cell => !!c)
-              : leapTargets(state, this.session.world, me);
+              : this.landings(me)
+                  .map((p) => this.index.cellAtPos(p))
+                  .filter((c): c is Cell => !!c);
           this.area.show(this.index, cells, LEAP_COLOR, 0.5);
         } else this.area.clear();
       }

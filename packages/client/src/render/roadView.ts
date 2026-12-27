@@ -5,7 +5,7 @@
  * Images provisoires, dessinées ici : la peinture viendra à la fin du lot.
  */
 import type Phaser from 'phaser';
-import type { ChariotKind, GameState, OrderForecast, RoadVehicle } from '@jeu-iso/shared';
+import type { BeastId, ChariotKind, GameState, OrderForecast, RoadVehicle } from '@jeu-iso/shared';
 import {
   BENCH_X,
   CONVOY_BOTTOM,
@@ -17,6 +17,7 @@ import {
   helps,
   isCar,
   convoyEnd,
+  potTargets,
   depthOf,
   gridToScreen,
   groundNow,
@@ -407,7 +408,10 @@ export class RoadView {
       ];
       g.fillStyle(0x0e0807, 0.35).fillPoints(s, true);
       for (const dx of spots) wheel(g, at.x + dx, side + 0.04, r, this.phase / r);
-      if (!isWagon(v) && !isCar(v)) prow(g, at.x, at.y, h, v.kind === 'chaire');
+      if (!isWagon(v) && !isCar(v))
+        prow(g, at.x, at.y, h, v.kind === 'chaire', v.own ? 0x8fd0e8 : 0xc8bfae);
+      if (v.kind === 'batterie') mangonel(g, at.x, at.y, v.gun !== 'broken', this.phase);
+      if (v.gear) gearOn(g, v.gear, at.x, at.y, w);
     }
   }
 
@@ -493,7 +497,8 @@ export class RoadView {
     for (const v of this.vehicles) {
       const real = road.vehicles.find((x) => x.id === v.id);
       if (!real) continue;
-      if (road.step === 'chase' && !isWagon(real)) {
+      if (real.line) this.showLine(g, real);
+      if (road.step === 'chase' && !isWagon(real) && !real.own) {
         const move = this.foreseen.find((m) => m.id === real.id);
         if (move) this.showMove(g, real, move, ORDER_COLOR);
         else this.announce(g, state, real);
@@ -501,6 +506,7 @@ export class RoadView {
       this.label(state, real);
     }
     this.showFuses(g, state);
+    this.showPots(g, state);
     this.showGoals(g, state);
   }
 
@@ -533,6 +539,58 @@ export class RoadView {
       g.lineStyle(3, 0xffe2a0, 0.8).strokePoints(p, true, true);
     } else for (const p of spots) mark(p.x, p.y, 0);
     for (const c of state.creatures) if (c.pinned && !c.dead) mark(c.pos.x, c.pos.y, 0);
+  }
+
+  /** Où les pots à braise vont tomber, et d'où ils viennent. */
+  private showPots(g: Phaser.GameObjects.Graphics, state: GameState): void {
+    const live = new Set<string>();
+    for (const { from: v, at } of potTargets(state)) {
+      const id = `pot-${v.id}`;
+      live.add(id);
+      const box = [
+        gridToScreen(at.x - 1.5, at.y - 1.5, DECK),
+        gridToScreen(at.x + 1.5, at.y - 1.5, DECK),
+        gridToScreen(at.x + 1.5, at.y + 1.5, DECK),
+        gridToScreen(at.x - 1.5, at.y + 1.5, DECK),
+      ];
+      g.fillStyle(0xff4b2e, 0.16).fillPoints(box, true);
+      g.lineStyle(7, 0x2a0805, 0.7).strokePoints(box, true, true);
+      g.lineStyle(4, 0xff5a3a, 1).strokePoints(box, true, true);
+      // La trajectoire, en cloche.
+      const a = gridToScreen(v.x + 2, v.y + 1, DECK + 4);
+      const b = gridToScreen(at.x, at.y, DECK);
+      const arc = Array.from({ length: 19 }, (_, i) => {
+        const t = i / 18;
+        return {
+          x: a.x + (b.x - a.x) * t,
+          y: a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * 130,
+        };
+      });
+      g.fillStyle(0xff7a4a, 0.9);
+      for (const p of arc) g.fillCircle(p.x, p.y, 4);
+      let t = this.labels.get(id);
+      if (!t) {
+        t = this.scene.add
+          .text(0, 0, 'Pot à braise', {
+            fontFamily: FONT_TEXT,
+            fontSize: '15px',
+            fontStyle: 'bold',
+            color: '#ffb59a',
+            stroke: '#3a0a05',
+            strokeThickness: 5,
+          })
+          .setOrigin(0.5, 0)
+          .setDepth(LABELS + 1);
+        this.labels.set(id, t);
+      }
+      const low = gridToScreen(at.x + 1.5, at.y + 1.5, DECK);
+      t.setPosition(low.x, low.y + 4);
+    }
+    for (const [id, t] of this.labels)
+      if (id.startsWith('pot-') && !live.has(id)) {
+        t.destroy();
+        this.labels.delete(id);
+      }
   }
 
   /** Qui va sauter, et où. */
@@ -571,7 +629,8 @@ export class RoadView {
   }
 
   private label(state: GameState, v: RoadVehicle): void {
-    const chase = state.road?.step === 'chase';
+    const far = state.road?.step === 'salvo';
+    const chase = state.road?.step === 'chase' || far;
     const wagon = isWagon(v);
     const hurt = v.hp < v.hpMax;
     const rest = state.road?.step === 'halt' || state.road?.step === 'crew';
@@ -584,7 +643,9 @@ export class RoadView {
             : ''
           : isCar(v)
             ? `${v.name}${hurt ? ` ${v.hp}/${v.hpMax}` : ''}\n${v.taken ? 'à vous' : v.leaving !== undefined ? manoeuvreText(state, v) : !v.module ? 'le chef est ici' : helps(v) ? MODULES[v.module].short : 'brisé'}`
-            : `${v.name}${hurt ? ` ${v.hp}/${v.hpMax}` : ''}\n${manoeuvreText(state, v)}`;
+            : v.own
+              ? `${v.name} ${v.hp}/${v.hpMax}${v.leaving !== undefined ? `\n${manoeuvreText(state, v)}` : ''}`
+              : `${v.name}${hurt ? ` ${v.hp}/${v.hpMax}` : ''}${far ? '' : `\n${manoeuvreText(state, v)}`}`;
     let t = this.labels.get(v.id);
     if (!text || (!chase && !rest)) {
       t?.setVisible(false);
@@ -603,7 +664,7 @@ export class RoadView {
         .setDepth(LABELS);
       this.labels.set(v.id, t);
     }
-    const bad = ['ram', 'hook', 'haul', 'close'].includes(v.plan?.kind ?? '');
+    const bad = ['ram', 'hook', 'haul', 'close', 'fire'].includes(v.plan?.kind ?? '');
     const { w, h } = vehicleSize(v.kind);
     const up = wagon || v.side === 'north';
     const p = up
@@ -614,16 +675,30 @@ export class RoadView {
       .setOrigin(0.5, up ? 1 : 0)
       .setPosition(p.x, p.y)
       .setColor(
-        v.taken
-          ? '#a9e08a'
-          : v.leaving !== undefined
-            ? wagon
-              ? '#ff8f6b'
-              : '#a9e08a'
-            : bad
-              ? '#ffb45e'
-              : '#ecdfc4',
+        v.own
+          ? v.leaving !== undefined
+            ? '#ff8f6b'
+            : '#9fdcf2'
+          : v.taken
+            ? '#a9e08a'
+            : v.leaving !== undefined
+              ? wagon
+                ? '#ff8f6b'
+                : '#a9e08a'
+              : bad
+                ? '#ffb45e'
+                : '#ecdfc4',
       );
+  }
+
+  /** Le filin tendu entre le wagon et le char. */
+  private showLine(g: Phaser.GameObjects.Graphics, v: RoadVehicle): void {
+    if (!v.line) return;
+    const { w, h } = vehicleSize(v.kind);
+    const a = gridToScreen(v.line.x, v.line.y, DECK + 1.3);
+    const b = gridToScreen(v.x + (w - 1) / 2, v.y + (h - 1) / 2, DECK + 0.4);
+    g.lineStyle(6, 0x140b07, 0.8).lineBetween(a.x, a.y, b.x, b.y);
+    g.lineStyle(3, 0xe8d9a8, 1).lineBetween(a.x, a.y, b.x, b.y);
   }
 
   /** Le contour d'un char à sa prochaine place, et la flèche qui y mène. */
@@ -668,6 +743,103 @@ export class RoadView {
     const a = gridToScreen(v.x - 0.5, edge, DECK);
     const b = gridToScreen(v.x + w - 0.5, edge, DECK);
     g.lineStyle(6, 0xff4b2e, 0.8).lineBetween(a.x, a.y, b.x, b.y);
+  }
+
+  /** Une créature libérée passe : son ombre, son dos, ou sa patte. */
+  beastPass(id: BeastId, at?: XY): void {
+    const g = this.scene.add.graphics().setDepth(2_500_000);
+    const done = (): void => g.destroy();
+    if (id === 'raie') {
+      // Une aile immense, d'est en ouest.
+      const from = gridToScreen(X1 * 0.7, -2, 0);
+      const to = gridToScreen(X0 - 10, 18, 0);
+      g.fillStyle(0x0a1420, 0.55);
+      g.fillPoints(
+        [
+          { x: -520, y: 0 },
+          { x: -120, y: -210 },
+          { x: 190, y: -330 },
+          { x: 90, y: -40 },
+          { x: 560, y: 10 },
+          { x: 90, y: 50 },
+          { x: 190, y: 330 },
+          { x: -120, y: 210 },
+        ],
+        true,
+      );
+      g.setPosition(from.x, from.y);
+      this.scene.tweens.add({
+        targets: g,
+        x: to.x,
+        y: to.y,
+        duration: 2200,
+        ease: 'Sine.easeInOut',
+        onComplete: done,
+      });
+      return;
+    }
+    const p = at ? gridToScreen(at.x, at.y, 0) : { x: 0, y: 0 };
+    if (id === 'ver') {
+      // Le dos sort du sel, plaque après plaque, et y replonge.
+      const rise = { k: 0 };
+      this.scene.tweens.add({
+        targets: rise,
+        k: 1,
+        duration: 650,
+        yoyo: true,
+        hold: 350,
+        ease: 'Back.easeOut',
+        onUpdate: () => {
+          g.clear();
+          g.fillStyle(0xf0e6d0, 0.7).fillEllipse(p.x, p.y + 24, 380 * rise.k, 90 * rise.k);
+          const spine = Array.from({ length: 27 }, (_, i) => {
+            const a = (i / 26) * Math.PI;
+            return {
+              x: p.x - Math.cos(a) * 165,
+              y: p.y + 24 - Math.sin(a) * 200 * rise.k,
+              r: 34 + 16 * Math.sin(a),
+            };
+          });
+          g.fillStyle(0x1d130f, 1);
+          for (const q of spine) g.fillCircle(q.x, q.y, q.r + 6);
+          g.fillStyle(0xa87f68, 1);
+          for (const q of spine) g.fillCircle(q.x, q.y, q.r);
+          g.fillStyle(0xd8b79a, 0.55);
+          for (const q of spine) g.fillCircle(q.x - 5, q.y - q.r * 0.42, q.r * 0.5);
+          // Les anneaux, et le sel qui colle encore.
+          g.lineStyle(4, 0x4a3026, 0.75);
+          spine.forEach((q, i) => {
+            if (i % 3 !== 1) return;
+            const a = (i / 26) * Math.PI;
+            const [nx, ny] = [-Math.cos(a), -Math.sin(a)];
+            g.lineBetween(q.x - nx * q.r, q.y - ny * q.r, q.x + nx * q.r, q.y + ny * q.r);
+          });
+        },
+        onComplete: done,
+      });
+      return;
+    }
+    // Berthe : une patte descend, pince, et remonte.
+    const leg = { k: 0 };
+    this.scene.tweens.add({
+      targets: leg,
+      k: 1,
+      duration: 520,
+      yoyo: true,
+      hold: 260,
+      ease: 'Cubic.easeIn',
+      onUpdate: () => {
+        const y = p.y - 60 - 900 * (1 - leg.k);
+        g.clear();
+        g.lineStyle(26, 0x1a1512, 1).lineBetween(p.x + 60, y - 1200, p.x, y);
+        g.lineStyle(16, 0xb8a98f, 1).lineBetween(p.x + 60, y - 1200, p.x, y);
+        for (const dx of [-54, 0, 50]) {
+          g.lineStyle(20, 0x1a1512, 1).lineBetween(p.x, y, p.x + dx, y + 62);
+          g.lineStyle(11, 0xb8a98f, 1).lineBetween(p.x, y, p.x + dx, y + 62);
+        }
+      },
+      onComplete: done,
+    });
   }
 
   /** Bulle au-dessus de quelqu'un. */
@@ -745,6 +917,60 @@ function wheel(
   g.fillStyle(0xd9b36a, 1).fillCircle(hub.x, hub.y, 3.5);
 }
 
+/** Le bras du mangonneau, au milieu de son char. */
+function mangonel(
+  g: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  whole: boolean,
+  phase: number,
+): void {
+  const foot = gridToScreen(x + 1.5, y + 1, DECK + 1);
+  const tip = whole
+    ? gridToScreen(x + 3.1, y + 1, DECK + 4.4 + Math.sin(phase * 0.6) * 0.08)
+    : gridToScreen(x + 3.4, y + 1.6, DECK + 0.6);
+  for (const dy of [0.6, 1.4]) {
+    const a = gridToScreen(x + 0.9, y + dy, DECK);
+    const b = gridToScreen(x + 2.1, y + dy, DECK);
+    const top = gridToScreen(x + 1.5, y + dy, DECK + 2.6);
+    g.lineStyle(8, 0x1c120c, 1).strokePoints([a, top, b], false);
+    g.lineStyle(4, 0x7a5a3a, 1).strokePoints([a, top, b], false);
+  }
+  g.lineStyle(10, 0x1c120c, 1).lineBetween(foot.x, foot.y, tip.x, tip.y);
+  g.lineStyle(5, 0x9a7448, 1).lineBetween(foot.x, foot.y, tip.x, tip.y);
+  if (!whole) return;
+  g.fillStyle(0x24150d, 1).fillCircle(tip.x, tip.y, 13);
+  g.fillStyle(0xff8a3c, 0.75 + 0.2 * Math.sin(phase)).fillCircle(tip.x, tip.y - 2, 8);
+}
+
+/** Le tremplin, planche relevée au bord ; le harpon, sur son pied. */
+function gearOn(
+  g: Phaser.GameObjects.Graphics,
+  gear: 'ramp' | 'harpoon',
+  x: number,
+  y: number,
+  w: number,
+): void {
+  if (gear === 'ramp') {
+    const y1 = y + 3.4;
+    const quad = [
+      gridToScreen(x + w - 3.2, y1 - 1, DECK),
+      gridToScreen(x + w - 1.8, y1 - 1, DECK),
+      gridToScreen(x + w - 1.8, y1 + 0.5, DECK + 1.1),
+      gridToScreen(x + w - 3.2, y1 + 0.5, DECK + 1.1),
+    ];
+    g.fillStyle(0xb98d45, 1).fillPoints(quad, true);
+    g.lineStyle(3, 0x2a1a10, 1).strokePoints(quad, true, true);
+    return;
+  }
+  const foot = gridToScreen(x + w - 1.4, y + 3.3, DECK);
+  const top = gridToScreen(x + w - 1.4, y + 3.3, DECK + 1.6);
+  const tip = gridToScreen(x + w - 0.6, y + 4.6, DECK + 1.9);
+  g.lineStyle(7, 0x1c120c, 1).lineBetween(foot.x, foot.y, top.x, top.y);
+  g.lineStyle(9, 0x1c120c, 1).lineBetween(top.x, top.y, tip.x, tip.y);
+  g.lineStyle(4, 0xd8cdb8, 1).lineBetween(top.x, top.y, tip.x, tip.y);
+}
+
 /** Éperon des chars, et miroir de la Chaire. */
 function prow(
   g: Phaser.GameObjects.Graphics,
@@ -752,13 +978,14 @@ function prow(
   y: number,
   h: number,
   mirror: boolean,
+  metal = 0xc8bfae,
 ): void {
   const mid = y + h / 2 - 0.5;
   const tip = gridToScreen(x - 1.5, mid, 1.1);
   const a = gridToScreen(x - 0.5, mid - 0.5, 1.7);
   const b = gridToScreen(x - 0.5, mid + 0.5, 0.9);
   g.fillStyle(0x15100d, 1).fillPoints([tip, a, b], true);
-  g.fillStyle(0xc8bfae, 1).fillTriangle(tip.x, tip.y, a.x, a.y + 4, b.x, b.y - 5);
+  g.fillStyle(metal, 1).fillTriangle(tip.x, tip.y, a.x, a.y + 4, b.x, b.y - 5);
   if (!mirror) return;
   const m = gridToScreen(x + 4.2, mid, 5);
   g.fillStyle(0x2a1a10, 1).fillCircle(m.x, m.y, 27);

@@ -4,6 +4,7 @@ import { applyDamage, log, rollDice } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
 import type { FootFx, FootOption } from '../data/foot.ts';
+import { BEASTS } from '../data/beasts.ts';
 import { ROAD_EVENTS } from '../data/roadEvents.ts';
 import { FACTIONS } from '../data/scenes.ts';
 import { WAGONS, MAX_WAGONS } from '../data/wagons.ts';
@@ -26,6 +27,9 @@ const FLAG_GIFTS: Readonly<Record<string, string>> = {
   'eteints-facteur': 'La nuit, un Éteint de moins à bord à chaque round',
   'brasse-ami': 'Brasse enverra deux Frondeurs dans un combat difficile, une fois par acte',
   'douane-plans': 'Les barrages de la Compagnie vous laissent passer',
+  'libre-ver': `${BEASTS.ver.name}, à appeler une fois par combat. ${BEASTS.ver.effect}`,
+  'libre-raie': `${BEASTS.raie.name}, à appeler une fois par combat. ${BEASTS.raie.effect}`,
+  'libre-echassiere': `${BEASTS.echassiere.name}, à appeler une fois par combat. ${BEASTS.echassiere.effect}`,
   masque: 'Votre héros : +1 à la CA jusqu’au bout',
 };
 

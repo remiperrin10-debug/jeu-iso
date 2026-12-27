@@ -13,11 +13,19 @@ import { matchMaker } from '@colyseus/core';
 import type { PublicUser } from './accounts.ts';
 import { context, ROOT } from './context.ts';
 import type { GameState } from '@jeu-iso/shared';
-import { SECOND_HALF, WAVE_COUNT, cleanTier, kitById, upgradeState } from '@jeu-iso/shared';
+import {
+  SECOND_HALF,
+  WAVE_COUNT,
+  cleanRoadScore,
+  cleanTier,
+  compareRoad,
+  kitById,
+  upgradeState,
+} from '@jeu-iso/shared';
 import type { PartieData } from './game.ts';
 import { newPartieData, newSurvivalData } from './game.ts';
 import type { NewScore, PartieMode, PartieRow } from './store.ts';
-import { better, isChallengerScore, tierOf, playedInBrowser } from './store.ts';
+import { better, isChallengerScore, roadTable, tierOf, playedInBrowser } from './store.ts';
 import { MAX_PLAYERS, PartieRoom } from './partieRoom.ts';
 
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -541,6 +549,44 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
       }
       await context().store.addAnswer((req.user as PublicUser).id, kit.id, variant);
       res.json({ ok: true });
+    }),
+  );
+  // Rogue Road : le classement, et ce que ce joueur a déjà battu.
+  app.get(
+    '/api/route',
+    route('user', async (req, res) => {
+      const me = (req.user as PublicUser).id;
+      const rows = await context().store.listRoad();
+      const mine = await context().store.listRoad(me);
+      const table = roadTable(rows).slice(0, 20);
+      let rank = 0;
+      res.json({
+        ok: true,
+        scores: table.map((r, i) => {
+          const prev = table[i - 1];
+          if (!prev || compareRoad(prev, r) !== 0) rank = i + 1;
+          return { ...r, userId: undefined, seed: undefined, rank, mine: r.userId === me };
+        }),
+        record: {
+          degree: mine.reduce((n, r) => (r.won ? Math.max(n, r.degree) : n), -1),
+          bosses: [1, 2, 3].filter((a) => mine.some((r) => r.act > a || r.won)),
+        },
+      });
+    }),
+  );
+  app.post(
+    '/api/route',
+    route('user', async (req, res) => {
+      const score = cleanRoadScore(req.body);
+      if (!score) {
+        res.status(400).json({ ok: false, error: 'Partie illisible.' });
+        return;
+      }
+      const me = req.user as PublicUser;
+      await context().store.addRoad(me.id, me.pseudo, score);
+      const table = roadTable(await context().store.listRoad());
+      const at = table.findIndex((r) => r.userId === me.id);
+      res.json({ ok: true, rank: at + 1, total: table.length });
     }),
   );
   app.get(

@@ -84,6 +84,28 @@ const PROMISED: Arrival = {
   extra: true,
 };
 
+/** Le mangonneau d'une élite, ou d'un Midi qui a appris à viser. */
+export const BATTERY: Arrival = {
+  id: 'batterie-plus',
+  round: 1,
+  kind: 'batterie',
+  name: 'Mangonneau du Zénith',
+  side: 'north',
+  rear: 0,
+  crew: [DRIVER_ID, LANCER, CAVALIER],
+};
+/** Au cinquième degré, il conduit le dernier convoi. */
+export const LAST_RIDE: Arrival = {
+  id: 'dernier',
+  round: 4,
+  kind: 'chaire',
+  name: 'Le char blanc',
+  side: 'north',
+  rear: 1,
+  crew: [DRIVER_ID, MIDI_ID, LANCER, CAVALIER, TORCH_ID],
+  notice: 'Le char blanc remonte par le nord. Monseigneur Midi conduit lui-même.',
+};
+
 /** Les rencontres à l'arrêt, telles qu'on les annonce sur la carte. */
 const parked = (
   id: SceneId,
@@ -559,12 +581,12 @@ export const PURSUITS: readonly Pursuit[] = [
       {
         id: 'lourd-1',
         round: 3,
-        kind: 'lourd',
-        name: 'Char au four',
+        kind: 'batterie',
+        name: 'Mangonneau au four',
         side: 'south',
         rear: 0,
-        crew: [DRIVER_ID, SPITTER, LANCER, CAVALIER, CAVALIER],
-        notice: 'Un char lourd remonte par le sud, un Cracheur de feu à bord.',
+        crew: [DRIVER_ID, SPITTER, LANCER, CAVALIER],
+        notice: 'Un char à mangonneau remonte par le sud, un Cracheur de feu à bord.',
       },
       {
         id: 'lourd-2',
@@ -794,11 +816,11 @@ export const PURSUITS: readonly Pursuit[] = [
       {
         id: 'char-1',
         round: 1,
-        kind: 'char',
-        name: 'Char à deux moteurs',
+        kind: 'batterie',
+        name: 'Mangonneau à deux bras',
         side: 'south',
         rear: 0,
-        crew: [DRIVER_ID, HARPOON, BOMBER],
+        crew: [DRIVER_ID, BOMBER, HARPOON],
       },
       PROMISED,
       {

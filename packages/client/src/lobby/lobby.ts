@@ -3,6 +3,7 @@
  * « Nouvelle partie », « Rejoindre » par code, « Mes parties », mot de passe, administration.
  * Le jeu hors ligne reste accessible sans compte ni serveur.
  */
+import type { RoadScore } from '@jeu-iso/shared';
 import { SURVIVAL_MAPS, dailyChallenge, dailyDate, pactById, waveLabel } from '@jeu-iso/shared';
 import './lobby.css';
 import type { PublicUser } from '../net/api.ts';
@@ -20,11 +21,14 @@ export interface LobbyHooks {
   playSaved(code: string): Promise<void>;
   /** Run de survie sans compte ni sauvegarde. */
   playTrial(): void;
-  /** Rogue Road (en chantier) : sans compte, gardé dans ce navigateur. */
+  /** Rogue Road : avec ou sans compte, gardé dans ce navigateur. */
   playRoad(): void;
   /** Lot 7 : essai du magicien de niveau 3 et des convocations (hors ligne). */
   playEssai(): void;
 }
+
+/** Une ligne du classement de Rogue Road. */
+type RoadLine = RoadScore & { rank: number; pseudo: string; mine: boolean };
 
 /** Lot 7, étape 4 : une ligne du tableau des meilleurs scores. */
 interface ScoreLine {
@@ -211,7 +215,7 @@ export class Lobby {
       ...this.head(),
       h('p', {}, h('span', { class: 'acc-spinner' }), 'Connexion au serveur…'),
       h('p', { class: 'hint' }, ''),
-      h('div', { class: 'acc-foot' }, this.soloButton(), this.roadButton('btn')),
+      h('div', { class: 'acc-foot' }, this.roadButton('btn primary'), this.soloButton()),
     );
     const info = await api<{ base: 'postgres' | 'memoire' }>('/api/info', { timeoutMs: 75000 });
     window.clearTimeout(slow);
@@ -360,7 +364,7 @@ export class Lobby {
         { class: 'hint' },
         'Mot de passe oublié ? Demande à l’administrateur (le tout premier compte créé) de le réinitialiser.',
       ),
-      h('div', { class: 'acc-foot' }, this.soloButton(), this.roadButton('btn')),
+      h('div', { class: 'acc-foot' }, this.roadButton('btn primary'), this.soloButton()),
     );
     window.setTimeout(() => pseudo.focus(), 30);
   }
@@ -481,6 +485,8 @@ export class Lobby {
       h(
         'div',
         { class: 'acc-cols' },
+        // Rogue Road d'abord ; la survie reste juste après.
+        this.roadBox(),
         FULL_MENU &&
           h(
             'div',
@@ -529,7 +535,6 @@ export class Lobby {
           ),
         ),
         this.dailyBox(),
-        this.roadBox(),
       ),
       this.homeMsg,
       this.gamesBox,
@@ -633,13 +638,13 @@ export class Lobby {
     );
   }
 
-  private roadButton(cls: string, label = 'Rogue Road (en chantier)'): HTMLElement {
+  private roadButton(cls: string, label = 'Rogue Road'): HTMLElement {
     return h(
       'button',
       {
         class: cls,
         type: 'button',
-        title: 'Une poursuite de dix rounds, sans compte ; la partie reste dans ce navigateur',
+        title: 'Sans compte, la partie reste dans ce navigateur',
         onclick: () => {
           this.hide();
           this.hooks.playRoad();
@@ -649,17 +654,58 @@ export class Lobby {
     );
   }
 
+  private roadScores: HTMLElement | null = null;
+
   private roadBox(): HTMLElement {
+    this.roadScores = h('div', { class: 'acc-daily-scores' });
     return h(
       'div',
       { class: 'acc-box acc-survie acc-road' },
-      h('h2', {}, 'Rogue Road', h('small', {}, ' en chantier')),
+      h('h2', {}, 'Rogue Road'),
       h(
         'p',
         { class: 'hint' },
-        'Un convoi de wagons, une bête à demi machine, et les Cavaliers du Zénith tout autour. Trois poursuites, et deux haltes pour agrandir le convoi. Pas de score ; la partie reste dans ce navigateur.',
+        'Un convoi de wagons, une bête à demi machine, la nuit derrière et Monseigneur Midi devant. Trois actes, trois boss, dix héros, et cinq degrés à ouvrir. La partie en cours reste dans ce navigateur ; le résultat entre au classement.',
       ),
       this.roadButton('btn primary big', 'Prendre la route'),
+      this.roadScores,
+    );
+  }
+
+  /** Classement de la Route : la meilleure partie de chacun. */
+  private async refreshRoad(): Promise<void> {
+    const box = this.roadScores;
+    if (!box) return;
+    const r = await api<{ scores: RoadLine[] }>('/api/route');
+    if (!r.ok) return;
+    box.replaceChildren(
+      r.scores.length === 0
+        ? h('p', { class: 'hint' }, 'Personne n’est encore au classement.')
+        : h(
+            'table',
+            { class: 'acc-score-table' },
+            h(
+              'tbody',
+              {},
+              ...r.scores
+                .slice(0, 10)
+                .map((x) =>
+                  h(
+                    'tr',
+                    { class: x.mine ? 'mine' : '' },
+                    h('td', { class: 'rank' }, `${x.rank}`),
+                    h('td', {}, x.pseudo),
+                    h('td', {}, x.hero),
+                    h(
+                      'td',
+                      {},
+                      `${x.degree ? `Degré ${x.degree} · ` : ''}${x.won ? (x.ending ?? 'au bout') : `acte ${'I'.repeat(x.act)}, étape ${x.leg}`}`,
+                    ),
+                    h('td', { class: 'num' }, `${x.chariots} char${x.chariots > 1 ? 's' : ''}`),
+                  ),
+                ),
+            ),
+          ),
     );
   }
 
@@ -750,6 +796,7 @@ export class Lobby {
   private async refreshGames(): Promise<void> {
     void this.refreshScores();
     void this.refreshDaily();
+    void this.refreshRoad();
     const box = this.gamesBox;
     if (!box) return;
     const r = await api<{ parties: PartieSummary[] }>('/api/parties');
