@@ -1,7 +1,7 @@
 /**
  * Rogue Riders, lot 7 : tomber à 0 PV ne supprime plus un Rider. Qui tombe s'affaiblit (un
- * cinquième de ses PV maximum, trois fois au plus), et un Rider a en plus −1 à tout par chute, sans
- * limite (data/wornOut.ts). Seule la défaite du boss de l'acte l'efface (Rémi, 28/12/2026).
+ * cinquième de ses PV maximum, trois fois au plus) et prend −1 à tout par chute, sans limite
+ * (data/wornOut.ts), Capitaine compris. Seule la défaite du boss de l'acte l'efface (Rémi, 28/12/2026).
  */
 import type { Ctx } from '../combat/core.ts';
 import { log } from '../combat/core.ts';
@@ -13,7 +13,7 @@ import { freeDeck } from './halt.ts';
 import { ROAD_MAP } from './layout.ts';
 import { hasCard } from './owned.ts';
 
-/** Le héros et ses recrues. */
+/** Le Capitaine et ses Riders. */
 export const crewOf = (s: GameState): Creature[] =>
   s.creatures.filter((c) => (c.id === s.survival?.heroId || !!c.companion) && !c.structure);
 
@@ -38,9 +38,12 @@ export function liftFallen(ctx: Ctx, afoot = false): string[] {
     if (!down) continue;
     const before = c.worn ?? 0;
     const step = wornStep(s, c);
+    // Relevé puis retombé dans le même combat : chaque chute compte.
+    const lost = step * Math.max(1, c.fell ?? 1);
+    delete c.fell;
     // Avant le PV : une vieille sauvegarde n'a pas encore de compte de chutes.
-    if (c.companion) c.falls = (c.falls ?? c.worn ?? 0) + (hasCard(s, 'personne') ? 0.5 : 1);
-    c.worn = Math.min(WORN_MOST * step, before + step);
+    c.falls = (c.falls ?? c.worn ?? 0) + lost;
+    c.worn = Math.min(WORN_MOST * step, before + lost);
     names.push(c.name);
     const max = maxHpOf(ctx.world, c);
     if (c.dead || c.unconscious) {

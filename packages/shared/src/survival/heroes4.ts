@@ -17,7 +17,7 @@ export const SOURDINE: KitDef = {
   story:
     'Il s’est allumé, il a sauté, il a crié « Soyez témoins ! », et tout le monde regardait de l’autre côté. Il s’est relevé dans un trou fumant, très gêné.',
   power:
-    'Une fois par round, pour 1 action, il s’allume : 3d6 de feu à tous les ennemis à 10 ft (Réflexes), plus 1d6 par tranche de 10 PV qu’il y laisse. Il s’allume aussi tout seul quand il tombe à 0 PV, si ce n’est pas déjà fait ce round-ci. Si un héros ou une recrue le voit, il se relève à 1 PV. Finir un combat à terre ne l’affaiblit que de 10 %, au lieu de 20.',
+    'Une fois par round, pour 1 action, il s’allume : 3d6 de feu à tous les ennemis à 10 ft (Réflexes), plus 1d6 par tranche de 10 PV qu’il y laisse. Il s’allume aussi tout seul quand il tombe à 0 PV, si ce n’est pas déjà fait ce round-ci. Si l’un des vôtres le voit, il se relève à 1 PV. Finir un combat à terre l’affaiblit deux fois moins : 10 % de PV maximum, et −1 à tout une chute sur deux.',
   price: 'Si personne ne le voit, il meurt vraiment.',
   relic: {
     name: 'Allumette d’avance',

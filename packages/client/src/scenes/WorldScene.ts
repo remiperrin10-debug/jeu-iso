@@ -186,7 +186,7 @@ import {
   spellForm,
   wornById,
 } from '@jeu-iso/shared';
-import { FADE_MS, UI_BAR_HEIGHT } from '../config.ts';
+import { FADE_MS, FIXED_ZOOM, ROAD_ZOOM_MAX, ROAD_ZOOM_MIN, UI_BAR_HEIGHT } from '../config.ts';
 import { ZoneArt } from '../render/zoneArt.ts';
 import { CameraController } from '../input/cameraController.ts';
 import { bindShortcuts } from '../input/shortcuts.ts';
@@ -403,6 +403,8 @@ const lastSlotX = (s: GameState): number => slotX(s, lastSlot(s));
 
 /** Hauteur que prend en bas la fenêtre « Que tente le Cocher ? ». */
 const ORDERS_PX = 230;
+/** Étapes où la fenêtre de la halte occupe la gauche. */
+const HALTED: readonly string[] = ['crew', 'halt', 'approach'];
 
 export class WorldScene extends Phaser.Scene {
   private session!: Session;
@@ -572,7 +574,11 @@ export class WorldScene extends Phaser.Scene {
       selectAll: () => {
         if (!this.session.state.combat) this.selectAll();
       },
-      centerOnSelection: () => this.centerOnSelection(true),
+      centerOnSelection: () => {
+        // Sur la Route, Espace remet tout le convoi à l'écran.
+        if (this.road && this.framed) this.frameRoad(this.framed.covered, this.framed.panel);
+        else this.centerOnSelection(true);
+      },
       toggleGrid: () => {
         if (!letterTaken(this.game, 'G')) this.debug.toggle(this.index);
       },
@@ -1454,21 +1460,57 @@ export class WorldScene extends Phaser.Scene {
   // -------------------------------------------------------------------------
   // Rogue Riders : véhicules
 
-  /** Toute la largeur de la route à l'écran. */
-  private frameRoad(covered = 0, left = 0): void {
+  /**
+   * Tout le convoi à l'écran, au zoom qu'il faut. `covered` : hauteur cachée en bas par une fenêtre ;
+   * `panel` : la halte occupe la gauche.
+   */
+  private frameRoad(covered = 0, panel = false): void {
     const cam = this.cameras.main;
+    const { width, height } = this.scale;
+    const left = panel ? this.panelPx() : 0;
     // De Grand-Mère à la place derrière le dernier wagon, plus un char.
     const end = lastSlotX(this.session.state) + 4;
-    const zoom = Math.min(
-      cam.zoom,
-      Math.max(0.5, ((this.scale.width - left) * (left ? 44 : 33)) / 2050 / end),
-    );
-    cam.zoomTo(zoom, 700, 'Sine.easeInOut');
-    const at = gridToScreen(end / 2 - 0.5, 10.6, 1);
-    // `covered` : hauteur d'écran cachée en bas par une fenêtre.
     // Et le bandeau de la poursuite, en haut.
-    const top = left ? 0 : 70;
+    const top = panel ? 0 : 70;
+    // Un écran très large serait trop bas : les deux bords de la route doivent tenir aussi.
+    const zoom = Phaser.Math.Clamp(
+      Math.min(
+        ((width - left) * (panel ? 44 : 33)) / 2050 / end,
+        (height - top) / ((end + 19) * 16 + 60),
+      ),
+      ROAD_ZOOM_MIN,
+      ROAD_ZOOM_MAX,
+    );
+    this.framed = { covered, panel, key: this.frameKey() };
+    cam.zoomTo(zoom, 700, 'Sine.easeInOut', true);
+    const at = gridToScreen(end / 2 - 0.5, 10.6, 1);
     this.cameraCtl.centerOn(at.x - left / 2 / zoom, at.y + (covered - top) / 2 / zoom, true);
+  }
+
+  private framed: { covered: number; panel: boolean; key: string } | null = null;
+  private readonly panelPx = (): number => Math.min(580, this.scale.width * 0.4);
+  /** Ce qui change le cadre : la longueur du convoi et la taille de la fenêtre. */
+  private frameKey(): string {
+    return `${lastSlotX(this.session.state)}|${this.scale.width}x${this.scale.height}`;
+  }
+
+  /** Vue figée : le jeu cadre la Route ; partout ailleurs, le zoom ne bouge pas. */
+  private keepFraming(): void {
+    const cam = this.cameras.main;
+    if (!this.road) {
+      this.framed = null;
+      if (cam.zoom === FIXED_ZOOM) return;
+      cam.zoomEffect.reset();
+      cam.setZoom(FIXED_ZOOM);
+      return;
+    }
+    if (this.busy || this.wasAt || this.framed?.key === this.frameKey()) return;
+    const step = this.session.state.road?.step ?? '';
+    const last = this.framed ?? {
+      covered: step === 'salvo' ? 170 : 0,
+      panel: HALTED.includes(step),
+    };
+    this.frameRoad(last.covered, last.panel);
   }
 
   /** À pied : l'équipe va jusqu'à cet endroit. */
@@ -1491,9 +1533,8 @@ export class WorldScene extends Phaser.Scene {
       // À pied : la carte entière, à droite de la liste.
       this.haltSeen = road.walk.id;
       const { width, height } = this.index.def;
-      const left = Math.min(580, this.scale.width * 0.4);
-      const zoom = Math.max(0.5, (this.scale.width - left) / ((width + height) * 34));
-      this.cameras.main.setZoom(Math.min(1, zoom));
+      const left = this.panelPx();
+      this.keepFraming();
       const at = gridToScreen(width / 2, height / 2, 0);
       this.cameraCtl.centerOn(at.x - left / 2 / this.cameras.main.zoom, at.y, false);
     }
@@ -1502,11 +1543,11 @@ export class WorldScene extends Phaser.Scene {
       if (now !== this.haltSeen) this.frameRoad(170);
       this.haltSeen = now;
     }
-    if (!road || !['crew', 'halt', 'approach'].includes(road.step) || this.queue.length > 0) return;
+    if (!road || !HALTED.includes(road.step) || this.queue.length > 0) return;
     const key = `${road.step}${road.stage ?? 1}:${road.vehicles.length}`;
     if (key === this.haltSeen) return;
     this.haltSeen = key;
-    this.frameRoad(0, Math.min(580, this.scale.width * 0.4));
+    this.frameRoad(0, true);
   }
   private haltSeen = '';
 
@@ -5641,6 +5682,7 @@ export class WorldScene extends Phaser.Scene {
   override update(_time: number, delta: number): void {
     if (!this.mapView) return;
     this.cameraCtl.update(delta);
+    this.keepFraming();
     this.updatePace();
     if (this.tour && this.session.state.combat) this.endTour();
 

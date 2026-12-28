@@ -1,5 +1,5 @@
 /**
- * Rogue Riders : ce que coûtent les chutes à 0 PV d'un Rider (demande de Rémi, 28/12/2026). Chaque
+ * Rogue Riders : ce que coûtent les chutes à 0 PV du Capitaine et de ses Riders (Rémi, 28/12/2026). Chaque
  * chute retire 1 à la CA, aux jets d'attaque, aux DD, aux sauvegardes, à la Perception et aux
  * compétences, jusqu'à la défaite du boss de l'acte. Le profil entier baisse, comme l'ajustement
  * « faible » de Monster Core p. 6 : le moteur, l'ordinateur et les fiches lisent les mêmes chiffres.
@@ -7,9 +7,8 @@
 import type { Creature, World } from '../state/types.ts';
 import type { CreatureTemplate } from './templates.ts';
 
-/** Le malus en cours. Le Capitaine n'en a pas : ses chutes ne lui coûtent que des PV maximum. */
-export const wornPenalty = (c: Creature): number =>
-  c.companion ? Math.floor(c.falls ?? c.worn ?? 0) : 0;
+/** Le malus en cours, pour le Capitaine comme pour ses Riders. */
+export const wornPenalty = (c: Creature): number => Math.floor(c.falls ?? c.worn ?? 0);
 
 const lowered = new WeakMap<CreatureTemplate, Map<number, CreatureTemplate>>();
 

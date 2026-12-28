@@ -1,7 +1,7 @@
 /**
  * Rogue Riders : le lance-flammes monté sur un wagon (demande de Rémi, 28/12/2026). Il se sert comme
  * la baliste, un tir par round, mais souffle un cône : tout ce qui s'y trouve brûle, les vôtres
- * compris. Portée, dés et DD sont des choix du jeu, calés sur les pots à braise ennemis.
+ * compris. Portée, dés et DD sont des choix du jeu.
  */
 import { hurtVehicle } from '../road/falls.ts';
 import { ROAD_MAP, chariotsOf, vehicleCells } from '../road/layout.ts';
@@ -28,7 +28,8 @@ import { basicSaveFactor } from './spells.ts';
 export const FLAMER_FEET = 25;
 const veteran = (s: GameState): boolean => (s.survival?.level ?? 3) >= 5;
 export const flamerDice = (s: GameState): number => (veteran(s) ? 4 : 3);
-export const flamerDc = (s: GameState): number => (veteran(s) ? 20 : 18);
+/** 15 + niveau de l'équipe : 18 au niveau 3 (Rémi, 28/12/2026). */
+export const flamerDc = (s: GameState): number => 15 + (s.survival?.level ?? 3);
 
 /** Lance-flammes debout à portée de main. */
 export const flamerInReach = (s: GameState, c: Creature): Creature | undefined =>

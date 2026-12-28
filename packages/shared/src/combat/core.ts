@@ -458,7 +458,7 @@ export function statusPenalty(
 }
 
 /**
- * Rogue Riders : le profil d'un Rider tombé compte déjà ses chutes. On les sort du premier chiffre
+ * Rogue Riders : le profil de qui est tombé compte déjà ses chutes. On les sort du premier chiffre
  * pour les montrer à part, partout où le détail d'un jet se lit.
  */
 function showFalls(c: Creature, parts: ModifierPart[]): ModifierPart[] {
@@ -1839,7 +1839,10 @@ export function increaseDying(ctx: Ctx, c: Creature, by: number): void {
 }
 
 function knockOut(ctx: Ctx, c: Creature, critical: boolean): void {
-  if (ctx.s.road && c.side === 'party') c.downed = true;
+  if (ctx.s.road && c.side === 'party') {
+    c.downed = true;
+    c.fell = (c.fell ?? 0) + 1;
+  }
   c.hp = 0;
   c.unconscious = true;
   c.asleep = false;

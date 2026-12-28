@@ -41,8 +41,13 @@ export const FADE_MS = 300;
 /** Hauteur de la barre de portraits en bas de l'écran. */
 export const UI_BAR_HEIGHT = 76;
 
-export const ZOOM_MIN = 0.5;
-export const ZOOM_MAX = 2;
+/**
+ * Vue figée (Rémi, 28/12/2026) : la molette ne fait rien. Partout le même zoom, sauf sur la Route,
+ * où le jeu le règle pour que le convoi entier tienne à l'écran, entre ces deux bornes.
+ */
+export const FIXED_ZOOM = 1;
+export const ROAD_ZOOM_MIN = 0.4;
+export const ROAD_ZOOM_MAX = 1.25;
 /** Vitesse de défilement de la caméra au clavier, en pixels écran par seconde. */
 export const CAMERA_SPEED = 700;
 

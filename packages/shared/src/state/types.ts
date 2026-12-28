@@ -87,8 +87,9 @@ export interface Creature {
   chief?: boolean;
   /** Rogue Riders : affaibli (chutes à 0 PV depuis le dernier boss) ; tombé pendant ce combat. */
   worn?: number;
-  /** Rider : chutes à 0 PV, −1 à tout chacune (data/wornOut.ts). */
+  /** Chutes à 0 PV, −1 à tout chacune (data/wornOut.ts) ; celles de ce combat-ci. */
   falls?: number;
+  fell?: number;
   downed?: boolean;
   /** Venu aider, le temps d'un combat. */
   helper?: boolean;

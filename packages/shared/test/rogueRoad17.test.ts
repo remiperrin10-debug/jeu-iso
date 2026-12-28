@@ -1,4 +1,4 @@
-/** Rogue Riders, demandes du 28/12/2026 (12 h 49) : chaque chute à 0 PV coûte −1 à tout au Rider. */
+/** Rogue Riders, demandes du 28/12/2026 (12 h 49) : chaque chute à 0 PV coûte −1 à tout. */
 import { describe, expect, it } from 'vitest';
 import {
   attacksOf,
@@ -122,13 +122,17 @@ describe('Un Rider tombé à 0 PV', () => {
     expect(wornPenalty(who(s, 'Bram'))).toBe(0);
   });
 
-  it('le Capitaine ne perd que des PV maximum', () => {
+  it('le Capitaine aussi, et chaque chute du même combat compte', () => {
     const s = fresh();
     const c = who(s, 'Ost');
     const w = worldFor(world, s);
     const ac = sum(defenseParts(w, c, 'none', []));
     fall(s, c);
     expect(c.worn).toBe(1);
-    expect(sum(defenseParts(w, c, 'none', []))).toBe(ac);
+    expect(sum(defenseParts(w, c, 'none', []))).toBe(ac - 1);
+    c.fell = 2;
+    fall(s, c);
+    expect(wornPenalty(c)).toBe(3);
+    expect(c.fell).toBeUndefined();
   });
 });

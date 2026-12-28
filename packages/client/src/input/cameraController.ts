@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
-import { CAMERA_SPEED, ZOOM_MAX, ZOOM_MIN } from '../config.ts';
+import { CAMERA_SPEED } from '../config.ts';
 
 /**
- * Caméra (F4) : ZQSD et flèches pour défiler, glisser avec le clic droit,
- * molette pour zoomer de 0,5 à 2 (vers le curseur).
+ * Caméra (F4) : ZQSD et flèches pour défiler, glisser avec le clic droit. Pas de zoom à la main :
+ * la vue est figée, comme dans Baldur's Gate 2 (voir `keepFraming` dans WorldScene).
  * Les lettres sont lues par leur code de touche : sur un clavier AZERTY, ZQSD tombe sous la main gauche.
  */
 export class CameraController {
@@ -45,31 +45,10 @@ export class CameraController {
     scene.input.on('pointerup', () => {
       this.dragging = false;
     });
-
-    scene.input.on(
-      'wheel',
-      (pointer: Phaser.Input.Pointer, _objects: unknown[], _dx: number, dy: number) => {
-        const cam = scene.cameras.main;
-        const next = Phaser.Math.Clamp(cam.zoom * (dy > 0 ? 0.9 : 1 / 0.9), ZOOM_MIN, ZOOM_MAX);
-        this.zoomAt(next, pointer.x, pointer.y);
-      },
-    );
   }
 
   get isDragging(): boolean {
     return this.dragging;
-  }
-
-  /** Change le zoom en gardant fixe le point du monde situé sous (sx, sy). */
-  zoomAt(zoom: number, sx: number, sy: number): void {
-    const cam = this.scene.cameras.main;
-    const halfW = cam.width / 2;
-    const halfH = cam.height / 2;
-    const worldX = cam.scrollX + halfW + (sx - halfW) / cam.zoom;
-    const worldY = cam.scrollY + halfH + (sy - halfH) / cam.zoom;
-    cam.setZoom(zoom);
-    cam.scrollX = worldX - halfW - (sx - halfW) / zoom;
-    cam.scrollY = worldY - halfH - (sy - halfH) / zoom;
   }
 
   centerOn(x: number, y: number, animate: boolean): void {

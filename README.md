@@ -99,7 +99,7 @@ Prérequis : **Node.js 22.18 ou plus récent** (il exécute directement le TypeS
 | Tout le groupe                             | A (le personnage sélectionné en premier reste le meneur)                 |
 | Centrer la caméra sur la sélection         | Espace                                                                   |
 | Déplacer la caméra                         | ZQSD, flèches, ou clic droit glissé                                      |
-| Zoom (0,5 à 2)                             | Molette                                                                  |
+| Zoom                                       | Aucun à la main : la vue est figée (`keepFraming` dans `WorldScene.ts`)  |
 | Grille de debug (hauteur, couche, terrain) | G (ou F1)                                                                |
 | Compteur d'images par seconde              | P (ou F2)                                                                |
 | Lancer un combat                           | Clic sur un ennemi                                                       |
@@ -726,8 +726,10 @@ Retours de Rémi du 28/12/2026.
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 
 - **Noms** : le mode s'appelle Rogue Riders ; le héros y est le Capitaine, les recrues sont les Riders. Seuls les textes changent : `road/`, `?route=midi`, la clé `jeuIso.route`, la table du classement et les tests `rogueRoad*` gardent leur nom. La survie garde « héros » et « renforts ».
-- **Chutes d'un Rider** (`falls`, `data/wornOut.ts`) : −1 à la CA, aux attaques, aux DD, aux sauvegardes, à la Perception et aux compétences par chute à 0 PV, sans limite, en plus des PV maximum. `profileOf` abaisse le profil entier, donc tout ce qui passe par `templateOf` suit (jets, ordinateur, fiches, événements) ; `showFalls` montre le malus à part dans le détail d'un jet. Les dégâts ne changent pas. Avec la carte « On ne laisse personne », une chute sur deux seulement. Le Capitaine ne perd que des PV maximum.
+- **Chutes** (`falls`, `data/wornOut.ts`) : −1 à la CA, aux attaques, aux DD, aux sauvegardes, à la Perception et aux compétences par chute à 0 PV, sans limite, en plus des PV maximum. `profileOf` abaisse le profil entier, donc tout ce qui passe par `templateOf` suit (jets, ordinateur, fiches, événements) ; `showFalls` montre le malus à part dans le détail d'un jet. Les dégâts ne changent pas. Le Capitaine y est soumis comme les Riders (13 h 13) ; relevé puis retombé dans le même combat, il compte deux chutes (`fell`). Une chute sur deux seulement avec la carte « On ne laisse personne », ou pour Sourdine. Un pouvoir qui relève aussitôt (Vesper, Sourdine, Larme de phénix) n'est pas une chute.
 - **Remise d'aplomb** : seulement quand le boss de l'acte est vaincu ; le payer ou le passer n'efface plus rien.
+- **Vue figée** (13 h 13) : la molette ne fait rien. Sur la Route, `frameRoad` choisit le zoom (0,4 à 1,25) pour que tout le convoi tienne, et recadre quand il s'allonge ou que la fenêtre change ; Espace y ramène. Partout ailleurs, `FIXED_ZOOM` (1). On déplace la vue au clavier ou au clic droit glissé.
+- **Lance-flammes** (13 h 13) : DD de Réflexes 15 + niveau de l'équipe.
 - Tests : `rogueRoad17.test.ts`.
 
 ## Structure du dépôt
