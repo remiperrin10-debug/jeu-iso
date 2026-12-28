@@ -1,5 +1,5 @@
 /**
- * Rogue Road : les cartes (demande de Rémi, 27/12/2026). On en trouve après les combats, chez les
+ * Rogue Riders : les cartes (demande de Rémi, 27/12/2026). On en trouve après les combats, chez les
  * marchands et dans certains lieux ; elles durent jusqu'au bout de la Route. Quatre familles, trois
  * raretés, et des marques : les cartes d'une même marque se renforcent. Inventions du jeu.
  */
@@ -7,8 +7,8 @@ import type { Rarity } from '../survival/cards.ts';
 
 export type RoadCardFamily = 'hero' | 'crew' | 'wagon' | 'beast';
 export const ROAD_CARD_FAMILIES: Readonly<Record<RoadCardFamily, string>> = {
-  hero: 'Héros',
-  crew: 'Recrues',
+  hero: 'Capitaine',
+  crew: 'Riders',
   wagon: 'Wagons',
   beast: 'Grand-Mère',
 };
@@ -116,7 +116,7 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     'crew',
     [],
     'Ceinturons de route',
-    'Vos recrues commencent chaque combat avec 8 PV temporaires.',
+    'Vos Riders commencent chaque combat avec 8 PV temporaires.',
   ),
   c('cuir', 1, 'beast', [], 'Cuir épais', 'Grand-Mère a 25 PV de plus.'),
   c(
@@ -199,7 +199,7 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     'crew',
     [],
     'On ne laisse personne',
-    'Qui tombe à 0 PV s’affaiblit deux fois moins.',
+    'Qui tombe à 0 PV s’affaiblit deux fois moins : 10 % de PV maximum, et −1 à tout une chute sur deux.',
   ),
   c('toles', 2, 'wagon', [], 'Tôles rivées', 'Tous vos wagons ont 3 de Solidité de plus.'),
   c(
@@ -251,14 +251,7 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     'Tous ensemble',
     'Chaque ordre réussi, sauf « Tenir droit », donne 6 PV temporaires aux vôtres sur le convoi.',
   ),
-  c(
-    'serment',
-    3,
-    'crew',
-    [],
-    'Serment de bord',
-    'Vos recrues ont +1 à l’attaque et +2 aux dégâts.',
-  ),
+  c('serment', 3, 'crew', [], 'Serment de bord', 'Vos Riders ont +1 à l’attaque et +2 aux dégâts.'),
   c(
     'coeur',
     3,

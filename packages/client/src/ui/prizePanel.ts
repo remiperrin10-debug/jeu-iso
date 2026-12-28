@@ -1,4 +1,4 @@
-/** Rogue Road : un combat gagné, trois récompenses, on en garde une. */
+/** Rogue Riders : un combat gagné, trois récompenses, on en garde une. */
 import type { GameState, RoadPrize, World } from '@jeu-iso/shared';
 import { formatMoney, goldOwned, holderOf, itemById, roadCardById } from '@jeu-iso/shared';
 import { h } from './dom.ts';
@@ -32,7 +32,7 @@ function face(v: PrizeView, x: RoadPrize): { rar: number; parts: (HTMLElement | 
         h(
           'span',
           { class: 'desc' },
-          `Pour les recrues, les soins, les armes et les cartes. Vous en aurez ${goldOwned(s) + x.po}.`,
+          `Pour les Riders, les soins, les armes et les cartes. Vous en aurez ${goldOwned(s) + x.po}.`,
         ),
       ],
     };

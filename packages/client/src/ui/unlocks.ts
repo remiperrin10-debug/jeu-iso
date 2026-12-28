@@ -16,7 +16,7 @@ interface Saved {
   wins: number;
   /** « vesper:a ». */
   answers: string[];
-  /** Rogue Road : actes dont le boss a été battu, et degré le plus haut mené à son terme (−1 : aucun). */
+  /** Rogue Riders : actes dont le boss a été battu, et degré le plus haut mené à son terme (−1 : aucun). */
   bosses: number[];
   degree: number;
 }

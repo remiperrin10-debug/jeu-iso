@@ -1,5 +1,5 @@
 /**
- * Rogue Road : les Mèches. Une fanatique s'allume (tout son tour), en désignant sa case ; à son tour
+ * Rogue Riders : les Mèches. Une fanatique s'allume (tout son tour), en désignant sa case ; à son tour
  * suivant, elle saute et explose. Mais elle ne meurt que si l'un des siens la regarde : sans témoin,
  * elle hésite et perd son tour.
  */

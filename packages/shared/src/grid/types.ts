@@ -28,7 +28,7 @@ export interface Cell {
    * trouve ou se tient derrière ; les autres valeurs ne servent qu'à l'affichage.
    */
   decor?: CellDecor;
-  /** Rogue Road : objet à dessiner sur cette case (treuil, coffre) ; sans effet sur les règles. */
+  /** Rogue Riders : objet à dessiner sur cette case (treuil, coffre) ; sans effet sur les règles. */
   prop?: string;
   transitionId?: string;
   /** Lot 5 : case occupée par un personnage non joueur (rendue infranchissable à l'indexation). */

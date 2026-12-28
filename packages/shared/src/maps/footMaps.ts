@@ -1,4 +1,4 @@
-/** Rogue Road, lot 5 : les petites cartes à pied, dessinées en lettres dans data/foot.ts. */
+/** Rogue Riders, lot 5 : les petites cartes à pied, dessinées en lettres dans data/foot.ts. */
 import { FOOT_IDS, FOOT_MAPS } from '../data/foot.ts';
 import type { FootId } from '../data/foot.ts';
 import type { MapDef, Pos } from '../grid/types.ts';

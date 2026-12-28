@@ -1,4 +1,4 @@
-/** Rogue Road, demandes du 28/12/2026 (10 h 55), étape 2 : wagons, catapulte, étagère, barbelés. */
+/** Rogue Riders, demandes du 28/12/2026 (10 h 55), étape 2 : wagons, catapulte, étagère, barbelés. */
 import { describe, expect, it } from 'vitest';
 import {
   MAX_SHELLS,

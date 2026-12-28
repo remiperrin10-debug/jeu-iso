@@ -277,7 +277,7 @@ function playSurvivalTrial(world: World): void {
   );
 }
 
-/** Rogue Road : la poursuite en cours, gardée dans ce navigateur (pas de compte, pas de score). */
+/** Rogue Riders : la poursuite en cours, gardée dans ce navigateur (pas de compte, pas de score). */
 const ROAD_KEY = 'jeuIso.route';
 function forgetRoad(): void {
   try {
@@ -287,7 +287,7 @@ function forgetRoad(): void {
   }
 }
 
-/** Rogue Road : le convoi de la dernière défaite, boss du troisième acte. */
+/** Rogue Riders : le convoi de la dernière défaite, boss du troisième acte. */
 const GHOST_KEY = 'jeuIso.convoiPerdu';
 function lostConvoy(): GhostConvoy | undefined {
   try {
@@ -305,7 +305,7 @@ function playRoad(world: World): void {
   const stage = from === null ? undefined : Math.max(0, Math.min(LAST_STAGE, Number(from) - 1));
   url.search = '?route=midi';
   window.history.replaceState(null, '', url.toString());
-  document.title = 'Rogue Road';
+  document.title = 'Rogue Riders';
   let state: GameState | null = null;
   try {
     const raw = stage !== undefined ? null : localStorage.getItem(ROAD_KEY);

@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 3 : la carte de la Route. On va vers l'ouest (la gauche), la nuit vient de l'est.
+ * Rogue Riders, lot 3 : la carte de la Route. On va vers l'ouest (la gauche), la nuit vient de l'est.
  * Lot C : des lieux que l'on voit, on ne connaît que le paysage, une phrase, deux ou trois indices
  * (l'un peut être faux) et un danger estimé. Seul le boss est certain. Observer l'horizon fait le tri.
  */
@@ -464,7 +464,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
         ? h(
             'p',
             { class: 'jr-level' },
-            `Votre héros passe au niveau ${s.survival.pendingLevel}. `,
+            `Votre Capitaine passe au niveau ${s.survival.pendingLevel}. `,
             button('Choisir', v.level, { primary: true }),
           )
         : null,

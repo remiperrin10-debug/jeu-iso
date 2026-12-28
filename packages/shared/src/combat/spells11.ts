@@ -12,6 +12,7 @@
  *  - Puissance ensorcelée (Player Core 2 p. 146) : bonus de statut = rang aux dégâts d'un sort
  *    lancé depuis un emplacement.
  */
+import { rawSkill } from '../data/wornOut.ts';
 import { endDread, shiftForm, startDread } from './feats24.ts';
 import { raiseSpirits } from './spirits.ts';
 import type { SpellDef } from '../data/spells.ts';
@@ -122,7 +123,7 @@ export function lingeringRounds(
   const heard = targets.filter((x) => !x.structure && (x.side === caster.side) !== foes);
   const level = Math.max(t.level, ...heard.map((x) => templateOf(ctx.world, x).level));
   const dc = levelDc(level);
-  const base = t.skills?.performance ?? t.attributes.cha;
+  const base = t.skills?.performance ?? rawSkill(t, 'cha');
   const degree = rollCheck(
     ctx,
     caster,

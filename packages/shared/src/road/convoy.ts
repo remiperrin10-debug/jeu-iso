@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 2 : le convoi se compose. Ranger les wagons, en ajouter, les décrocher, les
+ * Rogue Riders, lot 2 : le convoi se compose. Ranger les wagons, en ajouter, les décrocher, les
  * piéger, et se servir de la Forge, de la Citerne et de la Cage en plein combat.
  */
 import { hasCard } from './owned.ts';

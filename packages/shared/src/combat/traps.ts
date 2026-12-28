@@ -9,6 +9,7 @@
  * Hypothèses : le piège vaut pour tout le monde (alliés compris) ; le déplacement continue après le
  * test ; les ennemis ne contournent pas les pièges, les gardes si (26/12/2026).
  */
+import { rawSkill } from '../data/wornOut.ts';
 import { wornSkillBonus } from '../data/worn.ts';
 import type { Pos } from '../grid/types.ts';
 import { isSuccess } from '../rules/checks.ts';
@@ -90,7 +91,7 @@ export function triggerNet(ctx: Ctx, c: Creature, trap: Trap): boolean {
 export function triggerTrap(ctx: Ctx, c: Creature, trap: Trap): void {
   if (trap.kind === 'pit') return fallInPit(ctx, c, trap);
   const t = templateOf(ctx.world, c);
-  const acrobatics = (t.skills?.acrobatics ?? t.attributes.dex) + wornSkillBonus(c, 'acrobatics');
+  const acrobatics = (t.skills?.acrobatics ?? rawSkill(t, 'dex')) + wornSkillBonus(c, 'acrobatics');
   const degree = rollCheck(ctx, c, [{ label: 'Acrobaties', value: acrobatics }], CALTROPS_DC, {
     label: 'Acrobaties (chausse-trappes)',
   });

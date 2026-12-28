@@ -1,4 +1,4 @@
-/** Rogue Road, lot 7 : au Miroir, Monseigneur Midi se souvient de tout, et chaque souvenir compte. */
+/** Rogue Riders, lot 7 : au Miroir, Monseigneur Midi se souvient de tout, et chaque souvenir compte. */
 import type { Ctx } from '../combat/core.ts';
 import { log } from '../combat/core.ts';
 import type { GameState } from '../state/types.ts';

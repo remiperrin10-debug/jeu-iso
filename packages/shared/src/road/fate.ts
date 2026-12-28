@@ -1,5 +1,5 @@
 /**
- * Rogue Road : les jets hors combat (événements, à pied, palabres, racket). Tous passent par la roue ;
+ * Rogue Riders : les jets hors combat (événements, à pied, palabres, racket). Tous passent par la roue ;
  * raté avec un point d'héroïsme en poche, c'est au joueur de décider : s'y tenir, ou relancer.
  */
 import type { Ctx } from '../combat/core.ts';

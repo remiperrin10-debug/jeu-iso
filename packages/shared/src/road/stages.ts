@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 2 : les trois poursuites d'une partie, en attendant la carte de route. Les chars,
+ * Rogue Riders, lot 2 : les trois poursuites d'une partie, en attendant la carte de route. Les chars,
  * les obstacles et les sermons de chacune.
  */
 import {

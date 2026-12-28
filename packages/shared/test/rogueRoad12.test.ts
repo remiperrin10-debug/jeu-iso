@@ -1,4 +1,4 @@
-/** Rogue Road, lot D : ce que l'on voit et ce que l'on touche (28/12/2026). */
+/** Rogue Riders, lot D : ce que l'on voit et ce que l'on touche (28/12/2026). */
 import { describe, expect, it } from 'vitest';
 import {
   FOOT_IDS,

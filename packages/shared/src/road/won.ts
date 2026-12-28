@@ -1,4 +1,4 @@
-/** Rogue Road, lot D : ce que l'on raconte d'un combat gagné, avant de passer au butin. */
+/** Rogue Riders, lot D : ce que l'on raconte d'un combat gagné, avant de passer au butin. */
 import type { Ctx } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { actOf } from './journey.ts';

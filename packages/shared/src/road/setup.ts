@@ -1,5 +1,5 @@
 /**
- * Rogue Road : avant et après la poursuite. L'équipage, l'offre de Monseigneur Midi, puis le bilan.
+ * Rogue Riders : avant et après la poursuite. L'équipage, l'offre de Monseigneur Midi, puis le bilan.
  */
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
@@ -135,7 +135,7 @@ function freshRoad(stage: number): RoadState {
   };
 }
 
-/** Nouvelle partie de Rogue Road : le convoi à l'arrêt, avant le choix du héros. */
+/** Nouvelle partie de Rogue Riders : le convoi à l'arrêt, avant le choix du héros. */
 /** `stage` : commencer à une autre poursuite (essais). */
 export function createRoadState(
   world: World,
@@ -156,7 +156,7 @@ export function createRoadState(
   // Une partie suit la carte ; `stage` donne les poursuites d'affilée du lot 2 (essais).
   if (options.stage === undefined && s.road) s.road.trip = drawTrip(ctx.dice);
   moveToMap(ctx, ROAD_MAP, ROAD_SETTINGS);
-  s.log = [{ kind: 'info', text: 'Rogue Road : choisissez qui mène le convoi.' }];
+  s.log = [{ kind: 'info', text: 'Rogue Riders : choisissez votre Capitaine.' }];
   return s;
 }
 
@@ -253,9 +253,9 @@ export function chooseCrew(ctx: Ctx, companions: readonly string[]): void {
   requireStep(ctx, 'crew');
   const s = ctx.s;
   const wanted = [...new Set(companions)];
-  if (wanted.length > berths(s)) fail('not_allowed', `${berths(s)} recrues au plus.`);
+  if (wanted.length > berths(s)) fail('not_allowed', `${berths(s)} Riders au plus.`);
   const known = roadRecruits(s);
-  if (wanted.some((id) => !known.includes(id))) fail('not_allowed', 'Recrue inconnue.');
+  if (wanted.some((id) => !known.includes(id))) fail('not_allowed', 'Rider inconnu.');
   s.creatures = s.creatures.filter((c) => !c.companion || wanted.includes(c.companion));
   s.selectedIds = s.selectedIds.filter((id) => s.creatures.some((c) => c.id === id));
   const index = ctx.world.maps[ROAD_MAP];
@@ -995,7 +995,7 @@ export function pursuitLoss(s: GameState): string | null {
   const beast = s.creatures.find((c) => c.id === run?.heartId);
   if (!beast || beast.dead) return 'Grand-Mère s’effondre, et le convoi avec elle.';
   const hero = s.creatures.find((c) => c.id === run?.heroId);
-  if (!hero || hero.dead) return `${hero?.name ?? 'Votre héros'} est mort sur la route.`;
+  if (!hero || hero.dead) return `${hero?.name ?? 'Votre Capitaine'} est mort sur la route.`;
   const aboard = s.creatures.some(
     (c) =>
       c.side === 'party' &&

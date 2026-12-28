@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot D : la Guêpe se conduit sur la route. On clique la place où elle va, ou le char
+ * Rogue Riders, lot D : la Guêpe se conduit sur la route. On clique la place où elle va, ou le char
  * qu'elle percute ; la fenêtre du bas rappelle l'état et ce qui est impossible pour l'instant.
  */
 import {

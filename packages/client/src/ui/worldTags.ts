@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot D : des étiquettes HTML accrochées à un point de la carte. Elles suivent la
+ * Rogue Riders, lot D : des étiquettes HTML accrochées à un point de la carte. Elles suivent la
  * caméra ; on clique ainsi un char, une place sur la route, un wagon ou un endroit à pied.
  */
 import { h } from './dom.ts';

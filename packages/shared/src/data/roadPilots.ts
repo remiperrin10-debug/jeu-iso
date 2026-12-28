@@ -1,5 +1,5 @@
 /**
- * Rogue Road : les pilotes de Grand-Mère (demande de Rémi, 27/12/2026).
+ * Rogue Riders : les pilotes de Grand-Mère (demande de Rémi, 27/12/2026).
  *
  * Le Cocher vient avec le convoi ; les autres se recrutent. Un aguerri fait tout mieux ; un
  * spécialiste change un ou deux ordres et paie son talent ailleurs. Inventions du jeu ; chiffres des

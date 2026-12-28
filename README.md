@@ -335,7 +335,7 @@ Inventions du jeu, sans règle de Pathfinder ; données dans `packages/shared/sr
 | Classement  | `/api/scores?challenger=1` ; `hero.challenger` dans la table des scores                                                                                                                                                                    |
 | Simuler     | `npm run sim -- --challenger`                                                                                                                                                                                                              |
 
-### Rogue Road (lots 1 à 8)
+### Rogue Riders (lots 1 à 8)
 
 Mode à part, ouvert depuis l'accueil (ou `?route=midi`) : un convoi de wagons tiré par Grand-Mère, poursuivi par les Cavaliers du Zénith. Une partie suit trois cartes vers l'ouest, une par acte, sept étapes chacune, avec un boss au bout, en règles Challenger, avec un classement à part. Premier mode de l'accueil ; la survie reste en dessous. Essais : `?route=midi&etape=2` joue les trois poursuites du lot 2 d'affilée, sans carte, à partir de la deuxième. La partie reste dans le navigateur (`localStorage`, clé `jeuIso.route`).
 
@@ -464,7 +464,7 @@ Lot 7 :
 - **Convoi ennemi** : des fourgons attelés au sud, à la hauteur des nôtres. Chacun porte un module qui aide tout l'équipage. Plus un ennemi debout à bord et l'un des nôtres dessus : il est pris, et son module s'éteint. Le chef vaincu, les autres se rendent.
 - **Convoi d'avant** : `ghostFrom(s)` résume une défaite (héros, recrues, wagons) ; le client la garde dans `localStorage` (`jeuIso.convoiPerdu`) et la passe à `createRoadState(world, { ghost })`. Sans défaite, c'est `LEGEND`, le convoi perdu de la Postillonne.
 - **Fin d'acte** : boss vaincu, un trophée au choix ; seulement passé (le temps, ou Midi payé), pas de trophée. Puis l'entracte : tout le monde retrouve ses PV, 30 PV par wagon, 35 à Grand-Mère, un marchand, 9 crans.
-- **Affaibli** (`worn`) : tomber à 0 PV ne supprime plus une recrue, elle perd un cinquième de ses PV maximum, trois fois au plus. Boss vaincu : effacé. Seulement passé : un cran de moins. Un garde meurt toujours pour de bon.
+- **Affaibli** (`worn`) : tomber à 0 PV ne supprime plus un Rider, il perd un cinquième de ses PV maximum, trois fois au plus, et −1 à tout par chute, sans limite (voir « Demandes du 28/12/2026 (12 h 49) »). Seule la défaite du boss de l'acte l'efface. Un garde meurt toujours pour de bon.
 - **Sourdine** : l'intention `ignite`. **Treize** : un ordre à Grand-Mère en plus du pilote, pour 1 action (`drive`, voir `wordCost`), et la moitié des blessures de la bête (`shareWithTreize`). **Cendre** porte un éclat (`survival.emberId`) distinct de Grand-Mère.
 
 Lot 8 :
@@ -722,6 +722,13 @@ Retours de Rémi du 28/12/2026.
 - **Choix du jeu** : Tocsin est monté dès le niveau 3 (dans le Player Core 2, un poulain ne porte un humain qu'au niveau 6) ; portées, DD et dé de charge sont simplifiés.
 - Dessins provisoires : `render/mountArt.ts` (chevaux, motos), et dans `characterView.ts` la Catapulte et l'étagère.
 - Tests : `rogueRoad16.test.ts`.
+
+### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
+
+- **Noms** : le mode s'appelle Rogue Riders ; le héros y est le Capitaine, les recrues sont les Riders. Seuls les textes changent : `road/`, `?route=midi`, la clé `jeuIso.route`, la table du classement et les tests `rogueRoad*` gardent leur nom. La survie garde « héros » et « renforts ».
+- **Chutes d'un Rider** (`falls`, `data/wornOut.ts`) : −1 à la CA, aux attaques, aux DD, aux sauvegardes, à la Perception et aux compétences par chute à 0 PV, sans limite, en plus des PV maximum. `profileOf` abaisse le profil entier, donc tout ce qui passe par `templateOf` suit (jets, ordinateur, fiches, événements) ; `showFalls` montre le malus à part dans le détail d'un jet. Les dégâts ne changent pas. Avec la carte « On ne laisse personne », une chute sur deux seulement. Le Capitaine ne perd que des PV maximum.
+- **Remise d'aplomb** : seulement quand le boss de l'acte est vaincu ; le payer ou le passer n'efface plus rien.
+- Tests : `rogueRoad17.test.ts`.
 
 ## Structure du dépôt
 

@@ -1,4 +1,4 @@
-/** Rogue Road : avant de partir, les trois premiers wagons et le degré. */
+/** Rogue Riders : avant de partir, les trois premiers wagons et le degré. */
 import {
   COMMON_WAGONS,
   DEGREES,

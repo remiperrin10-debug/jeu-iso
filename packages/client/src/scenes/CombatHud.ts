@@ -639,7 +639,7 @@ export class CombatHud extends Phaser.Scene {
     ];
   }
 
-  /** Rogue Road : les rênes, les grappins, se coucher. */
+  /** Rogue Riders : les rênes, les grappins, se coucher. */
   private roadActions(me: Creature, list: ActionButton[], noAction: string | undefined): void {
     const s = this.state;
     if (s.road?.walk) return;

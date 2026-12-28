@@ -1,5 +1,5 @@
 /**
- * Rogue Road : la catapulte d'un wagon (demande de Rémi, 28/12/2026). Un seul tir par combat, parce
+ * Rogue Riders : la catapulte d'un wagon (demande de Rémi, 28/12/2026). Un seul tir par combat, parce
  * qu'elle est trop longue à recharger, et chaque munition se paie chez un marchand. Elle passe
  * par-dessus tout, et la munition explose : tout ce qui se trouve dessous brûle, les vôtres compris.
  * Portée, dés et DD sont des choix du jeu.

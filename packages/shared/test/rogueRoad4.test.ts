@@ -1,4 +1,4 @@
-/** Rogue Road, lot 4 : les rencontres à l'arrêt (27/12/2026). */
+/** Rogue Riders, lot 4 : les rencontres à l'arrêt (27/12/2026). */
 import { describe, expect, it } from 'vitest';
 import {
   DECK,

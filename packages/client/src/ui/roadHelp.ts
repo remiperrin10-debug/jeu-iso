@@ -1,4 +1,4 @@
-/** Rogue Road : l'aide en six images. Chaque dessin est une vue de dessus du convoi. */
+/** Rogue Riders : l'aide en six images. Chaque dessin est une vue de dessus du convoi. */
 import { h } from './dom.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -57,7 +57,7 @@ const convoy: readonly Shape[] = [
 const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] = [
   {
     title: '1. Passer, pas tout tuer',
-    text: 'Une poursuite dure un nombre de rounds. Tenez jusqu’au bout, avec Grand-Mère debout et votre héros à bord : vous êtes passés.',
+    text: 'Une poursuite dure un nombre de rounds. Tenez jusqu’au bout, avec Grand-Mère debout et votre Capitaine à bord : vous êtes passés.',
     art: [
       road,
       ...convoy,
@@ -96,7 +96,7 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
   },
   {
     title: '4. Le vide',
-    text: 'Pousser, renverser au bord, une embardée : qui bascule sur la route est perdu pour le combat. Un point d’héroïsme rattrape un des vôtres à l’arrière. Une recrue tombée revient affaiblie ; un garde, non.',
+    text: 'Pousser, renverser au bord, une embardée : qui bascule sur la route est perdu pour le combat. Un point d’héroïsme rattrape un des vôtres à l’arrière. Un Rider tombé revient affaibli (−1 à tout, 20 % de PV maximum en moins) tant que le boss de l’acte n’est pas vaincu ; un garde ne revient pas.',
     art: [
       road,
       ...convoy,

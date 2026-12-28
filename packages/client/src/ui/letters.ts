@@ -1,5 +1,5 @@
 /**
- * Rogue Road : une lettre fixe par action de la Route. Elles ne prennent plus de chiffre, et ne
+ * Rogue Riders : une lettre fixe par action de la Route. Elles ne prennent plus de chiffre, et ne
  * changent donc pas de touche quand la Guêpe rentre ou qu'un chaudron est à portée.
  */
 import type Phaser from 'phaser';

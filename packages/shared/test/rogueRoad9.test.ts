@@ -1,4 +1,4 @@
-/** Rogue Road, après le test joueur du 27/12/2026 : bugs, frein et galop, Treize, jets hors combat. */
+/** Rogue Riders, après le test joueur du 27/12/2026 : bugs, frein et galop, Treize, jets hors combat. */
 import { describe, expect, it } from 'vitest';
 import {
   REPEAT_DC,

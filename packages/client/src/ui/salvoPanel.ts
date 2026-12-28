@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lots 8 et D : la salve, avant l'abordage. On clique ce que l'on vise sur le char
+ * Rogue Riders, lots 8 et D : la salve, avant l'abordage. On clique ce que l'on vise sur le char
  * lui-même ; la fenêtre du bas ne dit que l'essentiel. Le trait part, puis l'ennemi répond.
  */
 import {

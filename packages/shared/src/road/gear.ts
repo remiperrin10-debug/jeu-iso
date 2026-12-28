@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 8 : se lancer sur les chars ennemis. Un wagon ouvert porte un équipement au plus :
+ * Rogue Riders, lot 8 : se lancer sur les chars ennemis. Un wagon ouvert porte un équipement au plus :
  * un tremplin (on bondit jusqu'à la bande lointaine) ou un harpon à filin (on tient le char, et
  * l'on glisse jusqu'à lui). Prix, portées et DD sont des choix du jeu.
  */

@@ -1,4 +1,4 @@
-/** Rogue Road : images et fiches des cartes, des objets uniques et des articles du marchand. */
+/** Rogue Riders : images et fiches des cartes, des objets uniques et des articles du marchand. */
 import type { Find, GameState, RoadCard, RoadCardId, World } from '@jeu-iso/shared';
 import {
   RARITY_NAMES,

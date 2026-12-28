@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 5 : à pied. Toute l'équipe descend, sauf les gardes et le pilote. On marche, on
+ * Rogue Riders, lot 5 : à pied. Toute l'équipe descend, sauf les gardes et le pilote. On marche, on
  * s'approche d'un endroit, on choisit qui essaie quoi ; un endroit ne se tente qu'une fois.
  */
 import type { Ctx } from '../combat/core.ts';

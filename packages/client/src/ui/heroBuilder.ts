@@ -320,7 +320,7 @@ function keepStart(x: LastStart): void {
 export interface SetupFormHandlers {
   /** Défi du jour : carte, réglages et pacte imposés. */
   daily?: DailyChallenge;
-  /** Rogue Road : pas de carte à choisir. */
+  /** Rogue Riders : pas de carte à choisir. */
   road?: boolean;
   submit: (spec: HeroSpec, prepared: string[], field: FieldChoice) => string | null;
   /** La carte choisie, pour le titre de l'écran. */
@@ -599,7 +599,7 @@ export class HeroSetupForm {
     this.error = '';
     this.render();
   }
-  /** Rogue Road : le convoi de départ et le degré. */
+  /** Rogue Riders : le convoi de départ et le degré. */
   roadStart: RoadStart = lastRoadStart();
 
   /** Le magicien personnalisé en cours, gardé quand on regarde un héros. */
@@ -618,12 +618,12 @@ export class HeroSetupForm {
         h(
           'span',
           { class: 'gp-title' },
-          this.handlers.road ? 'Qui mène le convoi ?' : 'Qui défend ?',
+          this.handlers.road ? 'Choisissez votre Capitaine' : 'Qui défend ?',
         ),
         h(
           'span',
           { class: 'gp-sub' },
-          this.handlers.road ? 'Rogue Road' : 'Une victoire en ouvre un autre',
+          this.handlers.road ? 'Rogue Riders' : 'Une victoire en ouvre un autre',
         ),
       ),
       h(

@@ -12,6 +12,7 @@
  * qu'en mode Challenger : dé caché, et faiblesse inventée qui a l'air vraie jusqu'à ce qu'on
  * l'essaie. Ailleurs, le jet est montré et un échec critique ne dit rien.
  */
+import { rawSkill } from '../data/wornOut.ts';
 import { d20For } from './heroPowers2.ts';
 import { bossById } from '../data/bosses.ts';
 import { DAMAGE_TYPE_LABELS } from '../data/spells.ts';
@@ -141,7 +142,7 @@ export function evaluateRecall(
   // Non entraîné : l'attribut seul, sans le niveau.
   const valueOf = (k: LoreSkill): number =>
     t.skills?.[k as keyof Skills] ??
-    (k === 'nature' || k === 'religion' ? t.attributes.wis : t.attributes.int);
+    (k === 'nature' || k === 'religion' ? rawSkill(t, 'wis') : rawSkill(t, 'int'));
   const skill = loreSkillsOf(templateOf(world, target)).reduce((a, b) =>
     valueOf(b) > valueOf(a) ? b : a,
   );

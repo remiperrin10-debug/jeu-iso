@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 7 : ce que chaque héros vient faire sur la Route. Son passé réécrit, deux
+ * Rogue Riders, lot 7 : ce que chaque héros vient faire sur la Route. Son passé réécrit, deux
  * événements à lui (l'un dans les deux premiers actes, l'autre au troisième, qui dépend du premier),
  * et son mot de la fin. Puis les trophées des boss, et les fins.
  */

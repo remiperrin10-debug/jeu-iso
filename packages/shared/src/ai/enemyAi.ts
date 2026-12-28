@@ -1150,7 +1150,7 @@ export function planNextAction(s: GameState, world: World): PlannedIntent {
   // L'état a pu changer depuis la dernière décision, même si c'est le même objet.
   treesFor = null;
   const me = s.creatures.find((c) => c.id === s.combat?.activeId);
-  // Rogue Road : sauter d'un char à l'autre, tenir les rênes, s'allumer.
+  // Rogue Riders : sauter d'un char à l'autre, tenir les rênes, s'allumer.
   const onRoad = me && s.road ? planRoad(s, world, me) : null;
   if (onRoad) return onRoad;
   if (me && s.survival) {

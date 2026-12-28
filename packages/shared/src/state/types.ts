@@ -76,17 +76,19 @@ export interface Creature {
   shieldRaised: boolean;
   /** Tombé au fond du ravin : plus de corps à montrer ni à relever. */
   fallen?: boolean;
-  /** Rogue Road : tombé du convoi, il manque le reste du combat. */
+  /** Rogue Riders : tombé du convoi, il manque le reste du combat. */
   leftBehind?: boolean;
-  /** Rogue Road, à l'arrêt : son métier (voler, saboter, garder), ce qu'il emporte. */
+  /** Rogue Riders, à l'arrêt : son métier (voler, saboter, garder), ce qu'il emporte. */
   job?: 'thief' | 'wrecker' | 'holder';
   carries?: { works: number; fuel: number };
   /** Rescapé : coincé, puis à bord. */
   pinned?: boolean;
   /** Il mène un convoi ennemi : s'il tombe, les autres se rendent. */
   chief?: boolean;
-  /** Rogue Road : affaibli (chutes à 0 PV depuis le dernier boss) ; tombé pendant ce combat. */
+  /** Rogue Riders : affaibli (chutes à 0 PV depuis le dernier boss) ; tombé pendant ce combat. */
   worn?: number;
+  /** Rider : chutes à 0 PV, −1 à tout chacune (data/wornOut.ts). */
+  falls?: number;
   downed?: boolean;
   /** Venu aider, le temps d'un combat. */
   helper?: boolean;
@@ -658,7 +660,7 @@ export interface GameState {
   survival?: SurvivalState | null;
   /** Pièges posés sur les cartes (chausse-trappes). */
   traps?: Trap[];
-  /** Rogue Road : la poursuite en cours. */
+  /** Rogue Riders : la poursuite en cours. */
   road?: RoadState | null;
   /** Lot 7, étape 3 : profils propres à cette partie (le magicien créé par le joueur). */
   customTemplates?: Record<string, CreatureTemplate>;
@@ -799,7 +801,7 @@ export interface SurvivalState {
   returns?: number;
   /** Sourdine : rounds où il s'est allumé, pendant ce combat. */
   lit?: number[];
-  /** Rogue Road, Cendre : l'éclat qu'elle porte (le cœur de la partie, lui, est Grand-Mère). */
+  /** Rogue Riders, Cendre : l'éclat qu'elle porte (le cœur de la partie, lui, est Grand-Mère). */
   emberId?: string;
   spared?: boolean;
   /** La Couturière : le premier fil de la vague est déjà cousu. */
@@ -1105,7 +1107,7 @@ export type Intent =
   | { type: 'removeWork'; pos: Pos }
   /** Couper un pont depuis le côté défendu (2 actions, Interagir). */
   | { type: 'cutBridge'; creatureId: string; bridgeId: string }
-  // Rogue Road
+  // Rogue Riders
   /** Équipage : les recrues qui montent à bord. */
   | { type: 'roadCrew'; companions: string[] }
   /** Qui tient les rênes : un pilote recruté contre des pièces. */
@@ -1113,7 +1115,7 @@ export type Intent =
   /** En route : Monseigneur Midi se présente. */
   | { type: 'roadDepart' }
   | { type: 'roadAnswer'; answer: RoadAnswer; heroId?: string; tongue?: RoadTongue }
-  /** Rogue Road : une affaire à la halte, ou repartir. */
+  /** Rogue Riders : une affaire à la halte, ou repartir. */
   | { type: 'roadHalt'; act: HaltAct }
   /** La nuit a rattrapé le convoi : l'affronter, ou lui laisser un wagon. */
   | { type: 'roadNight'; answer: 'face' | 'drop' }
@@ -1172,7 +1174,7 @@ export type Intent =
   /** Étape D : tirer à la baliste (1 action), la recharger (3 actions, une à la fois). */
   | { type: 'fireBallista'; creatureId: string; ballistaId: string; targetId: string }
   | { type: 'reloadBallista'; creatureId: string; ballistaId: string }
-  /** Rogue Road : le lance-flammes voisin, un cône vers ce point (1 action). */
+  /** Rogue Riders : le lance-flammes voisin, un cône vers ce point (1 action). */
   | { type: 'fireFlamer'; creatureId: string; engineId: string; point: Pos }
   /** La catapulte d'un wagon : une fois par combat, une munition (2 actions). */
   | { type: 'fireCatapult'; creatureId: string; engineId: string; point: Pos }
@@ -1339,7 +1341,7 @@ export type GameEvent =
   | { type: 'roll'; creatureId: string; targetId?: string; from?: Pos; detail: RollDetail }
   /** Lot 12 : une porte s'ouvre ou se ferme. */
   | { type: 'bridgeCut'; bridgeId: string; creatureId: string }
-  // Rogue Road
+  // Rogue Riders
   | {
       type: 'vehicleMoved';
       vehicleId: string;
@@ -1349,16 +1351,16 @@ export type GameEvent =
     }
   /** Quitte la route : on le voit partir en arrière. */
   | { type: 'vehicleLost'; vehicleId: string; name: string; wreck?: boolean }
-  /** Rogue Road, lot D : ce que la caméra va voir. Un obstacle passe, un trait vole, un pot tombe. */
+  /** Rogue Riders, lot D : ce que la caméra va voir. Un obstacle passe, un trait vole, un pot tombe. */
   | { type: 'roadSight'; sight: 'arch' | 'bridge'; side?: RoadSide }
   | { type: 'salvoShot'; gun: string; vehicleId: string; aim: SalvoAim; ok: boolean; text: string }
   | { type: 'potShot'; vehicleId: string; at: { x: number; y: number } }
-  /** Rogue Road : des Éteints se hissent sur le convoi. */
+  /** Rogue Riders : des Éteints se hissent sur le convoi. */
   | { type: 'climbed'; creatureIds: string[] }
   | { type: 'vehicleJoined'; vehicleId: string; riders: string[] }
   | { type: 'vehicleHit'; vehicleId: string; amount: number; by?: string }
   /** Annonce de la route : arche, pont, ordre donné, Grand-Mère qui s'emballe. */
-  /** Une créature libérée arrive (Rogue Road). */
+  /** Une créature libérée arrive (Rogue Riders). */
   | { type: 'roadBeast'; beast: BeastId; at?: { x: number; y: number } }
   | { type: 'roadCall'; text: string; tone: 'route' | 'good' | 'bad' }
   /** Quelqu'un parle : la bulle s'affiche au-dessus de lui. */
@@ -1430,7 +1432,7 @@ export type GameEvent =
   | { type: 'fell'; creatureId: string; from: Pos; to: Pos | null; away?: 'fled' | 'taken' }
   /** Lot 7 (survie) : une vague arrive (ses ennemis viennent d'apparaître). */
   | { type: 'waveStarted'; wave: number; creatureIds: string[] }
-  /** Rogue Road : ils sont en vue, la salve commence. */
+  /** Rogue Riders : ils sont en vue, la salve commence. */
   | { type: 'inSight' }
   /** Lot 7 (survie) : la vague est repoussée, la run gagnée ou perdue. */
   | { type: 'waveEnded'; wave: number; result: 'repelled' | 'won' | 'lost' }

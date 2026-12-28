@@ -1,5 +1,5 @@
 /**
- * Rogue Road : la halte. Le lieu, le convoi, le marchand (s'il y en a un), les soins, les ouvrages, et
+ * Rogue Riders : la halte. Le lieu, le convoi, le marchand (s'il y en a un), les soins, les ouvrages, et
  * les vœux avec une Chapelle noire ou à un autel. Chaque achat dit son prix et son effet avant.
  */
 import type { GameState, HaltAct, RoadVehicle, WagonKind, World } from '@jeu-iso/shared';
@@ -42,7 +42,7 @@ import {
   MAX_SHELLS,
   shellGold,
   shellsLeft,
-  WORN_SHARE,
+  wornText,
   berths,
   companionSpec,
   companionTemplateId,
@@ -91,7 +91,7 @@ import { middleOf, waspRest } from '../render/roadPoints.ts';
 import type { WorldTag } from './worldTags.ts';
 
 const BUGGY_TEXT =
-  'Un char léger, arrimé au convoi. En poursuite, un héros ou une recrue le lance (1 action) et le conduit : il file, percute, passe d’un côté à l’autre. Deux autres peuvent sauter dessus.';
+  'Un char léger, arrimé au convoi. En poursuite, le Capitaine ou un Rider le lance (1 action) et le conduit : il file, percute, passe d’un côté à l’autre. Deux autres peuvent sauter dessus.';
 
 /** Un marchand ou une Forge : on peut améliorer les wagons ici. */
 const canImprove = (s: GameState): boolean =>
@@ -342,7 +342,7 @@ function place(v: HaltView, buy: Buy): HTMLElement[] {
           h(
             'p',
             { class: 'jr-level' },
-            `Votre héros passe au niveau ${level}, et vos recrues avec lui. `,
+            `Votre Capitaine passe au niveau ${level}, et vos Riders avec lui. `,
             button('Choisir', v.level, { primary: true }),
           ),
         ]
@@ -761,7 +761,7 @@ function peopleStall(v: HaltView, buy: Buy): HTMLElement[] {
   const hide = s.road?.hide ?? 0;
   const level = s.survival?.level ?? 3;
   return [
-    h('h3', {}, `Recrues (${aboard}/${berths(s)} couchettes)`),
+    h('h3', {}, `Riders (${aboard}/${berths(s)} couchettes)`),
     h(
       'div',
       { class: 'rr-pilots' },
@@ -982,7 +982,7 @@ function care(v: HaltView, buy: Buy): HTMLElement[] {
           h(
             'p',
             { class: 'rr-worn' },
-            `${weak.map((c) => `${c.name} : −${Math.round(100 * WORN_SHARE * (c.worn ?? 0))} % de PV maximum`).join(' · ')}. Tombés à 0 PV, ils resteront affaiblis jusqu’à la défaite du boss de l’acte.`,
+            `${weak.map((c) => `${c.name} : ${wornText(c)}`).join(' · ')}. « À tout » : CA, attaques, DD, sauvegardes, Perception et compétences. Seule la défaite du boss de l’acte les remet d’aplomb.`,
           ),
         ]
       : []),

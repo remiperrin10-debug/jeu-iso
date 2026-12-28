@@ -580,7 +580,7 @@ export const KITS: readonly KitDef[] = [
   CENDRE,
   LOCATAIRE,
 ];
-/** Ceux du convoi : ils ne quittent pas Rogue Road, et y sont ouverts d'emblée. */
+/** Ceux du convoi : ils ne quittent pas Rogue Riders, et y sont ouverts d'emblée. */
 export const ROAD_KITS: readonly KitDef[] = [SOURDINE, TREIZE];
 const EVERY_KIT = [...KITS, ...ROAD_KITS];
 export const KIT_IDS: readonly KitId[] = KITS.map((k) => k.id);

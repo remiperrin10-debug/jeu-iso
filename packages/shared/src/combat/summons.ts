@@ -14,6 +14,7 @@
  * - S'échapper (Player Core p. 416) : 1 action d'attaque, Athlétisme, Acrobaties ou attaque à mains
  *   nues contre le DD de l'entrave.
  */
+import { rawSkill } from '../data/wornOut.ts';
 import { fallIntoChasm, isChasm } from './chasm.ts';
 import { maxHpOf } from './conditions.ts';
 import { afflictionById } from '../data/afflictions.ts';
@@ -319,7 +320,7 @@ export function checkRestraints(ctx: Ctx): void {
 /** Athlétisme d'une créature (sinon Force) et DD d'Athlétisme (pour s'échapper). */
 function athletics(world: World, c: Creature): number {
   const t = templateOf(world, c);
-  return (t.athletics ?? t.attributes.str) + wornSkillBonus(c, 'athletics');
+  return (t.athletics ?? rawSkill(t, 'str')) + wornSkillBonus(c, 'athletics');
 }
 
 /** Renversement (Croc-en-jambe) ou Empoignade (Saisir) juste après une Frappe réussie. */
@@ -416,7 +417,7 @@ export function escape(ctx: Ctx, intent: Extract<Intent, { type: 'escape' }>): v
     { label: 'Athlétisme', value: athletics(ctx.world, c) },
     {
       label: slick ? 'Acrobaties (objet)' : 'Acrobaties',
-      value: (t.skills?.acrobatics ?? t.attributes.dex) + slick,
+      value: (t.skills?.acrobatics ?? rawSkill(t, 'dex')) + slick,
     },
   ];
   const best = options.reduce((a, b) => (b.value > a.value ? b : a));
@@ -523,7 +524,7 @@ export function pushPath(
       .find((n) => cur !== undefined && isValidStep(index, cur, n));
     // Rien où poser le pied : le vide d'un ravin.
     if (!next && isChasm(index, cur.x + dx, cur.y + dy)) return { path, over: true };
-    // Rogue Road, à l'arrêt : du plancher d'un wagon, on tombe sur le sol.
+    // Rogue Riders, à l'arrêt : du plancher d'un wagon, on tombe sur le sol.
     if (!next && s.road?.scene && cur.z > 0) {
       const low = index.cellsAt(cur.x + dx, cur.y + dy).find((n) => n.walkable && n.z === 0);
       if (low) return { path, over: true };

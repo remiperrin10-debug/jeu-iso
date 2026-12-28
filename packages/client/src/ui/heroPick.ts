@@ -113,7 +113,7 @@ export function heroSheet(
         v
           ? open
             ? v.effect
-            : 'Gagnez avec ce héros, puis répondez à la question qu’on vous posera.'
+            : `Gagnez avec ce ${road ? 'Capitaine' : 'héros'}, puis répondez à la question qu’on vous posera.`
           : 'Le pouvoir et le prix, tels quels.',
       ),
     );

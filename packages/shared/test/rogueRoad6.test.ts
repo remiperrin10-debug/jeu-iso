@@ -1,4 +1,4 @@
-/** Rogue Road, lot 6 : factions, événements en chemin, histoires qui se suivent (27/12/2026). */
+/** Rogue Riders, lot 6 : factions, événements en chemin, histoires qui se suivent (27/12/2026). */
 import { describe, expect, it } from 'vitest';
 import {
   FACTIONS,

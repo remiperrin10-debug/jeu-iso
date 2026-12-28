@@ -1,5 +1,5 @@
 /**
- * Rogue Road : la roue du destin pour chaque jet hors combat (événements, à pied, palabres, racket).
+ * Rogue Riders : la roue du destin pour chaque jet hors combat (événements, à pied, palabres, racket).
  * Elle tourne d'abord, le dénouement se lit ensuite ; ratée avec un point d'héroïsme en poche, elle
  * propose de s'y tenir ou de la relancer.
  */
@@ -88,7 +88,7 @@ export class FatePanel {
     if (!shown) return;
     const { roll } = shown;
     const hero = s.creatures.find((c) => c.id === roll.heroId);
-    const who = `${hero?.name ?? 'Votre héros'}, ${CHECK_NAMES[roll.check]}`;
+    const who = `${hero?.name ?? 'Votre Capitaine'}, ${CHECK_NAMES[roll.check]}`;
     const choice = road?.fate && hero ? this.choice(s, roll, hero.name, heroPointsOf(hero)) : null;
     const wheel = fateWheel(roll, who, () => {
       sound.play(throwOk(roll) ? 'bienfait' : 'ui-refus');

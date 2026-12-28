@@ -21,13 +21,13 @@ export interface LobbyHooks {
   playSaved(code: string): Promise<void>;
   /** Run de survie sans compte ni sauvegarde. */
   playTrial(): void;
-  /** Rogue Road : avec ou sans compte, gardé dans ce navigateur. */
+  /** Rogue Riders : avec ou sans compte, gardé dans ce navigateur. */
   playRoad(): void;
   /** Lot 7 : essai du magicien de niveau 3 et des convocations (hors ligne). */
   playEssai(): void;
 }
 
-/** Une ligne du classement de Rogue Road. */
+/** Une ligne du classement de Rogue Riders. */
 type RoadLine = RoadScore & { rank: number; pseudo: string; mine: boolean };
 
 /** Lot 7, étape 4 : une ligne du tableau des meilleurs scores. */
@@ -485,7 +485,7 @@ export class Lobby {
       h(
         'div',
         { class: 'acc-cols' },
-        // Rogue Road d'abord ; la survie reste juste après.
+        // Rogue Riders d'abord ; la survie reste juste après.
         this.roadBox(),
         FULL_MENU &&
           h(
@@ -638,7 +638,7 @@ export class Lobby {
     );
   }
 
-  private roadButton(cls: string, label = 'Rogue Road'): HTMLElement {
+  private roadButton(cls: string, label = 'Rogue Riders'): HTMLElement {
     return h(
       'button',
       {
@@ -661,11 +661,11 @@ export class Lobby {
     return h(
       'div',
       { class: 'acc-box acc-survie acc-road' },
-      h('h2', {}, 'Rogue Road'),
+      h('h2', {}, 'Rogue Riders'),
       h(
         'p',
         { class: 'hint' },
-        'Un convoi de wagons, une bête à demi machine, la nuit derrière et Monseigneur Midi devant. Trois actes, trois boss, dix héros, et cinq degrés à ouvrir. La partie en cours reste dans ce navigateur ; le résultat entre au classement.',
+        'Un Capitaine, ses Riders, un convoi de wagons, une bête à demi machine, la nuit derrière et Monseigneur Midi devant. Trois actes, trois boss, dix Capitaines, et cinq degrés à ouvrir. La partie en cours reste dans ce navigateur ; le résultat entre au classement.',
       ),
       this.roadButton('btn primary big', 'Prendre la route'),
       this.roadScores,

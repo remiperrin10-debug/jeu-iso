@@ -26,7 +26,7 @@ export const BORROWED: Readonly<Record<string, string>> = {
   // Dessinés par render/mountArt.ts ; ceci ne sert qu'au jeton de la vue tactique.
   tocsin: 'wolf',
   'zenith-cheval': 'wolf',
-  // Rogue Road
+  // Rogue Riders
   'zenith-cavalier': 'orc-scrapper',
   'zenith-lancier': 'orc-veteran',
   'zenith-conducteur': 'brunehilde',

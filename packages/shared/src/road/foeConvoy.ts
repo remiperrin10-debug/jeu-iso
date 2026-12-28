@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 7 : un convoi ennemi à votre hauteur (data/convoys.ts). Ses wagons sont des
+ * Rogue Riders, lot 7 : un convoi ennemi à votre hauteur (data/convoys.ts). Ses wagons sont des
  * modules : pris ou brisés, ils n'aident plus personne. Quand le chef tombe, les autres se rendent.
  */
 import type { Ctx } from '../combat/core.ts';

@@ -1,5 +1,5 @@
 /**
- * Rogue Road : véhicules. Un véhicule est un morceau de carte qui bouge : ses cases s'ajoutent à la
+ * Rogue Riders : véhicules. Un véhicule est un morceau de carte qui bouge : ses cases s'ajoutent à la
  * route (du vide) et emportent ce qui se trouve dessus. `roadIndex` compose la carte du moment.
  * (Aucune règle ici : les cartes et le monde lisent ce fichier.)
  */

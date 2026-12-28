@@ -1,5 +1,5 @@
 /**
- * Rogue Road : le lance-flammes monté sur un wagon (demande de Rémi, 28/12/2026). Il se sert comme
+ * Rogue Riders : le lance-flammes monté sur un wagon (demande de Rémi, 28/12/2026). Il se sert comme
  * la baliste, un tir par round, mais souffle un cône : tout ce qui s'y trouve brûle, les vôtres
  * compris. Portée, dés et DD sont des choix du jeu, calés sur les pots à braise ennemis.
  */

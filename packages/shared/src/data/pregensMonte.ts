@@ -1,5 +1,5 @@
 /**
- * Garance, championne à cheval (demande de Rémi, 28/12/2026) : recrue de Rogue Road seulement. Même
+ * Garance, championne à cheval (demande de Rémi, 28/12/2026) : recrue de Rogue Riders seulement. Même
  * classe et même cause qu'Aldis (Player Core 2 p. 86-97), avec Monture fidèle au lieu du bouclier :
  * sa lance tient l'ennemi à 10 ft, et Tocsin la porte entre les chars (road/steed.ts).
  *

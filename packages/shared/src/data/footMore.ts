@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot D : à pied, l'autre endroit de chaque place. Chaque carte a cinq places, et deux
+ * Rogue Riders, lot D : à pied, l'autre endroit de chaque place. Chaque carte a cinq places, et deux
  * endroits possibles par place : on ne tombe presque jamais deux fois sur la même visite.
  */
 import type { FootId, FootSpot } from './foot.ts';

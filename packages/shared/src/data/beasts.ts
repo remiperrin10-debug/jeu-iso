@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 8 : trois créatures captives, une par acte, juste avant le boss. Libérée, chacune
+ * Rogue Riders, lot 8 : trois créatures captives, une par acte, juste avant le boss. Libérée, chacune
  * peut être appelée ; une seule fois par combat, toutes confondues.
  */
 import type { RoadEvent } from './roadEvents.ts';

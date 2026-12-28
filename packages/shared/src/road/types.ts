@@ -1,5 +1,5 @@
 /**
- * Rogue Road : état d'une poursuite (lot 1 : « La Route de Midi »).
+ * Rogue Riders : état d'une poursuite (lot 1 : « La Route de Midi »).
  *
  * Le convoi reste fixe à l'écran, la route défile dessous. Les chars ennemis glissent le long de
  * bandes parallèles : proche (on saute à bord) ou lointaine, au nord ou au sud.
@@ -289,7 +289,7 @@ export interface RoadReport {
   text: string;
   /** Ce que Monseigneur en pense. */
   midi: string;
-  /** Rogue Road jusqu'au bout : la fin choisie, et le mot de votre héros. */
+  /** Rogue Riders jusqu'au bout : la fin choisie, et le mot de votre héros. */
   ending?: { name: string; text: string; hero: string };
   act?: 1 | 2 | 3;
 }

@@ -1,5 +1,5 @@
 /**
- * Rogue Road, après le test joueur, lot B : ce que l'on gagne et ce que l'on achète.
+ * Rogue Riders, après le test joueur, lot B : ce que l'on gagne et ce que l'on achète.
  *
  * Trois monnaies : les pièces d'or paient les gens, les armes et les cartes ; les pièces de
  * construction, les wagons ; la braise fait avancer. Après chaque combat gagné, une récompense parmi

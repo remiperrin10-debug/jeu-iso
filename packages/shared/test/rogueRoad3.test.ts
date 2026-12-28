@@ -1,4 +1,4 @@
-/** Rogue Road, lot 3 : la carte de la Route, et la nuit (27/12/2026). */
+/** Rogue Riders, lot 3 : la carte de la Route, et la nuit (27/12/2026). */
 import { describe, expect, it } from 'vitest';
 import {
   DAWN_LEAD,

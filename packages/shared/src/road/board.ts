@@ -1,5 +1,5 @@
 /**
- * Rogue Road : ce que l'ordre du pilote change pour ceux qui sont à bord.
+ * Rogue Riders : ce que l'ordre du pilote change pour ceux qui sont à bord.
  *
  * Aborder un véhicule lancé demande un jet d'Acrobaties ou d'Athlétisme contre sa CA (GM Core
  * p. 212). À l'allure normale, le jeu s'en passe ; quand le convoi louvoie, le jet revient, pour tout

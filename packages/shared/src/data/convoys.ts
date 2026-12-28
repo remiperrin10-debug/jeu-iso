@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 7 : les convois ennemis. Plusieurs wagons attelés, qui roulent à votre hauteur.
+ * Rogue Riders, lot 7 : les convois ennemis. Plusieurs wagons attelés, qui roulent à votre hauteur.
  * Chacun est un module : tant qu'il tient, il aide tout l'équipage. Le prendre (plus un ennemi
  * debout à bord, l'un des vôtres dessus) ou le briser retire son avantage. Si le chef tombe, les
  * autres se rendent.

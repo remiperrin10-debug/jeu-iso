@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 3 : la nuit a rattrapé le convoi. Pas de chars : le noir remonte le convoi depuis
+ * Rogue Riders, lot 3 : la nuit a rattrapé le convoi. Pas de chars : le noir remonte le convoi depuis
  * la queue, à chaque round, et ceux qu'il a déjà pris y marchent. On tient jusqu'à la lueur, en
  * restant dans la lumière, en galopant, ou en abandonnant un wagon à la nuit. Inventions du jeu.
  *

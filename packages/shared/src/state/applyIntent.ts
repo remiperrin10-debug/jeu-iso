@@ -167,7 +167,7 @@ export function applyIntent(
       if (state.survival)
         return reject('not_allowed', 'En mode survie, les ennemis arrivent par vagues.');
       return applyCombat(state, intent, world, answers);
-    // Rogue Road : l'équipage, le départ, la réponse à Monseigneur Midi.
+    // Rogue Riders : l'équipage, le départ, la réponse à Monseigneur Midi.
     case 'roadCrew':
       return applyWithCtx(
         state,

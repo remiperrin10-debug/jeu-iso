@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot D : les grands moments, dessinés par le code. Une arche ou un pont étroit qui
+ * Rogue Riders, lot D : les grands moments, dessinés par le code. Une arche ou un pont étroit qui
  * passe, un char qui se disloque, un carreau de baliste, un pot à braise en cloche. Provisoire, en
  * attendant les images peintes.
  */

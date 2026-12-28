@@ -1,5 +1,5 @@
 /**
- * Rogue Road : décisions propres à la route. Les autres (frapper, approcher, soigner) restent celles
+ * Rogue Riders : décisions propres à la route. Les autres (frapper, approcher, soigner) restent celles
  * de l'IA ordinaire (ai/enemyAi.ts), qui appelle `planRoad` d'abord.
  */
 import { blocksMovement, evaluateStrike, occupant, templateOf } from '../combat/core.ts';

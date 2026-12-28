@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 4 : les rencontres à l'arrêt. Le convoi est garé, on se bat autour de lui, wagons,
+ * Rogue Riders, lot 4 : les rencontres à l'arrêt. Le convoi est garé, on se bat autour de lui, wagons,
  * ouvrages et gardes en place. Chacune a son but, son décor (road/ground.ts) et sa faction.
  */
 import type { RoadTongue } from '../road/types.ts';
@@ -87,7 +87,7 @@ export const FACTIONS: Readonly<Record<FactionId, Faction>> = {
     likes: 'vous apprécient',
     recalls: 's’en souviendront',
     creed: 'Un convoi se mérite, donc il se vole.',
-    liked: 'Une recrue coûte 10 po de moins. Au gué, ils poussent aux roues.',
+    liked: 'Un Rider coûte 10 po de moins. Au gué, ils poussent aux roues.',
     allied: 'Deux Frondeurs viennent pour un combat difficile, une fois par acte.',
     disliked: MORE,
     hated: `Une pièce disparaît à chaque étape. ${MOST}`,

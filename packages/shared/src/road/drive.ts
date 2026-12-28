@@ -1,5 +1,5 @@
 /**
- * Rogue Road : aux rênes de Grand-Mère, et sur les wagons.
+ * Rogue Riders : aux rênes de Grand-Mère, et sur les wagons.
  *
  * Conduire (GM Core p. 212) : un jet de Nature contre le DD de la bête, 1 ou 2 actions. Ici la bête
  * tient seule son allure tant qu'une main est sur les rênes : « tenir » ne demande pas de jet. C'est

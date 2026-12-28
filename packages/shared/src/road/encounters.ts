@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lots 6 et C : les aventures, et les alliés qui viennent aider. Une aventure attend dans
+ * Rogue Riders, lots 6 et C : les aventures, et les alliés qui viennent aider. Une aventure attend dans
  * un lieu ; on y vient ligne par ligne, on choisit comment s'y prendre, puis quoi faire, puis si
  * l'on pousse plus loin.
  */

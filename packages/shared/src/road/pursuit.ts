@@ -1,5 +1,5 @@
 /**
- * Rogue Road : le déroulement d'une poursuite (stages.ts dit lesquelles).
+ * Rogue Riders : le déroulement d'une poursuite (stages.ts dit lesquelles).
  *
  * Tout ce qui roule bouge au début du round, comme annoncé au round précédent : les manœuvres des
  * chars, puis les obstacles de la route, puis les renforts. Un char sans conducteur quitte la route

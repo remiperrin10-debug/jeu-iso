@@ -1,5 +1,5 @@
 /**
- * Rogue Road : les Cavaliers du Zénith, humains de la route.
+ * Rogue Riders : les Cavaliers du Zénith, humains de la route.
  *
  * Chiffres tirés des tables de création de créatures (GM Core p. 112-126) : pour chaque niveau, CA,
  * PV, sauvegardes, attaque et dégâts « haut », « moyen » ou « bas » selon le rôle.

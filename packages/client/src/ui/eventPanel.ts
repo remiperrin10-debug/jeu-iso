@@ -1,4 +1,4 @@
-/** Rogue Road, lots 6 et C : les aventures, pas à pas, et les pages « Factions » et « Journal » de la halte. */
+/** Rogue Riders, lots 6 et C : les aventures, pas à pas, et les pages « Factions » et « Journal » de la halte. */
 import type {
   Adventure,
   EventNeeds,

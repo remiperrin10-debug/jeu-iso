@@ -1,5 +1,5 @@
 /**
- * Rogue Road : tout ce qui n'est pas le combat. Choix du héros, équipage et wagons, l'offre de
+ * Rogue Riders : tout ce qui n'est pas le combat. Choix du héros, équipage et wagons, l'offre de
  * Monseigneur Midi, le bandeau de la poursuite, et le bilan.
  */
 import type Phaser from 'phaser';
@@ -800,11 +800,11 @@ export class RoadPanel {
       h(
         'div',
         { class: 'gp-body' },
-        h('h3', {}, `Vos recrues (${aboard.length}/${berths(s)})`),
+        h('h3', {}, `Vos Riders (${aboard.length}/${berths(s)})`),
         h(
           'p',
           { class: 'gp-hint' },
-          'Tombées à 0 PV, elles ne sont pas perdues : elles s’affaiblissent, jusqu’à la défaite du boss de l’acte. Vos deux gardes, eux, meurent pour de bon.',
+          'Tombés à 0 PV, ils ne sont pas perdus : chaque chute leur coûte 20 % de PV maximum et −1 à tout (CA, attaques, DD, sauvegardes, compétences), jusqu’à la défaite du boss de l’acte. Vos deux gardes, eux, meurent pour de bon.',
         ),
         h(
           'div',
@@ -1072,7 +1072,7 @@ export class RoadPanel {
                         [`${lost} et tout ce qu’il y a dessus : perdus`, false],
                         [
                           last
-                            ? 'Vous passez, mais il court toujours : pas de trophée, et les affaiblis le restent en partie'
+                            ? 'Vous passez, mais il court toujours : pas de trophée, et les affaiblis le restent'
                             : again
                               ? 'Vous arrivez, mais sans avoir gagné'
                               : 'Ni pièces ni braise à la halte, et il demandera plus la prochaine fois',
@@ -1362,7 +1362,7 @@ export class RoadPanel {
                 title:
                   why ??
                   (mine
-                    ? `Le convoi repart tout de suite.${left.length > 0 ? ' Une recrue laissée en arrière vous rattrape, affaiblie.' : ''}`
+                    ? `Le convoi repart tout de suite.${left.length > 0 ? ' Un Rider laissé en arrière vous rattrape, affaibli.' : ''}`
                     : 'Pendant le tour d’un des vôtres.'),
                 onclick: go,
               },

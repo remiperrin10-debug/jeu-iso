@@ -16,6 +16,7 @@
  * (Creature.stealth), qui tient tant que la créature garde un abri (standard ou important) ou
  * reste masquée ou invisible pour cet observateur.
  */
+import { profileOf, rawSkill } from '../data/wornOut.ts';
 import { hasEffect, isBlinded, isDeafened, isFascinated, inMist } from '../combat/flags.ts';
 import { hasArmorProperty } from '../data/runes.ts';
 import { distanceFeet } from '../rules/geometry.ts';
@@ -130,7 +131,7 @@ export function flatCheckLabel(a: Awareness): string {
 
 /** DD de Perception d'une créature (10 + Perception). */
 export function perceptionDc(world: World, c: Creature): number {
-  const t = world.templates[c.templateId];
+  const t = profileOf(world, c);
   // Lot 9, étape 4 : aveuglé (−4), fasciné (−2) : malus de statut (le plus fort compte).
   const penalty = Math.max(c.frightened, isBlinded(c) ? 4 : 0, isFascinated(c) ? 2 : 0);
   return 10 + (t?.perception ?? 0) - penalty;
@@ -138,12 +139,12 @@ export function perceptionDc(world: World, c: Creature): number {
 
 /** Modificateur de Discrétion (Dextérité si non entraînée). */
 export function stealthModifier(world: World, c: Creature): number {
-  const t = world.templates[c.templateId];
+  const t = profileOf(world, c);
   if (!t) return 0;
   // Lot 9, étape 4 : fasciné : −2 de statut aux compétences.
   // Lot 10, étape 3 : rune d'ombre : +1 d'objet en Discrétion.
   return (
-    (t.skills?.stealth ?? t.attributes.dex) -
+    (t.skills?.stealth ?? rawSkill(t, 'dex')) -
     Math.max(c.frightened, isFascinated(c) ? 2 : 0) +
     (hasArmorProperty(c, 'rune-ombre') ? 1 : 0)
   );

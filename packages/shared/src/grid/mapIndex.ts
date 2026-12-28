@@ -18,7 +18,7 @@ export interface MapIndex {
   /** Clé numérique unique d'une position (utilisée par le pathfinding). */
   keyOf(pos: Pos): number;
   cellByKey(key: number): Cell | undefined;
-  /** Rogue Road : la route sans ses véhicules, dont cette carte est faite. */
+  /** Rogue Riders : la route sans ses véhicules, dont cette carte est faite. */
   readonly base?: MapIndex;
 }
 

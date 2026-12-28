@@ -1,5 +1,5 @@
 /**
- * Rogue Road : chevaux au galop et motos à sidecar, dessinés ici en attendant leur peinture. Tout
+ * Rogue Riders : chevaux au galop et motos à sidecar, dessinés ici en attendant leur peinture. Tout
  * roule vers l'ouest, donc vers le haut à gauche de l'écran.
  */
 import type Phaser from 'phaser';

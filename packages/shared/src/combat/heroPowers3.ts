@@ -69,7 +69,7 @@ export function takeHeart(ctx: Ctx): void {
 
 export const EMBER_ID = 'eclat';
 
-/** Rogue Road : Grand-Mère tire le convoi ; Cendre, elle, porte un éclat. */
+/** Rogue Riders : Grand-Mère tire le convoi ; Cendre, elle, porte un éclat. */
 export function plantEmber(ctx: Ctx): void {
   const s = ctx.s;
   const run = s.survival;

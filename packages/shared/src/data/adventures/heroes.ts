@@ -1,4 +1,4 @@
-/** Rogue Road, lot C : le passé de chaque héros, et les trois créatures captives, pas à pas. */
+/** Rogue Riders, lot C : le passé de chaque héros, et les trois créatures captives, pas à pas. */
 import { hurt, o, roll, say } from './tools.ts';
 import type { Tales } from './tools.ts';
 

@@ -13,6 +13,7 @@
  * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
+import { rawSkill } from '../data/wornOut.ts';
 import { ROAD_ONLY_COMPANIONS } from '../data/pregensMonte.ts';
 import { ROAD_MAP } from '../road/layout.ts';
 import { ROAD_SETTINGS, boardHero } from '../road/setup.ts';
@@ -1099,7 +1100,7 @@ function recruitCompanion(ctx: Ctx, entryId: string): void {
 /** Lot 11 : les renforts suivent le niveau du magicien (montée de niveau). */
 function levelCompanions(ctx: Ctx, level: number): void {
   // Challenger : ils ne suivent pas ; chaque niveau se paie ou se gagne (décision du 25/12/2026).
-  // Rogue Road n'a pas d'or : les recrues y montent avec le héros (décision du 27/12/2026).
+  // Rogue Riders n'a pas d'or : les recrues y montent avec le héros (décision du 27/12/2026).
   if (isChallenger(ctx.s) && !ctx.s.road) return;
   for (const c of aliveCompanions(ctx.s)) setCompanionLevel(ctx, c, level);
 }
@@ -1549,7 +1550,7 @@ export function eventBonus(world: World, c: Creature, check: EventCheck): number
     case 'athletics':
       return athleticsOf(world, c);
     default:
-      return t.skills?.[check] ?? t.attributes[CHECK_ATTRIBUTE[check]];
+      return t.skills?.[check] ?? rawSkill(t, CHECK_ATTRIBUTE[check]);
   }
 }
 
@@ -2341,7 +2342,7 @@ export function configureHero(ctx: Ctx, intent: Extract<Intent, { type: 'configu
   run.stock = { caltrops: 0 };
   run.phase = 'prep';
   if (s.road) {
-    // Rogue Road : ni étal, ni serment, ni prédiction ; on compose l'équipage.
+    // Rogue Riders : ni étal, ni serment, ni prédiction ; on compose l'équipage.
     rebuildHero(ctx, 'new', prepared);
     if (hasVariant(s, 'decompte', 'a')) hero.noFate = true;
     fillHand(ctx);

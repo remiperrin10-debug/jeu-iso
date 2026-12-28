@@ -1,4 +1,4 @@
-/** Rogue Road, lot 7 : la fin d'un acte, l'entracte, et le bout de la Route. */
+/** Rogue Riders, lot 7 : la fin d'un acte, l'entracte, et le bout de la Route. */
 import type { Ctx } from '../combat/core.ts';
 import { log } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
@@ -70,7 +70,7 @@ export function nextAct(ctx: Ctx, won: boolean): void {
       ? [
           won
             ? 'Le boss est vaincu : plus personne n’est affaibli'
-            : 'Le boss court toujours : chacun se remet d’une chute, pas des autres',
+            : 'Le boss court toujours : les affaiblis le restent',
         ]
       : []),
     `Grand-Mère : jusqu’à ${REST_BEAST} PV rendus ; chaque wagon : jusqu’à ${REST_WAGON}`,

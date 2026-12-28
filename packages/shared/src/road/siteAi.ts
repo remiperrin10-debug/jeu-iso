@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 4 : ce que l'ordinateur décide quand le convoi est à l'arrêt. Voler et s'enfuir,
+ * Rogue Riders, lot 4 : ce que l'ordinateur décide quand le convoi est à l'arrêt. Voler et s'enfuir,
  * démonter un wagon, garder un campement, courir à l'abri. Le reste est l'IA ordinaire.
  */
 import { weaponById } from '../data/items.ts';

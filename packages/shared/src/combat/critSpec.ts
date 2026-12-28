@@ -74,7 +74,7 @@ export function critSpecApplies(
 /** DD de classe de l'attaquant (10 + attribut clé + maîtrise) ; 10 + niveau + 2 à défaut. */
 export function classDc(world: World, c: Creature): number {
   const t = templateOf(world, c);
-  return t.classDc ?? 12 + t.level;
+  return t.classDc ?? 12 + t.level - (t.worn ?? 0);
 }
 
 /**

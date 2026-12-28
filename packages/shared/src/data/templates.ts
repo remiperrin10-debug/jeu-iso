@@ -197,7 +197,7 @@ export interface Abilities {
    * aux dégâts pour lui et ses alliés orques à 60 ft, jusqu'au début de son prochain tour.
    */
   battleCry?: boolean;
-  /** Mèche (Rogue Road) : s'allume, puis saute et explose si l'un des siens la voit. */
+  /** Mèche (Rogue Riders) : s'allume, puis saute et explose si l'un des siens la voit. */
   martyr?: { count: number; sides: number; dc: number };
   // --- Lot 7, étape 3 : dons du magicien du mode survie ---
   /** Allonge de sort (don de magicien 1) : métamagie, +30 ft de portée. */
@@ -258,9 +258,9 @@ export type StructureKind =
   | 'brazier'
   | 'gap'
   | 'ballista'
-  /** Rogue Road : lance-flammes d'un wagon. */
+  /** Rogue Riders : lance-flammes d'un wagon. */
   | 'flamer'
-  /** Rogue Road : catapulte d'un wagon. */
+  /** Rogue Riders : catapulte d'un wagon. */
   | 'mangonel'
   | 'cauldron'
   | 'barrel'
@@ -409,6 +409,8 @@ export interface CreatureTemplate {
   athletics?: number;
   /** Lot 9, étape 3 : DD de classe (effets critiques spécialisés). Absent : 12 + niveau. */
   classDc?: number;
+  /** Rogue Riders : chutes déjà retirées de tous ces chiffres (data/wornOut.ts). */
+  worn?: number;
   /** Lot 8, étape 3 : Vitesse d'escalade (pieds) : escalade sans test, jamais prise au dépourvu. */
   climbSpeedFeet?: number;
   /**

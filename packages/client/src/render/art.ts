@@ -144,7 +144,7 @@ const BORROWED_TINTS: readonly [RegExp, number][] = [
   [/^renfort-zelie/, 0xffc878],
   [/^renfort-valere/, 0xff9aa8],
   [/^renfort-garance/, 0xb8d4ff],
-  // Rogue Road : peaux tannées, tissus au soleil.
+  // Rogue Riders : peaux tannées, tissus au soleil.
   [/^zenith-(cavalier|lancier)$/, 0xffc89a],
   [/^zenith-monte$/, 0xffe0c0],
   [/^bete-/, 0xf0c890],

@@ -1,10 +1,12 @@
 /**
- * Rogue Road, lot 7 : tomber à 0 PV ne supprime plus une recrue. Qui tombe s'affaiblit (un
- * cinquième de ses PV maximum, trois fois au plus), jusqu'à ce que le boss de l'acte soit vaincu.
+ * Rogue Riders, lot 7 : tomber à 0 PV ne supprime plus un Rider. Qui tombe s'affaiblit (un
+ * cinquième de ses PV maximum, trois fois au plus), et un Rider a en plus −1 à tout par chute, sans
+ * limite (data/wornOut.ts). Seule la défaite du boss de l'acte l'efface (Rémi, 28/12/2026).
  */
 import type { Ctx } from '../combat/core.ts';
 import { log } from '../combat/core.ts';
 import { WORN_MOST, WORN_SHARE, maxHpOf } from '../combat/conditions.ts';
+import { wornPenalty } from '../data/wornOut.ts';
 import type { Creature, GameState } from '../state/types.ts';
 import { hasKit } from '../survival/heroes.ts';
 import { freeDeck } from './halt.ts';
@@ -20,6 +22,12 @@ const wornStep = (s: GameState, c: Creature): number =>
   (c.id === s.survival?.heroId && hasKit(s, 'sourdine') ? 0.5 : 1) *
   (hasCard(s, 'personne') ? 0.5 : 1);
 
+/** « −20 % de PV maximum, −1 à tout ». */
+export function wornText(c: Creature): string {
+  const n = wornPenalty(c);
+  return `−${Math.round(100 * WORN_SHARE * (c.worn ?? 0))} % de PV maximum${n > 0 ? `, −${n} à tout` : ''}`;
+}
+
 /** Le combat est fini : on relève ceux qui sont tombés. `afoot` : ils se relèvent sur place. */
 export function liftFallen(ctx: Ctx, afoot = false): string[] {
   const s = ctx.s;
@@ -30,6 +38,8 @@ export function liftFallen(ctx: Ctx, afoot = false): string[] {
     if (!down) continue;
     const before = c.worn ?? 0;
     const step = wornStep(s, c);
+    // Avant le PV : une vieille sauvegarde n'a pas encore de compte de chutes.
+    if (c.companion) c.falls = (c.falls ?? c.worn ?? 0) + (hasCard(s, 'personne') ? 0.5 : 1);
     c.worn = Math.min(WORN_MOST * step, before + step);
     names.push(c.name);
     const max = maxHpOf(ctx.world, c);
@@ -62,17 +72,17 @@ export function liftFallen(ctx: Ctx, afoot = false): string[] {
     log(
       ctx,
       'info',
-      `${c.name} se relève, affaibli : ${Math.round(100 * WORN_SHARE * c.worn)} % de PV maximum en moins jusqu’à la défaite du boss de l’acte.`,
+      `${c.name} se relève, affaibli : ${wornText(c)}, jusqu’à la défaite du boss de l’acte.`,
     );
   }
   return names;
 }
 
-/** Le boss est vaincu : tout le monde s'en remet. Seulement passé : un cran de moins. */
+/** Le boss est vaincu : tout le monde s'en remet. Seulement passé : rien ne s'efface. */
 export function mendCrew(ctx: Ctx, won: boolean): void {
+  if (!won) return;
   for (const c of crewOf(ctx.s)) {
-    const left = won ? 0 : Math.max(0, (c.worn ?? 0) - wornStep(ctx.s, c));
-    if (left > 0) c.worn = left;
-    else delete c.worn;
+    delete c.worn;
+    delete c.falls;
   }
 }

@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 6 : ce qui arrive en chemin. Sept histoires en trois temps, qui se suivent d'une
+ * Rogue Riders, lot 6 : ce qui arrive en chemin. Sept histoires en trois temps, qui se suivent d'une
  * étape à l'autre, et une vingtaine de rencontres qui se suffisent. Chaque choix dit ses chances et
  * ses effets avant qu'on le prenne.
  */

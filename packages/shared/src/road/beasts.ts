@@ -1,4 +1,4 @@
-/** Rogue Road, lot 8 : appeler une créature qu'on a libérée (data/beasts.ts), une fois par combat. */
+/** Rogue Riders, lot 8 : appeler une créature qu'on a libérée (data/beasts.ts), une fois par combat. */
 import type { Ctx } from '../combat/core.ts';
 import { applyDamage, fail, log, rollDice, setProne } from '../combat/core.ts';
 import { BEASTS, BEAST_LIST, beastFlag } from '../data/beasts.ts';

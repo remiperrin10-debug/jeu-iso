@@ -19,6 +19,7 @@
  * (il faut des mains libres) ; on considère que les autres rangent leur arme le temps de monter
  * (hypothèse : pas d'action pour libérer les mains).
  */
+import { rawSkill } from '../data/wornOut.ts';
 import { d20For } from './heroPowers2.ts';
 import { wornSkillBonus } from '../data/worn.ts';
 import { CELL_FEET } from '../constants.ts';
@@ -75,7 +76,7 @@ export function canClimb(world: World, c: Creature): boolean {
 export function athleticsOf(world: World, c: Creature): number {
   const t = templateOf(world, c);
   // Lot 10, étape 4 : ceinture de levage : +1 d'objet.
-  return (t.athletics ?? t.attributes.str) + wornSkillBonus(c, 'athletics') - c.frightened;
+  return (t.athletics ?? rawSkill(t, 'str')) + wornSkillBonus(c, 'athletics') - c.frightened;
 }
 
 /** Cases qu'on peut atteindre en escaladant depuis sa case (4 directions). */

@@ -1,4 +1,4 @@
-/** Rogue Road, lot 5 : qui voyage avec le convoi, ce qu'il apporte, et ce qui le fait descendre. */
+/** Rogue Riders, lot 5 : qui voyage avec le convoi, ce qu'il apporte, et ce qui le fait descendre. */
 import type { Ctx } from '../combat/core.ts';
 import { log } from '../combat/core.ts';
 import { PASSENGERS } from '../data/passengers.ts';

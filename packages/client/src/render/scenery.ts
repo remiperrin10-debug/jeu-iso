@@ -35,7 +35,7 @@ let places: readonly number[] = [];
 export const setFootPlaces = (list: readonly number[] | undefined): void =>
   void (places = list ?? []);
 
-/** Rogue Road, à pied : l'objet de chaque endroit à voir. */
+/** Rogue Riders, à pied : l'objet de chaque endroit à voir. */
 function footProp(mapId: string, cell: Cell): string | undefined {
   const map = FOOT_MAPS[mapId as FootId] as FootMap | undefined;
   if (!map) return undefined;
@@ -64,7 +64,7 @@ export function propOf(index: MapIndex, cell: Cell): Prop | null {
   if (cell.prop) return { id: cell.prop, ground, flip: false, behind: false };
   const named = NAMED[`${index.def.id}:${cell.x},${cell.y}`];
   if (named) return { id: named, ground, flip: false, behind: false };
-  // Rogue Road : un rocher (ou une caisse, à l'arrêt) par case, même en tas.
+  // Rogue Riders : un rocher (ou une caisse, à l'arrêt) par case, même en tas.
   const pile =
     cell.z === 1 && (index.def.id === ROAD_MAP || cell.decor === 'stone') && isRoad(index);
   if (!pile && around.some((c) => c.z >= cell.z)) return null;

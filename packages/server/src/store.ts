@@ -160,9 +160,9 @@ export interface Store {
   /** Ce que ce joueur a déjà fait (ouverture des héros), et ses réponses « vesper:a ». */
   heroRecord(userId: number): Promise<StoredRecord>;
   addAnswer(userId: number, hero: string, variant: string): Promise<void>;
-  /** Rogue Road : une partie finie (une fois par graine et par joueur) ; faux si déjà connue. */
+  /** Rogue Riders : une partie finie (une fois par graine et par joueur) ; faux si déjà connue. */
   addRoad(userId: number, pseudo: string, score: RoadScore): Promise<boolean>;
-  /** Toutes les parties de Rogue Road, ou celles d'un joueur. */
+  /** Toutes les parties de Rogue Riders, ou celles d'un joueur. */
   listRoad(userId?: number): Promise<RoadRow[]>;
   /** Classement d'un défi du jour : le meilleur essai de chaque joueur. */
   listDaily(date: string, limit: number): Promise<ScoreRow[]>;

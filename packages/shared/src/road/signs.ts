@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot C : ce que l'on croit savoir d'un lieu avant d'y aller. Une phrase, deux ou trois
+ * Rogue Riders, lot C : ce que l'on croit savoir d'un lieu avant d'y aller. Une phrase, deux ou trois
  * indices dont l'un peut être faux, des traces, un danger estimé. Observer l'horizon (Perception)
  * efface les indices faux ; très bien réussi, on sait ce qui attend. La cartographe le fait d'office.
  */

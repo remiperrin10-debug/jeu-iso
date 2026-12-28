@@ -1,5 +1,5 @@
 /**
- * Rogue Road : les wagons (lot 2, 27/12/2026). Inventions du jeu, d'après la bible de l'univers :
+ * Rogue Riders : les wagons (lot 2, 27/12/2026). Inventions du jeu, d'après la bible de l'univers :
  * chacun a un rôle, un point faible, et deux améliorations dont l'une exclut l'autre.
  */
 import type { WagonKind } from '../road/types.ts';
@@ -61,11 +61,11 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
     of: 'du Dortoir',
     hp: 90,
     cost: 4,
-    text: 'Une recrue de plus. Ses parois ne s’abordent pas.',
+    text: 'Un Rider de plus. Ses parois ne s’abordent pas.',
     weak: 'Prend feu : le feu y fait double dégât.',
     walled: true,
     burns: true,
-    a: { name: 'Couchettes', text: 'Encore une recrue de plus.' },
+    a: { name: 'Couchettes', text: 'Encore un Rider de plus.' },
     b: { name: 'Infirmerie', text: 'À la halte, une pièce soigne 20 PV au lieu de 10.' },
   },
   tour: {

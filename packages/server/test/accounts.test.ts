@@ -232,7 +232,7 @@ describe.each(STORES)('comptes et parties — %s', (_name, make) => {
     expect(await store.heroRecord(b.user.id)).toEqual(none);
   });
 
-  it('Rogue Road : une partie par graine, la meilleure de chacun au tableau', async () => {
+  it('Rogue Riders : une partie par graine, la meilleure de chacun au tableau', async () => {
     const a = await acc.register('Rémi', 'secret12', '1');
     const b = await acc.register('Bob', 'secret12', '2');
     if (!a.ok || !b.ok) throw new Error('inscription');

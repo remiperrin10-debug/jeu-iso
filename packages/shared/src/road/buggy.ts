@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 8 : la Guêpe, votre char à vous. Arrimée au convoi, on la met à la route en plein
+ * Rogue Riders, lot 8 : la Guêpe, votre char à vous. Arrimée au convoi, on la met à la route en plein
  * combat ; un héros ou une recrue la conduit, deux autres peuvent sauter dessus. Son conducteur la
  * mène à son tour ; sans lui, elle quitte la route.
  */
@@ -120,7 +120,7 @@ export function steerProblem(
     if (isNight(s)) return 'Pas de char dehors, la nuit.';
     if (!to.side) return 'De quel côté ?';
     if (bridgeAt(s, s.combat.round + 1) === to.side) return 'Le pont étroit arrive de ce côté.';
-    if (c.npcAlly || c.structure) return 'Il lui faut un héros ou une recrue.';
+    if (c.npcAlly || c.structure) return 'Il lui faut le Capitaine ou un Rider.';
     return launchSpot(s, c, to.side) ? null : 'Pas de place de ce côté, à hauteur de ce wagon.';
   }
   if (!own) return 'Elle est encore arrimée.';

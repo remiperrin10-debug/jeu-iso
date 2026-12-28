@@ -1,4 +1,4 @@
-import { GUARD_SPECS, specOf } from '@jeu-iso/shared';
+import { GUARD_SPECS, specOf, wornPenalty } from '@jeu-iso/shared';
 import type { Creature, TimedEffect } from '@jeu-iso/shared';
 import { SPELLSHAPES } from '@jeu-iso/shared';
 
@@ -80,6 +80,13 @@ export function stateMarks(c: Creature): StateMark[] {
   };
   if (c.dying > 0) bad(`Mourant ${c.dying}`, 'stabilize', c.dying);
   else if (c.unconscious) bad('Inconscient', 'sleep');
+  const falls = wornPenalty(c);
+  if (falls > 0)
+    bad(
+      `Affaibli par ${falls > 1 ? `${falls} chutes` : 'une chute'} : −${falls} à tout`,
+      'infirmerie',
+      falls,
+    );
   if (c.wounded > 0) bad(`Blessé ${c.wounded}`, 'infirmerie', c.wounded);
   if (c.frightened > 0) bad(`Effrayé ${c.frightened}`, 'fear', c.frightened);
   if (c.asleep) bad('Endormi', 'sleep');

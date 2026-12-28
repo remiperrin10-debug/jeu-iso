@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 4 : le terrain autour du convoi à l'arrêt. Le convoi garde ses cases (rangées 8 à
+ * Rogue Riders, lot 4 : le terrain autour du convoi à l'arrêt. Le convoi garde ses cases (rangées 8 à
  * 11, planchers à 10 ft) ; tout le reste devient du sol, avec un marchepied par wagon ouvert.
  * (Aucune règle ici : la carte se compose avec ce fichier.)
  */

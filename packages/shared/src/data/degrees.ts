@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 8 : cinq degrés, ouverts un par un par les victoires. Le cœur bat tous les onze
+ * Rogue Riders, lot 8 : cinq degrés, ouverts un par un par les victoires. Le cœur bat tous les onze
  * jours, et la Route recommence. Personne ne s'en souvient, sauf votre héros et Monseigneur Midi, qui revient chaque fois plus fort, et plus près de sa question.
  */
 export type RoadDegree = 0 | 1 | 2 | 3 | 4 | 5;

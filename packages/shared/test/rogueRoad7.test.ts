@@ -1,4 +1,4 @@
-/** Rogue Road, lot 7 : trois actes, trois boss, affaiblis, Sourdine et Treize (27/12/2026). */
+/** Rogue Riders, lot 7 : trois actes, trois boss, affaiblis, Sourdine et Treize (27/12/2026). */
 import { describe, expect, it } from 'vitest';
 import {
   ACTS,
@@ -318,7 +318,7 @@ describe('Affaibli plutôt que perdu', () => {
     expect(road(s).gains?.join()).toMatch(/Affaibli/);
   });
 
-  it('trois fois au plus ; le boss vaincu efface tout, seulement passé en efface une', () => {
+  it('PV : trois fois au plus ; seule la défaite du boss efface l’affaiblissement', () => {
     const s = fresh();
     const bram = mate(s);
     for (let i = 0; i < 5; i++) {
@@ -328,9 +328,11 @@ describe('Affaibli plutôt que perdu', () => {
     expect(bram.worn).toBe(3);
     const lucky = structuredClone(s);
     nextAct(ctxOf(s), false);
-    expect(mate(s).worn).toBe(2);
+    expect(mate(s).worn).toBe(3);
+    expect(mate(s).falls).toBe(5);
     nextAct(ctxOf(lucky), true);
     expect(mate(lucky).worn).toBeUndefined();
+    expect(mate(lucky).falls).toBeUndefined();
   });
 
   it('un garde, lui, reste perdu', () => {

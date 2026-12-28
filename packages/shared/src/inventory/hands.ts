@@ -7,6 +7,7 @@
 import { WEAPONS, weaponById } from '../data/items.ts';
 import { attackProfile } from '../data/pregens.ts';
 import type { AttackProfile } from '../data/templates.ts';
+import { profileOf } from '../data/wornOut.ts';
 import type { Creature, World } from '../state/types.ts';
 
 /** Mains nécessaires pour tenir l'objet (un arc se tient d'une main ; lot 8 : une lanterne aussi). */
@@ -72,20 +73,21 @@ export function strikeBlocker(world: World, c: Creature, weaponId: string): stri
 
 /** Profil d'attaque de cette arme pour ce personnage (même calcul que les prétirés). */
 export function attackFor(world: World, c: Creature, weaponId: string): AttackProfile | null {
-  const t = world.templates[c.templateId];
+  const t = profileOf(world, c);
   if (!t) return null;
   const known = t.attacks.find((a) => a.weaponId === weaponId);
   if (!usesHands(world, c)) return known ?? null;
   if (known) return known;
   const prof = t.weaponProficiency;
   if (!prof) return null;
-  return attackProfile(
+  const out = attackProfile(
     t.attributes,
     prof,
     weaponId,
     t.thiefRacket,
     !!t.abilities.strategicStrikeDice,
   );
+  return t.worn ? { ...out, bonus: out.bonus - t.worn } : out;
 }
 
 /**
@@ -93,7 +95,7 @@ export function attackFor(world: World, c: Creature, weaponId: string): AttackPr
  * aucune arme utilisable et une main libre. Ennemis : toutes les attaques du profil.
  */
 export function attacksOf(world: World, c: Creature): AttackProfile[] {
-  const t = world.templates[c.templateId];
+  const t = profileOf(world, c);
   if (!t) return [];
   // Lot 9 : une arme qu'on lui a fait lâcher (Désarmer) ne sert plus.
   if (!usesHands(world, c))

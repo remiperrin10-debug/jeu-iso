@@ -190,7 +190,7 @@ export function coverBetween(
     zOf(world, to),
     [from.id, to.id],
   );
-  // Rogue Road : un parapet protège le servant de la baliste, en haut de la Tour.
+  // Rogue Riders : un parapet protège le servant de la baliste, en haut de la Tour.
   if ((cover === 'none' || cover === 'lesser') && behindParapet(state, from, to)) return 'standard';
   return cover;
 }

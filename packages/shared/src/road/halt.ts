@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 2 : la halte entre deux poursuites. Rien n'y est gratuit (Challenger) : les pièces
+ * Rogue Riders, lot 2 : la halte entre deux poursuites. Rien n'y est gratuit (Challenger) : les pièces
  * d'or paient les gens, les soins, les armes et les cartes ; les pièces, les wagons ; la braise fait
  * avancer et nourrit Grand-Mère.
  */
@@ -518,7 +518,7 @@ export function haltProblem(s: GameState, act: HaltAct, world?: World): string |
         : 'Ordre incomplet.';
     }
     case 'recruit':
-      if (!market?.recruits.includes(act.companion)) return 'Cette recrue n’est pas là.';
+      if (!market?.recruits.includes(act.companion)) return 'Ce Rider n’est pas là.';
       if (s.creatures.filter((c) => !!c.companion && !c.dead).length >= berths(s))
         return 'Plus une couchette libre : il faut un Dortoir, ou des Couchettes.';
       return gold(recruitGold(s));

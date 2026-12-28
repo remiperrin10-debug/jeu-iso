@@ -1,4 +1,4 @@
-/** Rogue Road : mouvement des véhicules. */
+/** Rogue Riders : mouvement des véhicules. */
 import type { Ctx } from '../combat/core.ts';
 import type { Pos } from '../grid/types.ts';
 import { worldFor } from '../state/world.ts';

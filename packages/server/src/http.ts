@@ -551,7 +551,7 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
       res.json({ ok: true });
     }),
   );
-  // Rogue Road : le classement, et ce que ce joueur a déjà battu.
+  // Rogue Riders : le classement, et ce que ce joueur a déjà battu.
   app.get(
     '/api/route',
     route('user', async (req, res) => {

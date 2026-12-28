@@ -62,6 +62,7 @@ import { DAMAGE_TYPE_LABELS, autoHeightenRank, heightenSteps, spellById } from '
 import { AFFLICTIONS } from '../data/afflictions.ts';
 import { RUNES, armorEnergyResistances, armorRunesOf, weaponRunesOf } from '../data/runes.ts';
 import { wornOf, wornSkillBonus, wornUsed } from '../data/worn.ts';
+import { profileOf, wornPenalty } from '../data/wornOut.ts';
 import {
   addEffect,
   dropRageSpeed,
@@ -237,7 +238,7 @@ export const tooFar = (what: string, feet: number, range: number): string =>
   `${what} est à ${feet} ft, portée ${range} ft.`;
 
 export function templateOf(world: World, c: Creature): CreatureTemplate {
-  const t = world.templates[c.templateId];
+  const t = profileOf(world, c);
   if (!t) throw new Error(`Profil inconnu : ${c.templateId}`);
   return t;
 }
@@ -313,7 +314,7 @@ export function skillCheckParts(
   base: ModifierPart,
   opts: { attack?: boolean; agile?: boolean; strBased?: boolean; dexBased?: boolean } = {},
 ): ModifierPart[] {
-  const parts: ModifierPart[] = [base];
+  const parts = showFalls(c, [base]);
   const combat = s.combat;
   if (opts.attack && combat?.activeId === c.id && combat.attacksThisTurn >= 1) {
     const n = combat.attacksThisTurn;
@@ -456,6 +457,21 @@ export function statusPenalty(
   return { label, value: -v };
 }
 
+/**
+ * Rogue Riders : le profil d'un Rider tombé compte déjà ses chutes. On les sort du premier chiffre
+ * pour les montrer à part, partout où le détail d'un jet se lit.
+ */
+function showFalls(c: Creature, parts: ModifierPart[]): ModifierPart[] {
+  const n = wornPenalty(c);
+  const [first, ...rest] = parts;
+  if (n < 1 || !first) return parts;
+  return [
+    { ...first, value: first.value + n },
+    { label: `chutes à 0 PV (${n})`, value: -n },
+    ...rest,
+  ];
+}
+
 /** Lot 10 : nom de la part d'Assistance divine (consommée par le premier jet qui l'emploie). */
 export const GUIDANCE_LABEL = 'Assistance divine';
 
@@ -526,7 +542,7 @@ export function defenseParts(
   offGuard: string[],
   extra: ModifierPart | null = null,
 ): ModifierPart[] {
-  const parts: ModifierPart[] = [{ label: 'CA', value: templateOf(world, target).ac }];
+  const parts = showFalls(target, [{ label: 'CA', value: templateOf(world, target).ac }]);
   const circ = circumstanceAc(world, target, cover, extra);
   if (circ) parts.push(circ);
   const lure = templateOf(world, target).abilities.lure ?? 0;
@@ -570,7 +586,7 @@ function attackParts(
   /** Lot 7, étape 3 : attaque fondée sur la Force (affaibli s'applique). */
   strBased = false,
 ): ModifierPart[] {
-  const parts: ModifierPart[] = [base];
+  const parts = showFalls(attacker, [base]);
   const combat = s.combat;
   if (!reaction && combat?.activeId === attacker.id && combat.attacksThisTurn >= 1) {
     const n = combat.attacksThisTurn;
@@ -581,7 +597,7 @@ function attackParts(
   const st = statusPenalty(attacker, false, false, strBased);
   if (st) parts.push(st);
   if (attacker.prone) parts.push({ label: 'à terre', value: -2 });
-  // Rogue Road : l'allure du convoi (GM Core p. 212 : véhicule lancé, ou sans conducteur).
+  // Rogue Riders : l'allure du convoi (GM Core p. 212 : véhicule lancé, ou sans conducteur).
   if (s.road?.step === 'chase' && s.road.pace !== 'steady')
     parts.push(
       s.road.pace === 'bolt'
@@ -597,7 +613,7 @@ function attackParts(
     blessedBy(s, attacker) ? { label: 'Bénédiction', value: 1 } : null,
     underStandard(s, attacker) ? { label: 'Étendard', value: 1 } : null,
     battleCryActive(s, attacker) ? { label: 'Cri de guerre', value: 1 } : null,
-    // Rogue Road : les Cavaliers ont vu l'une des leurs partir en feu.
+    // Rogue Riders : les Cavaliers ont vu l'une des leurs partir en feu.
     attacker.side === 'enemy' && (s.road?.zeal ?? 0) >= (s.combat?.round ?? 1)
       ? { label: 'témoins', value: 1 }
       : null,
@@ -611,11 +627,11 @@ function attackParts(
     null,
   );
   if (best) parts.push(best);
-  // Rogue Road : le pilote tient l'allure (circonstance).
+  // Rogue Riders : le pilote tient l'allure (circonstance).
   const held =
     s.road && attacker.side === 'party' && onConvoy(attacker.pos) ? heldBonus(s).attack : 0;
   if (held) parts.push({ label: 'allure tenue', value: held });
-  // Rogue Road : le fourgon des viseurs.
+  // Rogue Riders : le fourgon des viseurs.
   if (attacker.side === 'enemy' && moduleOn(s, 'attack'))
     parts.push({ label: 'viseurs', value: 1 });
   return parts;
@@ -1009,10 +1025,12 @@ export function saveParts(
     t.skills?.acrobatics !== undefined
       ? t.skills.acrobatics + wornSkillBonus(c, 'acrobatics')
       : undefined;
-  const parts: ModifierPart[] =
+  const parts = showFalls(
+    c,
     useAcrobatics && acro !== undefined && acro > t.reflex
       ? [{ label: 'Acrobaties', value: acro }]
-      : [{ label: SAVE_LABELS[save], value: t[save] }];
+      : [{ label: SAVE_LABELS[save], value: t[save] }],
+  );
   let st = statusPenalty(
     c,
     save === 'reflex',
@@ -1235,7 +1253,7 @@ function thrownAttack(t: CreatureTemplate, melee: AttackProfile, w: WeaponDef): 
   if (prof === undefined) return melee;
   return {
     ...melee,
-    bonus: t.attributes.dex + prof,
+    bonus: t.attributes.dex + prof - (t.worn ?? 0),
     damageBonus: t.attributes.str,
   };
 }

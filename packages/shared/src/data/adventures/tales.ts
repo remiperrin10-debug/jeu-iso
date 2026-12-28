@@ -1,4 +1,4 @@
-/** Rogue Road, lot C : les sept histoires, telles qu'on y entre. */
+/** Rogue Riders, lot C : les sept histoires, telles qu'on y entre. */
 import { hurt, o, roll, say } from './tools.ts';
 import type { Tales } from './tools.ts';
 

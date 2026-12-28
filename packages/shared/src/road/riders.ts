@@ -1,5 +1,5 @@
 /**
- * Rogue Road : ceux qui montent (demande de Rémi, 28/12/2026). Un cavalier et son cheval, ou une moto
+ * Rogue Riders : ceux qui montent (demande de Rémi, 28/12/2026). Un cavalier et son cheval, ou une moto
  * et son sidecar, sont de tout petits chars : ils annoncent leur manœuvre et la jouent au début du
  * round suivant. Ils longent le convoi au galop, frappent au passage, puis sautent à bord ; le
  * passager d'un sidecar tire à l'arc.

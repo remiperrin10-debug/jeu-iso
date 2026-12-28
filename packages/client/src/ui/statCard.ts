@@ -85,7 +85,7 @@ export function statCard(id: string, t: CreatureTemplate, next?: CreatureTemplat
   );
 }
 
-/** Ce que chaque recrue sait faire sur un convoi (Rogue Road). */
+/** Ce que chaque recrue sait faire sur un convoi (Rogue Riders). */
 const ROAD_KNACK: Readonly<Record<string, string>> = {
   kael: 'Au bord du convoi, il frappe quiconque aborde à côté de lui',
   lyra: 'De loin, elle abat les conducteurs : sans eux, un char quitte la route',
@@ -104,7 +104,7 @@ const ROAD_KNACK: Readonly<Record<string, string>> = {
   torvald: 'Ses javelots touchent les conducteurs, sa Rage s’occupe du reste',
 };
 
-/** Rogue Road : une recrue, ses quatre chiffres, sa capacité, et ce qu'elle vaut à bord. */
+/** Rogue Riders : une recrue, ses quatre chiffres, sa capacité, et ce qu'elle vaut à bord. */
 export const recruitCard = (id: string, name: string, t: CreatureTemplate): HTMLElement =>
   h(
     'span',

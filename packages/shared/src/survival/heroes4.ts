@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 7 (27/12/2026) : les deux héros du convoi, qu'on ne joue que sur la Route.
+ * Rogue Riders, lot 7 (27/12/2026) : les deux héros du convoi, qu'on ne joue que sur la Route.
  * Personnages et pouvoirs inventés pour le jeu. Classes : barbare (Player Core 2) et rôdeur
  * (Player Core). Les effets vivent dans combat/heroPowers4.ts.
  */

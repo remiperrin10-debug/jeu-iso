@@ -1,4 +1,4 @@
-/** Rogue Road, lot C : les aventures, par histoire. La clé est l'identifiant de l'événement. */
+/** Rogue Riders, lot C : les aventures, par histoire. La clé est l'identifiant de l'événement. */
 import { HERO_WALKS } from './heroes.ts';
 import { SINGLE_WALKS } from './singles.ts';
 import { TALE_WALKS } from './tales.ts';

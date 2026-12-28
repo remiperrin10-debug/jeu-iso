@@ -1,5 +1,5 @@
 /**
- * Rogue Road : l'humeur de Grand-Mère (lot 2). Une seule à la fois ; inventions du jeu.
+ * Rogue Riders : l'humeur de Grand-Mère (lot 2). Une seule à la fois ; inventions du jeu.
  *
  *  - têtue : deux ordres ratés de suite. Un round durant, elle refuse l'ordre qu'on vient de rater,
  *    et rien ne l'entame (Solidité +5) ;

@@ -1,4 +1,4 @@
-/** Rogue Road : ce qu'un choix rapporte ou coûte, à pied (lot 5) comme en chemin (lot 6). */
+/** Rogue Riders : ce qu'un choix rapporte ou coûte, à pied (lot 5) comme en chemin (lot 6). */
 import type { Ctx } from '../combat/core.ts';
 import { applyDamage, log, rollDice } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
@@ -30,7 +30,7 @@ const FLAG_GIFTS: Readonly<Record<string, string>> = {
   'libre-ver': `${BEASTS.ver.name}, à appeler une fois par combat. ${BEASTS.ver.effect}`,
   'libre-raie': `${BEASTS.raie.name}, à appeler une fois par combat. ${BEASTS.raie.effect}`,
   'libre-echassiere': `${BEASTS.echassiere.name}, à appeler une fois par combat. ${BEASTS.echassiere.effect}`,
-  masque: 'Votre héros : +1 à la CA jusqu’au bout',
+  masque: 'Votre Capitaine : +1 à la CA jusqu’au bout',
 };
 
 /** Les effets, en clair ; vrai : une bonne chose. */

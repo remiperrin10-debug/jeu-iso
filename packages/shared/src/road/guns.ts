@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 8 : l'artillerie. Avant l'abordage, qui a une baliste tire de loin, un coup par
+ * Rogue Riders, lot 8 : l'artillerie. Avant l'abordage, qui a une baliste tire de loin, un coup par
  * engin ; puis leurs mangonneaux répondent. En combat, un char à mangonneau reste au large et
  * annonce, un round d'avance, où tombera son pot à braise.
  */

@@ -1,4 +1,4 @@
-/** Rogue Road, lot 8 : ce qu'une partie finie envoie au classement, et comment on compare. */
+/** Rogue Riders, lot 8 : ce qu'une partie finie envoie au classement, et comment on compare. */
 import { ACTS, legOf } from './journey.ts';
 import type { ActId } from './journey.ts';
 import { wholeTally } from './halt.ts';

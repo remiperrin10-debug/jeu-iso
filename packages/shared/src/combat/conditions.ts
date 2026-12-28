@@ -24,7 +24,7 @@ import { attacksOf } from '../inventory/hands.ts';
 export { hasEffect, isBlinded, isConfused, isDazzled, isDeafened, isFascinated } from './flags.ts';
 
 /** PV maximum, moins le drainé (niveau × valeur), au moins 1. */
-/** Rogue Road : ce que coûte une chute à 0 PV (road/worn.ts). */
+/** Rogue Riders : ce que coûte une chute à 0 PV (road/worn.ts). */
 export const WORN_SHARE = 0.2;
 export const WORN_MOST = 3;
 

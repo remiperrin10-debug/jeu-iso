@@ -1,4 +1,4 @@
-/** Rogue Road, demandes du 28/12/2026 (10 h 55), étape 3 : cavaliers, sidecars, championne montée. */
+/** Rogue Riders, demandes du 28/12/2026 (10 h 55), étape 3 : cavaliers, sidecars, championne montée. */
 import { describe, expect, it } from 'vitest';
 import {
   PURSUITS,

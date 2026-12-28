@@ -95,7 +95,7 @@ export function sightGrid(state: GameState | null, world: World, mapId: string):
   return grid;
 }
 
-/** La carte elle-même a changé (véhicules de Rogue Road). */
+/** La carte elle-même a changé (véhicules de Rogue Riders). */
 export function forgetSight(state: GameState): void {
   gridCache.delete(state);
 }

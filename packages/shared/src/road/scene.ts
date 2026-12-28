@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 4 : les rencontres à l'arrêt. Le convoi garé sert de fort ; on tient, on travaille
+ * Rogue Riders, lot 4 : les rencontres à l'arrêt. Le convoi garé sert de fort ; on tient, on travaille
  * à la main, on ramène des gens, ou l'on prend et l'on repart. Règles inventées pour le jeu, avec les
  * jets d'Athlétisme de Pathfinder.
  */
@@ -519,7 +519,7 @@ export function rollProblem(s: GameState): string | null {
         ? 'Repartir les mains vides ?'
         : 'Personne n’est encore à bord.';
   const hero = s.creatures.find((c) => c.id === s.survival?.heroId);
-  if (!hero || !onDeck(s, hero.pos)) return `${hero?.name ?? 'Votre héros'} n’est pas à bord.`;
+  if (!hero || !onDeck(s, hero.pos)) return `${hero?.name ?? 'Votre Capitaine'} n’est pas à bord.`;
   return null;
 }
 

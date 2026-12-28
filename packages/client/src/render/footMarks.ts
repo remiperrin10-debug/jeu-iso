@@ -1,4 +1,4 @@
-/** Rogue Road, à pied : le désert autour de la carte, et la case de chaque endroit repéré. */
+/** Rogue Riders, à pied : le désert autour de la carte, et la case de chaque endroit repéré. */
 import type Phaser from 'phaser';
 import type { GameState } from '@jeu-iso/shared';
 import { gridToScreen, isFound, spotsOf } from '@jeu-iso/shared';

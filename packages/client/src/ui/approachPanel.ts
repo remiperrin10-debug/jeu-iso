@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 4 : devant une rencontre à l'arrêt. On voit le terrain, on lit ce qui se passe, on
+ * Rogue Riders, lot 4 : devant une rencontre à l'arrêt. On voit le terrain, on lit ce qui se passe, on
  * pose ses ouvrages, puis on choisit. Chaque choix dit ce qu'il coûte et ce qu'on en retiendra.
  */
 import type { GameState, SceneChoice, World } from '@jeu-iso/shared';

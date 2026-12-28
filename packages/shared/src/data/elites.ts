@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 8 : les élites. Une couronne sur la carte, un capitaine qui a un nom, une règle de
+ * Rogue Riders, lot 8 : les élites. Une couronne sur la carte, un capitaine qui a un nom, une règle de
  * plus, et une prise au bout. On peut toujours passer par une autre voie.
  */
 import type { RoadEvent } from './roadEvents.ts';

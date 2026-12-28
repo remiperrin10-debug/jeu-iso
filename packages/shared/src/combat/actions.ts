@@ -717,7 +717,7 @@ function leap(ctx: Ctx, intent: Extract<Intent, { type: 'leap' }>): void {
     return;
   }
   face(c, target);
-  // Rogue Road : le convoi louvoie, on peut manquer le bord d'en face.
+  // Rogue Riders : le convoi louvoie, on peut manquer le bord d'en face.
   if (riskyLeap(ctx.s, from, target) && !clearsTheGap(ctx, c)) {
     fallOffRoad(ctx, c, from);
     settle(ctx);
@@ -1614,7 +1614,7 @@ function dispatchCombatIntent(
       if (tryReactiveStrikes(ctx, c, 'coupe un pont')) dropBridge(ctx, c, intent.bridgeId);
       return settle(ctx);
     }
-    // Rogue Road
+    // Rogue Riders
     case 'drive': {
       const c = requireActive(ctx, intent.creatureId, 1);
       drive(ctx, c, intent.order, intent.side);

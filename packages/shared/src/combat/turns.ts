@@ -165,7 +165,7 @@ export function startCombat(ctx: Ctx, target: Creature): void {
   }
   // Lot 8, étape 2 : Éviter d'être remarqué : on peut commencer inaperçu.
   avoidNoticeAtStart(ctx, participants, totals, skills);
-  // Rogue Road : le pilote ouvre chaque round, avant tout le monde.
+  // Rogue Riders : le pilote ouvre chaque round, avant tout le monde.
   const pilot = pilotOf(s)?.id;
   const order = [...participants]
     .sort((a, b) => {
@@ -274,7 +274,7 @@ export function startTurn(ctx: Ctx, id: string): void {
     combat.actionsLeft += 1;
     combat.quickenedLeft = 1;
   }
-  // Rogue Road, « Les vingt-deux montres ».
+  // Rogue Riders, « Les vingt-deux montres ».
   if (
     combat.round === 1 &&
     (id === ctx.s.survival?.heroId || c.companion) &&
@@ -622,7 +622,7 @@ export function checkOutcome(ctx: Ctx): boolean {
   if (!combat || combat.outcome) return true;
   // Lot 7 : un ennemi assommé (attaque non létale) est hors de combat.
   const enemiesLeft = s.road
-    ? // Rogue Road : le col atteint, la poursuite est finie ; sinon, des chars peuvent encore venir.
+    ? // Rogue Riders : le col atteint, la poursuite est finie ; sinon, des chars peuvent encore venir.
       !s.road.passed && (foesOnRoad(s).length > 0 || moreToCome(s))
     : s.creatures.some(
         (c) =>

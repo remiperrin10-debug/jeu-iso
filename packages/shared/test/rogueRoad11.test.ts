@@ -1,4 +1,4 @@
-/** Rogue Road, lot C : la carte à indices, et les aventures pas à pas. */
+/** Rogue Riders, lot C : la carte à indices, et les aventures pas à pas. */
 import { describe, expect, it } from 'vitest';
 import {
   ACTS,

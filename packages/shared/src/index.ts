@@ -20,6 +20,7 @@ export * from './data/bestiary.ts';
 export * from './data/spells.ts';
 export * from './data/runes.ts';
 export * from './data/worn.ts';
+export * from './data/wornOut.ts';
 export * from './rules/areas.ts';
 export * from './rules/dice.ts';
 export * from './rules/checks.ts';
@@ -86,7 +87,7 @@ export {
   shadeProblem,
 } from './combat/heroPowers.ts';
 export * from './survival/shop.ts';
-// Rogue Road
+// Rogue Riders
 export * from './road/types.ts';
 export * from './road/layout.ts';
 export * from './data/roadPilots.ts';

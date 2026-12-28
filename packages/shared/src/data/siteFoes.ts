@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 4 : ceux que l'on rencontre à l'arrêt. Chiffres : tables de création de créatures
+ * Rogue Riders, lot 4 : ceux que l'on rencontre à l'arrêt. Chiffres : tables de création de créatures
  * (GM Core), avec une valeur haute là où le métier le veut. Factions inventées pour le jeu.
  *
  *  - la Compagnie des Puits : boucliers, arbalètes, on tient sa place ;

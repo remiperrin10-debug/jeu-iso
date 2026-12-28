@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lots 5 et D : descendre à pied. Quatre petites cartes, cinq places à voir sur chacune,
+ * Rogue Riders, lots 5 et D : descendre à pied. Quatre petites cartes, cinq places à voir sur chacune,
  * et deux endroits possibles par place (l'autre moitié est dans footMore.ts).
  * Chaque endroit propose des choix, avec leurs chances et leurs effets ; les plus longs coûtent un
  * cran d'avance sur la nuit.

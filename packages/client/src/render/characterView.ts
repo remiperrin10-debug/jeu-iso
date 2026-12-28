@@ -559,7 +559,7 @@ export class CharacterView {
     this.ring.setVisible(mode !== 'none').setTint(mode === 'active' ? 0x5fe3ff : 0xffe066);
   }
 
-  /** Rogue Road, la nuit : le noir couvre le décor, pas les pions ni leur socle. */
+  /** Rogue Riders, la nuit : le noir couvre le décor, pas les pions ni leur socle. */
   setLit(on: boolean): void {
     if (this.lit === on) return;
     this.lit = on;

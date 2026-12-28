@@ -1,5 +1,5 @@
 /**
- * Pouvoirs des deux héros de Rogue Road (27/12/2026, survival/heroes4.ts) : Sourdine, qui s'allume et
+ * Pouvoirs des deux héros de Rogue Riders (27/12/2026, survival/heroes4.ts) : Sourdine, qui s'allume et
  * se relève si on l'a vu ; Treize, qui parle à Grand-Mère et partage ses blessures. Inventions du jeu.
  */
 import { toPos } from '../grid/mapIndex.ts';

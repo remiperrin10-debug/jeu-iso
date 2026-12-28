@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 5 : les passagers. Ils ne se battent pas et ne trahissent pas : chacun rend un
+ * Rogue Riders, lot 5 : les passagers. Ils ne se battent pas et ne trahissent pas : chacun rend un
  * service, et pose une condition. Si on la rompt, il descend au prochain arrêt, sans un mot de trop.
  */
 export type PassengerId =

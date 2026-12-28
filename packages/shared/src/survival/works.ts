@@ -170,7 +170,7 @@ export function workCost(s: GameState, kind: WorkKind): number {
 }
 export const MAX_CAULDRONS = 3;
 
-/** Ce qui tient sur un wagon (Rogue Road, lot 1). */
+/** Ce qui tient sur un wagon (Rogue Riders, lot 1). */
 export const ROAD_WORKS: readonly WorkKind[] = [
   'barricade',
   'caltrops',

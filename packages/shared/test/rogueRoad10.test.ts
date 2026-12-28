@@ -1,4 +1,4 @@
-/** Rogue Road, lot B : l'or, les trois récompenses, les cartes, les armes et les objets uniques. */
+/** Rogue Riders, lot B : l'or, les trois récompenses, les cartes, les armes et les objets uniques. */
 import { describe, expect, it } from 'vitest';
 import {
   CARDS_SOLD,

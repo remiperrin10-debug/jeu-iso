@@ -1,5 +1,5 @@
 /**
- * Rogue Road : douze objets uniques, un seul exemplaire chacun. On les prend aux élites et aux boss.
+ * Rogue Riders : douze objets uniques, un seul exemplaire chacun. On les prend aux élites et aux boss.
  * Ils servent au convoi entier et ne se portent pas. Inventions du jeu.
  */
 export type FindId =
@@ -39,7 +39,7 @@ export const FINDS: readonly Find[] = [
   f(
     'montres',
     'Les vingt-deux montres',
-    'Au premier round, votre héros et vos recrues ont une action de plus.',
+    'Au premier round, votre Capitaine et vos Riders ont une action de plus.',
   ),
   f(
     'tambour',
@@ -67,7 +67,7 @@ export const FINDS: readonly Find[] = [
     'Tout ce qui se paie en po coûte un quart de moins, et chaque wagon 2 pièces de moins.',
   ),
   f('barriere', 'La barrière de péage', 'Frein réussi : 3d8 à chaque char emporté vers l’avant.'),
-  f('masque', 'Le masque de Midi', 'Votre héros a +1 à la CA.'),
+  f('masque', 'Le masque de Midi', 'Votre Capitaine a +1 à la CA.'),
   f(
     'sermon',
     'Le dernier sermon',

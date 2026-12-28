@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot 3 : la Route. Une carte qui va toujours vers l'ouest, étape par étape, avec la nuit
+ * Rogue Riders, lot 3 : la Route. Une carte qui va toujours vers l'ouest, étape par étape, avec la nuit
  * derrière. On voit des paysages, jamais ce qui s'y passe : voir road/signs.ts pour les indices.
  *
  *  - une étape coûte 1 braise (2 à partir de cinq wagons) et 1 cran d'avance sur la nuit ; changer
@@ -35,7 +35,7 @@ export const STOPS: Readonly<Record<StopKind, { name: string; text: string }>> =
   pied: { name: 'À pied', text: 'On peut descendre, et aller voir.' },
   marchand: {
     name: 'Un marchand',
-    text: 'Wagons, améliorations, recrues, gardes et pilotes. C’est le seul endroit où acheter.',
+    text: 'Wagons, améliorations, Riders, gardes et pilotes. C’est le seul endroit où acheter.',
   },
   gisement: {
     name: 'Un os du dieu',

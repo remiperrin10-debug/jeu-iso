@@ -1,5 +1,5 @@
 /**
- * Rogue Road : Tocsin, le cheval de Garance (demande de Rémi, 28/12/2026). Il trotte derrière le
+ * Rogue Riders : Tocsin, le cheval de Garance (demande de Rémi, 28/12/2026). Il trotte derrière le
  * convoi ; en poursuite, elle saute en selle et se faufile entre les chars, là où la Guêpe ne passe
  * pas. Il n'a pas de tour : chaque ordre coûte une action à sa cavalière (Player Core, Donner un
  * ordre à un animal). Lancé au galop, le prochain coup de lance du tour touche et frappe plus fort,

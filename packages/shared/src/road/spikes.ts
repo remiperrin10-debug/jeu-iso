@@ -1,5 +1,5 @@
 /**
- * Rogue Road : des barbelés autour d'un wagon (demande de Rémi, 28/12/2026). Ils blessent qui saute
+ * Rogue Riders : des barbelés autour d'un wagon (demande de Rémi, 28/12/2026). Ils blessent qui saute
  * par-dessus son flanc, dans les deux sens : l'ennemi qui monte à bord, et les vôtres qui en
  * partent. Un tremplin passe au-dessus, un filin et des planches aussi. Dés et DD : choix du jeu.
  */

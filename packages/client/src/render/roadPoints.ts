@@ -1,4 +1,4 @@
-/** Rogue Road, lot D : où se trouve, sur la carte, ce que l'on vise ou ce que l'on clique. */
+/** Rogue Riders, lot D : où se trouve, sur la carte, ce que l'on vise ou ce que l'on clique. */
 import {
   CONVOY_BOTTOM,
   DECK,

@@ -1,4 +1,4 @@
-/** Rogue Road, demandes du 28/12/2026 (10 h 55), étape 1 : parchemins, baguettes, chasseurs. */
+/** Rogue Riders, demandes du 28/12/2026 (10 h 55), étape 1 : parchemins, baguettes, chasseurs. */
 import { describe, expect, it } from 'vitest';
 import {
   ITEMS,

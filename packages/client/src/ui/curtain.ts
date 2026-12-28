@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot D : les moments où tout s'arrête un instant. Un chef parle avant le combat ; un
+ * Rogue Riders, lot D : les moments où tout s'arrête un instant. Un chef parle avant le combat ; un
  * combat gagné se raconte avant le butin ; un nouvel acte s'annonce. Une chose à la fois.
  */
 import { ACTS, actOf, landHere } from '@jeu-iso/shared';

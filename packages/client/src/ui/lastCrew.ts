@@ -1,4 +1,4 @@
-/** Rogue Road : la dernière équipe partie, pour repartir avec les mêmes en un clic. */
+/** Rogue Riders : la dernière équipe partie, pour repartir avec les mêmes en un clic. */
 import type { HeroSpec, WagonKind } from '@jeu-iso/shared';
 
 export interface LastCrew {

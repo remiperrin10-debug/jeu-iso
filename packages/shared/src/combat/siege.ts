@@ -345,7 +345,8 @@ export function evaluateBallista(
   target: Creature,
 ): BallistaEvaluation {
   const cover = coverBetween(s, world, b, target);
-  const modifier = 8 + templateOf(world, user).level + (hasCard(s, 'sifflet') ? 1 : 0);
+  const mate = templateOf(world, user);
+  const modifier = 8 + mate.level + (hasCard(s, 'sifflet') ? 1 : 0) - (mate.worn ?? 0);
   const dcParts = defenseParts(world, target, cover, offGuardReasons(s, world, b, target, false));
   const dc = sum(dcParts);
   let reason: string | undefined;

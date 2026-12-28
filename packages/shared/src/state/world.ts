@@ -25,7 +25,7 @@ export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
   ...SIEGE_TEMPLATES,
   ...SURVIVAL_WEAKS,
   ...FORT_TEMPLATES,
-  // Rogue Road : les humains de la route.
+  // Rogue Riders : les humains de la route.
   ...ROAD_FOES,
   ...SITE_FOES,
   ...ROAD_ELITES,
@@ -117,7 +117,7 @@ function templatesFor(world: World, s: Local): World {
   return out;
 }
 
-/** Rogue Road : la carte de la route, avec les véhicules là où ils sont maintenant. */
+/** Rogue Riders : la carte de la route, avec les véhicules là où ils sont maintenant. */
 const roads = new WeakMap<object, World>();
 
 function onTheRoad(world: World, s: Pick<GameState, 'road'>): World {

@@ -1,4 +1,4 @@
-/** Rogue Road, retours du 28/12/2026 : engins, bonds, armes de base, pilote sur Grand-Mère. */
+/** Rogue Riders, retours du 28/12/2026 : engins, bonds, armes de base, pilote sur Grand-Mère. */
 import { describe, expect, it } from 'vitest';
 import {
   BASIC_ARMS,

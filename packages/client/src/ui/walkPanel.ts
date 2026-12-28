@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lots 5 et D : à pied. Les endroits se cliquent sur la carte et se découvrent en
+ * Rogue Riders, lots 5 et D : à pied. Les endroits se cliquent sur la carte et se découvrent en
  * marchant ; la fenêtre raconte celui qui est tout près, et ce qui vient d'arriver.
  */
 import type { FootOption, GameState, World } from '@jeu-iso/shared';

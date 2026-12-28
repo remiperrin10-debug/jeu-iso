@@ -1,5 +1,5 @@
 /**
- * Rogue Road : le départ. On choisit ses trois premiers wagons parmi les communs (Rémi,
+ * Rogue Riders : le départ. On choisit ses trois premiers wagons parmi les communs (Rémi,
  * 28/12/2026) ; les autres se trouvent en route, et certains seulement après une victoire.
  */
 import type { WagonKind } from '../road/types.ts';

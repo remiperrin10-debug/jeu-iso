@@ -1,5 +1,5 @@
 /**
- * Rogue Road : tomber sur la route, perdre un char ou un wagon.
+ * Rogue Riders : tomber sur la route, perdre un char ou un wagon.
  *
  * Agripper le bord (Player Core : Réflexes) d'abord. Raté : un héros ou une recrue peut dépenser un
  * point d'héroïsme pour se rattraper à l'arrière du convoi, à terre ; sinon il manque le reste du

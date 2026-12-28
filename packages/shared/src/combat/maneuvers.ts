@@ -25,6 +25,7 @@
  * créatures du jeu sont petites ou moyennes) ; le bonus d'objet des runes de l'arme ne s'ajoute pas
  * encore au test.
  */
+import { rawSkill } from '../data/wornOut.ts';
 import { hasCard } from '../road/owned.ts';
 import { wornSkillBonus } from '../data/worn.ts';
 import { weaponById } from '../data/items.ts';
@@ -79,7 +80,7 @@ const SAVE_LABELS = { reflex: 'Réflexes', fortitude: 'Vigueur' } as const;
 function athleticsMod(world: World, c: Creature): number {
   const t = templateOf(world, c);
   // Lot 10, étape 4 : ceinture de levage : +1 d'objet.
-  return (t.athletics ?? t.attributes.str) + wornSkillBonus(c, 'athletics');
+  return (t.athletics ?? rawSkill(t, 'str')) + wornSkillBonus(c, 'athletics');
 }
 
 /** Une main libre ? Les créatures sans gestion des mains : oui, sauf les animaux. */
@@ -507,7 +508,7 @@ export function evaluateFeint(
   const deception = t.skills?.deception;
   if (deception === undefined && c.side === 'party')
     return no('Feinter demande d’être entraîné en Duperie.');
-  const base = deception ?? t.attributes.cha;
+  const base = deception ?? rawSkill(t, 'cha');
   const parts = skillCheckParts(s, c, { label: 'Duperie', value: base });
   const style = t.abilities.bravadoBonus;
   if (style) parts.push({ label: 'combattant stylé', value: style });

@@ -1,4 +1,4 @@
-/** Rogue Road, lot 8 : artillerie, tremplin, harpon, Guêpe, créatures, élites, degrés, départs. */
+/** Rogue Riders, lot 8 : artillerie, tremplin, harpon, Guêpe, créatures, élites, degrés, départs. */
 import { describe, expect, it } from 'vitest';
 import {
   BATTERY,

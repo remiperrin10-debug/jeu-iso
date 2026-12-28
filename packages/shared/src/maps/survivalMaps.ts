@@ -31,7 +31,7 @@ import { FORT_CALTROPS, FORT_GUARDS, FORT_HEART, insideFort, withinFortWalls } f
 type XY = readonly [number, number];
 
 export const SURVIVAL_MAP_IDS = ['escalier', 'fortin', 'village', 'ponts', 'crypte'] as const;
-/** « route » : le convoi de Rogue Road, à part des cartes que l'on défend. */
+/** « route » : le convoi de Rogue Riders, à part des cartes que l'on défend. */
 export type SurvivalMapId = (typeof SURVIVAL_MAP_IDS)[number] | 'route';
 
 /** Pont qu'un défenseur peut couper (ses cases sont sur la couche 1). */
@@ -395,7 +395,7 @@ function defenders(d: MapDraft, id: SurvivalMapId, start: XY, spawns: readonly X
 // ---------------------------------------------------------------------------------------------
 
 /**
- * Rogue Road : la route est du vide (on ne marche pas dessus à cette allure). Seule Grand-Mère fait
+ * Rogue Riders : la route est du vide (on ne marche pas dessus à cette allure). Seule Grand-Mère fait
  * partie de la carte : son corps au milieu, un marchepied de chaque côté, le siège des rênes
  * derrière. Les wagons et les chars s'y ajoutent (road/vehicles.ts).
  */

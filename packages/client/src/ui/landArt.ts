@@ -1,5 +1,5 @@
 /**
- * Rogue Road, lot C : les paysages des aventures, dessinés par le code. Un ciel par acte, un terrain
+ * Rogue Riders, lot C : les paysages des aventures, dessinés par le code. Un ciel par acte, un terrain
  * par paysage, une silhouette au milieu : provisoire, en attendant les images peintes.
  */
 import type { LandId, PropId } from '@jeu-iso/shared';

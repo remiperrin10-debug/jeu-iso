@@ -257,7 +257,7 @@ export type CombatMode =
   | { kind: 'demoralize' }
   /** Survie, étape D : tir de la baliste voisine. */
   | { kind: 'ballista'; ballistaId: string }
-  /** Rogue Road : lance-flammes voisin, un cône vers la case visée. */
+  /** Rogue Riders : lance-flammes voisin, un cône vers la case visée. */
   | { kind: 'flame'; engineId: string }
   /** Catapulte voisine : le point où la munition explose. */
   | { kind: 'shell'; engineId: string }
@@ -271,7 +271,7 @@ export type CombatMode =
   /** Lot 9 : Retarder (choix dans la barre d'initiative). */
   | { kind: 'delay' }
   | { kind: 'huntPrey' }
-  /** `how` : du tremplin, ou le long du filin (Rogue Road). */
+  /** `how` : du tremplin, ou le long du filin (Rogue Riders). */
   | { kind: 'leap'; how?: 'ramp' | 'line' }
   | { kind: 'suddenCharge'; weaponId: string; shield?: true }
   | { kind: 'battleMedicine' }
@@ -407,9 +407,9 @@ const ORDERS_PX = 230;
 export class WorldScene extends Phaser.Scene {
   private session!: Session;
   private mapView: MapView | undefined;
-  /** Rogue Road : la route, et les véhicules tels qu'ils sont affichés (en retard d'une animation). */
+  /** Rogue Riders : la route, et les véhicules tels qu'ils sont affichés (en retard d'une animation). */
   private road: RoadView | null = null;
-  /** Rogue Road, à pied : les endroits à voir. */
+  /** Rogue Riders, à pied : les endroits à voir. */
   private marks: FootMarks | null = null;
   private rolling: RoadVehicle[] = [];
   private readonly views = new Map<string, CharacterView>();
@@ -777,7 +777,7 @@ export class WorldScene extends Phaser.Scene {
     cam.centerOn(p.x, p.y);
   }
 
-  /** Rogue Road : tout le convoi tient à l'écran, la caméra n'a pas à suivre chacun. */
+  /** Rogue Riders : tout le convoi tient à l'écran, la caméra n'a pas à suivre chacun. */
   private wholeConvoy(): boolean {
     if (!this.road) return false;
     const view = this.cameras.main.worldView;
@@ -1072,7 +1072,7 @@ export class WorldScene extends Phaser.Scene {
       this.index,
       here.filter((z) => ZoneArt.draws(z.kind)),
     );
-    // La nuit de Rogue Road a son propre dessin (render/roadView.ts).
+    // La nuit de Rogue Riders a son propre dessin (render/roadView.ts).
     const dark = here
       .filter((z) => z.kind === 'darkness' && z.id !== NIGHT_ZONE)
       .flatMap((z) => z.cells);
@@ -1095,7 +1095,7 @@ export class WorldScene extends Phaser.Scene {
     const run = this.session.state.survival;
     if (!run) return;
     this.refreshArt(this.creature(run.heroId));
-    // Rogue Road : un autre pilote a pris les rênes.
+    // Rogue Riders : un autre pilote a pris les rênes.
     const step = this.session.state.road?.step;
     if (step === 'crew' || step === 'halt')
       this.refreshArt(this.session.state.creatures.find((c) => isPilot(c.templateId)));
@@ -1244,7 +1244,7 @@ export class WorldScene extends Phaser.Scene {
     // La bête sort de sa Cage.
     const loose = state.road?.loosed && this.creature('bete-cage');
     if (loose && !loose.dead && !this.views.has(loose.id)) this.addMissingViews();
-    // Rogue Road : leur char n'a pas encore glissé à l'écran ; ils partiront avec lui.
+    // Rogue Riders : leur char n'a pas encore glissé à l'écran ; ils partiront avec lui.
     const waiting = new Set(
       snap
         ? []
@@ -1452,7 +1452,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   // -------------------------------------------------------------------------
-  // Rogue Road : véhicules
+  // Rogue Riders : véhicules
 
   /** Toute la largeur de la route à l'écran. */
   private frameRoad(covered = 0, left = 0): void {
@@ -2990,7 +2990,7 @@ export class WorldScene extends Phaser.Scene {
           const d = detectionOf(this.session.state, this.session.world, x, c);
           return d === 'observed' || d === 'concealed';
         }) ??
-        // Rogue Road : sur la route en plein jour, un char ne se cache pas.
+        // Rogue Riders : sur la route en plein jour, un char ne se cache pas.
         (this.road ? this.garrison().find((x) => x.id !== this.fog.viewerId) : undefined) ??
         null;
       this.spotters.set(c.id, by);
@@ -3398,7 +3398,7 @@ export class WorldScene extends Phaser.Scene {
     return { cut: inBox ? 0.42 : 0.3, lift: rideLift(c.pos.y) };
   }
 
-  /** Rogue Road : saut d'un plancher à l'autre, course comprise. */
+  /** Rogue Riders : saut d'un plancher à l'autre, course comprise. */
   private hopOver(me: Creature, cell: Cell): ReturnType<typeof hopPlan> {
     const s = this.session.state;
     return s.road ? hopPlan(s, this.session.world, me, cell) : null;
@@ -5526,7 +5526,7 @@ export class WorldScene extends Phaser.Scene {
     const active = this.creature(combat.activeId);
     // Lot 7 : l'ordinateur mène aussi les gardes du fortin.
     if (!active || (active.side !== 'enemy' && !active.npcAlly)) return;
-    // Rogue Road : le pilote attend qu'on choisisse ce qu'il tente.
+    // Rogue Riders : le pilote attend qu'on choisisse ce qu'il tente.
     if (awaitsOrder(state)) {
       const now = combat.round;
       if (this.orderSeen !== now) this.frameRoad(ORDERS_PX);

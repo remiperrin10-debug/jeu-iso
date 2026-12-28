@@ -52,7 +52,7 @@ const isPlanking = (cell: Cell, front: readonly (Cell | undefined)[]): boolean =
 function faceLevels(index: MapIndex, cell: Cell): number {
   const front = [index.cellAt(cell.x + 1, cell.y, 0), index.cellAt(cell.x, cell.y + 1, 0)];
   const lowest = Math.min(...front.map((c) => c?.z ?? 0));
-  // Rogue Road : le plancher d'un véhicule ne touche pas la route.
+  // Rogue Riders : le plancher d'un véhicule ne touche pas la route.
   if (index.def.id === ROAD_MAP && lowest === 0 && isPlanking(cell, front))
     return Math.max(0, cell.z - 1);
   return Math.max(0, cell.z - lowest);
@@ -77,7 +77,7 @@ function stairTint(cell: Cell, tint: number): number {
 /** Crypte : la grande salle, les caveaux et les couloirs n'ont pas la même couleur de dalles. */
 function roomTint(mapId: string, cell: Cell, m: Material): Material {
   if (mapId === 'escalier') return { ...m, tint: stairTint(cell, m.tint) };
-  // Rogue Road, à l'arrêt : le sol du désert.
+  // Rogue Riders, à l'arrêt : le sol du désert.
   const desert = mapId === ROAD_MAP || mapId.startsWith('pied-');
   if (desert && cell.z === 0 && cell.decor === undefined)
     return cell.terrain === 'normal'
@@ -112,7 +112,7 @@ const dim = (c: number, k: number): number =>
 const isRoom = (mapId: string, cell: Cell): boolean =>
   mapId === ROAD_MAP || (mapId === 'crypte' && cell.walkable);
 
-/** Rogue Road : la route et le corps de Grand-Mère se dessinent à part (render/roadView.ts). */
+/** Rogue Riders : la route et le corps de Grand-Mère se dessinent à part (render/roadView.ts). */
 const offRoad = (index: MapIndex, cell: Cell): boolean =>
   index.def.id === ROAD_MAP &&
   (cell.decor === 'chasm' || cell.decor === 'rock' || cell.decor === 'bare');

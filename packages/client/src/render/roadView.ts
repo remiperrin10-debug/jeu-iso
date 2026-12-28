@@ -1,5 +1,5 @@
 /**
- * Rogue Road : la route qui défile sous le convoi (fixe à l'écran), la poussière, les roues,
+ * Rogue Riders : la route qui défile sous le convoi (fixe à l'écran), la poussière, les roues,
  * Grand-Mère, et ce que chaque char s'apprête à faire.
  *
  * Images provisoires, dessinées ici : la peinture viendra à la fin du lot.

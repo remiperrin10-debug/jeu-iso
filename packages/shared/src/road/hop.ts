@@ -1,4 +1,4 @@
-/** Rogue Road : courir jusqu'au bord et bondir sur un autre plancher, en une seule décision. */
+/** Rogue Riders : courir jusqu'au bord et bondir sur un autre plancher, en une seule décision. */
 import { leapTargets } from '../combat/actions.ts';
 import { blocksMovement, occupant } from '../combat/core.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';

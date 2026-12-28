@@ -1,4 +1,4 @@
-/** Rogue Road, lot 2 : le convoi se compose, se décroche, et s'arrête (27/12/2026). */
+/** Rogue Riders, lot 2 : le convoi se compose, se décroche, et s'arrête (27/12/2026). */
 import { describe, expect, it } from 'vitest';
 import {
   BENCH_X,

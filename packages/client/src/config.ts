@@ -27,7 +27,7 @@ export const MAP_LABELS: Readonly<Record<string, string>> = {
   ponts: 'Les trois ponts (mode survie)',
   crypte: 'La crypte (mode survie)',
   escalier: 'L’Escalier des Rois (mode survie)',
-  route: 'Rogue Road',
+  route: 'Rogue Riders',
   'pied-convoi': 'Le Convoi mort',
   'pied-puits': 'Le Puits numéro 9',
   'pied-cote': 'La Côte',
@@ -138,7 +138,7 @@ export function characterColor(id: string): number {
   return CUSTOM_COLORS[id] ?? CHARACTER_COLORS[id] ?? 0xcccccc;
 }
 
-/** Rogue Road : six couleurs qu'on ne confond pas, pour ceux qui voyagent avec le héros. */
+/** Rogue Riders : six couleurs qu'on ne confond pas, pour ceux qui voyagent avec le héros. */
 const CREW_COLORS = [0x4f8fe0, 0xf0903c, 0x5cc060, 0xe05ac0, 0x3cc8c8, 0xe8d04f];
 
 /**
