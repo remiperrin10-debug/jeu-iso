@@ -3,6 +3,7 @@
  * les vagues 3 et 7). Tout est vérifié par le moteur commun (heroSpecProblem, configureHero,
  * levelUp) ; l'écran ne fait que proposer les choix permis et montrer le profil obtenu.
  */
+import { paintedHead, paintPanel } from './menuFrame.ts';
 import { FULL_MENU } from '../vitrine.ts';
 import { pactById } from '@jeu-iso/shared';
 import type { DailyChallenge } from '@jeu-iso/shared';
@@ -322,6 +323,8 @@ export interface SetupFormHandlers {
   daily?: DailyChallenge;
   /** Rogue Riders : pas de carte à choisir. */
   road?: boolean;
+  /** Rogue Riders : quitter sans partir. */
+  home?: () => void;
   submit: (spec: HeroSpec, prepared: string[], field: FieldChoice) => string | null;
   /** La carte choisie, pour le titre de l'écran. */
   onMap?: (mapId: SurvivalMapId) => void;
@@ -364,6 +367,7 @@ export class HeroSetupForm {
     if (!handlers.road && this.spec.kit && roadOnly(this.spec.kit)) this.spec = playable(undefined);
     this.prepared = fitPrepared(buildHeroTemplate(this.spec, 3).spellcasting, last?.prepared ?? []);
     this.el = h('div', { class: 'gp-panel hb-panel' });
+    paintPanel(this.el, handlers.road ? 'capitaine' : null);
     this.render();
     // Les victoires enregistrées sur le compte ouvrent aussi des paliers.
     void Promise.all([fetchTier(), fetchRecord()]).then(() => this.render());
@@ -374,7 +378,7 @@ export class HeroSetupForm {
     if (this.handlers.road)
       return h(
         'div',
-        { class: 'hb-field' },
+        { class: 'hb-field rm-wagons' },
         roadStartPicker(this.roadStart, (x) => {
           this.roadStart = x;
           this.render();
@@ -573,6 +577,14 @@ export class HeroSetupForm {
   private fillFoot(): void {
     const problem = this.problem();
     this.foot.replaceChildren(
+      ...(this.handlers.home ? [button('Retour à l’accueil', this.handlers.home)] : []),
+      ...(this.handlers.road
+        ? [
+            button('Wagons et degré', () =>
+              this.el.querySelector('.hb-field.rm-wagons')?.scrollIntoView({ behavior: 'smooth' }),
+            ),
+          ]
+        : []),
       h('span', { class: 'hb-error' }, this.error || problem || ''),
       button(
         this.handlers.road ? 'Prendre la route' : `Défendre ${SURVIVAL_MAPS[this.field.mapId].the}`,
@@ -612,20 +624,14 @@ export class HeroSetupForm {
     this.handlers.onMap?.(this.field.mapId);
     redraw(
       this.el,
-      h(
-        'div',
-        { class: 'gp-head' },
-        h(
-          'span',
-          { class: 'gp-title' },
-          this.handlers.road ? 'Choisissez votre Capitaine' : 'Qui défend ?',
-        ),
-        h(
-          'span',
-          { class: 'gp-sub' },
-          this.handlers.road ? 'Rogue Riders' : 'Une victoire en ouvre un autre',
-        ),
-      ),
+      this.handlers.road
+        ? paintedHead('capitaine', 'Choisissez votre Capitaine')
+        : h(
+            'div',
+            { class: 'gp-head' },
+            h('span', { class: 'gp-title' }, 'Qui défend ?'),
+            h('span', { class: 'gp-sub' }, 'Une victoire en ouvre un autre'),
+          ),
       h(
         'div',
         { class: 'gp-body hb-body hb-wide' },
@@ -706,12 +712,14 @@ export class HeroSetupForm {
     this.handlers.onMap?.(this.field.mapId);
     redraw(
       this.el,
-      h(
-        'div',
-        { class: 'gp-head' },
-        h('span', { class: 'gp-title' }, 'Mode survie — votre magicien'),
-        h('span', { class: 'gp-sub' }, 'Niveau 3 · Player Core (Remaster)'),
-      ),
+      this.handlers.road
+        ? paintedHead('capitaine', 'Votre magicien')
+        : h(
+            'div',
+            { class: 'gp-head' },
+            h('span', { class: 'gp-title' }, 'Mode survie — votre magicien'),
+            h('span', { class: 'gp-sub' }, 'Niveau 3 · Player Core (Remaster)'),
+          ),
       h(
         'div',
         { class: 'gp-body hb-body hb-wide' },

@@ -88,6 +88,7 @@ import { haltPanel, haltTags, packingRows } from './haltPanel.ts';
 import type { HaltTab, HaltView, Stall } from './haltPanel.ts';
 import { lastCrew, rememberCrew, takeSame, wantSame } from './lastCrew.ts';
 import { prizePanel } from './prizePanel.ts';
+import { paintedHead, paintPanel } from './menuFrame.ts';
 import { recruitCard } from './statCard.ts';
 import { ownedLine, po } from './roadGoods.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
@@ -140,6 +141,8 @@ export class RoadPanel {
   private readonly crew = h('div', { class: 'gp-panel rr-crew hidden' });
   /** La halte entre deux poursuites. */
   private readonly halt = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
+  /** Avant de partir : l'équipe, plein écran, puis l'atelier, à côté du convoi. */
+  private crewPage: 'riders' | 'atelier' = 'riders';
   private haltTab: HaltTab = 'lieu';
   private stall: Stall = 'cartes';
   /** Trois récompenses après un combat gagné. */
@@ -345,7 +348,7 @@ export class RoadPanel {
     if (!['crew', 'halt', 'approach'].includes(road.step) && this.tool) this.setTool(null);
     if (road.step !== 'halt') this.haltTab = 'lieu';
     if (road.step === 'chase') this.drawStrip(s);
-    const key = `${road.step}|${s.rev}|${this.tool ?? ''}|${this.mapOpen}|${this.spot}|${won}`;
+    const key = `${road.step}|${s.rev}|${this.tool ?? ''}|${this.mapOpen}|${this.spot}|${won}|${this.crewPage}`;
     if (key === this.key) return;
     this.key = key;
     this.prize.replaceChildren(
@@ -490,6 +493,7 @@ export class RoadPanel {
     }
     const form: HeroSetupForm = new HeroSetupForm({
       road: true,
+      home: this.links.home,
       submit: (spec, prepared) => {
         rememberRoadStart(form.roadStart);
         // La même fenêtre peut être renvoyée après un refus : on prépare, puis on choisit.
@@ -789,150 +793,156 @@ export class RoadPanel {
           )
         : '';
     const works = s.survival?.works?.points ?? 0;
-    const scroll = this.crew.querySelector('.gp-body')?.scrollTop ?? 0;
-    this.crew.replaceChildren(
-      h(
-        'div',
-        { class: 'gp-head' },
-        h('span', { class: 'gp-title' }, 'Avant de partir'),
-        h('span', { class: 'gp-sub' }, s.road?.degree ? `degré ${s.road.degree}` : ''),
-      ),
-      h(
-        'div',
-        { class: 'gp-body' },
-        h('h3', {}, `Vos Riders (${aboard.length}/${berths(s)})`),
-        h(
-          'p',
-          { class: 'gp-hint' },
-          'Tombés à 0 PV, ils ne sont pas perdus : chaque chute leur coûte 20 % de PV maximum et −1 à tout (CA, attaques, DD, sauvegardes, compétences), jusqu’à la défaite du boss de l’acte. Vos deux gardes, eux, meurent pour de bon.',
-        ),
-        h(
-          'div',
-          { class: 'rr-recruits' },
-          ...roadRecruits(s).map((id) => {
-            const spec = companionSpec(id);
-            const t = this.session.world.templates[`renfort-${id}-3`];
-            return h(
-              'button',
-              {
-                type: 'button',
-                class: `rr-pilot rr-recruit${aboard.includes(id) ? ' on' : ''}`,
-                title: t?.summary ?? '',
-                onclick: () => toggle(id),
-              },
-              portraitImg(id),
-              t ? recruitCard(id, spec.name, t) : h('b', {}, spec.name),
-            );
-          }),
-        ),
-        h('h3', {}, `Aux rênes : ${goldOwned(s)} po`),
-        h(
-          'p',
-          { class: 'gp-hint' },
-          'À chaque round, vous choisissez ce que votre pilote tente. Les autres se paient en or : autant de moins chez le marchand. Il chevauche Grand-Mère : on ne peut pas le viser, mais son endurance compte dans la sienne.',
-        ),
-        h(
-          'div',
-          { class: 'rr-pilots' },
-          ...PILOTS.map((p) => {
-            const on = pilotOfTemplate(s.road?.pilot).id === p.id;
-            const why = on ? null : pilotProblem(s, p.id);
-            return h(
-              'button',
-              {
-                type: 'button',
-                class: `rr-pilot${on ? ' on' : ''}${why ? ' ko' : ''}`,
-                onclick: () => {
-                  if (on) return;
-                  if (!this.act({ type: 'roadPilot', pilot: p.id })) sound.play('ui-clic');
-                },
-              },
-              portraitImg(p.id),
-              h(
-                'span',
-                {},
-                h('b', {}, p.name),
-                h('i', {}, `${p.role} · ${p.cost ? po(p.cost) : 'gratuit'}`),
-                h('small', { class: 'plus' }, p.strong),
-                p.weak ? h('small', { class: 'moins' }, p.weak) : null,
-              ),
-            );
-          }),
-        ),
-        h(
-          'h3',
-          { class: 'rr-shop' },
-          `L’atelier : ${works} pièce${works > 1 ? 's' : ''} de construction`,
-        ),
-        ...(s.road?.trip ? packingRows(this.haltView(s)) : []),
-        h('h3', {}, 'Ouvrages'),
-        this.worksRow(s),
-        h(
-          'p',
-          { class: 'gp-hint' },
-          'Choisissez un ouvrage, puis cliquez sur un wagon. Placez aussi chacun en cliquant sur les wagons.',
-        ),
-      ),
-      h(
-        'div',
-        { class: 'gp-foot' },
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'rr-again rr-lead',
-            title: 'Voir les pilotes',
-            onclick: () =>
-              this.crew
-                .querySelector('.rr-pilots')
-                ?.previousElementSibling?.previousElementSibling?.scrollIntoView({
-                  behavior: 'smooth',
-                }),
-          },
-          `Pilote : ${pilotOfTemplate(s.road?.pilot).name}`,
-        ),
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'rr-again rr-lead',
-            title: 'Équiper et améliorer vos wagons',
-            onclick: () =>
-              this.crew.querySelector('.rr-shop')?.scrollIntoView({ behavior: 'smooth' }),
-          },
-          `Atelier : ${priceTag(works)}`,
-        ),
-        same
-          ? button('Les mêmes que la dernière fois', () => this.sameCrew(), {
-              title: same,
-            })
-          : null,
-        aboard.length < berths(s) && !same
-          ? h('span', { class: 'gp-sub' }, 'Il reste de la place à bord.')
-          : null,
-        button(
-          'En route',
-          () => {
-            this.setTool(null);
-            sound.play('evenement', { duck: true });
-            const hero = s.creatures.find((c) => c.id === s.survival?.heroId);
-            if (s.survival?.hero)
-              rememberCrew({
-                spec: s.survival.hero,
-                prepared: (hero?.spellcasting?.slots ?? [])
-                  .filter((x) => x.kind !== 'font')
-                  .map((x) => x.spellId),
-                ...(s.road?.first ? { wagons: [...s.road.first] } : {}),
-                degree: s.road?.degree ?? 0,
-                companions: aboard,
-                pilot: pilotOfTemplate(s.road?.pilot).id,
-              });
-            this.act({ type: 'roadDepart' });
-          },
-          { primary: true },
-        ),
-      ),
+    const riders = this.crewPage === 'riders';
+    const turn = (page: typeof this.crewPage): void => {
+      sound.play('ui-clic');
+      this.crewPage = page;
+      this.setTool(null);
+      this.refresh();
+      this.crew.querySelector('.gp-body')?.scrollTo(0, 0);
+    };
+    const depart = button(
+      'En route',
+      () => {
+        this.setTool(null);
+        sound.play('evenement', { duck: true });
+        const hero = s.creatures.find((c) => c.id === s.survival?.heroId);
+        if (s.survival?.hero)
+          rememberCrew({
+            spec: s.survival.hero,
+            prepared: (hero?.spellcasting?.slots ?? [])
+              .filter((x) => x.kind !== 'font')
+              .map((x) => x.spellId),
+            ...(s.road?.first ? { wagons: [...s.road.first] } : {}),
+            degree: s.road?.degree ?? 0,
+            companions: aboard,
+            pilot: pilotOfTemplate(s.road?.pilot).id,
+          });
+        this.act({ type: 'roadDepart' });
+      },
+      { primary: true },
     );
+    const again = same
+      ? button('Les mêmes que la dernière fois', () => this.sameCrew(), { title: same })
+      : null;
+    const scroll = this.crew.querySelector('.gp-body')?.scrollTop ?? 0;
+    paintPanel(this.crew, riders ? 'riders' : null);
+    if (riders)
+      this.crew.replaceChildren(
+        paintedHead('riders', 'Vos Riders'),
+        h(
+          'div',
+          { class: 'gp-body' },
+          h(
+            'div',
+            { class: 'rm-aside' },
+            h('h3', {}, `À bord : ${aboard.length} sur ${berths(s)}`),
+            h(
+              'p',
+              { class: 'gp-hint' },
+              'Tombés à 0 PV, ils ne sont pas perdus : chaque chute leur coûte 20 % de PV maximum et −1 à tout (CA, attaques, DD, sauvegardes, compétences), jusqu’à la défaite du boss de l’acte. Vos deux gardes, eux, meurent pour de bon.',
+            ),
+            h(
+              'div',
+              { class: 'rr-recruits' },
+              ...roadRecruits(s).map((id) => {
+                const spec = companionSpec(id);
+                const t = this.session.world.templates[`renfort-${id}-3`];
+                return h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: `rr-pilot rr-recruit${aboard.includes(id) ? ' on' : ''}`,
+                    title: t?.summary ?? '',
+                    onclick: () => toggle(id),
+                  },
+                  portraitImg(id),
+                  t ? recruitCard(id, spec.name, t) : h('b', {}, spec.name),
+                );
+              }),
+            ),
+            h('h3', {}, `Aux rênes : ${goldOwned(s)} po`),
+            h(
+              'p',
+              { class: 'gp-hint' },
+              'À chaque round, vous choisissez ce que votre pilote tente. Les autres se paient en or : autant de moins chez le marchand. Il chevauche Grand-Mère : on ne peut pas le viser, mais son endurance compte dans la sienne.',
+            ),
+            h(
+              'div',
+              { class: 'rr-pilots' },
+              ...PILOTS.map((p) => {
+                const on = pilotOfTemplate(s.road?.pilot).id === p.id;
+                const why = on ? null : pilotProblem(s, p.id);
+                return h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: `rr-pilot${on ? ' on' : ''}${why ? ' ko' : ''}`,
+                    onclick: () => {
+                      if (on) return;
+                      if (!this.act({ type: 'roadPilot', pilot: p.id })) sound.play('ui-clic');
+                    },
+                  },
+                  portraitImg(p.id),
+                  h(
+                    'span',
+                    {},
+                    h('b', {}, p.name),
+                    h('i', {}, `${p.role} · ${p.cost ? po(p.cost) : 'gratuit'}`),
+                    h('small', { class: 'plus' }, p.strong),
+                    p.weak ? h('small', { class: 'moins' }, p.weak) : null,
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+        h(
+          'div',
+          { class: 'gp-foot' },
+          button(`Pilote : ${pilotOfTemplate(s.road?.pilot).name}`, () =>
+            this.crew
+              .querySelector('.rr-pilots')
+              ?.previousElementSibling?.previousElementSibling?.scrollIntoView({
+                behavior: 'smooth',
+              }),
+          ),
+          aboard.length < berths(s) && !same
+            ? h('span', { class: 'gp-sub' }, 'Il reste de la place à bord.')
+            : null,
+          again,
+          button(`L’atelier : ${priceTag(works)}`, () => turn('atelier')),
+          depart,
+        ),
+      );
+    else
+      this.crew.replaceChildren(
+        h(
+          'div',
+          { class: 'gp-head' },
+          h('span', { class: 'gp-title' }, 'L’atelier'),
+          h('span', { class: 'gp-sub' }, `${works} pièce${works > 1 ? 's' : ''} de construction`),
+        ),
+        h(
+          'div',
+          { class: 'gp-body' },
+          ...(s.road?.trip ? packingRows(this.haltView(s)) : []),
+          h('h3', {}, 'Ouvrages'),
+          this.worksRow(s),
+          h(
+            'p',
+            { class: 'gp-hint' },
+            'Choisissez un ouvrage, puis cliquez sur un wagon. Placez aussi chacun en cliquant sur les wagons.',
+          ),
+        ),
+        h(
+          'div',
+          { class: 'gp-foot' },
+          button('Vos Riders', () => turn('riders')),
+          again,
+          depart,
+        ),
+      );
     const body = this.crew.querySelector('.gp-body');
     if (body) body.scrollTop = scroll;
   }

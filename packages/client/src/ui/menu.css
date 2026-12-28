@@ -1,0 +1,232 @@
+/* Menus peints de Rogue Riders (menuFrame.ts). Cadre : 1546 × 870, coins de 303 × 276. */
+.gp-panel.rm {
+  --coin: clamp(150px, 14vw, 300px);
+  --bord: calc(var(--coin) * 0.15);
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  padding: 10px calc(var(--bord) + 1.6vw) calc(var(--bord) + 6px);
+  border: 0;
+  border-image: none;
+  box-shadow: none;
+  background:
+    linear-gradient(90deg, rgba(9, 6, 4, 0.78) 0%, rgba(9, 6, 4, 0.62) 48%, transparent 72%),
+    var(--fond) center / cover #0b0806;
+}
+.rm[data-scene='capitaine'] {
+  --fond: url('/images/ui/menu/fond-capitaine.webp');
+}
+.rm[data-scene='riders'] {
+  --fond: url('/images/ui/menu/fond-riders.webp');
+}
+.rm::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-style: solid;
+  border-width: calc(var(--coin) * 0.911) var(--coin);
+  border-image: url('/images/ui/menu/cadre.webp') 276 303 stretch;
+  pointer-events: none;
+}
+
+/* Bandeau : les deux bouts d'os gardent leur forme, le milieu s'étire. */
+.gp-panel.rm > .rm-head {
+  --haut: clamp(58px, 9.4vh, 104px);
+  position: relative;
+  z-index: 1;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  width: min(760px, 64vw);
+  height: var(--haut);
+  margin: 0;
+  padding: 0 calc(var(--haut) * 0.5) 0 calc(var(--haut) * 1);
+  box-sizing: border-box;
+  border: 0;
+  border-image: url('/images/ui/menu/bandeau.webp') 0 270 fill / 0 calc(var(--haut) * 1.13) stretch;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.7));
+}
+.rm-head .gp-title {
+  font-size: clamp(18px, 1.75vw, 32px);
+  color: #ecd49a;
+  text-shadow: 0 2px 3px #000;
+  white-space: nowrap;
+}
+.rm-emblem {
+  position: absolute;
+  left: calc(var(--haut) * -0.22);
+  top: 50%;
+  width: calc(var(--haut) * 1.16);
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  background: url('/images/ui/menu/anneau.webp') center / 100% 100%;
+}
+.rm-emblem img {
+  position: absolute;
+  inset: 9%;
+  width: 82%;
+  z-index: -1;
+  filter: brightness(1.45);
+}
+
+.gp-panel.rm > .gp-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  margin-top: 8px;
+  padding: 10px 14px 26px;
+  /* La suite se devine sous le pied au lieu d'être coupée net. */
+  mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
+}
+.gp-panel.rm > .gp-foot {
+  flex: none;
+  z-index: 1;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: 0 calc(var(--coin) * 0.42);
+  padding: 9px 0 4px;
+  border-top: 1px solid rgba(180, 140, 80, 0.4);
+}
+.gp-panel.rm > .gp-foot .gp-btn {
+  font-size: 16px;
+  padding: 9px 18px;
+}
+
+/* Le Capitaine : la rangée en haut, la fiche à gauche, la scène visible à droite. */
+.rm[data-scene='capitaine'] .hp-row {
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 8px;
+}
+.rm .hp-card {
+  background: linear-gradient(rgba(46, 34, 20, 0.82), rgba(14, 10, 7, 0.9));
+}
+.rm .hp-card.on {
+  background: linear-gradient(#5a4426, #2c2012);
+}
+.rm .hp-card .gp-portrait {
+  height: auto;
+  aspect-ratio: 1.24;
+}
+.rm .hp-sheet {
+  grid-template-columns: clamp(170px, 15vw, 270px) minmax(0, 1fr);
+  width: 66%;
+}
+.rm .hp-face .gp-portrait {
+  height: clamp(220px, 34vh, 380px);
+  border: 2px solid #b98d45;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7);
+}
+.rm .hp-side {
+  grid-column: 1 / -1;
+}
+.rm .hp-side .hb-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rm .hb-pick,
+.rm .rr-pilot {
+  background: rgba(16, 11, 8, 0.82);
+}
+.rm .hb-pick.on,
+.rm .rr-pilot.on {
+  background: rgba(82, 61, 30, 0.88);
+}
+.rm .hb-body > .hb-field {
+  padding: 12px 14px;
+  background: rgba(9, 6, 4, 0.66);
+  border-top: 1px solid rgba(180, 140, 80, 0.4);
+}
+
+/* Le magicien personnalisé remplit toute la largeur : le tableau s'efface derrière ses choix. */
+.rm .hb-body:not(:has(.hp-sheet)) {
+  background: rgba(9, 6, 4, 0.72);
+}
+
+/* Le premier bouton du pied à gauche, le départ à droite. */
+.gp-panel.rm > .gp-foot > :first-child {
+  margin: 0 auto 0 0;
+}
+.gp-panel.rm > .gp-foot > .hb-error,
+.gp-panel.rm > .gp-foot > .gp-sub {
+  flex: 1;
+  margin: 0;
+}
+
+/* Les Riders : deux colonnes de fiches, le feu de camp à droite. */
+.gp-panel.rm.rr-crew .rm-aside {
+  width: 60%;
+}
+.gp-panel.rm.rr-crew .rr-recruits {
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 8px;
+}
+.gp-panel.rm.rr-crew .rr-pilot img {
+  width: 72px;
+  height: 84px;
+}
+.gp-panel.rm.rr-crew .rr-pilots {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+.gp-panel.rm h3 {
+  font-size: 20px;
+  text-shadow: 0 1px 3px #000;
+}
+.gp-panel.rm .gp-hint {
+  color: #cbbb9a;
+  text-shadow: 0 1px 2px #000;
+}
+
+/* Grands écrans : le texte suit. */
+@media (min-width: 1800px) and (min-height: 940px) {
+  .gp-panel.rm > .gp-body,
+  .gp-panel.rm > .gp-foot {
+    zoom: 1.14;
+  }
+}
+@media (min-width: 2400px) and (min-height: 1260px) {
+  .gp-panel.rm > .gp-body,
+  .gp-panel.rm > .gp-foot {
+    zoom: 1.45;
+  }
+}
+
+@media (max-width: 1100px) {
+  .gp-panel.rm {
+    background:
+      linear-gradient(rgba(9, 6, 4, 0.78), rgba(9, 6, 4, 0.78)),
+      var(--fond) 80% center / cover #0b0806;
+  }
+  .rm .hp-sheet,
+  .gp-panel.rm.rr-crew .rm-aside {
+    width: 100%;
+  }
+}
+@media (max-width: 760px) {
+  .gp-panel.rm {
+    --coin: 96px;
+  }
+  .rm-head .gp-title {
+    font-size: 14px;
+  }
+  .gp-panel.rm > .gp-foot > .gp-sub {
+    display: none;
+  }
+  .gp-panel.rm > .rm-head {
+    width: 88%;
+  }
+  .rm .hp-sheet,
+  .rm .hp-side .hb-picks,
+  .gp-panel.rm.rr-crew .rr-recruits {
+    grid-template-columns: 1fr;
+  }
+  .gp-panel.rm > .gp-foot {
+    justify-content: center;
+    margin: 0;
+  }
+}
