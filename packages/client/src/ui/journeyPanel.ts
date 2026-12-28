@@ -50,6 +50,7 @@ import {
 } from '@jeu-iso/shared';
 import { artId, heroLook } from '../render/art.ts';
 import { button, h, portraitImg } from './dom.ts';
+import { paintedHead } from './menuFrame.ts';
 import { landArt } from './landArt.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -160,7 +161,15 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
     const lead = to ? Math.max(0, trip.lead - travelCost(s, to).lead) : trip.lead;
     const x = nightX(to ? to.leg : leg, lead);
     night.replaceChildren(
-      svg('rect', { x, y: 0, width: Math.max(0, W - x) + 400, height: H, fill: 'url(#jr-night)' }),
+      // Bien plus grande que la carte : elle déborde sur tout le fond peint, et s'estompe en haut et en bas.
+      svg('rect', {
+        x,
+        y: -H,
+        width: Math.max(0, W - x) + 1200,
+        height: H * 3,
+        fill: 'url(#jr-night)',
+        mask: 'url(#jr-fade)',
+      }),
     );
     if (x < W - 60)
       night.append(svg('text', { class: 'night-name', x: x + 40, y: H - 14 }, 'La nuit'));
@@ -169,10 +178,10 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
 
   const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'jr-map' });
   root.innerHTML = `<defs>
-    <linearGradient id="jr-day" x1="0" x2="1"><stop offset="0" stop-color="#e8b25a"/><stop offset=".45" stop-color="#a9743f"/><stop offset="1" stop-color="#4f3a34"/></linearGradient>
+    <linearGradient id="jr-fall" x1="0" x2="0" y1="0" y2="1"><stop offset=".2" stop-color="#000"/><stop offset=".34" stop-color="#fff"/><stop offset=".66" stop-color="#fff"/><stop offset=".95" stop-color="#000"/></linearGradient>
+    <mask id="jr-fade" maskUnits="userSpaceOnUse" x="-100" y="${-H}" width="${W + 1400}" height="${H * 3}"><rect x="-100" y="${-H}" width="${W + 1400}" height="${H * 3}" fill="url(#jr-fall)"/></mask>
     <linearGradient id="jr-night" gradientUnits="objectBoundingBox" x1="0" x2="1"><stop offset="0" stop-color="#0b0d18" stop-opacity="0"/><stop offset=".08" stop-color="#0b0d18" stop-opacity=".82"/><stop offset="1" stop-color="#07080f"/></linearGradient>
-    <clipPath id="jr-disc"><circle r="21"/></clipPath></defs>
-    <rect width="${W}" height="${H}" fill="url(#jr-day)" opacity=".55"/>`;
+    <clipPath id="jr-disc"><circle r="21"/></clipPath></defs>`;
   root.append(
     svg('text', { class: 'side', x: 14, y: 22 }, '← l’ouest, le jour'),
     svg('text', { class: 'side end', x: W - 14, y: 22 }, 'l’est, d’où vient la nuit'),
@@ -441,20 +450,10 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       );
   const big = wagonsOf(s).length >= 5;
   return [
-    h(
-      'div',
-      { class: 'gp-head' },
-      h('span', { class: 'gp-title' }, 'La Route'),
-      h(
-        'span',
-        { class: 'gp-sub' },
-        `Acte ${'I'.repeat(act)}, ${ACTS[act].name}, étape ${leg}/${LEGS}${s.road?.degree ? `, degré ${s.road.degree}` : ''}`,
-      ),
-      h(
-        'span',
-        { class: 'gp-sub rr-purse' },
-        `${crans(trip.lead)} d’avance sur la nuit · ${s.road?.fuel ?? 0} braise · ${goldOwned(s)} po`,
-      ),
+    paintedHead(
+      'carte',
+      'La Route',
+      `Acte ${'I'.repeat(act)}, ${ACTS[act].name}, étape ${leg}/${LEGS}${s.road?.degree ? `, degré ${s.road.degree}` : ''}`,
     ),
     h('div', { class: 'jr-frame' }, root as unknown as HTMLElement),
     h(
@@ -473,13 +472,17 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       h(
         'p',
         { class: 'gp-hint' },
-        `Une étape coûte ${big ? '2 braise (cinq wagons ou plus)' : '1 braise'} et 1 cran d’avance ; changer de voie, 1 cran de plus. À zéro, la nuit est là : il faudra l’affronter, ou lui laisser un wagon. Un indice sur un lieu peut être faux.`,
+        `Une étape coûte ${big ? '2 braise (cinq wagons ou plus)' : '1 braise'} et 1 cran d’avance ; changer de voie, 1 cran de plus. À zéro, la nuit est là : il faudra l’affronter, ou lui laisser un wagon. Un indice sur un lieu peut être faux. Survolez un lieu : la nuit avance sur la carte.`,
       ),
     ),
     h(
       'div',
       { class: 'gp-foot' },
-      h('span', { class: 'gp-sub rr-lead' }, 'Survolez un lieu : la nuit avance sur la carte.'),
+      h(
+        'span',
+        { class: 'gp-sub rr-purse' },
+        `${crans(trip.lead)} d’avance sur la nuit · ${s.road?.fuel ?? 0} braise · ${goldOwned(s)} po`,
+      ),
       button('Retour au convoi', v.close),
     ),
   ];

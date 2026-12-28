@@ -3,6 +3,7 @@ import type { GameState, RoadPrize, World } from '@jeu-iso/shared';
 import { formatMoney, goldOwned, holderOf, itemById, roadCardById } from '@jeu-iso/shared';
 import { h } from './dom.ts';
 import { paint } from './goods.ts';
+import { paintedHead } from './menuFrame.ts';
 import {
   answersLine,
   cardKind,
@@ -73,12 +74,7 @@ export function prizePanel(v: PrizeView): HTMLElement[] {
   const prize = v.state.road?.prize;
   if (!prize) return [];
   return [
-    h(
-      'div',
-      { class: 'gp-head' },
-      h('span', { class: 'gp-title' }, prize.why),
-      h('span', { class: 'gp-sub' }, 'Une récompense, une seule'),
-    ),
+    paintedHead('recompenses', prize.why, 'Une récompense, une seule'),
     h(
       'div',
       { class: 'gp-body' },

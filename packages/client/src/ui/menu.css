@@ -1,5 +1,5 @@
 /* Menus peints de Rogue Riders (menuFrame.ts). Cadre : 1546 × 870, coins de 303 × 276. */
-.gp-panel.rm {
+:is(.gp-panel, .acc).rm {
   --coin: clamp(150px, 14vw, 300px);
   --bord: calc(var(--coin) * 0.15);
   position: fixed;
@@ -14,9 +14,17 @@
   border: 0;
   border-image: none;
   box-shadow: none;
+  transform: none;
+  overflow: hidden;
+  --voile: linear-gradient(90deg, rgba(9, 6, 4, 0.78) 0%, rgba(9, 6, 4, 0.62) 48%, transparent 72%);
   background:
-    linear-gradient(90deg, rgba(9, 6, 4, 0.78) 0%, rgba(9, 6, 4, 0.62) 48%, transparent 72%),
+    var(--voile),
     var(--fond) center / cover #0b0806;
+}
+/* Les scènes qui se regardent en entier : à peine assombries. */
+.rm[data-scene='carte'],
+.rm[data-scene='recompenses'] {
+  --voile: linear-gradient(rgba(9, 6, 4, 0.12), rgba(9, 6, 4, 0.12));
 }
 .rm[data-scene='capitaine'] {
   --fond: url('/images/ui/menu/fond-capitaine.webp');
@@ -24,7 +32,26 @@
 .rm[data-scene='riders'] {
   --fond: url('/images/ui/menu/fond-riders.webp');
 }
-.rm::after {
+.rm[data-scene='carte'] {
+  --fond: url('/images/ui/menu/fond-carte.webp');
+}
+.rm[data-scene='marchand'] {
+  --fond: url('/images/ui/menu/fond-marchand.webp');
+}
+.rm[data-scene='recompenses'] {
+  --fond: url('/images/ui/menu/fond-recompenses.webp');
+}
+.rm[data-scene='victoire'] {
+  --fond: url('/images/ui/menu/fond-victoire.webp');
+}
+.rm[data-scene='defaite'] {
+  --fond: url('/images/ui/menu/fond-defaite.webp');
+}
+.rm[data-scene='cabine'] {
+  --fond: url('/images/ui/menu/fond-cabine.webp');
+}
+.rm::after,
+.rm-side::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -35,7 +62,8 @@
 }
 
 /* Bandeau : les deux bouts d'os gardent leur forme, le milieu s'étire. */
-.gp-panel.rm > .rm-head {
+:is(.gp-panel, .acc).rm .rm-head,
+.gp-panel.rm-side > .rm-head {
   --haut: clamp(58px, 9.4vh, 104px);
   position: relative;
   z-index: 1;
@@ -58,6 +86,35 @@
   text-shadow: 0 2px 3px #000;
   white-space: nowrap;
 }
+/* Un titre long et sa petite ligne tiennent dans le bandeau. */
+.rm-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.12;
+  text-align: center;
+}
+.rm-title.long .gp-title {
+  font-size: clamp(16px, 1.35vw, 25px);
+  white-space: normal;
+}
+.rm-sub {
+  color: #c9b58c;
+  font-size: clamp(12.5px, 0.95vw, 17px);
+  text-shadow: 0 1px 2px #000;
+}
+.rm-purse {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin: 6px 0 2px;
+  color: #f3d68c;
+  font-size: 16px;
+  text-align: center;
+  text-shadow: 0 1px 2px #000;
+}
 .rm-emblem {
   position: absolute;
   left: calc(var(--haut) * -0.22);
@@ -75,8 +132,9 @@
   filter: brightness(1.45);
 }
 
-.gp-panel.rm > .gp-body {
+:is(.gp-panel, .acc).rm > .gp-body {
   flex: 1;
+  box-sizing: border-box;
   min-height: 0;
   overflow: hidden auto;
   margin-top: 8px;
@@ -84,7 +142,7 @@
   /* La suite se devine sous le pied au lieu d'être coupée net. */
   mask-image: linear-gradient(#000 calc(100% - 26px), transparent);
 }
-.gp-panel.rm > .gp-foot {
+:is(.gp-panel, .acc).rm > .gp-foot {
   flex: none;
   z-index: 1;
   justify-content: flex-end;
@@ -93,7 +151,7 @@
   padding: 9px 0 4px;
   border-top: 1px solid rgba(180, 140, 80, 0.4);
 }
-.gp-panel.rm > .gp-foot .gp-btn {
+:is(.gp-panel, .acc).rm > .gp-foot .gp-btn {
   font-size: 16px;
   padding: 9px 18px;
 }
@@ -149,83 +207,276 @@
 }
 
 /* Le premier bouton du pied à gauche, le départ à droite. */
-.gp-panel.rm > .gp-foot > :first-child {
+:is(.gp-panel, .acc).rm > .gp-foot > :first-child {
   margin: 0 auto 0 0;
 }
-.gp-panel.rm > .gp-foot > .hb-error,
-.gp-panel.rm > .gp-foot > .gp-sub {
+:is(.gp-panel, .acc).rm > .gp-foot > .hb-error,
+:is(.gp-panel, .acc).rm > .gp-foot > .gp-sub {
   flex: 1;
   margin: 0;
 }
 
 /* Les Riders : deux colonnes de fiches, le feu de camp à droite. */
-.gp-panel.rm.rr-crew .rm-aside {
+:is(.gp-panel, .acc).rm.rr-crew .rm-aside {
   width: 60%;
 }
-.gp-panel.rm.rr-crew .rr-recruits {
+:is(.gp-panel, .acc).rm.rr-crew .rr-recruits {
   grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
   gap: 8px;
 }
-.gp-panel.rm.rr-crew .rr-pilot img {
+:is(.gp-panel, .acc).rm.rr-crew .rr-pilot img {
   width: 72px;
   height: 84px;
 }
-.gp-panel.rm.rr-crew .rr-pilots {
+:is(.gp-panel, .acc).rm.rr-crew .rr-pilots {
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
 }
-.gp-panel.rm h3 {
+:is(.gp-panel, .acc).rm h3 {
   font-size: 20px;
   text-shadow: 0 1px 3px #000;
 }
-.gp-panel.rm .gp-hint {
+:is(.gp-panel, .acc).rm .gp-hint {
   color: #cbbb9a;
   text-shadow: 0 1px 2px #000;
 }
 
+/* La carte se pose sur la peau peinte ; la nuit déborde de la carte sur le tableau. */
+.rm.jr-panel > .jr-frame {
+  flex: none;
+  align-self: center;
+  width: min(74vw, 170vh);
+  margin: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+.rm .jr-map {
+  max-height: 36vh;
+  overflow: visible;
+}
+.rm .jr-view {
+  height: clamp(44px, 7vh, 74px);
+}
+:is(.gp-panel, .acc).rm.jr-panel > .gp-body {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  width: min(84vw, 1500px);
+  box-sizing: border-box;
+  margin-top: 0;
+}
+.rm .jr-card,
+.rm .rr-good {
+  background: rgba(20, 14, 9, 0.92);
+}
+.rm .jr-scout,
+.rm.jr-panel .gp-hint {
+  margin: 8px 0 0;
+  padding: 7px 12px;
+  background: rgba(14, 10, 7, 0.84);
+}
+
+/* Le marchand : ses étals à gauche, son chariot à droite. */
+.rm.rr-halt > .rr-tabs {
+  z-index: 1;
+  justify-content: center;
+  padding: 4px 0 0;
+}
+.rm.rr-halt .rm-aside {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0 8px;
+  width: 62%;
+}
+.rm.rr-halt .rm-aside > :not(.rr-good, .rr-hire) {
+  grid-column: 1 / -1;
+}
+
+/* Deux recrues par ligne, pour que leurs chiffres respirent. */
+.rm.rr-crew.rr-halt .rr-pilots {
+  grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
+}
+
+/* Trois récompenses au-dessus du coffre. */
+.rm.rr-prize > .gp-body {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 3vh;
+}
+.rm.rr-prize .rw-cards {
+  width: min(1060px, 100%);
+}
+
+/* La fin d'une route : le récit à gauche, le tableau à droite. */
+.rm.rr-end > .gp-body {
+  width: 54%;
+  font-size: 17px;
+}
+
+/* À côté du jeu : le cadre seul, en petit. */
+.gp-panel.rm-side {
+  --coin: 118px;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 24px 20px;
+  border: 0;
+  border-image: none;
+  background: linear-gradient(#17100b, #0d0906);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.65);
+}
+.gm-back > .rm-side {
+  position: relative;
+}
+.gp-panel.rm-side > .rm-head {
+  --haut: 58px;
+  width: calc(100% - 64px);
+}
+.rm-side .rm-head .gp-title {
+  font-size: 18px;
+}
+.rm-side .rm-title.long .gp-title {
+  font-size: 15px;
+}
+.rm-side .rm-sub {
+  font-size: 13px;
+}
+.gp-panel.rm-side > .rr-tabs {
+  position: relative;
+  z-index: 1;
+  justify-content: center;
+  padding: 4px 0 0;
+}
+.gp-panel.rm-side > .gp-body {
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+  margin-top: 8px;
+  padding: 6px 8px 20px;
+  mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+}
+/* Sans pied, la liste s'arrête au-dessus des mâchoires. */
+.gp-panel.rm-side:not(.gm, :has(> .gp-foot)) > .gp-body {
+  margin-bottom: 30px;
+}
+.gp-panel.rm-side > .gp-foot {
+  position: relative;
+  z-index: 1;
+  justify-content: flex-end;
+  margin: 0 46px;
+  padding: 8px 0 2px;
+}
+.gp-panel.gm.rm-side {
+  width: min(400px, calc(100vw - 30px));
+}
+.gp-panel.gm.rm-side:not(.main) {
+  width: min(680px, calc(100vw - 30px));
+}
+.gm.main.rm-side > .gp-body {
+  padding: 8px 34px 40px;
+}
+
+/* Les pages de l'accueil : une fiche dans l'ombre de la cabine, le bureau à droite. */
+.acc.at-title > .acc-banner {
+  display: none;
+}
+.acc-banner {
+  position: relative;
+  z-index: 1;
+  display: contents;
+}
+.acc.rm {
+  gap: 10px;
+  padding-bottom: calc(var(--coin) * 0.32);
+}
+.acc.rm > .acc-card {
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+  width: min(820px, 56vw);
+  min-height: 0;
+  margin: auto 0 auto 5vw;
+  padding: 18px 24px;
+  overflow: hidden auto;
+  border: 1px solid rgba(180, 140, 80, 0.4);
+  border-image: none;
+  background: rgba(12, 8, 5, 0.82);
+}
+.acc.rm > .acc-card.narrow {
+  width: min(460px, 56vw);
+  margin-left: 11vw;
+}
+.acc.rm > .acc-sound {
+  z-index: 1;
+  right: calc(var(--coin) * 0.5);
+  bottom: calc(var(--bord) + 10px);
+}
+
+@media (max-height: 820px) {
+  .rm .jr-map {
+    max-height: 30vh;
+  }
+}
+
 /* Grands écrans : le texte suit. */
 @media (min-width: 1800px) and (min-height: 940px) {
-  .gp-panel.rm > .gp-body,
-  .gp-panel.rm > .gp-foot {
+  :is(.gp-panel, .acc).rm > .gp-body,
+  :is(.gp-panel, .acc).rm > .gp-foot,
+  .rm > :is(.rr-tabs, .rm-purse, .acc-card) {
     zoom: 1.14;
   }
 }
 @media (min-width: 2400px) and (min-height: 1260px) {
-  .gp-panel.rm > .gp-body,
-  .gp-panel.rm > .gp-foot {
+  :is(.gp-panel, .acc).rm > .gp-body,
+  :is(.gp-panel, .acc).rm > .gp-foot,
+  .rm > :is(.rr-tabs, .rm-purse, .acc-card) {
     zoom: 1.45;
   }
 }
 
 @media (max-width: 1100px) {
-  .gp-panel.rm {
+  :is(.gp-panel, .acc).rm {
     background:
       linear-gradient(rgba(9, 6, 4, 0.78), rgba(9, 6, 4, 0.78)),
       var(--fond) 80% center / cover #0b0806;
   }
   .rm .hp-sheet,
-  .gp-panel.rm.rr-crew .rm-aside {
+  :is(.gp-panel, .acc).rm.rr-crew .rm-aside,
+  .rm.rr-end > .gp-body {
     width: 100%;
+  }
+  .rm.jr-panel > .jr-frame {
+    width: 92%;
+  }
+  .acc.rm > .acc-card,
+  .acc.rm > .acc-card.narrow {
+    align-self: center;
+    width: min(640px, 100%);
+    margin: auto 0;
   }
 }
 @media (max-width: 760px) {
-  .gp-panel.rm {
+  :is(.gp-panel, .acc).rm {
     --coin: 96px;
   }
   .rm-head .gp-title {
     font-size: 14px;
   }
-  .gp-panel.rm > .gp-foot > .gp-sub {
+  :is(.gp-panel, .acc).rm > .gp-foot > .gp-sub:not(.rr-purse) {
     display: none;
   }
-  .gp-panel.rm > .rm-head {
+  :is(.gp-panel, .acc).rm > .rm-head {
     width: 88%;
   }
   .rm .hp-sheet,
   .rm .hp-side .hb-picks,
-  .gp-panel.rm.rr-crew .rr-recruits {
+  :is(.gp-panel, .acc).rm.rr-crew .rr-recruits,
+  .rm.rr-halt .rm-aside,
+  .rm .rw-cards {
     grid-template-columns: 1fr;
   }
-  .gp-panel.rm > .gp-foot {
+  :is(.gp-panel, .acc).rm > .gp-foot {
     justify-content: center;
     margin: 0;
   }

@@ -84,11 +84,11 @@ import { api, getToken } from '../net/api.ts';
 import { approachPanel } from './approachPanel.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { aidLine, eventPanel } from './eventPanel.ts';
-import { haltPanel, haltTags, packingRows } from './haltPanel.ts';
+import { atStall, haltPanel, haltTags, packingRows } from './haltPanel.ts';
 import type { HaltTab, HaltView, Stall } from './haltPanel.ts';
 import { lastCrew, rememberCrew, takeSame, wantSame } from './lastCrew.ts';
 import { prizePanel } from './prizePanel.ts';
-import { paintedHead, paintPanel } from './menuFrame.ts';
+import { paintedHead, paintPanel, preloadScenes } from './menuFrame.ts';
 import { recruitCard } from './statCard.ts';
 import { ownedLine, po } from './roadGoods.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
@@ -259,6 +259,10 @@ export class RoadPanel {
       this.setTool(null);
       return placing;
     });
+    for (const el of [this.approach, this.walk]) paintPanel(el, 'cote');
+    paintPanel(this.journey, 'carte');
+    paintPanel(this.prize, 'recompenses');
+    preloadScenes();
     this.refresh();
   }
 
@@ -770,7 +774,9 @@ export class RoadPanel {
 
   private drawHalt(s: GameState): void {
     const scroll = this.halt.querySelector('.gp-body')?.scrollTop ?? 0;
-    this.halt.replaceChildren(...haltPanel(this.haltView(s)));
+    const view = this.haltView(s);
+    paintPanel(this.halt, atStall(view) ? 'marchand' : 'cote');
+    this.halt.replaceChildren(...haltPanel(view));
     const body = this.halt.querySelector('.gp-body');
     if (body) body.scrollTop = scroll;
   }
@@ -826,7 +832,7 @@ export class RoadPanel {
       ? button('Les mêmes que la dernière fois', () => this.sameCrew(), { title: same })
       : null;
     const scroll = this.crew.querySelector('.gp-body')?.scrollTop ?? 0;
-    paintPanel(this.crew, riders ? 'riders' : null);
+    paintPanel(this.crew, riders ? 'riders' : 'cote');
     if (riders)
       this.crew.replaceChildren(
         paintedHead('riders', 'Vos Riders'),
@@ -917,12 +923,7 @@ export class RoadPanel {
       );
     else
       this.crew.replaceChildren(
-        h(
-          'div',
-          { class: 'gp-head' },
-          h('span', { class: 'gp-title' }, 'L’atelier'),
-          h('span', { class: 'gp-sub' }, `${works} pièce${works > 1 ? 's' : ''} de construction`),
-        ),
+        paintedHead('convoi', 'L’atelier', `${works} pièce${works > 1 ? 's' : ''} de construction`),
         h(
           'div',
           { class: 'gp-body' },
@@ -1582,21 +1583,19 @@ export class RoadPanel {
     const mine = s.creatures.filter(
       (c) => c.side === 'party' && !c.structure && !c.npcAlly && !c.dead,
     );
+    const lost = report.result === 'lost';
+    paintPanel(this.end, lost ? 'defaite' : 'victoire');
     this.end.replaceChildren(
-      h(
-        'div',
-        { class: 'gp-head' },
-        h(
-          'span',
-          { class: 'gp-title' },
-          report.ending
-            ? report.ending.name
-            : report.result === 'passed'
-              ? 'Vous êtes passés'
-              : report.result === 'paid'
-                ? 'Vous avez payé'
-                : 'La route vous a pris',
-        ),
+      paintedHead(
+        lost ? 'defaite' : 'victoire',
+        report.ending
+          ? report.ending.name
+          : report.result === 'passed'
+            ? 'Vous êtes passés'
+            : report.result === 'paid'
+              ? 'Vous avez payé'
+              : 'La route vous a pris',
+        report.act ? `Acte ${'I'.repeat(report.act)}, ${ACTS[report.act].name}` : '',
       ),
       h(
         'div',
@@ -1650,20 +1649,20 @@ export class RoadPanel {
               'Ce convoi vous attendra au bout du troisième acte, de l’autre côté.',
             )
           : null,
-        h(
-          'div',
-          { class: 'sv-run-buttons' },
-          button(
-            'Repartir avec les mêmes',
-            () => {
-              wantSame();
-              this.links.restart();
-            },
-            { primary: true, disabled: lastCrew() ? false : 'Pas encore d’équipe retenue.' },
-          ),
-          button('Changer d’équipe', () => this.links.restart()),
-          button('Accueil', () => this.links.home()),
-          button('Voir la route', () => this.end.classList.add('hidden')),
+      ),
+      h(
+        'div',
+        { class: 'gp-foot' },
+        button('Voir la route', () => this.end.classList.add('hidden')),
+        button('Accueil', () => this.links.home()),
+        button('Changer d’équipe', () => this.links.restart()),
+        button(
+          'Repartir avec les mêmes',
+          () => {
+            wantSame();
+            this.links.restart();
+          },
+          { primary: true, disabled: lastCrew() ? false : 'Pas encore d’équipe retenue.' },
         ),
       ),
     );

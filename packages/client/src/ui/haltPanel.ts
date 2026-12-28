@@ -82,6 +82,7 @@ import {
   roadCardIcon,
   servesLine,
 } from './roadGoods.ts';
+import { paintedHead } from './menuFrame.ts';
 import { recruitCard } from './statCard.ts';
 import { factionRows, taleRows } from './eventPanel.ts';
 import { LAND_ICONS, STOP_ICONS, crans } from './journeyPanel.ts';
@@ -204,6 +205,9 @@ export function packingRows(v: HaltView): HTMLElement[] {
   return [...convoy(v, buy), ...(v.state.road?.buggy ? [] : [buggyCard(buy)])];
 }
 
+/** Chez le marchand, plein écran ; le reste de la halte se lit à côté du convoi. */
+export const atStall = (v: HaltView): boolean => v.tab === 'lieu' && !!v.state.road?.market;
+
 export function haltPanel(v: HaltView): HTMLElement[] {
   const { state: s } = v;
   const road = s.road;
@@ -242,22 +246,15 @@ export function haltPanel(v: HaltView): HTMLElement[] {
     ],
   }[tab]();
   return [
+    paintedHead(
+      market ? 'marchand' : 'halte',
+      siteOf(s).name,
+      trip ? `Acte ${'I'.repeat(actOf(trip))}, étape ${legOf(trip)}/${LEGS}` : '',
+    ),
     h(
-      'div',
-      { class: 'gp-head' },
-      h('span', { class: 'gp-title' }, siteOf(s).name),
-      trip
-        ? h(
-            'span',
-            { class: 'gp-sub' },
-            `Acte ${'I'.repeat(actOf(trip))}, étape ${legOf(trip)}/${LEGS}`,
-          )
-        : null,
-      h(
-        'span',
-        { class: 'gp-sub rr-purse' },
-        `${goldOwned(s)} po · ${pieceCount(pieces(s))} · ${braise(road.fuel)}${trip ? ` · ${crans(trip.lead)} d’avance` : ''}`,
-      ),
+      'p',
+      { class: 'rm-purse' },
+      `${goldOwned(s)} po · ${pieceCount(pieces(s))} · ${braise(road.fuel)}${trip ? ` · ${crans(trip.lead)} d’avance` : ''}`,
     ),
     h(
       'div',
@@ -274,7 +271,12 @@ export function haltPanel(v: HaltView): HTMLElement[] {
         ),
       ),
     ),
-    h('div', { class: 'gp-body' }, ...body),
+    h(
+      'div',
+      { class: 'gp-body' },
+      atStall(v) ? h('div', { class: 'rm-aside' }, ...body) : null,
+      ...(atStall(v) ? [] : body),
+    ),
     h(
       'div',
       { class: 'gp-foot' },

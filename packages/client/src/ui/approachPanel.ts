@@ -20,6 +20,7 @@ import {
 } from '@jeu-iso/shared';
 import { artId, heroLook } from '../render/art.ts';
 import { button, h, portraitImg } from './dom.ts';
+import { paintedHead } from './menuFrame.ts';
 import { aidLine } from './eventPanel.ts';
 import { crans } from './journeyPanel.ts';
 
@@ -114,15 +115,11 @@ export function approachPanel(v: ApproachView): HTMLElement[] {
   };
   const shown = scene.choices.filter((c) => !c.friend || !choiceProblem(s, c));
   return [
+    paintedHead('riders', p.name),
     h(
-      'div',
-      { class: 'gp-head' },
-      h('span', { class: 'gp-title' }, p.name),
-      h(
-        'span',
-        { class: 'gp-sub rr-purse' },
-        `${goldOwned(s)} po · ${s.survival?.works?.points ?? 0} pièces · ${s.road?.fuel ?? 0} braise`,
-      ),
+      'p',
+      { class: 'rm-purse' },
+      `${goldOwned(s)} po · ${s.survival?.works?.points ?? 0} pièces · ${s.road?.fuel ?? 0} braise`,
     ),
     h(
       'div',

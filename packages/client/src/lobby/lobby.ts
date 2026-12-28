@@ -3,6 +3,8 @@
  * « Nouvelle partie », « Rejoindre » par code, « Mes parties », mot de passe, administration.
  * Le jeu hors ligne reste accessible sans compte ni serveur.
  */
+import { paintedHead, paintPanel } from '../ui/menuFrame.ts';
+import type { Emblem } from '../ui/menuFrame.ts';
 import type { RoadScore } from '@jeu-iso/shared';
 import { SURVIVAL_MAPS, dailyChallenge, dailyDate, pactById, waveLabel } from '@jeu-iso/shared';
 import './lobby.css';
@@ -144,10 +146,21 @@ function when(iso: string): string {
 /** Les écrans de l'accueil. Classement, survie et compte attendent le serveur. */
 type Page = 'title' | 'fresh' | 'survival' | 'ranking' | 'account' | 'settings';
 
+const EMBLEMS: Readonly<Record<Page, Emblem>> = {
+  title: 'compte',
+  fresh: 'carte',
+  survival: 'riders',
+  ranking: 'classement',
+  account: 'compte',
+  settings: 'reglages',
+};
+
 export class Lobby {
   private readonly hooks: LobbyHooks;
   private readonly root: HTMLElement;
   private readonly card: HTMLElement;
+  /** Bandeau peint des pages, au-dessus de la fiche. */
+  private readonly banner = h('div', { class: 'acc-banner' });
   private user: PublicUser | null = null;
   private base: 'postgres' | 'memoire' = 'postgres';
   private mode: 'login' | 'register' = 'login';
@@ -175,7 +188,14 @@ export class Lobby {
     label();
     onSettings(label);
     this.mute = mute;
-    this.root = h('div', { class: 'acc', id: 'accueil' }, this.title.el, this.card, mute);
+    this.root = h(
+      'div',
+      { class: 'acc', id: 'accueil' },
+      this.title.el,
+      this.banner,
+      this.card,
+      mute,
+    );
     document.body.append(this.root);
     window.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || this.root.classList.contains('hidden') || this.page === 'title')
@@ -217,6 +237,7 @@ export class Lobby {
   private showTitle(): void {
     window.clearInterval(this.refreshTimer);
     this.root.classList.add('at-title');
+    paintPanel(this.root, null);
     this.title.foot.append(this.mute);
     const road = this.hooks.road();
     const start = (fresh: boolean) => () => {
@@ -370,21 +391,26 @@ export class Lobby {
     this.root.classList.add('hidden');
   }
 
-  /** En-tête d'une fiche : le nom de l'écran, ou celui du jeu. */
+  /** Pose le bandeau de la page : son nom, ou celui du jeu. */
   private head(page = ''): HTMLElement[] {
-    return page
-      ? [h('h1', { class: 'acc-page' }, page)]
-      : [
-          h('h1', {}, 'Rogue Riders'),
-          h('p', { class: 'acc-sub' }, 'Tactique au tour par tour · règles Pathfinder 2e'),
-        ];
+    this.banner.replaceChildren(
+      page
+        ? paintedHead(EMBLEMS[this.page], page)
+        : paintedHead(
+            EMBLEMS[this.page],
+            'Rogue Riders',
+            'Tactique au tour par tour · règles Pathfinder 2e',
+          ),
+    );
+    return [];
   }
 
   private render(narrow: boolean, ...nodes: Child[]): void {
     window.clearInterval(this.refreshTimer);
     this.root.classList.remove('at-title');
+    paintPanel(this.root, 'cabine');
     this.root.append(this.mute);
-    this.root.scrollTop = 0;
+    this.card.scrollTop = 0;
     this.card.className = narrow ? 'acc-card narrow' : 'acc-card';
     this.card.replaceChildren(...nodes.filter((n): n is Node | string => !!n));
   }

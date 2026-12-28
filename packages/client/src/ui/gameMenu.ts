@@ -2,6 +2,7 @@
  * Menu du jeu (bouton en haut à gauche, ou Échap quand il n'y a rien d'autre à fermer) : reprendre,
  * aide, réglages, retour à l'accueil. La partie attend tant qu'il est ouvert (ui/pause.ts).
  */
+import { paintedHead, paintPanel } from './menuFrame.ts';
 import type { SurvivalMapId } from '@jeu-iso/shared';
 import {
   CHALLENGER_TIERS,
@@ -250,24 +251,25 @@ export class GameMenu {
       settings: 'Réglages',
       credits: 'Crédits',
     };
-    const back =
+    const panel = h(
+      'div',
+      { class: `gp-panel gm ${this.page}`, role: 'dialog' },
+      paintedHead(
+        this.page === 'help' ? 'carte' : this.page === 'credits' ? 'classement' : 'reglages',
+        titles[this.page],
+      ),
+      h('div', { class: 'gp-body' }, ...this.content()),
       this.page === 'main'
         ? null
-        : button('◂ Retour', () => this.go('main'), { title: 'Retour au menu (Échap)' });
-    this.el.replaceChildren(
-      h(
-        'div',
-        { class: `gp-panel gm ${this.page}`, role: 'dialog' },
-        h(
-          'div',
-          { class: 'gp-head' },
-          back,
-          h('span', { class: 'gp-title' }, titles[this.page]),
-          button('✕', () => this.close(), { title: 'Fermer' }),
-        ),
-        h('div', { class: 'gp-body' }, ...this.content()),
-      ),
+        : h(
+            'div',
+            { class: 'gp-foot' },
+            button('◂ Retour', () => this.go('main'), { title: 'Retour au menu (Échap)' }),
+            button('Reprendre', () => this.close(), { primary: true }),
+          ),
     );
+    paintPanel(panel, 'cote');
+    this.el.replaceChildren(panel);
   }
 
   private content(): Child[] {

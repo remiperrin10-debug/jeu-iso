@@ -15,6 +15,7 @@ import {
 } from '@jeu-iso/shared';
 import type { PassengerId } from '@jeu-iso/shared';
 import { button, h } from './dom.ts';
+import { paintedHead } from './menuFrame.ts';
 import { crans } from './journeyPanel.ts';
 import { noteCard, optionCard } from './optionCard.ts';
 import type { WorldTag } from './worldTags.ts';
@@ -117,12 +118,8 @@ export function walkPanel(v: WalkView): HTMLElement[] {
   };
 
   return [
-    h(
-      'div',
-      { class: 'gp-head' },
-      h('span', { class: 'gp-title' }, map.name),
-      h('span', { class: 'gp-sub rr-purse' }, `${crans(lead)} d’avance`),
-    ),
+    paintedHead('carte', map.name),
+    h('p', { class: 'rm-purse' }, `${crans(lead)} d’avance`),
     h(
       'div',
       { class: 'gp-body' },

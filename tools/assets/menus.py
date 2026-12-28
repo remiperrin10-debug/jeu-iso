@@ -109,5 +109,14 @@ for i, name in enumerate(EMBLEMS):
     save(np.dstack([c, al * 255]), f"embleme-{name}", 176)
 
 # ---- fonds
-for name in ("capitaine", "riders"):
+for name in (
+    "capitaine",
+    "riders",
+    "carte",
+    "marchand",
+    "recompenses",
+    "victoire",
+    "defaite",
+    "cabine",
+):
     save(load(f"fond-{name}.jpg"), f"fond-{name}", 1920, 80)

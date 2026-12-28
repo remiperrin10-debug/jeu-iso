@@ -20,17 +20,19 @@ export type Emblem =
   | 'reglages'
   | 'compte';
 
-/** Les écrans qui ont leur fond. */
-export type Scene = 'capitaine' | 'riders';
+/** Les écrans qui ont leur fond. « cabine » : classement, compte, réglages, survie. */
+export type Scene =
+  'capitaine' | 'riders' | 'carte' | 'marchand' | 'recompenses' | 'victoire' | 'defaite' | 'cabine';
 
-/** Met (ou retire) l'habillage plein écran sur un panneau. */
-export function paintPanel(panel: HTMLElement, scene: Scene | null): void {
-  panel.classList.toggle('rm', scene !== null);
+/** Met (ou retire) l'habillage plein écran sur un panneau ; « cote » : le cadre seul, à côté du jeu. */
+export function paintPanel(panel: HTMLElement, scene: Scene | 'cote' | null): void {
+  panel.classList.toggle('rm', scene !== null && scene !== 'cote');
+  panel.classList.toggle('rm-side', scene === 'cote');
   if (scene) panel.dataset['scene'] = scene;
   else delete panel.dataset['scene'];
 }
 
-export function paintedHead(emblem: Emblem, title: string): HTMLElement {
+export function paintedHead(emblem: Emblem, title: string, sub = ''): HTMLElement {
   return h(
     'div',
     { class: 'gp-head rm-head' },
@@ -39,6 +41,19 @@ export function paintedHead(emblem: Emblem, title: string): HTMLElement {
       { class: 'rm-emblem' },
       h('img', { src: `/images/ui/menu/embleme-${emblem}.webp`, alt: '' }),
     ),
-    h('span', { class: 'gp-title' }, title),
+    h(
+      'span',
+      { class: `rm-title${title.length > 26 ? ' long' : ''}` },
+      h('span', { class: 'gp-title' }, title),
+      sub ? h('span', { class: 'rm-sub' }, sub) : null,
+    ),
   );
+}
+
+/** Charge d'avance les fonds de la Route : un écran ne s'ouvre pas sur du noir. */
+export function preloadScenes(): void {
+  const scenes: Scene[] = ['carte', 'marchand', 'recompenses', 'victoire', 'defaite'];
+  window.setTimeout(() => {
+    for (const x of scenes) new Image().src = `/images/ui/menu/fond-${x}.webp`;
+  }, 3000);
 }
