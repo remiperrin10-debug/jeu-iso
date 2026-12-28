@@ -23,6 +23,12 @@ import type {
 export const ROAD_MAP = 'route';
 /** Là où attendent ceux qui sont tombés jusqu'à la fin du combat. */
 export const ROADSIDE = 'poussiere';
+/**
+ * Sur le dos de Grand-Mère : le pilote la chevauche (Rémi, 28/12/2026). Une carte à lui, faite
+ * comme la route : il joue son tour et tient les rênes, mais rien ne l'atteint ni ne le vise.
+ */
+export const BEASTBACK = 'grand-mere';
+export const isRiding = (c: Pick<Creature, 'mapId'>): boolean => c.mapId === BEASTBACK;
 
 /** Assez long pour six wagons et un char derrière. */
 export const ROAD_W = 58;
@@ -180,8 +186,8 @@ export const onBench = (p: { x: number; y: number }): boolean =>
 export const pilotOf = (s: GameState): Creature | undefined =>
   s.road
     ? s.creatures
-        .filter((c) => c.npcAlly && c.side === 'party' && c.mapId === ROAD_MAP)
-        .filter((c) => onBench(c.pos) && canAct(c))
+        .filter((c) => c.npcAlly && c.side === 'party' && canAct(c))
+        .filter((c) => isRiding(c) || (c.mapId === ROAD_MAP && onBench(c.pos)))
         .sort((a, b) => Number(isPilot(b.templateId)) - Number(isPilot(a.templateId)))[0]
     : undefined;
 

@@ -668,7 +668,7 @@ Après le test joueur, lot C : la carte à indices et les aventures pas à pas.
 - **Une aventure** : `beats` (une ligne par clic), `before` (comment s'y prendre), le cœur (`text` et `options` de `data/roadEvents.ts`, plus `more`), puis `after`, seulement depuis les choix de `from` (`id`, `id+` réussi, `id-` raté, `*`). Huit clics au plus.
 - **Effets propres aux aventures** : `ease` change le DD du cœur, `mark` ouvre un choix de `more` par `needs.mark` ; `cost.lead` se paie en crans.
 - **Avant un choix**, l'écran donne les chances et le prix exacts ; gains et risques passent par `hintsOf`, sans chiffre. Trophées, prises d'élite et fins gardent leurs effets exacts.
-- **Indices** : deux vrais au plus, et un faux une fois sur deux environ ; danger estimé à un cran près ; couronne parfois fausse. `Stop.clear` : 1, plus d'indice faux et l'on sait si l'on se battra ; 2, tout est su. Seul le boss est certain.
+- **Indices** : deux vrais au plus, et un faux une fois sur trois ; danger estimé à un cran près ; couronne parfois fausse. `Stop.clear` : 1, plus d'indice faux et l'on sait si l'on se battra ; 2, tout est su. Seul le boss est certain.
 - **Écrire une aventure** : l'événement dans `data/roadEvents.ts`, son approche dans `data/adventures`, au moins un paysage. `rogueRoad11.test.ts` vérifie le reste.
 
 Après le test joueur, lot D : la mise en scène.
@@ -681,6 +681,17 @@ Après le test joueur, lot D : la mise en scène.
 - **Couleurs** : sur la Route, chaque recrue reçoit une couleur loin de celle du héros (`colorCrew` dans `config.ts`), en cadre de son portrait partout.
 - **Mots** : les héros, les sorts et les objets viennent de la survie. `ui/words.ts` remplace « vague » et « cœur » par les mots de la Route, dans les panneaux (`h`) comme sur la carte (`setText`). Ailleurs, rien ne change.
 - Tests : `rogueRoad12.test.ts`.
+
+Retours de Rémi du 28/12/2026.
+
+- **Grand-Mère à la place du cœur** : la cible (`survival.heartId`) est la bête elle-même, dessinée par `render/roadView.ts` ; `characterView.ts` n'ajoute que sa barre de PV et sa zone de clic. Il n'y a plus de cristal. L'éclat que porte Cendre reste à elle.
+- **Le pilote la chevauche** (`mountPilot`) : il a sa propre carte, `BEASTBACK`, copie de la route. Il joue son tour, mais aucune règle ne l'atteint, puisque tout filtre sur la carte. Son endurance compte dans celle de Grand-Mère (`pilotHide`, `road.hide`).
+- **Engins** (`combat/siege.ts`, `combat/flamer.ts`) : un tir par engin et par round (`firedRound`), aussi en survie. Le lance-flammes est un équipement de wagon (4 pièces) : cône de 25 ft, 3d6 ou 4d6 de feu, Réflexes DD 18 ou 20, comme les pots ennemis.
+- **Bond** (`leapTargets`) : toute case à portée, en biais compris, et plus seulement les huit directions.
+- **Armes de base** (`BASIC_ARMS` dans `road/prizes.ts`) : chez tout marchand, ou faites à la halte pour 2 pièces (1 avec une Forge, qu'il faut pour les arcs composites). Lyra, Treize, Bram, Sourdine et Valère partent avec un arc court composite.
+- **Entrée en combat** (`ui/assault.ts`, `openFight` dans `WorldScene`) : à la salve (événement `inSight`), à l'arrivée d'une vague, ou au premier round. La musique de combat commence là.
+- **Douane** : Pavois à 17 de CA au lieu de 19, un de moins à bord, 10 rounds au lieu de 11, renfort au round 8 et moins fourni.
+- Tests : `rogueRoad13.test.ts`.
 
 ## Structure du dépôt
 

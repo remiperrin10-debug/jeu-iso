@@ -28,6 +28,11 @@ export const GEAR: Readonly<Record<WagonGear, { name: string; cost: number; text
     cost: 3,
     text: 'Depuis ce wagon, 2 actions : Athlétisme DD 16 contre un char à 60 ft. Touché, il ne manœuvre plus pendant deux rounds, et l’on glisse jusqu’à lui pour 1 action, sans jet.',
   },
+  flamer: {
+    name: 'Lance-flammes',
+    cost: 4,
+    text: 'Un engin sur ce wagon. À côté de lui, 2 actions : un cône de feu de 25 ft, Réflexes de base, une fois par round, puis 1 action pour le recharger. Il brûle aussi la caisse des chars, et les vôtres.',
+  },
 };
 export const RAMP_FEET = 30;
 export const RAMP_DC = 15;

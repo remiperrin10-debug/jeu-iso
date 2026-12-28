@@ -8,7 +8,7 @@ import { blazeTargets, isBound, litProblem, onlookers, wordsLeft } from '../comb
 import { immobilizedByEffect } from '../combat/effects.ts';
 import { trapAt } from '../combat/traps.ts';
 import { DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
-import { isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
+import { pilotOfTemplate } from '../data/roadPilots.ts';
 import { weaponById } from '../data/items.ts';
 import { attacksOf } from '../inventory/hands.ts';
 import { toPos } from '../grid/mapIndex.ts';
@@ -29,6 +29,7 @@ import {
   ROAD_MAP,
   awaitsOrder,
   chariotsOf,
+  isRiding,
   onBench,
   onConvoy,
   onOurs,
@@ -46,8 +47,10 @@ export const GHOST_COMES = 5;
 /** Décision propre à la route, ou null : l'IA ordinaire décide. */
 export function planRoad(s: GameState, world: World, me: Creature): Plan | null {
   const combat = s.combat;
-  if (!s.road || !combat || me.mapId !== ROAD_MAP || !canAct(me) || combat.actionsLeft <= 0)
-    return null;
+  if (!s.road || !combat || !canAct(me) || combat.actionsLeft <= 0) return null;
+  // Le pilote ne fait que tenir les rênes.
+  if (isRiding(me)) return awaitsOrder(s)?.id === me.id ? pilotChoice(s, me) : end(me);
+  if (me.mapId !== ROAD_MAP) return null;
   const own = me.side === 'party' ? planHero(s, world, me) : null;
   if (own) return own;
   if (isParked(s)) return planSite(s, world, me);
@@ -326,15 +329,10 @@ function planAlly(s: GameState, world: World, me: Creature): Plan | null {
   if (!combat || me.prone || me.restraint || immobilizedByEffect(me)) return null;
   if (awaitsOrder(s)?.id === me.id) return pilotChoice(s, me);
   if (isLoosed(me)) return planBeast(s, world, me);
-  // Plus de pilote au siège : un garde y court (le Cocher d'abord, s'il a été délogé).
+  // Plus de pilote sur son dos : un garde court au siège des rênes.
   if (me.npcAlly && !pilotOf(s) && !heldByHero(s)) {
-    const first = s.creatures.find(
-      (c) => c.npcAlly && c.mapId === ROAD_MAP && isPilot(c.templateId) && canAct(c),
-    );
-    if (!first || first.id === me.id) {
-      const run = walkOff(s, world, me, onBench);
-      if (run) return { ...run, note: `${me.name} court aux rênes !` };
-    }
+    const run = walkOff(s, world, me, onBench);
+    if (run) return { ...run, note: `${me.name} court aux rênes !` };
   }
   const here = vehicleAt(s, me.pos);
   // Le wagon se décroche : passer devant.

@@ -8,7 +8,7 @@
  */
 import { hasFind } from '../road/owned.ts';
 import { foesOnRoad, moreToCome, roadRound, roadWatch } from '../road/pursuit.ts';
-import { pilotOf } from '../road/layout.ts';
+import { ROAD_MAP, isRiding, pilotOf } from '../road/layout.ts';
 import { pursuitLoss, pursuitLost, pursuitWon } from '../road/setup.ts';
 import { soulTurn } from './heroPowers3.ts';
 import { fillHand, tidyThreads } from './heroPowers2.ts';
@@ -106,12 +106,18 @@ export function startCombat(ctx: Ctx, target: Creature): void {
   const s = ctx.s;
   const participants = s.creatures.filter(
     (c) =>
-      c.mapId === s.mapId &&
+      // Le pilote, sur le dos de Grand-Mère, a son tour tant que le convoi roule.
+      (c.mapId === s.mapId || (isRiding(c) && s.mapId === ROAD_MAP && !s.road?.scene)) &&
       !c.dead &&
       // Lot 7 : les ouvrages du fortin n'ont pas de tour.
       !c.structure &&
       ((c.side === 'party' && !c.unconscious) || (c.side === 'enemy' && c.group === target.group)),
   );
+  // Les engins n'ont encore rien tiré dans ce combat-ci.
+  for (const c of s.creatures) {
+    delete c.firedRound;
+    if (s.road && c.structure) c.unloaded = [];
+  }
   const totals: Record<string, number> = {};
   const skills: Record<string, 'perception' | 'stealth'> = {};
   log(ctx, 'turn', 'Combat !');

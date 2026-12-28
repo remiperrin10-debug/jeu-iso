@@ -110,6 +110,17 @@ export function armTower(ctx: Ctx, id: string): void {
   s.creatures.push(newCreature(t, id, 'Baliste', ROAD_MAP, spot, 'fortin'));
 }
 
+/** Un lance-flammes sur ce wagon, au bord, là où les chars viennent. */
+export function mountFlamer(ctx: Ctx, v: RoadVehicle): void {
+  const s = ctx.s;
+  const t = ctx.world.templates['lance-flammes'];
+  const id = `lance-flammes-${v.id}`;
+  const spot = freeOn(ctx, v, { x: v.x + 4, y: v.y + 3, layer: 0 });
+  if (!t || !spot) fail('not_allowed', 'Plus de place sur ce wagon.');
+  s.creatures = s.creatures.filter((c) => c.id !== id);
+  s.creatures.push(newCreature(t, id, 'Lance-flammes', ROAD_MAP, spot, 'fortin'));
+}
+
 export function addWagon(ctx: Ctx, kind: WagonKind): void {
   const road = ctx.s.road;
   if (!road) return;

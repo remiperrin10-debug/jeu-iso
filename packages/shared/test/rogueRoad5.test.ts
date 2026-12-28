@@ -1,6 +1,7 @@
 /** Rogue Road, lot 5 : à pied, et les passagers (27/12/2026). */
 import { describe, expect, it } from 'vitest';
 import {
+  BEASTBACK,
   FOOT_IDS,
   FOOT_MAPS,
   FOOT_PLACES,
@@ -161,7 +162,10 @@ describe('Descendre et remonter', () => {
     s = apply(s, { type: 'roadWalk', act: { do: 'down' } }, world);
     expect(s.mapId).toBe('pied-convoi');
     expect(walkersOf(s).every((c) => c.mapId === 'pied-convoi')).toBe(true);
-    expect(s.creatures.filter((c) => c.npcAlly).every((c) => c.mapId === ROAD_MAP)).toBe(true);
+    // Les gardes restent à bord, le pilote sur le dos de Grand-Mère.
+    expect(
+      s.creatures.filter((c) => c.npcAlly).every((c) => [ROAD_MAP, BEASTBACK].includes(c.mapId)),
+    ).toBe(true);
     s = apply(s, { type: 'roadWalk', act: { do: 'up' } }, world);
     expect(s.mapId).toBe(ROAD_MAP);
     expect(road(s).step).toBe('halt');

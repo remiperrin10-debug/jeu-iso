@@ -32,6 +32,7 @@ import {
   openShop,
   freeDeck,
   freshTally,
+  mountPilot,
   seatPilot,
   wholeTally,
 } from './halt.ts';
@@ -194,7 +195,7 @@ export function boardHero(ctx: Ctx): void {
   const cocher = s.creatures.find((c) => c.templateId === PILOT_ID);
   if (cocher) {
     cocher.name = 'Cocher';
-    cocher.guardOrder = 'hold';
+    mountPilot(ctx);
   }
   const gunner = s.creatures.find((c) => c.id === 'garde-2');
   if (gunner) {

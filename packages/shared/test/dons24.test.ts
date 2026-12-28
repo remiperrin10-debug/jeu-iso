@@ -265,7 +265,7 @@ describe('dons des renforts', () => {
     const dc = (id: string, w: string): number =>
       evaluateStrike(sc.s, sc.world, sc.at(id), sc.at('foe'), w).flatDc;
     expect(dc('kael', 'longsword')).toBe(5);
-    expect(dc('lyra', 'shortbow')).toBe(0);
+    expect(dc('lyra', 'compositeShortbow')).toBe(0);
   });
 
   it('Bram : un ennemi abattu, une Frappe sur son voisin', () => {

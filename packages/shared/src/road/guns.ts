@@ -176,6 +176,7 @@ export function openSalvo(ctx: Ctx): void {
     notes: [],
   };
   road.step = 'salvo';
+  ctx.events.push({ type: 'inSight' });
   log(ctx, 'turn', 'Ils sont encore loin. C’est le moment de tirer.');
 }
 

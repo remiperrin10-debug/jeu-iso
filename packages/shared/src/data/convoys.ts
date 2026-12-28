@@ -77,7 +77,7 @@ export const CUSTOMS: readonly ConvoyCar[] = [
   {
     name: 'Le Fourgon-infirmerie',
     fx: 'regen',
-    crew: ['puits-pavois', 'puits-arbaletrier'],
+    crew: ['puits-arbaletrier'],
   },
   {
     name: 'La Caisse',

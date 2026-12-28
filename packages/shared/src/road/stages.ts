@@ -971,7 +971,7 @@ export const PURSUITS: readonly Pursuit[] = [
     danger: 3,
     summary:
       'Un convoi blindé de quatre fourgons vient se coller au vôtre. Chaque fourgon aide tous les autres. La Directrice est dans le dernier.',
-    rounds: 11,
+    rounds: 10,
     arches: [],
     bridges: [],
     pulpit: 99,
@@ -979,19 +979,19 @@ export const PURSUITS: readonly Pursuit[] = [
     convoy: 'douane',
     cry: 'Contrôle général. Vos papiers, votre charge, et la date.',
     start:
-      'La Douane roulante arrive au sud. Prenez les fourgons un par un, jusqu’à la Directrice, ou tenez onze rounds.',
+      'La Douane roulante arrive au sud. Prenez les fourgons un par un, jusqu’à la Directrice, ou tenez dix rounds.',
     passed: 'La frontière. La Douane freine net : au-delà, ils n’ont plus compétence.',
     sermons: { 6: 'Je les laisse faire. Il faut bien que quelqu’un compte.' },
     arrivals: [
       PROMISED,
       {
         id: 'char-1',
-        round: 6,
+        round: 8,
         kind: 'char',
         name: 'Char de constat',
         side: 'north',
         rear: 1,
-        crew: [DRIVER_ID, SHIELD, BOLT],
+        crew: [DRIVER_ID, BOLT],
         notice: 'Un char de la Compagnie arrive par le nord.',
       },
     ],

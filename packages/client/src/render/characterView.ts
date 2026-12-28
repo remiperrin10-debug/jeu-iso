@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { Creature, Facing, MapIndex, Pos, StructureKind } from '@jeu-iso/shared';
 import type { StateMark } from './states.ts';
 import { stateMarks } from './states.ts';
-import { DIRECTIONS, depthOf, gridToScreen, leverReady, mapViewMode } from '@jeu-iso/shared';
+import { DECK, DIRECTIONS, depthOf, gridToScreen, leverReady, mapViewMode } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
 import { decorById, figureById, figureOf, borrowedTint, tokenOf } from './art.ts';
 import type { Figure } from './art.ts';
@@ -141,6 +141,19 @@ function drawStructure(
     }
     return;
   }
+  if (kind === 'flamer') {
+    // Provisoire : une cuve de cuivre sur son pied, une lance et sa veilleuse.
+    prism(g, 0, 0, 0.5, 8, 0x4a3a28);
+    g.fillStyle(0x15100c, 1).fillEllipse(-5, -26, 32, 40);
+    g.fillStyle(worn ? 0x7a4a2c : 0xb0683a, 1).fillEllipse(-5, -26, 26, 34);
+    g.fillStyle(0xe8b078, 0.7).fillEllipse(-11, -32, 7, 16);
+    g.lineStyle(3, 0x2a1a10, 1).lineBetween(-17, -20, 7, -20).lineBetween(-17, -32, 7, -32);
+    g.lineStyle(8, 0x15100c, 1).lineBetween(2, -34, 30, -22);
+    g.lineStyle(4, 0x9a9488, 1).lineBetween(2, -34, 30, -22);
+    g.fillStyle(0xff8a3c, 0.95).fillCircle(32, -23, 5);
+    g.fillStyle(0xffe9ae, 1).fillCircle(32, -24, 2.4);
+    return;
+  }
   if (kind === 'barricade' || kind === 'ballista' || kind === 'cauldron' || kind === 'lever') {
     const c = worn ? 0x4a3a28 : 0x66503a;
     prism(g, -4, 3, 0.55, 14, c);
@@ -172,6 +185,7 @@ function structureImage(
   if (kind === 'door') return dead ? 'porte-brisee' : open ? 'porte-ouverte' : 'porte-fermee';
   if (dead) return 'debris';
   if (kind === 'ballista') return 'baliste';
+  if (kind === 'flamer') return 'lance-flammes';
   if (kind === 'cauldron') return 'chaudron';
   if (kind === 'barrel') return 'baril';
   if (kind === 'standard') return 'etendard';
@@ -229,7 +243,18 @@ function tokenRing(scene: Phaser.Scene): string {
   return TOKEN_RING;
 }
 
+/** L'échine de Grand-Mère, à l'écran, de la croupe à la tête. */
+const BEAST_RUMP = gridToScreen(4.7, 9.5, DECK + 0.9);
+const BEAST_HEAD = gridToScreen(-0.4, 9.6, DECK + 0.4);
+type Spot = { x: number; y: number };
+function nearLine(px: number, py: number, a: Spot, b: Spot): number {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - a.x - t * dx, py - a.y - t * dy);
+}
+
 export class CharacterView {
+  private beast = false;
   readonly id: string;
   readonly side: Creature['side'];
   readonly container: Phaser.GameObjects.Container;
@@ -405,7 +430,9 @@ export class CharacterView {
       for (const o of [shadow, this.arrow, this.body, letter]) o.setVisible(false);
       this.structureGfx = scene.add.graphics();
       this.container.addAt(this.structureGfx, 1);
-      const heart = this.structure === 'heart' ? figureById(scene, 'coeur') : null;
+      // Grand-Mère est dessinée par la route : ici, sa barre de PV et l'endroit où cliquer.
+      this.beast = creature.templateId === 'grand-mere';
+      const heart = this.structure === 'heart' && !this.beast ? figureById(scene, 'coeur') : null;
       if (heart) {
         this.heart = scene.add
           .image(0, 6, heart.key)
@@ -457,6 +484,11 @@ export class CharacterView {
 
   setIndex(index: MapIndex): void {
     this.index = index;
+  }
+
+  /** Le sol a changé sous lui : il reprend sa hauteur et son rang devant ou derrière le décor. */
+  reseat(): void {
+    if (!this.moving && !this.gone) this.place(this.pos, this.pos, 0);
   }
 
   /** Anneau : jaune pour la sélection en exploration, cyan pour le combattant actif. */
@@ -687,8 +719,11 @@ export class CharacterView {
     const look = `${c.templateId}${c.dead ? 'x' : ratio <= 0.5 ? 'w' : 'ok'}${this.structure === 'heart' ? Math.ceil(ratio * 4) : ''}${c.doorOpen ? 'o' : ''}${used ? 'u' : ''}`;
     if (look !== this.structureLook && this.structureGfx && this.structure) {
       this.structureLook = look;
-      drawStructure(this.structureGfx, this.structure, ratio, c.dead, !!c.doorOpen);
-      this.paintWork(c.templateId, ratio <= 0.5, c.dead, !!c.doorOpen, used);
+      if (this.beast) this.structureGfx.clear();
+      else {
+        drawStructure(this.structureGfx, this.structure, ratio, c.dead, !!c.doorOpen);
+        this.paintWork(c.templateId, ratio <= 0.5, c.dead, !!c.doorOpen, used);
+      }
       if (this.heart) {
         // La pierre de garde rougit quand elle faiblit ; détruite, il reste les débris.
         this.heart
@@ -701,11 +736,19 @@ export class CharacterView {
     const show = !c.dead && (ratio < 1 || (this.structure === 'heart' && inCombat));
     this.bar.setVisible(show);
     if (show) {
-      const y = this.structure === 'heart' ? -68 : this.work ? -this.workTop - 8 : -40;
-      this.bar.fillStyle(0x000000, 0.7).fillRect(-BAR_W / 2 - 1, y - 1, BAR_W + 2, 6);
+      const y = this.beast
+        ? -96
+        : this.structure === 'heart'
+          ? -68
+          : this.work
+            ? -this.workTop - 8
+            : -40;
+      const w = this.beast ? 84 : BAR_W;
+      const thick = this.beast ? 7 : 4;
+      this.bar.fillStyle(0x000000, 0.7).fillRect(-w / 2 - 1, y - 1, w + 2, thick + 2);
       this.bar
         .fillStyle(ratio > 0.5 ? 0x4fcf5a : ratio > 0.25 ? 0xe8c23a : 0xe0453a, 1)
-        .fillRect(-BAR_W / 2, y, BAR_W * ratio, 4);
+        .fillRect(-w / 2, y, w * ratio, thick);
     }
     this.status.setText(
       c.dead
@@ -949,6 +992,7 @@ export class CharacterView {
 
   hitTest(wx: number, wy: number): boolean {
     if (this.gone) return false;
+    if (this.beast) return nearLine(wx, wy, BEAST_RUMP, BEAST_HEAD) <= 38;
     if (this.token) return Math.hypot(wx - this.feet.x, wy - this.feet.y) <= TOKEN_R + 3;
     if (this.structure && mapViewMode() !== 'relief')
       return Math.abs(wx - this.feet.x) / 32 + Math.abs(wy - this.feet.y) / 16 <= 1;
@@ -1003,8 +1047,9 @@ export class CharacterView {
     const x = from.x + (to.x - from.x) * t;
     const y = from.y + (to.y - from.y) * t;
     const z = za + (zb - za) * eased;
-    this.feet = gridToScreen(x, y, z);
+    this.feet = this.beast ? gridToScreen(2.8, 9.5, DECK) : gridToScreen(x, y, z);
     this.depth = Math.max(depthOf(from.x, from.y, za, true), depthOf(to.x, to.y, zb, true));
+    if (this.beast) this.depth = depthOf(5, 11, DECK, true) + 6;
     // Vue tactique : rien ne passe devant un jeton, pas même la case voisine.
     if (this.token) this.depth += 1_000_000;
     this.container

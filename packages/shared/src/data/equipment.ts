@@ -70,6 +70,8 @@ const fromWeapons: ItemDef[] = Object.values(WEAPONS)
         compositeShortbow: 1400,
         compositeLongbow: 2000,
         arbalete: 300,
+        fronde: 0,
+        arbaletePoing: 300,
         javelin: 10,
         hatchet: 40,
       }[w.id] ?? 0,

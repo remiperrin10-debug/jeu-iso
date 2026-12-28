@@ -60,11 +60,14 @@ describe('personnages prêts à jouer (valeurs du cahier des charges)', () => {
     expect([v.bram?.fortitude, v.bram?.reflex, v.bram?.will]).toEqual([7, 5, 6]);
     expect(v.kael?.attacks).toEqual([{ weaponId: 'longsword', bonus: 9, damageBonus: 4 }]);
     expect(v.lyra?.attacks).toEqual([
-      { weaponId: 'shortbow', bonus: 7, damageBonus: 0 },
+      { weaponId: 'compositeShortbow', bonus: 7, damageBonus: 0 },
       { weaponId: 'shortsword', bonus: 7, damageBonus: 1 },
     ]);
     expect(v.sora?.attacks).toEqual([{ weaponId: 'rapier', bonus: 7, damageBonus: 4 }]);
-    expect(v.bram?.attacks).toEqual([{ weaponId: 'greataxe', bonus: 7, damageBonus: 4 }]);
+    expect(v.bram?.attacks).toEqual([
+      { weaponId: 'greataxe', bonus: 7, damageBonus: 4 },
+      { weaponId: 'compositeShortbow', bonus: 5, damageBonus: 2 },
+    ]);
     expect(v.bram?.rageTempHp).toBe(3);
     expect([
       v.kael?.intimidation,
@@ -85,9 +88,13 @@ describe('Frappe', () => {
       const st = { ...s, combat: s.combat ? { ...s.combat, attacksThisTurn: n } : null };
       return evaluateStrike(st, world, creature(st, 'lyra'), creature(st, 'g1'), weapon).modifier;
     };
-    expect([mods(0, 'shortbow'), mods(1, 'shortbow'), mods(2, 'shortbow')]).toEqual([7, 2, -3]);
+    expect([
+      mods(0, 'compositeShortbow'),
+      mods(1, 'compositeShortbow'),
+      mods(2, 'compositeShortbow'),
+    ]).toEqual([7, 2, -3]);
     // Lot 5 : Lyra dégaine son épée courte (elle garde l'arc dans l'autre main).
-    creature(s, 'lyra').held = ['shortbow', 'shortsword'];
+    creature(s, 'lyra').held = ['compositeShortbow', 'shortsword'];
     expect([
       mods(0, 'shortsword'),
       mods(1, 'shortsword'),
@@ -225,11 +232,18 @@ describe('Frappe', () => {
       ],
       'exterieur',
     );
-    const ev = evaluateStrike(far, w, creature(far, 'lyra'), creature(far, 'g1'), 'shortbow');
+    const ev = evaluateStrike(
+      far,
+      w,
+      creature(far, 'lyra'),
+      creature(far, 'g1'),
+      'compositeShortbow',
+    );
     expect(ev.modifierParts).toContainEqual({ label: 'portée (2 facteurs)', value: -2 });
     creature(far, 'lyra').preyId = 'g1';
     expect(
-      evaluateStrike(far, w, creature(far, 'lyra'), creature(far, 'g1'), 'shortbow').modifier,
+      evaluateStrike(far, w, creature(far, 'lyra'), creature(far, 'g1'), 'compositeShortbow')
+        .modifier,
     ).toBe(7);
     expect(s.creatures).toHaveLength(2);
   });

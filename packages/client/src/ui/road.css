@@ -1419,3 +1419,21 @@ button.rr-place:focus-visible,
 .rr-place small.bad {
   color: #ff9b84;
 }
+/* Armes de base : à droite, à qui la donner. */
+.rr-good.rr-arm {
+  align-items: start;
+}
+.rr-arm-for {
+  display: grid;
+  justify-items: stretch;
+  gap: 3px;
+  min-width: 92px;
+  text-align: center;
+}
+.rr-arm-for b {
+  color: #f3d68c;
+}
+.rr-arm-for .gp-btn {
+  padding: 2px 8px;
+  font-size: 14px;
+}

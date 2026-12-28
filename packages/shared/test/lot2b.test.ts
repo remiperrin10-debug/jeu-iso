@@ -201,7 +201,7 @@ describe('Bénédiction', () => {
       world,
       creature(ctx.s, 'lyra'),
       creature(ctx.s, 'g1'),
-      'shortbow',
+      'compositeShortbow',
     );
     expect(lyraParts.modifierParts.some((p) => p.label === 'Bénédiction')).toBe(false);
     expect(() =>
@@ -221,7 +221,7 @@ describe('Bénédiction', () => {
         world,
         creature(sustained.s, 'lyra'),
         creature(sustained.s, 'g1'),
-        'shortbow',
+        'compositeShortbow',
       ).modifierParts,
     ).toContainEqual({ label: 'Bénédiction', value: 1 });
   });
@@ -539,13 +539,17 @@ describe('dons de niveau 1', () => {
     const ctx = run(world, s, [15, 4, 3, 12], {
       type: 'huntedShot',
       creatureId: 'lyra',
-      weaponId: 'shortbow',
+      weaponId: 'compositeShortbow',
     });
     expect(creature(ctx.s, 'g1').hp).toBe(100 - 7);
     expect(ctx.s.combat?.attacksThisTurn).toBe(2);
     expect(ctx.s.combat?.actionsLeft).toBe(2);
     expect(() =>
-      run(world, ctx.s, [], { type: 'huntedShot', creatureId: 'lyra', weaponId: 'shortbow' }),
+      run(world, ctx.s, [], {
+        type: 'huntedShot',
+        creatureId: 'lyra',
+        weaponId: 'compositeShortbow',
+      }),
     ).toThrow(/déluge/);
   });
 

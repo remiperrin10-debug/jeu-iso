@@ -25,6 +25,7 @@ import {
   chariotsOf,
   laneY,
   lastSlot,
+  isRiding,
   onBench,
   onConvoy,
   plankCells,
@@ -173,7 +174,7 @@ export function driveProblem(
     if (order === 'steady') return 'Le pilote tient déjà l’allure.';
     if (s.combat.activeId !== c.id) return 'À son tour seulement.';
     if (wordsLeft(s) < 1) return 'Elle lui a déjà parlé ce round-ci.';
-  } else if (!onBench(c.pos) || c.mapId !== ROAD_MAP)
+  } else if (!isRiding(c) && (!onBench(c.pos) || c.mapId !== ROAD_MAP))
     return 'Il faut être au siège des rênes, juste derrière Grand-Mère.';
   if (c.prone) return `${c.name} est à terre.`;
   const now = road.order?.round === s.combat.round ? road.order : undefined;

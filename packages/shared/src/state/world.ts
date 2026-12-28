@@ -11,7 +11,7 @@ import type { CreatureTemplate } from '../data/templates.ts';
 import { indexMap } from '../grid/mapIndex.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { MapDef } from '../grid/types.ts';
-import { ROAD_MAP, roadIndex } from '../road/layout.ts';
+import { BEASTBACK, ROAD_MAP, roadIndex } from '../road/layout.ts';
 import type { GameState, World } from './types.ts';
 
 export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
@@ -102,10 +102,10 @@ function onTheRoad(world: World, s: Pick<GameState, 'road'>): World {
   const base = world.maps[ROAD_MAP];
   if (!s.road || !base) return world;
   const index = roadIndex(base, s.road.vehicles, s.road.scene);
-  if (index === base) return world;
+  if (index === base && world.maps[BEASTBACK]) return world;
   const hit = roads.get(index);
   if (hit && hit.templates === world.templates) return hit;
-  const out: World = { ...world, maps: { ...world.maps, [ROAD_MAP]: index } };
+  const out: World = { ...world, maps: { ...world.maps, [ROAD_MAP]: index, [BEASTBACK]: index } };
   roads.set(index, out);
   return out;
 }

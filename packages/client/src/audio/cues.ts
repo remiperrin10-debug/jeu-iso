@@ -209,6 +209,8 @@ export function intentCue(i: Intent): Cue | null {
 
 /** Ambiance musicale : calme entre les vagues et en exploration, épique en combat. */
 export function moodOf(s: GameState): Mood {
-  if (!s.combat || s.combat.outcome) return 'calme';
-  return s.survival && livingBoss(s) ? 'boss' : 'combat';
+  // Sur la Route, le combat commence à la salve, avant le premier round.
+  if (!s.road || s.road.step !== 'salvo') if (!s.combat || s.combat.outcome) return 'calme';
+  const chief = !!s.road && s.creatures.some((c) => c.chief && c.side === 'enemy' && c.hp > 0);
+  return chief || (s.survival && livingBoss(s)) ? 'boss' : 'combat';
 }

@@ -27,7 +27,7 @@ export type WagonKind =
 /** `batterie` : un char à mangonneau ; `guepe` : votre char à vous. */
 export type ChariotKind = 'char' | 'lourd' | 'chaire' | 'fourgon' | 'batterie' | 'guepe';
 /** Équipement d'un wagon ouvert : un tremplin, ou un harpon à filin. */
-export type WagonGear = 'ramp' | 'harpoon';
+export type WagonGear = 'ramp' | 'harpoon' | 'flamer';
 
 /** Manœuvre annoncée un round d'avance, jouée au début du round suivant. */
 export type Manoeuvre =
@@ -242,6 +242,8 @@ export type HaltAct =
   | { do: 'swap'; give: 'works' | 'fuel' | 'gold' | 'scrap' }
   /** Un article, pour l'un des vôtres ; une carte. */
   | { do: 'good'; item: string; forId?: string }
+  /** Une arme de base, faite à bord avec des pièces de construction. */
+  | { do: 'craft'; item: string; forId?: string }
   | { do: 'card'; card: RoadCardId }
   | { do: 'vow'; vow: VowId }
   /** Prendre du temps : un cran d'avance contre des soins, des réparations ou une fouille. */
@@ -471,6 +473,8 @@ export interface RoadState {
   given?: GivenOrder[];
   /** Le convoi zigzague : sauter d'un bord à l'autre demande un jet, jusqu'à la fin de ce round. */
   weaving?: number;
+  /** PV que le pilote ajoute à Grand-Mère, ou lui retire. */
+  hide?: number;
   /** Pilote recruté (absent : le Cocher). */
   pilot?: string;
   /** Le pilote est tombé (annoncé une fois). */

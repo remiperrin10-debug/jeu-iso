@@ -287,8 +287,24 @@ export function dropLadder(ctx: Ctx, c: Creature, structureId: string): void {
 // Baliste
 // ---------------------------------------------------------------------------------------------
 
-export function ballistaLoaded(b: Creature): boolean {
+export function engineLoaded(b: Creature): boolean {
   return !(b.unloaded ?? []).includes(EMPTY);
+}
+export const ballistaLoaded = engineLoaded;
+
+/** Un tir par engin et par round (Rémi, 28/12/2026) : le servir à plusieurs ne le presse pas. */
+export const engineSpent = (s: GameState, b: Creature): boolean =>
+  !!s.combat && b.firedRound === s.combat.round;
+
+/** Pourquoi cet engin ne peut pas tirer maintenant, ou undefined. */
+export function engineProblem(s: GameState, b: Creature, name: string): string | undefined {
+  if (engineSpent(s, b)) return `${name} a déjà tiré ce round.`;
+  return engineLoaded(b) ? undefined : `${name} est à recharger.`;
+}
+
+export function spendEngine(ctx: Ctx, b: Creature): void {
+  if (ctx.s.combat) b.firedRound = ctx.s.combat.round;
+  b.unloaded = hasUpgrade(ctx.s, 'cliquet') || hasCard(ctx.s, 'cliquet') ? [] : [EMPTY];
 }
 
 /** Baliste debout à portée de main. */
@@ -339,11 +355,13 @@ export function evaluateBallista(
   };
 }
 
-function crewed(ctx: Ctx, c: Creature, ballistaId: string): Creature {
-  const b = ctx.s.creatures.find((x) => x.id === ballistaId && x.structure === 'ballista');
+function crewed(ctx: Ctx, c: Creature, ballistaId: string, any = false): Creature {
+  const b = ctx.s.creatures.find(
+    (x) => x.id === ballistaId && (x.structure === 'ballista' || (any && x.structure === 'flamer')),
+  );
   if (!b || b.dead) fail('invalid_target', 'Pas de baliste.');
   if (b.mapId !== c.mapId || distanceFeet(b.pos, c.pos) > 5)
-    fail('out_of_range', 'Il faut être à côté de la baliste.');
+    fail('out_of_range', 'Il faut être à côté de l’engin.');
   if (!canOpenDoors(ctx.world, c)) fail('not_allowed', `${c.name} n’a pas de mains.`);
   return b;
 }
@@ -355,7 +373,8 @@ export function checkBallista(
   intent: Extract<Intent, { type: 'fireBallista' }>,
 ): { b: Creature; target: Creature } {
   const b = crewed(ctx, c, intent.ballistaId);
-  if (!ballistaLoaded(b)) fail('not_allowed', 'La baliste est à recharger.');
+  const why = engineProblem(ctx.s, b, 'La baliste');
+  if (why) fail('not_allowed', why);
   const target = ctx.s.creatures.find((x) => x.id === intent.targetId);
   if (!target) fail('invalid_target', 'Cible inconnue.');
   const ev = evaluateBallista(ctx.s, ctx.world, c, b, target);
@@ -365,7 +384,7 @@ export function checkBallista(
 
 /** Le trait part : 3d8 + 4 perforants ; critique : dégâts doublés et cible repoussée de 10 ft. */
 export function fireBallista(ctx: Ctx, c: Creature, b: Creature, target: Creature): void {
-  b.unloaded = hasUpgrade(ctx.s, 'cliquet') || hasCard(ctx.s, 'cliquet') ? [] : [EMPTY];
+  spendEngine(ctx, b);
   const ev = evaluateBallista(ctx.s, ctx.world, c, b, target);
   if (!passFlatCheck(ctx, c, target, detectionOf(ctx.s, ctx.world, c, target))) return;
   const natural = d20For(ctx, c, 'act');
@@ -421,10 +440,14 @@ export function firebolt(ctx: Ctx, target: Creature): void {
 }
 
 export function reloadBallista(ctx: Ctx, c: Creature, ballistaId: string): void {
-  const b = crewed(ctx, c, ballistaId);
-  if (ballistaLoaded(b)) fail('not_allowed', 'La baliste est déjà chargée.');
+  const b = crewed(ctx, c, ballistaId, true);
+  if (engineLoaded(b)) fail('not_allowed', 'Déjà chargé.');
   b.unloaded = [];
-  log(ctx, 'info', `${c.name} recharge la baliste.`);
+  log(
+    ctx,
+    'info',
+    `${c.name} recharge ${b.structure === 'flamer' ? 'le lance-flammes' : 'la baliste'}.`,
+  );
   ctx.events.push({ type: 'conditionChanged', creatureId: b.id, text: 'Rechargée' });
 }
 

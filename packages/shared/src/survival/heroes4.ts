@@ -99,11 +99,12 @@ export const SOURDINE: KitDef = {
       athletics: 'expert',
     },
     armorId: 'leather',
-    weapons: ['greataxe'],
+    weapons: ['greataxe', 'compositeShortbow'],
     weaponCategories: ['simple', 'martial'],
     kit: {
       items: [
         { itemId: 'greataxe', qty: 1 },
+        { itemId: 'compositeShortbow', qty: 1 },
         { itemId: 'leather', qty: 1 },
         { itemId: 'potion-soins-mineure', qty: 1 },
       ],
@@ -213,16 +214,16 @@ export const TREIZE: KitDef = {
       athletics: 'trained',
     },
     armorId: 'leather',
-    weapons: ['shortbow', 'shortsword'],
+    weapons: ['compositeShortbow', 'shortsword'],
     weaponCategories: ['simple', 'martial'],
     kit: {
       items: [
-        { itemId: 'shortbow', qty: 1 },
+        { itemId: 'compositeShortbow', qty: 1 },
         { itemId: 'shortsword', qty: 1 },
         { itemId: 'leather', qty: 1 },
         { itemId: 'potion-soins-mineure', qty: 1 },
       ],
-      held: ['shortbow'],
+      held: ['compositeShortbow'],
     },
     classKey: 'dex',
     toughness: true,

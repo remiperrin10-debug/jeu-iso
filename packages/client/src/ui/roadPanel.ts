@@ -819,7 +819,7 @@ export class RoadPanel {
         h(
           'p',
           { class: 'gp-hint' },
-          'À chaque round, vous choisissez ce que votre pilote tente. Les autres se paient en or : autant de moins chez le marchand. Tombé, un pilote est perdu, et un garde le remplace.',
+          'À chaque round, vous choisissez ce que votre pilote tente. Les autres se paient en or : autant de moins chez le marchand. Il chevauche Grand-Mère : on ne peut pas le viser, mais son endurance compte dans la sienne.',
         ),
         h(
           'div',

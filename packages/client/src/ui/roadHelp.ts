@@ -68,7 +68,7 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
   },
   {
     title: '2. Les rênes',
-    text: 'Au début du round, vous choisissez ce que le pilote tente. Le même tour deux rounds de suite est plus difficile (DD +5) ; freiner et galoper comptent ensemble. Personne aux rênes : Grand-Mère s’emballe.',
+    text: 'Au début du round, vous choisissez ce que le pilote tente. Le même tour deux rounds de suite est plus difficile (DD +5) ; freiner et galoper comptent ensemble. Il est sur le dos de Grand-Mère : personne ne peut le viser, mais c’est elle qui prend les coups.',
     art: [
       road,
       ...convoy,
@@ -96,7 +96,7 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
   },
   {
     title: '4. Le vide',
-    text: 'Pousser, renverser au bord, une embardée : qui bascule sur la route est perdu pour le combat. Un point d’héroïsme rattrape un des vôtres à l’arrière. Une recrue tombée revient affaiblie ; un garde ou un pilote, non.',
+    text: 'Pousser, renverser au bord, une embardée : qui bascule sur la route est perdu pour le combat. Un point d’héroïsme rattrape un des vôtres à l’arrière. Une recrue tombée revient affaiblie ; un garde, non.',
     art: [
       road,
       ...convoy,

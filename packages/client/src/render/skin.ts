@@ -101,6 +101,8 @@ export function buttonBack(
 /** Icône d'une action d'après son libellé (les sorts ont l'icône de leur identifiant). */
 const BY_LABEL: readonly [RegExp, string][] = [
   [/^Tirer à la baliste/, 'baliste-tir'],
+  [/^Lance-flammes/, 'breatheFire'],
+  [/^Recharger le lance-flammes/, 'recharger'],
   [/^Verser l’huile/, 'huile'],
   [/^Réparer/, 'reparer'],
   [/^Recharger/, 'recharger'],

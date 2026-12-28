@@ -7,7 +7,8 @@
  * et du GM Core (runes de haut niveau réduites, comme en survie) ; l'acte dit ce que l'on trouve.
  */
 import type { Ctx } from '../combat/core.ts';
-import { fail, log } from '../combat/core.ts';
+import { fail, log, templateOf } from '../combat/core.ts';
+import { wieldBlocker } from '../inventory/hands.ts';
 import { formatMoney, itemById } from '../data/equipment.ts';
 import { WEAPONS } from '../data/items.ts';
 import { ROAD_CARDS, roadCardById } from '../data/roadCards.ts';
@@ -31,7 +32,7 @@ import {
 } from '../survival/shop.ts';
 import type { ShopEntry } from '../survival/shop.ts';
 import { actOf } from './journey.ts';
-import { wagonsOf } from './layout.ts';
+import { wagonsOf, working } from './layout.ts';
 import { hasCard, hasFind } from './owned.ts';
 import type { RoadPrize } from './types.ts';
 
@@ -56,8 +57,7 @@ const ODDS: Readonly<Record<1 | 2 | 3, readonly [number, number]>> = {
 };
 /** Vague de la survie qui donnerait les mêmes articles : l'acte en débloque de plus rares. */
 const TIER: Readonly<Record<1 | 2 | 3, number>> = { 1: 2, 2: 6, 3: 11 };
-export const GOODS = 4;
-export const ARMS = 3;
+export const GOODS = 5;
 export const SUPPLIES = 3;
 export const CARDS_SOLD = 3;
 
@@ -279,6 +279,9 @@ export function holderOf(
   id: string,
   forId?: string,
 ): Creature | undefined {
+  // Une arme choisie pour quelqu'un va à lui, du moment qu'il sait la tenir.
+  const named = team(s).find((c) => c.id === forId);
+  if (named && isBasicArm(id)) return named;
   const users = usersOf(s, world, id);
   return users.find((c) => c.id === forId) ?? users[0] ?? team(s)[0];
 }
@@ -348,7 +351,6 @@ export function stockShop(ctx: Ctx): { goods: string[]; cards: RoadCardId[] } {
     if (!x) break;
     cards.push(x.id);
   }
-  const have = new Set(team(ctx.s).flatMap((c) => c.inventory.map((i) => i.itemId)));
   const cures = onRoad(ctx, (e) => /^potion-soins/.test(e.id)).sort((a, b) => b.price - a.price);
   return {
     cards,
@@ -357,11 +359,6 @@ export function stockShop(ctx: Ctx): { goods: string[]; cards: RoadCardId[] } {
         ctx,
         onRoad(ctx, (e) => e.category === 'permanent' && !isArm(e)),
         GOODS,
-      ),
-      ...several(
-        ctx,
-        onRoad(ctx, (e) => isArm(e) && !have.has(e.id)),
-        ARMS,
       ),
       // Les soins de l'acte, toujours ; le reste change.
       ...cures.slice(0, 2),
@@ -372,6 +369,57 @@ export function stockShop(ctx: Ctx): { goods: string[]; cards: RoadCardId[] } {
       ),
     ].map((e) => e.id),
   };
+}
+
+/**
+ * Armes de base (demande de Rémi, 28/12/2026) : chez tout marchand, sans limite, au prix du Player
+ * Core ; ou faites à bord avec des pièces, à toute halte. Les arcs composites demandent une Forge.
+ */
+export const BASIC_ARMS = [
+  'fronde',
+  'javelin',
+  'dagger',
+  'spear',
+  'hatchet',
+  'shortbow',
+  'arbaletePoing',
+  'arbalete',
+  'longbow',
+  'warhammer',
+  'compositeShortbow',
+  'compositeLongbow',
+] as const;
+export const isBasicArm = (id: string): boolean => (BASIC_ARMS as readonly string[]).includes(id);
+/** Tous ceux qui savent la manier et ont les mains pour. */
+export const armUsers = (s: GameState, world: World, id: string): Creature[] => {
+  const w = WEAPONS[id];
+  return team(s).filter((c) => {
+    const t = templateOf(world, c);
+    return (
+      !!w &&
+      (t.weaponProficiency?.[w.category] ?? 0) > 0 &&
+      !wieldBlocker(world, c, id) &&
+      !(w.hands === '1+' && t.shieldId)
+    );
+  });
+};
+const needsForge = (id: string): boolean => id.startsWith('composite');
+export const craftCost = (s: GameState): number => (working(s, 'forge') ? 1 : 2);
+
+export function craftProblem(s: GameState, world: World, id: string): string | null {
+  if (!isBasicArm(id)) return 'On ne sait pas faire cela à bord.';
+  if (needsForge(id) && !working(s, 'forge')) return 'Il faut une Forge.';
+  const n = craftCost(s);
+  if ((s.survival?.works?.points ?? 0) < n) return `Il faut ${n} pièce${n > 1 ? 's' : ''}.`;
+  return armUsers(s, world, id).length > 0 ? null : 'Personne chez vous ne sait s’en servir.';
+}
+
+export function craft(ctx: Ctx, id: string, forId?: string): void {
+  const works = ctx.s.survival?.works;
+  if (!works || !ctx.s.survival) return;
+  ctx.s.survival.works = { ...works, points: works.points - craftCost(ctx.s) };
+  const who = giveItem(ctx, id, 1, forId);
+  log(ctx, 'info', `Fabriqué : ${itemById(id).name}${who ? `, pour ${who.name}` : ''}.`);
 }
 
 const entryOf = (id: string): ShopEntry | undefined =>
@@ -390,7 +438,9 @@ export const restocks = (id: string): boolean =>
   isCure(id) || entryOf(id)?.category === 'consumable' || !!WEAPONS[id]?.thrown;
 
 export function goodProblem(s: GameState, world: World, id: string): string | null {
-  if (!s.road?.market?.goods?.includes(id)) return 'Il n’en a pas.';
+  if (!s.road?.market || !(isBasicArm(id) || s.road.market.goods?.includes(id)))
+    return 'Il n’en a pas.';
+  if (isBasicArm(id)) return goldProblem(s, goodPrice(s, id));
   return thingUseless(s, world, id) ?? goldProblem(s, goodPrice(s, id));
 }
 export function cardProblem(s: GameState, id: RoadCardId): string | null {

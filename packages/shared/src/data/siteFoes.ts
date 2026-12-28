@@ -54,7 +54,8 @@ const FOES: readonly CreatureTemplate[] = [
     summary: 'Pavois de la Compagnie des Puits, créature 2 (humain), lent et bien couvert',
     attributes: { str: 4, dex: 1, con: 3, int: 0, wis: 2, cha: 0 },
     hpMax: 30,
-    ac: 19,
+    // CA moyenne pour ce niveau (Rémi, 28/12/2026) : leur fourgon en donne déjà une de plus.
+    ac: 17,
     speedFeet: 20,
     perception: 7,
     fortitude: 11,

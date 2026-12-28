@@ -23,12 +23,13 @@ const VALERE: PregenSpec = {
     athletics: 'trained',
   },
   armorId: 'leather',
-  weapons: ['rapier'],
+  weapons: ['rapier', 'compositeShortbow'],
   weaponCategories: ['simple', 'martial'],
   kit: {
     items: [
       { itemId: 'rapier', qty: 1 },
       { itemId: 'dagger', qty: 1 },
+      { itemId: 'compositeShortbow', qty: 1 },
       { itemId: 'leather', qty: 1 },
       { itemId: 'potion-soins-mineure', qty: 1 },
     ],

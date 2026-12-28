@@ -30,6 +30,11 @@ const FIGHTS: readonly (readonly [RegExp, string])[] = [
   [/Vague/g, 'Combat'],
   [/vague/g, 'combat'],
   [/(va|court|fonce|file) (?:au|sur le|vers le) cœur/g, '$1 vers Grand-Mère'],
+  // Il n'y a pas de cœur à défendre ici : celui de Cendre est un éclat du dieu.
+  [/Le cœur (est en elle|commence|que)/g, 'L’éclat $1'],
+  [/le cœur(, lui|\.$)/g, 'l’éclat$1'],
+  [/PV du cœur/g, 'PV de l’éclat'],
+  [/(PV temporaires|PV|rien) au cœur/g, '$1 à l’éclat'],
   [/\b(l)a run\b/gi, '$1a partie'],
   [/\bde run\b/g, 'de partie'],
 ];

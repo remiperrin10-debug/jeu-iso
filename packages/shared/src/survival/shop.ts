@@ -338,6 +338,8 @@ export const SHOP: readonly ShopEntry[] = [
     'spear',
     'dagger',
     'hatchet',
+    'fronde',
+    'arbaletePoing',
     'shortbow',
     'arbalete',
     'longbow',

@@ -9,6 +9,11 @@ import {
   BUGGY,
   EXTORT,
   GEAR,
+  isRiding,
+  BASIC_ARMS,
+  craftCost,
+  isBasicArm,
+  armUsers,
   speakersOf,
   FEED_FUEL,
   FOOT_MAPS,
@@ -213,6 +218,7 @@ export function haltPanel(v: HaltView): HTMLElement[] {
       ...care(v, buy),
       ...(passengersOf(s).length > 0 ? [h('h3', {}, 'Passagers'), ...passengers(v)] : []),
       ...(trip ? [h('h3', {}, 'Cartes et objets'), ...ownedRows(s)] : []),
+      ...(trip ? arms(v, 'craft') : []),
     ],
     journal: () => [
       ...factionRows(s),
@@ -479,7 +485,7 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
           : h(
               'div',
               { class: 'rr-ups' },
-              ...(['ramp', 'harpoon'] as const).map((gear) =>
+              ...(['ramp', 'harpoon', 'flamer'] as const).map((gear) =>
                 h(
                   'div',
                   {},
@@ -656,13 +662,60 @@ function goodStall(v: HaltView, buy: Buy): HTMLElement[] {
   };
   const kinds: [string, (id: string) => boolean][] = [
     ['Runes et objets', (id) => !WEAPONS[id] && !isSupply(id)],
-    ['Armes', (id) => !!WEAPONS[id]],
+    ['Armes', (id) => !!WEAPONS[id] && !isBasicArm(id)],
     ['Potions et parchemins', isSupply],
   ];
-  return kinds.flatMap(([name, fits]) => {
-    const some = list.filter(fits);
-    return some.length > 0 ? [h('h3', {}, name), ...some.map(row)] : [];
+  return [
+    ...kinds.flatMap(([name, fits]) => {
+      const some = list.filter(fits);
+      return some.length > 0 ? [h('h3', {}, name), ...some.map(row)] : [];
+    }),
+    ...arms(v, 'good'),
+  ];
+}
+
+/** Armes de base : à qui l'on clique, elle va dans son sac. */
+function arms(v: HaltView, how: 'good' | 'craft'): HTMLElement[] {
+  const { state: s, world } = v;
+  const cost = craftCost(s);
+  const rows = BASIC_ARMS.flatMap((id) => {
+    const users = armUsers(s, world, id);
+    if (users.length === 0) return [];
+    const def = itemById(id);
+    const why = haltProblem(s, { do: how, item: id }, world);
+    const cp = goodPrice(s, id);
+    return [
+      h(
+        'div',
+        { class: 'rr-good rr-arm' },
+        goodsIcon(id),
+        h('span', {}, h('b', {}, def.name), h('small', {}, def.description)),
+        h(
+          'span',
+          { class: 'rr-arm-for' },
+          h('b', {}, how === 'craft' ? priceTag(cost) : cp ? po(cp / 100) : 'offerte'),
+          ...users.map((c) =>
+            button(c.name, () => v.deal({ do: how, item: id, forId: c.id }), {
+              disabled: why ?? false,
+              title: `Dans le sac de ${c.name}`,
+            }),
+          ),
+        ),
+      ),
+    ];
   });
+  if (rows.length === 0) return [];
+  return [
+    h('h3', {}, how === 'craft' ? 'Fabriquer une arme' : 'Armes de base'),
+    h(
+      'p',
+      { class: 'gp-hint' },
+      how === 'craft'
+        ? `${priceTag(cost)} par arme${cost > 1 ? ', une seule avec une Forge, qui permet aussi les arcs composites' : ' avec votre Forge'}. Cliquez sur celui qui la reçoit.`
+        : 'Cliquez sur celui qui la reçoit. On change d’arme depuis son sac, ou en combat pour 1 action.',
+    ),
+    ...rows,
+  ];
 }
 const isSupply = (id: string): boolean => /^(potion|elixir|antidote|parchemin)/.test(id);
 
@@ -672,6 +725,7 @@ function peopleStall(v: HaltView, buy: Buy): HTMLElement[] {
   if (!market) return [];
   const aboard = s.creatures.filter((c) => !!c.companion && !c.dead).length;
   const pilot = pilotAboard(s);
+  const hide = s.road?.hide ?? 0;
   const level = s.survival?.level ?? 3;
   return [
     h('h3', {}, `Recrues (${aboard}/${berths(s)} couchettes)`),
@@ -706,7 +760,7 @@ function peopleStall(v: HaltView, buy: Buy): HTMLElement[] {
       'p',
       { class: 'gp-hint' },
       pilot
-        ? `${pilot.name} tient les rênes (${pilot.hp}/${maxHpOf(world, pilot)} PV${s.road?.trained ? ', formé' : ''}).`
+        ? `${pilot.name} tient les rênes${s.road?.trained ? ', formé' : ''}, sur le dos de Grand-Mère.${hide ? ` ${hide > 0 ? '+' : '−'}${Math.abs(hide)} PV pour elle.` : ''}`
         : 'Plus personne ne tient les rênes : prenez un pilote, ou un garde s’en chargera, moins habile.',
     ),
     h(
@@ -722,7 +776,11 @@ function peopleStall(v: HaltView, buy: Buy): HTMLElement[] {
                 'span',
                 {},
                 h('b', {}, `Former ${pilot.name}`),
-                h('small', { class: 'plus' }, 'Tous ses ordres plus faciles (DD −2), et +10 PV.'),
+                h(
+                  'small',
+                  { class: 'plus' },
+                  'Tous ses ordres plus faciles (DD −2), et +10 PV pour Grand-Mère.',
+                ),
               ),
               buy(po(trainGold(s)), { do: 'train' }),
             ),
@@ -845,7 +903,10 @@ function racket(v: HaltView): HTMLElement[] {
 
 function care(v: HaltView, buy: Buy): HTMLElement[] {
   const { state: s, world } = v;
-  const ours = s.creatures.filter((c) => c.side === 'party' && !c.dead && !c.structure);
+  // Le pilote ne prend pas de coups : il est sur le dos de Grand-Mère.
+  const ours = s.creatures.filter(
+    (c) => c.side === 'party' && !c.dead && !c.structure && !isRiding(c),
+  );
   const ember = s.creatures.find((c) => c.id === s.survival?.emberId && !c.dead);
   const weak = ours.filter((c) => c.worn);
   const row = (

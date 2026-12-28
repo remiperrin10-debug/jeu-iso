@@ -1,4 +1,5 @@
 import type { MapTool } from '../ui/survivalPanel.ts';
+import { Assault, assaultText } from '../ui/assault.ts';
 import {
   coverOnLine,
   workCost,
@@ -21,6 +22,10 @@ import {
   OIL_DICE,
   evaluateBallista,
   evaluateOil,
+  evaluateFlamer,
+  flamerDc,
+  flamerDice,
+  FLAMER_FEET,
   isCut,
   omenCells,
   survivalMapOf,
@@ -245,6 +250,8 @@ export type CombatMode =
   | { kind: 'demoralize' }
   /** Survie, étape D : tir de la baliste voisine. */
   | { kind: 'ballista'; ballistaId: string }
+  /** Rogue Road : lance-flammes voisin, un cône vers la case visée. */
+  | { kind: 'flame'; engineId: string }
   /** Chaudron voisin : la case autour de laquelle verser l'huile. */
   | { kind: 'oil'; cauldronId: string }
   /** Lot 9 : manœuvres d'Athlétisme et Feinter. */
@@ -1505,6 +1512,43 @@ export class WorldScene extends Phaser.Scene {
     this.cameras.main.pan(at.x, at.y, 450, 'Sine.easeInOut', true);
   }
 
+  private readonly assault = new Assault();
+  /** Ce combat a déjà eu son entrée en scène. */
+  private announced = false;
+
+  /** Ils sont là : musique, coup d'œil sur eux, leur nom, puis retour sur les nôtres. */
+  private openFight(done: () => void, wave?: number): void {
+    const s = this.session.state;
+    sound.setMood(moodOf(s));
+    if (this.skipFrom) return done();
+    if (!wave) sound.play(moodOf(s) === 'boss' ? 'boss-arrive' : 'cor-vague', { duck: true });
+    const foes = s.creatures.filter(
+      (c) => c.side === 'enemy' && !c.dead && c.mapId === s.mapId && !c.structure,
+    );
+    const seen = foes.flatMap((c) => {
+      const v = this.views.get(c.id);
+      return v?.container.visible ? [v.feet] : [];
+    });
+    if (seen.length > 0) {
+      const mid = (k: 'x' | 'y'): number => seen.reduce((n, p) => n + p[k], 0) / seen.length;
+      this.goSee({ x: mid('x'), y: mid('y') }, 700);
+      if (this.road) sound.play('roues', { volume: 0.8 });
+    }
+    const back = this.time.delayedCall(1700, () => this.lookBack());
+    this.assault.play(s, this.session.world, assaultText(s, wave), () => {
+      back.remove();
+      this.lookBack();
+      done();
+    });
+  }
+
+  /** Le choc des deux camps. */
+  private clash(): void {
+    sound.setMood(moodOf(this.session.state));
+    sound.play('combat', { duck: true });
+    this.cameras.main.shake(420, 0.011);
+  }
+
   /** Ralenti d'une seconde : un moment qu'il ne faut pas rater. */
   private linger(ms = 1000): void {
     this.setPace(SLOW);
@@ -1546,7 +1590,10 @@ export class WorldScene extends Phaser.Scene {
       this.debug.refresh(index);
       this.hoverKey = '';
       this.rangeKey = '#';
-      for (const v of this.views.values()) v.setIndex(index);
+      for (const v of this.views.values()) {
+        v.setIndex(index);
+        if (!this.gliding.has(v.id)) v.reseat();
+      }
     }
     this.road.setVehicles(this.rolling);
   }
@@ -2233,9 +2280,9 @@ export class WorldScene extends Phaser.Scene {
       case 'waveStarted': {
         this.addMissingViews();
         this.syncAll();
-        this.game.events.emit('banner', `Vague ${e.wave} !`);
+        this.announced = true;
         this.sayWave();
-        return next(1100);
+        return this.openFight(() => next(150), e.wave);
       }
       case 'waveEnded': {
         this.removeGoneViews();
@@ -2280,10 +2327,21 @@ export class WorldScene extends Phaser.Scene {
           this.wasAt = null;
           this.frameRoad();
         }
-        this.game.events.emit('banner', 'Combat !');
-        if (!this.session.state.survival) sound.play('combat', { duck: true });
-        sound.setMood(moodOf(this.session.state));
-        return next(900);
+        // Déjà annoncé à la salve ou à l'arrivée de la vague : il ne reste que le choc.
+        if (this.announced) {
+          this.announced = false;
+          if (this.road) this.game.events.emit('banner', 'À l’abordage !');
+          this.clash();
+          return next(700);
+        }
+        return this.openFight(() => {
+          this.clash();
+          next(250);
+        });
+      case 'inSight':
+        this.syncAll();
+        this.announced = true;
+        return this.openFight(() => next(120));
       // Lot 12 : la porte du donjon s'ouvre ou se ferme (le passage et la vue changent).
       case 'ladder': {
         this.syncAll();
@@ -2330,6 +2388,7 @@ export class WorldScene extends Phaser.Scene {
         }
         this.cameras.main.shake(300, 0.007);
         this.syncAll();
+        const jet = e.name === 'Lance-flammes';
         const own =
           e.name === 'Huile bouillante'
             ? 'huile'
@@ -2340,10 +2399,10 @@ export class WorldScene extends Phaser.Scene {
         if (own) this.say({ sound: own }, cells[0]);
         if (cells.length === 0) return next(200);
         const wait = this.fx.cast({
-          spellId: 'boss',
+          spellId: jet ? 'breatheFire' : 'boss',
           damage: e.damage,
-          targeting: 'burst',
-          from: null,
+          targeting: jet ? 'cone' : 'burst',
+          from: jet ? this.fxPoint(e.creatureId) : null,
           targets: [],
           cells,
           silent: !!own,
@@ -3354,6 +3413,15 @@ export class WorldScene extends Phaser.Scene {
             point: { x: cell.x, y: cell.y, layer: cell.layer },
           })
         : 'Choisissez une case.';
+    } else if (mode.kind === 'flame') {
+      err = cell
+        ? this.session.act({
+            type: 'fireFlamer',
+            creatureId: me.id,
+            engineId: mode.engineId,
+            point: { x: cell.x, y: cell.y, layer: cell.layer },
+          })
+        : 'Choisissez une direction.';
     } else if (mode.kind === 'breath') {
       err = cell
         ? this.session.act({
@@ -4504,6 +4572,31 @@ export class WorldScene extends Phaser.Scene {
       this.game.events.emit('hud-tooltip', tip.lines);
       return;
     }
+    if (mode.kind === 'flame') {
+      this.preview.clear();
+      this.preview.showHover(cell, true);
+      const s = this.session.state;
+      const b = this.creature(mode.engineId);
+      const ev = b && cell ? evaluateFlamer(s, this.session.world, b, cell) : null;
+      if (!ev?.possible) this.area.clear();
+      else this.area.show(this.index, columnsToCells(this.index, ev.cells), AREA_COLOR, 0.5);
+      const hit = [
+        ...(ev?.hit ?? [])
+          .filter((c) => this.shownCreature(c))
+          .map((c) => `${c.name}${c.side === 'party' ? ' (allié !)' : ''}`),
+        ...(ev?.chars ?? []).map((v) => v.name),
+      ];
+      this.game.events.emit('hud-tooltip', [
+        `Lance-flammes : cône de ${FLAMER_FEET} ft`,
+        ev?.reason
+          ? `Impossible : ${ev.reason}`
+          : hit.length > 0
+            ? `Touchés : ${hit.join(', ')}`
+            : 'Personne dans le cône',
+        `${flamerDice(s)}d6 de feu, Réflexes de base DD ${flamerDc(s)}. Un tir par round.`,
+      ]);
+      return;
+    }
     if (mode.kind === 'oil') {
       this.preview.clear();
       this.preview.showHover(cell, true);
@@ -5117,7 +5210,7 @@ export class WorldScene extends Phaser.Scene {
     const state = this.session.state;
     const me = this.activePartyMember();
     this.updateReach(me);
-    const aimsArea = ['spell', 'breath', 'oil'].includes(this.mode.kind);
+    const aimsArea = ['spell', 'breath', 'oil', 'flame'].includes(this.mode.kind);
     if (!aimsArea) {
       const leapKey =
         me && !this.busy && (this.mode.kind === 'leap' || this.mode.kind === 'climb')

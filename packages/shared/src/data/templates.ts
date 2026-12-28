@@ -258,6 +258,8 @@ export type StructureKind =
   | 'brazier'
   | 'gap'
   | 'ballista'
+  /** Rogue Road : lance-flammes d'un wagon. */
+  | 'flamer'
   | 'cauldron'
   | 'barrel'
   | 'standard'

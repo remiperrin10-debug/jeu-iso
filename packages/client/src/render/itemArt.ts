@@ -19,6 +19,8 @@ const SAME: Readonly<Record<string, string>> = {
   compositeShortbow: 'images/objets/shortbow.webp',
   compositeLongbow: 'images/objets/longbow.webp',
   arbalete: 'images/icones/recharger.webp',
+  arbaletePoing: 'images/icones/recharger.webp',
+  fronde: 'images/icones/lancer.webp',
   javelin: 'images/objets/spear.webp',
   hatchet: 'images/objets/battleAxe.webp',
   'rune-retour': 'images/objets/rune-puissance-arme-1.webp',

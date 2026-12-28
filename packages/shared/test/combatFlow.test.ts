@@ -44,9 +44,9 @@ describe('Rage, Précision, Démoraliser', () => {
     creature(s, 'lyra').preyId = 'g1';
     creature(s, 'g1').hp = 100;
     const ctx = ctxOf(world, s, scripted([15, 4, 7, 15, 4]));
-    performStrike(ctx, creature(ctx.s, 'lyra'), creature(ctx.s, 'g1'), 'shortbow');
+    performStrike(ctx, creature(ctx.s, 'lyra'), creature(ctx.s, 'g1'), 'compositeShortbow');
     expect(creature(ctx.s, 'g1').hp).toBe(100 - 11); // 1d6 4 + 1d8 7
-    performStrike(ctx, creature(ctx.s, 'lyra'), creature(ctx.s, 'g1'), 'shortbow');
+    performStrike(ctx, creature(ctx.s, 'lyra'), creature(ctx.s, 'g1'), 'compositeShortbow');
     expect(creature(ctx.s, 'g1').hp).toBe(100 - 11 - 4);
   });
 
@@ -167,7 +167,7 @@ describe('refus d’intentions en combat', () => {
     expect(
       applyIntent(
         st,
-        { type: 'strike', creatureId: 'lyra', targetId: 'g1', weaponId: 'shortbow' },
+        { type: 'strike', creatureId: 'lyra', targetId: 'g1', weaponId: 'compositeShortbow' },
         w,
       ),
     ).toMatchObject({

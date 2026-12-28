@@ -8,6 +8,8 @@ import { beatCost, beatProblem, beatTargets, bearerOf, heartOf } from '../combat
 import {
   ballistaInReach,
   ballistaLoaded,
+  engineLoaded,
+  engineSpent,
   cauldronFull,
   cauldronInReach,
   evaluateBallista,
@@ -16,6 +18,7 @@ import {
   isEngine,
   ladderInReach,
 } from '../combat/siege.ts';
+import { FLAMER_FEET, evaluateFlamer, flamerInReach } from '../combat/flamer.ts';
 import { evaluateFeint } from '../combat/maneuvers.ts';
 import { bareHands, flurryBlocked } from '../combat/monk.ts';
 import {
@@ -1304,6 +1307,7 @@ function leaveBallista(s: GameState, me: Creature): boolean {
 /** Engin que ce garde sert d'où il est, en clair, ou null. */
 function enginePost(s: GameState, me: Creature): string | null {
   if (ballistaInReach(s, me)) return 'à la baliste';
+  if (flamerInReach(s, me)) return 'au lance-flammes';
   const cauldron = cauldronInReach(s, me);
   if (cauldron && cauldronFull(cauldron)) return 'au chaudron';
   const work = leverInReach(s, me);
@@ -1324,6 +1328,8 @@ function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | nul
   const lever = planLever(s, me, foes);
   if (lever) return lever;
   if (foes.some((x) => inMeleeReach(world, me, x))) return null;
+  const flame = planFlame(s, world, me, foes);
+  if (flame) return flame;
   const b = ballistaInReach(s, me);
   if (b) {
     if (!ballistaLoaded(b))
@@ -1335,7 +1341,7 @@ function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | nul
             note: `${me.name} recharge la baliste.`,
           }
         : null;
-    if (combat.actionsLeft < 2) return null;
+    if (combat.actionsLeft < 2 || engineSpent(s, b)) return null;
     const best = foes
       .map((target) => ({ target, ev: evaluateBallista(s, world, me, b, target) }))
       .filter((o) => o.ev.possible)
@@ -1373,6 +1379,40 @@ function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | nul
       return { type: 'stride', creatureId: me.id, path, note: `${me.name} court à la baliste.` };
   }
   return null;
+}
+
+/** Garde à côté du lance-flammes : au moins deux ennemis dans le cône, et aucun des siens. */
+function planFlame(
+  s: GameState,
+  world: World,
+  me: Creature,
+  foes: readonly Creature[],
+): PlannedIntent | null {
+  const b = flamerInReach(s, me);
+  const left = s.combat?.actionsLeft ?? 0;
+  if (!b || left < 1) return null;
+  if (!engineLoaded(b))
+    return {
+      type: 'reloadBallista',
+      creatureId: me.id,
+      ballistaId: b.id,
+      note: `${me.name} recharge le lance-flammes.`,
+    };
+  if (left < 2 || engineSpent(s, b)) return null;
+  const best = foes
+    .filter((x) => dist(x.pos, b.pos) <= FLAMER_FEET)
+    .map((x) => ({ x, ev: evaluateFlamer(s, world, b, x.pos) }))
+    .filter(({ ev }) => ev.possible && ev.hit.every((c) => c.side === 'enemy'))
+    .sort((p, q) => q.ev.hit.length - p.ev.hit.length)[0];
+  return best && best.ev.hit.length >= 2
+    ? {
+        type: 'fireFlamer',
+        creatureId: me.id,
+        engineId: b.id,
+        point: toPos(best.x.pos),
+        note: `${me.name} ouvre le lance-flammes.`,
+      }
+    : null;
 }
 
 /** Garde à côté d'un chaudron plein : le verser sur deux ennemis, ou un gros, sans toucher d'allié. */

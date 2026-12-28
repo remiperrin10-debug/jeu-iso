@@ -42,6 +42,7 @@ const STRUCTURE_HEIGHT: Readonly<Record<StructureKind, number>> = {
   // Pont coupé : un trou, il ne cache rien.
   gap: 0,
   ballista: 1,
+  flamer: 1,
   cauldron: 1,
   barrel: 1,
   standard: 1,
@@ -224,6 +225,14 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     5,
     40,
     'Baliste : tir à 120 ft, 3d8 + 4 perforants (2 actions) ; recharger : 1 action. Solidité 5, 40 PV',
+  ),
+  structureTemplate(
+    'lance-flammes',
+    'flamer',
+    'Lance-flammes',
+    5,
+    30,
+    'Lance-flammes : cône de feu de 25 ft (2 actions), un tir par round ; recharger : 1 action. Solidité 5, 30 PV',
   ),
   structureTemplate(
     'chaudron',

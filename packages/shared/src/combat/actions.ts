@@ -58,7 +58,7 @@ import { WEAPONS, weaponById } from '../data/items.ts';
 import { attacksOf, strikeBlocker } from '../inventory/hands.ts';
 import { forgetVision } from '../vision/view.ts';
 import { goblinSong, hungryWinds } from './monsters12.ts';
-import { DIRECTIONS } from '../grid/directions.ts';
+import { checkFlamer, fireFlamer } from './flamer.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
@@ -642,48 +642,57 @@ export function leapFeet(c: Creature): number {
 }
 
 /**
- * Cases d'arrivée d'un Bond : en ligne droite (8 directions), à au plus leapFeet, sans passer
- * au-dessus d'un mur, d'un relief plus haut que le départ ou d'un ennemi. On ne monte pas
- * (un saut vertical de 3 ft n'atteint pas un niveau de 5 ft) ; on peut descendre (chute).
+ * Cases d'arrivée d'un Bond : toute case à au plus leapFeet, sans passer au-dessus d'un mur, d'un
+ * relief plus haut que le départ ou d'un ennemi. On ne monte pas (un saut vertical de 3 ft
+ * n'atteint pas un niveau de 5 ft) ; on peut descendre (chute).
  */
 export function leapTargets(s: GameState, world: World, c: Creature): Cell[] {
   if (c.prone || !canAct(c)) return [];
   const index: MapIndex = mapOf(world, c);
   const max = leapFeet(c);
   const z0 = zOf(world, c);
-  const out: Cell[] = [];
-  for (const d of DIRECTIONS) {
-    for (let k = 1; k <= 3; k++) {
-      const x = c.pos.x + d.dx * k;
-      const y = c.pos.y + d.dy * k;
-      if (distanceFeet(c.pos, { x, y, layer: 0 }) > max) break;
-      const column = index.cellsAt(x, y);
-      if (column.length === 0) break;
-      // Au-dessus de quoi passe-t-on ? Un mur ou un sol plus haut que le départ arrête le saut.
-      const ground = index.cellAt(x, y, 0);
-      const wallHigher =
-        !!ground &&
-        (!ground.walkable || ground.z > z0) &&
-        // Au-dessus du vide : on saute par-dessus.
-        !(ground.decor === 'chasm' && ground.z <= z0) &&
-        !column.some((cell) => cell.walkable && cell.z <= z0);
-      if (wallHigher) break;
-      const enemy = s.creatures.some(
+  const enemies = new Set(
+    s.creatures
+      .filter(
         (o) =>
-          !o.dead &&
-          o.mapId === c.mapId &&
-          !o.doorOpen &&
-          (o.side !== c.side || !!o.structure) &&
-          o.pos.x === x &&
-          o.pos.y === y,
-      );
-      if (enemy) break;
-      const landing = column
+          !o.dead && o.mapId === c.mapId && !o.doorOpen && (o.side !== c.side || !!o.structure),
+      )
+      .map((o) => `${o.pos.x},${o.pos.y}`),
+  );
+  /** Peut-on passer au-dessus de cette case ? */
+  const open = (x: number, y: number): boolean => {
+    const column = index.cellsAt(x, y);
+    if (column.length === 0 || enemies.has(`${x},${y}`)) return false;
+    const ground = index.cellAt(x, y, 0);
+    return !(
+      !!ground &&
+      (!ground.walkable || ground.z > z0) &&
+      // Au-dessus du vide : on saute par-dessus.
+      !(ground.decor === 'chasm' && ground.z <= z0) &&
+      !column.some((cell) => cell.walkable && cell.z <= z0)
+    );
+  };
+  const out: Cell[] = [];
+  for (let dy = -3; dy <= 3; dy++)
+    for (let dx = -3; dx <= 3; dx++) {
+      const n = Math.max(Math.abs(dx), Math.abs(dy));
+      const x = c.pos.x + dx;
+      const y = c.pos.y + dy;
+      if (n === 0 || distanceFeet(c.pos, { x, y, layer: 0 }) > max || !open(x, y)) continue;
+      // Ce que l'on survole ; en biais, il suffit que l'un des deux côtés soit libre.
+      let clear = true;
+      for (let k = 1; k < n && clear; k++) {
+        const fx = c.pos.x + (dx * k) / n;
+        const fy = c.pos.y + (dy * k) / n;
+        clear = open(Math.floor(fx), Math.floor(fy)) || open(Math.ceil(fx), Math.ceil(fy));
+      }
+      if (!clear) continue;
+      const landing = index
+        .cellsAt(x, y)
         .filter((cell) => cell.walkable && cell.z <= z0 && !occupant(s, c.mapId, cell, c.id))
         .sort((a, b) => b.z - a.z)[0];
       if (landing) out.push(landing);
     }
-  }
   return out;
 }
 
@@ -1545,6 +1554,14 @@ function dispatchCombatIntent(
       const { b, target } = checkBallista(ctx, c, intent);
       spend(ctx, 2);
       if (tryReactiveStrikes(ctx, c, 'tire à la baliste')) fireBallista(ctx, c, b, target);
+      return settle(ctx);
+    }
+    case 'fireFlamer': {
+      const c = requireActive(ctx, intent.creatureId, 2);
+      notProne(c);
+      const b = checkFlamer(ctx, c, intent);
+      spend(ctx, 2);
+      if (tryReactiveStrikes(ctx, c, 'ouvre le lance-flammes')) fireFlamer(ctx, c, b, intent.point);
       return settle(ctx);
     }
     case 'pourOil': {

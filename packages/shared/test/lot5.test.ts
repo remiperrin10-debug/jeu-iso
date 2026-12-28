@@ -104,13 +104,13 @@ describe('lot 5 — équipement et mains', () => {
 
   it('on ne frappe qu’avec une arme en main ; prendre une arme range celles qui gênent', () => {
     let s = start();
-    expect(attacksOf(world, hero(s, 'lyra')).map((a) => a.weaponId)).toEqual(['shortbow']);
+    expect(attacksOf(world, hero(s, 'lyra')).map((a) => a.weaponId)).toEqual(['compositeShortbow']);
     s = ok(s, { type: 'wield', creatureId: 'lyra', itemId: 'shortsword' });
     // L'arc reste dans l'autre main, mais il faut deux mains libres pour tirer.
-    expect(hero(s, 'lyra').held).toEqual(['shortbow', 'shortsword']);
+    expect(hero(s, 'lyra').held).toEqual(['compositeShortbow', 'shortsword']);
     expect(attacksOf(world, hero(s, 'lyra')).map((a) => a.weaponId)).toEqual(['shortsword']);
-    s = ok(s, { type: 'wield', creatureId: 'lyra', itemId: 'shortbow' });
-    expect(hero(s, 'lyra').held).toEqual(['shortbow']);
+    s = ok(s, { type: 'wield', creatureId: 'lyra', itemId: 'compositeShortbow' });
+    expect(hero(s, 'lyra').held).toEqual(['compositeShortbow']);
     // Kael ne peut pas tenir une arme à deux mains avec son bouclier sanglé.
     s = ok(s, {
       type: 'giveItem',
@@ -275,7 +275,7 @@ describe('lot 5 — dialogues ink et quêtes', () => {
     s = ok(s, { type: 'sell', creatureId: 'sora', itemId: 'dagger', qty: 1 });
     expect(s.money).toBe(700 + 10);
     expect(
-      refused(s, { type: 'buy', creatureId: 'sora', itemId: 'shortbow', qty: 3 }),
+      refused(s, { type: 'buy', creatureId: 'sora', itemId: 'compositeShortbow', qty: 3 }),
     ).toBeTruthy();
     expect(refused(s, { type: 'sell', creatureId: 'sora', itemId: 'leather', qty: 1 })).toContain(
       'porté',

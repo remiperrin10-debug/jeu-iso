@@ -3,6 +3,13 @@ import {
   SPELLSHAPES,
   ballistaInReach,
   ballistaLoaded,
+  engineLoaded,
+  engineProblem,
+  engineSpent,
+  flamerInReach,
+  flamerDc,
+  flamerDice,
+  FLAMER_FEET,
   cauldronFull,
   cauldronInReach,
   leverCells,
@@ -45,6 +52,7 @@ import {
   driveProblem,
   hookInReach,
   onBench,
+  isRiding,
   orderCost,
   isBound,
   wordCost,
@@ -2125,22 +2133,45 @@ export class CombatHud extends Phaser.Scene {
     const ballista = summoned ? undefined : ballistaInReach(this.state, me);
     if (ballista) {
       const hands = canOpenDoors(world, me) ? undefined : 'Il faut des mains';
-      if (ballistaLoaded(ballista))
+      if (ballistaLoaded(ballista) || engineSpent(this.state, ballista))
         add(
           'actions',
           'Tirer à la baliste ◆◆',
           noAction ??
             hands ??
+            engineProblem(this.state, ballista, 'La baliste')?.replace(/\.$/, '') ??
             ((combat?.actionsLeft ?? 0) < 2 ? '2 actions nécessaires' : undefined),
           () => this.setMode({ kind: 'ballista', ballistaId: ballista.id }),
-          '2 actions. Portée 120 ft, 3d8 + 4 perforants ; critique : double, et repoussé de 10 ft. À recharger ensuite.',
+          '2 actions. Portée 120 ft, 3d8 + 4 perforants ; critique : double, et repoussé de 10 ft. Un tir par round, puis 1 action pour recharger.',
         );
-      else
+      if (!ballistaLoaded(ballista))
         add(
           'actions',
           'Recharger la baliste',
           noAction ?? hands,
           () => this.act({ type: 'reloadBallista', creatureId: me.id, ballistaId: ballista.id }),
+          'Interagir (1 action, manipulation).',
+        );
+    }
+    const flamer = summoned ? undefined : flamerInReach(this.state, me);
+    if (flamer) {
+      const hands = canOpenDoors(world, me) ? undefined : 'Il faut des mains';
+      add(
+        'actions',
+        'Lance-flammes ◆◆',
+        noAction ??
+          hands ??
+          engineProblem(this.state, flamer, 'Le lance-flammes')?.replace(/\.$/, '') ??
+          ((combat?.actionsLeft ?? 0) < 2 ? '2 actions nécessaires' : undefined),
+        () => this.setMode({ kind: 'flame', engineId: flamer.id }),
+        `2 actions. Cône de feu de ${FLAMER_FEET} ft : ${flamerDice(this.state)}d6, Réflexes de base DD ${flamerDc(this.state)}, la caisse des chars comprise. Brûle aussi vos alliés. Un tir par round, puis 1 action pour recharger.`,
+      );
+      if (!engineLoaded(flamer))
+        add(
+          'actions',
+          'Recharger le lance-flammes',
+          noAction ?? hands,
+          () => this.act({ type: 'reloadBallista', creatureId: me.id, ballistaId: flamer.id }),
           'Interagir (1 action, manipulation).',
         );
     }
@@ -2503,6 +2534,8 @@ export class CombatHud extends Phaser.Scene {
         return 'Chercher : cliquez sur une case en vue (15 ft autour ; Échap pour annuler)';
       case 'ballista':
         return 'Baliste : cliquez sur un ennemi à 120 ft ou moins (Échap pour annuler)';
+      case 'flame':
+        return 'Lance-flammes : visez une direction (cône de 25 ft ; Échap pour annuler)';
       case 'oil':
         return 'Huile bouillante : visez une case à 15 ft du chaudron ou moins (la zone couvre 4 cases ; Échap pour annuler)';
       case 'demoralize':
@@ -2867,8 +2900,10 @@ export class CombatHud extends Phaser.Scene {
                   : 'Mort'
             : small
               ? `${c.hp}`
-              : flag ||
-                `${c.hp}${c.tempHp ? ` +${c.tempHp}` : ''}/${max}${cardW < 60 || c.tempHp ? '' : ' PV'}`,
+              : isRiding(c)
+                ? 'aux rênes'
+                : flag ||
+                  `${c.hp}${c.tempHp ? ` +${c.tempHp}` : ''}/${max}${cardW < 60 || c.tempHp ? '' : ' PV'}`,
           {
             ...FONT,
             fontSize: small ? '10px' : '12px',
@@ -2876,7 +2911,8 @@ export class CombatHud extends Phaser.Scene {
           },
         )
         .setOrigin(0.5, 0);
-      const ratio = Math.max(0, c.hp / max);
+      // Rien ne l'atteint : pas de barre de vie.
+      const ratio = isRiding(c) ? 0 : Math.max(0, c.hp / max);
       const bar = this.add
         .rectangle(
           x + 4,

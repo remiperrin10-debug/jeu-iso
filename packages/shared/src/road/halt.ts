@@ -19,14 +19,16 @@ import { cellsByDistance } from '../state/formation.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, EventRoll, GameState, World } from '../state/types.ts';
 import { restParty } from '../survival/run.ts';
-import { addWagon, arrange, isLoosed, upgrade, upgradeProblem } from './convoy.ts';
-import { BENCH_X, ROAD_MAP, onConvoy, wagonsOf, working } from './layout.ts';
+import { addWagon, arrange, isLoosed, mountFlamer, upgrade, upgradeProblem } from './convoy.ts';
+import { BEASTBACK, BENCH_X, ROAD_MAP, onConvoy, wagonsOf, working } from './layout.ts';
 import { actOf, linger, lingerProblem, travelProblem } from './journey.ts';
 import { hasCard, hasFind } from './owned.ts';
 import {
   LOOT_GOLD,
   asked,
   buyCard,
+  craft,
+  craftProblem,
   buyGood,
   cardProblem,
   goldProblem,
@@ -131,7 +133,37 @@ export function freeDeck(ctx: Ctx, from: Pos): Pos | undefined {
   ).map(toPos)[0];
 }
 
-/** Un pilote prend le siège ; celui d'avant descend. */
+const SADDLE: Pos = { x: BENCH_X, y: 9, layer: 0 };
+/** Endurance d'un pilote ordinaire : plus fragile, il ménage moins bien Grand-Mère ; plus solide, mieux. */
+const PLAIN_HP = 32;
+/** Ce qu'un pilote formé lui ajoute. */
+const TRAIN_HP = 10;
+export const pilotHide = (hpMax: number): number => Math.round((hpMax - PLAIN_HP) / 5) * 5;
+
+/** Le pilote enfourche Grand-Mère, et son endurance compte dans la sienne. */
+export function mountPilot(ctx: Ctx): void {
+  const s = ctx.s;
+  const road = s.road;
+  const c = s.creatures.find((x) => isPilot(x.templateId) && !x.dead);
+  if (c) {
+    c.mapId = BEASTBACK;
+    c.pos = { ...SADDLE };
+    c.guardOrder = 'hold';
+  }
+  const beast = s.creatures.find((x) => x.id === s.survival?.heartId);
+  if (!road || !beast) return;
+  const want = c
+    ? pilotHide(ctx.world.templates[c.templateId]?.hpMax ?? PLAIN_HP) +
+      (road.trained ? TRAIN_HP : 0)
+    : 0;
+  const more = want - (road.hide ?? 0);
+  if (more === 0) return;
+  road.hide = want;
+  beast.bonusHp = (beast.bonusHp ?? 0) + more;
+  if (!beast.dead) beast.hp = Math.max(1, beast.hp + more);
+}
+
+/** Un pilote prend les rênes ; celui d'avant descend. */
 export function seatPilot(ctx: Ctx, id: string): void {
   const s = ctx.s;
   const road = s.road;
@@ -139,14 +171,11 @@ export function seatPilot(ctx: Ctx, id: string): void {
   if (!road || !t) fail('not_allowed', 'Pilote inconnu.');
   const old = s.creatures.find((c) => isPilot(c.templateId));
   if (old) s.creatures = s.creatures.filter((c) => c.id !== old.id);
-  const spot = old && !old.dead ? old.pos : freeDeck(ctx, { x: BENCH_X, y: 9, layer: 0 });
-  if (!spot) fail('not_allowed', 'Plus de place au siège.');
-  const c = newCreature(t, old?.id ?? 'garde-1', t.name, ROAD_MAP, spot, 'fortin');
-  c.guardOrder = 'hold';
-  s.creatures.push(c);
   road.pilot = id;
   delete road.trained;
   delete road.pilotDown;
+  s.creatures.push(newCreature(t, old?.id ?? 'garde-1', t.name, ROAD_MAP, SADDLE, 'fortin'));
+  mountPilot(ctx);
   log(ctx, 'info', `${t.name} prend les rênes. ${pilotOfTemplate(id).strong}`);
 }
 
@@ -242,6 +271,7 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
   );
   s.zones = [];
   restParty(ctx);
+  mountPilot(ctx);
   gainHeroPoints(ctx, 'halte atteinte');
   for (const c of s.creatures) {
     if (c.dead || c.structure || c.mapId !== ROAD_MAP) continue;
@@ -469,6 +499,8 @@ export function haltProblem(s: GameState, act: HaltAct, world?: World): string |
         : pay(SWAP[act.give].give, act.give === 'fuel' ? 'fuel' : 'works');
     case 'good':
       return world ? goodProblem(s, world, act.item) : null;
+    case 'craft':
+      return world ? craftProblem(s, world, act.item) : null;
     case 'card':
       return cardProblem(s, act.card);
     case 'vow':
@@ -539,6 +571,7 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       if (!v) return;
       spend(GEAR[act.gear].cost, 0);
       v.gear = act.gear;
+      if (act.gear === 'flamer') mountFlamer(ctx, v);
       log(ctx, 'info', `${v.name} : ${GEAR[act.gear].name.toLowerCase()} monté.`);
       return;
     }
@@ -604,9 +637,12 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       if (!c) return;
       spend(0, 0, trainGold(s));
       road.trained = true;
-      c.bonusHp = (c.bonusHp ?? 0) + 10;
-      c.hp += 10;
-      log(ctx, 'info', `${c.name} apprend la route : ordres plus faciles (DD −2), +10 PV.`);
+      mountPilot(ctx);
+      log(
+        ctx,
+        'info',
+        `${c.name} apprend la route : ordres plus faciles (DD −2), +${TRAIN_HP} PV pour Grand-Mère.`,
+      );
       return;
     }
     case 'feed':
@@ -624,6 +660,9 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
     }
     case 'good':
       buyGood(ctx, act.item, act.forId);
+      return;
+    case 'craft':
+      craft(ctx, act.item, act.forId);
       return;
     case 'card':
       buyCard(ctx, act.card);

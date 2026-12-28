@@ -6,8 +6,10 @@
  */
 import type Phaser from 'phaser';
 import type { BeastId, ChariotKind, GameState, OrderForecast, RoadVehicle } from '@jeu-iso/shared';
+import { borrowedTint, figureOf } from './art.ts';
 import {
   BENCH_X,
+  isRiding,
   CONVOY_BOTTOM,
   CONVOY_TOP,
   DECK,
@@ -413,8 +415,36 @@ export class RoadView {
       if (!isWagon(v) && !isCar(v))
         prow(g, at.x, at.y, h, v.kind === 'chaire', v.own ? 0x8fd0e8 : 0xc8bfae);
       if (v.kind === 'batterie') mangonel(g, at.x, at.y, v.gun !== 'broken', this.phase);
-      if (v.gear) gearOn(g, v.gear, at.x, at.y, w);
+      if (v.gear && v.gear !== 'flamer') gearOn(g, v.gear, at.x, at.y, w);
     }
+  }
+
+  /** Le pilote sur le dos de Grand-Mère : sa figurine, coupée à la selle. */
+  private rider: Phaser.GameObjects.Image | null = null;
+  private riderKey = '';
+  private seatRider(state: GameState): void {
+    const c = state.creatures.find((x) => isRiding(x) && !x.dead);
+    const fig = c ? figureOf(this.scene, c) : null;
+    if (!c || !fig) {
+      this.rider?.setVisible(false);
+      this.riderKey = '';
+      return;
+    }
+    if (this.riderKey === c.templateId) return;
+    this.riderKey = c.templateId;
+    this.rider ??= this.scene.add.image(0, 0, fig.key).setDepth(this.beast.depth + 1);
+    const { width, height } = this.scene.textures.get(fig.key).getSourceImage();
+    // Au-dessus des genoux : la bête cache le reste.
+    const cut = fig.originY - 0.34 * (fig.contentH / height);
+    this.rider
+      .setTexture(fig.key)
+      .setVisible(true)
+      .setOrigin(fig.originX, cut)
+      .setCrop(0, 0, width, height * cut)
+      .setScale(-fig.scale, fig.scale);
+    const tint = borrowedTint(c);
+    if (tint === null) this.rider.clearTint();
+    else this.rider.setTint(tint);
   }
 
   /** Grand-Mère : une bête à demi machine, plaques, pattes et braise. */
@@ -475,12 +505,15 @@ export class RoadView {
     g.fillStyle(0xc79a4c, 1).fillPoints(horn, true);
     g.fillStyle(0xffb04a, 1).fillCircle(head.x - 6, head.y + 3, 5);
     g.fillStyle(0xffe9b0, 1).fillCircle(head.x - 7, head.y + 2, 2);
-    // Les rênes, jusqu'au siège.
+    // Le pilote, à califourchon sur la croupe ; les rênes vont du mors à ses mains.
+    const seat = at(3.9, 9.5, 4.55 + bob * 1.4);
+    this.rider?.setPosition(seat.x, seat.y);
+    const hands = this.rider?.visible
+      ? { x: seat.x - 9, y: seat.y - 14 }
+      : at(BENCH_X, 9.7, DECK + 0.7);
     const bit = at(-0.5, 10, 2.4);
-    for (const y of [9.2, 10.2]) {
-      const hand = at(BENCH_X, y, DECK + 0.7);
-      g.lineStyle(2.5, 0x2a1a10, 0.9).lineBetween(bit.x, bit.y, hand.x, hand.y);
-    }
+    for (const dy of [-3, 3])
+      g.lineStyle(2.5, 0x2a1a10, 0.9).lineBetween(bit.x, bit.y + dy, hands.x, hands.y + dy);
   }
 
   private foreseen: OrderForecast['moves'] = [];
@@ -575,6 +608,7 @@ export class RoadView {
   sync(state: GameState): void {
     const road = state.road;
     const g = this.ghosts.clear();
+    this.seatRider(state);
     if (!road) return;
     for (const v of this.vehicles) {
       const real = road.vehicles.find((x) => x.id === v.id);
@@ -964,6 +998,7 @@ export class RoadView {
   destroy(): void {
     this.ground.destroy();
     this.beast.destroy();
+    this.rider?.destroy();
     this.parked.destroy();
     this.ghosts.destroy();
     this.night.destroy();

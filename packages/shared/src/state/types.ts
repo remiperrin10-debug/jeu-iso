@@ -186,6 +186,8 @@ export interface Creature {
   barred?: boolean;
   /** Dernier ennemi de la vague : repéré par toute la défense, il fonce sur le cœur. */
   exposed?: boolean;
+  /** Engin (baliste, lance-flammes) : round de son dernier tir. */
+  firedRound?: number;
   /** Armes à recharger (arbalète, fronde) avant le prochain tir. */
   unloaded?: string[];
   /** Sous l'effet du Cri de guerre de cette créature (commandant orque). */
@@ -1155,6 +1157,8 @@ export type Intent =
   /** Étape D : tirer à la baliste (2 actions), la recharger (1 action). */
   | { type: 'fireBallista'; creatureId: string; ballistaId: string; targetId: string }
   | { type: 'reloadBallista'; creatureId: string; ballistaId: string }
+  /** Rogue Road : le lance-flammes voisin, un cône vers ce point (2 actions). */
+  | { type: 'fireFlamer'; creatureId: string; engineId: string; point: Pos }
   /** Verser l'huile bouillante du chaudron voisin sur quatre cases (2 actions). */
   | { type: 'pourOil'; creatureId: string; cauldronId: string; point: Pos }
   /** Déclencher le mécanisme voisin (boule de pierre, lustre), une fois par vague (2 actions). */
@@ -1407,6 +1411,8 @@ export type GameEvent =
   | { type: 'fell'; creatureId: string; from: Pos; to: Pos | null; away?: 'fled' | 'taken' }
   /** Lot 7 (survie) : une vague arrive (ses ennemis viennent d'apparaître). */
   | { type: 'waveStarted'; wave: number; creatureIds: string[] }
+  /** Rogue Road : ils sont en vue, la salve commence. */
+  | { type: 'inSight' }
   /** Lot 7 (survie) : la vague est repoussée, la run gagnée ou perdue. */
   | { type: 'waveEnded'; wave: number; result: 'repelled' | 'won' | 'lost' }
   /** Lot 7 : un piège se déclenche (et disparaît s'il a fait des dégâts). */

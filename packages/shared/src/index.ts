@@ -154,6 +154,7 @@ export * from './survival/outing.ts';
 export * from './data/bosses.ts';
 export * from './combat/bosses.ts';
 export * from './combat/siege.ts';
+export * from './combat/flamer.ts';
 export * from './combat/levers.ts';
 export * from './combat/monk.ts';
 export * from './combat/bombs.ts';

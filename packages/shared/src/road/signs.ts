@@ -21,7 +21,7 @@ import type { Stop, StopKind, Trip } from './types.ts';
 
 export const SCOUT_DC = 18;
 /** Un indice sur trois lieux ment, à peu près. */
-const LIE = 55;
+const LIE = 33;
 
 /** Lieux où une aventure attend, en plus de ce que l'on y trouve. */
 const EVENTFUL: readonly StopKind[] = ['lieu', 'gisement', 'epave', 'abri', 'autel'];

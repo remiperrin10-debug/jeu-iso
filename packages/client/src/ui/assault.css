@@ -1,0 +1,173 @@
+.as {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  cursor: pointer;
+  background: radial-gradient(ellipse at center, rgba(10, 5, 4, 0) 35%, rgba(10, 5, 4, 0.72));
+  animation: as-in 0.25s ease-out;
+}
+.as.hidden {
+  display: none;
+}
+.as-bar {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 13vh;
+  background: #0b0605;
+}
+.as-bar.top {
+  top: 0;
+  border-bottom: 2px solid #8c2f22;
+  animation: as-top 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.as-bar.low {
+  bottom: 0;
+  border-top: 2px solid #8c2f22;
+  animation: as-low 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.as {
+  font-family: 'Texte Jeu', Arial, sans-serif;
+}
+.as-title {
+  position: absolute;
+  inset: 26vh 0 auto;
+  display: grid;
+  justify-items: center;
+  color: #ffe2a0;
+  text-align: center;
+  text-shadow:
+    0 3px 0 #1a0b07,
+    0 0 26px rgba(0, 0, 0, 0.95);
+}
+.as-title b {
+  font-family: Cinzel, Georgia, serif;
+  font-size: clamp(44px, 8.2vw, 128px);
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  animation: as-slam 0.42s 0.45s cubic-bezier(0.15, 0.9, 0.25, 1) backwards;
+}
+.as-cut {
+  width: min(760px, 70vw);
+  height: 5px;
+  margin: 10px 0 12px;
+  background: linear-gradient(
+    90deg,
+    rgba(224, 87, 74, 0),
+    #e0574a 18%,
+    #ffb04a 50%,
+    #e0574a 82%,
+    rgba(224, 87, 74, 0)
+  );
+  animation: as-cut 0.35s 0.8s ease-out backwards;
+}
+.as-title span {
+  color: #ecdfc4;
+  font-size: clamp(18px, 1.7vw, 26px);
+  animation: as-in 0.35s 1s ease-out backwards;
+}
+.as-title .who {
+  color: #ff9b84;
+  font-weight: 700;
+}
+.as-row {
+  position: absolute;
+  bottom: 5vh;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.as-row.ours {
+  left: 4vw;
+  animation: as-left 0.5s 0.95s cubic-bezier(0.15, 0.9, 0.25, 1) backwards;
+}
+.as-row.foes {
+  right: 4vw;
+  animation: as-right 0.5s 0.7s cubic-bezier(0.15, 0.9, 0.25, 1) backwards;
+}
+.as-row figure {
+  position: relative;
+  margin: 0;
+}
+.as-row img.gp-portrait {
+  display: block;
+  width: clamp(64px, 7vw, 112px);
+  height: clamp(78px, 8.6vw, 136px);
+  object-fit: cover;
+  object-position: 50% 12%;
+  box-shadow: 0 6px 18px #000;
+}
+.as-row.foes img.gp-portrait {
+  border-color: #b4382a;
+}
+.as-row .chief img.gp-portrait {
+  width: clamp(84px, 9.4vw, 150px);
+  height: clamp(102px, 11.4vw, 182px);
+}
+.as-row b {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  color: #fff;
+  font-size: 22px;
+  text-shadow:
+    0 0 4px #000,
+    0 0 4px #000;
+}
+/* Le choc, à la toute fin. */
+.as-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff0d0;
+  opacity: 0;
+  pointer-events: none;
+  animation: as-flash 0.3s 2.45s ease-out;
+}
+@keyframes as-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes as-top {
+  from {
+    transform: translateY(-100%);
+  }
+}
+@keyframes as-low {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes as-slam {
+  from {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+}
+@keyframes as-cut {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes as-left {
+  from {
+    transform: translateX(-60vw);
+  }
+}
+@keyframes as-right {
+  from {
+    transform: translateX(60vw);
+  }
+}
+@keyframes as-flash {
+  40% {
+    opacity: 0.85;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .as *,
+  .as {
+    animation: none;
+  }
+}

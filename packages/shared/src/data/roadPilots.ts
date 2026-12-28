@@ -52,7 +52,7 @@ export const PILOTS: readonly Pilot[] = [
     called: 'le Cocher aguerri',
     cost: 30,
     role: 'Trente ans de route',
-    strong: 'Tous les ordres réussissent plus souvent, et il encaisse mieux.',
+    strong: 'Tous les ordres réussissent plus souvent, et Grand-Mère gagne 15 PV.',
   },
   {
     id: 'cocher-rixe',
@@ -85,7 +85,7 @@ export const PILOTS: readonly Pilot[] = [
     cost: 15,
     role: 'Parle aux bêtes',
     strong: 'Freiner et galoper plus facilement, et le galop ne coûte pas de braise.',
-    weak: 'Fragile : 18 PV.',
+    weak: 'Fragile : Grand-Mère perd 15 PV.',
     dc: { brake: -4, gallop: -4 },
     freeFuel: true,
   },
@@ -97,7 +97,7 @@ export const PILOTS: readonly Pilot[] = [
     role: 'Contrebandière',
     strong:
       'Louvoyer plus facilement, et les sauts passent au DD 22. Peut répéter un ordre sans malus.',
-    weak: 'Freiner plus difficile.',
+    weak: 'Freiner plus difficile, et Grand-Mère perd 5 PV.',
     dc: { weave: -4, brake: 4 },
     weaveDc: 22,
     fickle: true,
