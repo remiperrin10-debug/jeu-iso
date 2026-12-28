@@ -592,6 +592,7 @@ function lowArch(ctx: Ctx): void {
       (index?.cellAtPos(c.pos)?.z ?? 0) >= DECK + 2,
   );
   const standing = up.filter((c) => !c.prone);
+  ctx.events.push({ type: 'roadSight', sight: 'arch' });
   call(
     ctx,
     standing.length > 0 ? 'L’arche basse !' : 'L’arche basse passe au-dessus des têtes.',
@@ -617,6 +618,7 @@ function lowArch(ctx: Ctx): void {
 
 function narrowBridge(ctx: Ctx, side: RoadSide): void {
   const s = ctx.s;
+  ctx.events.push({ type: 'roadSight', sight: 'bridge', side });
   call(ctx, `Le pont étroit : la bande ${side === 'north' ? 'nord' : 'sud'} disparaît !`, 'route');
   const own = buggyOf(s);
   for (const v of [...chariotsOf(s), ...(own ? [own] : [])])

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FOOT_IDS,
   FOOT_MAPS,
+  FOOT_PLACES,
   LEGS,
   PASSENGERS,
   PASSENGER_IDS,
@@ -99,14 +100,14 @@ const opt = (id: FootId, spot: number, option: string): FootOption => {
 };
 
 describe('Les cartes à pied', () => {
-  it('cinq endroits par carte, tous accessibles depuis le départ', () => {
+  it('dix endroits par carte, tous accessibles depuis le départ', () => {
     for (const id of FOOT_IDS) {
       const index = world.maps[id];
       const start = index?.def.spawns['depart'];
       if (!index || !start) throw new Error(id);
       const spots = spotsOf(id);
-      expect(spots, id).toHaveLength(5);
-      expect(FOOT_MAPS[id].spots, id).toHaveLength(5);
+      expect(spots, id).toHaveLength(FOOT_PLACES);
+      expect(FOOT_MAPS[id].spots, id).toHaveLength(10);
       const tree = shortestPathTree(index, start, {});
       for (const p of spots)
         expect(

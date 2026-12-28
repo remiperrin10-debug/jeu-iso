@@ -90,7 +90,7 @@ export function optionCard(o: FootOption, v: OptionView): HTMLElement {
                   title: `${CHECK_NAMES[check.skill]} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc}`,
                   onclick: () => v.pick(c.id),
                 },
-                portraitImg(artId(c, heroLook(v.state))),
+                portraitImg(artId(c, heroLook(v.state)), c.id),
                 h('span', {}, `${c.name}, ${CHECK_NAMES[check.skill]}`),
                 h('b', {}, `${pct} %`),
               ),

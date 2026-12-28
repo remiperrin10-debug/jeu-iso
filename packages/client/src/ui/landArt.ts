@@ -16,7 +16,8 @@ const RIM = '#e8b06a';
 /** Ciel (haut, milieu, bas), astre, dunes lointaines et proches. */
 const SKIES: Readonly<Record<1 | 2 | 3, readonly string[]>> = {
   1: ['#3d4a58', '#a8764a', '#f0c078', '#fff0c4', '#8a5a3a', '#4a2f20'],
-  2: ['#2a1c2c', '#93402c', '#ee8c42', '#ffd08a', '#6e3425', '#3a1d17'],
+  // Le Miroir : plein jour, sur du verre.
+  2: ['#5c8794', '#a9c6c2', '#f6ecd0', '#ffffff', '#86a9a5', '#48686b'],
   3: ['#0d1020', '#2f2a4c', '#8a5c74', '#dfe4ff', '#332a40', '#1d1826'],
 };
 
@@ -304,7 +305,7 @@ export function landArt(land: LandId, act: 1 | 2 | 3, prop?: PropId): SVGSVGElem
   el.setAttribute('preserveAspectRatio', 'xMidYMax slice');
   el.setAttribute('class', 'land-art');
   el.setAttribute('aria-hidden', 'true');
-  const sun = act === 3 ? [150, 70, 20] : act === 2 ? [250, 176, 46] : [250, 104, 34];
+  const sun = act === 3 ? [150, 70, 20] : act === 2 ? [250, 84, 38] : [250, 104, 34];
   el.innerHTML = `<defs>
     <linearGradient id="${id}-ciel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset=".45" stop-color="${mid}"/><stop offset=".8" stop-color="${low}"/></linearGradient>
     <radialGradient id="${id}-lueur"><stop offset="0" stop-color="#ffdf9a" stop-opacity=".85"/><stop offset=".35" stop-color="#ffb04a" stop-opacity=".3"/><stop offset="1" stop-color="#ff9a3a" stop-opacity="0"/></radialGradient>

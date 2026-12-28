@@ -39,6 +39,7 @@ import {
   itemById,
   WEAPONS,
   descendProblem,
+  gridToScreen,
   haltProblem,
   healHp,
   legOf,
@@ -57,14 +58,14 @@ import {
   stopAt,
   vowsAllowed,
   wagonsOf,
+  working,
 } from '@jeu-iso/shared';
-import type { Linger, PassengerId, VowId, WalkAct } from '@jeu-iso/shared';
+import type { Creature, Linger, PassengerId, VowId, WalkAct } from '@jeu-iso/shared';
 import { button, h, pieces as pieceCount, portraitImg, priceTag } from './dom.ts';
 import { goodsIcon } from './goods.ts';
 import {
   answersLine,
   cardKind,
-  onRoad,
   ownedRows,
   po,
   rarityName,
@@ -76,21 +77,17 @@ import { factionRows, taleRows } from './eventPanel.ts';
 import { LAND_ICONS, STOP_ICONS, crans } from './journeyPanel.ts';
 import { optionCard } from './optionCard.ts';
 import { passengerCard } from './walkPanel.ts';
+import { middleOf, waspRest } from '../render/roadPoints.ts';
+import type { WorldTag } from './worldTags.ts';
 
 const BUGGY_TEXT =
   'Un char léger, arrimé au convoi. En poursuite, un héros ou une recrue le lance (1 action) et le conduit : il file, percute, passe d’un côté à l’autre. Deux autres peuvent sauter dessus.';
 
-export type HaltTab =
-  | 'factions'
-  | 'journal'
-  | 'lieu'
-  | 'passagers'
-  | 'convoi'
-  | 'cartes'
-  | 'marchand'
-  | 'soins'
-  | 'ouvrages'
-  | 'voeux';
+/** Un marchand ou une Forge : on peut améliorer les wagons ici. */
+const canImprove = (s: GameState): boolean => !!s.road?.market || !!working(s, 'forge');
+
+/** Quatre onglets : le lieu (et son marchand), le convoi, l'équipe, le journal. */
+export type HaltTab = 'lieu' | 'convoi' | 'equipe' | 'journal';
 
 export type Stall = 'cartes' | 'objets' | 'gens' | 'wagons';
 const STALLS: readonly (readonly [Stall, string])[] = [
@@ -108,6 +105,9 @@ export interface HaltView {
   /** Chez le marchand : ce que l'on regarde. */
   stall: Stall;
   setStall: (stall: Stall) => void;
+  /** Ce que l'on regarde du convoi : un wagon, « bete » ou « guepe ». */
+  wagon: string;
+  setWagon: (id: string) => void;
   deal: (act: HaltAct) => void;
   /** Rangée d'ouvrages à poser, la même qu'avant le départ. */
   works: () => HTMLElement;
@@ -191,33 +191,33 @@ export function haltPanel(v: HaltView): HTMLElement[] {
     return button(label, () => v.deal(act), { disabled: why ?? false, title: why ?? title });
   };
   const tabs: [HaltTab, string][] = [
-    ...(trip ? [['lieu', 'Le lieu'] as [HaltTab, string]] : []),
+    ...(trip || market ? [['lieu', market ? 'Le marchand' : 'Le lieu'] as [HaltTab, string]] : []),
     ['convoi', 'Le convoi'],
-    ...(trip ? [['cartes', 'Cartes et objets'] as [HaltTab, string]] : []),
-    ...(passengersOf(s).length > 0 ? [['passagers', 'Passagers'] as [HaltTab, string]] : []),
-    ...(market ? [['marchand', 'Le marchand'] as [HaltTab, string]] : []),
-    ['soins', 'Soins'],
-    ['ouvrages', 'Ouvrages'],
-    ...(vowsAllowed(s) > 0 ? [['voeux', 'Vœux'] as [HaltTab, string]] : []),
-    ...(trip ? [['factions', 'Factions'] as [HaltTab, string]] : []),
-    ...(road.tales?.length ? [['journal', 'Journal'] as [HaltTab, string]] : []),
+    ['equipe', 'L’équipe'],
+    ...(trip ? [['journal', 'Le journal'] as [HaltTab, string]] : []),
   ];
   const tab = tabs.some(([id]) => id === v.tab) ? v.tab : trip ? 'lieu' : 'convoi';
   const next = PURSUITS[road.stage ?? 1];
   const body = {
-    lieu: () => place(v, buy),
-    passagers: () => passengers(v),
-    convoi: () => convoy(v, buy),
-    cartes: () => ownedRows(s),
-    marchand: () => trader(v, buy),
-    soins: () => care(v, buy),
-    ouvrages: () => [
-      h('p', { class: 'gp-hint' }, 'Posez-les en cliquant sur les wagons.'),
+    lieu: () => (trip ? place(v, buy) : trader(v, buy)),
+    convoi: () => [
+      ...convoy(v, buy),
+      h('h3', {}, 'Ouvrages'),
+      h('p', { class: 'gp-hint' }, 'Choisissez-en un, puis cliquez sur un wagon.'),
       v.works(),
+      ...(vowsAllowed(s) > 0 && road.site?.kind !== 'autel'
+        ? [h('h3', {}, 'Vœux'), ...vows(v, buy)]
+        : []),
     ],
-    voeux: () => vows(v, buy),
-    factions: () => factionRows(s),
-    journal: () => taleRows(s),
+    equipe: () => [
+      ...care(v, buy),
+      ...(passengersOf(s).length > 0 ? [h('h3', {}, 'Passagers'), ...passengers(v)] : []),
+      ...(trip ? [h('h3', {}, 'Cartes et objets'), ...ownedRows(s)] : []),
+    ],
+    journal: () => [
+      ...factionRows(s),
+      ...(road.tales?.length ? [h('h3', {}, 'Ce qui est arrivé'), ...taleRows(s)] : []),
+    ],
   }[tab]();
   return [
     h(
@@ -359,6 +359,7 @@ function place(v: HaltView, buy: Buy): HTMLElement[] {
       ),
     ),
     ...(road?.seatOffer ? seatOffer(v, road.seatOffer) : []),
+    ...trader(v, buy),
     h('h3', {}, 'S’attarder'),
     h(
       'p',
@@ -398,11 +399,35 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
     if (a) next.splice(i + by, 0, a);
     v.deal({ do: 'order', ids: next });
   };
+  const open = ids.includes(v.wagon) || ['bete', 'guepe'].includes(v.wagon) ? v.wagon : ids[0];
+  /** Une ligne : on clique pour voir ce qu'on peut y faire. */
+  const line = (id: string, name: string, hp: number, max: number, more = ''): HTMLElement =>
+    h(
+      'button',
+      { type: 'button', class: 'rr-wagon rr-line-btn', onclick: () => v.setWagon(id) },
+      h('b', {}, name),
+      bar(hp, max),
+      h('span', {}, `${hp}/${max}`),
+      h('small', {}, more),
+    );
   const card = (w: RoadVehicle, i: number): HTMLElement => {
     const def = WAGONS[w.kind as WagonKind];
+    if (w.id !== open)
+      return line(
+        w.id,
+        def.name,
+        w.hp,
+        w.hpMax,
+        [
+          w.up ? def[w.up].name : canImprove(s) ? 'à améliorer' : '',
+          w.gear ? GEAR[w.gear].name : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      );
     return h(
       'div',
-      { class: 'rr-wagon' },
+      { class: 'rr-wagon on' },
       h(
         'div',
         { class: 'rr-wagon-head' },
@@ -477,32 +502,80 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
     h(
       'p',
       { class: 'gp-hint' },
-      `Grand-Mère d’abord (${beast?.hp ?? 0}/${beast ? maxHpOf(world, beast) : 0} PV), puis vos wagons dans l’ordre. Le dernier est le plus exposé, et le premier que l’on décroche. Deux améliorations par wagon, l’une exclut l’autre ; et, sur un wagon ouvert, un tremplin ou un harpon.`,
+      `Cliquez un wagon, ici ou sur la route. Le dernier est le plus exposé, et le premier que l’on décroche. Deux améliorations par wagon, l’une exclut l’autre${canImprove(s) ? '.' : ' : il faut un marchand, ou une Forge.'}`,
     ),
+    ...(beast
+      ? open === 'bete'
+        ? [beastCard(v, buy, beast)]
+        : [line('bete', 'Grand-Mère', beast.hp, maxHpOf(world, beast), 'soigner, nourrir')]
+      : []),
     ...list.map(card),
     ...(own
-      ? [
-          h(
-            'div',
-            { class: 'rr-wagon' },
+      ? open === 'guepe'
+        ? [
             h(
               'div',
-              { class: 'rr-wagon-head' },
-              h('b', {}, BUGGY.name),
-              bar(own.hp, own.hpMax),
-              h('span', {}, `${own.hp}/${own.hpMax}`),
-              own.hp < own.hpMax
-                ? buy(`Réparer ${Math.min(repairHp(s), own.hpMax - own.hp)} PV · ${priceTag(1)}`, {
-                    do: 'repair',
-                    id: 'guepe',
-                  })
-                : null,
+              { class: 'rr-wagon on' },
+              h(
+                'div',
+                { class: 'rr-wagon-head' },
+                h('b', {}, BUGGY.name),
+                bar(own.hp, own.hpMax),
+                h('span', {}, `${own.hp}/${own.hpMax}`),
+                own.hp < own.hpMax
+                  ? buy(
+                      `Réparer ${Math.min(repairHp(s), own.hpMax - own.hp)} PV · ${priceTag(1)}`,
+                      { do: 'repair', id: 'guepe' },
+                    )
+                  : null,
+              ),
+              h('small', {}, BUGGY_TEXT),
             ),
-            h('small', {}, BUGGY_TEXT),
-          ),
-        ]
+          ]
+        : [line('guepe', BUGGY.name, own.hp, own.hpMax, 'arrimée au convoi')]
       : []),
   ];
+}
+
+/** Grand-Mère : la soigner, la nourrir. */
+function beastCard(v: HaltView, buy: Buy, beast: Creature): HTMLElement {
+  const max = maxHpOf(v.world, beast);
+  return h(
+    'div',
+    { class: 'rr-wagon on' },
+    h(
+      'div',
+      { class: 'rr-wagon-head' },
+      h('b', {}, 'Grand-Mère'),
+      bar(beast.hp, max),
+      h('span', {}, `${beast.hp}/${max} PV`),
+      beast.hp < max
+        ? h(
+            'span',
+            { class: 'rr-move' },
+            buy(`+${Math.min(HEAL_HP, max - beast.hp)} PV · ${priceTag(1)}`, {
+              do: 'heal',
+              id: beast.id,
+            }),
+          )
+        : h('span', { class: 'rr-move gp-sub' }, 'en forme'),
+    ),
+    h(
+      'div',
+      { class: 'rr-pilot' },
+      h(
+        'span',
+        {},
+        h('b', {}, 'La nourrir de votre main'),
+        h(
+          'small',
+          { class: 'plus' },
+          'Elle part tendre : une fois, elle réussit d’elle-même un ordre raté.',
+        ),
+      ),
+      buy(braise(FEED_FUEL), { do: 'feed' }),
+    ),
+  );
 }
 
 /** Le marchand : quatre étals. */
@@ -575,7 +648,7 @@ function goodStall(v: HaltView, buy: Buy): HTMLElement[] {
         'span',
         {},
         h('b', {}, def.name),
-        h('small', {}, onRoad(def.description)),
+        h('small', {}, def.description),
         h('small', { class: 'plus' }, servesLine(s, world, id)),
       ),
       buy(po(goodPrice(s, id) / 100), { do: 'good', item: id }),
@@ -772,7 +845,6 @@ function racket(v: HaltView): HTMLElement[] {
 
 function care(v: HaltView, buy: Buy): HTMLElement[] {
   const { state: s, world } = v;
-  const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
   const ours = s.creatures.filter((c) => c.side === 'party' && !c.dead && !c.structure);
   const ember = s.creatures.find((c) => c.id === s.survival?.emberId && !c.dead);
   const weak = ours.filter((c) => c.worn);
@@ -805,7 +877,7 @@ function care(v: HaltView, buy: Buy): HTMLElement[] {
     h(
       'p',
       { class: 'gp-hint' },
-      'Les sorts et les états reviennent avec le repos. Les blessures, non : les gens se soignent en pièces d’or, Grand-Mère avec une pièce.',
+      'Les sorts et les états reviennent avec le repos. Les blessures, non : elles se soignent en pièces d’or.',
     ),
     ...(weak.length > 0
       ? [
@@ -818,23 +890,6 @@ function care(v: HaltView, buy: Buy): HTMLElement[] {
       : []),
     ...ours.map((c) => row(c.id, c.name, c.hp, maxHpOf(world, c), healHp(s))),
     ...(ember ? [row(ember.id, ember.name, ember.hp, maxHpOf(world, ember), HEAL_HP, true)] : []),
-    h('h3', {}, 'Grand-Mère'),
-    ...(beast ? [row(beast.id, 'Grand-Mère', beast.hp, maxHpOf(world, beast), HEAL_HP, true)] : []),
-    h(
-      'div',
-      { class: 'rr-pilot' },
-      h(
-        'span',
-        {},
-        h('b', {}, 'La nourrir de votre main'),
-        h(
-          'small',
-          { class: 'plus' },
-          'Elle part tendre : une fois, elle réussit d’elle-même un ordre raté.',
-        ),
-      ),
-      buy(braise(FEED_FUEL), { do: 'feed' }),
-    ),
   ];
 }
 
@@ -913,5 +968,67 @@ function vowRows(v: HaltView, buy: Buy): HTMLElement[] {
           : buy('Prononcer', { do: 'vow', vow: id }),
       ),
     ),
+  ];
+}
+
+/** À la halte : chaque wagon, Grand-Mère et la Guêpe se cliquent sur la route. */
+export function haltTags(v: HaltView): WorldTag[] {
+  const s = v.state;
+  const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
+  const own = s.road?.buggy;
+  const list = wagonsOf(s);
+  const tag = (
+    id: string,
+    name: string,
+    hp: number,
+    max: number,
+    at: { x: number; y: number },
+    more = '',
+  ): WorldTag => ({
+    key: id,
+    at,
+    apart: [120, 44],
+    el: h(
+      'button',
+      {
+        type: 'button',
+        class: `rr-place${v.tab === 'convoi' && v.wagon === id ? ' on' : ''}`,
+        onclick: () => v.setWagon(id),
+      },
+      h('b', {}, name),
+      h(
+        'small',
+        { class: hp / max <= 0.35 ? 'bad' : '' },
+        [`${hp}/${max}`, more].filter(Boolean).join(' · '),
+      ),
+    ),
+  });
+  const up = (p: { x: number; y: number }, by: number): { x: number; y: number } => ({
+    x: p.x,
+    y: p.y - by,
+  });
+  return [
+    ...(beast
+      ? [
+          tag(
+            'bete',
+            'Grand-Mère',
+            beast.hp,
+            maxHpOf(v.world, beast),
+            up(gridToScreen(1.5, 9.5, 2), 150),
+          ),
+        ]
+      : []),
+    ...list.map((w) =>
+      tag(
+        w.id,
+        w.name,
+        w.hp,
+        w.hpMax,
+        up(middleOf(w), 120),
+        w.up || !canImprove(s) ? '' : 'à améliorer',
+      ),
+    ),
+    ...(own ? [tag('guepe', 'La Guêpe', own.hp, own.hpMax, up(waspRest(s), -40))] : []),
   ];
 }

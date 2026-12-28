@@ -1,6 +1,6 @@
 /**
- * Rogue Road, lot 8 : avant l'abordage. Vos balistes tirent de loin, une fois chacune ; ce que leurs
- * mangonneaux visent est montré sur la route avant que vous décidiez.
+ * Rogue Road, lots 8 et D : la salve, avant l'abordage. On clique ce que l'on vise sur le char
+ * lui-même ; la fenêtre du bas ne dit que l'essentiel. Le trait part, puis l'ennemi répond.
  */
 import {
   SALVO_AIMS,
@@ -9,15 +9,16 @@ import {
   driverOf,
   gunReady,
   isCar,
-  manoeuvreText,
   potDc,
   potDice,
   ridersOf,
   salvoOdds,
   salvoProblem,
 } from '@jeu-iso/shared';
-import type { GameState, SalvoAim, World } from '@jeu-iso/shared';
+import type { GameState, RoadVehicle, SalvoAim, World } from '@jeu-iso/shared';
+import { aimPoint } from '../render/roadPoints.ts';
 import { button, h } from './dom.ts';
+import type { WorldTag } from './worldTags.ts';
 
 export interface SalvoView {
   state: GameState;
@@ -27,110 +28,105 @@ export interface SalvoView {
 }
 
 const AIMS: readonly SalvoAim[] = ['driver', 'crew', 'hull', 'gun'];
+const ICONS: Readonly<Record<SalvoAim, string>> = {
+  driver: 'proie',
+  crew: 'pacte-avant-garde',
+  hull: 'relique-fond',
+  gun: 'relique-bombe',
+};
+
+const targets = (s: GameState): RoadVehicle[] =>
+  carsOf(s).length > 0 ? [...carsOf(s), ...chariotsOf(s).filter((x) => !isCar(x))] : chariotsOf(s);
+
+/** Ce que l'on lit d'un coup d'œil sur ce que l'on vise. */
+function about(s: GameState, x: RoadVehicle, aim: SalvoAim): string {
+  const driver = driverOf(s, x);
+  const crew = ridersOf(s, x).filter((c) => c.id !== x.driverId).length;
+  const now =
+    aim === 'driver'
+      ? `${driver?.hp ?? 0} PV`
+      : aim === 'crew'
+        ? `${crew} à bord`
+        : aim === 'hull'
+          ? `${x.hp}/${x.hpMax} PV`
+          : 'prêt à tirer';
+  return `${x.name}, ${SALVO_AIMS[aim].name.toLowerCase()} (${now}). ${SALVO_AIMS[aim].text}`;
+}
+
+/** Les cibles, posées sur les chars. */
+export function salvoTags(v: SalvoView): WorldTag[] {
+  const { state: s, world } = v;
+  const gun = s.road?.salvo?.left[0];
+  if (!gun) return [];
+  return targets(s).flatMap((x) => {
+    const list = AIMS.filter((aim) => !salvoProblem(s, x, aim));
+    return list.map((aim): WorldTag => {
+      const { pct, bonus, dc } = salvoOdds(s, world, x, aim);
+      return {
+        key: `${x.id}-${aim}`,
+        at: aimPoint(s, x, aim),
+        keep: true,
+        apart: [66, 68],
+        el: h(
+          'button',
+          {
+            type: 'button',
+            class: `rr-aim ${aim}`,
+            title: `${about(s, x, aim)}\nBaliste +${bonus} contre DD ${dc}`,
+            'aria-label': `${x.name}, ${SALVO_AIMS[aim].name.toLowerCase()}, ${pct} %`,
+            onclick: () => v.shoot({ gun, vehicleId: x.id, aim }),
+          },
+          h('img', { src: `images/icones/${ICONS[aim]}.webp`, alt: '' }),
+          h('b', {}, `${pct} %`),
+          h('small', {}, SALVO_AIMS[aim].name.replace(/^(Le|La) /, '')),
+        ),
+      };
+    });
+  });
+}
 
 export function salvoPanel(v: SalvoView): HTMLElement[] {
-  const { state: s, world } = v;
+  const { state: s } = v;
   const salvo = s.road?.salvo;
   if (!salvo) return [];
-  const gun = salvo.left[0];
-  const list =
-    carsOf(s).length > 0
-      ? [...carsOf(s), ...chariotsOf(s).filter((x) => !isCar(x))]
-      : chariotsOf(s);
-  const loud = list.filter((x) => gunReady(s, x));
+  const loud = targets(s).filter((x) => gunReady(s, x));
   const n = salvo.left.length;
+  const note = salvo.notes.at(-1);
   return [
     h(
       'div',
       { class: 'gp-head' },
       h('span', { class: 'gp-title' }, 'La salve'),
-      h('span', { class: 'gp-sub' }, 'avant l’abordage'),
       h(
         'span',
-        { class: 'gp-sub rr-purse' },
-        n > 0 ? `${n} tir${n > 1 ? 's' : ''} de baliste` : 'plus rien à tirer',
+        { class: 'gp-sub' },
+        n > 0
+          ? `${n} tir${n > 1 ? 's' : ''} de baliste. Cliquez ce que vous visez, sur un char.`
+          : 'Plus rien à tirer.',
       ),
     ),
     h(
       'div',
-      { class: 'gp-body' },
+      { class: 'rr-salvo' },
       h(
-        'p',
-        { class: 'gp-hint' },
-        `Chaque baliste tire une fois. ${
-          loud.length > 0
-            ? `En face, ${loud.map((x) => x.name).join(' et ')} ${loud.length > 1 ? 'répondront' : 'répondra'} : ${potDice(s)}d6 de feu dans la zone rouge (Réflexes DD ${potDc(s)}), et autant au wagon.`
-            : 'En face, personne n’a de quoi répondre.'
-        }`,
-      ),
-      ...salvo.notes.map((t) =>
+        'div',
+        {},
+        note
+          ? h(
+              'div',
+              { class: `rr-note ${note.ok ? 'ok' : 'ko'}` },
+              h('small', {}, note.roll),
+              h('p', {}, note.text),
+            )
+          : null,
         h(
-          'div',
-          { class: `rr-note ${t.ok ? 'ok' : 'ko'}` },
-          h('small', {}, t.roll),
-          h('p', {}, t.text),
+          'p',
+          { class: 'gp-hint' },
+          loud.length > 0
+            ? `Ensuite, ${loud.map((x) => x.name).join(' et ')} ${loud.length > 1 ? 'répondront' : 'répondra'} : ${potDice(s)}d6 de feu dans la zone rouge (Réflexes DD ${potDc(s)}), et autant au wagon.`
+            : 'En face, personne n’a de quoi répondre.',
         ),
       ),
-      ...list.map((x) => {
-        const crew = ridersOf(s, x);
-        const driver = driverOf(s, x);
-        return h(
-          'div',
-          { class: 'rr-wagon' },
-          h(
-            'div',
-            { class: 'rr-wagon-head' },
-            h('b', {}, x.name),
-            h('span', {}, `${x.hp}/${x.hpMax} PV`),
-            h(
-              'span',
-              { class: 'rr-move gp-sub' },
-              isCar(x) ? '' : driver ? `conducteur ${driver.hp} PV` : 'sans conducteur',
-            ),
-          ),
-          h(
-            'small',
-            {},
-            `${x.side === 'north' ? 'Au nord' : 'Au sud'}, ${crew.length} à bord. ${isCar(x) || !x.plan ? '' : manoeuvreText(s, x)}`,
-          ),
-          gun
-            ? h(
-                'div',
-                { class: 'rr-works' },
-                ...AIMS.flatMap((aim) => {
-                  if (aim === 'gun' && !x.gun) return [];
-                  if (aim === 'driver' && isCar(x)) return [];
-                  const why = salvoProblem(s, x, aim);
-                  const { pct, bonus, dc } = salvoOdds(s, world, x, aim);
-                  return [
-                    button(
-                      `${SALVO_AIMS[aim].name} · ${pct} %`,
-                      () => v.shoot({ gun, vehicleId: x.id, aim }),
-                      {
-                        disabled: why ?? false,
-                        title: why ?? `${SALVO_AIMS[aim].text} (+${bonus} contre DD ${dc})`,
-                      },
-                    ),
-                  ];
-                }),
-              )
-            : null,
-        );
-      }),
-      gun
-        ? h(
-            'ul',
-            { class: 'rr-aims' },
-            ...AIMS.filter((a) => a !== 'gun' || loud.length > 0).map((a) =>
-              h('li', {}, h('b', {}, SALVO_AIMS[a].name), ` : ${SALVO_AIMS[a].text}`),
-            ),
-          )
-        : null,
-    ),
-    h(
-      'div',
-      { class: 'gp-foot' },
-      h('span', { class: 'gp-sub rr-lead' }, loud.length > 0 ? 'Puis ils répondent.' : ''),
       button(n > 0 ? 'À l’abordage, sans tirer' : 'À l’abordage', v.go, { primary: n === 0 }),
     ),
   ];

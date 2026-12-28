@@ -83,27 +83,7 @@ export function traitChip(t: KitDef['traits'][number]): HTMLElement {
     h('b', {}, t.name),
     h('small', {}, t.effect),
   );
-  // La page de la Route a son adresse à elle.
-  return new URLSearchParams(location.search).has('route') ? roadWords(chip) : chip;
-}
-
-/** Sur la Route, il n'y a pas de vagues : des combats, et des haltes. */
-const FIGHT_WORDS: readonly (readonly [RegExp, string])[] = [
-  [/entre deux vagues/gi, 'aux haltes'],
-  [/la vague suivante/g, 'le combat suivant'],
-  [/de la vague/g, 'du combat'],
-  [/la vague/g, 'le combat'],
-  [/vague/g, 'combat'],
-];
-
-export function roadWords<T extends Node>(root: T): T {
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  while (walk.nextNode()) {
-    const n = walk.currentNode;
-    if (/vague/.test(n.nodeValue ?? ''))
-      n.nodeValue = FIGHT_WORDS.reduce((t, [a, b]) => t.replace(a, b), n.nodeValue ?? '');
-  }
-  return root;
+  return chip;
 }
 
 /** La fiche du héros choisi. */
@@ -184,5 +164,5 @@ export function heroSheet(
       h('div', {}, ...k.traits.map(traitChip)),
     ),
   );
-  return road ? roadWords(sheet) : sheet;
+  return sheet;
 }

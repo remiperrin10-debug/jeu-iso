@@ -432,7 +432,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
                       title: `${CHECK_NAMES.perception} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${SCOUT_DC}`,
                       onclick: () => v.scout(c.id),
                     },
-                    portraitImg(artId(c, heroLook(s))),
+                    portraitImg(artId(c, heroLook(s)), c.id),
                     h('span', {}, c.name),
                     h('b', {}, `${pct} %`),
                   ),

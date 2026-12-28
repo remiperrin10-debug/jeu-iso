@@ -150,7 +150,7 @@ export class SheetPanel {
       h(
         'div',
         { class: 'gp-head' },
-        portraitImg(artId(c, heroLook(this.session.state))),
+        portraitImg(artId(c, heroLook(this.session.state)), c.id),
         h(
           'div',
           { class: 'fs-name' },

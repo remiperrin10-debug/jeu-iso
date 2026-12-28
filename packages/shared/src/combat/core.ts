@@ -2067,6 +2067,9 @@ function recordHit(ctx: Ctx, target: Creature, dealt: number, lived: boolean): v
       ...now.by,
       [key]: { name, damage: mine.damage + dealt, kills: mine.kills + (down ? 1 : 0) },
     },
+    ...(dealt > (now.best?.amount ?? 0)
+      ? { best: { name, amount: dealt, target: target.name } }
+      : {}),
   };
   const stats = run.stats ?? { by: {}, waves: [] };
   const was = stats.by[key] ?? { name, damage: 0, kills: 0 };

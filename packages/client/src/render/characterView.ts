@@ -325,7 +325,7 @@ export class CharacterView {
       .setVisible(false);
     if (token) this.ring.setDisplaySize((TOKEN_R + 7) * 2, (TOKEN_R + 7) * 2);
     this.arrow = scene.add.image(0, 0, TEX.arrow).setTint(0xffffff).setAlpha(0.9);
-    setCustomColor(creature.id, creature.color);
+    if (creature.color) setCustomColor(creature.id, creature.color);
     this.tint = color;
     const fig = this.figure;
     this.body = fig

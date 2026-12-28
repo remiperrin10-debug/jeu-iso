@@ -847,6 +847,8 @@ export interface SurvivalState {
     heroHurt?: number;
     broken?: number;
     by?: RunStats['by'];
+    /** Le plus gros coup des vôtres. */
+    best?: { name: string; amount: number; target: string };
   };
   /** Toute la run, pour l'écran de fin. */
   stats?: RunStats;
@@ -1323,7 +1325,11 @@ export type GameEvent =
       riders: string[];
     }
   /** Quitte la route : on le voit partir en arrière. */
-  | { type: 'vehicleLost'; vehicleId: string; name: string }
+  | { type: 'vehicleLost'; vehicleId: string; name: string; wreck?: boolean }
+  /** Rogue Road, lot D : ce que la caméra va voir. Un obstacle passe, un trait vole, un pot tombe. */
+  | { type: 'roadSight'; sight: 'arch' | 'bridge'; side?: RoadSide }
+  | { type: 'salvoShot'; gun: string; vehicleId: string; aim: SalvoAim; ok: boolean; text: string }
+  | { type: 'potShot'; vehicleId: string; at: { x: number; y: number } }
   /** Rogue Road : des Éteints se hissent sur le convoi. */
   | { type: 'climbed'; creatureIds: string[] }
   | { type: 'vehicleJoined'; vehicleId: string; riders: string[] }
@@ -1334,6 +1340,8 @@ export type GameEvent =
   | { type: 'roadCall'; text: string; tone: 'route' | 'good' | 'bad' }
   /** Quelqu'un parle : la bulle s'affiche au-dessus de lui. */
   | { type: 'shout'; creatureId: string; text: string }
+  /** Un chef parle avant le combat : on l'écoute, puis on clique. */
+  | { type: 'speech'; creatureId: string; text: string }
   | { type: 'lastFoe'; creatureId: string }
   | { type: 'doorToggled'; doorId: string; open: boolean; creatureId: string }
   /** `absorbed` : part encaissée par les PV temporaires. */
@@ -1396,7 +1404,7 @@ export type GameEvent =
   /** Survie : une porte a cédé, sa herse vient de tomber. */
   | { type: 'portcullis'; creatureId: string }
   /** Chute dans le ravin, depuis `from` ; `to` : où il remonte, s'il survit. */
-  | { type: 'fell'; creatureId: string; from: Pos; to: Pos | null }
+  | { type: 'fell'; creatureId: string; from: Pos; to: Pos | null; away?: 'fled' | 'taken' }
   /** Lot 7 (survie) : une vague arrive (ses ennemis viennent d'apparaître). */
   | { type: 'waveStarted'; wave: number; creatureIds: string[] }
   /** Lot 7 (survie) : la vague est repoussée, la run gagnée ou perdue. */

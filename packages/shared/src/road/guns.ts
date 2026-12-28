@@ -18,7 +18,7 @@ import {
 import { basicSaveFactor } from '../combat/spells.ts';
 import { DEGREE_LABELS, degreeChances, degreeOf } from '../rules/checks.ts';
 import { canAct } from '../rules/geometry.ts';
-import type { Creature, GameState, World } from '../state/types.ts';
+import type { Creature, GameEvent, GameState, World } from '../state/types.ts';
 import { hurtVehicle, loseVehicle } from './falls.ts';
 import { hasCard } from './owned.ts';
 import { firebolt } from '../combat/siege.ts';
@@ -91,6 +91,7 @@ export function fireGun(ctx: Ctx, v: RoadVehicle, at: At): void {
   if (!gunReady(s, v)) return;
   v.shot = s.combat?.round ?? 0;
   const cells = potCells(at);
+  ctx.events.push({ type: 'potShot', vehicleId: v.id, at: { ...at } });
   ctx.events.push({
     type: 'bossZone',
     creatureId: gunnerOf(s, v)?.id ?? '',
@@ -231,7 +232,16 @@ export function salvoShot(ctx: Ctx, shot: { gun: string; vehicleId: string; aim:
   const crit = degree === 'critSuccess';
   const ok = crit || degree === 'success';
   const roll = `Baliste : ${natural} + ${bonus} = ${natural + bonus} contre DD ${dc}, ${DEGREE_LABELS[degree].toLowerCase()}`;
-  const text = ok ? land(ctx, v, shot.aim, crit) : `Le trait passe au-dessus de ${v.name}.`;
+  // Le trait part d'abord : ce qu'il fait suit.
+  const seen: Extract<GameEvent, { type: 'salvoShot' }> = {
+    type: 'salvoShot',
+    ...shot,
+    ok,
+    text: `Le trait passe au-dessus de ${v.name}.`,
+  };
+  ctx.events.push(seen);
+  const text = ok ? land(ctx, v, shot.aim, crit) : seen.text;
+  seen.text = text;
   salvo.notes = [...salvo.notes, { ok, roll, text }];
   log(ctx, 'roll', `${roll}. ${text}`);
 }

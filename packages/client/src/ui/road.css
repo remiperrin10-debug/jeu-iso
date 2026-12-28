@@ -280,6 +280,9 @@
   gap: 6px;
   padding: 8px;
 }
+.rr-order-list.five {
+  grid-template-columns: repeat(5, minmax(150px, 220px));
+}
 .rr-order {
   position: relative;
   display: flex;
@@ -1135,4 +1138,284 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* Lot D : ce que l'on clique sur la route. */
+.rr-tags {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  font-family: 'Texte Jeu', sans-serif;
+  pointer-events: none;
+}
+.rr-tags > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+}
+.rr-aim {
+  display: grid;
+  justify-items: center;
+  width: 58px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: #ffe9b8;
+  font: inherit;
+  text-shadow:
+    0 1px 2px #000,
+    0 0 6px #000;
+  cursor: crosshair;
+}
+.rr-aim img {
+  width: 40px;
+  height: 40px;
+  border: 2px solid #e8b06a;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #160e0b,
+    0 2px 8px rgba(0, 0, 0, 0.7);
+}
+.rr-aim b {
+  margin-top: -9px;
+  padding: 0 6px;
+  background: #160e0b;
+  border: 1px solid #e8b06a;
+  border-radius: 9px;
+  font-size: 14px;
+}
+.rr-aim small {
+  color: #ecdfc4;
+  font-size: 12.5px;
+}
+.rr-aim:hover,
+.rr-aim:focus-visible {
+  z-index: 2;
+}
+.rr-aim:hover img,
+.rr-aim:focus-visible img {
+  border-color: #fff2c8;
+  box-shadow:
+    0 0 0 2px #160e0b,
+    0 0 16px #ffb04a;
+}
+.rr-salvo {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  max-width: 860px;
+  padding: 8px 12px 10px;
+}
+.rr-salvo > div {
+  flex: 1;
+}
+.rr-salvo .gp-hint {
+  margin: 4px 0 0;
+}
+.rr-curtain {
+  z-index: 40;
+}
+.rr-curtain .rr-scene.grand {
+  height: clamp(220px, 48vh, 460px);
+}
+.rr-curtain .gp-foot {
+  position: relative;
+}
+.rr-curtain-title {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  padding: 40px 16px 14px;
+  background: linear-gradient(rgba(14, 9, 6, 0), rgba(14, 9, 6, 0.88));
+  text-align: center;
+}
+.rr-curtain-title b {
+  color: #ffe2a0;
+  font-family: Cinzel, Georgia, serif;
+  font-size: 40px;
+  line-height: 1.1;
+  text-shadow: 0 2px 10px #000;
+}
+.rr-curtain-title span {
+  color: #ecdfc4;
+  font-size: 19px;
+}
+.rr-curtain .story {
+  margin: 8px 0 12px;
+  font-size: 19px;
+  line-height: 1.45;
+}
+.rr-held {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+.rr-held figure {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 92px;
+  margin: 0;
+}
+.rr-held img {
+  width: 72px;
+  height: 72px;
+  border: 2px solid #a8854a;
+  object-fit: cover;
+}
+.rr-held .down img {
+  border-color: #a3341f;
+  filter: grayscale(1) brightness(0.7);
+}
+.rr-held .rr-bar {
+  width: 72px;
+}
+.rr-held small {
+  color: #d6c5a2;
+}
+.rr-held .down small {
+  color: #ff9b84;
+}
+.rr-curtain .rr-fact.ok {
+  color: #a9e08a;
+}
+.rr-curtain .rr-fact.bad {
+  color: #ff9b84;
+}
+/* Le temps qui reste avant le butin. */
+.rr-curtain.timed .gp-foot::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto auto 0;
+  height: 2px;
+  background: #e8b06a;
+  animation: rr-reste 5s linear forwards;
+}
+@keyframes rr-reste {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0;
+  }
+}
+.rr-offer.rr-curtain.speech {
+  top: auto;
+  bottom: 40px;
+  width: min(820px, calc(100vw - 32px));
+  transform: translateX(-50%);
+}
+.rr-speech {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 18px 6px;
+}
+.rr-speech img {
+  flex: none;
+  width: 148px;
+  height: 148px;
+  border: 2px solid #e8b06a;
+  object-fit: cover;
+}
+.rr-speech .story {
+  font-size: 23px;
+}
+.rr-spot {
+  display: grid;
+  justify-items: center;
+  padding: 5px 10px;
+  background: rgba(16, 28, 34, 0.92);
+  border: 2px solid #8fd0e8;
+  color: #e4f4fa;
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rr-spot small {
+  color: #ffe2a0;
+  font-size: 12.5px;
+}
+.rr-spot.ram {
+  background: rgba(40, 16, 10, 0.94);
+  border-color: #ff6a3c;
+  color: #ffe0d2;
+}
+.rr-spot:hover,
+.rr-spot:focus-visible {
+  z-index: 3;
+  background: #1d4351;
+}
+.rr-spot.ram:hover,
+.rr-spot.ram:focus-visible {
+  background: #6b2413;
+}
+.rr-place {
+  display: grid;
+  justify-items: center;
+  max-width: 210px;
+  padding: 4px 10px;
+  background: rgba(20, 13, 9, 0.9);
+  border: 1px solid #a8854a;
+  color: #ffe9b8;
+  font: inherit;
+  font-size: 14.5px;
+  line-height: 1.2;
+  text-align: center;
+}
+button.rr-place {
+  cursor: pointer;
+}
+.rr-place small {
+  color: #d6c5a2;
+  font-size: 12.5px;
+}
+.rr-place.here {
+  border: 2px solid #ffe2a0;
+}
+button.rr-place:hover,
+button.rr-place:focus-visible,
+.rr-place.on {
+  z-index: 3;
+  background: #5a4020;
+}
+.rr-place.done {
+  opacity: 0.55;
+}
+.rr-crew.rr-walk {
+  bottom: auto;
+  height: auto;
+  max-height: calc(100vh - 170px);
+}
+/* À la halte : une ligne par wagon, une seule fiche ouverte. */
+.rr-line-btn {
+  display: grid;
+  grid-template-columns: 130px 90px auto 1fr;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  color: #ecdfc4;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rr-line-btn small {
+  margin: 0;
+  color: #d6c5a2;
+  text-align: right;
+}
+.rr-line-btn:hover,
+.rr-line-btn:focus-visible {
+  border-color: #e8b06a;
+}
+.rr-wagon.on {
+  border-color: #e8b06a;
+}
+.rr-place small.bad {
+  color: #ff9b84;
 }

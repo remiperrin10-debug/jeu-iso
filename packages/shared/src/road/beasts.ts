@@ -83,7 +83,7 @@ export function callBeast(ctx: Ctx, me: Creature, id: BeastId, targetId?: string
     if (!c.dead && c.hp > 0) setProne(ctx, c, 'Berthe');
     return;
   }
-  ctx.events.push({ type: 'fell', creatureId: c.id, from: toPos(c.pos), to: null });
+  ctx.events.push({ type: 'fell', creatureId: c.id, from: toPos(c.pos), to: null, away: 'taken' });
   c.leftBehind = true;
   c.mapId = ROADSIDE;
   road.tally = { ...road.tally, thrown: road.tally.thrown + 1 };

@@ -57,6 +57,8 @@ export interface Pursuit {
   convoy?: 'douane' | 'avant';
   /** Ce qui remplace le cri des Cavaliers. */
   cry?: string;
+  /** Ce que dit leur chef, avant le premier coup. */
+  speech?: string;
   /** Phrase du départ, et celle de l'arrivée. */
   start: string;
   passed: string;
@@ -296,6 +298,7 @@ export const PURSUITS: readonly Pursuit[] = [
     ],
     pulpit: 5,
     loot: { works: 0, fuel: 0 },
+    speech: 'Merci d’être venus. Sincèrement. Il fait un temps magnifique pour poser une question.',
     start: 'Plein jour, plus une ombre. Dix rounds jusqu’aux Côtes.',
     passed: 'L’ombre des Côtes tombe sur le convoi. Les chars s’arrêtent net à sa lisière.',
     sermons: {

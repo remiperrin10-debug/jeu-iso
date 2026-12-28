@@ -84,7 +84,13 @@ export function retire(ctx: Ctx, midi: Creature, words: string): void {
   road.midiGone = true;
   shout(ctx, midi, words);
   log(ctx, 'turn', `${midi.name} se retire : un char le cueille au passage.`);
-  ctx.events.push({ type: 'fell', creatureId: midi.id, from: toPos(midi.pos), to: null });
+  ctx.events.push({
+    type: 'fell',
+    creatureId: midi.id,
+    from: toPos(midi.pos),
+    to: null,
+    away: 'fled',
+  });
   midi.leftBehind = true;
   midi.mapId = ROADSIDE;
 }
@@ -271,7 +277,13 @@ export function loseVehicle(ctx: Ctx, v: RoadVehicle, why: string): void {
       if (o.hooked && wagonAtSlot(s, o.slot ?? 0) === v)
         loseVehicle(ctx, o, 'est emporté avec le wagon qu’il tenait');
   log(ctx, 'turn', `${v.name} ${why}.`);
-  ctx.events.push({ type: 'vehicleLost', vehicleId: v.id, name: v.name });
+  const wreck = v.hp <= 0 || /écrase|disloque|explose/.test(why);
+  ctx.events.push({
+    type: 'vehicleLost',
+    vehicleId: v.id,
+    name: v.name,
+    ...(wreck ? { wreck } : {}),
+  });
   if (isWagon(v)) {
     road.tally = { ...road.tally, wagons: [...road.tally.wagons, v.name] };
     gripe(ctx, 'wagon');
@@ -348,7 +360,9 @@ export function hurtVehicle(ctx: Ctx, v: RoadVehicle, raw: number, by: string, f
       v.leaving = (ctx.s.combat?.round ?? 0) + 1;
       if (v.own)
         call(ctx, `${v.name} se disloque : tout le monde saute avant la fin du round !`, 'bad');
-      else call(ctx, `${v.name} se disloque : il quitte la route à la fin du round.`, 'good');
+      // Pendant la salve, il est perdu aussitôt : la scène suffit.
+      else if (road.step !== 'salvo')
+        call(ctx, `${v.name} se disloque : il quitte la route à la fin du round.`, 'good');
     }
     return;
   }

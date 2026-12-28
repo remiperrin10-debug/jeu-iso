@@ -88,7 +88,9 @@ function noteRoad(s: GameState, seed: string): KitId[] {
   const act = road?.report?.ending
     ? 3
     : Number(/^trophee-(\d)/.exec(road?.event?.id ?? '')?.[1] ?? 0);
-  if (act && !saved.bosses.includes(act)) write({ ...saved, bosses: [...saved.bosses, act] });
+  // Le premier boss ouvre aussi le deuxième héros, comme la vague 5 en survie.
+  if (act && !saved.bosses.includes(act))
+    write({ ...saved, fifth: true, bosses: [...saved.bosses, act] });
   if (road?.report?.ending && (road.degree ?? 0) > saved.degree)
     write({ ...saved, degree: road.degree ?? 0 });
   if (!s.road?.report?.ending || saved.won.includes(seed)) return [];

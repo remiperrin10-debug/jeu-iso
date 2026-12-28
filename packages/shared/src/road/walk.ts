@@ -6,8 +6,8 @@ import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { readyRoadHero } from '../combat/heroPowers4.ts';
 import { startCombat } from '../combat/turns.ts';
-import { FOOT_MAPS } from '../data/foot.ts';
-import type { FootFx, FootOption, FootSpot } from '../data/foot.ts';
+import { FOOT_MAPS, FOOT_PLACES } from '../data/foot.ts';
+import type { FootFx, FootId, FootOption, FootSpot } from '../data/foot.ts';
 import { spotsOf } from '../maps/footMaps.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
@@ -34,8 +34,55 @@ export const walkersOf = (s: GameState): Creature[] =>
     (c) => (c.id === s.survival?.heroId || !!c.companion) && !c.dead && !c.structure,
   );
 
-export function spotAt(walk: Pick<WalkState, 'id'>, i: number): FootSpot | undefined {
-  return FOOT_MAPS[walk.id].spots[i];
+export function spotAt(walk: Pick<WalkState, 'id' | 'places'>, i: number): FootSpot | undefined {
+  return FOOT_MAPS[walk.id].spots[walk.places?.[i] ?? i];
+}
+
+/** Ce que l'on repère en marchant : à 30 ft. */
+export const NOTICE = 6;
+const gap = (a: { x: number; y: number }, b: { x: number; y: number }): number =>
+  Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+
+/** Cette place est-elle repérée ? */
+export const isFound = (walk: WalkState, i: number): boolean =>
+  !walk.found || walk.found.includes(i) || walk.done.includes(i);
+
+/** On regarde autour de soi : après chaque pas, et après chaque endroit visité. */
+export function lookAround(s: GameState, path: readonly { x: number; y: number }[] = []): number[] {
+  const walk = s.road?.walk;
+  if (!walk?.found || s.mapId !== walk.id) return [];
+  const team = walkersOf(s).filter((c) => c.mapId === walk.id && c.hp > 0);
+  const fresh = spotsOf(walk.id).flatMap((p, i) =>
+    !isFound(walk, i) && [...team.map((c) => c.pos), ...path].some((c) => gap(c, p) <= NOTICE)
+      ? [i]
+      : [],
+  );
+  // Hors combat, l'état d'avant garde sa route : on la copie.
+  if (fresh.length > 0 && s.road)
+    s.road = { ...s.road, walk: { ...walk, found: [...walk.found, ...fresh] } };
+  return fresh;
+}
+
+/** En marchant : ce que l'on vient d'apercevoir. */
+export function noticeSpots(ctx: Ctx, path: readonly Pos[]): void {
+  const walk = ctx.s.road?.walk;
+  if (!walk) return;
+  for (const i of lookAround(ctx.s, path))
+    log(ctx, 'info', `On aperçoit quelque chose : ${spotAt(walk, i)?.name ?? ''}.`);
+}
+
+/** Cinq places, un endroit sur deux pour chacune ; il reste toujours quelqu'un à emmener. */
+function drawPlaces(ctx: Ctx, id: FootId): number[] {
+  const { spots } = FOOT_MAPS[id];
+  const rider = (n: number): boolean => !!spots[n]?.options.some((o) => o.ok.passenger);
+  const places = Array.from({ length: FOOT_PLACES }, (_, i) =>
+    ctx.dice.die(2) === 1 ? i : i + FOOT_PLACES,
+  );
+  if (!places.some(rider)) {
+    const n = spots.findIndex((_, k) => rider(k));
+    if (n >= 0) places[n % FOOT_PLACES] = n;
+  }
+  return places;
 }
 
 /** Ceux de l'équipe qui sont assez près de cet endroit. */
@@ -89,14 +136,23 @@ export function descend(ctx: Ctx): void {
   const start = index?.def.spawns['depart'];
   if (!index || !start) fail('unknown_map', 'Carte absente.');
   const team = walkersOf(s);
+  // Essais : toujours les mêmes endroits, tous visibles.
+  const at = spotsOf(id);
+  const close = at
+    .map((p, i) => ({ i, d: gap(p, start) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 2)
+    .map((x) => x.i);
   road.walk = {
     id,
+    ...(road.calm ? {} : { places: drawPlaces(ctx, id), found: close }),
     done: [],
     gains: [],
     back: Object.fromEntries(team.map((c) => [c.id, { ...c.pos }])),
   };
   road.step = 'walk';
   go(ctx, team, id, placeAround(index, start, team.length));
+  lookAround(s);
   log(ctx, 'turn', `${FOOT_MAPS[id].name}. ${FOOT_MAPS[id].intro}`);
 }
 
@@ -161,10 +217,20 @@ export function tryFoot(ctx: Ctx, i: number, optionId: string, whoId?: string): 
     s.survival.works = { ...s.survival.works, points: s.survival.works.points - option.cost.works };
   if (option.cost?.gold) {
     moveGold(ctx, -option.cost.gold);
-    if (walk.id === 'pied-puits' && i === 0) gripe(ctx, 'toll');
-    if (walk.id === 'pied-puits' && i === 2) gripe(ctx, 'toll');
+    // Le puits et la dette vont à la Compagnie ; le vieux, le dormeur et le reste, non.
+    if (walk.id === 'pied-puits' && [0, 2].includes(walk.places?.[i] ?? i)) gripe(ctx, 'toll');
   }
   walk.done = [...walk.done, i];
+  // De là, on en voit toujours un de plus.
+  const at = spotsOf(walk.id);
+  const here = at[i];
+  const next = here
+    ? at
+        .map((p, k) => ({ k, d: gap(p, here) }))
+        .filter(({ k }) => !isFound(walk, k))
+        .sort((a, b) => a.d - b.d)[0]
+    : undefined;
+  if (next && walk.found) walk.found = [...walk.found, next.k];
   const roll = option.check
     ? castFate(ctx, who, option.check.skill, option.check.dc, spot.name, {
         do: 'foot',

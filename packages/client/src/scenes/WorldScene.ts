@@ -32,9 +32,12 @@ import {
   potZones,
   hopPlan,
   roadIndex,
+  isFound,
   spotsOf,
   vehicleCells,
+  DECK,
   vehicleAt,
+  vehicleSize,
   workProblem,
 } from '@jeu-iso/shared';
 import Phaser from 'phaser';
@@ -183,8 +186,11 @@ import { DEGREE_COLORS, floatText, setFloatPace } from '../render/floatingText.t
 import type { FxPoint } from '../render/spellFx.ts';
 import { SpellFx } from '../render/spellFx.ts';
 import { MapView } from '../render/mapView.ts';
+import { setFootPlaces } from '../render/scenery.ts';
 import { FootMarks } from '../render/footMarks.ts';
 import { RoadView } from '../render/roadView.ts';
+import { aimPoint, middleOf } from '../render/roadPoints.ts';
+import { bolt, passArch, passBridge, pot, wreckage } from '../render/roadShow.ts';
 import { isOccluded } from '../render/occlusion.ts';
 import { PathPreview } from '../render/pathPreview.ts';
 import { RangeOverlay } from '../render/rangeOverlay.ts';
@@ -623,6 +629,9 @@ export class WorldScene extends Phaser.Scene {
       this.road?.foresee(moves, this.session.state);
     };
     this.game.events.on('order-preview', onOrder);
+    const onSpots = (list: { at: Pt; hot: boolean; bad: boolean }[]): void =>
+      this.road?.showSpots(list, this.session.state);
+    this.game.events.on('road-spots', onSpots);
     const onTour = (): void => this.startTour();
     this.game.events.on('show-map', onTour);
     const onLook = (p: Pos): void => {
@@ -647,6 +656,7 @@ export class WorldScene extends Phaser.Scene {
       this.game.events.off('aim-confirm', onConfirm);
       this.game.events.off('mark-cells', onMark);
       this.game.events.off('order-preview', onOrder);
+      this.game.events.off('road-spots', onSpots);
       this.game.events.off('show-map', onTour);
       this.game.events.off('look-cell', onLook);
     });
@@ -795,12 +805,13 @@ export class WorldScene extends Phaser.Scene {
     if (!index) throw new Error(`Carte inconnue : ${state.mapId}`);
     this.mapView?.destroy();
     setMapViewMode(wantedView());
+    setFootPlaces(state.road?.walk?.places);
     this.mapView = new MapView(this, index);
     this.road?.destroy();
     this.road = state.road && state.mapId === ROAD_MAP ? new RoadView(this) : null;
     this.haltSeen = '';
     this.marks?.destroy();
-    this.marks = state.road?.walk ? new FootMarks(this, state.road.walk.id) : null;
+    this.marks = state.road?.walk ? new FootMarks(this) : null;
     this.rolling = structuredClone(state.road?.vehicles ?? []);
     this.road?.setVehicles(this.rolling);
     this.fog.repaint();
@@ -1200,6 +1211,13 @@ export class WorldScene extends Phaser.Scene {
       }
     this.road?.sync(state);
     this.marks?.sync(state);
+    // À pied : ce que l'on n'a pas repéré ne se voit pas.
+    const walk = this.marks ? state.road?.walk : undefined;
+    if (walk)
+      spotsOf(walk.id).forEach((p, i) => {
+        const r = this.mapView?.records.find((x) => x.cell.x === p.x && x.cell.y === p.y);
+        r?.prop?.setVisible(isFound(walk, i));
+      });
     this.frameDuel();
     const doubled = state.survival?.works?.herses ?? [];
     // La bête sort de sa Cage.
@@ -1457,6 +1475,11 @@ export class WorldScene extends Phaser.Scene {
       const at = gridToScreen(width / 2, height / 2, 0);
       this.cameraCtl.centerOn(at.x - left / 2 / this.cameras.main.zoom, at.y, false);
     }
+    if (road?.step === 'salvo' && !this.busy) {
+      const now = `salve${road.trip?.at ?? road.stage ?? ''}`;
+      if (now !== this.haltSeen) this.frameRoad(170);
+      this.haltSeen = now;
+    }
     if (!road || !['crew', 'halt', 'approach'].includes(road.step) || this.queue.length > 0) return;
     const key = `${road.step}${road.stage ?? 1}:${road.vehicles.length}`;
     if (key === this.haltSeen) return;
@@ -1464,6 +1487,52 @@ export class WorldScene extends Phaser.Scene {
     this.frameRoad(0, Math.min(580, this.scale.width * 0.4));
   }
   private haltSeen = '';
+
+  // Lot D : la caméra va voir, puis revient d'où elle était.
+  private wasAt: { x: number; y: number; zoom: number } | null = null;
+
+  private goSee(at: Pt, ms = 380): void {
+    if (this.skipFrom) return;
+    const cam = this.cameras.main;
+    this.wasAt ??= { x: cam.midPoint.x, y: cam.midPoint.y, zoom: cam.zoom };
+    cam.pan(at.x, at.y, ms, 'Sine.easeInOut', true);
+  }
+
+  private lookBack(): void {
+    const at = this.wasAt;
+    if (!at) return;
+    this.wasAt = null;
+    this.cameras.main.pan(at.x, at.y, 450, 'Sine.easeInOut', true);
+  }
+
+  /** Ralenti d'une seconde : un moment qu'il ne faut pas rater. */
+  private linger(ms = 1000): void {
+    this.setPace(SLOW);
+    window.setTimeout(() => {
+      if (this.pace === SLOW) this.setPace(1);
+    }, ms);
+  }
+
+  /** Un char ou un wagon se disloque : on y va, il éclate au ralenti. */
+  private crash(id: string, next: () => void): void {
+    const v = this.rolling.find((x) => x.id === id);
+    if (!v || this.skipFrom) return this.rollOut(id, next);
+    const at = middleOf(v);
+    // Plusieurs d'un coup, contre un pont : un seul ralenti.
+    const first = !this.wrecks;
+    this.wrecks = true;
+    this.goSee(at, 320);
+    this.time.delayedCall(first ? 340 : 160, () => {
+      if (first) this.linger();
+      this.cameras.main.shake(first ? 620 : 300, first ? 0.014 : 0.008);
+      sound.play('rocher', { volume: 1 });
+      sound.play('pont-coupe', { volume: 0.9 });
+      this.fx.flare({ ...at, depth: 2_300_000 }, 0xffb04a, 260, 520, 0.8);
+      wreckage(this, at, vehicleSize(v.kind).w * 110);
+      this.rollOut(id, () => this.time.delayedCall(first ? 380 : 120, next));
+    });
+  }
+  private wrecks = false;
 
   /** Redessine les cases d'après les véhicules affichés, en gardant les pions. */
   private redrawRoad(): void {
@@ -1982,6 +2051,8 @@ export class WorldScene extends Phaser.Scene {
     const e = this.queue.shift();
     if (!e) {
       this.playing = false;
+      this.wrecks = false;
+      this.lookBack();
       this.catchUpRoad();
       this.syncAll();
       sound.setMood(moodOf(this.session.state));
@@ -2205,7 +2276,10 @@ export class WorldScene extends Phaser.Scene {
       case 'combatStarted':
         this.setMode({ kind: 'auto' });
         this.syncAll();
-        if (this.road) this.frameRoad();
+        if (this.road) {
+          this.wasAt = null;
+          this.frameRoad();
+        }
         this.game.events.emit('banner', 'Combat !');
         if (!this.session.state.survival) sound.play('combat', { duck: true });
         sound.setMood(moodOf(this.session.state));
@@ -2313,6 +2387,7 @@ export class WorldScene extends Phaser.Scene {
         return this.rollIn(v.id, () => next(40));
       }
       case 'vehicleLost': {
+        if (e.wreck) return this.crash(e.vehicleId, () => next(40));
         sound.play('rocher', { volume: 0.7 });
         this.cameras.main.shake(260, 0.005);
         return this.rollOut(e.vehicleId, () => next(40));
@@ -2349,11 +2424,92 @@ export class WorldScene extends Phaser.Scene {
         sound.play(e.tone === 'bad' ? 'presage' : 'tour', { volume: 0.7 });
         return next(950);
       }
-      case 'roadBeast':
-        this.road?.beastPass(e.beast, e.at);
-        this.cameras.main.shake(700, 0.006);
-        sound.play('rocher', { volume: 0.8 });
-        return next(1100);
+      case 'roadSight': {
+        if (this.skipFrom) return next(0);
+        const end = lastSlotX(this.session.state);
+        this.wrecks = false;
+        sound.play('presage', { volume: 0.7 });
+        if (e.sight === 'arch') {
+          this.goSee(gridToScreen(end / 2, 9.5, DECK + 2));
+          passArch(this, end / 2);
+          return next(500);
+        }
+        const up = e.side === 'north';
+        this.goSee(gridToScreen(end / 2, up ? 4 : 15, DECK));
+        const wait = passBridge(this, e.side ?? 'south', end / 2);
+        // Le bandeau s'affiche pendant qu'il approche.
+        return next(Math.max(200, wait - 1250));
+      }
+      case 'salvoShot': {
+        const gun = this.views.get(e.gun);
+        const v = this.rolling.find((x) => x.id === e.vehicleId);
+        if (!v || this.skipFrom) return next(0);
+        const from = gun ? { x: gun.feet.x, y: gun.feet.y - 34 } : middleOf(v);
+        const to = aimPoint(this.session.state, v, e.aim);
+        const hit = e.aim === 'driver' ? { x: to.x, y: to.y + 44 } : to;
+        this.goSee(from, 300);
+        this.wrecks = false;
+        this.time.delayedCall(420, () => {
+          sound.play('baliste');
+          this.cameras.main.shake(140, 0.004);
+          this.goSee({ x: hit.x, y: hit.y }, 620);
+          bolt(this, from, hit, 640, !e.ok, () => {
+            if (e.ok) {
+              this.cameras.main.shake(260, 0.009);
+              sound.play('rocher', { volume: 0.8 });
+              this.fx.flare({ ...hit, depth: 2_300_000 }, 0xffe2a0, 170, 380, 0.8);
+            }
+            floatText(
+              this,
+              hit.x,
+              hit.y - 60,
+              e.ok ? 'Touché !' : 'Manqué',
+              e.ok ? '#ffe2a0' : '#d8cdb8',
+              {
+                size: 24,
+              },
+            );
+            next(e.ok ? 520 : 760);
+          });
+        });
+        return;
+      }
+      case 'potShot': {
+        const v = this.rolling.find((x) => x.id === e.vehicleId);
+        if (!v || this.skipFrom) return next(0);
+        const from = middleOf(v, DECK + 2);
+        const to = gridToScreen(e.at.x, e.at.y, DECK);
+        this.goSee(from, 300);
+        this.time.delayedCall(420, () => {
+          sound.play('catapulte');
+          this.goSee(to, 850);
+          pot(this, from, to, 950, () => next(0));
+        });
+        return;
+      }
+      case 'roadBeast': {
+        const end = lastSlotX(this.session.state);
+        this.goSee(
+          e.at ? gridToScreen(e.at.x, e.at.y, DECK) : gridToScreen(end / 2, 9.5, DECK),
+          320,
+        );
+        this.time.delayedCall(360, () => {
+          this.linger(900);
+          this.road?.beastPass(e.beast, e.at);
+          this.cameras.main.shake(1000, 0.008);
+          sound.play('rocher', { volume: 1 });
+          sound.play('presage', { volume: 0.8 });
+          next(900);
+        });
+        return;
+      }
+      case 'speech': {
+        const v = this.views.get(e.creatureId);
+        if (this.skipFrom || !this.road) return next(0);
+        if (v) this.goSee({ x: v.feet.x, y: v.feet.y - 20 });
+        this.game.events.emit('speech', e.creatureId, e.text, () => next(120));
+        return;
+      }
       case 'shout': {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
@@ -2364,8 +2520,9 @@ export class WorldScene extends Phaser.Scene {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
         if (!c || !v || !this.shownCreature(c)) return next(0);
-        this.float(c, 'Chute !', '#ffb347', 17);
-        this.sayOf(c.id, { sound: 'chute' });
+        const word = e.away === 'fled' ? 'Enfui' : e.away === 'taken' ? 'Emporté !' : 'Chute !';
+        this.float(c, word, '#ffb347', 17);
+        if (!e.away) this.sayOf(c.id, { sound: 'chute' });
         v.fall(e.to);
         return next(860);
       }
@@ -2377,6 +2534,7 @@ export class WorldScene extends Phaser.Scene {
       }
       case 'turnStarted': {
         this.castName = null;
+        this.lookBack();
         this.syncAll();
         const v = this.views.get(e.creatureId);
         // Lot 8 : la caméra ne va pas montrer une créature hors de vue.
@@ -3056,7 +3214,7 @@ export class WorldScene extends Phaser.Scene {
       if (state.selectedIds.length === 0 || !cell) return;
       const walk = state.road?.walk;
       const spot = walk ? spotsOf(walk.id).findIndex((p) => samePos(p, cell)) : -1;
-      if (spot >= 0) return this.footGo(spot);
+      if (walk && spot >= 0 && isFound(walk, spot)) return this.footGo(spot);
       if (!this.session.moveSelection(cell)) this.game.events.emit('toast', 'Case inaccessible');
       return;
     }
@@ -5284,7 +5442,8 @@ export class WorldScene extends Phaser.Scene {
     for (const v of this.views.values()) {
       v.setOccluded(isOccluded(this.mapView, v.feet, v.depth, v.gridPos.x, v.gridPos.y, works));
     }
-    this.road?.update(delta, this.session.state);
+    this.road?.update(delta * this.pace, this.session.state);
+    if (this.road || this.marks) this.game.events.emit('eye', this.cameras.main);
     this.drawThreads();
     this.drawEmber(this.time.now);
     this.veilFront();

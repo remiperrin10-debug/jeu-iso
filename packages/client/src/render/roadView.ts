@@ -29,6 +29,7 @@ import {
   vehicleSize,
 } from '@jeu-iso/shared';
 import { FONT_TEXT, FONT_TITLE } from './skin.ts';
+import { waspCell } from './roadPoints.ts';
 
 const GROUND = -6_000_000;
 const MARKS = 1_900_000;
@@ -119,6 +120,7 @@ export class RoadView {
       });
     this.beast = scene.add.graphics().setDepth(depthOf(4, 10, DECK, false) + 3);
     this.ghosts = scene.add.graphics().setDepth(MARKS);
+    this.parked = scene.add.graphics().setDepth(depthOf(9, CONVOY_BOTTOM + 2, DECK, false) + 4);
     this.under = scene.add.graphics().setDepth(GROUND + 4000);
     this.night = scene.add.graphics().setDepth(NIGHT);
     this.veil = scene.add.graphics().setDepth(GROUND + 5000);
@@ -489,6 +491,86 @@ export class RoadView {
     this.sync(state);
   }
 
+  /** La Guêpe arrimée au flanc du convoi, tant qu'elle ne roule pas. */
+  private readonly parked: Phaser.GameObjects.Graphics;
+  private drawParked(state: GameState): void {
+    const g = this.parked.clear();
+    const { road } = state;
+    if (!road?.buggy || road.buggy.out || road.vehicles.some((v) => v.own) || road.scene) return;
+    const { x, y } = waspCell(state);
+    const [w, h, lo, hi] = [2.7, 1.3, 0.75, 1.15];
+    const face = (pts: XY[], color: number): void => {
+      g.fillStyle(color, 1).fillPoints(pts, true);
+      g.lineStyle(3, 0x1c120c, 1).strokePoints(pts, true, true);
+    };
+    for (const k of [0.4, w - 0.4]) {
+      const a = gridToScreen(x + k, CONVOY_BOTTOM + 0.5, DECK);
+      const b = gridToScreen(x + k, y + 0.2, hi);
+      g.lineStyle(4, 0xd8c08a, 1).lineBetween(a.x, a.y, b.x, b.y);
+    }
+    face(
+      [
+        gridToScreen(x, y + h, hi),
+        gridToScreen(x + w, y + h, hi),
+        gridToScreen(x + w, y + h, lo),
+        gridToScreen(x, y + h, lo),
+      ],
+      0x4a3423,
+    );
+    face(
+      [
+        gridToScreen(x + w, y, hi),
+        gridToScreen(x + w, y + h, hi),
+        gridToScreen(x + w, y + h, lo),
+        gridToScreen(x + w, y, lo),
+      ],
+      0x35241a,
+    );
+    face(
+      [
+        gridToScreen(x, y, hi),
+        gridToScreen(x + w, y, hi),
+        gridToScreen(x + w, y + h, hi),
+        gridToScreen(x, y + h, hi),
+      ],
+      0x7a5a3a,
+    );
+    face(
+      [gridToScreen(x, y, hi), gridToScreen(x, y + h, hi), gridToScreen(x - 0.9, y + h / 2, hi)],
+      0x8fd0e8,
+    );
+    for (const k of [0.55, w - 0.55]) wheel(g, x + k, y + h + 0.05, 0.4, 0);
+  }
+
+  /** Places où la Guêpe peut aller ; `hot` : celle que l'on survole. */
+  private spots: readonly { at: XY; hot: boolean; bad: boolean }[] = [];
+  showSpots(list: readonly { at: XY; hot: boolean; bad: boolean }[], state: GameState): void {
+    this.spots = list;
+    this.sync(state);
+  }
+  private drawSpots(g: Phaser.GameObjects.Graphics, state: GameState): void {
+    const { w, h } = vehicleSize('guepe');
+    const own = state.road?.vehicles.find((v) => v.own);
+    for (const { at, hot, bad } of this.spots) {
+      const c = [
+        gridToScreen(at.x - 0.5, at.y - 0.5, 0),
+        gridToScreen(at.x + w - 0.5, at.y - 0.5, 0),
+        gridToScreen(at.x + w - 0.5, at.y + h - 0.5, 0),
+        gridToScreen(at.x - 0.5, at.y + h - 0.5, 0),
+      ];
+      const color = bad ? 0xff6a3c : 0x8fd0e8;
+      g.fillStyle(color, hot ? 0.34 : 0.12).fillPoints(c, true);
+      g.lineStyle(hot ? 5 : 2, color, hot ? 1 : 0.7).strokePoints(c, true, true);
+      if (hot && own)
+        arrow(
+          g,
+          gridToScreen(own.x + (w - 1) / 2, own.y + (h - 1) / 2, 1),
+          gridToScreen(at.x + (w - 1) / 2, at.y + (h - 1) / 2, 0),
+          color,
+        );
+    }
+  }
+
   /** Étiquettes et manœuvres annoncées. */
   sync(state: GameState): void {
     const road = state.road;
@@ -512,7 +594,9 @@ export class RoadView {
     }
     this.showFuses(g, state);
     this.showPots(g, state);
+    this.drawParked(state);
     this.showGoals(g, state);
+    this.drawSpots(g, state);
   }
 
   /** À l'arrêt : les cases où l'on travaille, et ceux qu'il faut dégager. */
@@ -640,8 +724,11 @@ export class RoadView {
     const hurt = v.hp < v.hpMax;
     const rest = state.road?.step === 'halt' || state.road?.step === 'crew';
     const text =
+      // À la halte, une étiquette cliquable le dit déjà.
       rest && wagon
-        ? v.name
+        ? state.road?.step === 'halt'
+          ? ''
+          : v.name
         : wagon
           ? hurt || v.leaving !== undefined
             ? `${v.name} ${v.hp}/${v.hpMax}${v.leaving !== undefined ? `\n${manoeuvreText(state, v)}` : ''}`
@@ -671,14 +758,15 @@ export class RoadView {
     }
     const bad = ['ram', 'hook', 'haul', 'close', 'fire'].includes(v.plan?.kind ?? '');
     const { w, h } = vehicleSize(v.kind);
-    const up = wagon || v.side === 'north';
+    // Pendant la salve, les cibles sont au-dessus des chars : leur nom passe dessous, à gauche.
+    const up = (wagon || v.side === 'north') && (wagon || !far);
     const p = up
       ? gridToScreen(v.x + w / 2 - 0.5, v.y - 0.8, DECK + (wagon ? 3 : 5.6))
       : gridToScreen(v.x + w / 2 - 0.5, v.y + h + 0.3, 0);
     t.setText(text)
       .setVisible(true)
-      .setOrigin(0.5, up ? 1 : 0)
-      .setPosition(p.x, p.y)
+      .setOrigin(far && !wagon ? 1 : 0.5, up ? 1 : 0)
+      .setPosition(far && !wagon ? p.x - 46 : p.x, p.y)
       .setColor(
         v.own
           ? v.leaving !== undefined
@@ -876,6 +964,7 @@ export class RoadView {
   destroy(): void {
     this.ground.destroy();
     this.beast.destroy();
+    this.parked.destroy();
     this.ghosts.destroy();
     this.night.destroy();
     this.under.destroy();

@@ -89,13 +89,6 @@ export function servesLine(s: GameState, world: World, id: string): string {
   return `Sert ${all}.`;
 }
 
-/** Les descriptions viennent de la survie : ici, une vague est un combat. */
-export const onRoad = (text: string): string =>
-  text
-    .replace(/une fois par vague/g, 'une fois par combat')
-    .replace(/dix bombes par vague/gi, 'Dix bombes par combat')
-    .replace(/par vague/g, 'par combat');
-
 export const po = (n: number): string => formatMoney(Math.round(n * 100));
 
 /** Rappel en plein combat : les noms, l'effet au survol. */

@@ -67,7 +67,9 @@ import {
 } from './journey.ts';
 import { raise, setNight } from './night.ts';
 import { LAST_STAGE, PURSUITS, pursuitOf, stageOf } from './stages.ts';
-import { bringConvoy } from './foeConvoy.ts';
+import { bringConvoy, chiefOf } from './foeConvoy.ts';
+import { MIDI_ID } from '../data/roadFoes.ts';
+import { tellWon } from './won.ts';
 import { closeAct, endRoad, isFinale, isTrophy, nextAct } from './acts.ts';
 import { recallMidi } from './memory.ts';
 import {
@@ -778,6 +780,7 @@ function chase(ctx: Ctx, road: RoadState): void {
   }
   const p = pursuitOf(s);
   delete road.yielded;
+  delete road.won;
   delete road.trophy;
   delete road.unmasked;
   if (road.trip && p.id === 'miroir') recallMidi(ctx);
@@ -834,6 +837,13 @@ function engage(ctx: Ctx, road: RoadState): void {
   const lead = foesOnRoad(s)[0];
   if (!lead) return pursuitWon(ctx);
   if (road.grudge) road.zeal = 1;
+  // Le chef parle d'abord, seul ; le combat vient après.
+  const elite = road.elite ? ELITES[road.elite] : undefined;
+  const speaker = elite
+    ? foesOnRoad(s).find((c) => c.name === elite.name)
+    : (chiefOf(s) ?? foesOnRoad(s).find((c) => c.templateId === MIDI_ID));
+  const line = speaker && (elite?.cry ?? p.speech ?? p.cry);
+  if (speaker && line) ctx.events.push({ type: 'speech', creatureId: speaker.id, text: line });
   startCombat(ctx, lead);
   if (road.grudge)
     log(
@@ -842,10 +852,7 @@ function engage(ctx: Ctx, road: RoadState): void {
       'Monseigneur a répété vos paroles : ses Cavaliers ont +1 à l’attaque pour ce round.',
     );
   planChariots(ctx);
-  if (road.elite) {
-    const { name, cry } = ELITES[road.elite];
-    shout(ctx, foesOnRoad(s).find((c) => c.name === name) ?? lead, cry);
-  } else if (!p.dark && !p.scene) shout(ctx, lead, p.cry ?? 'Midi ! Midi pour tous !');
+  if (!line && !p.dark && !p.scene) shout(ctx, lead, p.cry ?? 'Midi ! Midi pour tous !');
   call(ctx, p.start, 'route');
 }
 
@@ -897,6 +904,15 @@ export function pursuitWon(ctx: Ctx): void {
   const road = s.road;
   const run = s.survival;
   if (!road || !run) return;
+  delete road.won;
+  const fought = pursuitOf(s);
+  tellWon(
+    ctx,
+    fought,
+    road.passed || fought.scene
+      ? fought.passed
+      : `Plus rien ne roule derrière vous. En vue : ${fought.goal}.`,
+  );
   catchUp(ctx);
   const kills = s.creatures.filter((c) => c.side === 'enemy' && c.dead).length;
   // La prise se mérite : le capitaine doit être tombé, ou resté dans la poussière.

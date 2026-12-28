@@ -23,7 +23,7 @@ import {
   buggyOf,
   degreeDef,
   noDeal,
-  FOOT_MAPS,
+  spotsOf,
   MODULES,
   carsOf,
   chiefOf,
@@ -50,6 +50,11 @@ import {
   pilotProblem,
   pilotOf,
   awaitsOrder,
+  WORD_DC,
+  isBound,
+  orderCost,
+  steerChoices,
+  wordsLeft,
   driveProblem,
   driveSkill,
   orderForecast,
@@ -78,19 +83,25 @@ import { api, getToken } from '../net/api.ts';
 import { approachPanel } from './approachPanel.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { aidLine, eventPanel } from './eventPanel.ts';
-import { haltPanel } from './haltPanel.ts';
-import type { HaltTab, Stall } from './haltPanel.ts';
+import { haltPanel, haltTags } from './haltPanel.ts';
+import type { HaltTab, HaltView, Stall } from './haltPanel.ts';
 import { lastCrew, rememberCrew, takeSame, wantSame } from './lastCrew.ts';
 import { prizePanel } from './prizePanel.ts';
 import { recruitCard } from './statCard.ts';
 import { ownedLine, po } from './roadGoods.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
+import { Curtain } from './curtain.ts';
 import { FatePanel } from './fatePanel.ts';
 import { crans, journeyPanel, nightPanel } from './journeyPanel.ts';
 import type { MapTool } from './survivalPanel.ts';
 import { rememberRoadStart } from './roadStart.ts';
-import { salvoPanel } from './salvoPanel.ts';
-import { walkPanel } from './walkPanel.ts';
+import { salvoPanel, salvoTags } from './salvoPanel.ts';
+import type { SalvoView } from './salvoPanel.ts';
+import { waspPanel, waspTags } from './waspPanel.ts';
+import type { WaspView } from './waspPanel.ts';
+import { walkPanel, walkTags } from './walkPanel.ts';
+import type { WalkView } from './walkPanel.ts';
+import { WorldTags } from './worldTags.ts';
 import { noteAnswer, noteRun, variantOpen } from './unlocks.ts';
 import './road.css';
 
@@ -136,9 +147,11 @@ export class RoadPanel {
   private readonly journey = h('div', { class: 'gp-panel jr-panel hidden' });
   private readonly night = h('div', { class: 'gp-panel rr-offer hidden' });
   private readonly event = h('div', { class: 'gp-panel rr-offer rr-event hidden' });
-  private readonly salvo = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
+  private readonly salvo = h('div', { class: 'gp-panel rr-orders hidden' });
+  /** Ce que l'on clique sur la route elle-même. */
+  private readonly tags = new WorldTags();
   private readonly approach = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
-  private readonly walk = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
+  private readonly walk = h('div', { class: 'gp-panel rr-crew rr-halt rr-walk hidden' });
   /** À pied : l'endroit dont on lit le détail, et le dernier où l'on est arrivé. */
   private spot: number | null = null;
   private near = '';
@@ -152,9 +165,15 @@ export class RoadPanel {
   private readonly strip = h('div', { class: 'rr-strip hidden' });
   /** Que tente le pilote ? */
   private readonly orders = h('div', { class: 'gp-panel rr-orders hidden' });
+  /** La Guêpe : où va-t-elle ? */
+  private readonly wasp = h('div', { class: 'gp-panel rr-orders hidden' });
+  /** Le panneau que le héros actif a ouvert lui-même, et l'état où il l'a ouvert. */
+  private hand: { kind: 'reins' | 'steer'; id: string; rev: number } | null = null;
   private readonly end = h('div', { class: 'gp-panel rr-end hidden' });
   /** La roue, pour tout jet hors combat : elle passe devant le reste. */
   private readonly fate: FatePanel;
+  /** Un chef qui parle, un combat gagné, un acte qui s'ouvre : cela passe avant tout. */
+  private readonly curtain = new Curtain(() => this.refresh());
   private form: HeroSetupForm | null = null;
   private tool: MapTool | null = null;
   private busy = false;
@@ -177,9 +196,11 @@ export class RoadPanel {
       () => this.refresh(),
     );
     document.body.append(
+      this.tags.el,
       this.veil,
       this.strip,
       this.orders,
+      this.wasp,
       this.crew,
       this.halt,
       this.offer,
@@ -192,13 +213,25 @@ export class RoadPanel {
       this.prize,
       this.fate.el,
       this.end,
+      this.curtain.el,
       this.modal,
     );
     session.subscribe(() => this.refresh());
+    game.events.on('eye', (cam: Parameters<WorldTags['follow']>[0]) => this.tags.follow(cam));
     game.events.on('combat-busy', (b: boolean) => {
       this.busy = b;
       this.refresh();
     });
+    game.events.on('speech', (id: string, text: string, done: () => void) => {
+      const c = session.state.creatures.find((x) => x.id === id);
+      if (!c) return done();
+      sound.play('presage', { duck: true });
+      this.curtain.say(session.state, c, text, done);
+      this.refresh();
+    });
+    game.events.on('reins', (id: string) => this.take('reins', id));
+    game.events.on('steer', (id: string) => this.take('steer', id));
+    game.events.on('road-tool-close', () => this.letGo());
     game.events.on('trap-mode', (tool: MapTool | null) => {
       if (this.tool === tool) return;
       this.tool = tool;
@@ -217,6 +250,7 @@ export class RoadPanel {
         this.openMap(false);
         return true;
       }
+      if (this.letGo()) return true;
       const placing = !!this.tool;
       this.setTool(null);
       return placing;
@@ -228,6 +262,28 @@ export class RoadPanel {
     const err = this.session.act(intent);
     if (err) this.game.events.emit('toast', err, 'error');
     return err;
+  }
+
+  private take(kind: 'reins' | 'steer', id: string): void {
+    this.hand = this.hand?.kind === kind ? null : { kind, id, rev: this.session.state.rev };
+    this.game.events.emit('road-tool', !!this.hand);
+    this.refresh();
+  }
+
+  /** Referme les rênes ou la Guêpe ; faux s'il n'y avait rien à fermer. */
+  private letGo(): boolean {
+    if (!this.hand) return false;
+    this.hand = null;
+    this.game.events.emit('road-tool', false);
+    this.game.events.emit('order-preview', null);
+    this.refresh();
+    return true;
+  }
+
+  /** Celui qui a ouvert ce panneau, si c'est toujours son tour et que rien n'a changé. */
+  private handOf(s: GameState, kind: 'reins' | 'steer'): Creature | null {
+    if (this.hand?.kind !== kind || this.busy) return null;
+    return s.creatures.find((c) => c.id === this.hand?.id) ?? null;
   }
 
   private setTool(tool: MapTool | null): void {
@@ -243,7 +299,8 @@ export class RoadPanel {
     if (!road) return;
     this.fate.sync(s);
     // Tant que la roue tourne, rien derrière ne dit ce qu'elle a donné.
-    const spun = !this.fate.open;
+    if (!this.fate.open) this.curtain.sync(s, this.busy);
+    const spun = !this.fate.open && !this.curtain.open;
     // La récompense se choisit avant tout le reste, une fois le dernier coup joué.
     const won = !!road.prize && !this.busy;
     const show = (el: HTMLElement, on: boolean): void =>
@@ -263,15 +320,22 @@ export class RoadPanel {
     show(this.journey, halted && this.mapOpen);
     show(this.night, road.step === 'night');
     show(this.approach, road.step === 'approach');
-    show(this.salvo, road.step === 'salvo');
+    show(this.salvo, road.step === 'salvo' && !this.busy);
+    // Une action faite, ou le tour passé : le panneau ouvert à la main se referme.
+    if (this.hand && (this.hand.rev !== s.rev || s.combat?.activeId !== this.hand.id)) this.letGo();
     show(this.event, road.step === 'event' && !this.busy);
     show(this.walk, road.step === 'walk' && !s.combat && !this.busy);
     if (road.step === 'walk') this.watchSpots(s);
     else this.spot = null;
+    this.drawTags(s);
     show(this.offer, road.step === 'offer');
     this.veil.classList.toggle(
       'hidden',
-      spun && !won && !['offer', 'night', 'event'].includes(road.step) && !(halted && this.mapOpen),
+      spun &&
+        !this.curtain.open &&
+        !won &&
+        !['offer', 'night', 'event'].includes(road.step) &&
+        !(halted && this.mapOpen),
     );
     show(this.strip, road.step === 'chase');
     // Le dernier coup d'abord, le bilan ensuite.
@@ -305,21 +369,7 @@ export class RoadPanel {
       );
     if (road.step === 'offer') this.drawOffer(s);
     if (road.step === 'approach') this.drawApproach(s);
-    if (road.step === 'salvo')
-      this.salvo.replaceChildren(
-        ...salvoPanel({
-          state: s,
-          world: this.session.world,
-          shoot: (shot) => {
-            sound.play('evenement', { duck: true });
-            this.act({ type: 'roadSalvo', shot });
-          },
-          go: () => {
-            sound.play('presage');
-            this.act({ type: 'roadSalvo' });
-          },
-        }),
-      );
+    if (road.step === 'salvo') this.salvo.replaceChildren(...salvoPanel(this.salvoView(s)));
     if (road.step === 'event')
       this.event.replaceChildren(
         ...eventPanel({
@@ -337,6 +387,85 @@ export class RoadPanel {
       );
     if (road.step === 'walk' && !s.combat) this.drawWalk(s);
     if (road.step === 'over') this.drawEnd(s);
+  }
+
+  private salvoView(s: GameState): SalvoView {
+    return {
+      state: s,
+      world: this.session.world,
+      shoot: (shot) => void this.act({ type: 'roadSalvo', shot }),
+      go: () => {
+        sound.play('presage');
+        this.act({ type: 'roadSalvo' });
+      },
+    };
+  }
+
+  private waspView(s: GameState, driver: Creature): WaspView {
+    const list = steerChoices(s, driver).filter((x) => !x.why);
+    return {
+      state: s,
+      world: this.session.world,
+      driver,
+      pick: (order, to) => {
+        const id = driver.id;
+        this.letGo();
+        this.act({ type: 'steer', creatureId: id, order, ...to });
+      },
+      hover: (x) =>
+        void this.game.events.emit(
+          'road-spots',
+          list.map((o) => ({
+            at: o.at,
+            hot: !!x && o.at.x === x.at.x && o.at.y === x.at.y,
+            bad: o.order === 'ram',
+          })),
+        ),
+      close: () => void this.letGo(),
+    };
+  }
+
+  private tagKey = '';
+  /** Les étiquettes de la route : cibles de la salve. */
+  private drawTags(s: GameState): void {
+    const road = s.road;
+    const free = !this.busy && !this.fate.open && !this.curtain.open;
+    const driver = free ? this.handOf(s, 'steer') : null;
+    const what = driver
+      ? 'guepe'
+      : free && road?.step === 'salvo'
+        ? 'salve'
+        : free && road?.step === 'walk' && !s.combat && !road.prize
+          ? 'pied'
+          : free &&
+              road?.step === 'halt' &&
+              !road.prize &&
+              !this.mapOpen &&
+              !this.tool &&
+              !this.levelForm
+            ? 'halte'
+            : '';
+    const key = what && `${what}|${s.rev}|${this.spot}|${this.haltTab}|${this.wagon}`;
+    if (key === this.tagKey) return;
+    this.tagKey = key;
+    this.wasp.classList.toggle('hidden', !driver);
+    if (driver) {
+      const v = this.waspView(s, driver);
+      this.wasp.replaceChildren(...waspPanel(v));
+      this.tags.set(waspTags(v));
+      v.hover(null);
+      return;
+    }
+    this.game.events.emit('road-spots', []);
+    this.tags.set(
+      what === 'salve'
+        ? salvoTags(this.salvoView(s))
+        : what === 'pied'
+          ? walkTags(this.walkView(s))
+          : what === 'halte'
+            ? haltTags(this.haltView(s))
+            : [],
+    );
   }
 
   // ------------------------------------------------------------------------------------------
@@ -512,7 +641,7 @@ export class RoadPanel {
   private watchSpots(s: GameState): void {
     const walk = s.road?.walk;
     if (!walk || s.combat) return;
-    const here = FOOT_MAPS[walk.id].spots.flatMap((_, i) =>
+    const here = spotsOf(walk.id).flatMap((_, i) =>
       !walk.done.includes(i) && whoIsNear(s, i).length > 0 ? [i] : [],
     );
     const key = here.join(',');
@@ -522,34 +651,36 @@ export class RoadPanel {
     else if (this.spot === null || !here.includes(this.spot)) this.spot = here[0] ?? null;
   }
 
+  private walkView(s: GameState): WalkView {
+    return {
+      state: s,
+      world: this.session.world,
+      open: this.spot,
+      setOpen: (i) => {
+        this.spot = i;
+        this.refresh();
+      },
+      go: (i) => {
+        sound.play('ui-clic');
+        this.wish = i;
+        this.game.events.emit('foot-go', i);
+      },
+      attempt: (spot, option, who) => {
+        if (this.walkAct({ do: 'try', spot, option, ...(who ? { who } : {}) })) return;
+        sound.play('evenement', { duck: true });
+        this.spot = null;
+        this.refresh();
+        this.walk.querySelector('.gp-body')?.scrollTo(0, 0);
+      },
+      back: () => void this.walkAct({ do: 'up' }),
+    };
+  }
+
   private drawWalk(s: GameState): void {
     const scroll = this.walk.querySelector('.gp-body')?.scrollTop ?? 0;
     const top = this.walk.dataset['spot'] !== String(this.spot);
     this.walk.dataset['spot'] = String(this.spot);
-    this.walk.replaceChildren(
-      ...walkPanel({
-        state: s,
-        world: this.session.world,
-        open: this.spot,
-        setOpen: (i) => {
-          this.spot = i;
-          this.refresh();
-        },
-        go: (i) => {
-          sound.play('ui-clic');
-          this.wish = i;
-          this.game.events.emit('foot-go', i);
-        },
-        attempt: (spot, option, who) => {
-          if (this.walkAct({ do: 'try', spot, option, ...(who ? { who } : {}) })) return;
-          sound.play('evenement', { duck: true });
-          this.spot = null;
-          this.refresh();
-          this.walk.querySelector('.gp-body')?.scrollTo(0, 0);
-        },
-        back: () => void this.walkAct({ do: 'up' }),
-      }),
-    );
+    this.walk.replaceChildren(...walkPanel(this.walkView(s)));
     const body = this.walk.querySelector('.gp-body');
     if (body) body.scrollTop = top ? 0 : scroll;
   }
@@ -576,42 +707,56 @@ export class RoadPanel {
     if (body) body.scrollTop = scroll;
   }
 
+  /** Ce que l'on regarde du convoi. */
+  private wagon = '';
+
+  private haltView(s: GameState): HaltView {
+    return {
+      state: s,
+      world: this.session.world,
+      tab: this.haltTab,
+      stall: this.stall,
+      setStall: (stall) => {
+        this.stall = stall;
+        this.key = '';
+        this.refresh();
+        this.halt.querySelector('.gp-body')?.scrollTo(0, 0);
+      },
+      setTab: (tab) => {
+        this.haltTab = tab;
+        if (tab !== 'convoi') this.setTool(null);
+        this.key = '';
+        this.refresh();
+        this.halt.querySelector('.gp-body')?.scrollTo(0, 0);
+      },
+      deal: (act) => {
+        if (act.do === 'leave') {
+          this.setTool(null);
+          sound.play('evenement', { duck: true });
+        }
+        if (!this.act({ type: 'roadHalt', act }) && act.do !== 'leave') sound.play('ui-clic');
+      },
+      works: () => this.worksRow(s),
+      map: () => this.openMap(true),
+      level: this.chooseLevel,
+      walk: (act) => {
+        if (!this.walkAct(act)) sound.play('ui-clic');
+      },
+      wagon: this.wagon,
+      setWagon: (id) => {
+        sound.play('ui-clic');
+        this.wagon = id;
+        this.haltTab = 'convoi';
+        this.key = '';
+        this.refresh();
+        this.halt.querySelector('.rr-wagon.on')?.scrollIntoView({ block: 'nearest' });
+      },
+    };
+  }
+
   private drawHalt(s: GameState): void {
     const scroll = this.halt.querySelector('.gp-body')?.scrollTop ?? 0;
-    this.halt.replaceChildren(
-      ...haltPanel({
-        state: s,
-        world: this.session.world,
-        tab: this.haltTab,
-        stall: this.stall,
-        setStall: (stall) => {
-          this.stall = stall;
-          this.key = '';
-          this.refresh();
-          this.halt.querySelector('.gp-body')?.scrollTo(0, 0);
-        },
-        setTab: (tab) => {
-          this.haltTab = tab;
-          if (tab !== 'ouvrages') this.setTool(null);
-          this.key = '';
-          this.refresh();
-          this.halt.querySelector('.gp-body')?.scrollTo(0, 0);
-        },
-        deal: (act) => {
-          if (act.do === 'leave') {
-            this.setTool(null);
-            sound.play('evenement', { duck: true });
-          }
-          if (!this.act({ type: 'roadHalt', act }) && act.do !== 'leave') sound.play('ui-clic');
-        },
-        works: () => this.worksRow(s),
-        map: () => this.openMap(true),
-        level: this.chooseLevel,
-        walk: (act) => {
-          if (!this.walkAct(act)) sound.play('ui-clic');
-        },
-      }),
-    );
+    this.halt.replaceChildren(...haltPanel(this.haltView(s)));
     const body = this.halt.querySelector('.gp-body');
     if (body) body.scrollTop = scroll;
   }
@@ -803,7 +948,7 @@ export class RoadPanel {
               title: `${CHECK_NAMES[k]} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc}`,
               onclick: () => say(answer, c.id, k),
             },
-            portraitImg(artId(c, heroLook(s))),
+            portraitImg(artId(c, heroLook(s)), c.id),
             h('span', {}, `${c.name}, ${CHECK_NAMES[k]}`),
             h('b', {}, `${pct} %`),
           ),
@@ -1227,9 +1372,11 @@ export class RoadPanel {
   /** Au début de chaque round, le pilote attend qu'on lui dise quoi tenter. */
   private drawOrders(s: GameState): void {
     // Une réaction en suspens (point d’héroïsme pendant l’embardée) : l’ordre est déjà donné.
-    const pilot = this.busy || s.pendingReaction ? null : awaitsOrder(s);
+    // Le pilote attend ; ou un héros a pris la parole (Treize) ou les rênes.
+    const hand = this.handOf(s, 'reins');
+    const pilot = this.busy || s.pendingReaction ? null : (awaitsOrder(s) ?? hand);
     this.orders.classList.toggle('hidden', !pilot);
-    const key = pilot ? `${s.combat?.round}|${s.rev}` : '';
+    const key = pilot ? `${pilot.id}|${s.combat?.round}|${s.rev}` : '';
     if (key === this.ordersKey) return;
     this.ordersKey = key;
     this.choices = [];
@@ -1238,10 +1385,11 @@ export class RoadPanel {
     const { label, bonus, dc } = driveSkill(this.session.world, pilot);
     const odds = degreeChances(bonus, dc);
     const talent = pilotOfTemplate(pilot.templateId);
+    const bound = isBound(s, pilot);
     const pct = (x: number): number => Math.round(x * 100);
     const hint = isNight(s)
       ? `Au prochain round, le noir gagnera ${nightAdvance(s)} cases : la ligne en pointillés.`
-      : 'Survolez un ordre : la route montre où les chars finiraient.';
+      : `Survolez un ordre : la route montre où les chars finiraient.${hand ? ' Échap : fermer.' : ''}`;
     const rule = h('p', { class: 'rr-rule' }, hint);
     const card = ([kind, side]: readonly [RoadOrder, RoadSide?], i: number): HTMLElement => {
       const def = ORDERS[kind];
@@ -1249,9 +1397,10 @@ export class RoadPanel {
       const now = why ? null : orderForecast(s, pilot, kind, side);
       const way = orderSkill(s, this.session.world, pilot, kind);
       const chance = degreeChances(way.bonus, way.dc);
-      const fuel = orderFuel(pilot, kind);
+      const fuel = orderFuel(pilot, kind, s);
       const where = side ? ` au ${side === 'north' ? 'nord' : 'sud'}` : '';
       const pick = (): void => {
+        this.letGo();
         this.game.events.emit('order-preview', null);
         this.act({
           type: 'drive',
@@ -1274,7 +1423,7 @@ export class RoadPanel {
           'span',
           { class: 'rr-cost' },
           [
-            '◆'.repeat(def.cost),
+            '◆'.repeat(orderCost(s, pilot, kind)),
             fuel ? `${fuel} braise` : '',
             kind === 'steady' ? 'sans jet' : `${pct(chance.success + chance.critSuccess)} %`,
           ]
@@ -1297,16 +1446,26 @@ export class RoadPanel {
       h(
         'div',
         { class: 'gp-head' },
-        h('span', { class: 'gp-title' }, `Que tente ${article(pilot)} ?`),
+        h(
+          'span',
+          { class: 'gp-title' },
+          bound ? `Que dit ${pilot.name} à Grand-Mère ?` : `Que tente ${article(pilot)} ?`,
+        ),
         h(
           'span',
           { class: 'gp-sub' },
-          talent.calm
-            ? `${talent.role}. ${label} +${bonus} contre DD ${dc}. Grand-Mère ne s’emballe pas sur un ordre raté.`
-            : `${isPilot(pilot.templateId) && talent.cost > 0 ? `${talent.role}. ` : ''}${label} +${bonus} contre DD ${dc}. Échec critique (${pct(odds.critFailure)} %) : Grand-Mère s’emballe, −4 aux attaques de tous.`,
+          bound
+            ? `Un ordre de plus que le pilote. ${label} +${bonus}, DD ${dc + WORD_DC} de loin. Encore ${wordsLeft(s)} ce round-ci.`
+            : talent.calm
+              ? `${talent.role}. ${label} +${bonus} contre DD ${dc}. Grand-Mère ne s’emballe pas sur un ordre raté.`
+              : `${isPilot(pilot.templateId) && talent.cost > 0 ? `${talent.role}. ` : ''}${label} +${bonus} contre DD ${dc}. Échec critique (${pct(odds.critFailure)} %) : Grand-Mère s’emballe, −4 aux attaques de tous.`,
         ),
       ),
-      h('div', { class: 'rr-order-list' }, ...CHOICES.map(card)),
+      h(
+        'div',
+        { class: `rr-order-list${bound ? ' five' : ''}` },
+        ...CHOICES.filter(([kind]) => !bound || kind !== 'steady').map(card),
+      ),
       rule,
     );
   }

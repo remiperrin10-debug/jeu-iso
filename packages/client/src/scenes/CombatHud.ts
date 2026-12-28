@@ -67,8 +67,6 @@ import type {
   RoadOrder,
   SiteAct,
   RoadSide,
-  SteerOrder,
-  SteerTo,
   SpellshapeKind,
 } from '@jeu-iso/shared';
 import { ZONE_NAMES, castCost, spellForm } from '@jeu-iso/shared';
@@ -112,7 +110,6 @@ import {
   BEASTS,
   LINE_DC,
   RAMP_FEET,
-  STEER_COST,
   beastChars,
   beastFoes,
   buggyOf,
@@ -120,17 +117,13 @@ import {
   freedBeasts,
   gearHere,
   isWagon,
-  lastSlot,
   launchTargets,
   lineBonus,
   lineTargets,
-  ramDc,
-  ramTargets,
   rampSkill,
   ridersOf,
-  slotName,
+  steerChoices,
   steerProblem,
-  steerSkill,
   orderFuel,
   FORGE_HP,
   HOSE_FEET,
@@ -432,6 +425,8 @@ export class CombatHud extends Phaser.Scene {
     this.game.events.on('help-toggled', onHelp);
     const onCancel = (): void => void this.cancel();
     this.game.events.on('hud-cancel', onCancel);
+    const onRoadTool = (on: boolean): void => void (this.roadOpen = on);
+    this.game.events.on('road-tool', onRoadTool);
     this.game.events.on('combat-busy', onBusy);
     this.game.events.on('hud-tooltip', onTooltip);
     this.game.events.on('banner', onBanner);
@@ -446,6 +441,7 @@ export class CombatHud extends Phaser.Scene {
       this.game.events.off('banner', onBanner);
       this.game.events.off('combat-ended', onEnded);
       this.game.events.off('open-sheet', onSheet);
+      this.game.events.off('road-tool', onRoadTool);
       this.game.events.off('fog-hidden', onFog);
       this.game.events.off('combat-mode-sync', onModeSync);
       this.game.events.off('help-toggled', onHelp);
@@ -674,7 +670,8 @@ export class CombatHud extends Phaser.Scene {
       tip: bound
         ? `Un ordre de plus que le pilote, d’où qu’elle soit${wordCost(s) ? '' : ', sans action'} (encore ${wordsLeft(s)} ce round-ci).`
         : 'Prendre la place du pilote : un ordre par round. S’il a seulement tenu droit, vous pouvez encore en donner un autre.',
-      run: () => this.openPopover('Quel ordre à Grand-Mère ?', reins),
+      // Le même panneau que celui du pilote.
+      run: () => this.game.events.emit('reins', me.id),
     });
     this.wagonActions(me, list, noAction);
     this.gearActions(me, list);
@@ -762,33 +759,23 @@ export class CombatHud extends Phaser.Scene {
   private buggyActions(me: Creature, list: ActionButton[]): void {
     const s = this.state;
     if (!s.road?.buggy || me.npcAlly) return;
-    const world = this.session.world;
     const own = buggyOf(s);
-    const side = (x: RoadSide): string => (x === 'north' ? 'au nord' : 'au sud');
-    const order = (
-      label: string,
-      kind: SteerOrder,
-      tip: string,
-      to: SteerTo = {},
-    ): ActionButton => {
-      const why = steerProblem(s, me, kind, to)?.replace(/\.$/, '');
-      return {
-        label: `${label} ${'◆'.repeat(STEER_COST[kind])}${why ? ` · ${why}` : ''}`,
-        enabled: !why,
-        ...(why ? { why } : {}),
-        tip,
-        run: () => this.act({ type: 'steer', creatureId: me.id, order: kind, ...to }),
-      };
-    };
-    const open = (label: string, tip: string, title: string, items: ActionButton[]): void => {
-      const ok = items.some((i) => i.enabled);
+    const open = (label: string, tip: string): void => {
+      const all = steerChoices(s, me);
+      const ok = all.some((x) => !x.why);
       list.unshift({
         tab: 'actions',
         label,
         enabled: ok,
-        ...(ok ? {} : { why: items.map((i) => i.label).join('\n') }),
+        ...(ok
+          ? {}
+          : {
+              why:
+                [...new Set(all.map((x) => x.why ?? ''))].join('\n') ||
+                (steerProblem(s, me, 'launch', { side: 'north' }) ?? ''),
+            }),
         tip,
-        run: () => this.openPopover(title, items),
+        run: () => this.game.events.emit('steer', me.id),
       });
     };
     if (!own) {
@@ -797,55 +784,13 @@ export class CombatHud extends Phaser.Scene {
       open(
         'Lancer la Guêpe ◆ ▸',
         `Votre char touche la route à hauteur de ce wagon, et vous tenez ses rênes (${s.road.buggy.hp}/${s.road.buggy.hpMax} PV). Deux autres peuvent sauter dessus.`,
-        'De quel côté ?',
-        [
-          order('Au nord', 'launch', 'Bande collée au convoi, au nord.', { side: 'north' }),
-          order('Au sud', 'launch', 'Bande collée au convoi, au sud.', { side: 'south' }),
-        ],
       );
       return;
     }
     if (own.driverId !== me.id || vehicleAt(s, me.pos) !== own) return;
-    const { label: how, bonus } = steerSkill(world, me);
-    const odds = degreeChances(bonus, ramDc(s));
-    const pct = Math.round((odds.success + odds.critSuccess) * 100);
-    const here = own.slot ?? 0;
-    const slides = [-2, -1, 1, 2]
-      .map((d) => here + d)
-      .filter((i) => i >= 0 && i <= lastSlot(s))
-      .map((i) =>
-        order(
-          `Filer ${i < here ? 'vers l’avant' : 'vers l’arrière'}, à hauteur ${slotName(s, i)}`,
-          'slide',
-          'Une ou deux places le long du convoi, sans jet.',
-          { slot: i },
-        ),
-      );
-    const rams = ramTargets(s).map((v) =>
-      order(
-        `Percuter ${v.name} (${pct} %)`,
-        'ram',
-        `${how} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${ramDc(s)}. Réussi : 4d8 au char (6d8 en critique), sa manœuvre est perdue, et chacun à bord risque la chute. Dans tous les cas, 2d8 à la Guêpe.`,
-        { vehicleId: v.id },
-      ),
-    );
     open(
       'Conduire la Guêpe ▸',
-      `La Guêpe : ${own.hp}/${own.hpMax} PV, ${side(own.side ?? 'north')}. Elle ne bouge que si vous la menez ; sans conducteur, elle quitte la route.`,
-      'Que fait la Guêpe ?',
-      [
-        ...(rams.length
-          ? rams
-          : [order('Percuter', 'ram', 'Un char à sa hauteur, ou juste devant ou derrière.')]),
-        ...slides,
-        order(
-          own.lane === 'near' ? 'Prendre le large' : 'Se coller au convoi',
-          'lane',
-          'Change de bande, du même côté.',
-        ),
-        order('Passer de l’autre côté', 'cross', 'Par derrière le convoi, à la même hauteur.'),
-        order('La hisser à bord', 'dock', 'Tout le monde remonte sur le convoi, et elle avec.'),
-      ],
+      `La Guêpe : ${own.hp}/${own.hpMax} PV, ${own.side === 'south' ? 'au sud' : 'au nord'}. Elle ne bouge que si vous la menez ; sans conducteur, elle quitte la route. Percuter : 4d8 au char, 2d8 à la Guêpe.`,
     );
   }
 
@@ -1096,7 +1041,9 @@ export class CombatHud extends Phaser.Scene {
   private enter(): void {
     // Dans une aventure, Entrée fait avancer l'histoire.
     const next = document.activeElement;
-    if (next instanceof HTMLButtonElement && next.closest('.rr-event')) return next.click();
+    if (next instanceof HTMLButtonElement && next.closest('.rr-event, .rr-curtain'))
+      return next.click();
+    if (this.roadOpen) return void this.game.events.emit('road-tool-close');
     if (this.mode.kind !== 'auto' && this.activeMember() && !this.busy)
       this.game.events.emit('aim-confirm');
     else if (!this.popover) this.endTurn();
@@ -1155,8 +1102,11 @@ export class CombatHud extends Phaser.Scene {
     if (i >= 0) this.press(i);
   }
 
+  /** Un panneau de la Route est ouvert (rênes, Guêpe) : les chiffres sont pour lui. */
+  private roadOpen = false;
+
   private press(i: number): void {
-    if (!this.state.combat) return;
+    if (!this.state.combat || this.roadOpen) return;
     if (this.busy) {
       const me = this.activeMember();
       const b = this.popover ? undefined : this.buttons[i];
@@ -2768,7 +2718,11 @@ export class CombatHud extends Phaser.Scene {
     const key = `${width}|${combat.round}`;
     {
       if (this.strip?.key === key) {
-        const kept = this.strip.ids.filter((id) => this.creature(id));
+        // Un voleur qui s'est enfui la quitte tout de suite.
+        const kept = this.strip.ids.filter((id) => {
+          const c = this.creature(id);
+          return !!c && !(c.side === 'enemy' && c.leftBehind && !c.dead);
+        });
         const fresh = ids.filter((id) => !kept.includes(id));
         // Quelqu'un a retardé son tour : l'ordre a changé, on le redessine.
         const same =
@@ -2846,6 +2800,16 @@ export class CombatHud extends Phaser.Scene {
       const face = art ? [addPortrait(this, art, x + 1, 1, cardW - 2, h - 36)] : [];
       const out = c.dead || !!c.leftBehind || (c.side === 'enemy' && c.hp <= 0);
       if (out) for (const f of face) f.setTint(0x555555);
+      // Deux portraits se ressemblent parfois : chacun des vôtres a son cadre.
+      const frame =
+        c.side === 'party' && !c.npcAlly && !c.structure
+          ? [
+              this.add
+                .rectangle(x + 2, 2, cardW - 4, h - 4)
+                .setOrigin(0, 0)
+                .setStrokeStyle(2, characterColor(c.id)),
+            ]
+          : [];
       const strip = this.add
         .rectangle(x + 1, h - (small ? 30 : 37), cardW - 2, small ? 29 : 36, 0x15100c, 0.72)
         .setOrigin(0, 0);
@@ -2937,7 +2901,15 @@ export class CombatHud extends Phaser.Scene {
       if (veto) for (const f of face) f.setTint(0x4a4a4a);
       if (veto) for (const o of [...face, ...tag, name, hp, bar]) o.setAlpha(0.5);
       if (delayed) for (const o of [...face, ...tag, name, hp, bar]) o.setAlpha(0.55);
-      this.initiative.add([box, ...face, ...tag, strip, name, hp, bar]);
+      // Il a pris quelque chose à vous : on doit savoir lequel rattraper.
+      const loot =
+        !out && c.carries && c.carries.works + c.carries.fuel > 0 && this.textures.exists('ico-sac')
+          ? [
+              this.add.image(x + cardW - 14, 14, 'ico-sac').setDisplaySize(22, 22),
+              this.add.rectangle(x + cardW - 14, 14, 24, 24).setStrokeStyle(1.5, 0xe0574a),
+            ]
+          : [];
+      this.initiative.add([box, ...face, ...tag, strip, name, hp, bar, ...frame, ...loot]);
     });
   }
 

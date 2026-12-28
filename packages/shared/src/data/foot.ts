@@ -1,9 +1,11 @@
 /**
- * Rogue Road, lot 5 : descendre à pied. Quatre petites cartes, cinq endroits à voir sur chacune.
+ * Rogue Road, lots 5 et D : descendre à pied. Quatre petites cartes, cinq places à voir sur chacune,
+ * et deux endroits possibles par place (l'autre moitié est dans footMore.ts).
  * Chaque endroit propose des choix, avec leurs chances et leurs effets ; les plus longs coûtent un
  * cran d'avance sur la nuit.
  */
 import type { EventCheck } from '../survival/events.ts';
+import { FOOT_MORE } from './footMore.ts';
 import type { PassengerId } from './passengers.ts';
 import type { FindId } from './roadFinds.ts';
 import type { FactionId } from './scenes.ts';
@@ -88,7 +90,7 @@ export interface FootMap {
 
 const HUSKS = ['eteint-gardien', 'eteint-gardien', 'eteint', 'eteint', 'eteint'] as const;
 
-export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
+const BASE: Readonly<Record<FootId, FootMap>> = {
   'pied-convoi': {
     id: 'pied-convoi',
     name: 'Le Convoi mort',
@@ -776,4 +778,9 @@ export const FOOT_MAPS: Readonly<Record<FootId, FootMap>> = {
     ],
   },
 };
-export const FOOT_IDS = Object.keys(FOOT_MAPS) as FootId[];
+export const FOOT_IDS = Object.keys(BASE) as FootId[];
+/** Places d'une carte à pied ; il y a deux endroits possibles pour chacune : n, et n + 5. */
+export const FOOT_PLACES = 5;
+export const FOOT_MAPS = Object.fromEntries(
+  FOOT_IDS.map((id) => [id, { ...BASE[id], spots: [...BASE[id].spots, ...FOOT_MORE[id]] }]),
+) as unknown as Readonly<Record<FootId, FootMap>>;

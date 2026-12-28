@@ -137,6 +137,28 @@ export function characterColor(id: string): number {
   return CUSTOM_COLORS[id] ?? CHARACTER_COLORS[id] ?? 0xcccccc;
 }
 
+/** Rogue Road : six couleurs qu'on ne confond pas, pour ceux qui voyagent avec le héros. */
+const CREW_COLORS = [0x4f8fe0, 0xf0903c, 0x5cc060, 0xe05ac0, 0x3cc8c8, 0xe8d04f];
+
+/**
+ * Deux visages peints se ressemblent parfois : chacun reçoit en montant à bord une couleur à lui,
+ * loin de celle du héros. Il la garde jusqu'au bout.
+ */
+export function colorCrew(heroId: string | undefined, crew: readonly string[]): void {
+  const hero = characterColor(heroId ?? '');
+  const far = (a: number, b: number): number =>
+    [16, 8, 0].reduce((n, k) => n + Math.abs(((a >> k) & 0xff) - ((b >> k) & 0xff)), 0);
+  const free = CREW_COLORS.filter((c) => far(c, hero) > 130);
+  const taken = new Set(crew.map((id) => CUSTOM_COLORS[id]).filter((c) => c !== undefined));
+  for (const id of crew) {
+    if (CUSTOM_COLORS[id] !== undefined) continue;
+    const c = free.find((x) => !taken.has(x));
+    if (c === undefined) continue;
+    CUSTOM_COLORS[id] = c;
+    taken.add(c);
+  }
+}
+
 /** Lot 7 : couleur d'une créature convoquée : celle de son lanceur, éclaircie. */
 export function summonColor(casterId: string): number {
   const c = characterColor(casterId);

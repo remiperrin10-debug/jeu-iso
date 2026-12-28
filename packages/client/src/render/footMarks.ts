@@ -1,8 +1,7 @@
-/** Rogue Road, à pied : le numéro de chaque endroit à voir, au-dessus de lui, et sa case entourée. */
+/** Rogue Road, à pied : le désert autour de la carte, et la case de chaque endroit repéré. */
 import type Phaser from 'phaser';
-import type { FootId, GameState } from '@jeu-iso/shared';
-import { gridToScreen, spotsOf } from '@jeu-iso/shared';
-import { FONT_TITLE } from './skin.ts';
+import type { GameState } from '@jeu-iso/shared';
+import { gridToScreen, isFound, spotsOf } from '@jeu-iso/shared';
 
 const DEPTH = 1_900_000;
 const SAND = -6_000_000;
@@ -17,9 +16,8 @@ export class FootMarks {
   private readonly scene: Phaser.Scene;
   private readonly sand: Phaser.GameObjects.Graphics;
   private readonly rings: Phaser.GameObjects.Graphics;
-  private readonly names: Phaser.GameObjects.Text[] = [];
 
-  constructor(scene: Phaser.Scene, id: FootId) {
+  constructor(scene: Phaser.Scene) {
     this.scene = scene;
     // Le désert continue autour de la carte.
     this.sand = scene.add.graphics().setDepth(SAND);
@@ -37,34 +35,15 @@ export class FootMarks {
         .fillEllipse(p.x, p.y, 60 + noise(i, 3) * 200, 16 + noise(i, 4) * 40);
     }
     this.rings = scene.add.graphics().setDepth(DEPTH);
-    // Un numéro, le même que dans la liste : des noms se chevaucheraient.
-    spotsOf(id).forEach((p, i) => {
-      const at = gridToScreen(p.x, p.y, 0);
-      this.names.push(
-        scene.add
-          .text(at.x, at.y - 84, String(i + 1), {
-            fontFamily: FONT_TITLE,
-            fontSize: '30px',
-            fontStyle: 'bold',
-            color: '#ffe2a0',
-            stroke: '#1a100a',
-            strokeThickness: 7,
-          })
-          .setOrigin(0.5, 1)
-          .setDepth(DEPTH + 1),
-      );
-    });
   }
 
   sync(state: GameState): void {
     const walk = state.road?.walk;
     const g = this.rings.clear();
-    const zoom = this.scene.cameras.main.zoom;
     if (!walk) return;
     spotsOf(walk.id).forEach((p, i) => {
       const done = walk.done.includes(i);
-      this.names[i]?.setVisible(!done && !state.combat).setScale(1 / zoom);
-      if (done || state.combat) return;
+      if (done || state.combat || !isFound(walk, i)) return;
       const ring = [
         gridToScreen(p.x - 0.5, p.y - 0.5, 0),
         gridToScreen(p.x + 0.5, p.y - 0.5, 0),
@@ -78,6 +57,5 @@ export class FootMarks {
   destroy(): void {
     this.sand.destroy();
     this.rings.destroy();
-    for (const t of this.names) t.destroy();
   }
 }

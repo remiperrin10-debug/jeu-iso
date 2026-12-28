@@ -13,6 +13,8 @@ import { call, hurtVehicle, jolt } from './falls.ts';
 import { isCar } from './foeConvoy.ts';
 import { freeDeck } from './halt.ts';
 import {
+  CONVOY_BOTTOM,
+  CONVOY_TOP,
   ROAD_MAP,
   buggyOf,
   chariotsOf,
@@ -143,6 +145,39 @@ export function steerProblem(
     case 'dock':
       return lane === 'near' ? null : 'Il faut d’abord se coller au convoi.';
   }
+}
+
+/** Un ordre possible, et où il la mène : ce que l'on clique sur la route. */
+export interface SteerChoice {
+  order: SteerOrder;
+  to: SteerTo;
+  /** Coin de l'endroit où elle serait (ou du char visé). */
+  at: { x: number; y: number };
+  why: string | null;
+}
+
+/** Tout ce que ce conducteur peut lui demander, à sa place sur la route. */
+export function steerChoices(s: GameState, c: Creature): SteerChoice[] {
+  const own = buggyOf(s);
+  const out: SteerChoice[] = [];
+  const add = (order: SteerOrder, at: { x: number; y: number } | null, to: SteerTo = {}): void => {
+    if (at) out.push({ order, to, at: { x: at.x, y: at.y }, why: steerProblem(s, c, order, to) });
+  };
+  if (!own) {
+    for (const side of ['north', 'south'] as const) add('launch', launchSpot(s, c, side), { side });
+    return out;
+  }
+  const { side, lane, slot } = own;
+  if (!side || !lane || slot === undefined) return out;
+  for (let d = -BUGGY_REACH; d <= BUGGY_REACH; d++)
+    if (d && slot + d >= 0 && slot + d <= lastSlot(s))
+      add('slide', { x: slotX(s, slot + d), y: own.y }, { slot: slot + d });
+  add('lane', { x: own.x, y: laneY('guepe', side, lane === 'near' ? 'far' : 'near') });
+  const over = berth(s, own, side === 'north' ? 'south' : 'north', slot, ['near', 'far']);
+  if (over) add('cross', { x: slotX(s, over.slot), y: laneY('guepe', over.side, over.lane) });
+  for (const v of ramTargets(s)) add('ram', v, { vehicleId: v.id });
+  add('dock', { x: own.x, y: side === 'north' ? CONVOY_TOP : CONVOY_BOTTOM - 1 });
+  return out;
 }
 
 export function steer(ctx: Ctx, c: Creature, order: SteerOrder, to: SteerTo = {}): void {

@@ -465,7 +465,7 @@ export function siteAct(ctx: Ctx, c: Creature, act: SiteAct): void {
       if (n + f > 0)
         call(
           ctx,
-          `${c.name} vous prend ${n ? `${n} pièce${n > 1 ? 's' : ''}` : '1 braise'} et s’enfuit !`,
+          `On vous vole ! ${c.name} : ${n ? `${n} pièce${n > 1 ? 's' : ''}` : '1 braise'}`,
           'bad',
         );
       else log(ctx, 'info', `${c.name} fouille, et ne trouve rien.`);
@@ -481,7 +481,7 @@ export function siteAct(ctx: Ctx, c: Creature, act: SiteAct): void {
       if (c.carries && c.carries.works + c.carries.fuel > 0)
         call(ctx, `${c.name} disparaît avec ce qu’il a pris.`, 'bad');
       else log(ctx, 'info', `${c.name} disparaît.`);
-      ctx.events.push({ type: 'fell', creatureId: c.id, from, to: null });
+      ctx.events.push({ type: 'fell', creatureId: c.id, from, to: null, away: 'fled' });
       delete c.carries;
       c.leftBehind = true;
       c.mapId = ROADSIDE;

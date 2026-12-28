@@ -4,6 +4,7 @@
  * Le convoi reste fixe à l'écran, la route défile dessous. Les chars ennemis glissent le long de
  * bandes parallèles : proche (on saute à bord) ou lointaine, au nord ou au sud.
  */
+import type { RoadWon } from './won.ts';
 import type { FactionId, SceneId } from '../data/scenes.ts';
 import type { Pos } from '../grid/types.ts';
 import type { FootFx, FootId } from '../data/foot.ts';
@@ -176,7 +177,11 @@ export interface RoadScene {
 
 export interface WalkState {
   id: FootId;
-  /** Endroits déjà tentés. */
+  /** Ce que cache chaque place, tiré en descendant (rang dans FOOT_MAPS[id].spots). */
+  places?: number[];
+  /** Places déjà repérées : deux au départ, les autres en s'approchant. */
+  found?: number[];
+  /** Places déjà tentées. */
   done: number[];
   /** Ce que l'on rapporte, pour la halte. */
   gains: string[];
@@ -355,6 +360,8 @@ export interface RoadState {
     | 'over';
   /** La carte de la Route (absente : poursuites d'affilée, lot 2). */
   trip?: Trip;
+  /** Le dernier combat gagné, que l'écran raconte une fois (road/won.ts). */
+  won?: RoadWon;
   /** Avant l'abordage : on tire de loin (road/guns.ts). */
   salvo?: Salvo;
   /** Votre char, s'il vous en reste un ; `out` : il roule. */

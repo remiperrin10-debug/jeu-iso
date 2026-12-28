@@ -7,7 +7,7 @@ import type { EventRoll, GameState } from '@jeu-iso/shared';
 import {
   CHECK_NAMES,
   EXTORT,
-  FOOT_MAPS,
+  spotAt,
   fxLines,
   hintsOf,
   heroPointsOf,
@@ -44,8 +44,7 @@ function stakes(s: GameState, roll: EventRoll): Line[] {
       ? EXTORT
       : then.do === 'event'
         ? optionNow(s, then.option)
-        : road.walk &&
-          FOOT_MAPS[road.walk.id].spots[then.spot]?.options.find((o) => o.id === then.option);
+        : road.walk && spotAt(road.walk, then.spot)?.options.find((o) => o.id === then.option);
   if (!option) return [];
   // Une aventure ne dit jamais tout d'avance.
   const exact =

@@ -11,7 +11,7 @@ import {
   createWorld,
   parseTmj,
 } from '@jeu-iso/shared';
-import { MAP_FILES, START_MAP, START_SPAWN } from './config.ts';
+import { MAP_FILES, START_MAP, START_SPAWN, colorCrew, setCustomColor } from './config.ts';
 import { Lobby } from './lobby/lobby.ts';
 import { api } from './net/api.ts';
 import { connectPartie } from './net/online.ts';
@@ -35,6 +35,7 @@ import { HeroStrip } from './ui/heroStrip.ts';
 import { ViewBar } from './ui/viewBar.ts';
 import { SurvivalPanel } from './ui/survivalPanel.ts';
 import { RoadPanel } from './ui/roadPanel.ts';
+import { speakRoad } from './ui/words.ts';
 // Après les autres feuilles de style : habillage des panneaux.
 import './ui/skin.css';
 import './ui/hud.css';
@@ -111,6 +112,19 @@ interface SavedPartie {
 }
 
 function startGame(session: Session, saved: SavedPartie | null = null): void {
+  if (session.state.road) {
+    speakRoad();
+    const paint = (s: GameState): void => {
+      const hero = s.creatures.find((c) => c.id === s.survival?.heroId);
+      setCustomColor(hero?.id ?? '', hero?.color);
+      colorCrew(
+        hero?.id,
+        s.creatures.filter((c) => c.companion).map((c) => c.id),
+      );
+    };
+    paint(session.state);
+    session.subscribe(paint);
+  }
   keepTypingInFields();
   const game = new Phaser.Game({
     type: Phaser.AUTO,

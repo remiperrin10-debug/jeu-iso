@@ -671,6 +671,17 @@ Après le test joueur, lot C : la carte à indices et les aventures pas à pas.
 - **Indices** : deux vrais au plus, et un faux une fois sur deux environ ; danger estimé à un cran près ; couronne parfois fausse. `Stop.clear` : 1, plus d'indice faux et l'on sait si l'on se battra ; 2, tout est su. Seul le boss est certain.
 - **Écrire une aventure** : l'événement dans `data/roadEvents.ts`, son approche dans `data/adventures`, au moins un paysage. `rogueRoad11.test.ts` vérifie le reste.
 
+Après le test joueur, lot D : la mise en scène.
+
+- **Tout se clique sur la route** (`ui/worldTags.ts`) : une couche HTML suit la caméra et porte des étiquettes posées sur le décor. Elle sert à la salve (`ui/salvoPanel.ts`), à la Guêpe et aux ordres de Treize (`ui/waspPanel.ts`, `steerChoices`), aux lieux à pied (`ui/walkPanel.ts`) et aux wagons à la halte (`haltTags`).
+- **Ce qui se passe se voit** : `salvoShot` et `potShot` (le trait et le pot volent avant leurs dégâts), `roadSight` (l'arche et le pont arrivent), `vehicleLost.wreck` (une épave, au ralenti), `fell.away` (enfui ou emporté, et non tombé). Dessins dans `render/roadShow.ts` ; la caméra y va puis revient (`goSee`, `lookBack` dans `WorldScene`).
+- **Rideaux** (`ui/curtain.ts`) : la phrase d'un chef avant le combat (`speech`), « Passés ! » après (`road.won`, écrit par `road/won.ts`), la fin et le début d'un acte. Entrée ou un clic les ferme.
+- **À pied** : dix endroits par carte (`data/foot.ts` et `data/footMore.ts`), cinq places tirées à la descente (`walk.places`). On ne voit que ce que l'on a repéré à 30 ft (`walk.found`) ; il reste toujours un passager possible.
+- **Halte** : quatre onglets, le lieu, le convoi, l'équipe, le journal.
+- **Couleurs** : sur la Route, chaque recrue reçoit une couleur loin de celle du héros (`colorCrew` dans `config.ts`), en cadre de son portrait partout.
+- **Mots** : les héros, les sorts et les objets viennent de la survie. `ui/words.ts` remplace « vague » et « cœur » par les mots de la Route, dans les panneaux (`h`) comme sur la carte (`setText`). Ailleurs, rien ne change.
+- Tests : `rogueRoad12.test.ts`.
+
 ## Structure du dépôt
 
 ```

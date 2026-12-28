@@ -30,12 +30,17 @@ function pick(x: number, y: number): number {
 const isRoad = (index: MapIndex): boolean =>
   index.def.id === ROAD_MAP || index.def.id.startsWith('pied-');
 
+/** Ce que cache chaque place de la carte à pied affichée (`road.walk.places`). */
+let places: readonly number[] = [];
+export const setFootPlaces = (list: readonly number[] | undefined): void =>
+  void (places = list ?? []);
+
 /** Rogue Road, à pied : l'objet de chaque endroit à voir. */
 function footProp(mapId: string, cell: Cell): string | undefined {
   const map = FOOT_MAPS[mapId as FootId] as FootMap | undefined;
   if (!map) return undefined;
   const i = spotsOf(map.id).findIndex((p) => p.x === cell.x && p.y === cell.y);
-  return map.spots[i]?.prop;
+  return i < 0 ? undefined : map.spots[places[i] ?? i]?.prop;
 }
 
 export function propOf(index: MapIndex, cell: Cell): Prop | null {

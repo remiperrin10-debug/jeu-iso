@@ -1,5 +1,7 @@
 /** Petites fonctions des panneaux HTML : créer un élément, un bouton, un portrait. */
+import { characterColor, cssColor } from '../config.ts';
 import { portraitUrl } from '../render/art.ts';
+import { words } from './words.ts';
 
 export type Child = Node | string | null | undefined | false;
 type Attrs = Record<string, string | boolean | ((e: Event) => void) | undefined>;
@@ -11,16 +13,23 @@ export function h(tag: string, attrs: Attrs = {}, ...children: Child[]): HTMLEle
     if (typeof v === 'function') el.addEventListener(k.replace(/^on/, ''), v);
     else if (v === true) el.setAttribute(k, '');
     else if (k === 'class') el.className = v;
-    else el.setAttribute(k, v);
+    else el.setAttribute(k, k === 'title' ? words(v) : v);
   }
-  for (const c of children) if (c !== null && c !== undefined && c !== false) el.append(c);
+  for (const c of children)
+    if (c !== null && c !== undefined && c !== false)
+      el.append(typeof c === 'string' ? words(c) : c);
   return el;
 }
 
-/** Habillage : portrait peint d'un personnage (rien si l'image n'existe pas). */
-export function portraitImg(id: string): HTMLElement | null {
+/**
+ * Habillage : portrait peint d'un personnage (rien si l'image n'existe pas). `who` : cadre à la
+ * couleur de ce personnage, car deux visages se ressemblent parfois.
+ */
+export function portraitImg(id: string, who?: string): HTMLElement | null {
   const src = portraitUrl(id);
-  return src ? h('img', { class: 'gp-portrait', src, alt: '' }) : null;
+  if (!src) return null;
+  const style = who ? `border: 2px solid ${cssColor(characterColor(who))}` : undefined;
+  return h('img', { class: 'gp-portrait', src, alt: '', style });
 }
 
 /**

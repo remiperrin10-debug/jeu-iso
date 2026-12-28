@@ -7,7 +7,6 @@ import {
   answersLine,
   cardKind,
   goodsIcon,
-  onRoad,
   rarityName,
   roadCardIcon,
   servesLine,
@@ -62,7 +61,7 @@ function face(v: PrizeView, x: RoadPrize): { rar: number; parts: (HTMLElement | 
       ),
       h('span', { class: 'pic' }, goodsIcon(r.id)),
       h('b', {}, r.label),
-      h('span', { class: 'desc' }, onRoad(r.description)),
+      h('span', { class: 'desc' }, r.description),
       who
         ? h('small', { class: 'plus' }, `${servesLine(s, world, r.id)} Dans le sac de ${who.name}.`)
         : null,

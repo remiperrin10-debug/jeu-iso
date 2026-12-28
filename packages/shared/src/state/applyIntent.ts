@@ -58,6 +58,7 @@ import { samePos, toPos } from '../grid/mapIndex.ts';
 import { isValidStep } from '../grid/neighbors.ts';
 import type { Cell } from '../grid/types.ts';
 import { choosePrize } from '../road/prizes.ts';
+import { noticeSpots } from '../road/walk.ts';
 import { createRoller } from '../rules/dice.ts';
 import { pathCostFeet, stridesNeeded } from '../rules/movement.ts';
 import { livingOnMap, placeAround } from './formation.ts';
@@ -136,7 +137,10 @@ export function applyIntent(
           `${name} est en pleine conversation (Partir pour la quitter).`,
         );
       }
-      return withCtx(applyMove(state, intent, world), world, closeDialogueIfStale);
+      return withCtx(applyMove(state, intent, world), world, (ctx) => {
+        closeDialogueIfStale(ctx);
+        if (ctx.s.road?.walk) noticeSpots(ctx, intent.path);
+      });
     }
     case 'setReactions':
       return applySetReactions(state, intent);
