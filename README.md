@@ -732,6 +732,14 @@ Retours de Rémi du 28/12/2026.
 - **Lance-flammes** (13 h 13) : DD de Réflexes 15 + niveau de l'équipe.
 - Tests : `rogueRoad17.test.ts`.
 
+### Page d'accueil (28/12/2026)
+
+- **Images** : cadre, médaillon et titre peints par Rémi avec Gemini (`tools/assets/sources/accueil-*.jpg`), assemblés par `python3 tools/assets/accueil.py` : la scène entre dans l'anneau, la corne passe devant, le titre perd son fond magenta.
+- **Boutons** (`lobby/title.ts`, `title.css`) : le jeu écrit le texte sur les six plaques vides, en pourcentages de l'image. Nouvelle route (demande avant d'effacer une route en cours), Continuer (éteint sans route), Classement, Survie, Réglages, Compte.
+- **Serveur** : l'accueil s'affiche tout de suite ; seuls Classement, Survie et Compte attendent sa réponse. La Route se joue hors ligne.
+- **Écrans** : l'image garde ses proportions, la même floue autour ; sur un écran en hauteur, titre, médaillon et boutons s'empilent.
+- Les réglages communs au menu de la partie sont dans `ui/settingRows.ts`.
+
 ## Structure du dépôt
 
 ```

@@ -9,8 +9,8 @@
   padding: 6vh 16px 40px;
   box-sizing: border-box;
   background:
-    radial-gradient(1200px 600px at 50% -10%, #3a2a18 0%, transparent 60%),
-    radial-gradient(900px 500px at 100% 110%, #2a1c10 0%, transparent 55%), #120d09;
+    linear-gradient(rgba(10, 7, 5, 0.74), rgba(10, 7, 5, 0.86)),
+    url('/images/ui/accueil.webp') center / cover fixed #120d09;
   color: #ecdfc4;
   font-family: 'Texte Jeu', Arial, sans-serif;
   font-size: 16px;
@@ -19,6 +19,11 @@
 .acc.hidden,
 .acc .hidden {
   display: none !important;
+}
+.acc:not(.at-title) > .ti,
+.acc.at-title > .acc-card {
+  margin: auto 0;
+  display: none;
 }
 .acc-sound {
   position: fixed;
@@ -55,6 +60,9 @@
   letter-spacing: 0.5px;
   color: #f3d68c;
   text-shadow: 0 2px 0 #000;
+}
+.acc .acc-page {
+  margin-bottom: 14px;
 }
 .acc h2 {
   margin: 0 0 10px;

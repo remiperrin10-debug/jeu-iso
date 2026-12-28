@@ -7,6 +7,7 @@ import {
   LAST_STAGE,
   createRoadState,
   ghostFrom,
+  legOf,
   createSurvivalState,
   createWorld,
   parseTmj,
@@ -232,7 +233,7 @@ function playEssai(world: World): void {
   const url = new URL(window.location.href);
   url.search = '?essai=magicien';
   window.history.replaceState(null, '', url.toString());
-  document.title = 'Jeu iso — essai du magicien niveau 3';
+  document.title = 'Rogue Riders — essai du magicien niveau 3';
   startGame(
     new Session(
       world,
@@ -263,7 +264,7 @@ async function newSurvivalRun(daily: boolean, same = false): Promise<void> {
 function playSurvivalTrial(world: World): void {
   const seed = Math.floor(Math.random() * 1_000_000) + 1;
   const defi = new URLSearchParams(window.location.search).get('defi') !== null;
-  document.title = 'Jeu iso — survie (essai sans sauvegarde)';
+  document.title = 'Rogue Riders — survie (essai sans sauvegarde)';
   startGame(
     new Session(
       world,
@@ -295,6 +296,20 @@ function lostConvoy(): GhostConvoy | undefined {
     return g && Array.isArray(g.wagons) && Array.isArray(g.recruits) ? g : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** « Ost, acte I, étape 3 » : la route qui attend, ou null. */
+function roadInProgress(): string | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(ROAD_KEY) ?? 'null') as GameState | null;
+    const { road, survival } = s ?? {};
+    if (!road || road.step === 'over' || !survival?.hero) return null;
+    const { trip } = road;
+    if (!trip) return survival.hero.name;
+    return `${survival.hero.name}, acte ${'I'.repeat(trip.act ?? 1)}, étape ${legOf(trip)}`;
+  } catch {
+    return null;
   }
 }
 
@@ -355,8 +370,8 @@ async function playSaved(code: string): Promise<void> {
   url.search = `?partie=${r.code}${same}`;
   window.history.replaceState(null, '', url.toString());
   document.title = r.state.survival
-    ? `Jeu iso — survie ${r.code}`
-    : `Jeu iso — partie solo ${r.code}`;
+    ? `Rogue Riders — survie ${r.code}`
+    : `Rogue Riders — partie solo ${r.code}`;
   startGame(session, { code: r.code, saver });
 }
 
@@ -379,7 +394,7 @@ async function playOnline(code: string): Promise<void> {
   const url = new URL(window.location.href);
   url.search = `?partie=${init.code}`;
   window.history.replaceState(null, '', url.toString());
-  document.title = `Jeu iso — partie ${init.code}`;
+  document.title = `Rogue Riders — partie ${init.code}`;
   new OnlinePanel(session, room, init.code);
   startGame(session, { code: init.code, saver: null });
 }
@@ -398,7 +413,11 @@ if (params.get('essai') === 'magicien') {
     playSolo: () => void worldPromise.then(playSolo),
     playEssai: () => void worldPromise.then(playEssai),
     playTrial: () => void worldPromise.then(playSurvivalTrial),
-    playRoad: () => void worldPromise.then(playRoad),
+    playRoad: (fresh) => {
+      if (fresh) forgetRoad();
+      void worldPromise.then(playRoad);
+    },
+    road: roadInProgress,
     playOnline,
     playSaved,
   }).start();

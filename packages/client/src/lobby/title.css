@@ -1,0 +1,309 @@
+/* Page d'accueil : positions relevées sur l'image de 2576 × 1449 (tools/assets/accueil.py). */
+.ti {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #0a0807;
+}
+/* Écran plus large ou plus haut que l'image : la même, floue, derrière. */
+.ti::before {
+  content: '';
+  position: absolute;
+  inset: -40px;
+  background: url('/images/ui/accueil.webp') center / cover;
+  filter: blur(26px) brightness(0.4);
+}
+.ti-stage {
+  position: relative;
+  width: min(100vw, 177.78vh);
+  aspect-ratio: 2576 / 1449;
+  background: url('/images/ui/accueil.webp') center / 100% 100%;
+  container-type: inline-size;
+}
+.ti-name {
+  position: absolute;
+  left: 27.1%;
+  top: 7.1%;
+  width: 45.8%;
+  margin: 0;
+  filter: drop-shadow(0 0.35cqw 0.4cqw rgba(0, 0, 0, 0.85));
+}
+.acc .ti-name,
+.ti-name img {
+  display: block;
+}
+.ti-name img {
+  width: 100%;
+}
+.ti-medal {
+  display: none;
+}
+
+/* Les six plaques. */
+.ti-btn {
+  position: absolute;
+  width: 27.6%;
+  height: 11.6%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15cqw;
+  border: 0;
+  background: none;
+  color: #e6d3a6;
+  font-family: Cinzel, Georgia, serif;
+  font-weight: 700;
+  text-shadow:
+    0 0.12cqw 0 #000,
+    0 0 0.6cqw rgba(0, 0, 0, 0.9);
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    text-shadow 0.15s;
+}
+.ti-btn.left {
+  left: 8.6%;
+  padding: 0 1.9% 0 0;
+}
+.ti-btn.right {
+  right: 8.55%;
+  padding: 0 0 0 1.9%;
+}
+.ti-1,
+.ti-4 {
+  top: 37.1%;
+}
+.ti-2,
+.ti-5 {
+  top: 50.5%;
+}
+.ti-3,
+.ti-6 {
+  top: 63.9%;
+}
+.ti-label {
+  position: relative;
+  font-size: 1.95cqw;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ti-sub {
+  position: relative;
+  font-family: 'Texte Jeu', Arial, sans-serif;
+  font-weight: 500;
+  font-size: max(1.08cqw, 11px);
+  color: #c9b68d;
+  white-space: nowrap;
+}
+/* La braise qui s'allume dans la plaque : ses bords suivent ceux de l'image. */
+.ti-btn::before {
+  content: '';
+  position: absolute;
+  inset: 9% 0 9% 2.2%;
+  background: radial-gradient(
+    ellipse at 50% 120%,
+    rgba(255, 132, 40, 0.62),
+    rgba(190, 74, 16, 0.2) 60%,
+    transparent 82%
+  );
+  opacity: 0;
+  transition: opacity 0.18s;
+}
+.ti-btn.right::before {
+  inset: 9% 2.2% 9% 0;
+}
+.ti-1::before {
+  clip-path: polygon(4% 0, 98% 0, 89% 100%, 4% 100%, 0 82%, 0 18%);
+}
+.ti-2::before {
+  clip-path: polygon(4% 0, 87% 0, 86% 50%, 87% 100%, 4% 100%, 0 82%, 0 18%);
+}
+.ti-3::before {
+  clip-path: polygon(4% 0, 89% 0, 98% 100%, 4% 100%, 0 82%, 0 18%);
+}
+.ti-4::before {
+  clip-path: polygon(96% 0, 2% 0, 11% 100%, 96% 100%, 100% 82%, 100% 18%);
+}
+.ti-5::before {
+  clip-path: polygon(96% 0, 13% 0, 14% 50%, 13% 100%, 96% 100%, 100% 82%, 100% 18%);
+}
+.ti-6::before {
+  clip-path: polygon(96% 0, 11% 0, 2% 100%, 96% 100%, 100% 82%, 100% 18%);
+}
+.ti-btn:not(:disabled):is(:hover, :focus-visible) {
+  color: #fff3cf;
+  text-shadow:
+    0 0.12cqw 0 #000,
+    0 0 1cqw rgba(255, 150, 60, 0.85);
+  outline: 0;
+}
+.ti-btn:not(:disabled):is(:hover, :focus-visible)::before {
+  opacity: 1;
+}
+.ti-btn:not(:disabled):active .ti-label {
+  transform: translateY(0.12cqw);
+}
+.ti-btn:disabled {
+  color: #7d7261;
+  cursor: default;
+}
+
+/* Le compte et le son, sous le médaillon. */
+.ti-foot {
+  position: absolute;
+  left: 25%;
+  right: 25%;
+  bottom: 6.6%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: max(1.1cqw, 12px);
+  color: #d8c7a0;
+  text-shadow: 0 1px 2px #000;
+}
+.acc .ti-status {
+  margin: 0;
+}
+.ti-foot .acc-sound {
+  position: static;
+  padding: 3px 9px;
+  font-size: inherit;
+  background: rgba(12, 8, 5, 0.6);
+}
+
+/* Les hublots respirent, quelques étincelles montent devant la bête. */
+.ti-ember {
+  position: absolute;
+  bottom: 2.9%;
+  width: 7%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 140, 40, 0.55), transparent 65%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  animation: ti-breathe 3.6s ease-in-out infinite;
+}
+.ti-ember.left {
+  left: 1%;
+}
+.ti-ember.right {
+  right: 1%;
+  animation-delay: -1.5s;
+}
+.ti-sparks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ti-sparks i {
+  position: absolute;
+  bottom: 18%;
+  width: 0.16cqw;
+  height: 0.16cqw;
+  min-width: 2px;
+  min-height: 2px;
+  border-radius: 50%;
+  background: #ffb35a;
+  box-shadow: 0 0 0.5cqw 0.1cqw rgba(255, 120, 30, 0.8);
+  opacity: 0;
+  animation: ti-rise 6s linear infinite;
+}
+@keyframes ti-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes ti-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  12% {
+    opacity: 0.9;
+  }
+  60% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-4cqw, -24cqw);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ti-ember,
+  .ti-sparks i {
+    animation: none;
+  }
+}
+
+/* Téléphone tenu droit : titre, médaillon, puis les boutons les uns sous les autres. */
+@media (max-aspect-ratio: 1 / 1) {
+  .ti {
+    overflow: auto;
+    place-items: start center;
+  }
+  .ti::before {
+    position: fixed;
+  }
+  .ti-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: min(100vw, 560px);
+    aspect-ratio: auto;
+    min-height: 100%;
+    padding: 4vh 18px 20px;
+    box-sizing: border-box;
+    background: none;
+  }
+  .ti-name {
+    position: static;
+    width: 100%;
+  }
+  .ti-medal {
+    display: block;
+    width: min(74%, 44vh);
+    margin: 2vh 0;
+  }
+  .ti-ember,
+  .ti-sparks {
+    display: none;
+  }
+  .ti-plates {
+    width: 100%;
+    display: grid;
+    gap: 9px;
+  }
+  .ti-btn,
+  .ti-btn.left,
+  .ti-btn.right {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: auto;
+    min-height: 54px;
+    padding: 6px 10px;
+    border: 2px solid #a5987c;
+    background: rgba(20, 16, 14, 0.92);
+  }
+  .ti-btn::before,
+  .ti-btn.right::before {
+    inset: 0;
+    clip-path: none;
+  }
+  .ti-label {
+    font-size: 19px;
+  }
+  .ti-foot {
+    position: static;
+    margin-top: 16px;
+    font-size: 14px;
+    flex-wrap: wrap;
+  }
+}

@@ -10,7 +10,10 @@ import type { PublicUser } from '../net/api.ts';
 import { api, copyText, getToken, inviteLink, setToken } from '../net/api.ts';
 import { SoloPartieError } from '../net/online.ts';
 import { changeSettings, onSettings, settings } from '../settings.ts';
+import { credits, soundSettings } from '../ui/soundPanel.ts';
+import { speedRow, viewRows } from '../ui/settingRows.ts';
 import { FULL_MENU } from '../vitrine.ts';
+import { Title } from './title.ts';
 
 export interface LobbyHooks {
   /** Lance le jeu seul, hors ligne. */
@@ -21,8 +24,10 @@ export interface LobbyHooks {
   playSaved(code: string): Promise<void>;
   /** Run de survie sans compte ni sauvegarde. */
   playTrial(): void;
-  /** Rogue Riders : avec ou sans compte, gardé dans ce navigateur. */
-  playRoad(): void;
+  /** Rogue Riders : avec ou sans compte, gardé dans ce navigateur. `fresh` : on repart de zéro. */
+  playRoad(fresh: boolean): void;
+  /** La route en cours, en quelques mots ; null s'il n'y en a pas. */
+  road(): string | null;
   /** Lot 7 : essai du magicien de niveau 3 et des convocations (hors ligne). */
   playEssai(): void;
 }
@@ -136,6 +141,9 @@ function when(iso: string): string {
   return `le ${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`;
 }
 
+/** Les écrans de l'accueil. Classement, survie et compte attendent le serveur. */
+type Page = 'title' | 'fresh' | 'survival' | 'ranking' | 'account' | 'settings';
+
 export class Lobby {
   private readonly hooks: LobbyHooks;
   private readonly root: HTMLElement;
@@ -145,6 +153,11 @@ export class Lobby {
   private mode: 'login' | 'register' = 'login';
   private refreshTimer = 0;
   private urlCode: string;
+  private page: Page = 'title';
+  private net: 'waiting' | 'offline' | 'ready' = 'waiting';
+  private netError = '';
+  private readonly title = new Title();
+  private readonly mute: HTMLElement;
 
   constructor(hooks: LobbyHooks) {
     this.hooks = hooks;
@@ -161,8 +174,195 @@ export class Lobby {
     };
     label();
     onSettings(label);
-    this.root = h('div', { class: 'acc', id: 'accueil' }, this.card, mute);
+    this.mute = mute;
+    this.root = h('div', { class: 'acc', id: 'accueil' }, this.title.el, this.card, mute);
     document.body.append(this.root);
+    window.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || this.root.classList.contains('hidden') || this.page === 'title')
+        return;
+      this.open('title');
+    });
+    // Un choix de réglage redessine la page ; les volumes se règlent sur place.
+    let seen = settings();
+    onSettings((s) => {
+      const same =
+        s.speed === seen.speed &&
+        s.tactical === seen.tactical &&
+        s.edge === seen.edge &&
+        s.help === seen.help;
+      seen = s;
+      if (!same && this.page === 'settings' && !this.root.classList.contains('hidden'))
+        this.showSettings();
+    });
+  }
+
+  // ------------------------------------------------------------------ page d'accueil
+
+  /** Change d'écran ; ceux qui demandent le serveur ou un compte le disent d'abord. */
+  private open(page: Page): void {
+    this.page = page;
+    if (page === 'title') return this.showTitle();
+    if (page === 'settings') return this.showSettings();
+    if (this.net === 'waiting') return this.showWaiting();
+    if (this.net === 'offline') return this.showOffline(this.netError);
+    if (!this.user)
+      return this.showAuth(
+        page === 'ranking' ? 'Connecte-toi pour voir le classement et y entrer.' : '',
+      );
+    if (page === 'survival') this.renderHome();
+    else if (page === 'ranking') this.showRanking();
+    else this.showAccount();
+  }
+
+  private showTitle(): void {
+    window.clearInterval(this.refreshTimer);
+    this.root.classList.add('at-title');
+    this.title.foot.append(this.mute);
+    const road = this.hooks.road();
+    const start = (fresh: boolean) => () => {
+      this.hide();
+      this.hooks.playRoad(fresh);
+    };
+    this.title.show(
+      [
+        { label: 'Nouvelle route', pick: road ? () => this.askFresh(road) : start(true) },
+        {
+          label: 'Continuer',
+          ...(road ? { sub: road } : { off: 'Aucune route en cours dans ce navigateur' }),
+          pick: start(false),
+        },
+        { label: 'Classement', pick: () => this.open('ranking') },
+        { label: 'Survie', pick: () => this.open('survival') },
+        { label: 'Réglages', pick: () => this.open('settings') },
+        { label: 'Compte', pick: () => this.open('account') },
+      ],
+      this.net === 'waiting'
+        ? 'Connexion au serveur…'
+        : this.net === 'offline'
+          ? 'Hors ligne : la Route se joue quand même'
+          : this.user
+            ? `Connecté : ${this.user.pseudo}`
+            : 'Sans compte : la Route reste dans ce navigateur',
+    );
+  }
+
+  /** Une route est en cours : la nouvelle l'effacerait. */
+  private askFresh(road: string): void {
+    this.page = 'fresh';
+    this.render(
+      true,
+      ...this.head('Nouvelle route'),
+      h('p', {}, 'Une route est déjà en cours : ', h('b', {}, road), '.'),
+      h('p', { class: 'warn' }, 'En commencer une autre l’efface, sans la mettre au classement.'),
+      h(
+        'div',
+        { class: 'acc-foot' },
+        h(
+          'button',
+          {
+            class: 'btn primary',
+            type: 'button',
+            onclick: () => {
+              this.hide();
+              this.hooks.playRoad(false);
+            },
+          },
+          'Continuer celle-ci',
+        ),
+        h(
+          'button',
+          {
+            class: 'btn danger',
+            type: 'button',
+            onclick: () => {
+              this.hide();
+              this.hooks.playRoad(true);
+            },
+          },
+          'L’effacer et repartir',
+        ),
+        this.backButton(),
+      ),
+    );
+  }
+
+  private backButton(): HTMLElement {
+    return h(
+      'button',
+      { class: 'btn', type: 'button', onclick: () => this.open('title') },
+      'Retour à l’accueil',
+    );
+  }
+
+  private showSettings(): void {
+    this.page = 'settings';
+    this.render(
+      false,
+      ...this.head('Réglages'),
+      soundSettings(),
+      speedRow(),
+      ...viewRows(),
+      h('details', {}, h('summary', {}, 'Crédits'), ...credits()),
+      h('div', { class: 'acc-foot' }, this.backButton()),
+    );
+  }
+
+  private showRanking(): void {
+    this.roadScores = h('div', { class: 'acc-daily-scores' });
+    this.scoresBox = h('div', { class: 'acc-scores' });
+    this.render(
+      false,
+      ...this.head('Classement'),
+      h('div', { class: 'acc-box' }, h('h2', {}, 'La Route'), this.roadScores),
+      this.scoresBox,
+      h('div', { class: 'acc-foot' }, this.backButton()),
+    );
+    void this.refreshRoad();
+    void this.refreshScores();
+  }
+
+  private showAccount(): void {
+    const user = this.user;
+    if (!user) return this.showAuth();
+    this.homeMsg = h('p', { class: 'msg' });
+    const act = (label: string, pick: () => void): HTMLElement =>
+      h('button', { class: 'btn', type: 'button', onclick: pick }, label);
+    this.render(
+      true,
+      ...this.head('Compte'),
+      h(
+        'p',
+        {},
+        'Connecté : ',
+        h('b', {}, user.pseudo),
+        ' ',
+        user.admin ? h('span', { class: 'tag' }, 'admin') : null,
+      ),
+      this.homeMsg,
+      h(
+        'div',
+        { class: 'acc-foot' },
+        act('Changer de mot de passe', () => this.showPassword()),
+        user.admin ? act('Administration', () => void this.showAdmin()) : null,
+        act('Se déconnecter', () => void this.logout()),
+        this.backButton(),
+      ),
+    );
+  }
+
+  /** Le serveur gratuit dort quand personne ne joue. */
+  private showWaiting(): void {
+    this.render(
+      true,
+      ...this.head(),
+      h('p', {}, h('span', { class: 'acc-spinner' }), 'Connexion au serveur…'),
+      h(
+        'p',
+        { class: 'hint' },
+        'Le serveur gratuit se met en veille quand personne ne joue : il peut mettre jusqu’à une minute à se réveiller.',
+      ),
+      h('div', { class: 'acc-foot' }, this.backButton()),
+    );
   }
 
   hide(): void {
@@ -170,12 +370,21 @@ export class Lobby {
     this.root.classList.add('hidden');
   }
 
-  private head(sub = 'Tactique au tour par tour · règles Pathfinder 2e'): HTMLElement[] {
-    return [h('h1', {}, 'Jeu iso'), h('p', { class: 'acc-sub' }, sub)];
+  /** En-tête d'une fiche : le nom de l'écran, ou celui du jeu. */
+  private head(page = ''): HTMLElement[] {
+    return page
+      ? [h('h1', { class: 'acc-page' }, page)]
+      : [
+          h('h1', {}, 'Rogue Riders'),
+          h('p', { class: 'acc-sub' }, 'Tactique au tour par tour · règles Pathfinder 2e'),
+        ];
   }
 
   private render(narrow: boolean, ...nodes: Child[]): void {
     window.clearInterval(this.refreshTimer);
+    this.root.classList.remove('at-title');
+    this.root.append(this.mute);
+    this.root.scrollTop = 0;
     this.card.className = narrow ? 'acc-card narrow' : 'acc-card';
     this.card.replaceChildren(...nodes.filter((n): n is Node | string => !!n));
   }
@@ -204,29 +413,34 @@ export class Lobby {
   // ------------------------------------------------------------------ démarrage
 
   async start(): Promise<void> {
-    const slow = window.setTimeout(() => {
-      const hint = this.card.querySelector('.hint');
-      if (hint)
-        hint.textContent =
-          'Le serveur gratuit se met en veille quand personne ne joue : il peut mettre jusqu’à une minute à se réveiller.';
-    }, 3000);
-    this.render(
-      true,
-      ...this.head(),
-      h('p', {}, h('span', { class: 'acc-spinner' }), 'Connexion au serveur…'),
-      h('p', { class: 'hint' }, ''),
-      h('div', { class: 'acc-foot' }, this.roadButton('btn primary'), this.soloButton()),
-    );
+    this.net = 'waiting';
+    // Lien d'invitation : on attend le serveur, puis on rejoint. Sinon, l'accueil tout de suite.
+    if (this.urlCode) this.showWaiting();
+    else this.open(this.page);
     const info = await api<{ base: 'postgres' | 'memoire' }>('/api/info', { timeoutMs: 75000 });
-    window.clearTimeout(slow);
-    if (!info.ok) return this.showOffline(info.error);
+    if (!info.ok) return this.settle('offline', info.error);
     this.base = info.base;
-    if (!getToken()) return this.showAuth();
-    const me = await api<{ user: PublicUser }>('/api/auth/moi');
-    if (me.ok) return this.enter(me.user, true);
-    if (me.needAuth) setToken(null);
-    if (!me.ok && me.offline) return this.showOffline(me.error);
-    this.showAuth();
+    if (getToken()) {
+      const me = await api<{ user: PublicUser }>('/api/auth/moi');
+      if (me.ok) this.user = me.user;
+      else if (me.offline) return this.settle('offline', me.error);
+      else if (me.needAuth) setToken(null);
+    }
+    this.settle('ready');
+  }
+
+  /** Le serveur a répondu (ou pas) : l'écran ouvert entre-temps se complète. */
+  private settle(net: 'offline' | 'ready', error = ''): void {
+    this.net = net;
+    this.netError = error;
+    if (this.root.classList.contains('hidden')) return;
+    if (this.urlCode) {
+      if (net === 'offline') return this.showOffline(error);
+      if (this.user) return void this.enter(this.user, true);
+      return this.showAuth();
+    }
+    // Ces deux écrans ne dépendent pas du serveur : on n'y touche pas.
+    if (this.page !== 'settings' && this.page !== 'fresh') this.open(this.page);
   }
 
   private showOffline(error: string): void {
@@ -249,6 +463,7 @@ export class Lobby {
           'Réessayer',
         ),
         this.soloButton('btn primary'),
+        this.backButton(),
       ),
     );
   }
@@ -286,7 +501,7 @@ export class Lobby {
       { class: 'btn primary big', type: 'submit' },
       'Se connecter',
     ) as HTMLButtonElement;
-    const msg = h('p', { class: 'msg' }, message);
+    const msg = h('p', { class: 'msg' });
     const tabLogin = h('button', { type: 'button', class: 'on' }, 'Connexion');
     const tabReg = h('button', { type: 'button' }, 'Créer un compte');
     const setMode = (m: 'login' | 'register'): void => {
@@ -352,7 +567,8 @@ export class Lobby {
     });
     this.render(
       true,
-      ...this.head(),
+      ...this.head('Compte'),
+      message ? h('p', { class: 'warn' }, message) : null,
       this.urlCode
         ? h('p', { class: 'warn' }, `Connecte-toi pour rejoindre la partie ${this.urlCode}.`)
         : null,
@@ -364,7 +580,12 @@ export class Lobby {
         { class: 'hint' },
         'Mot de passe oublié ? Demande à l’administrateur (le tout premier compte créé) de le réinitialiser.',
       ),
-      h('div', { class: 'acc-foot' }, this.roadButton('btn primary'), this.soloButton()),
+      h(
+        'div',
+        { class: 'acc-foot' },
+        this.page === 'survival' ? this.soloButton() : null,
+        this.backButton(),
+      ),
     );
     window.setTimeout(() => pseudo.focus(), 30);
   }
@@ -374,6 +595,7 @@ export class Lobby {
     await api('/api/auth/deconnexion', { method: 'POST' });
     setToken(null);
     this.user = null;
+    this.page = 'account';
     this.showAuth('Tu es déconnecté.');
   }
 
@@ -392,7 +614,8 @@ export class Lobby {
       await this.join(code);
       return;
     }
-    this.renderHome();
+    // Connecté depuis « Compte » : retour à l'accueil ; sinon, à l'écran demandé.
+    this.open(this.page === 'account' ? 'title' : this.page);
   }
 
   private homeMsg: HTMLElement | null = null;
@@ -413,6 +636,7 @@ export class Lobby {
   private renderHome(): void {
     const user = this.user;
     if (!user) return this.showAuth();
+    this.page = 'survival';
     const code = h('input', {
       class: 'code-input',
       maxlength: '4',
@@ -447,7 +671,7 @@ export class Lobby {
     this.scoresBox = h('div', { class: 'acc-scores' });
     this.render(
       false,
-      ...this.head(),
+      ...this.head('Survie'),
       h(
         'div',
         { class: 'acc-bar' },
@@ -459,20 +683,8 @@ export class Lobby {
         ),
         h(
           'button',
-          { class: 'btn sm', type: 'button', onclick: () => this.showPassword() },
-          'Mot de passe',
-        ),
-        user.admin
-          ? h(
-              'button',
-              { class: 'btn sm', type: 'button', onclick: () => void this.showAdmin() },
-              'Administration',
-            )
-          : null,
-        h(
-          'button',
-          { class: 'btn sm', type: 'button', onclick: () => void this.logout() },
-          'Se déconnecter',
+          { class: 'btn sm', type: 'button', onclick: () => this.open('title') },
+          'Retour à l’accueil',
         ),
       ),
       this.base === 'memoire'
@@ -485,8 +697,6 @@ export class Lobby {
       h(
         'div',
         { class: 'acc-cols' },
-        // Rogue Riders d'abord ; la survie reste juste après.
-        this.roadBox(),
         FULL_MENU &&
           h(
             'div',
@@ -638,39 +848,7 @@ export class Lobby {
     );
   }
 
-  private roadButton(cls: string, label = 'Rogue Riders'): HTMLElement {
-    return h(
-      'button',
-      {
-        class: cls,
-        type: 'button',
-        title: 'Sans compte, la partie reste dans ce navigateur',
-        onclick: () => {
-          this.hide();
-          this.hooks.playRoad();
-        },
-      },
-      label,
-    );
-  }
-
   private roadScores: HTMLElement | null = null;
-
-  private roadBox(): HTMLElement {
-    this.roadScores = h('div', { class: 'acc-daily-scores' });
-    return h(
-      'div',
-      { class: 'acc-box acc-survie acc-road' },
-      h('h2', {}, 'Rogue Riders'),
-      h(
-        'p',
-        { class: 'hint' },
-        'Un Capitaine, ses Riders, un convoi de wagons, une bête à demi machine, la nuit derrière et Monseigneur Midi devant. Trois actes, trois boss, dix Capitaines, et cinq degrés à ouvrir. La partie en cours reste dans ce navigateur ; le résultat entre au classement.',
-      ),
-      this.roadButton('btn primary big', 'Prendre la route'),
-      this.roadScores,
-    );
-  }
 
   /** Classement de la Route : la meilleure partie de chacun. */
   private async refreshRoad(): Promise<void> {
@@ -734,7 +912,7 @@ export class Lobby {
     const title = h(
       'div',
       { class: 'acc-score-head' },
-      h('h2', {}, 'Meilleurs scores'),
+      h('h2', {}, this.page === 'ranking' ? 'La survie' : 'Meilleurs scores'),
       FULL_MENU && h('span', {}, tab('normal', 'Normal'), ' ', tab('challenger', 'Challenger')),
     );
     if (r.scores.length === 0) {
@@ -796,7 +974,6 @@ export class Lobby {
   private async refreshGames(): Promise<void> {
     void this.refreshScores();
     void this.refreshDaily();
-    void this.refreshRoad();
     const box = this.gamesBox;
     if (!box) return;
     const r = await api<{ parties: PartieSummary[] }>('/api/parties');
@@ -1058,7 +1235,7 @@ export class Lobby {
           msg.textContent = r.error;
           return;
         }
-        this.renderHome();
+        this.showAccount();
         this.say('Mot de passe changé. Tes autres appareils ont été déconnectés.', true);
       })();
     });
@@ -1071,7 +1248,7 @@ export class Lobby {
       h(
         'div',
         { class: 'acc-foot' },
-        h('button', { class: 'btn', type: 'button', onclick: () => this.renderHome() }, 'Retour'),
+        h('button', { class: 'btn', type: 'button', onclick: () => this.showAccount() }, 'Retour'),
       ),
     );
     window.setTimeout(() => old.focus(), 30);
@@ -1096,7 +1273,7 @@ export class Lobby {
         h('span', { class: 'me' }, 'Comptes et parties'),
         h(
           'button',
-          { class: 'btn sm', type: 'button', onclick: () => this.renderHome() },
+          { class: 'btn sm', type: 'button', onclick: () => this.open('title') },
           'Retour à l’accueil',
         ),
       ),

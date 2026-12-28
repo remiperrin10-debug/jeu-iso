@@ -11,7 +11,7 @@ import {
   survivalMapOf,
 } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
-import { changeSettings, onSettings, settings } from '../settings.ts';
+import { onSettings, settings } from '../settings.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { holdGame } from './pause.ts';
 import type { Child } from './gamePanels.ts';
@@ -20,7 +20,7 @@ import { CHALLENGER_RULES } from './heroBuilder.ts';
 import { ROAD_KEYS, roadHelp } from './roadHelp.ts';
 import { credits, soundSettings } from './soundPanel.ts';
 import { sound } from '../audio/engine.ts';
-import { SPEEDS } from './speedBar.ts';
+import { speedRow, viewRows } from './settingRows.ts';
 
 export interface MenuLinks {
   home: () => void;
@@ -341,61 +341,10 @@ export class GameMenu {
   }
 
   private options(): Child[] {
-    const help = settings().help;
-    const choice = (label: string, on: boolean, pick: () => void): HTMLElement => {
-      const b = button(label, pick);
-      b.classList.toggle('on', on);
-      return b;
-    };
     return [
       soundSettings(),
-      this.session.drivesAi
-        ? h(
-            'div',
-            { class: 'gm-set' },
-            h('span', {}, 'Vitesse des tours des autres'),
-            h(
-              'span',
-              { class: 'gm-choices' },
-              ...SPEEDS.map((n) =>
-                choice(`×${n}`, settings().speed === n, () => changeSettings({ speed: n })),
-              ),
-            ),
-          )
-        : null,
-      h(
-        'div',
-        { class: 'gm-set' },
-        h('span', {}, 'Vue de la carte'),
-        h(
-          'span',
-          { class: 'gm-choices' },
-          choice('En relief', !settings().tactical, () => changeSettings({ tactical: false })),
-          choice('Tactique (T)', settings().tactical, () => changeSettings({ tactical: true })),
-        ),
-      ),
-      h(
-        'div',
-        { class: 'gm-set' },
-        h('span', {}, 'Souris au bord de l’écran'),
-        h(
-          'span',
-          { class: 'gm-choices' },
-          choice('Déplace la vue', settings().edge, () => changeSettings({ edge: true })),
-          choice('Rien', !settings().edge, () => changeSettings({ edge: false })),
-        ),
-      ),
-      h(
-        'div',
-        { class: 'gm-set' },
-        h('span', {}, 'Raccourcis en haut de l’écran'),
-        h(
-          'span',
-          { class: 'gm-choices' },
-          choice('Montrer', help === true, () => changeSettings({ help: true })),
-          choice('Cacher', help !== true, () => changeSettings({ help: false })),
-        ),
-      ),
+      this.session.drivesAi ? speedRow() : null,
+      ...viewRows(),
       h('p', { class: 'gp-hint' }, `Graine des dés de cette partie : ${this.session.state.seed}.`),
     ];
   }
