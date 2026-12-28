@@ -23,6 +23,7 @@ import {
   evaluateBallista,
   evaluateOil,
   evaluateFlamer,
+  isRidden,
   evaluateCatapult,
   shellDc,
   shellDice,
@@ -190,6 +191,7 @@ import { ZoneArt } from '../render/zoneArt.ts';
 import { CameraController } from '../input/cameraController.ts';
 import { bindShortcuts } from '../input/shortcuts.ts';
 import { addDecor, figureOf, heroLook } from '../render/art.ts';
+import { rideLift } from '../render/mountArt.ts';
 import { CharacterView } from '../render/characterView.ts';
 import { DebugOverlay } from '../render/debugOverlay.ts';
 import { DEGREE_COLORS, floatText, setFloatPace } from '../render/floatingText.ts';
@@ -645,8 +647,10 @@ export class WorldScene extends Phaser.Scene {
       this.road?.foresee(moves, this.session.state);
     };
     this.game.events.on('order-preview', onOrder);
-    const onSpots = (list: { at: Pt; hot: boolean; bad: boolean }[]): void =>
-      this.road?.showSpots(list, this.session.state);
+    const onSpots = (
+      list: { at: Pt; hot: boolean; bad: boolean }[],
+      kind?: 'guepe' | 'cheval',
+    ): void => this.road?.showSpots(list, this.session.state, kind);
     this.game.events.on('road-spots', onSpots);
     const onTour = (): void => this.startTour();
     this.game.events.on('show-map', onTour);
@@ -1125,6 +1129,7 @@ export class WorldScene extends Phaser.Scene {
       if (known.has(id)) continue;
       const c = this.creature(id);
       if (!c) continue;
+      v.setRiding(this.rideOf(c));
       v.sync(c, maxHpOf(this.session.world, c), !!s.combat);
       if (c.structure || c.side !== 'party') continue;
       v.appear(n * 180);
@@ -1251,13 +1256,14 @@ export class WorldScene extends Phaser.Scene {
     for (const c of state.creatures) {
       const v = this.views.get(c.id);
       if (!v) continue;
+      v.setRiding(this.rideOf(c));
       if (c.structure === 'door') v.setNote(c.barred && !c.dead ? 'Barrée' : '');
       if (c.structure === 'gate')
         v.setNote(c.templateId !== 'herse' && doubled.some((h) => h.id === c.id) ? 'Herse' : '');
       v.sync(
         c,
         this.session.world.templates[c.templateId] ? maxHpOf(this.session.world, c) : 1,
-        !!combat && (combat.order.includes(c.id) || !!c.summon || !!c.structure),
+        !!combat && (combat.order.includes(c.id) || !!c.summon || !!c.structure || !!c.mount),
       );
       if (!waiting.has(c.id) && (snap || !v.moving) && !samePos(v.gridPos, c.pos))
         v.snapTo(c.pos, c.facing);
@@ -3382,6 +3388,14 @@ export class WorldScene extends Phaser.Scene {
             'blocked'),
     );
     this.covered.show(this.index, seen, REACH_COLOR, 0.32);
+  }
+
+  /** À cheval, au guidon ou dans la caisse : comment le peindre. */
+  private rideOf(c: Creature): { cut: number; lift: number } | null {
+    const v = c.dead || !this.road ? undefined : vehicleAt(this.session.state, c.pos);
+    if (!v || !isRidden(v)) return null;
+    const inBox = v.kind === 'sidecar' && c.pos.y !== v.y;
+    return { cut: inBox ? 0.42 : 0.3, lift: rideLift(c.pos.y) };
   }
 
   /** Rogue Road : saut d'un plancher à l'autre, course comprise. */

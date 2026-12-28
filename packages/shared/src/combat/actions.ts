@@ -4,7 +4,7 @@
  */
 import { BANDOLIER } from '../data/runes.ts';
 import { callBeast, callProblem } from '../road/beasts.ts';
-import { STEER_COST, steer } from '../road/buggy.ts';
+import { steer } from '../road/buggy.ts';
 import { launch, launchCost, launchTargets, lineTargets, shootLine } from '../road/gear.ts';
 import { comesBack, multishot, recallThrown, reloadWeapon, takeStance } from './ranged.ts';
 import { heartbeat, pickSoul } from './heroPowers3.ts';
@@ -60,7 +60,7 @@ import { forgetVision } from '../vision/view.ts';
 import { goblinSong, hungryWinds } from './monsters12.ts';
 import { checkFlamer, fireFlamer } from './flamer.ts';
 import { CATAPULT_WAGON_COST, checkCatapult, fireCatapult } from './catapult.ts';
-import { ROAD_MAP } from '../road/layout.ts';
+import { ROAD_MAP, vehicleAt } from '../road/layout.ts';
 import { spikedLeap, tearOn } from '../road/spikes.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
@@ -682,6 +682,8 @@ export function leapTargets(s: GameState, world: World, c: Creature): Cell[] {
       const x = c.pos.x + dx;
       const y = c.pos.y + dy;
       if (n === 0 || distanceFeet(c.pos, { x, y, layer: 0 }) > max || !open(x, y)) continue;
+      // On ne saute pas en croupe.
+      if (c.mapId === ROAD_MAP && vehicleAt(s, { x, y })?.kind === 'cheval') continue;
       // Ce que l'on survole ; en biais, il suffit que l'un des deux côtés soit libre.
       let clear = true;
       for (let k = 1; k < n && clear; k++) {
@@ -1652,11 +1654,12 @@ function dispatchCombatIntent(
       return settle(ctx);
     }
     case 'steer': {
-      const c = requireActive(ctx, intent.creatureId, STEER_COST[intent.order]);
-      const { order, side, slot, vehicleId } = intent;
+      const c = requireActive(ctx, intent.creatureId, 1);
+      const { order, side, slot, lane, vehicleId } = intent;
       steer(ctx, c, order, {
         ...(side ? { side } : {}),
         ...(slot !== undefined ? { slot } : {}),
+        ...(lane ? { lane } : {}),
         ...(vehicleId ? { vehicleId } : {}),
       });
       return settle(ctx);

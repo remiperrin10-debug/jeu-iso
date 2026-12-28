@@ -305,6 +305,18 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     category: 'simple',
     thrown: 20,
   }),
+  /** Lance de cavalerie (Player Core) : jouter et sa prise à une main viennent de road/steed.ts. */
+  lance: weapon({
+    id: 'lance',
+    group: 'spear',
+    name: 'Lance de cavalerie',
+    kind: 'melee',
+    die: 8,
+    damageType: 'piercing',
+    deadly: 8,
+    reach: 10,
+    hands: 2,
+  }),
   battleAxe: weapon({
     id: 'battleAxe',
     group: 'axe',
@@ -671,6 +683,15 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
     die: 10,
     damageType: 'piercing',
     versatile: 'slashing',
+    reach: 10,
+  }),
+  /** Lance de cavalier : allonge 10 ft ; au galop, un dé de plus (road/riders.ts). */
+  'lance-cavalier': natural({
+    id: 'lance-cavalier',
+    group: 'spear',
+    name: 'Lance de cavalier',
+    die: 8,
+    damageType: 'piercing',
     reach: 10,
   }),
   sling: natural({

@@ -3,12 +3,16 @@
  * qu'elle percute ; la fenêtre du bas rappelle l'état et ce qui est impossible pour l'instant.
  */
 import {
-  STEER_COST,
+  GALLOP,
+  STEED_REACH,
   buggyOf,
   degreeChances,
+  hasSteed,
   ramDc,
   slotName,
+  steedOf,
   steerChoices,
+  steerCost,
   steerSkill,
 } from '@jeu-iso/shared';
 import type { Creature, GameState, SteerChoice, SteerOrder, SteerTo, World } from '@jeu-iso/shared';
@@ -27,17 +31,33 @@ export interface WaspView {
 
 function nameOf(v: WaspView, x: SteerChoice): { title: string; more: string } {
   const s = v.state;
-  const own = buggyOf(s);
+  const horse = hasSteed(v.driver);
+  const own = horse ? steedOf(s) : buggyOf(s);
   switch (x.order) {
     case 'launch':
-      return { title: `Lancer ${x.to.side === 'north' ? 'au nord' : 'au sud'}`, more: '' };
+      return {
+        title: `${horse ? 'En selle' : 'Lancer'} ${x.to.side === 'north' ? 'au nord' : 'au sud'}`,
+        more: '',
+      };
     case 'slide':
       return {
-        title: (x.to.slot ?? 0) < (own?.slot ?? 0) ? 'Vers l’avant' : 'Vers l’arrière',
-        more: `à hauteur ${slotName(s, x.to.slot ?? 0)}`,
+        title:
+          `${horse ? 'Au galop ' : ''}${(x.to.slot ?? 0) < (own?.slot ?? 0) ? 'vers l’avant' : 'vers l’arrière'}`.replace(
+            /^./,
+            (c) => c.toUpperCase(),
+          ),
+        more: `à hauteur ${slotName(s, x.to.slot ?? 0)}${x.to.lane === 'far' ? ', entre les chars' : x.to.lane === 'near' ? ', contre le convoi' : ''}`,
       };
     case 'lane':
-      return { title: own?.lane === 'near' ? 'Prendre le large' : 'Se coller au convoi', more: '' };
+      return {
+        title:
+          own?.lane !== 'near'
+            ? 'Se coller au convoi'
+            : horse
+              ? 'Entre les chars'
+              : 'Prendre le large',
+        more: '',
+      };
     case 'cross':
       return { title: 'De l’autre côté', more: 'par derrière le convoi' };
     case 'ram': {
@@ -48,7 +68,7 @@ function nameOf(v: WaspView, x: SteerChoice): { title: string; more: string } {
       };
     }
     case 'dock':
-      return { title: 'La hisser à bord', more: '' };
+      return { title: horse ? 'Remonter à bord' : 'La hisser à bord', more: '' };
   }
 }
 
@@ -65,13 +85,17 @@ export function waspTags(v: WaspView): WorldTag[] {
           onclick: () => v.pick(x.order, x.to),
         },
         h('b', {}, title),
-        h('small', {}, [more, '◆'.repeat(STEER_COST[x.order])].filter(Boolean).join(' · ')),
+        h(
+          'small',
+          {},
+          [more, '◆'.repeat(steerCost(v.driver, x.order))].filter(Boolean).join(' · '),
+        ),
       );
       el.addEventListener('mouseenter', () => v.hover(x));
       el.addEventListener('mouseleave', () => v.hover(null));
       return {
         key: `${x.order}${x.at.x},${x.at.y}`,
-        at: cornerPoint(x.at),
+        at: cornerPoint(x.at, hasSteed(v.driver) ? 'cheval' : 'guepe'),
         keep: true,
         apart: [168, 46],
         el,
@@ -79,7 +103,45 @@ export function waspTags(v: WaspView): WorldTag[] {
     });
 }
 
+/** Tocsin : où il peut aller, et ce que son galop donne. */
+function steedPanel(v: WaspView): HTMLElement[] {
+  const s = v.state;
+  const own = steedOf(s);
+  const no = steerChoices(s, v.driver).filter((x) => x.why);
+  const reasons = [...new Set(no.map((x) => `${nameOf(v, x).title} : ${x.why ?? ''}`))];
+  return [
+    h(
+      'div',
+      { class: 'gp-head' },
+      h('span', { class: 'gp-title' }, own ? 'Où va Tocsin ?' : `${v.driver.name} saute en selle`),
+      h(
+        'span',
+        { class: 'gp-sub' },
+        `${own ? `${own.hp}/${own.hpMax} PV. ` : ''}Cliquez une place sur la route.`,
+      ),
+    ),
+    h(
+      'div',
+      { class: 'rr-salvo' },
+      h(
+        'div',
+        {},
+        h(
+          'p',
+          { class: 'gp-hint' },
+          own
+            ? `Au galop, jusqu’à ${STEED_REACH} places : le prochain coup de lance du tour a +${GALLOP.attack} et un dé de dégâts de plus. Entre les chars, la lance atteint ceux des deux bandes.`
+            : 'Tocsin touche la route à hauteur de ce wagon. L’ennemi vise le cheval ou la cavalière. S’il tombe, elle saute à bord, ou la route la prend. Il revient à la halte.',
+        ),
+        reasons.length ? h('p', { class: 'gp-hint' }, `Impossible : ${reasons.join(' ')}`) : null,
+      ),
+      button('Fermer', v.close),
+    ),
+  ];
+}
+
 export function waspPanel(v: WaspView): HTMLElement[] {
+  if (hasSteed(v.driver)) return steedPanel(v);
   const s = v.state;
   const own = buggyOf(s);
   const hull = own ?? s.road?.buggy;

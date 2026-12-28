@@ -3,6 +3,7 @@
  * engin ; puis leurs mangonneaux répondent. En combat, un char à mangonneau reste au large et
  * annonce, un round d'avance, où tombera son pot à braise.
  */
+import { ridersWatch } from './riders.ts';
 import type { Ctx } from '../combat/core.ts';
 import {
   adjustDamage,
@@ -159,6 +160,23 @@ export const SALVO_AIMS: Readonly<Record<SalvoAim, { name: string; text: string 
   gun: { name: 'Le mangonneau', text: 'Brisé : il ne répondra pas, et ne tirera plus.' },
 };
 
+/** Un cavalier n'a ni caisse ni pont. */
+const MOUNTED_AIMS: Partial<
+  Record<RoadVehicle['kind'], Partial<Record<SalvoAim, { name: string; text: string }>>>
+> = {
+  cheval: {
+    driver: { name: 'Le cavalier', text: '2d8 + 2. Sans lui, le cheval s’en va.' },
+    hull: { name: 'Le cheval', text: '4d8. Abattu, son cavalier saute, ou tombe sur la route.' },
+  },
+  sidecar: {
+    driver: { name: 'Le pilote', text: '2d8 + 2. L’archer prendra sa place.' },
+    hull: { name: 'La moto', text: '4d8. À 0 PV, elle se disloque avec tout son équipage.' },
+    crew: { name: 'L’archer', text: '2d8.' },
+  },
+};
+export const aimWords = (v: RoadVehicle, aim: SalvoAim): { name: string; text: string } =>
+  MOUNTED_AIMS[v.kind]?.[aim] ?? SALVO_AIMS[aim];
+
 export function openSalvo(ctx: Ctx): void {
   const s = ctx.s;
   const road = s.road;
@@ -197,7 +215,7 @@ export function salvoProblem(s: GameState, v: RoadVehicle, aim: SalvoAim): strin
 }
 
 const crewOn = (s: GameState, v: RoadVehicle): Creature[] =>
-  ridersOf(s, v).filter((c) => c.id !== v.driverId);
+  ridersOf(s, v).filter((c) => c.id !== v.driverId && !c.mount);
 
 /** Bonus de baliste (8 + niveau du héros), contre un DD selon ce que l'on vise. */
 export function salvoOdds(s: GameState, world: World, v: RoadVehicle, aim: SalvoAim): SalvoOdds {
@@ -257,6 +275,14 @@ function land(ctx: Ctx, v: RoadVehicle, aim: SalvoAim, crit: boolean): string {
   }
   if (aim === 'hull') {
     const n = rollDice(ctx, 4 + more, 8).total * times;
+    const horse = s.creatures.find((c) => c.id === v.mountId);
+    if (horse) {
+      // Pas de caisse : le trait est pour le cheval.
+      hurtVehicle(ctx, v, n, 'Le trait de baliste');
+      if (!horse.dead) return `${horse.name} encaisse (${horse.hp} PV restants).`;
+      ridersWatch(ctx);
+      return `${horse.name} s’effondre.`;
+    }
     const before = v.hp;
     hurtVehicle(ctx, v, n, 'Le trait de baliste');
     if (v.hp > 0) return `${v.name} perd ${before - v.hp} PV (${v.hp}/${v.hpMax}).`;

@@ -369,8 +369,8 @@ const slipOrder = (s: GameState, by: number): RoadVehicle[] =>
 
 /** Une glissade annoncée se décale d'autant. */
 function carryPlan(s: GameState, v: RoadVehicle, by: number): void {
-  if (v.plan?.kind !== 'slide') return;
-  v.plan = { kind: 'slide', slot: Math.max(0, Math.min(lastSlot(s), v.plan.slot + by)) };
+  if (v.plan?.kind !== 'slide' && v.plan?.kind !== 'charge') return;
+  v.plan = { kind: v.plan.kind, slot: Math.max(0, Math.min(lastSlot(s), v.plan.slot + by)) };
 }
 
 /** Ce que ce char fera là où il est maintenant, en quelques mots. */

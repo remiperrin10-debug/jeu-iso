@@ -712,6 +712,17 @@ Retours de Rémi du 28/12/2026.
 - **Étagère à projectiles** (ouvrage `shelf`, 4 pièces) : fronde, arbalète chargée, javelot et feu grégeois pour les héros et recrues à côté d'elle, sans prise en main, sans rechargement, mains pleines ou non. `worldFor` donne la place des étagères (`World.shelves`), que lit `attacksOf`.
 - Tests : `rogueRoad15.test.ts`.
 
+### Demandes du 28/12/2026 (10 h 55), étape 3 : à cheval
+
+- **Cavaliers du Zénith** (`road/riders.ts`) : un cavalier est un tout petit char (`cheval`, deux cases) qui se faufile entre les autres. Sa manœuvre s'annonce un round d'avance : une charge le long du convoi, deux places au plus, et un coup de lance (un dé de plus) à l'un de ceux qui se tiennent sur les deux rangées du bord. Ensuite, à son tour, il saute à bord. Un char collé au convoi fait rempart.
+- **Le cheval** est une créature (`mount`) : on le vise comme son cavalier, mais il n'a pas de tour et ne retient pas le combat. Embardée, choc ou explosion : c'est lui qui prend. Abattu, son cavalier fait Réflexes DD 17 : il se reçoit à bord ou sur un char voisin, sinon la route le prend.
+- **Sidecar** : un pilote qui charge de même, deux fois avant de sauter, et un archer qui tire. Le pilote tombé, l'archer prend le guidon.
+- **Où** : la Meute, les Salines, les Faucheurs, le Cortège, la Route de Midi et le Miroir, à la place d'un char léger (`road/stages.ts`).
+- **Garance** (`data/pregensMonte.ts`, `road/steed.ts`) : championne à cheval, recrue de la Route seulement. Elle saute en selle (1 action), galope jusqu'à trois places, se glisse entre les chars ; après un galop, son prochain coup de lance du tour a +1 et un dé de plus. Son cheval Tocsin n'a pas de tour ; abattu, il manque le reste du combat et revient à la halte. L'ordinateur ne le monte pas.
+- **Choix du jeu** : Tocsin est monté dès le niveau 3 (dans le Player Core 2, un poulain ne porte un humain qu'au niveau 6) ; portées, DD et dé de charge sont simplifiés.
+- Dessins provisoires : `render/mountArt.ts` (chevaux, motos), et dans `characterView.ts` la Catapulte et l'étagère.
+- Tests : `rogueRoad16.test.ts`.
+
 ## Structure du dépôt
 
 ```

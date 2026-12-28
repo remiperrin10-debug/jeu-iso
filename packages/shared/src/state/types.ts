@@ -14,6 +14,7 @@ import type {
   RoadOrder,
   SalvoAim,
   SteerOrder,
+  RoadLane,
   RoadSide,
   RoadState,
   RoadTongue,
@@ -189,6 +190,10 @@ export interface Creature {
   exposed?: boolean;
   /** Engin (baliste, lance-flammes) : round de son dernier tir. */
   firedRound?: number;
+  /** Un cheval sous son cavalier : une cible, mais pas de tour à lui. */
+  mount?: boolean;
+  /** Cavalière lancée au galop : round où son prochain coup de lance est renforcé. */
+  gallop?: number;
   /** Engin déchargé : actions de recharge qui restent. */
   winding?: number;
   /** Armes à recharger (arbalète, fronde) avant le prochain tir. */
@@ -1133,6 +1138,7 @@ export type Intent =
       order: SteerOrder;
       side?: RoadSide;
       slot?: number;
+      lane?: RoadLane;
       vehicleId?: string;
     }
   /** Devant une rencontre à l'arrêt : ce que l'on décide. */

@@ -18,6 +18,7 @@ const KEY_ABILITY: Readonly<Record<string, string>> = {
   orme: 'Déferlante de tempête et sorts d’orage, à l’abri d’un bouclier ; toute la liste primale',
   zelie: 'Dix bombes par combat, puis des fioles sans fin. Même ratées, elles éclaboussent',
   valere: 'Une feinte lui donne du panache ; sa botte le dépense pour 2d6 dégâts de plus',
+  garance: 'Une lance à 10 ft, des représailles, et Tocsin, son cheval',
   torvald: 'Rage : ses javelots et ses lances font mal de loin comme de près',
 };
 
@@ -99,6 +100,7 @@ const ROAD_KNACK: Readonly<Record<string, string>> = {
   orme: 'Si le pilote tombe, c’est lui que Grand-Mère écoute le mieux',
   zelie: 'Ses bombes éclaboussent tout un pont',
   valere: 'Il passe de char en char sans tomber, et cherche les capitaines',
+  garance: 'En selle, elle se faufile entre les chars et charge leur conducteur',
   torvald: 'Ses javelots touchent les conducteurs, sa Rage s’occupe du reste',
 };
 

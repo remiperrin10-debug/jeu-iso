@@ -546,7 +546,7 @@ const DECOR_NAMES: Readonly<Record<string, CellDecor>> = {
   gouffre: 'chasm',
   roche: 'rock',
 };
-const DECOR_TILES: Readonly<Record<CellDecor, number>> = {
+const DECOR_TILES: Readonly<Partial<Record<CellDecor, number>>> = {
   water: MARKER_TILES.eau,
   wood: MARKER_TILES.bois,
   stone: MARKER_TILES.pierre,
@@ -604,9 +604,9 @@ export function mapDefToTmj(def: MapDef): TiledMap {
       if (c.terrain === 'greaterDifficult') terrain[i] = mGid(MARKER_TILES.tresDifficile);
       if (c.opening === 'slit') ouvertures[i] = mGid(MARKER_TILES.meurtriere);
       if (c.opening === 'window') ouvertures[i] = mGid(MARKER_TILES.fenetre);
-      if (c.decor) decor[i] = mGid(DECOR_TILES[c.decor]);
+      if (c.decor) decor[i] = mGid(DECOR_TILES[c.decor] ?? 0);
     } else {
-      if (c.decor) decorPont[i] = mGid(DECOR_TILES[c.decor]);
+      if (c.decor) decorPont[i] = mGid(DECOR_TILES[c.decor] ?? 0);
       if (!c.walkable || c.terrain !== 'normal' || c.stairs) {
         throw new Error(
           `Carte ${def.id} : la case de pont (${c.x}, ${c.y}) doit être praticable, sans escalier, en terrain normal.`,
@@ -818,7 +818,7 @@ export function mapDefToTmj(def: MapDef): TiledMap {
           properties: [{ name: 'ouverture', type: 'string', value: 'fenetre' }],
         },
         ...Object.entries(DECOR_NAMES).map(([name, value]) => ({
-          id: DECOR_TILES[value],
+          id: DECOR_TILES[value] ?? 0,
           properties: [{ name: 'decor', type: 'string' as const, value: name }],
         })),
       ]),

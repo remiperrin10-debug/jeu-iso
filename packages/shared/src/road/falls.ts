@@ -42,6 +42,7 @@ import {
   working,
 } from './layout.ts';
 import { closeRanks, moduleOn } from './foeConvoy.ts';
+import { dismissHorse, hurtHorse } from './riders.ts';
 import { hasCard, hasFind } from './owned.ts';
 import { gripe } from './passengers.ts';
 import type { RoadVehicle, WagonKind } from './types.ts';
@@ -99,6 +100,7 @@ export function retire(ctx: Ctx, midi: Creature, words: string): void {
 export function swept(ctx: Ctx, c: Creature): void {
   const road = ctx.s.road;
   if (!road || c.dead) return;
+  if (c.mount) return dismissHorse(ctx, c);
   if (c.templateId === MIDI_ID && !road.unmasked)
     return retire(ctx, c, 'Voilà qui est mérité. À midi, mon enfant.');
   const from = toPos(c.pos);
@@ -288,7 +290,8 @@ export function loseVehicle(ctx: Ctx, v: RoadVehicle, why: string): void {
     road.tally = { ...road.tally, wagons: [...road.tally.wagons, v.name] };
     gripe(ctx, 'wagon');
   }
-  if (v.own) delete road.buggy;
+  if (v.own && v.kind === 'cheval') road.steedDown = true;
+  else if (v.own) delete road.buggy;
   else if (!isWagon(v)) road.tally = { ...road.tally, chariots: road.tally.chariots + 1 };
   s.traps = (s.traps ?? []).filter((t) => vehicleAt(s, t.pos) !== v);
   s.zones = s.zones.filter((z) => !z.cells.some((k) => vehicleAt(s, k) === v));
@@ -336,6 +339,7 @@ function jumpsClear(ctx: Ctx, chief: Creature): boolean {
 
 /** Dégâts à un véhicule. Un wagon brisé tient tant que d'autres le suivent ; la queue se décroche. */
 export function hurtVehicle(ctx: Ctx, v: RoadVehicle, raw: number, by: string, fire = false): void {
+  if (hurtHorse(ctx, v, raw, by)) return;
   const burns = fire && isWagon(v) && !!WAGONS[v.kind as WagonKind].burns;
   const amount = burns ? raw * 2 : raw;
   const hard = solidity(ctx.s, v);
@@ -408,7 +412,7 @@ export function jolt(
 ): void {
   for (const c of [...who]) {
     if (c.dead || c.structure || c.mapId !== ROAD_MAP || !ctx.s.creatures.includes(c)) continue;
-    if (templateOf(ctx.world, c).engine) continue;
+    if (templateOf(ctx.world, c).engine || c.mount) continue;
     // Tour au parapet : rien ne s'y passe. Plateau aux rambardes : on s'y tient mieux.
     const on = vehicleAt(ctx.s, c.pos);
     if (on?.kind === 'tour' && on.up === 'b') continue;

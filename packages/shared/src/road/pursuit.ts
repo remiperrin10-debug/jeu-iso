@@ -37,9 +37,9 @@ import {
   CONVOY_TOP,
   DECK,
   ROAD_MAP,
-  buggyOf,
   chariotsOf,
   driverOf,
+  isWagon,
   laneY,
   lastSlot,
   onConvoy,
@@ -56,6 +56,8 @@ import {
 import { NERVOUS_HURT } from './mood.ts';
 import { hasCard, hasFind } from './owned.ts';
 import { buggyWatch } from './buggy.ts';
+import { steedWatch } from './steed.ts';
+import { carryCharge, isRidden, planRider, ridersWatch } from './riders.ts';
 import { fireGun, planGun } from './guns.ts';
 import { isNight, nightRound } from './night.ts';
 import { isParked, sceneBeat, sceneGoesOn, sceneRound, sceneWatch } from './scene.ts';
@@ -128,6 +130,15 @@ const SEATS: Readonly<Record<ChariotKind, readonly (readonly [number, number])[]
     [4, 0],
   ],
   guepe: [],
+  // Le cavalier en selle, puis son cheval ; le pilote de la moto, puis son passager.
+  cheval: [
+    [1, 0],
+    [0, 0],
+  ],
+  sidecar: [
+    [1, 0],
+    [1, 1],
+  ],
 };
 
 const CHARIOT_HP: Readonly<Record<ChariotKind, number>> = {
@@ -137,6 +148,8 @@ const CHARIOT_HP: Readonly<Record<ChariotKind, number>> = {
   fourgon: 60,
   batterie: 45,
   guepe: 40,
+  cheval: 26,
+  sidecar: 25,
 };
 /** Bélier : dégâts au wagon, et DD pour rester debout. */
 const RAM: Readonly<Record<ChariotKind, { count: number; dc: number }>> = {
@@ -146,6 +159,9 @@ const RAM: Readonly<Record<ChariotKind, { count: number; dc: number }>> = {
   fourgon: { count: 4, dc: 18 },
   batterie: { count: 4, dc: 18 },
   guepe: { count: 3, dc: 15 },
+  // Trop légers : ils n'essaient pas.
+  cheval: { count: 0, dc: 0 },
+  sidecar: { count: 0, dc: 0 },
 };
 
 const NIGHT_NOTES: Readonly<Record<number, string>> = {
@@ -210,7 +226,13 @@ export const moreToCome = (s: GameState): boolean =>
 
 export const foesOnRoad = (s: GameState): Creature[] =>
   s.creatures.filter(
-    (c) => c.side === 'enemy' && c.group === FOE_GROUP && !c.dead && !c.leftBehind && c.hp > 0,
+    (c) =>
+      c.side === 'enemy' &&
+      c.group === FOE_GROUP &&
+      !c.mount &&
+      !c.dead &&
+      !c.leftBehind &&
+      c.hp > 0,
   );
 
 /** Une place libre sur la bande lointaine, la plus proche de celle qu'on voulait. */
@@ -258,9 +280,11 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
   const other: RoadSide = a.side === 'north' ? 'south' : 'north';
   const closed = bridgeAt(s, s.combat?.round ?? 0);
   const slot = Math.max(1, lastSlot(s) - a.rear);
+  // Un cavalier arrive au galop, déjà contre le convoi.
+  const lanes: readonly RoadLane[] = isRidden(v) ? ['near', 'far'] : ['far'];
   const at =
-    (a.side === closed ? null : berth(s, v, a.side, slot)) ??
-    (other === closed ? null : berth(s, v, other, slot));
+    (a.side === closed ? null : berth(s, v, a.side, slot, lanes)) ??
+    (other === closed ? null : berth(s, v, other, slot, lanes));
   if (!at) return [];
   Object.assign(v, at, { x: slotX(s, at.slot), y: laneY(a.kind, at.side, at.lane) });
   road.vehicles = [...road.vehicles, v];
@@ -287,6 +311,11 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
         FOE_GROUP,
       );
       c.side = 'enemy';
+      if (a.kind === 'cheval' && i === 1) {
+        c.mount = true;
+        v.mountId = c.id;
+        v.hpMax = v.hp = c.hp;
+      }
       if (road.vows?.includes('effroi')) c.frightened = 2;
       c.role = templateId.startsWith(LANCER) ? 'hunter' : 'breaker';
       if (templateId === MIDI_ID) c.role = 'hunter';
@@ -318,10 +347,17 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
       if (i === 0) v.driverId = c.id;
       s.creatures.push(c);
       crew.push(c);
-      if (s.combat) enroll(ctx, c);
+      if (s.combat && !c.mount) enroll(ctx, c);
     });
   ctx.events.push({ type: 'vehicleJoined', vehicleId: v.id, riders: crew.map((c) => c.id) });
-  log(ctx, 'turn', `${v.name} rejoint la poursuite : ${crew.map((c) => c.name).join(', ')}.`);
+  log(
+    ctx,
+    'turn',
+    `${v.name} rejoint la poursuite : ${crew
+      .filter((c) => !c.mount)
+      .map((c) => c.name)
+      .join(', ')}.`,
+  );
   return crew;
 }
 
@@ -333,7 +369,7 @@ export function crownCaptain(ctx: Ctx, crew: readonly Creature[]): Creature | un
   const def = ELITES[id];
   const drivers = new Set(chariotsOf(s).map((v) => v.driverId));
   const c = [...crew]
-    .filter((x) => !drivers.has(x.id) && x.templateId !== TORCH_ID)
+    .filter((x) => !drivers.has(x.id) && !x.mount && x.templateId !== TORCH_ID)
     .sort((a, b) => b.hp - a.hp)[0];
   if (!c) return undefined;
   const proud = id === 'plein-sud';
@@ -361,6 +397,7 @@ export function planChariot(s: GameState, v: RoadVehicle): Manoeuvre | undefined
   if (v.hooked) return { kind: 'haul' };
   if (bridgeAt(s, round + 1) === side && !v.line) return { kind: 'merge' };
   if (v.line) return { kind: 'hold' };
+  if (isRidden(v)) return planRider(s, v);
   const gun = planGun(s, v);
   if (gun) return gun;
   // On n'aborde pas un wagon à parois pleines ; la Citerne d'abord. Plus de wagon : Grand-Mère.
@@ -436,6 +473,8 @@ export function manoeuvreText(s: GameState, v: RoadVehicle): string {
   switch (p?.kind) {
     case 'slide':
       return `glisse à hauteur ${slotName(s, p.slot)}`;
+    case 'charge':
+      return `va charger le long du convoi, jusqu’à hauteur ${slotName(s, p.slot)}`;
     case 'close':
       return `se colle au convoi, à hauteur ${place}`;
     case 'drift':
@@ -507,6 +546,9 @@ function carryOut(ctx: Ctx, v: RoadVehicle): void {
   switch (plan.kind) {
     case 'slide':
       go({ slot: plan.slot });
+      return;
+    case 'charge':
+      carryCharge(ctx, v, plan.slot);
       return;
     case 'close':
       if (go({ lane: 'near' })) log(ctx, 'info', `${v.name} se colle au convoi.`);
@@ -620,8 +662,7 @@ function narrowBridge(ctx: Ctx, side: RoadSide): void {
   const s = ctx.s;
   ctx.events.push({ type: 'roadSight', sight: 'bridge', side });
   call(ctx, `Le pont étroit : la bande ${side === 'north' ? 'nord' : 'sud'} disparaît !`, 'route');
-  const own = buggyOf(s);
-  for (const v of [...chariotsOf(s), ...(own ? [own] : [])])
+  for (const v of (s.road?.vehicles ?? []).filter((x) => !isWagon(x)))
     if (v.side === side) loseVehicle(ctx, v, 's’écrase contre le parapet');
 }
 
@@ -635,17 +676,23 @@ export function roadWatch(ctx: Ctx): void {
   convoyWatch(ctx);
   napkin(ctx);
   if (road.yielded) return;
+  ridersWatch(ctx);
   for (const v of chariotsOf(s)) {
     if (isCar(v) || v.leaving !== undefined || driverOf(s, v)) continue;
     v.leaving = combat.round + 2;
     delete v.plan;
     call(
       ctx,
-      `${v.name} n’a plus de conducteur : il quitte la route à la fin du prochain round.`,
+      v.kind === 'cheval'
+        ? `${v.name} : la selle est vide, le cheval s’en ira à la fin du prochain round.`
+        : v.kind === 'sidecar'
+          ? `${v.name} : plus personne au guidon, elle quitte la route à la fin du prochain round.`
+          : `${v.name} n’a plus de conducteur : il quitte la route à la fin du prochain round.`,
       'good',
     );
   }
   buggyWatch(ctx);
+  steedWatch(ctx);
   const cocher = s.creatures.find((c) => isPilot(c.templateId) || c.name === 'Cocher');
   if (!road.pilotDown && (!cocher || cocher.dead || cocher.unconscious)) {
     road.pilotDown = true;

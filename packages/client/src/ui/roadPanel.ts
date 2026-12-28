@@ -53,6 +53,7 @@ import {
   WORD_DC,
   isBound,
   orderCost,
+  hasSteed,
   steerChoices,
   wordsLeft,
   driveProblem,
@@ -420,6 +421,7 @@ export class RoadPanel {
             hot: !!x && o.at.x === x.at.x && o.at.y === x.at.y,
             bad: o.order === 'ram',
           })),
+          hasSteed(driver) ? 'cheval' : 'guepe',
         ),
       close: () => void this.letGo(),
     };

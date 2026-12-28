@@ -19,6 +19,7 @@ import type {
 import { ARMORS, SHIELDS, weaponById } from './items.ts';
 import { LOT_A_SPECS } from './pregensLotA.ts';
 import { LOT_B_SPECS } from './pregensLotB.ts';
+import { MOUNTED_SPECS } from './pregensMonte.ts';
 import { RANGED_SPECS } from './pregensRanged.ts';
 
 export type Rank = 'untrained' | 'trained' | 'expert' | 'master';
@@ -1650,6 +1651,7 @@ export const COMPANION_IDS = [
   'orme',
   'zelie',
   'valere',
+  'garance',
 ] as const;
 export const COMPANION_LEVELS = [3, 4, 5, 6, 7, 8, 9, 10] as const;
 
@@ -1660,6 +1662,7 @@ export function companionSpec(id: string): PregenSpec {
     ...RANGED_SPECS,
     ...LOT_A_SPECS,
     ...LOT_B_SPECS,
+    ...MOUNTED_SPECS,
   ].find((x) => x.id === id);
   if (!spec || !(COMPANION_IDS as readonly string[]).includes(id))
     throw new Error(`Renfort inconnu : ${id}`);

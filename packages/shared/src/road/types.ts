@@ -34,7 +34,8 @@ export type WagonKind =
   | 'belier'
   | 'catapulte';
 /** `batterie` : un char à mangonneau ; `guepe` : votre char à vous. */
-export type ChariotKind = 'char' | 'lourd' | 'chaire' | 'fourgon' | 'batterie' | 'guepe';
+export type ChariotKind =
+  'char' | 'lourd' | 'chaire' | 'fourgon' | 'batterie' | 'guepe' | 'cheval' | 'sidecar';
 /** Équipement d'un wagon ouvert : un tremplin, ou un harpon à filin. */
 export type WagonGear = 'ramp' | 'harpoon' | 'flamer';
 
@@ -42,6 +43,8 @@ export type WagonGear = 'ramp' | 'harpoon' | 'flamer';
 export type Manoeuvre =
   /** Glisse le long du convoi jusqu'à cette position. */
   | { kind: 'slide'; slot: number }
+  /** Monté : longe le convoi au galop jusqu'à cette position, et frappe au passage. */
+  | { kind: 'charge'; slot: number }
   /** Se colle au convoi : on peut sauter d'un bord à l'autre. */
   | { kind: 'close' }
   /** S'écarte. */
@@ -94,6 +97,9 @@ export interface RoadVehicle {
   line?: { x: number; y: number; until: number };
   /** Wagon : tremplin ou harpon. */
   gear?: WagonGear;
+  /** Cheval : la créature qui porte le cavalier ; charges déjà faites. */
+  mountId?: string;
+  passes?: number;
   /** Entouré de barbelés (road/spikes.ts). */
   spikes?: boolean;
   /** Wagon : amélioration choisie. */
@@ -382,6 +388,8 @@ export interface RoadState {
   salvo?: Salvo;
   /** Votre char, s'il vous en reste un ; `out` : il roule. */
   buggy?: { hp: number; hpMax: number; name?: string; out?: boolean };
+  /** Tocsin est tombé dans ce combat. */
+  steedDown?: boolean;
   /** Rencontre à l'arrêt : le convoi est garé, le décor change (road/scene.ts). */
   scene?: RoadScene;
   /** À pied : la carte, ce qu'on y a déjà vu (road/walk.ts). */

@@ -500,9 +500,38 @@ export class CharacterView {
       .setDepth(SILHOUETTE_DEPTH)
       .setVisible(false);
 
+    // Un cheval est dessiné par la route : ici, son numéro, sa barre de PV et où le cliquer.
+    this.horse = !!creature.mount && mapViewMode() === 'relief';
+    if (this.horse) {
+      for (const o of [shadow, base, this.arrow, this.body, outline]) o.setVisible(false);
+      this.tall = 52;
+    }
+
     this.applyFacing();
     this.place(this.pos, this.pos, 0);
   }
+  private readonly horse: boolean;
+
+  /** En selle ou dans une caisse : la figurine s'arrête aux genoux, et passe devant les roues. */
+  setRiding(how: { cut: number; lift: number } | null): void {
+    const key = how ? `${how.cut}:${how.lift}` : '';
+    if (this.riding === key) return;
+    this.riding = key;
+    this.lift = how?.lift ?? 0;
+    if (this.figure && !this.token && !this.horse) {
+      const { originY, contentH } = this.figure;
+      const { width, height } = this.container.scene.textures.get(this.figure.key).getSourceImage();
+      this.base.setVisible(!how);
+      this.seat = how ? originY - how.cut * (contentH / height) : null;
+      if (this.seat !== null) this.body.setCrop(0, 0, width, height * this.seat);
+      else this.body.setCrop();
+    }
+    this.reseat();
+  }
+  private riding = '';
+  private lift = 0;
+  /** Hauteur des genoux dans l'image, quand il est en selle. */
+  private seat: number | null = null;
 
   get moving(): boolean {
     return this.step < this.path.length - 1;
@@ -991,7 +1020,7 @@ export class CharacterView {
     const rotation = tilt - side * this.lean * LYING_ANGLE;
     for (const o of [this.body, this.outline])
       o.setFlipX(this.mirrored)
-        .setOrigin(this.mirrored ? 1 - fig.originX : fig.originX, fig.originY)
+        .setOrigin(this.mirrored ? 1 - fig.originX : fig.originX, this.seat ?? fig.originY)
         .setScale(fig.scale * (1 - breath * 0.4), fig.scale * (1 + breath))
         .setRotation(rotation)
         .setPosition(x, y + this.lean * LYING_DROP);
@@ -1027,6 +1056,14 @@ export class CharacterView {
   hitTest(wx: number, wy: number): boolean {
     if (this.gone) return false;
     if (this.beast) return nearLine(wx, wy, BEAST_RUMP, BEAST_HEAD) <= 38;
+    if (this.horse) {
+      const p = (dx: number, z: number): { x: number; y: number } =>
+        gridToScreen(this.pos.x + dx, this.pos.y, z);
+      return (
+        Math.min(nearLine(wx, wy, p(1.4, 2.4), p(0, 2.6)), nearLine(wx, wy, p(0, 3), p(-0.9, 4))) <=
+        16
+      );
+    }
     if (this.token) return Math.hypot(wx - this.feet.x, wy - this.feet.y) <= TOKEN_R + 3;
     if (this.structure && mapViewMode() !== 'relief')
       return Math.abs(wx - this.feet.x) / 32 + Math.abs(wy - this.feet.y) / 16 <= 1;
@@ -1084,6 +1121,7 @@ export class CharacterView {
     this.feet = this.beast ? gridToScreen(2.8, 9.5, DECK) : gridToScreen(x, y, z);
     this.depth = Math.max(depthOf(from.x, from.y, za, true), depthOf(to.x, to.y, zb, true));
     if (this.beast) this.depth = depthOf(5, 11, DECK, true) + 6;
+    this.depth += this.lift;
     // Vue tactique : rien ne passe devant un jeton, pas même la case voisine.
     if (this.token) this.depth += 1_000_000;
     this.container

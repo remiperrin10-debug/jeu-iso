@@ -134,6 +134,7 @@ export function artId(c: Creature, ancestry?: string): string {
 
 /** Teintes de ceux qui portent encore l'image d'un autre, pour les distinguer. */
 const BORROWED_TINTS: readonly [RegExp, number][] = [
+  [/^zenith-archer$/, 0xffe0b0],
   [/-archer$/, 0x9fd0ff],
   [/^garde-bouclier$/, 0xffd27a],
   [/^garde-hallebarde$/, 0xffa08c],
@@ -142,8 +143,10 @@ const BORROWED_TINTS: readonly [RegExp, number][] = [
   [/^renfort-orme/, 0xaee6a4],
   [/^renfort-zelie/, 0xffc878],
   [/^renfort-valere/, 0xff9aa8],
+  [/^renfort-garance/, 0xb8d4ff],
   // Rogue Road : peaux tannées, tissus au soleil.
   [/^zenith-(cavalier|lancier)$/, 0xffc89a],
+  [/^zenith-monte$/, 0xffe0c0],
   [/^bete-/, 0xf0c890],
   [/^cocher/, 0xe8c890],
   [/^zenith-conducteur$/, 0xffb08a],

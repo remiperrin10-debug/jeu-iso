@@ -31,8 +31,9 @@ import {
 } from './layout.ts';
 import { isNight } from './night.ts';
 import { berth } from './pursuit.ts';
+import { STEED_COST, hasSteed, rideSteed, steedChoices, steedProblem } from './steed.ts';
 import { bridgeAt } from './stages.ts';
-import type { RoadSide, RoadVehicle, SteerOrder } from './types.ts';
+import type { RoadLane, RoadSide, RoadVehicle, SteerOrder } from './types.ts';
 import { moveVehicle, roadMoved } from './vehicles.ts';
 
 export const BUGGY = { name: 'La Guêpe', cost: 5, hp: 40, seats: 3 };
@@ -44,6 +45,9 @@ export const STEER_COST: Readonly<Record<SteerOrder, number>> = {
   ram: 2,
   dock: 1,
 };
+/** Ce qu'un ordre coûte à ce conducteur-là. */
+export const steerCost = (c: Creature, order: SteerOrder): number =>
+  hasSteed(c) && order !== 'ram' ? STEED_COST[order] : STEER_COST[order];
 /** Places qu'elle remonte ou perd d'un coup. */
 export const BUGGY_REACH = 2;
 
@@ -81,6 +85,8 @@ function launchSpot(
 export interface SteerTo {
   side?: RoadSide;
   slot?: number;
+  /** Tocsin : la bande où finir son galop (absente : la même). */
+  lane?: RoadLane;
   vehicleId?: string;
 }
 
@@ -102,6 +108,7 @@ export function steerProblem(
   order: SteerOrder,
   to: SteerTo = {},
 ): string | null {
+  if (hasSteed(c)) return steedProblem(s, c, order, to);
   const road = s.road;
   if (!road?.buggy || road.step !== 'chase' || road.scene || !s.combat) return 'Pas de Guêpe.';
   if (c.prone) return `${c.name} est à terre.`;
@@ -158,6 +165,7 @@ export interface SteerChoice {
 
 /** Tout ce que ce conducteur peut lui demander, à sa place sur la route. */
 export function steerChoices(s: GameState, c: Creature): SteerChoice[] {
+  if (hasSteed(c)) return steedChoices(s, c);
   const own = buggyOf(s);
   const out: SteerChoice[] = [];
   const add = (order: SteerOrder, at: { x: number; y: number } | null, to: SteerTo = {}): void => {
@@ -181,6 +189,7 @@ export function steerChoices(s: GameState, c: Creature): SteerChoice[] {
 }
 
 export function steer(ctx: Ctx, c: Creature, order: SteerOrder, to: SteerTo = {}): void {
+  if (hasSteed(c)) return rideSteed(ctx, c, order, to);
   const s = ctx.s;
   const road = s.road;
   const why = steerProblem(s, c, order, to);
@@ -313,7 +322,9 @@ export function buggyWatch(ctx: Ctx): void {
     delete own.leaving;
     return;
   }
-  const next = ridersOf(s, own).find((c) => c.side === 'party' && canAct(c) && !c.npcAlly);
+  const next = ridersOf(s, own).find(
+    (c) => c.side === 'party' && canAct(c) && !c.npcAlly && !hasSteed(c),
+  );
   if (next) {
     own.driverId = next.id;
     delete own.leaving;

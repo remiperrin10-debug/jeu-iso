@@ -3,12 +3,15 @@
  * les obstacles et les sermons de chacune.
  */
 import {
+  ARCHER_ID,
   CRIER_ID,
   DRIVER_ID,
+  HORSE_ID,
   HUSK_BEARER,
   HUSK_BRUTE,
   HUSK_ID,
   MIDI_ID,
+  RIDER_ID,
   TORCH_ID,
 } from '../data/roadFoes.ts';
 import { SCENES } from '../data/scenes.ts';
@@ -67,6 +70,9 @@ export interface Pursuit {
 const CAVALIER = 'zenith-cavalier';
 const LANCER = 'zenith-lancier';
 const SPITTER = 'zenith-cracheur';
+/** Un cavalier et sa monture ; une moto, son pilote et son archer. */
+const MOUNTED = [RIDER_ID, HORSE_ID] as const;
+const SIDECAR = [RIDER_ID, ARCHER_ID] as const;
 const SHIELD = 'puits-pavois';
 const BOLT = 'puits-arbaletrier';
 const FOREMAN = 'puits-contremaitre';
@@ -263,14 +269,14 @@ export const PURSUITS: readonly Pursuit[] = [
         notice: 'La Chaire approche : Monseigneur Midi vient prêcher de plus près.',
       },
       {
-        id: 'char-4',
+        id: 'moto-1',
         round: 7,
-        kind: 'char',
-        name: 'Char aux crânes',
+        kind: 'sidecar',
+        name: 'La moto aux crânes',
         side: 'north',
         rear: 1,
-        crew: [DRIVER_ID, LANCER, LANCER, TORCH_ID],
-        notice: 'Un char léger de plus, par le nord.',
+        crew: SIDECAR,
+        notice: 'Une moto et son sidecar, par le nord : un archer dans la caisse.',
       },
       {
         id: 'lourd-2',
@@ -348,14 +354,23 @@ export const PURSUITS: readonly Pursuit[] = [
         notice: 'La Chaire est déjà là. Monseigneur Midi ne prêche plus de loin.',
       },
       {
-        id: 'char-3',
+        id: 'moto-1',
         round: 5,
-        kind: 'char',
-        name: 'Char aux ossements',
+        kind: 'sidecar',
+        name: 'La moto aux ossements',
         side: 'south',
         rear: 1,
-        crew: [DRIVER_ID, LANCER, LANCER, TORCH_ID],
-        notice: 'Un char léger remonte par le sud.',
+        crew: SIDECAR,
+        notice: 'Une moto et son sidecar remontent par le sud, et un cavalier derrière.',
+      },
+      {
+        id: 'monte-1',
+        round: 5,
+        kind: 'cheval',
+        name: 'Le cavalier du Miroir',
+        side: 'south',
+        rear: 0,
+        crew: MOUNTED,
       },
       {
         id: 'lourd-2',
@@ -384,7 +399,7 @@ export const PURSUITS: readonly Pursuit[] = [
     name: 'La Meute',
     goal: 'le bout de la plaine',
     danger: 1,
-    summary: 'Quatre chars légers, rapides, presque pas de tireurs. Ils abordent tôt.',
+    summary: 'Trois chars légers, et une cavalière lance baissée. Ils abordent tôt.',
     rounds: 6,
     arches: [],
     bridges: [],
@@ -414,14 +429,14 @@ export const PURSUITS: readonly Pursuit[] = [
       },
       PROMISED,
       {
-        id: 'char-3',
+        id: 'monte-1',
         round: 2,
-        kind: 'char',
-        name: 'Char au tambour',
-        side: 'north',
+        kind: 'cheval',
+        name: 'La cavalière au tambour',
+        side: 'south',
         rear: 0,
-        crew: [DRIVER_ID, CAVALIER, CAVALIER, LANCER],
-        notice: 'Un troisième char léger remonte par le nord.',
+        crew: MOUNTED,
+        notice: 'Une cavalière remonte au galop par le sud, lance baissée.',
       },
       {
         id: 'char-4',
@@ -440,7 +455,8 @@ export const PURSUITS: readonly Pursuit[] = [
     name: 'Les Salines',
     goal: 'la digue de sel',
     danger: 2,
-    summary: 'Deux chars lourds qui jettent leurs grappins, sur une piste de sel. Un pont étroit.',
+    summary:
+      'Deux chars lourds et leurs grappins, une moto, un cavalier, une piste de sel. Un pont étroit.',
     rounds: 8,
     arches: [],
     bridges: [{ round: 5, side: 'north' }],
@@ -480,14 +496,23 @@ export const PURSUITS: readonly Pursuit[] = [
         notice: 'Un second char lourd remonte par le sud, un Cracheur de feu à bord.',
       },
       {
-        id: 'char-2',
+        id: 'moto-1',
         round: 6,
-        kind: 'char',
-        name: 'Char aux pelles',
+        kind: 'sidecar',
+        name: 'La moto aux pelles',
         side: 'north',
-        rear: 1,
-        crew: [DRIVER_ID, LANCER, CAVALIER, CAVALIER],
-        notice: 'Un char léger de plus, par le nord.',
+        rear: 0,
+        crew: SIDECAR,
+        notice: 'Une moto et son sidecar remontent par le nord : un archer dans la caisse.',
+      },
+      {
+        id: 'monte-1',
+        round: 6,
+        kind: 'cheval',
+        name: 'La cavalière blanche',
+        side: 'south',
+        rear: 0,
+        crew: MOUNTED,
       },
     ],
   },
@@ -552,7 +577,8 @@ export const PURSUITS: readonly Pursuit[] = [
     name: 'Les Faucheurs',
     goal: 'les blés morts',
     danger: 3,
-    summary: 'Des Lanciers d’expérience et deux Cracheurs de feu. Une arche, un pont étroit.',
+    summary:
+      'Des Lanciers, à pied et à cheval, et deux Cracheurs de feu. Une arche, un pont étroit.',
     rounds: 8,
     arches: [3],
     bridges: [{ round: 6, side: 'south' }],
@@ -572,13 +598,22 @@ export const PURSUITS: readonly Pursuit[] = [
         crew: [DRIVER_ID, LANCER, LANCER, CAVALIER],
       },
       {
-        id: 'char-2',
+        id: 'monte-1',
         round: 1,
-        kind: 'char',
-        name: 'Char aux gerbes',
+        kind: 'cheval',
+        name: 'Le cavalier à la faux',
         side: 'south',
         rear: 1,
-        crew: [DRIVER_ID, LANCER, CAVALIER, CAVALIER],
+        crew: MOUNTED,
+      },
+      {
+        id: 'monte-2',
+        round: 1,
+        kind: 'cheval',
+        name: 'La cavalière aux gerbes',
+        side: 'south',
+        rear: 0,
+        crew: MOUNTED,
       },
       PROMISED,
       {
@@ -608,7 +643,8 @@ export const PURSUITS: readonly Pursuit[] = [
     name: 'Le Cortège',
     goal: 'le pont des Pleureuses',
     danger: 3,
-    summary: 'Une Chaire vide, que l’on promène pour ceux qui l’ont mérité. Deux arches.',
+    summary:
+      'Une Chaire vide, que l’on promène pour ceux qui l’ont mérité, et son escorte à cheval. Deux arches.',
     rounds: 8,
     arches: [4, 7],
     bridges: [],
@@ -629,13 +665,22 @@ export const PURSUITS: readonly Pursuit[] = [
         crew: [DRIVER_ID, CRIER_ID, SPITTER, LANCER, CAVALIER],
       },
       {
-        id: 'char-1',
+        id: 'monte-1',
         round: 1,
-        kind: 'char',
-        name: 'Char des couronnes',
+        kind: 'cheval',
+        name: 'Le cavalier de tête',
         side: 'south',
         rear: 1,
-        crew: [DRIVER_ID, LANCER, CAVALIER, CAVALIER],
+        crew: MOUNTED,
+      },
+      {
+        id: 'monte-2',
+        round: 1,
+        kind: 'cheval',
+        name: 'La cavalière voilée',
+        side: 'south',
+        rear: 0,
+        crew: MOUNTED,
       },
       PROMISED,
       {

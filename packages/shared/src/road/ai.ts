@@ -12,6 +12,7 @@ import { pilotOfTemplate } from '../data/roadPilots.ts';
 import { weaponById } from '../data/items.ts';
 import { attacksOf } from '../inventory/hands.ts';
 import { spikedLeap } from './spikes.ts';
+import { isRidden } from './riders.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { shortestPathTree } from '../pathfinding/dijkstra.ts';
@@ -108,6 +109,7 @@ function planFoe(s: GameState, world: World, me: Creature): Plan | null {
   const index = world.maps[ROAD_MAP];
   const aboard = vehicleAt(s, me.pos);
   if (!index || onConvoy(me.pos)) return null;
+  if (aboard && isRidden(aboard)) return planMounted(s, world, me, aboard, foes);
   // Le conducteur ne quitte pas ses rênes : il frappe ce qui monte, ou tire.
   if (me.templateId === DRIVER_ID || aboard?.driverId === me.id)
     return touch.length > 0 ? strikeBest(s, world, me, touch) : shoot(s, world, me, foes);
@@ -150,6 +152,34 @@ function planFoe(s: GameState, world: World, me: Creature): Plan | null {
     if (walk) return { ...walk, note: `${me.name} remonte leur convoi.` };
   }
   return shoot(s, world, me, foes);
+}
+
+/** En selle : une charge ou deux, puis il saute à bord. Le passager, lui, tire à l'arc. */
+function planMounted(
+  s: GameState,
+  world: World,
+  me: Creature,
+  v: RoadVehicle,
+  foes: readonly Creature[],
+): Plan | null {
+  if (v.driverId !== me.id) return shoot(s, world, me, foes);
+  // Le cheval faiblit, ou la route s'arrête là : il n'attend pas.
+  const due = v.kind === 'cheval' ? 1 : 2;
+  if (v.leaving !== undefined || (v.passes ?? 0) >= due || v.hp <= v.hpMax / 2) {
+    const jump = planJump(s, world, me, (p) => onOurs(s, p));
+    if (jump) return jump;
+  }
+  const reach = foes.filter((x) =>
+    attacksOf(world, me).some(
+      (a) =>
+        weaponById(a.weaponId).kind === 'melee' &&
+        evaluateStrike(s, world, me, x, a.weaponId).possible,
+    ),
+  );
+  if (reach.length > 0) return strikeBest(s, world, me, reach);
+  return attacksOf(world, me).some((a) => weaponById(a.weaponId).kind === 'ranged')
+    ? shoot(s, world, me, foes)
+    : end(me, `${me.name} éperonne.`);
 }
 
 /** Mèche : s'allumer là où cela fait le plus mal, puis sauter. */

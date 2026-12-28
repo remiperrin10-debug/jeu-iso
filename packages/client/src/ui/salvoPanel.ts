@@ -3,7 +3,7 @@
  * lui-même ; la fenêtre du bas ne dit que l'essentiel. Le trait part, puis l'ennemi répond.
  */
 import {
-  SALVO_AIMS,
+  aimWords,
   carsOf,
   chariotsOf,
   driverOf,
@@ -50,7 +50,8 @@ function about(s: GameState, x: RoadVehicle, aim: SalvoAim): string {
         : aim === 'hull'
           ? `${x.hp}/${x.hpMax} PV`
           : 'prêt à tirer';
-  return `${x.name}, ${SALVO_AIMS[aim].name.toLowerCase()} (${now}). ${SALVO_AIMS[aim].text}`;
+  const { name, text } = aimWords(x, aim);
+  return `${x.name}, ${name.toLowerCase()} (${now}). ${text}`;
 }
 
 /** Les cibles, posées sur les chars. */
@@ -73,12 +74,12 @@ export function salvoTags(v: SalvoView): WorldTag[] {
             type: 'button',
             class: `rr-aim ${aim}`,
             title: `${about(s, x, aim)}\nBaliste +${bonus} contre DD ${dc}`,
-            'aria-label': `${x.name}, ${SALVO_AIMS[aim].name.toLowerCase()}, ${pct} %`,
+            'aria-label': `${x.name}, ${aimWords(x, aim).name.toLowerCase()}, ${pct} %`,
             onclick: () => v.shoot({ gun, vehicleId: x.id, aim }),
           },
           h('img', { src: `images/icones/${ICONS[aim]}.webp`, alt: '' }),
           h('b', {}, `${pct} %`),
-          h('small', {}, SALVO_AIMS[aim].name.replace(/^(Le|La) /, '')),
+          h('small', {}, aimWords(x, aim).name.replace(/^(Le |La |L’)/, '')),
         ),
       };
     });

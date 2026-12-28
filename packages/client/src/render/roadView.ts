@@ -20,6 +20,7 @@ import {
   isCar,
   convoyEnd,
   potTargets,
+  railRows,
   depthOf,
   gridToScreen,
   groundNow,
@@ -32,6 +33,7 @@ import {
 } from '@jeu-iso/shared';
 import { FONT_TEXT, FONT_TITLE } from './skin.ts';
 import { waspCell } from './roadPoints.ts';
+import { drawBike, drawHorse, rideLift } from './mountArt.ts';
 
 const GROUND = -6_000_000;
 const MARKS = 1_900_000;
@@ -399,6 +401,25 @@ export class RoadView {
       g.clear().setDepth(
         depthOf(Math.round(at.x) + w - 1, Math.round(at.y) + h - 1, DECK, false) + 2,
       );
+      if (v.kind === 'cheval') {
+        // Le cavalier est peint par-dessus.
+        g.setDepth(
+          depthOf(Math.round(at.x) + 1, Math.round(at.y), DECK, false) +
+            1 +
+            rideLift(Math.round(at.y)),
+        );
+        drawHorse(g, at.x, at.y, this.phase, !!v.own);
+        continue;
+      }
+      if (v.kind === 'sidecar') {
+        g.setDepth(
+          depthOf(Math.round(at.x) + 1, Math.round(at.y), DECK, false) -
+            1 +
+            rideLift(Math.round(at.y)),
+        );
+        drawBike(g, at.x, at.y, this.phase, (x, y, r, turn) => wheel(g, x, y, r, turn));
+        continue;
+      }
       const lead = v.kind === 'plateau' || !isWagon(v) ? 0 : 1;
       const side = at.y + h - 0.5;
       const r = isWagon(v) ? 0.72 : 0.6;
@@ -531,7 +552,13 @@ export class RoadView {
   private drawParked(state: GameState): void {
     const g = this.parked.clear();
     const { road } = state;
-    if (!road?.buggy || road.buggy.out || road.vehicles.some((v) => v.own) || road.scene) return;
+    if (
+      !road?.buggy ||
+      road.buggy.out ||
+      road.vehicles.some((v) => v.own && v.kind === 'guepe') ||
+      road.scene
+    )
+      return;
     const { x, y } = waspCell(state);
     const [w, h, lo, hi] = [2.7, 1.3, 0.75, 1.15];
     const face = (pts: XY[], color: number): void => {
@@ -579,13 +606,19 @@ export class RoadView {
 
   /** Places où la Guêpe peut aller ; `hot` : celle que l'on survole. */
   private spots: readonly { at: XY; hot: boolean; bad: boolean }[] = [];
-  showSpots(list: readonly { at: XY; hot: boolean; bad: boolean }[], state: GameState): void {
+  private spotKind: 'guepe' | 'cheval' = 'guepe';
+  showSpots(
+    list: readonly { at: XY; hot: boolean; bad: boolean }[],
+    state: GameState,
+    kind: 'guepe' | 'cheval' = 'guepe',
+  ): void {
     this.spots = list;
+    this.spotKind = kind;
     this.sync(state);
   }
   private drawSpots(g: Phaser.GameObjects.Graphics, state: GameState): void {
-    const { w, h } = vehicleSize('guepe');
-    const own = state.road?.vehicles.find((v) => v.own);
+    const { w, h } = vehicleSize(this.spotKind);
+    const own = state.road?.vehicles.find((v) => v.own && v.kind === this.spotKind);
     for (const { at, hot, bad } of this.spots) {
       const c = [
         gridToScreen(at.x - 0.5, at.y - 0.5, 0),
@@ -678,7 +711,7 @@ export class RoadView {
         gridToScreen(at.x + 1.5, at.y + 1.5, DECK),
         gridToScreen(at.x - 1.5, at.y + 1.5, DECK),
       ];
-      g.fillStyle(0xff4b2e, 0.16).fillPoints(box, true);
+      g.fillStyle(0xff4b2e, 0.09).fillPoints(box, true);
       g.lineStyle(7, 0x2a0805, 0.7).strokePoints(box, true, true);
       g.lineStyle(4, 0xff5a3a, 1).strokePoints(box, true, true);
       // La trajectoire, en cloche.
@@ -792,7 +825,7 @@ export class RoadView {
         .setDepth(LABELS);
       this.labels.set(v.id, t);
     }
-    const bad = ['ram', 'hook', 'haul', 'close', 'fire'].includes(v.plan?.kind ?? '');
+    const bad = ['ram', 'hook', 'haul', 'close', 'fire', 'charge'].includes(v.plan?.kind ?? '');
     const { w, h } = vehicleSize(v.kind);
     // Pendant la salve, les cibles sont au-dessus des chars : leur nom passe dessous, à gauche.
     const up = (wagon || v.side === 'north') && (wagon || !far);
@@ -853,13 +886,27 @@ export class RoadView {
     const kind = v.kind as ChariotKind;
     const { w, h } = vehicleSize(v.kind);
     const to =
-      p.kind === 'slide'
+      p.kind === 'slide' || p.kind === 'charge'
         ? { x: slotX(state, p.slot), y: v.y }
         : p.kind === 'close' || p.kind === 'drift'
           ? { x: v.x, y: laneY(kind, v.side, p.kind === 'close' ? 'near' : 'far') }
           : null;
+    if (p.kind === 'charge' && to && v.lane === 'near') {
+      // Les deux rangées que la lance balaie en passant.
+      const [r0, r1] = railRows(v.side);
+      const [x0, x1] = [Math.min(v.x, to.x), Math.max(v.x, to.x) + 1];
+      const zone = [
+        gridToScreen(x0 - 0.5, r0 - 0.5, DECK),
+        gridToScreen(x1 + 0.5, r0 - 0.5, DECK),
+        gridToScreen(x1 + 0.5, r1 + 0.5, DECK),
+        gridToScreen(x0 - 0.5, r1 + 0.5, DECK),
+      ];
+      g.fillStyle(0xff4b2e, 0.16).fillPoints(zone, true);
+      g.lineStyle(3, 0xff4b2e, 0.75).strokePoints(zone, true, true);
+    }
     if (to) {
-      this.showMove(g, v, to, p.kind === 'close' ? 0xff8a3c : 0xe8d9a8);
+      const color = p.kind === 'charge' ? 0xff4b2e : p.kind === 'close' ? 0xff8a3c : 0xe8d9a8;
+      this.showMove(g, v, to, color);
       return;
     }
     if (p.kind !== 'ram' && p.kind !== 'hook' && p.kind !== 'haul') return;

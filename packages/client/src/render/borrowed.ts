@@ -22,10 +22,16 @@ export const BORROWED: Readonly<Record<string, string>> = {
   orme: 'aldric',
   zelie: 'sora',
   valere: 'elio',
+  garance: 'isaure',
+  // Dessinés par render/mountArt.ts ; ceci ne sert qu'au jeton de la vue tactique.
+  tocsin: 'wolf',
+  'zenith-cheval': 'wolf',
   // Rogue Road
   'zenith-cavalier': 'orc-scrapper',
   'zenith-lancier': 'orc-veteran',
   'zenith-conducteur': 'brunehilde',
+  'zenith-monte': 'orc-veteran',
+  'zenith-archer': 'orc-scrapper',
   'zenith-meche': 'boss-surtha',
   'zenith-crieur': 'magicien-orc',
   'zenith-cracheur': 'boss-morgash',

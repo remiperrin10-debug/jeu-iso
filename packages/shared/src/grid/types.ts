@@ -35,8 +35,8 @@ export interface Cell {
   npcId?: string;
 }
 
-/** `chasm` : vide d'un ravin (infranchissable, on y tombe) ; `rock` : roche pleine (souterrain). */
-export type CellDecor = 'water' | 'wood' | 'stone' | 'foliage' | 'ruin' | 'chasm' | 'rock';
+/** `chasm` : vide d'un ravin (infranchissable, on y tombe) ; `rock` : roche pleine (souterrain) ; `bare` : rien à peindre (dos de cheval). */
+export type CellDecor = 'water' | 'wood' | 'stone' | 'foliage' | 'ruin' | 'chasm' | 'rock' | 'bare';
 
 export interface Transition {
   id: string;

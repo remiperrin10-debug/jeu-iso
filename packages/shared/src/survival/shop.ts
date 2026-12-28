@@ -13,6 +13,7 @@
  * Férocité orque reviennent à chaque vague (« une fois par jour » : la vague tient lieu de journée,
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
+import { ROAD_ONLY_COMPANIONS } from '../data/pregensMonte.ts';
 import { ROAD_MAP } from '../road/layout.ts';
 import { ROAD_SETTINGS, boardHero } from '../road/setup.ts';
 import {
@@ -174,6 +175,8 @@ export function guardsIn(r: Reward | null | undefined): number {
 
 /** En vente ou en récompense dans cette run ? Le mode Challenger écarte le prêtre et les soins. */
 export function offered(s: GameState, id: string): boolean {
+  const recruit = id.replace(/^renfort-/, '');
+  if (!s.road && ROAD_ONLY_COMPANIONS.includes(recruit)) return false;
   return !(isChallenger(s) && CHALLENGER_BANNED.includes(id));
 }
 export const MAX_TRAPS = 16;

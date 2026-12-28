@@ -359,6 +359,7 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     'tripped',
     'climbers',
     'catUsed',
+    'steedDown',
   ] as const)
     delete road[k];
   for (const v of road.vehicles) {

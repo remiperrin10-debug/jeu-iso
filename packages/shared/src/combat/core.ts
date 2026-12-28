@@ -4,10 +4,11 @@
  * Les fonctions de ce fichier travaillent sur une COPIE de l'état (ctx.s), créée par applyIntent :
  * l'état reçu n'est jamais modifié.
  */
+import { GALLOP } from '../data/pregensMonte.ts';
 import { heldBonus } from '../road/board.ts';
 import { hasCard, hasFind } from '../road/owned.ts';
 import { moduleOn } from '../road/foeConvoy.ts';
-import { onConvoy } from '../road/layout.ts';
+import { onConvoy, steedOf } from '../road/layout.ts';
 import { STUBBORN_HARDNESS, moodOf } from '../road/mood.ts';
 import {
   CARRIED_MAP,
@@ -793,6 +794,17 @@ export function evaluateStrike(
     (combat.missedWith ?? []).includes(weapon.id)
   )
     modifierParts.push({ label: 'revers', value: 1 });
+  // Garance, au galop : son prochain coup de lance du tour.
+  const charging =
+    base.id === 'lance' &&
+    !opts.reaction &&
+    combat?.activeId === attacker.id &&
+    attacker.gallop === combat.round &&
+    steedOf(s)?.driverId === attacker.id;
+  if (charging) {
+    modifierParts.push({ label: 'au galop', value: GALLOP.attack });
+    attack.extraDice = (attack.extraDice ?? 0) + GALLOP.dice;
+  }
   if (opts.penalty)
     modifierParts.push({
       label: opts.penalty <= -4 ? 'triple tir' : 'double tir',
@@ -2768,6 +2780,7 @@ export function performStrike(
   opts: StrikeOptions = {},
 ): Degree | null {
   const degree = resolveStrike(ctx, attacker, target, weaponId, opts);
+  if (weaponId === 'lance' && !opts.reaction) delete attacker.gallop;
   spiritBacklash(ctx, attacker, target);
   afterMissed(ctx, attacker, target, degree);
   return degree;

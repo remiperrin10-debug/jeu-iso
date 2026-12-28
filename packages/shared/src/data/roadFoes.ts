@@ -28,6 +28,10 @@ export const DRIVER_ID = 'zenith-conducteur';
 export const TORCH_ID = 'zenith-meche';
 export const CRIER_ID = 'zenith-crieur';
 export const MIDI_ID = 'zenith-midi';
+/** Montés (28/12/2026) : le cavalier, son cheval, et l'archer du sidecar. */
+export const RIDER_ID = 'zenith-monte';
+export const HORSE_ID = 'zenith-cheval';
+export const ARCHER_ID = 'zenith-archer';
 /** Les Éteints : ceux que la nuit a pris (lot 3). */
 export const HUSK_ID = 'eteint';
 export const HUSK_BRUTE = 'eteint-gardien';
@@ -35,6 +39,31 @@ export const HUSK_BEARER = 'eteint-porteur';
 
 export const ROAD_FOES: readonly CreatureTemplate[] = [
   ...PILOT_TEMPLATES,
+  // Le cheval de Garance : compagnon de niveau 3 (cheval), chiffres du Player Core arrondis.
+  {
+    id: 'tocsin',
+    name: 'Tocsin',
+    level: 3,
+    side: 'party',
+    summary: 'Tocsin, cheval de Garance : à terre, il manque le reste du combat',
+    attributes: { str: 3, dex: 2, con: 2, int: -4, wis: 1, cha: 0 },
+    hpMax: 38,
+    ac: 18,
+    speedFeet: 40,
+    perception: 8,
+    fortitude: 9,
+    reflex: 9,
+    will: 8,
+    intimidation: 0,
+    athletics: 8,
+    attacks: [],
+    abilities: {},
+    senses: { lowLightVision: true },
+    traits: ['animal'],
+    noHands: true,
+    npcAlly: true,
+    survivalOnly: true,
+  },
   // La Cage : des bêtes à elle, qui n'écoutent personne (chiffres de niveau 3 et 5, GM Core).
   {
     id: 'bete-sables',
@@ -141,6 +170,77 @@ export const ROAD_FOES: readonly CreatureTemplate[] = [
     attacks: [
       { weaponId: 'guard-halberd', bonus: 11, damageBonus: 3 },
       { weaponId: 'javelin', bonus: 9, damageBonus: 4 },
+    ],
+    abilities: {},
+  },
+  {
+    ...human,
+    id: RIDER_ID,
+    name: 'Lancier monté',
+    level: 2,
+    summary:
+      'Lancier monté, créature 2 (humain) : il longe le convoi, lance baissée, puis saute à bord',
+    attributes: { str: 4, dex: 3, con: 2, int: 0, wis: 1, cha: 0 },
+    hpMax: 28,
+    ac: 17,
+    speedFeet: 25,
+    perception: 8,
+    fortitude: 8,
+    reflex: 11,
+    will: 5,
+    intimidation: 6,
+    skills: { acrobatics: 9, nature: 7 },
+    athletics: 9,
+    attacks: [
+      { weaponId: 'lance-cavalier', bonus: 11, damageBonus: 4 },
+      { weaponId: 'scimitar', bonus: 11, damageBonus: 4 },
+    ],
+    abilities: {},
+  },
+  {
+    // Chiffres de niveau 1, PV hauts : c'est lui que l'on vise pour jeter le cavalier à terre.
+    id: HORSE_ID,
+    name: 'Cheval du Zénith',
+    level: 1,
+    side: 'enemy',
+    summary: 'Cheval du Zénith, créature 1 (animal) : abattu, il jette son cavalier sur la route',
+    attributes: { str: 4, dex: 2, con: 3, int: -4, wis: 1, cha: 0 },
+    hpMax: 26,
+    ac: 15,
+    speedFeet: 40,
+    perception: 7,
+    fortitude: 10,
+    reflex: 7,
+    will: 4,
+    intimidation: 0,
+    athletics: 8,
+    attacks: [],
+    abilities: {},
+    senses: { lowLightVision: true },
+    traits: ['animal'],
+    noHands: true,
+    survivalOnly: true,
+  },
+  {
+    ...human,
+    id: ARCHER_ID,
+    name: 'Archer du Zénith',
+    level: 1,
+    summary: 'Archer du Zénith, créature 1 (humain), dans la caisse d’un sidecar',
+    attributes: { str: 1, dex: 4, con: 1, int: 0, wis: 2, cha: 0 },
+    hpMax: 19,
+    ac: 16,
+    speedFeet: 25,
+    perception: 9,
+    fortitude: 4,
+    reflex: 10,
+    will: 7,
+    intimidation: 3,
+    skills: { acrobatics: 7 },
+    athletics: 4,
+    attacks: [
+      { weaponId: 'shortbow', bonus: 9, damageBonus: 2 },
+      { weaponId: 'dagger', bonus: 9, damageBonus: 1 },
     ],
     abilities: {},
   },
@@ -348,5 +448,5 @@ export const ROAD_FOES: readonly CreatureTemplate[] = [
 
 /** Quand vos héros montent de niveau, les Cavaliers s'endurcissent (ajustement d'élite). */
 export const ROAD_ELITES: readonly CreatureTemplate[] = ROAD_FOES.filter((t) =>
-  ['zenith-cavalier', 'zenith-lancier', HUSK_ID].includes(t.id),
+  ['zenith-cavalier', 'zenith-lancier', RIDER_ID, HORSE_ID, ARCHER_ID, HUSK_ID].includes(t.id),
 ).map(eliteOf);

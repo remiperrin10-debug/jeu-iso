@@ -18,8 +18,8 @@ export function middleOf(v: RoadVehicle, z = DECK): XY {
 }
 
 /** Le milieu d'un véhicule de la taille de la Guêpe, dont on connaît le coin. */
-export function cornerPoint(at: XY): XY {
-  const { w, h } = vehicleSize('guepe');
+export function cornerPoint(at: XY, kind: 'guepe' | 'cheval' = 'guepe'): XY {
+  const { w, h } = vehicleSize(kind);
   return gridToScreen(at.x + (w - 1) / 2, at.y + (h - 1) / 2, DECK);
 }
 

@@ -68,6 +68,9 @@ const PLANS: Readonly<Record<WagonKind | ChariotKind, readonly string[]>> = {
   chaire: ['.....', './^^.', '.....'],
   batterie: ['.....', '.oo..', '.....'],
   guepe: ['...', '...'],
+  // h encolure ; r selle. Rien à peindre : render/roadView.ts dessine la bête et la moto.
+  cheval: ['hr'],
+  sidecar: ['bb', 'bb'],
   // Convoi ennemi : un attelage au milieu, des caisses pour s'abriter.
   fourgon: [' ...o..', '+......', ' .o....'],
 };
@@ -93,6 +96,9 @@ const GLYPHS: Readonly<Record<string, Partial<Cell> & { decor: CellDecor }>> = {
   w: { z: DECK + 2, walkable: false, decor: 'stone', opening: 'window' },
   '/': { z: DECK + 1, walkable: true, stairs: true, decor: 'wood' },
   '^': { z: DECK + 2, walkable: true, decor: 'wood' },
+  h: { z: DECK, walkable: true, decor: 'bare' },
+  b: { z: DECK, walkable: true, decor: 'bare' },
+  r: { z: DECK + 1, walkable: true, decor: 'bare' },
 };
 
 /** Cases des planches d'un char accroché : deux, dans l'intervalle. */
@@ -140,6 +146,8 @@ export function vehicleCells(v: RoadVehicle): Cell[] {
 /** Ordonnée d'un char de cette hauteur sur cette bande. */
 export function laneY(kind: ChariotKind, side: RoadSide, lane: RoadLane): number {
   const { h } = vehicleSize(kind);
+  // Un cavalier se faufile entre les chars collés au convoi et ceux du large.
+  if (kind === 'cheval' && lane === 'far') return side === 'north' ? 3 : 16;
   if (side === 'north') return lane === 'near' ? CONVOY_TOP - 1 - h : 3 - h;
   return lane === 'near' ? CONVOY_BOTTOM + 2 : 17;
 }
@@ -211,11 +219,13 @@ export const chariotsOf = (s: GameState): RoadVehicle[] =>
   (s.road?.vehicles ?? []).filter((v) => !isWagon(v) && !v.own);
 /** Votre char, s'il roule. */
 export const buggyOf = (s: Pick<GameState, 'road'>): RoadVehicle | undefined =>
-  s.road?.vehicles.find((v) => v.own);
+  s.road?.vehicles.find((v) => v.own && v.kind === 'guepe');
+/** Le cheval de votre championne, s'il est lancé. */
+export const steedOf = (s: Pick<GameState, 'road'>): RoadVehicle | undefined =>
+  s.road?.vehicles.find((v) => v.own && v.kind === 'cheval');
 /** Là où sont les vôtres : le convoi, ou votre char. */
 export const onOurs = (s: Pick<GameState, 'road'>, p: { x: number; y: number }): boolean => {
-  const own = buggyOf(s);
-  return onConvoy(p) || (!!own && vehicleAt(s, p) === own);
+  return onConvoy(p) || !!vehicleAt(s, p)?.own;
 };
 
 /** Le wagon (ou Grand-Mère : undefined) à hauteur de cette position. */

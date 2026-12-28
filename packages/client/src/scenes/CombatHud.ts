@@ -130,6 +130,9 @@ import {
   beastChars,
   beastFoes,
   buggyOf,
+  GALLOP,
+  hasSteed,
+  steedOf,
   callProblem,
   freedBeasts,
   gearHere,
@@ -693,6 +696,7 @@ export class CombatHud extends Phaser.Scene {
     this.wagonActions(me, list, noAction);
     this.gearActions(me, list);
     this.buggyActions(me, list);
+    this.steedActions(me, list);
     this.beastActions(me, list);
     const hooked = hookInReach(s, me);
     if (hooked)
@@ -772,10 +776,36 @@ export class CombatHud extends Phaser.Scene {
       );
   }
 
+  /** Garance et Tocsin. */
+  private steedActions(me: Creature, list: ActionButton[]): void {
+    const s = this.state;
+    if (!hasSteed(me) || !s.road || s.road.scene || s.road.step !== 'chase') return;
+    const own = steedOf(s);
+    if (own ? own.driverId !== me.id : me.prone) return;
+    const all = steerChoices(s, me);
+    const ok = all.some((x) => !x.why);
+    list.unshift({
+      tab: 'actions',
+      label: own ? 'Mener Tocsin ▸' : 'En selle ◆ ▸',
+      enabled: ok,
+      ...(ok
+        ? {}
+        : {
+            why:
+              [...new Set(all.map((x) => x.why ?? ''))].join('\n') ||
+              (steerProblem(s, me, 'launch', { side: 'north' }) ?? ''),
+          }),
+      tip: own
+        ? `Tocsin : ${own.hp}/${own.hpMax} PV. Chaque ordre coûte 1 action. Après un galop, le prochain coup de lance du tour a +${GALLOP.attack} et un dé de plus.`
+        : 'Son cheval touche la route à hauteur de ce wagon. Il se faufile entre les chars : à la lance, elle atteint leur équipage, conducteur compris.',
+      run: () => this.game.events.emit('steer', me.id),
+    });
+  }
+
   /** Lot 8 : la Guêpe, votre char. */
   private buggyActions(me: Creature, list: ActionButton[]): void {
     const s = this.state;
-    if (!s.road?.buggy || me.npcAlly) return;
+    if (!s.road?.buggy || me.npcAlly || hasSteed(me)) return;
     const own = buggyOf(s);
     const open = (label: string, tip: string): void => {
       const all = steerChoices(s, me);

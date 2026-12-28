@@ -111,6 +111,8 @@ export function startCombat(ctx: Ctx, target: Creature): void {
       !c.dead &&
       // Lot 7 : les ouvrages du fortin n'ont pas de tour.
       !c.structure &&
+      // Un cheval agit avec son cavalier.
+      !c.mount &&
       ((c.side === 'party' && !c.unconscious) || (c.side === 'enemy' && c.group === target.group)),
   );
   // Les engins n'ont encore rien tiré dans ce combat-ci.

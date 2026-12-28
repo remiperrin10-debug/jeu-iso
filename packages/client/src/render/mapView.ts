@@ -114,7 +114,8 @@ const isRoom = (mapId: string, cell: Cell): boolean =>
 
 /** Rogue Road : la route et le corps de Grand-Mère se dessinent à part (render/roadView.ts). */
 const offRoad = (index: MapIndex, cell: Cell): boolean =>
-  index.def.id === ROAD_MAP && (cell.decor === 'chasm' || cell.decor === 'rock');
+  index.def.id === ROAD_MAP &&
+  (cell.decor === 'chasm' || cell.decor === 'rock' || cell.decor === 'bare');
 
 /** Affichage d'une carte : un bloc par case, trié en profondeur. */
 export class MapView {
