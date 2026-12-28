@@ -188,7 +188,7 @@ import {
 } from '@jeu-iso/shared';
 import { FADE_MS, FIXED_ZOOM, ROAD_ZOOM_MAX, ROAD_ZOOM_MIN, UI_BAR_HEIGHT } from '../config.ts';
 import { ZoneArt } from '../render/zoneArt.ts';
-import { CameraController } from '../input/cameraController.ts';
+import { CameraController, type ViewLimits } from '../input/cameraController.ts';
 import { bindShortcuts } from '../input/shortcuts.ts';
 import { addDecor, figureOf, heroLook } from '../render/art.ts';
 import { rideLift } from '../render/mountArt.ts';
@@ -1492,6 +1492,18 @@ export class WorldScene extends Phaser.Scene {
   /** Ce qui change le cadre : la longueur du convoi et la taille de la fenêtre. */
   private frameKey(): string {
     return `${lastSlotX(this.session.state)}|${this.scale.width}x${this.scale.height}`;
+  }
+
+  /** La carte, ou le convoi sur la Route : la souris au bord ne pousse pas la vue plus loin. */
+  private viewLimits(): ViewLimits {
+    const { width, height } = this.index.def;
+    const w = this.road ? Math.min(width, lastSlotX(this.session.state) + 8) : width;
+    return {
+      left: gridToScreen(0, height, 0).x,
+      right: gridToScreen(w, 0, 0).x,
+      top: gridToScreen(0, 0, 0).y,
+      bottom: gridToScreen(w, height, 0).y,
+    };
   }
 
   /** Vue figée : le jeu cadre la Route ; partout ailleurs, le zoom ne bouge pas. */
@@ -5681,7 +5693,7 @@ export class WorldScene extends Phaser.Scene {
 
   override update(_time: number, delta: number): void {
     if (!this.mapView) return;
-    this.cameraCtl.update(delta);
+    this.cameraCtl.update(delta, this.viewLimits());
     this.keepFraming();
     this.updatePace();
     if (this.tour && this.session.state.combat) this.endTour();

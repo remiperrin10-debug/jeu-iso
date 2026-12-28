@@ -12,6 +12,8 @@ export interface Settings {
   /** Vue tactique : carte à plat (touche T), et étages montrés à la place du sol (Maj+T). */
   tactical: boolean;
   upper: boolean;
+  /** La souris au bord de l'écran déplace la vue. */
+  edge: boolean;
   /** Volumes, de 0 à 1. */
   music: number;
   effects: number;
@@ -26,6 +28,7 @@ const DEFAULTS: Settings = {
   help: null,
   tactical: false,
   upper: false,
+  edge: true,
   music: 0.7,
   effects: 0.8,
   mute: false,
@@ -44,6 +47,7 @@ function read(): Settings {
       help: typeof raw.help === 'boolean' ? raw.help : null,
       tactical: raw.tactical === true,
       upper: raw.upper === true,
+      edge: raw.edge !== false,
       music: volume(raw.music, DEFAULTS.music),
       effects: volume(raw.effects, DEFAULTS.effects),
       mute: raw.mute === true,

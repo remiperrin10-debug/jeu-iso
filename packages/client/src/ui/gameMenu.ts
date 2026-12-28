@@ -38,6 +38,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['Clic', 'marcher, frapper, viser'],
   ['Clic droit', 'annuler la visée ; glissé : bouger la vue ; sur un portrait : sa fiche'],
   ['Z Q S D, flèches', 'bouger la vue'],
+  ['Souris au bord de l’écran', 'bouger la vue (à couper dans les réglages)'],
   ['Espace', 'centrer sur le personnage ; sur la Route, revoir tout le convoi'],
   ['1 à 9', 'actions de la barre'],
   ['0', 'page suivante de la barre'],
@@ -209,10 +210,14 @@ export class GameMenu {
       this.show();
       return true;
     });
-    // Les volumes se règlent sur place : seuls ces deux choix redessinent la fenêtre.
+    // Les volumes se règlent sur place : seuls ces choix-ci redessinent la fenêtre.
     let seen = settings();
     onSettings((s) => {
-      const same = s.speed === seen.speed && s.help === seen.help && s.tactical === seen.tactical;
+      const same =
+        s.speed === seen.speed &&
+        s.help === seen.help &&
+        s.tactical === seen.tactical &&
+        s.edge === seen.edge;
       seen = s;
       if (!same) this.render();
     });
@@ -367,6 +372,17 @@ export class GameMenu {
           { class: 'gm-choices' },
           choice('En relief', !settings().tactical, () => changeSettings({ tactical: false })),
           choice('Tactique (T)', settings().tactical, () => changeSettings({ tactical: true })),
+        ),
+      ),
+      h(
+        'div',
+        { class: 'gm-set' },
+        h('span', {}, 'Souris au bord de l’écran'),
+        h(
+          'span',
+          { class: 'gm-choices' },
+          choice('Déplace la vue', settings().edge, () => changeSettings({ edge: true })),
+          choice('Rien', !settings().edge, () => changeSettings({ edge: false })),
         ),
       ),
       h(

@@ -16,11 +16,11 @@ const CARD_GAP = 12;
 
 const HELP =
   'Clic : déplacer · Clic sur un pion ou 1–6 : sélectionner (Maj : ajouter) · A : tout le groupe · Clic sur un habitant : parler, un coffre : fouiller, un ennemi : combat\n' +
-  'ZQSD / flèches ou clic droit glissé : caméra · Espace : centrer · I : sac · L : quêtes · C : fiche · J : journal · H : cacher ces lignes · Échap : menu, aide';
+  'ZQSD / flèches, bord de l’écran ou clic droit glissé : caméra · Espace : centrer · I : sac · L : quêtes · C : fiche · J : journal · H : cacher ces lignes · Échap : menu, aide';
 
 const HELP_COMBAT =
   'Combat : clic sur une case = Marcher · clic sur un ennemi = Frapper · 1–9 : actions · 0 : page suivante · Tab : onglet · Entrée : fin du tour · Échap ou clic droit : annuler · Réaction : O / N\n' +
-  'ZQSD / flèches ou clic droit glissé : caméra · Espace : centrer · I : sac · C : fiche · J : journal · H : cacher ces lignes · Échap : menu, aide';
+  'ZQSD / flèches, bord de l’écran ou clic droit glissé : caméra · Espace : centrer · I : sac · C : fiche · J : journal · H : cacher ces lignes · Échap : menu, aide';
 
 interface Card {
   id: string;

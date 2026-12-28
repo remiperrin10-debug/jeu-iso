@@ -50,6 +50,9 @@ export const ROAD_ZOOM_MIN = 0.4;
 export const ROAD_ZOOM_MAX = 1.25;
 /** Vitesse de défilement de la caméra au clavier, en pixels écran par seconde. */
 export const CAMERA_SPEED = 700;
+/** Souris au bord de l'écran : largeur du bord, en pixels, et temps d'attente avant de défiler. */
+export const EDGE_PX = 10;
+export const EDGE_WAIT_MS = 150;
 
 /** Couleurs par hauteur z (0 à 7) : du vert au sable. */
 const HEIGHT_COLORS = [
