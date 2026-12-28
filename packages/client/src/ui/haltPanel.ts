@@ -37,6 +37,11 @@ import {
   UPGRADE_COST,
   VOWS,
   WAGONS,
+  WAGON_RARITY,
+  SPIKES,
+  MAX_SHELLS,
+  shellGold,
+  shellsLeft,
   WORN_SHARE,
   berths,
   companionSpec,
@@ -89,7 +94,8 @@ const BUGGY_TEXT =
   'Un char léger, arrimé au convoi. En poursuite, un héros ou une recrue le lance (1 action) et le conduit : il file, percute, passe d’un côté à l’autre. Deux autres peuvent sauter dessus.';
 
 /** Un marchand ou une Forge : on peut améliorer les wagons ici. */
-const canImprove = (s: GameState): boolean => !!s.road?.market || !!working(s, 'forge');
+const canImprove = (s: GameState): boolean =>
+  s.road?.step === 'crew' || !!s.road?.market || !!working(s, 'forge');
 
 /** Quatre onglets : le lieu (et son marchand), le convoi, l'équipe, le journal. */
 export type HaltTab = 'lieu' | 'convoi' | 'equipe' | 'journal';
@@ -184,17 +190,27 @@ const bar = (now: number, top: number): HTMLElement =>
 const braise = (n: number): string => `${n} braise`;
 const pieces = (s: GameState): number => s.survival?.works?.points ?? 0;
 
+/** Un achat : grisé avec sa raison, sinon il part. */
+const buyer =
+  (v: HaltView): Buy =>
+  (label, act, title = '') => {
+    const why = haltProblem(v.state, act, v.world);
+    return button(label, () => v.deal(act), { disabled: why ?? false, title: why ?? title });
+  };
+
+/** Avant le départ : équiper ses premiers wagons, et la Guêpe si elle est ouverte. */
+export function packingRows(v: HaltView): HTMLElement[] {
+  const buy = buyer(v);
+  return [...convoy(v, buy), ...(v.state.road?.buggy ? [] : [buggyCard(buy)])];
+}
+
 export function haltPanel(v: HaltView): HTMLElement[] {
   const { state: s } = v;
   const road = s.road;
   const market = road?.market;
   if (!road) return [];
   const trip = road.trip;
-  /** Un achat : grisé avec sa raison, sinon il part. */
-  const buy = (label: string, act: HaltAct, title = ''): HTMLElement => {
-    const why = haltProblem(s, act, v.world);
-    return button(label, () => v.deal(act), { disabled: why ?? false, title: why ?? title });
-  };
+  const buy = buyer(v);
   const tabs: [HaltTab, string][] = [
     ...(trip || market ? [['lieu', market ? 'Le marchand' : 'Le lieu'] as [HaltTab, string]] : []),
     ['convoi', 'Le convoi'],
@@ -427,6 +443,7 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
         [
           w.up ? def[w.up].name : canImprove(s) ? 'à améliorer' : '',
           w.gear ? GEAR[w.gear].name : '',
+          w.spikes ? SPIKES.name : '',
         ]
           .filter(Boolean)
           .join(' · '),
@@ -478,26 +495,41 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
               ),
             ),
           ),
-      w.gear
-        ? h('small', { class: 'plus' }, `${GEAR[w.gear].name} : ${GEAR[w.gear].text}`)
-        : def.walled || !s.road?.trip
-          ? null
-          : h(
-              'div',
-              { class: 'rr-ups' },
-              ...(['ramp', 'harpoon', 'flamer'] as const).map((gear) =>
-                h(
-                  'div',
-                  {},
-                  buy(`${GEAR[gear].name} · ${priceTag(GEAR[gear].cost)}`, {
-                    do: 'gear',
-                    wagon: w.id,
-                    gear,
-                  }),
-                  h('small', {}, GEAR[gear].text),
-                ),
+      w.gear ? h('small', { class: 'plus' }, `${GEAR[w.gear].name} : ${GEAR[w.gear].text}`) : null,
+      w.spikes ? h('small', { class: 'plus' }, `${SPIKES.name} : ${SPIKES.text}`) : null,
+      def.walled || !s.road?.trip || (w.gear && w.spikes)
+        ? null
+        : h(
+            'div',
+            { class: 'rr-ups' },
+            ...(w.gear ? [] : (['ramp', 'harpoon', 'flamer'] as const)).map((gear) =>
+              h(
+                'div',
+                {},
+                buy(`${GEAR[gear].name} · ${priceTag(GEAR[gear].cost)}`, {
+                  do: 'gear',
+                  wagon: w.id,
+                  gear,
+                }),
+                h('small', {}, GEAR[gear].text),
               ),
             ),
+            w.spikes
+              ? null
+              : h(
+                  'div',
+                  {},
+                  buy(`${SPIKES.name} · ${priceTag(SPIKES.cost)}`, { do: 'spikes', wagon: w.id }),
+                  h('small', {}, SPIKES.text),
+                ),
+          ),
+      w.kind === 'catapulte'
+        ? h(
+            'small',
+            { class: 'plus' },
+            `Munitions : ${shellsLeft(s)}/${MAX_SHELLS}. Un marchand en vend.`,
+          )
+        : null,
     );
   };
   const own = s.road?.buggy;
@@ -508,9 +540,10 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
     h(
       'p',
       { class: 'gp-hint' },
-      `Cliquez un wagon, ici ou sur la route. Le dernier est le plus exposé, et le premier que l’on décroche. Deux améliorations par wagon, l’une exclut l’autre${canImprove(s) ? '.' : ' : il faut un marchand, ou une Forge.'}`,
+      `Cliquez un wagon${s.road?.step === 'crew' ? ' de la liste' : ', ici ou sur la route'}. Le dernier est le plus exposé, et le premier que l’on décroche. Deux améliorations par wagon, l’une exclut l’autre${canImprove(s) ? '.' : ' : il faut un marchand, ou une Forge.'}`,
     ),
-    ...(beast
+    // Avant le départ, elle va bien.
+    ...(beast && s.road?.step !== 'crew'
       ? open === 'bete'
         ? [beastCard(v, buy, beast)]
         : [line('bete', 'Grand-Mère', beast.hp, maxHpOf(world, beast), 'soigner, nourrir')]
@@ -809,6 +842,21 @@ function peopleStall(v: HaltView, buy: Buy): HTMLElement[] {
   ];
 }
 
+const buggyCard = (buy: Buy): HTMLElement =>
+  h(
+    'div',
+    { class: 'rr-wagon' },
+    h(
+      'div',
+      { class: 'rr-wagon-head' },
+      h('b', {}, BUGGY.name),
+      h('span', {}, `${BUGGY.hp} PV`),
+      h('span', { class: 'rr-move' }, buy(`Acheter · ${priceTag(BUGGY.cost)}`, { do: 'buggy' })),
+    ),
+    h('small', { class: 'plus' }, BUGGY_TEXT),
+    h('small', { class: 'moins' }, 'Brisée, ou laissée sans conducteur, elle est perdue.'),
+  );
+
 function wagonStall(v: HaltView, buy: Buy): HTMLElement[] {
   const s = v.state;
   const market = s.road?.market;
@@ -825,7 +873,7 @@ function wagonStall(v: HaltView, buy: Buy): HTMLElement[] {
           'div',
           { class: 'rr-wagon-head' },
           h('b', {}, def.name),
-          h('span', {}, `${def.hp} PV`),
+          h('span', {}, `${def.hp} PV · ${WAGON_RARITY[def.rarity]}`),
           h(
             'span',
             { class: 'rr-move' },
@@ -836,28 +884,17 @@ function wagonStall(v: HaltView, buy: Buy): HTMLElement[] {
         h('small', { class: 'moins' }, def.weak),
       );
     }),
-    ...(s.road?.trip
+    ...(wagonsOf(s).some((w) => w.kind === 'catapulte')
       ? [
-          h('h3', {}, 'Un char à vous'),
+          h('h3', {}, `Munitions de catapulte : ${shellsLeft(s)}/${MAX_SHELLS}`),
           h(
             'div',
-            { class: 'rr-wagon' },
-            h(
-              'div',
-              { class: 'rr-wagon-head' },
-              h('b', {}, BUGGY.name),
-              h('span', {}, `${BUGGY.hp} PV`),
-              h(
-                'span',
-                { class: 'rr-move' },
-                buy(`Acheter · ${priceTag(BUGGY.cost)}`, { do: 'buggy' }),
-              ),
-            ),
-            h('small', { class: 'plus' }, BUGGY_TEXT),
-            h('small', { class: 'moins' }, 'Brisée, ou laissée sans conducteur, elle est perdue.'),
+            { class: 'rr-works' },
+            buy(`Une munition · ${po(shellGold(s))}`, { do: 'shell' }),
           ),
         ]
       : []),
+    ...(s.road?.trip ? [h('h3', {}, 'Un char à vous'), buggyCard(buy)] : []),
     h('h3', {}, 'Change'),
     h(
       'div',

@@ -65,7 +65,7 @@ export function bombText(t: CreatureTemplate, attack: AttackProfile): string {
 }
 
 export function spendDose(ctx: Ctx, c: Creature, w: WeaponDef): void {
-  if (w.bomb && w.bomb !== 'vial') c.doses = Math.max(0, dosesLeft(ctx.world, c) - 1);
+  if (w.bomb && w.bomb !== 'vial' && !w.shelf) c.doses = Math.max(0, dosesLeft(ctx.world, c) - 1);
 }
 
 /** Après le jet : effets sur la cible touchée, puis éclaboussure. */

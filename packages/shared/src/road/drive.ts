@@ -35,6 +35,7 @@ import {
   slotX,
   vehicleSize,
   wagonAtSlot,
+  working,
 } from './layout.ts';
 import { isCar } from './foeConvoy.ts';
 import { NERVOUS_DC, moodOf, refuses } from './mood.ts';
@@ -113,7 +114,11 @@ export const orderFuel = (c: Creature, order: RoadOrder, s?: GameState): number 
 
 /** Actions que cet ordre demande à ce personnage. */
 export const orderCost = (s: GameState, c: Creature, order: RoadOrder): number =>
-  isBound(s, c) ? wordCost(s) : ORDERS[order].cost;
+  isBound(s, c)
+    ? wordCost(s)
+    : order === 'swerve' && working(s, 'belier')?.up === 'b'
+      ? 1
+      : ORDERS[order].cost;
 
 export interface DriveSkill {
   label: string;
@@ -131,6 +136,9 @@ export function driveSkill(world: World, c: Creature, more = 0): DriveSkill {
   return ways.reduce((a, b) => (b.bonus - b.dc > a.bonus - a.dc ? b : a));
 }
 
+/** Le Bélier : lourd, et fait pour cogner. */
+const RAM_DC: Partial<Record<RoadOrder, number>> = { swerve: -2, gallop: 2 };
+
 /** Treize parle à Grand-Mère sans tenir les rênes : un peu plus difficile. */
 export const WORD_DC = 2;
 
@@ -146,6 +154,7 @@ export function orderSkill(s: GameState, world: World, c: Creature, order: RoadO
     // De loin, elle entend moins bien (Treize) ; sauf avec le flair.
     (isBound(s, c) ? (hasTrait(s, 'flair') ? 0 : WORD_DC) : 0) +
       (p.dc?.[order] ?? 0) +
+      (working(s, 'belier') ? (RAM_DC[order] ?? 0) : 0) +
       (isRepeat(s, order) && !p.fickle ? REPEAT_DC : 0) +
       (moodOf(s) === 'nervous' ? NERVOUS_DC : 0) -
       (hasCard(s, 'renes') ? 2 : 0) -
@@ -489,7 +498,9 @@ export function orderForecast(
 }
 
 const swerveDice = (s: GameState, base = SWERVE_DICE): number =>
-  base + (hasCard(s, 'embardee') ? 2 : 0);
+  base +
+  (hasCard(s, 'embardee') ? 2 : 0) +
+  (working(s, 'belier') ? (working(s, 'belier')?.up === 'a' ? 4 : 2) : 0);
 
 function swerve(ctx: Ctx, side: RoadSide, dice: number): void {
   const s = ctx.s;

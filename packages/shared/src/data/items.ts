@@ -63,6 +63,8 @@ export interface WeaponDef {
   versatileAll?: readonly DamageType[];
   /** Bombe d'alchimiste (combat/bombs.ts) : son effet, ou la fiole instable, sans dose. */
   bomb?: 'fire' | 'electricity' | 'cold' | 'vial';
+  /** Prise sur l'étagère à projectiles : ni main libre, ni rechargement, ni munition. */
+  shelf?: boolean;
   /** À deux mains dX : tenue à deux mains, le dé de dégâts devient celui-ci. */
   twoHand?: 4 | 6 | 8 | 10 | 12;
   /** Lancer X : se lance (Frappe à distance, facteur de portée X ft, + Force aux dégâts). */
@@ -435,6 +437,58 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     category: 'simple',
     thrown: 30,
     rangeIncrement: 30,
+  }),
+  // Étagère à projectiles (survival/works.ts) : à côté d'elle, prêtes à servir, jamais dans un sac.
+  'etagere-fronde': weapon({
+    id: 'etagere-fronde',
+    group: 'sling',
+    name: 'Fronde (étagère)',
+    kind: 'ranged',
+    die: 6,
+    damageType: 'bludgeoning',
+    category: 'simple',
+    propulsive: true,
+    rangeIncrement: 50,
+    natural: true,
+    shelf: true,
+  }),
+  'etagere-arbalete': weapon({
+    id: 'etagere-arbalete',
+    group: 'crossbow',
+    name: 'Arbalète chargée (étagère)',
+    kind: 'ranged',
+    die: 8,
+    damageType: 'piercing',
+    category: 'simple',
+    rangeIncrement: 120,
+    hands: 2,
+    natural: true,
+    shelf: true,
+  }),
+  'etagere-javelot': weapon({
+    id: 'etagere-javelot',
+    group: 'dart',
+    name: 'Javelot (étagère)',
+    kind: 'ranged',
+    die: 6,
+    damageType: 'piercing',
+    category: 'simple',
+    thrown: 30,
+    rangeIncrement: 30,
+    natural: true,
+    shelf: true,
+  }),
+  'etagere-feu': weapon({
+    id: 'etagere-feu',
+    name: 'Feu grégeois (étagère)',
+    kind: 'ranged',
+    die: 8,
+    damageType: 'fire',
+    category: 'simple',
+    rangeIncrement: 20,
+    bomb: 'fire',
+    natural: true,
+    shelf: true,
   }),
   hatchet: weapon({
     id: 'hatchet',

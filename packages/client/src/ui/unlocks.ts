@@ -2,8 +2,8 @@
  * Héros ouverts : ce que le joueur a déjà fait (boss de la vague 5, victoires) et ses réponses aux
  * questions de la victoire. Gardé dans ce navigateur et, avec un compte, sur le serveur.
  */
-import type { GameState, HeroRecord, KitId, StartId, VariantId } from '@jeu-iso/shared';
-import { FIRST_UNLOCK_WAVE, ROAD_KITS, customOpen, openKits } from '@jeu-iso/shared';
+import type { GameState, HeroRecord, KitId, UnlockId, VariantId } from '@jeu-iso/shared';
+import { FIRST_UNLOCK_WAVE, ROAD_KITS, UNLOCKS, customOpen, openKits } from '@jeu-iso/shared';
 import { api } from '../net/api.ts';
 
 const KEY = 'jeuIso.heros';
@@ -99,22 +99,20 @@ function noteRoad(s: GameState, seed: string): KitId[] {
   return openKits(record()).filter((id) => !before.includes(id));
 }
 
-/** Degrés et convois de départ ouverts. */
+/** Degrés ouverts. */
 export const degreeOpen = (n: number): boolean => n <= saved.degree + 1;
-export const startOpen = (id: StartId): boolean => {
+/** Ce qu'une victoire a ouvert : un wagon chez les marchands, la Guêpe dès le départ. */
+export const unlockOpen = (id: UnlockId): boolean => {
   switch (id) {
-    case 'postale':
-      return true;
-    case 'menagerie':
+    case 'cage':
       return saved.bosses.includes(1);
-    case 'escadrille':
+    case 'chapelle':
       return saved.bosses.includes(2);
-    case 'arsenal':
+    case 'guepe':
       return saved.degree >= 0;
-    case 'couvent':
-      return saved.degree >= 1;
   }
 };
+export const lockedNow = (): UnlockId[] => UNLOCKS.map((u) => u.id).filter((id) => !unlockOpen(id));
 
 export function noteAnswer(kit: KitId, v: VariantId): void {
   if (!variantOpen(kit, v)) write({ ...saved, answers: [...saved.answers, `${kit}:${v}`] });

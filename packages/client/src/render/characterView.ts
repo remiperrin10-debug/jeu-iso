@@ -154,6 +154,38 @@ function drawStructure(
     g.fillStyle(0xffe9ae, 1).fillCircle(32, -24, 2.4);
     return;
   }
+  if (kind === 'mangonel') {
+    // Provisoire : un châssis, deux montants, un bras et sa cuillère.
+    prism(g, 0, 0, 0.75, 9, 0x4a3a28);
+    const beam = (x1: number, y1: number, x2: number, y2: number, w: number, c: number): void => {
+      g.lineStyle(w + 4, 0x15100c, 1).lineBetween(x1, y1, x2, y2);
+      g.lineStyle(w, c, 1).lineBetween(x1, y1, x2, y2);
+    };
+    beam(-14, -8, 0, -44, 6, 0x6a5038);
+    beam(14, -2, 0, -44, 6, 0x7d6044);
+    beam(26, -12, -24, -56, 7, 0x9a7650);
+    g.fillStyle(0x15100c, 1).fillEllipse(-28, -60, 26, 18);
+    g.fillStyle(0x8a8f99, 1).fillEllipse(-28, -60, 20, 12);
+    g.fillStyle(0xff8a3c, 1).fillCircle(-28, -65, 7);
+    g.fillStyle(0xffe9ae, 0.9).fillCircle(-29, -67, 3);
+    g.fillStyle(0x2a2320, 1).fillRect(17, -20, 16, 14);
+    return;
+  }
+  if (kind === 'shelf') {
+    // Provisoire : deux montants, trois planches, et de quoi se servir.
+    g.fillStyle(0x15100c, 1).fillRect(-25, -58, 50, 62);
+    g.fillStyle(worn ? 0x3a2c1e : 0x4d3a27, 1).fillRect(-21, -54, 42, 54);
+    g.fillStyle(0x231a12, 1);
+    for (const y of [-51, -33, -15]) g.fillRect(-18, y, 36, 13);
+    g.lineStyle(3, 0xd8cdb8, 1);
+    for (const x of [-12, -4, 4, 12]) g.lineBetween(x, -39, x + 3, -51);
+    g.lineStyle(3, 0xb98d45, 1).strokeEllipse(-8, -27, 14, 7).lineBetween(2, -27, 16, -27);
+    for (const x of [-11, 0, 11]) {
+      g.fillStyle(0x5f8a4a, 1).fillCircle(x, -7, 5);
+      g.fillStyle(0xffb04a, 1).fillCircle(x, -13, 2);
+    }
+    return;
+  }
   if (kind === 'barricade' || kind === 'ballista' || kind === 'cauldron' || kind === 'lever') {
     const c = worn ? 0x4a3a28 : 0x66503a;
     prism(g, -4, 3, 0.55, 14, c);
@@ -186,6 +218,8 @@ function structureImage(
   if (dead) return 'debris';
   if (kind === 'ballista') return 'baliste';
   if (kind === 'flamer') return 'lance-flammes';
+  if (kind === 'mangonel') return 'catapulte';
+  if (kind === 'shelf') return 'etagere';
   if (kind === 'cauldron') return 'chaudron';
   if (kind === 'barrel') return 'baril';
   if (kind === 'standard') return 'etendard';

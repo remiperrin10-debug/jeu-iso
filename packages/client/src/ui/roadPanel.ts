@@ -83,7 +83,7 @@ import { api, getToken } from '../net/api.ts';
 import { approachPanel } from './approachPanel.ts';
 import { ESCAPE, onEscape } from './escape.ts';
 import { aidLine, eventPanel } from './eventPanel.ts';
-import { haltPanel, haltTags } from './haltPanel.ts';
+import { haltPanel, haltTags, packingRows } from './haltPanel.ts';
 import type { HaltTab, HaltView, Stall } from './haltPanel.ts';
 import { lastCrew, rememberCrew, takeSame, wantSame } from './lastCrew.ts';
 import { prizePanel } from './prizePanel.ts';
@@ -102,7 +102,7 @@ import type { WaspView } from './waspPanel.ts';
 import { walkPanel, walkTags } from './walkPanel.ts';
 import type { WalkView } from './walkPanel.ts';
 import { WorldTags } from './worldTags.ts';
-import { noteAnswer, noteRun, variantOpen } from './unlocks.ts';
+import { lockedNow, noteAnswer, noteRun, variantOpen } from './unlocks.ts';
 import './road.css';
 
 const TONGUES: readonly RoadTongue[] = ['diplomacy', 'deception', 'intimidation'];
@@ -492,7 +492,7 @@ export class RoadPanel {
         rememberRoadStart(form.roadStart);
         // La même fenêtre peut être renvoyée après un refus : on prépare, puis on choisit.
         return (
-          this.session.act({ type: 'roadSetup', ...form.roadStart }) ??
+          this.session.act({ type: 'roadSetup', ...form.roadStart, locked: lockedNow() }) ??
           this.session.act({ type: 'configureHero', spec, prepared })
         );
       },
@@ -506,8 +506,16 @@ export class RoadPanel {
   private sameAgain(): boolean {
     const x = lastCrew();
     if (!x) return false;
-    const { spec, prepared, start, degree } = x;
-    if (this.session.act({ type: 'roadSetup', start, degree })) return false;
+    const { spec, prepared, wagons, degree } = x;
+    if (
+      this.session.act({
+        type: 'roadSetup',
+        ...(wagons ? { wagons } : {}),
+        degree,
+        locked: lockedNow(),
+      })
+    )
+      return false;
     if (this.session.act({ type: 'configureHero', spec, prepared })) return false;
     this.sameCrew();
     return true;
@@ -849,12 +857,18 @@ export class RoadPanel {
             );
           }),
         ),
-        h('h3', {}, `Sur les wagons : ${works} pièce${works > 1 ? 's' : ''} de construction`),
+        h(
+          'h3',
+          { class: 'rr-shop' },
+          `L’atelier : ${works} pièce${works > 1 ? 's' : ''} de construction`,
+        ),
+        ...(s.road?.trip ? packingRows(this.haltView(s)) : []),
+        h('h3', {}, 'Ouvrages'),
         this.worksRow(s),
         h(
           'p',
           { class: 'gp-hint' },
-          'Placez chacun en cliquant sur les wagons. Le siège des rênes est juste derrière Grand-Mère.',
+          'Choisissez un ouvrage, puis cliquez sur un wagon. Placez aussi chacun en cliquant sur les wagons.',
         ),
       ),
       h(
@@ -874,6 +888,17 @@ export class RoadPanel {
                 }),
           },
           `Pilote : ${pilotOfTemplate(s.road?.pilot).name}`,
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'rr-again rr-lead',
+            title: 'Équiper et améliorer vos wagons',
+            onclick: () =>
+              this.crew.querySelector('.rr-shop')?.scrollIntoView({ behavior: 'smooth' }),
+          },
+          `Atelier : ${priceTag(works)}`,
         ),
         same
           ? button('Les mêmes que la dernière fois', () => this.sameCrew(), {
@@ -895,7 +920,7 @@ export class RoadPanel {
                 prepared: (hero?.spellcasting?.slots ?? [])
                   .filter((x) => x.kind !== 'font')
                   .map((x) => x.spellId),
-                start: s.road?.start ?? 'postale',
+                ...(s.road?.first ? { wagons: [...s.road.first] } : {}),
                 degree: s.road?.degree ?? 0,
                 companions: aboard,
                 pilot: pilotOfTemplate(s.road?.pilot).id,

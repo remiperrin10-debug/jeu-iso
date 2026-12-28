@@ -1,19 +1,24 @@
-/** Rogue Road, lot 8 : avant de partir, le convoi de départ et le degré. */
+/** Rogue Road : avant de partir, les trois premiers wagons et le degré. */
 import {
+  COMMON_WAGONS,
   DEGREES,
+  FIRST_WAGONS,
   MAX_DEGREE,
+  START_FUEL,
   START_GOLD,
-  STARTS,
+  START_WORKS,
+  UNLOCKS,
   WAGONS,
   degreeDef,
-  startById,
+  firstConvoy,
 } from '@jeu-iso/shared';
-import type { StartId } from '@jeu-iso/shared';
+import type { WagonKind } from '@jeu-iso/shared';
 import { h } from './dom.ts';
-import { degreeOpen, startOpen } from './unlocks.ts';
+import { degreeOpen, unlockOpen } from './unlocks.ts';
 
 export interface RoadStart {
-  start: StartId;
+  /** Dans l'ordre où l'on les attelle ; trois au plus, trois pour partir. */
+  wagons: WagonKind[];
   degree: number;
 }
 
@@ -26,10 +31,9 @@ export function lastRoadStart(): RoadStart {
   } catch {
     /* stockage indisponible */
   }
-  const start = startById(x?.start).id;
   const degree = Number(x?.degree) || 0;
   return {
-    start: startOpen(start) ? start : 'postale',
+    wagons: [...firstConvoy(Array.isArray(x?.wagons) ? x.wagons : undefined)],
     degree: degreeOpen(degree) ? degree : 0,
   };
 }
@@ -42,6 +46,10 @@ export function rememberRoadStart(x: RoadStart): void {
   }
 }
 
+/** Ce qui manque pour partir, ou null. */
+export const startProblem = (x: RoadStart): string | null =>
+  x.wagons.length === FIRST_WAGONS ? null : `Choisissez ${FIRST_WAGONS} wagons.`;
+
 /** Les deux choix ; `set` redessine la fiche. */
 export function roadStartPicker(now: RoadStart, set: (x: RoadStart) => void): HTMLElement {
   const def = degreeDef(now.degree);
@@ -49,30 +57,42 @@ export function roadStartPicker(now: RoadStart, set: (x: RoadStart) => void): HT
   return h(
     'div',
     { class: 'rs' },
-    h('label', { class: 'hb-label' }, 'Le convoi de départ'),
+    h('label', { class: 'hb-label' }, `Vos premiers wagons (${now.wagons.length}/${FIRST_WAGONS})`),
     h(
       'div',
       { class: 'rs-starts' },
-      ...STARTS.map((x) => {
-        const open = startOpen(x.id);
+      ...COMMON_WAGONS.map((kind) => {
+        const w = WAGONS[kind];
+        const rank = now.wagons.indexOf(kind);
+        const full = rank < 0 && now.wagons.length >= FIRST_WAGONS;
         return h(
           'button',
           {
             type: 'button',
-            class: `hb-pick${now.start === x.id ? ' on' : ''}`,
-            disabled: !open,
-            onclick: () => set({ ...now, start: x.id }),
+            class: `hb-pick${rank >= 0 ? ' on' : ''}`,
+            title: full ? 'Prend la place du dernier choisi.' : '',
+            onclick: () =>
+              set({
+                ...now,
+                wagons:
+                  rank >= 0
+                    ? now.wagons.filter((k) => k !== kind)
+                    : [...(full ? now.wagons.slice(0, -1) : now.wagons), kind],
+              }),
           },
-          h('b', {}, x.name),
-          h(
-            'span',
-            {},
-            open
-              ? `${x.wagons.map((k) => WAGONS[k].name.replace(/^(Le|La) /, '')).join(', ')}${x.buggy ? ', et la Guêpe' : ''}. ${x.text} ${START_GOLD} po, ${x.works} pièces, ${x.fuel} braise.`
-              : x.opens,
-          ),
+          h('b', {}, `${rank >= 0 ? `${rank + 1}. ` : ''}${w.name}`),
+          h('span', {}, `${w.hp} PV. ${w.text}`),
+          h('span', { class: 'moins' }, w.weak),
         );
       }),
+    ),
+    h(
+      'p',
+      { class: 'gp-hint' },
+      `Vous partez avec ${START_GOLD} po, ${START_WORKS} pièces et ${START_FUEL} braise, à dépenser à l’écran suivant : améliorations, armes de wagon, barbelés, étagère à projectiles. Les wagons peu communs et rares se trouvent en route.`,
+    ),
+    ...UNLOCKS.filter((u) => !unlockOpen(u.id)).map((u) =>
+      h('p', { class: 'gp-hint rs-locked' }, `Fermé : ${u.name}. ${u.opens} ${u.text}`),
     ),
     h('label', { class: 'hb-label' }, 'Le degré'),
     h(

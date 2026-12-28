@@ -15,6 +15,8 @@ export interface WagonDef {
   /** « à hauteur du Plateau ». */
   of: string;
   hp: number;
+  /** 1 commun (on peut partir avec), 2 peu commun, 3 rare. */
+  rarity: 1 | 2 | 3;
   /** Prix en pièces de construction, chez un marchand. */
   cost: number;
   text: string;
@@ -30,10 +32,16 @@ export interface WagonDef {
 /** Prix d'une amélioration, en pièces. */
 export const UPGRADE_COST = 3;
 export const MAX_WAGONS = 6;
+export const WAGON_RARITY: Readonly<Record<1 | 2 | 3, string>> = {
+  1: 'commun',
+  2: 'peu commun',
+  3: 'rare',
+};
 
 export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
   plateau: {
     kind: 'plateau',
+    rarity: 1,
     name: 'Le Plateau',
     of: 'du Plateau',
     hp: 70,
@@ -48,6 +56,7 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
   },
   dortoir: {
     kind: 'dortoir',
+    rarity: 1,
     name: 'Le Dortoir',
     of: 'du Dortoir',
     hp: 90,
@@ -61,6 +70,7 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
   },
   tour: {
     kind: 'tour',
+    rarity: 1,
     name: 'La Tour',
     of: 'de la Tour',
     hp: 70,
@@ -75,6 +85,7 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
   },
   forge: {
     kind: 'forge',
+    rarity: 2,
     name: 'La Forge',
     of: 'de la Forge',
     hp: 80,
@@ -86,6 +97,7 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
   },
   serre: {
     kind: 'serre',
+    rarity: 1,
     name: 'La Serre',
     of: 'de la Serre',
     hp: 50,
@@ -101,6 +113,7 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
   },
   citerne: {
     kind: 'citerne',
+    rarity: 1,
     name: 'La Citerne',
     of: 'de la Citerne',
     hp: 80,
@@ -112,6 +125,7 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
   },
   chapelle: {
     kind: 'chapelle',
+    rarity: 2,
     name: 'La Chapelle noire',
     of: 'de la Chapelle noire',
     hp: 60,
@@ -126,6 +140,7 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
   },
   cage: {
     kind: 'cage',
+    rarity: 3,
     name: 'La Cage',
     of: 'de la Cage',
     hp: 70,
@@ -134,6 +149,30 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
     weak: 'Elle attaque le plus proche, ami ou ennemi.',
     a: { name: 'Muselière', text: 'Elle ne s’en prend qu’aux ennemis.' },
     b: { name: 'Vieille mère', text: 'Une bête bien plus grosse, qui frappe bien plus fort.' },
+  },
+  belier: {
+    kind: 'belier',
+    rarity: 2,
+    name: 'Le Bélier',
+    of: 'du Bélier',
+    hp: 100,
+    cost: 5,
+    text: 'Des flancs ferrés et des tonnes de pierre : une embardée réussit plus facilement (DD −2) et fait 2 dés de dégâts de plus.',
+    weak: 'Lourd : lancer Grand-Mère au galop est plus difficile (DD +2).',
+    a: { name: 'Éperons', text: 'Encore 2 dés de plus à chaque embardée.' },
+    b: { name: 'Lest mobile', text: 'Une embardée ne prend plus qu’une action au pilote.' },
+  },
+  catapulte: {
+    kind: 'catapulte',
+    rarity: 3,
+    name: 'La Catapulte',
+    of: 'de la Catapulte',
+    hp: 70,
+    cost: 6,
+    text: 'Une fois par combat, 2 actions : une munition explose à 10 ft autour du point choisi, jusqu’à 150 ft. 6d6 de feu (8d6 au niveau 5), Réflexes de base, la caisse des chars comprise.',
+    weak: 'Un seul tir par combat, et chaque munition se paie. L’explosion brûle aussi les vôtres.',
+    a: { name: 'Grosse cuillère', text: 'L’explosion porte à 15 ft au lieu de 10.' },
+    b: { name: 'Artificier', text: 'Les munitions coûtent moitié prix.' },
   },
 };
 

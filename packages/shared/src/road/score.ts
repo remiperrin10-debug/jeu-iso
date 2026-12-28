@@ -2,7 +2,7 @@
 import { ACTS, legOf } from './journey.ts';
 import type { ActId } from './journey.ts';
 import { wholeTally } from './halt.ts';
-import { STARTS } from '../data/starts.ts';
+import { WAGONS } from '../data/wagons.ts';
 import { MAX_DEGREE } from '../data/degrees.ts';
 import { roadEventById } from '../data/roadEvents.ts';
 import { FINALE } from './acts.ts';
@@ -20,6 +20,7 @@ export interface RoadScore {
   chariots: number;
   hero: string;
   kit: string | null;
+  /** Les trois premiers wagons, joints par « + » (ou le nom d'un ancien convoi de départ). */
   start: string;
   /** Nom de la fin choisie. */
   ending: string | null;
@@ -40,7 +41,7 @@ export function roadScore(s: GameState): RoadScore | null {
     chariots: wholeTally(road).chariots,
     hero: s.survival?.hero?.name ?? '',
     kit: s.survival?.hero?.kit ?? null,
-    start: road.start ?? 'postale',
+    start: (road.first ?? []).join('+') || 'postale',
     ending: report.ending?.name ?? null,
   };
 }
@@ -81,7 +82,12 @@ export function cleanRoadScore(x: unknown): RoadScore | null {
     chariots,
     hero: String(b.hero ?? '').slice(0, 24),
     kit: typeof b.kit === 'string' ? b.kit.slice(0, 20) : null,
-    start: STARTS.some((d) => d.id === b.start) ? String(b.start) : 'postale',
+    start:
+      String(b.start ?? '')
+        .split('+')
+        .filter((k) => k in WAGONS)
+        .slice(0, 6)
+        .join('+') || 'postale',
     ending: ending ?? null,
   };
 }

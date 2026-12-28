@@ -183,13 +183,7 @@ export function applyIntent(
     case 'roadHalt':
       return applyWithCtx(state, world, (ctx) => halt(ctx, intent.act), intent, answers);
     case 'roadSetup':
-      return applyWithCtx(
-        state,
-        world,
-        (ctx) => prepareRoad(ctx, intent.start, intent.degree),
-        intent,
-        answers,
-      );
+      return applyWithCtx(state, world, (ctx) => prepareRoad(ctx, intent), intent, answers);
     case 'roadSalvo':
       return applyWithCtx(state, world, (ctx) => salvoIntent(ctx, intent.shot), intent, answers);
     case 'roadNight':

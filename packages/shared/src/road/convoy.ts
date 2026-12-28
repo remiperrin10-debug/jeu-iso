@@ -121,6 +121,17 @@ export function mountFlamer(ctx: Ctx, v: RoadVehicle): void {
   s.creatures.push(newCreature(t, id, 'Lance-flammes', ROAD_MAP, spot, 'fortin'));
 }
 
+/** L'engin de la Catapulte, au milieu de son wagon. */
+export function mountCatapult(ctx: Ctx): void {
+  const s = ctx.s;
+  const v = s.road?.vehicles.find((w) => w.kind === 'catapulte');
+  const t = ctx.world.templates['catapulte-wagon'];
+  const spot = v ? freeOn(ctx, v, { x: v.x + 4, y: v.y + 1, layer: 0 }) : undefined;
+  if (!t || !spot) return;
+  s.creatures = s.creatures.filter((c) => c.id !== 'catapulte');
+  s.creatures.push(newCreature(t, 'catapulte', 'Catapulte', ROAD_MAP, spot, 'fortin'));
+}
+
 export function addWagon(ctx: Ctx, kind: WagonKind): void {
   const road = ctx.s.road;
   if (!road) return;
@@ -133,6 +144,11 @@ export function addWagon(ctx: Ctx, kind: WagonKind): void {
   road.vehicles = [...road.vehicles, fresh];
   arrange(ctx, [...order, kind]);
   if (kind === 'tour') armTower(ctx, 'baliste-tour');
+  if (kind === 'catapulte') {
+    mountCatapult(ctx);
+    // Une munition dans la cuillère ; les suivantes se paient.
+    road.shells = Math.max(1, road.shells ?? 0);
+  }
 }
 
 /** Pourquoi on ne peut pas améliorer ce wagon ainsi, ou null. */

@@ -183,6 +183,7 @@ export function intentCue(i: Intent): Cue | null {
     case 'reloadBallista':
       return { sound: 'reparer' };
     case 'fireBallista':
+    case 'fireCatapult':
       return { sound: 'baliste' };
     case 'pourOil':
       return { sound: 'huile' };

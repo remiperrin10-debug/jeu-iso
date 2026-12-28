@@ -59,6 +59,9 @@ import { attacksOf, strikeBlocker } from '../inventory/hands.ts';
 import { forgetVision } from '../vision/view.ts';
 import { goblinSong, hungryWinds } from './monsters12.ts';
 import { checkFlamer, fireFlamer } from './flamer.ts';
+import { CATAPULT_WAGON_COST, checkCatapult, fireCatapult } from './catapult.ts';
+import { ROAD_MAP } from '../road/layout.ts';
+import { spikedLeap, tearOn } from '../road/spikes.ts';
 import type { MapIndex } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { samePos, toPos } from '../grid/mapIndex.ts';
@@ -735,6 +738,8 @@ function leap(ctx: Ctx, intent: Extract<Intent, { type: 'leap' }>): void {
   } else if (drop > 0) {
     log(ctx, 'info', `${c.name} se réceptionne ${drop} ft plus bas sans dommage.`);
   }
+  const wire = c.mapId === ROAD_MAP ? spikedLeap(ctx.s, from, c.pos) : undefined;
+  if (wire && canAct(c)) tearOn(ctx, c, wire);
   const dc = greaseAt(ctx.s, c.mapId, c.pos);
   if (dc !== null && canAct(c)) greaseCheck(ctx, c, dc);
   const trap = trapAt(ctx.s, c.mapId, c.pos);
@@ -1562,6 +1567,14 @@ function dispatchCombatIntent(
       const b = checkFlamer(ctx, c, intent);
       spend(ctx, 1);
       if (tryReactiveStrikes(ctx, c, 'ouvre le lance-flammes')) fireFlamer(ctx, c, b, intent.point);
+      return settle(ctx);
+    }
+    case 'fireCatapult': {
+      const c = requireActive(ctx, intent.creatureId, CATAPULT_WAGON_COST);
+      notProne(c);
+      const b = checkCatapult(ctx, c, intent);
+      spend(ctx, CATAPULT_WAGON_COST);
+      if (tryReactiveStrikes(ctx, c, 'tire à la catapulte')) fireCatapult(ctx, c, b, intent.point);
       return settle(ctx);
     }
     case 'pourOil': {

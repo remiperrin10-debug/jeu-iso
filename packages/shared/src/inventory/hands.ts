@@ -35,10 +35,27 @@ export function handsUsed(world: World, c: Creature, except?: string): number {
   return n;
 }
 
+/** Ce que porte l'étagère à projectiles. */
+export const SHELF_ARMS = [
+  'etagere-fronde',
+  'etagere-arbalete',
+  'etagere-javelot',
+  'etagere-feu',
+] as const;
+
+/** Une étagère à portée de main. */
+export const nearShelf = (world: World, c: Creature): boolean =>
+  usesHands(world, c) &&
+  (world.shelves ?? []).some(
+    (p) => p.mapId === c.mapId && Math.max(Math.abs(p.x - c.pos.x), Math.abs(p.y - c.pos.y)) <= 1,
+  );
+
 /** Raison pour laquelle on ne peut pas frapper avec cette arme maintenant, ou null. */
 export function strikeBlocker(world: World, c: Creature, weaponId: string): string | null {
   if (!usesHands(world, c)) return null;
   const w = weaponById(weaponId);
+  if (w.shelf)
+    return nearShelf(world, c) ? null : 'Il faut être à côté d’une étagère à projectiles.';
   if (w.category === 'unarmed') {
     return handsUsed(world, c) >= 2
       ? `${c.name} n’a pas de main libre pour frapper du poing.`
@@ -102,6 +119,12 @@ export function attacksOf(world: World, c: Creature): AttackProfile[] {
     const fist = attackFor(world, c, 'fist');
     if (fist) list.push(fist);
   }
+  // L'étagère à projectiles : on se sert, mains pleines ou non.
+  if (nearShelf(world, c))
+    for (const id of SHELF_ARMS) {
+      const a = attackFor(world, c, id);
+      if (a) list.push(a);
+    }
   return list;
 }
 

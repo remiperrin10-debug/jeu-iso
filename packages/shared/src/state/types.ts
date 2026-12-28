@@ -19,7 +19,8 @@ import type {
   RoadTongue,
 } from '../road/types.ts';
 import type { BeastId } from '../data/beasts.ts';
-import type { StartId } from '../data/starts.ts';
+import type { UnlockId } from '../data/starts.ts';
+import type { WagonKind } from '../road/types.ts';
 import type { WorkingWagon } from '../road/convoy.ts';
 import type { SiteAct } from '../road/scene.ts';
 import type { HeroSpec, LevelUpChoices, Reward } from '../survival/hero.ts';
@@ -703,7 +704,8 @@ export type WorkKind =
   | 'pit'
   | 'net'
   | 'barrel'
-  | 'standard';
+  | 'standard'
+  | 'shelf';
 
 /** Lot 7 : run du mode survie (défendre le fortin contre 10 vagues). */
 /** Ce qui blesse à la place des défenseurs, compté dans le bilan de la vague. */
@@ -1111,7 +1113,12 @@ export type Intent =
   /** La nuit a rattrapé le convoi : l'affronter, ou lui laisser un wagon. */
   | { type: 'roadNight'; answer: 'face' | 'drop' }
   /** Avant de choisir son héros : le convoi de départ, et le degré. */
-  | { type: 'roadSetup'; start?: StartId; degree: number }
+  | {
+      type: 'roadSetup';
+      wagons?: readonly WagonKind[];
+      degree: number;
+      locked?: readonly UnlockId[];
+    }
   /** Appeler une créature libérée (1 action), une fois par combat. */
   | { type: 'callBeast'; creatureId: string; beast: BeastId; targetId?: string }
   /** Avant l'abordage : un tir de baliste ; sans tir, on y va. */
@@ -1161,6 +1168,8 @@ export type Intent =
   | { type: 'reloadBallista'; creatureId: string; ballistaId: string }
   /** Rogue Road : le lance-flammes voisin, un cône vers ce point (1 action). */
   | { type: 'fireFlamer'; creatureId: string; engineId: string; point: Pos }
+  /** La catapulte d'un wagon : une fois par combat, une munition (2 actions). */
+  | { type: 'fireCatapult'; creatureId: string; engineId: string; point: Pos }
   /** Verser l'huile bouillante du chaudron voisin sur quatre cases (2 actions). */
   | { type: 'pourOil'; creatureId: string; cauldronId: string; point: Pos }
   /** Déclencher le mécanisme voisin (boule de pierre, lustre), une fois par vague (2 actions). */
@@ -1301,6 +1310,8 @@ export interface World {
   templates: Readonly<Record<string, CreatureTemplate>>;
   /** Lot 5 : récit ink compilé (JSON), avec un nœud par personnage non joueur. */
   story: string;
+  /** Étagères à projectiles debout (survival/shelf.ts) : à côté, on se sert sans une action. */
+  shelves?: readonly { mapId: string; x: number; y: number }[];
 }
 
 export interface RollDetail {

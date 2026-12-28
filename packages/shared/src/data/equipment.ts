@@ -42,7 +42,7 @@ export interface ItemDef {
 }
 
 const fromWeapons: ItemDef[] = Object.values(WEAPONS)
-  .filter((w) => w.category !== 'unarmed' || w.id === 'bandelettes')
+  .filter((w) => !w.shelf && (w.category !== 'unarmed' || w.id === 'bandelettes'))
   .map((w) => ({
     id: w.id,
     name: w.name,

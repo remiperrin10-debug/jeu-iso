@@ -38,6 +38,7 @@ const STOPS: readonly (readonly StructureKind[])[] = [
     'cauldron',
     'barrel',
     'standard',
+    'shelf',
     ...FIXED,
   ],
   [
@@ -49,10 +50,11 @@ const STOPS: readonly (readonly StructureKind[])[] = [
     'cauldron',
     'barrel',
     'standard',
+    'shelf',
     ...FIXED,
   ],
-  ['palisade', 'brazier', 'ballista', 'cauldron', 'barrel', 'standard', ...FIXED],
-  ['brazier', 'ballista', 'cauldron', 'barrel', 'standard', ...FIXED],
+  ['palisade', 'brazier', 'ballista', 'cauldron', 'barrel', 'standard', 'shelf', ...FIXED],
+  ['brazier', 'ballista', 'cauldron', 'barrel', 'standard', 'shelf', ...FIXED],
 ];
 
 /** Ennemis d'un même côté pris en compte : chacun part de sa case, donc peut-être par ailleurs. */

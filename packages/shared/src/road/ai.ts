@@ -11,6 +11,7 @@ import { DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
 import { pilotOfTemplate } from '../data/roadPilots.ts';
 import { weaponById } from '../data/items.ts';
 import { attacksOf } from '../inventory/hands.ts';
+import { spikedLeap } from './spikes.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { shortestPathTree } from '../pathfinding/dijkstra.ts';
@@ -300,7 +301,9 @@ export function planJump(
       if (!goal(to) || vehicleAt(s, to) === here || trapAt(s, ROAD_MAP, to)) continue;
       const away = Math.min(...marks.map((m) => distanceFeet(to, m.pos)));
       const crowd = prey.filter((x) => distanceFeet(to, x.pos) <= 5).length;
-      const score = away + (stay ? 0 : 4) + Math.max(0, crowd - 1) * 4;
+      // Des barbelés se contournent, s'il y a mieux tout près.
+      const wire = spikedLeap(s, from, to) ? 10 : 0;
+      const score = away + (stay ? 0 : 4) + Math.max(0, crowd - 1) * 4 + wire;
       if (!best || score < best.score) best = { from, to, score };
     }
   }

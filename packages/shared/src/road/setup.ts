@@ -11,7 +11,7 @@ import type { Pos } from '../grid/types.ts';
 import { createRoller } from '../rules/dice.ts';
 import { cellsByDistance } from '../state/formation.ts';
 import { newCreature } from '../state/initialState.ts';
-import type { Creature, EventRoll, GameState, World } from '../state/types.ts';
+import type { Creature, EventRoll, GameState, Intent, World } from '../state/types.ts';
 import { worldFor } from '../state/world.ts';
 import { moveToMap } from '../survival/field.ts';
 import { createSurvivalState } from '../survival/run.ts';
@@ -45,7 +45,7 @@ import {
   vehicleSize,
   wagonsOf,
 } from './layout.ts';
-import { BUGGY, stow } from './buggy.ts';
+import { stow } from './buggy.ts';
 import { openSalvo, salvoDue, salvoShot, theyAnswer } from './guns.ts';
 import {
   arrivalsOf,
@@ -93,8 +93,7 @@ import { START_GOLD, moveGold, offerPrize } from './prizes.ts';
 import type { GhostConvoy } from '../data/convoys.ts';
 import { MAX_DEGREE, degreeDef } from '../data/degrees.ts';
 import { ELITES } from '../data/elites.ts';
-import { startById } from '../data/starts.ts';
-import type { StartId } from '../data/starts.ts';
+import { DEFAULT_CONVOY, START_FUEL, START_WORKS, firstConvoy } from '../data/starts.ts';
 import type {
   HaltAct,
   RoadState,
@@ -107,7 +106,7 @@ import type {
 
 export const ROAD_FUEL = 3;
 /** Braise au départ quand chaque étape en coûte. */
-export const TRIP_FUEL = 4;
+export const TRIP_FUEL = START_FUEL;
 export const ROAD_WORK_POINTS = 6;
 export const MAX_ROAD_LEVEL = 6;
 export const WINS_PER_LEVEL = 3;
@@ -116,12 +115,9 @@ export const BARGAIN_DC = 20;
 export const FAITHFUL_DC = 23;
 export const BRAISE_PRICE = 2;
 
-/** Le convoi du départ. */
-const START: readonly WagonKind[] = ['plateau', 'dortoir', 'tour'];
-
-function startingWagons(): RoadVehicle[] {
-  const { xs } = convoyLayout(START);
-  return START.map((kind, i) => ({ ...newWagon(kind), x: xs[i] ?? 0 }));
+function startingWagons(kinds: readonly WagonKind[] = DEFAULT_CONVOY): RoadVehicle[] {
+  const { xs } = convoyLayout(kinds);
+  return kinds.map((kind, i) => ({ ...newWagon(kind), x: xs[i] ?? 0 }));
 }
 
 function freshRoad(stage: number): RoadState {
@@ -190,7 +186,7 @@ export function boardHero(ctx: Ctx): void {
   const run = s.survival;
   if (!road || !run) return;
   road.step = 'crew';
-  run.works = { points: road.trip ? startById(road.start).works : ROAD_WORK_POINTS, placed: [] };
+  run.works = { points: road.trip ? START_WORKS : ROAD_WORK_POINTS, placed: [] };
   // Le Cocher tient les rênes ; le garde de la Tour sert la baliste.
   const cocher = s.creatures.find((c) => c.templateId === PILOT_ID);
   if (cocher) {
@@ -202,26 +198,24 @@ export function boardHero(ctx: Ctx): void {
     gunner.name = 'Servant';
     gunner.guardOrder = 'crew';
   }
-  if (road.trip && road.start && road.start !== 'postale') settle(ctx);
+  if (road.trip && road.first) settle(ctx);
   log(ctx, 'turn', 'Le convoi est attelé. Qui monte avec vous ?');
 }
 
-/** Avant de partir : le convoi de départ, et le degré. */
-export function prepareRoad(ctx: Ctx, start: StartId | undefined, degree: number): void {
+/** Avant de partir : les trois premiers wagons, et le degré. */
+export function prepareRoad(ctx: Ctx, want: Extract<Intent, { type: 'roadSetup' }>): void {
   const s = ctx.s;
   const road = s.road;
   if (!road?.trip || road.step !== 'setup') fail('not_allowed', 'Le convoi est déjà attelé.');
-  const def = startById(start);
-  road.start = def.id;
-  road.degree = Math.max(0, Math.min(MAX_DEGREE, Math.floor(degree)));
+  const kinds = firstConvoy(want.wagons);
+  road.first = kinds;
+  if (want.locked?.length) road.locked = [...want.locked];
+  else delete road.locked;
+  road.degree = Math.max(0, Math.min(MAX_DEGREE, Math.floor(want.degree)));
   if (road.degree === 0) delete road.degree;
   road.trip.lead = startLead(road.degree);
-  road.fuel = def.fuel;
-  delete road.buggy;
-  if (def.buggy) road.buggy = { hp: BUGGY.hp, hpMax: BUGGY.hp };
-  const { xs, slots } = convoyLayout(def.wagons);
-  road.vehicles = def.wagons.map((kind, i) => ({ ...newWagon(kind), x: xs[i] ?? 0 }));
-  road.slots = slots;
+  road.vehicles = startingWagons(kinds);
+  road.slots = convoyLayout(kinds).slots;
   roadMoved(ctx);
   settle(ctx);
 }
@@ -231,16 +225,9 @@ function settle(ctx: Ctx): void {
   const s = ctx.s;
   const road = s.road;
   if (!road) return;
-  const def = startById(road.start);
   s.creatures = s.creatures.filter((c) => !c.id.startsWith('baliste-tour'));
   const tower = road.vehicles.find((v) => v.kind === 'tour');
-  if (tower) {
-    armTower(ctx, 'baliste-tour');
-    if (def.guns) {
-      tower.up = 'a';
-      armTower(ctx, 'baliste-tour-2');
-    }
-  }
+  if (tower) armTower(ctx, 'baliste-tour');
   for (const c of s.creatures) {
     if (c.structure || c.dead || c.mapId !== ROAD_MAP || c.templateId === PILOT_ID) continue;
     const near: Pos =

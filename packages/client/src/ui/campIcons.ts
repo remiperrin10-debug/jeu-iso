@@ -189,4 +189,6 @@ export const WORK_ICONS: Readonly<Record<WorkKind, string>> = {
   net: 'web',
   barrel: 'ouvrage-baril',
   standard: 'ouvrage-etendard',
+  // Provisoire : l'icône du tir.
+  shelf: 'tirer',
 };

@@ -131,6 +131,13 @@ export const WORKS: Readonly<Record<WorkKind, WorkDef>> = {
     template: 'etendard',
     text: 'À 15 ft, vos défenseurs ont +1 de statut à l’attaque.',
   },
+  shelf: {
+    kind: 'shelf',
+    name: 'Étagère à projectiles',
+    cost: 4,
+    template: 'etagere',
+    text: 'Frondes, arbalètes chargées, javelots et feu grégeois. À côté d’elle, vos héros et vos recrues attaquent avec ce qu’ils veulent, pour l’action de l’attaque seulement, même les mains pleines.',
+  },
   portcullis: {
     kind: 'portcullis',
     name: 'Herse',
@@ -164,7 +171,13 @@ export function workCost(s: GameState, kind: WorkKind): number {
 export const MAX_CAULDRONS = 3;
 
 /** Ce qui tient sur un wagon (Rogue Road, lot 1). */
-export const ROAD_WORKS: readonly WorkKind[] = ['barricade', 'caltrops', 'oil', 'standard'];
+export const ROAD_WORKS: readonly WorkKind[] = [
+  'barricade',
+  'caltrops',
+  'oil',
+  'standard',
+  'shelf',
+];
 
 /** Porte extérieure de cette case, à doubler d'une herse. */
 export function gateAt(s: GameState, p: Pos): Creature | undefined {
@@ -197,6 +210,7 @@ export function heartReachable(s: GameState, index: MapIndex, extra: readonly Po
         c.structure === 'cauldron' ||
         c.structure === 'barrel' ||
         c.structure === 'standard' ||
+        c.structure === 'shelf' ||
         c.structure === 'gap' ||
         c.structure === 'lever')
     )

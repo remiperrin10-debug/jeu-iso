@@ -39,6 +39,7 @@ export const inStance = (c: Creature): boolean =>
 /** L'arme lancée revient-elle dans la main (dagues de Grisk, rune de retour) ? */
 export function comesBack(world: World, c: Creature, weaponId: string): boolean {
   return (
+    !!weaponById(weaponId).shelf ||
     !!templateOf(world, c).abilities.thrownReturns ||
     weaponRunesOf(c, weaponId).property.includes(RETURNING)
   );

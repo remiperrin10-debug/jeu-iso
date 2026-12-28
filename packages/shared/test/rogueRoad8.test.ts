@@ -12,7 +12,10 @@ import {
   PURSUITS,
   RAMP_FEET,
   ROAD_EVENTS,
-  STARTS,
+  DEFAULT_CONVOY,
+  START_FUEL,
+  START_WORKS,
+  UNLOCKS,
   START_LEAD,
   ahead,
   arrivalsOf,
@@ -58,10 +61,11 @@ import {
   theyAnswer,
   vehicleAt,
   wagonPrice,
+  wagonsAround,
   wagonsOf,
   worldFor,
 } from '../src/index.ts';
-import type { Creature, Ctx, GameState, Stop, Trip, World } from '../src/index.ts';
+import type { Intent, Creature, Ctx, GameState, Stop, Trip, World } from '../src/index.ts';
 import { apply, arenaWorld, takePrize } from './helpers/combat.ts';
 import { constantRoller } from './helpers/survie.ts';
 
@@ -82,11 +86,12 @@ const ctxOf = (s: GameState, die20 = 10): Ctx => ({
   events: [],
 });
 const depart = (
-  setup: { start?: (typeof STARTS)[number]['id']; degree?: number } = {},
+  setup: Partial<Omit<Extract<Intent, { type: 'roadSetup' }>, 'type'>> = {},
   calm = true,
 ): GameState => {
   let s = createRoadState(world, { seed: 5, ...(calm ? { calm: true } : {}) });
-  if (setup.start || setup.degree) s = apply(s, { type: 'roadSetup', degree: 0, ...setup }, world);
+  if (setup.wagons || setup.degree || setup.locked)
+    s = apply(s, { type: 'roadSetup', degree: 0, ...setup }, world);
   s = apply(s, { type: 'configureHero', spec: kitSpec('ost'), prepared: [] }, world);
   s = apply(s, { type: 'roadCrew', companions: ['bram', 'aldis'].slice(0, berths(s)) }, world);
   return structuredClone(apply(s, { type: 'roadDepart' }, world));
@@ -144,7 +149,7 @@ describe('La salve', () => {
   });
 
   it('sans artillerie d’aucun côté, pas de salve', () => {
-    const s = facing('meute', depart({ start: 'menagerie' }, false));
+    const s = facing('meute', depart({ wagons: ['plateau', 'serre', 'dortoir'] }, false));
     expect(ourGuns(s)).toHaveLength(0);
     expect(road(s).step).toBe('chase');
   });
@@ -441,21 +446,39 @@ describe('Racketter un marchand', () => {
   });
 });
 
-describe('Les convois de départ', () => {
-  it('cinq, chacun avec ses wagons, et chacun à bord', () => {
-    expect(new Set(STARTS.map((x) => x.id)).size).toBe(5);
-    for (const def of STARTS) {
-      const s = depart({ start: def.id });
-      expect(wagonsOf(s).map((w) => w.kind)).toEqual(def.wagons);
-      expect(s.survival?.works?.points).toBe(def.works);
-      expect(road(s).fuel).toBe(def.fuel);
-      expect(!!road(s).buggy).toBe(!!def.buggy);
-      expect(ourGuns(s)).toHaveLength(def.guns ? 2 : def.wagons.includes('tour') ? 1 : 0);
+describe('Les trois premiers wagons', () => {
+  it('trois communs, dans l’ordre choisi, et chacun à bord', () => {
+    for (const wagons of [
+      ['plateau', 'dortoir', 'tour'],
+      ['serre', 'tour', 'citerne'],
+      ['citerne', 'plateau', 'serre'],
+    ] as const) {
+      const s = depart({ wagons });
+      expect(wagonsOf(s).map((w) => w.kind)).toEqual(wagons);
+      expect(s.survival?.works?.points).toBe(START_WORKS);
+      expect(road(s).fuel).toBe(START_FUEL);
+      expect(ourGuns(s)).toHaveLength((wagons as readonly string[]).includes('tour') ? 1 : 0);
       const index = worldFor(world, s).maps['route'];
       for (const c of s.creatures)
         if (c.id !== s.survival?.heartId)
-          expect(index?.cellAtPos(c.pos)?.walkable, `${def.id} ${c.id}`).toBe(true);
+          expect(index?.cellAtPos(c.pos)?.walkable, `${wagons.join()} ${c.id}`).toBe(true);
     }
+  });
+
+  it('ni peu commun, ni rare, ni deux fois le même : le convoi de toujours', () => {
+    for (const wagons of [
+      ['forge', 'plateau', 'tour'],
+      ['plateau', 'plateau', 'tour'],
+      ['plateau'],
+    ] as const)
+      expect(wagonsOf(depart({ wagons })).map((w) => w.kind)).toEqual(DEFAULT_CONVOY);
+  });
+
+  it('ce qu’une victoire ouvre ne se trouve pas avant', () => {
+    const locked = UNLOCKS.map((u) => u.id);
+    expect(wagonsAround(depart({ locked }))).not.toContain('cage');
+    expect(wagonsAround(depart({ locked }))).toContain('catapulte');
+    expect(wagonsAround(depart())).toContain('cage');
   });
 });
 
@@ -532,11 +555,15 @@ describe('Le classement', () => {
     expect(cleanRoadScore({ ...base, won: true })).toBeNull();
     expect(cleanRoadScore({ ...base, degree: 9 })).toBeNull();
     expect(cleanRoadScore(null)).toBeNull();
-    const s = depart({ degree: 2, start: 'arsenal' });
+    const s = depart({ degree: 2, wagons: ['tour', 'citerne', 'serre'] });
     expect(roadScore(s)).toBeNull();
     road(s).step = 'over';
     road(s).report = { result: 'lost', text: '', midi: '' };
-    expect(cleanRoadScore(roadScore(s))).toMatchObject({ degree: 2, start: 'arsenal', won: false });
+    expect(cleanRoadScore(roadScore(s))).toMatchObject({
+      degree: 2,
+      start: 'tour+citerne+serre',
+      won: false,
+    });
   });
 });
 

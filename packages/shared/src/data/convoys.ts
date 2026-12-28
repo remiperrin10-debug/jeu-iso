@@ -96,6 +96,8 @@ export const GHOST_FX: Readonly<Record<WagonKind, ModuleFx>> = {
   citerne: 'regen',
   chapelle: 'doom',
   cage: 'swarm',
+  belier: 'damage',
+  catapulte: 'doom',
 };
 
 /** Le convoi que Treize a perdu. Personne n'a de défaite à soi la première fois. */

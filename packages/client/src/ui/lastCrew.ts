@@ -1,10 +1,11 @@
 /** Rogue Road : la dernière équipe partie, pour repartir avec les mêmes en un clic. */
-import type { HeroSpec, StartId } from '@jeu-iso/shared';
+import type { HeroSpec, WagonKind } from '@jeu-iso/shared';
 
 export interface LastCrew {
   spec: HeroSpec;
   prepared: string[];
-  start: StartId;
+  /** Absent : équipe retenue avant le choix des wagons. */
+  wagons?: WagonKind[];
   degree: number;
   companions: string[];
   pilot: string;

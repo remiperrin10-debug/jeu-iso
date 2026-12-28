@@ -84,7 +84,29 @@ export function createWorld(
  */
 const merged = new WeakMap<object, { base: World; world: World }>();
 
-export function worldFor(world: World, s: Pick<GameState, 'customTemplates' | 'road'>): World {
+type Local = Pick<GameState, 'customTemplates' | 'road'> & Partial<Pick<GameState, 'creatures'>>;
+
+export const worldFor = (world: World, s: Local): World => withShelves(templatesFor(world, s), s);
+
+/** Les étagères à projectiles debout : ce qu'une arme en main ne dit pas. */
+const shelved = new WeakMap<World, Map<string, World>>();
+const keyOf = (list: World['shelves']): string =>
+  (list ?? []).map((p) => `${p.mapId}:${p.x}:${p.y}`).join(' ');
+function withShelves(world: World, s: Local): World {
+  if (!s.creatures) return world;
+  const list = s.creatures
+    .filter((c) => c.structure === 'shelf' && !c.dead)
+    .map((c) => ({ mapId: c.mapId, x: c.pos.x, y: c.pos.y }));
+  const key = keyOf(list);
+  if (key === keyOf(world.shelves)) return world;
+  const known = shelved.get(world) ?? new Map<string, World>();
+  shelved.set(world, known);
+  const out = known.get(key) ?? { ...world, shelves: list };
+  known.set(key, out);
+  return out;
+}
+
+function templatesFor(world: World, s: Local): World {
   const known = onTheRoad(world, s);
   const ct = s.customTemplates;
   if (!ct || Object.keys(ct).length === 0) return known;

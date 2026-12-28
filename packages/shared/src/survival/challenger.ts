@@ -143,6 +143,7 @@ const MEND_ORDER: readonly StructureKind[] = [
   'ballista',
   'cauldron',
   'standard',
+  'shelf',
   'barrel',
   'brazier',
 ];

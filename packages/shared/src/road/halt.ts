@@ -3,6 +3,8 @@
  * d'or paient les gens, les soins, les armes et les cartes ; les pièces, les wagons ; la braise fait
  * avancer et nourrit Grand-Mère.
  */
+import { SPIKES, spikesProblem } from './spikes.ts';
+import { UNLOCKS } from '../data/starts.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
@@ -13,6 +15,7 @@ import { companionSpec, companionTemplateId } from '../data/pregens.ts';
 import { PILOTS, PILOT_ID, isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
 import { MAX_WAGONS, UPGRADE_COST, VOWS, WAGONS } from '../data/wagons.ts';
 import type { VowId } from '../data/wagons.ts';
+import { distanceFeet } from '../rules/geometry.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
 import { cellsByDistance } from '../state/formation.ts';
@@ -70,6 +73,12 @@ export const SWAP = {
 } as const;
 export const ROAD_GUARDS = 2;
 
+/** Les wagons que l'on peut trouver : pas ceux qu'une victoire doit encore ouvrir. */
+export const wagonsAround = (s: GameState): WagonKind[] =>
+  (Object.keys(WAGONS) as WagonKind[]).filter(
+    (k) => !(s.road?.locked as readonly string[] | undefined)?.includes(k),
+  );
+
 /** Recrues que le convoi peut loger. */
 export function berths(s: GameState): number {
   const dorm = s.road?.vehicles.find((v) => v.kind === 'dortoir');
@@ -121,9 +130,13 @@ export function freeDeck(ctx: Ctx, from: Pos): Pos | undefined {
   const s = ctx.s;
   const index = ctx.world.maps[ROAD_MAP];
   if (!index) return undefined;
+  // Une cuve, une caisse à cet endroit : on part de la case praticable la plus proche.
+  const open = index.def.cells
+    .filter((c) => c.walkable && onConvoy(c))
+    .sort((a, b) => distanceFeet(from, a) - distanceFeet(from, b))[0];
   return cellsByDistance(
     index,
-    from,
+    index.cellAtPos(from)?.walkable || !open ? from : toPos(open),
     (c) =>
       onConvoy(c) &&
       !s.creatures.some(
@@ -204,11 +217,16 @@ export const wholeTally = (road: RoadState): RoadTally => addUp(road.total, road
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n > 1 ? many : one}`;
 
+/** `n` articles différents ; répété dans la liste, un article sort plus souvent. */
 function draw<T>(ctx: Ctx, from: readonly T[], n: number): T[] {
-  const left = [...from];
+  let left = [...from];
   const out: T[] = [];
-  while (out.length < n && left.length > 0)
-    out.push(...left.splice(ctx.dice.die(left.length) - 1, 1));
+  while (out.length < n && left.length > 0) {
+    const x = left[ctx.dice.die(left.length) - 1];
+    if (x === undefined) break;
+    out.push(x);
+    left = left.filter((y) => y !== x);
+  }
   return out;
 }
 
@@ -375,7 +393,10 @@ export function openShop(ctx: Ctx): void {
   road.market = {
     wagons: draw(
       ctx,
-      (Object.keys(WAGONS) as WagonKind[]).filter((k) => !owned.has(k)),
+      // Un commun a quatre billets, un peu commun deux, un rare un seul.
+      wagonsAround(s)
+        .filter((k) => !owned.has(k))
+        .flatMap((k) => Array.from({ length: { 1: 4, 2: 2, 3: 1 }[WAGONS[k].rarity] }, () => k)),
       3,
     ),
     recruits: draw(
@@ -413,6 +434,15 @@ const mendable = (
   return Object.assign(own, { name: BUGGY.name });
 };
 
+/** Avant le départ : on équipe et on améliore ses premiers wagons, sans marchand. */
+const PACKING: readonly HaltAct['do'][] = ['upgrade', 'gear', 'spikes', 'buggy', 'order'];
+
+/** Munitions qu'un convoi emporte, et leur prix en po. */
+export const MAX_SHELLS = 4;
+export const SHELL_GOLD = 10;
+export const shellGold = (s: GameState): number =>
+  asked(s, working(s, 'catapulte')?.up === 'b' ? SHELL_GOLD / 2 : SHELL_GOLD);
+
 /** Ce qui ne se fait que chez un marchand. */
 const TRADE: readonly HaltAct['do'][] = [
   'buy',
@@ -422,6 +452,7 @@ const TRADE: readonly HaltAct['do'][] = [
   'train',
   'swap',
   'buggy',
+  'shell',
   'extort',
   'good',
   'card',
@@ -431,9 +462,12 @@ const TRADE: readonly HaltAct['do'][] = [
 export function haltProblem(s: GameState, act: HaltAct, world?: World): string | null {
   const road = s.road;
   const market = road?.market;
-  if (!road || road.step !== 'halt') return 'Ce n’est pas une halte.';
-  if (!market && TRADE.includes(act.do)) return 'Il faut un marchand.';
-  if (!market && (act.do === 'upgrade' || act.do === 'gear') && !working(s, 'forge'))
+  const packing = road?.step === 'crew' && !!road.trip && PACKING.includes(act.do);
+  if (!road || (road.step !== 'halt' && !packing)) return 'Ce n’est pas une halte.';
+  if (packing && act.do === 'buggy' && road.locked?.includes('guepe'))
+    return UNLOCKS.find((u) => u.id === 'guepe')?.opens ?? 'Pas encore.';
+  if (!packing && !market && TRADE.includes(act.do)) return 'Il faut un marchand.';
+  if (!packing && !market && ['upgrade', 'gear', 'spikes'].includes(act.do) && !working(s, 'forge'))
     return 'Il faut un marchand, ou une Forge.';
   const pay = (n: number, what: 'works' | 'fuel'): string | null =>
     (what === 'works' ? works(s) : fuel(s)) < n
@@ -451,6 +485,13 @@ export function haltProblem(s: GameState, act: HaltAct, world?: World): string |
       return upgradeProblem(s, act.wagon);
     case 'gear':
       return gearProblem(s, act.wagon, act.gear);
+    case 'spikes':
+      return spikesProblem(s, act.wagon);
+    case 'shell':
+      if (!wagonsOf(s).some((w) => w.kind === 'catapulte')) return 'Il faut une Catapulte.';
+      return (road.shells ?? 0) >= MAX_SHELLS
+        ? `${MAX_SHELLS} munitions au plus : cela explose.`
+        : gold(shellGold(s));
     case 'extort':
       if (road.site?.kind !== 'marchand')
         return 'Trop de monde, ici, pour ce genre de conversation.';
@@ -575,6 +616,19 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       log(ctx, 'info', `${v.name} : ${GEAR[act.gear].name.toLowerCase()} monté.`);
       return;
     }
+    case 'spikes': {
+      const v = wagonsOf(s).find((w) => w.id === act.wagon);
+      if (!v) return;
+      spend(SPIKES.cost, 0);
+      v.spikes = true;
+      log(ctx, 'info', `${v.name} : entouré de barbelés.`);
+      return;
+    }
+    case 'shell':
+      spend(0, 0, shellGold(s));
+      road.shells = (road.shells ?? 0) + 1;
+      log(ctx, 'info', `Une munition de catapulte de plus : ${road.shells}. On marche doucement.`);
+      return;
     case 'extort':
       extort(ctx, act.who);
       return;

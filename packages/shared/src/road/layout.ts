@@ -60,6 +60,9 @@ const PLANS: Readonly<Record<WagonKind | ChariotKind, readonly string[]>> = {
   citerne: [' ......', '+.TTT..', '+.TTT..', ' ......'],
   chapelle: [' Sw..wS', '+......', '+......', ' Sw..wS'],
   cage: [' ......', '+.=..=.', '+.=..=.', ' ......'],
+  // B lest de pierre, au milieu.
+  belier: [' ......', '+..ss..', '+..ss..', ' ......'],
+  catapulte: [' .....o', '+......', '+......', ' o.....'],
   char: ['....', '....'],
   lourd: ['.....', '.....', '.....'],
   chaire: ['.....', './^^.', '.....'],

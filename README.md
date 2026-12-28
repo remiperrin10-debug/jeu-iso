@@ -701,6 +701,17 @@ Retours de Rémi du 28/12/2026.
 - **À l'arrêt** (`road/scene.ts`) : tous les ennemis sont des chasseurs. Voleurs et casseurs de wagons gardent leur tâche.
 - Tests : `rogueRoad14.test.ts`.
 
+### Demandes du 28/12/2026 (10 h 55), étape 2 : le convoi
+
+- **Départ** (`data/starts.ts`, `ui/roadStart.ts`) : on choisit trois wagons parmi les cinq communs (Plateau, Dortoir, Tour, Serre, Citerne). Les cinq convois tout faits du lot 8 ont disparu. L'écran « Avant de partir » a un atelier : 8 pièces à dépenser en améliorations, armes de wagon, barbelés et ouvrages (`PACKING` dans `road/halt.ts`).
+- **Raretés** (`WagonDef.rarity`) : Forge, Chapelle noire et Bélier sont peu communs, Cage et Catapulte sont rares. On ne part jamais avec ; un marchand propose un commun quatre fois plus souvent qu'un rare.
+- **Déblocages** (`UNLOCKS`) : la Cage après la Douane, la Chapelle noire après Midi, la Guêpe à acheter dès le départ après une Route finie. Le navigateur envoie ce qui est encore fermé (`road.locked`).
+- **Catapulte** (`combat/catapult.ts`) : 2 actions, une fois par combat, de 20 à 150 ft. 6d6 de feu (8d6 au niveau 5) dans un rayon de 10 ft, Réflexes de base DD 18 ou 20, alliés compris. Une munition coûte 10 po, quatre au plus.
+- **Bélier** (`road/drive.ts`) : l'embardée a un DD plus bas de 2 et 2 dés de plus ; le galop, un DD plus haut de 2.
+- **Barbelés** (`road/spikes.ts`) : 2 pièces par wagon. Qui saute par-dessus, dans un sens ou dans l'autre, prend 2d6 perforants (Réflexes de base DD 17). Tremplin, filin et planches passent. L'ennemi les évite s'il peut.
+- **Étagère à projectiles** (ouvrage `shelf`, 4 pièces) : fronde, arbalète chargée, javelot et feu grégeois pour les héros et recrues à côté d'elle, sans prise en main, sans rechargement, mains pleines ou non. `worldFor` donne la place des étagères (`World.shelves`), que lit `attacksOf`.
+- Tests : `rogueRoad15.test.ts`.
+
 ## Structure du dépôt
 
 ```

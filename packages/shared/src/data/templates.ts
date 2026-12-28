@@ -260,9 +260,13 @@ export type StructureKind =
   | 'ballista'
   /** Rogue Road : lance-flammes d'un wagon. */
   | 'flamer'
+  /** Rogue Road : catapulte d'un wagon. */
+  | 'mangonel'
   | 'cauldron'
   | 'barrel'
   | 'standard'
+  /** Étagère à projectiles. */
+  | 'shelf'
   | 'stoneWall'
   /** Mécanisme de la carte (boule de pierre, lustre). */
   | 'lever'

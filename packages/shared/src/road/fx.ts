@@ -12,12 +12,12 @@ import { WAGONS, MAX_WAGONS } from '../data/wagons.ts';
 import type { Creature, EventRoll } from '../state/types.ts';
 import { addWagon } from './convoy.ts';
 import { throwDegree, throwOk, throwText } from './fate.ts';
-import { addGuard } from './halt.ts';
+import { addGuard, wagonsAround } from './halt.ts';
 import { wagonsOf } from './layout.ts';
 import { board } from './passengers.ts';
 import { drawCard, drawThing, giveCard, giveFind, giveThing, moveGold } from './prizes.ts';
 import { remember } from './scene.ts';
-import type { RoadState, WagonKind } from './types.ts';
+import type { RoadState } from './types.ts';
 
 const many = (n: number, one: string): string => `${n} ${one}${n > 1 ? 's' : ''}`;
 
@@ -198,7 +198,7 @@ export function applyFx(ctx: Ctx, road: RoadState, fx: FootFx, who: Creature): [
 function salvage(ctx: Ctx, whole = false): void {
   const s = ctx.s;
   const have = new Set(wagonsOf(s).map((w) => w.kind));
-  const left = (Object.keys(WAGONS) as WagonKind[]).filter((k) => !have.has(k));
+  const left = wagonsAround(s).filter((k) => !have.has(k));
   const kind = left[ctx.dice.die(Math.max(1, left.length)) - 1];
   if (!kind || wagonsOf(s).length >= MAX_WAGONS) {
     const n = whole ? 8 : 3;

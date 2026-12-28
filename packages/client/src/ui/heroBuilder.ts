@@ -35,7 +35,7 @@ import type { AncestryId, FeatKind, SchoolId } from '@jeu-iso/shared';
 import { fetchTier, openTier } from './tiers.ts';
 import { customIsOpen, fetchRecord, kitOpen, roadOnly, variantOpen } from './unlocks.ts';
 import { heroRow, heroSheet, traitChip } from './heroPick.ts';
-import { lastRoadStart, roadStartPicker } from './roadStart.ts';
+import { lastRoadStart, roadStartPicker, startProblem } from './roadStart.ts';
 import type { RoadStart } from './roadStart.ts';
 import { fourStats } from './statCard.ts';
 import { grimoire, spellImage } from './grimoire.ts';
@@ -565,7 +565,9 @@ export class HeroSetupForm {
 
   /** Ce qui empêche de partir avec ce personnage. */
   private problem(): string | null {
-    return heroSpecProblem(this.spec, 3);
+    return (
+      (this.handlers.road ? startProblem(this.roadStart) : null) ?? heroSpecProblem(this.spec, 3)
+    );
   }
 
   private fillFoot(): void {

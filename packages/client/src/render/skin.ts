@@ -102,6 +102,8 @@ export function buttonBack(
 const BY_LABEL: readonly [RegExp, string][] = [
   [/^Tirer à la baliste/, 'baliste-tir'],
   [/^Lance-flammes/, 'breatheFire'],
+  [/^Catapulte/, 'fireball'],
+  [/^Lancer : Feu grégeois/, 'ignition'],
   [/^Recharger le lance-flammes/, 'recharger'],
   [/^Verser l’huile/, 'huile'],
   [/^Réparer/, 'reparer'],

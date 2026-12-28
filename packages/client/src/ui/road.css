@@ -828,6 +828,13 @@
 .rs-degrees {
   grid-template-columns: repeat(6, 1fr);
 }
+.rs-starts .moins {
+  color: #d9917f;
+}
+.rs-locked {
+  margin: 2px 0;
+  opacity: 0.75;
+}
 .rs-chapter {
   border-left: 3px solid #d9a441;
   padding: 4px 12px;

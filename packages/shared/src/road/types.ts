@@ -14,7 +14,7 @@ import type { GhostConvoy, ModuleFx } from '../data/convoys.ts';
 import type { VowId } from '../data/wagons.ts';
 import type { EventRoll } from '../state/types.ts';
 import type { EliteId } from '../data/elites.ts';
-import type { StartId } from '../data/starts.ts';
+import type { UnlockId } from '../data/starts.ts';
 import type { RoadCardId } from '../data/roadCards.ts';
 import type { FindId } from '../data/roadFinds.ts';
 import type { Reward } from '../survival/hero.ts';
@@ -23,7 +23,16 @@ export type RoadSide = 'north' | 'south';
 export type RoadLane = 'near' | 'far';
 
 export type WagonKind =
-  'plateau' | 'dortoir' | 'tour' | 'forge' | 'serre' | 'citerne' | 'chapelle' | 'cage';
+  | 'plateau'
+  | 'dortoir'
+  | 'tour'
+  | 'forge'
+  | 'serre'
+  | 'citerne'
+  | 'chapelle'
+  | 'cage'
+  | 'belier'
+  | 'catapulte';
 /** `batterie` : un char à mangonneau ; `guepe` : votre char à vous. */
 export type ChariotKind = 'char' | 'lourd' | 'chaire' | 'fourgon' | 'batterie' | 'guepe';
 /** Équipement d'un wagon ouvert : un tremplin, ou un harpon à filin. */
@@ -85,6 +94,8 @@ export interface RoadVehicle {
   line?: { x: number; y: number; until: number };
   /** Wagon : tremplin ou harpon. */
   gear?: WagonGear;
+  /** Entouré de barbelés (road/spikes.ts). */
+  spikes?: boolean;
   /** Wagon : amélioration choisie. */
   up?: 'a' | 'b';
   /** Wagon décroché par les nôtres. */
@@ -229,6 +240,9 @@ export type HaltAct =
   /** Monter un tremplin ou un harpon sur un wagon ouvert ; acheter un char à soi. */
   | { do: 'gear'; wagon: string; gear: WagonGear }
   | { do: 'buggy' }
+  /** Des barbelés autour d'un wagon ; une munition de catapulte. */
+  | { do: 'spikes'; wagon: string }
+  | { do: 'shell' }
   /** Racketter le marchand, au lieu de lui acheter. */
   | { do: 'extort'; who?: string }
   | { do: 'repair'; id: string }
@@ -385,9 +399,13 @@ export interface RoadState {
   thrown?: { n: number; title: string; roll: EventRoll };
   /** Rien n'arrive en chemin (essais). */
   calm?: boolean;
-  /** Degré choisi au départ, de 0 à 5 (data/degrees.ts) ; convoi de départ. */
+  /** Degré choisi au départ, de 0 à 5 (data/degrees.ts) ; les trois premiers wagons. */
   degree?: number;
-  start?: StartId;
+  first?: readonly WagonKind[];
+  /** Ce que ce joueur n'a pas encore débloqué (data/starts.ts). */
+  locked?: readonly UnlockId[];
+  /** Munitions de la catapulte. */
+  shells?: number;
   /** L'élite que l'on affronte ; une créature a déjà été appelée dans ce combat. */
   elite?: EliteId;
   called?: boolean;

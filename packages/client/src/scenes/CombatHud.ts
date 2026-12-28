@@ -5,6 +5,14 @@ import {
   ballistaLoaded,
   engineLoaded,
   engineProblem,
+  CATAPULT_FAR,
+  CATAPULT_NEAR,
+  catapultInReach,
+  catapultProblem,
+  shellDc,
+  shellDice,
+  shellRadius,
+  shellsLeft,
   reloadLeft,
   engineSpent,
   flamerInReach,
@@ -1763,7 +1771,7 @@ export class CombatHud extends Phaser.Scene {
       const grabbing = this.state.creatures.some((x) => x.restraint?.by === me.id);
       add(
         'actions',
-        `${w.bomb || (w.thrown && w.kind === 'ranged') ? 'Lancer' : 'Frapper'} : ${w.name}${w.bomb && w.bomb !== 'vial' ? ` (${dosesLeft(world, me)})` : ''}`,
+        `${w.bomb || (w.thrown && w.kind === 'ranged') ? 'Lancer' : 'Frapper'} : ${w.name}${w.bomb && w.bomb !== 'vial' && !w.shelf ? ` (${dosesLeft(world, me)})` : ''}`,
         noAction ??
           (combat?.finisherDone ? 'Après une botte, plus d’attaque ce tour-ci' : undefined) ??
           (needsReload(me, a.weaponId) && left < 2
@@ -1778,7 +1786,9 @@ export class CombatHud extends Phaser.Scene {
           : w.thrown && w.kind === 'ranged' && !comesBack(world, me, a.weaponId)
             ? 'Tombe près de la cible. On ramasse tout à la fin du combat.'
             : w.bomb
-              ? `Préparer et lancer, 1 action, 20 ft. ${bombText(t, a)}.${w.bomb === 'vial' ? ' Ne coûte pas de bombe.' : ` Bombes restantes : ${dosesLeft(world, me)}.`}`
+              ? w.shelf
+                ? `Prise sur l’étagère : 1 action, 20 ft. ${bombText(t, a)}.`
+                : `Préparer et lancer, 1 action, 20 ft. ${bombText(t, a)}.${w.bomb === 'vial' ? ' Ne coûte pas de bombe.' : ` Bombes restantes : ${dosesLeft(world, me)}.`}`
               : undefined,
       );
       if (needsReload(me, a.weaponId))
@@ -2174,6 +2184,18 @@ export class CombatHud extends Phaser.Scene {
           'Interagir (1 action, manipulation). Le nombre est celui des actions qui restent avant le prochain tir : n’importe qui peut s’y mettre.',
         );
     }
+    const thrower = summoned ? undefined : catapultInReach(this.state, me);
+    if (thrower)
+      add(
+        'actions',
+        `Catapulte (${shellsLeft(this.state)}) ◆◆`,
+        noAction ??
+          (canOpenDoors(world, me) ? undefined : 'Il faut des mains') ??
+          catapultProblem(this.state, thrower)?.replace(/\.$/, '') ??
+          (left < 2 ? 'Il faut 2 actions' : undefined),
+        () => this.setMode({ kind: 'shell', engineId: thrower.id }),
+        `2 actions, une fois par combat, une munition. Explose à ${shellRadius(this.state)} ft autour du point choisi, de ${CATAPULT_NEAR} à ${CATAPULT_FAR} ft : ${shellDice(this.state)}d6 de feu, Réflexes de base DD ${shellDc(this.state)}, la caisse des chars comprise. Brûle aussi les vôtres.`,
+      );
     // Chaudron voisin, et ouvrages à réparer.
     const cauldron = summoned ? undefined : cauldronInReach(this.state, me);
     const noHands = canOpenDoors(world, me) ? undefined : 'Il faut des mains';
@@ -2535,6 +2557,8 @@ export class CombatHud extends Phaser.Scene {
         return 'Baliste : cliquez sur un ennemi à 120 ft ou moins (Échap pour annuler)';
       case 'flame':
         return 'Lance-flammes : visez une direction (cône de 25 ft ; Échap pour annuler)';
+      case 'shell':
+        return 'Catapulte : visez un char ou un wagon (tout brûle autour, alliés compris ; Échap pour annuler)';
       case 'oil':
         return 'Huile bouillante : visez une case à 15 ft du chaudron ou moins (la zone couvre 4 cases ; Échap pour annuler)';
       case 'demoralize':

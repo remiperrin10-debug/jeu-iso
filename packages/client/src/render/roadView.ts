@@ -416,6 +416,8 @@ export class RoadView {
         prow(g, at.x, at.y, h, v.kind === 'chaire', v.own ? 0x8fd0e8 : 0xc8bfae);
       if (v.kind === 'batterie') mangonel(g, at.x, at.y, v.gun !== 'broken', this.phase);
       if (v.gear && v.gear !== 'flamer') gearOn(g, v.gear, at.x, at.y, w);
+      if (v.kind === 'belier') ramPlates(g, at.x + lead, side, w - lead);
+      if (v.spikes) wire(g, at.x + lead, at.y, w - lead, h);
     }
   }
 
@@ -1098,6 +1100,57 @@ function gearOn(
   g.lineStyle(7, 0x1c120c, 1).lineBetween(foot.x, foot.y, top.x, top.y);
   g.lineStyle(9, 0x1c120c, 1).lineBetween(top.x, top.y, tip.x, tip.y);
   g.lineStyle(4, 0xd8cdb8, 1).lineBetween(top.x, top.y, tip.x, tip.y);
+}
+
+/** Le Bélier : des plaques de fer et trois éperons sur le flanc. */
+function ramPlates(g: Phaser.GameObjects.Graphics, x: number, side: number, w: number): void {
+  const plate = [
+    gridToScreen(x - 0.5, side, DECK),
+    gridToScreen(x + w - 0.5, side, DECK),
+    gridToScreen(x + w - 0.5, side, 0.55),
+    gridToScreen(x - 0.5, side, 0.55),
+  ];
+  g.fillStyle(0x15100c, 1).fillPoints(plate, true);
+  g.fillStyle(0x6f747c, 1).fillPoints(
+    plate.map((p, i) => ({ x: p.x, y: p.y + (i < 2 ? 3 : -3) })),
+    true,
+  );
+  for (let i = 0; i < 3; i++) {
+    const at = x + 0.6 + (i * (w - 1.8)) / 2;
+    const a = gridToScreen(at - 0.35, side, 1.3);
+    const b = gridToScreen(at + 0.35, side, 0.75);
+    const tip = gridToScreen(at, side + 0.75, 0.95);
+    g.fillStyle(0x15100c, 1).fillTriangle(a.x - 2, a.y - 3, b.x + 2, b.y + 3, tip.x, tip.y + 4);
+    g.fillStyle(0xc8bfae, 1).fillTriangle(a.x, a.y, b.x, b.y, tip.x, tip.y);
+  }
+}
+
+/** Barbelés : des pieux penchés vers la route, et du fil entre eux. */
+function wire(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number): void {
+  for (const [edge, out] of [
+    [y - 0.45, -0.45],
+    [y + h - 0.55, 0.45],
+  ] as const) {
+    const feet: XY[] = [];
+    const tips: XY[] = [];
+    for (let k = 0; k <= w * 2; k++) {
+      feet.push(gridToScreen(x - 0.4 + k * 0.5 - 0.05, edge, DECK));
+      tips.push(gridToScreen(x - 0.4 + k * 0.5 + 0.05, edge + out, DECK + 0.75));
+    }
+    feet.forEach((a, k) => {
+      const b = tips[k];
+      if (!b) return;
+      g.lineStyle(5, 0x15100c, 1).lineBetween(a.x, a.y, b.x, b.y);
+      g.lineStyle(2.5, 0xa9845a, 1).lineBetween(a.x, a.y, b.x, b.y);
+    });
+    for (const t of [0.45, 0.85]) {
+      const line = feet.map((a, k) => {
+        const b = tips[k] ?? a;
+        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t + (k % 2 ? 3 : -1) };
+      });
+      g.lineStyle(1.5, 0xc9ccd2, 0.95).strokePoints(line, false);
+    }
+  }
 }
 
 /** Éperon des chars, et miroir de la Chaire. */

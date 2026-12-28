@@ -23,6 +23,11 @@ import {
   evaluateBallista,
   evaluateOil,
   evaluateFlamer,
+  evaluateCatapult,
+  shellDc,
+  shellDice,
+  shellRadius,
+  shellsLeft,
   flamerDc,
   flamerDice,
   FLAMER_FEET,
@@ -252,6 +257,8 @@ export type CombatMode =
   | { kind: 'ballista'; ballistaId: string }
   /** Rogue Road : lance-flammes voisin, un cône vers la case visée. */
   | { kind: 'flame'; engineId: string }
+  /** Catapulte voisine : le point où la munition explose. */
+  | { kind: 'shell'; engineId: string }
   /** Chaudron voisin : la case autour de laquelle verser l'huile. */
   | { kind: 'oil'; cauldronId: string }
   /** Lot 9 : manœuvres d'Athlétisme et Feinter. */
@@ -308,6 +315,7 @@ const GHOSTS: Readonly<Record<WorkKind, string>> = {
   net: 'filet',
   barrel: 'baril',
   standard: 'etendard',
+  shelf: 'etagere',
   portcullis: 'herse',
 };
 const COVER_FEET: Partial<Record<WorkKind, number>> = {
@@ -316,6 +324,7 @@ const COVER_FEET: Partial<Record<WorkKind, number>> = {
   barrel: 10,
   net: 5,
   standard: 15,
+  shelf: 5,
   brazier: 20,
 };
 const REACH_COLOR = 0x6fc6ff;
@@ -2379,6 +2388,7 @@ export class WorldScene extends Phaser.Scene {
         return next(1300);
       }
       case 'bossZone': {
+        if (e.name === 'Catapulte') return this.lob(e, next);
         const cells: FxPoint[] = [];
         for (const p of e.cells) {
           const cell = this.index.cellsAt(p.x, p.y).find((c) => c.walkable);
@@ -3392,6 +3402,66 @@ export class WorldScene extends Phaser.Scene {
     return r.rejected[0] ?? '';
   }
 
+  /** La munition de la catapulte : elle monte, retombe, et tout s'embrase, la route comprise. */
+  private lob(e: Extract<GameEvent, { type: 'bossZone' }>, next: (ms: number) => void): void {
+    const from = this.fxPoint(e.creatureId);
+    const spots = e.cells.map((p) => {
+      const z = this.index.cellsAt(p.x, p.y).find((c) => c.walkable)?.z ?? 0;
+      const at = gridToScreen(p.x, p.y, z);
+      return { x: at.x, y: at.y, depth: depthOf(p.x, p.y, z, true) };
+    });
+    const land = (): void => {
+      this.cameras.main.shake(420, 0.012);
+      this.syncAll();
+      if (to) {
+        const flash = this.add.graphics({ x: to.x, y: to.y - 16 }).setDepth(2_100_000);
+        flash.fillStyle(0xff8a3c, 0.55).fillEllipse(0, 0, 300, 190);
+        flash.fillStyle(0xffe2a0, 0.8).fillEllipse(0, 0, 170, 110);
+        this.tweens.add({
+          targets: flash.setScale(0.25),
+          scale: 1.25,
+          alpha: 0,
+          duration: 480,
+          ease: 'Cubic.easeOut',
+          onComplete: () => flash.destroy(),
+        });
+      }
+      next(
+        this.fx.cast({
+          spellId: 'fireball',
+          damage: e.damage,
+          targeting: 'burst',
+          from: null,
+          targets: [],
+          cells: spots,
+        }),
+      );
+    };
+    const to = spots[Math.floor(spots.length / 2)];
+    if (!from || !to) return land();
+    const pot = this.add.graphics().setDepth(2_100_000);
+    pot.fillStyle(0x15100c, 1).fillCircle(0, 0, 11);
+    pot.fillStyle(0xff8a3c, 1).fillCircle(0, 0, 8);
+    pot.fillStyle(0xffe9ae, 1).fillCircle(-2, -2, 4);
+    const y0 = from.y - 60;
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 750,
+      onUpdate: (tw) => {
+        const k = tw.getValue() ?? 1;
+        pot.setPosition(
+          from.x + (to.x - from.x) * k,
+          y0 + (to.y - y0) * k - Math.sin(k * Math.PI) * 190,
+        );
+      },
+      onComplete: () => {
+        pot.destroy();
+        land();
+      },
+    });
+  }
+
   /** Clic pendant notre tour : renvoie ce qui l'empêche, ou null si l'action est partie. */
   private combatClick(
     me: Creature,
@@ -3422,6 +3492,15 @@ export class WorldScene extends Phaser.Scene {
             point: { x: cell.x, y: cell.y, layer: cell.layer },
           })
         : 'Choisissez une direction.';
+    } else if (mode.kind === 'shell') {
+      err = cell
+        ? this.session.act({
+            type: 'fireCatapult',
+            creatureId: me.id,
+            engineId: mode.engineId,
+            point: { x: cell.x, y: cell.y, layer: cell.layer },
+          })
+        : 'Visez un char, ou un wagon.';
     } else if (mode.kind === 'breath') {
       err = cell
         ? this.session.act({
@@ -4597,6 +4676,39 @@ export class WorldScene extends Phaser.Scene {
       ]);
       return;
     }
+    if (mode.kind === 'shell') {
+      this.preview.clear();
+      this.preview.showHover(cell, true);
+      const s = this.session.state;
+      const b = this.creature(mode.engineId);
+      const ev = b && cell ? evaluateCatapult(s, this.session.world, b, cell) : null;
+      if (!ev) this.area.clear();
+      else
+        this.area.show(
+          this.index,
+          columnsToCells(this.index, ev.cells),
+          ev.possible ? AREA_COLOR : AREA_BAD_COLOR,
+          0.5,
+        );
+      const hit = [
+        ...(ev?.hit ?? [])
+          .filter((c) => this.shownCreature(c))
+          .map((c) => `${c.name}${c.side === 'party' ? ' (allié !)' : ''}`),
+        ...(ev?.chars ?? []).map((v) => v.name),
+      ];
+      this.game.events.emit('hud-tooltip', [
+        `Catapulte : explosion de ${shellRadius(s)} ft`,
+        !ev
+          ? 'Visez un char, ou un wagon'
+          : ev.reason
+            ? `Impossible : ${ev.reason}`
+            : hit.length > 0
+              ? `Touchés : ${hit.join(', ')}`
+              : 'Personne dessous',
+        `${shellDice(s)}d6 de feu, Réflexes de base DD ${shellDc(s)}. Une fois par combat, une munition sur ${shellsLeft(s)}.`,
+      ]);
+      return;
+    }
     if (mode.kind === 'oil') {
       this.preview.clear();
       this.preview.showHover(cell, true);
@@ -5210,7 +5322,7 @@ export class WorldScene extends Phaser.Scene {
     const state = this.session.state;
     const me = this.activePartyMember();
     this.updateReach(me);
-    const aimsArea = ['spell', 'breath', 'oil', 'flame'].includes(this.mode.kind);
+    const aimsArea = ['spell', 'breath', 'oil', 'flame', 'shell'].includes(this.mode.kind);
     if (!aimsArea) {
       const leapKey =
         me && !this.busy && (this.mode.kind === 'leap' || this.mode.kind === 'climb')
