@@ -7,6 +7,7 @@ import type { Creature, GameState, RoadWon } from '@jeu-iso/shared';
 import { artId, heroLook } from '../render/art.ts';
 import { button, h, portraitImg } from './dom.ts';
 import { landArt } from './landArt.ts';
+import { paintPanel } from './menuFrame.ts';
 
 const SEEN = 'route-rideau';
 const ACT_NUM = ['', 'I', 'II', 'III'] as const;
@@ -142,6 +143,7 @@ export class Curtain {
 
   constructor(changed: () => void) {
     this.changed = changed;
+    paintPanel(this.el, 'cote');
     this.el.addEventListener('mouseenter', () => this.hold());
   }
 

@@ -30,6 +30,7 @@ import {
   speakersOf,
 } from '@jeu-iso/shared';
 import { button, h } from './dom.ts';
+import { paintedHead } from './menuFrame.ts';
 import { crans } from './journeyPanel.ts';
 import { landArt } from './landArt.ts';
 import { noteCard, optionCard } from './optionCard.ts';
@@ -89,18 +90,17 @@ function adventure(v: EventView, e: RoadEvent, walk: Adventure): HTMLElement[] {
   });
   if (list.length === 0) queueMicrotask(() => go.focus({ preventScroll: true }));
   return [
+    // Le nom de l'histoire ne vient qu'une fois sur place.
+    paintedHead(
+      'halte',
+      ev.at ? e.name : ROAD_LANDS[land].name,
+      ev.at && e.tale ? (TALES[e.tale] ?? '') : '',
+    ),
     h(
       'div',
       { class: `rr-scene pas-${step}` },
       landArt(land, trip ? actOf(trip) : 1, walk.prop) as unknown as HTMLElement,
-      h(
-        'div',
-        { class: 'rr-scene-head' },
-        // Le nom de l'histoire ne vient qu'une fois sur place.
-        h('span', { class: 'gp-title' }, ev.at ? e.name : ROAD_LANDS[land].name),
-        ev.at && e.tale ? h('span', { class: 'gp-sub' }, TALES[e.tale] ?? '') : null,
-        purse(s),
-      ),
+      purse(s),
     ),
     h(
       'div',
@@ -159,13 +159,8 @@ export function eventPanel(v: EventView): HTMLElement[] {
   const note = s.road?.event?.note;
   const team = speakersOf(s);
   return [
-    h(
-      'div',
-      { class: 'gp-head' },
-      h('span', { class: 'gp-title' }, e.name),
-      e.tale ? h('span', { class: 'gp-sub' }, TALES[e.tale] ?? '') : null,
-      purse(s),
-    ),
+    paintedHead('halte', e.name, e.tale ? (TALES[e.tale] ?? '') : ''),
+    h('p', { class: 'rm-purse' }, purse(s)),
     h(
       'div',
       { class: 'gp-body' },

@@ -871,6 +871,8 @@ export class HeroSetupForm {
 }
 
 export interface LevelUpHandlers {
+  /** Rogue Riders : le cadre peint. */
+  road?: boolean;
   submit: (choices: {
     classFeat?: string;
     ancestryFeat?: string;
@@ -957,11 +959,19 @@ export class LevelUpForm {
     if (!this.fighter) this.fixChoices();
     this.prepared = carryPrepared(tryTemplate(this.spec(), level)?.spellcasting, current);
     this.el = h('div', { class: 'gp-panel hb-panel hb-level' });
+    paintPanel(this.el, handlers.road ? 'cote' : null);
     this.render();
   }
 
   private get fighter(): boolean {
     return !!kitById(this.base.kit)?.fighter;
+  }
+
+  private head(): HTMLElement {
+    const title = `${this.base.name} passe au niveau ${this.level}`;
+    return this.handlers.road
+      ? paintedHead('capitaine', title)
+      : h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, title));
   }
 
   /** Un combattant n'a pas de sorts à préparer : il garde une de ses cartes. */
@@ -971,11 +981,7 @@ export class LevelUpForm {
     const before = tryTemplate(this.base, this.level - 1);
     redraw(
       this.el,
-      h(
-        'div',
-        { class: 'gp-head' },
-        h('span', { class: 'gp-title' }, `${this.base.name} passe au niveau ${this.level}`),
-      ),
+      this.head(),
       h(
         'div',
         { class: 'gp-body hb-body hb-wide' },
@@ -1182,11 +1188,7 @@ export class LevelUpForm {
     const gains = LEVEL_GAINS[this.level] ?? `Niveau ${this.level}.`;
     redraw(
       this.el,
-      h(
-        'div',
-        { class: 'gp-head' },
-        h('span', { class: 'gp-title' }, `${this.base.name} passe au niveau ${this.level}`),
-      ),
+      this.head(),
       h(
         'div',
         { class: 'gp-body hb-body hb-wide' },

@@ -259,7 +259,10 @@ export class RoadPanel {
       this.setTool(null);
       return placing;
     });
-    for (const el of [this.approach, this.walk]) paintPanel(el, 'cote');
+    // Les autres fenêtres de la partie prennent le cadre de fer (menu.css).
+    document.body.classList.add('sur-route');
+    for (const el of [this.approach, this.walk, this.event, this.night, this.offer])
+      paintPanel(el, 'cote');
     paintPanel(this.journey, 'carte');
     paintPanel(this.prize, 'recompenses');
     preloadScenes();
@@ -647,6 +650,7 @@ export class RoadPanel {
           this.levelLater = level;
           this.refresh();
         },
+        road: true,
       },
       run.levelTraits ?? [],
     );
@@ -1016,7 +1020,7 @@ export class RoadPanel {
     const lost = tail.map((v) => v.name).join(' et ');
     const p = pursuitOf(s);
     this.offer.replaceChildren(
-      h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, 'Monseigneur Midi')),
+      paintedHead('capitaine', 'Monseigneur Midi'),
       h(
         'div',
         { class: 'gp-body' },

@@ -508,7 +508,7 @@ export function nightPanel(s: GameState, answer: (a: 'face' | 'drop') => void): 
       h('div', { class: 'who' }, b),
     );
   return [
-    h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, 'La nuit vous a rattrapés')),
+    paintedHead('defaite', 'La nuit vous a rattrapés'),
     h(
       'div',
       { class: 'gp-body' },

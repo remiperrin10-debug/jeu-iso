@@ -377,6 +377,67 @@
   padding: 8px 34px 40px;
 }
 
+/* Les fenêtres au milieu de l'écran : aventure, « Passés ! », nuit, roue, montée de niveau. */
+.gp-panel.rm-side:is(.rr-offer, .hb-level, .bag) {
+  --coin: 150px;
+  padding: 10px 30px 26px;
+}
+.gp-panel.rm-side:is(.rr-offer, .hb-level, .bag) > .rm-head {
+  --haut: 66px;
+  align-self: center;
+  width: min(620px, calc(100% - 90px));
+}
+.rm-side:is(.rr-offer, .hb-level, .bag) .rm-head .gp-title {
+  font-size: 22px;
+}
+.rm-side:is(.rr-offer, .hb-level, .bag) .rm-title.long .gp-title {
+  font-size: 18px;
+}
+.gp-panel.rm-side:is(.rr-offer, .hb-level, .bag) > .gp-foot {
+  margin: 0 72px;
+}
+.gp-panel.rm-side.rr-event > .gp-foot > .rr-trail {
+  margin-right: auto;
+}
+.gp-panel.rm-side.hb-level > .gp-body {
+  margin-bottom: 12px;
+}
+.rm-side > .rr-scene {
+  margin-top: 8px;
+  border: 1px solid #6b5330;
+}
+.rm-side > .rr-scene > .rr-purse {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 6px #000;
+}
+/* L'image d'abord, sans bandeau : elle monte jusqu'à la poutre. */
+.gp-panel.rm-side.rr-curtain {
+  padding: 22px 24px 26px;
+}
+.rm-side.rr-curtain > .rr-scene {
+  margin-top: 0;
+}
+.bag-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+  padding: 0 34px 0 30px;
+}
+
+/* Petites fenêtres de la Route (ordres, salve, fiche, journal) : une poutre de fer, sans os. */
+.sur-route .gp-panel:not(.rm, .rm-side) {
+  border: 13px solid transparent;
+  border-image: url('/images/ui/menu/fer.webp') 45 / 15px / 1px stretch;
+  background: linear-gradient(#17100b, #0d0906) padding-box;
+}
+
 /* Les pages de l'accueil : une fiche dans l'ombre de la cabine, le bureau à droite. */
 .acc.at-title > .acc-banner {
   display: none;
@@ -479,5 +540,50 @@
   :is(.gp-panel, .acc).rm > .gp-foot {
     justify-content: center;
     margin: 0;
+  }
+}
+@media (max-width: 640px) {
+  .gp-panel.rm-side:is(.rr-offer, .hb-level, .bag) {
+    --coin: 100px;
+    padding: 8px 20px 20px;
+  }
+  .gp-panel.rm-side:is(.rr-offer, .hb-level, .bag) > .rm-head {
+    --haut: 58px;
+    width: calc(100% - 26px);
+  }
+  .rm-side:is(.rr-offer, .hb-level, .bag) .rm-head .gp-title {
+    font-size: 15px;
+    white-space: normal;
+  }
+  .gp-panel.rm-side:is(.rr-offer, .hb-level, .bag) > .gp-foot {
+    margin: 0 44px;
+  }
+  .bag-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0 6px;
+  }
+}
+/* Écrans bas (1366 × 768) : le cadre rend un peu de place à ce qu'il entoure. */
+@media (max-height: 820px) and (min-width: 641px) {
+  .gp-panel.rm-side:is(.rr-offer, .hb-level, .bag) {
+    --coin: 118px;
+    max-height: calc(100vh - 12px);
+    padding: 6px 24px 20px;
+  }
+  .gp-panel.rm-side:is(.rr-offer, .hb-level, .bag) > .rm-head {
+    --haut: 54px;
+  }
+  .gp-panel.rm-side.rr-offer:not(:has(> .gp-foot)) > .gp-body {
+    margin: 2px 0 0;
+  }
+  .rm-side.rr-offer .sv-choice {
+    padding-block: 6px;
+  }
+  .rm-side.rr-offer .sv-choice .gp-hint {
+    margin: 2px 0;
+  }
+  .gp-panel.rm-side.bag {
+    top: 6px;
   }
 }

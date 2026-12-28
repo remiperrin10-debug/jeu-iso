@@ -120,3 +120,17 @@ for name in (
     "cabine",
 ):
     save(load(f"fond-{name}.jpg"), f"fond-{name}", 1920, 80)
+
+# ---- cadre de fer : les quatre poutres sans os, pour les petites fenêtres (tranches de 45 px)
+full = np.asarray(Image.open(OUT / "cadre.webp").convert("RGBA")).astype(np.float32)
+H, W = full.shape[:2]
+E = 45
+iron = np.zeros((300, 300, 4), np.float32)
+iron[:E, :] = full[:E, 500:800]
+iron[-E:, :] = full[-E:, 500:800]
+iron[E:-E, :E] = full[285 : 285 + 210, :E]
+iron[E:-E, -E:] = full[285 : 285 + 210, -E:]
+for ys, yd in ((slice(0, E), slice(0, E)), (slice(H - E, H), slice(300 - E, 300))):
+    iron[yd, :E] = full[ys, :E]
+    iron[yd, -E:] = full[ys, W - E :]
+save(iron, "fer", 300)

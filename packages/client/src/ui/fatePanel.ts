@@ -20,6 +20,7 @@ import {
 import { sound } from '../audio/engine.ts';
 import { button, h } from './dom.ts';
 import { fateWheel } from './fateWheel.ts';
+import { paintedHead, paintPanel } from './menuFrame.ts';
 import { holdGame } from './pause.ts';
 
 /** Le temps de lire le résultat avant ce qui en sort. */
@@ -64,6 +65,7 @@ export class FatePanel {
     this.seen = s.road?.thrown?.n ?? 0;
     this.settle = settle;
     this.done = done;
+    paintPanel(this.el, 'cote');
   }
 
   get open(): boolean {
@@ -102,7 +104,7 @@ export class FatePanel {
       }, READ_MS);
     });
     this.el.replaceChildren(
-      h('div', { class: 'gp-head' }, h('span', { class: 'gp-title' }, shown.title)),
+      paintedHead('carte', shown.title),
       h('div', { class: 'gp-body' }, wheel, choice),
     );
   }

@@ -36,6 +36,7 @@ import { artId, figureUrl, heroLook } from '../render/art.ts';
 import { RUNE_COLORS, itemIconUrl, itemSpellUrl } from '../render/itemArt.ts';
 import type { Session } from '../session.ts';
 import type { Child } from './dom.ts';
+import { paintedHead, paintPanel } from './menuFrame.ts';
 import { button, h, portraitImg } from './dom.ts';
 import { weaponFigures } from './weaponText.ts';
 
@@ -129,6 +130,7 @@ export class BagPanel {
     this.session = session;
     this.toast = toast;
     this.el = h('div', { class: 'gp-panel bag hidden' });
+    if (session.state.road) paintPanel(this.el, 'cote');
     this.el.addEventListener('pointerdown', (e) => this.startDrag(e));
     window.addEventListener('pointermove', (e) => this.moveDrag(e));
     window.addEventListener('pointerup', (e) => this.endDrag(e));
@@ -441,11 +443,13 @@ export class BagPanel {
       );
     const figure = figureUrl(this.art(hero));
     const fighting = this.inCombat(hero);
+    const road = !!this.session.state.road;
     this.el.replaceChildren(
+      ...(road ? [paintedHead('riders', `Sac de ${hero.name}`)] : []),
       h(
         'div',
-        { class: 'gp-head' },
-        h('span', { class: 'gp-title' }, `Sac de ${hero.name}`),
+        { class: road ? 'bag-bar' : 'gp-head' },
+        road ? null : h('span', { class: 'gp-title' }, `Sac de ${hero.name}`),
         this.party(hero),
         this.shareButton(),
         button('✕', () => this.shut(), { title: 'Fermer (Échap)' }),

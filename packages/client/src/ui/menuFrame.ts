@@ -50,8 +50,10 @@ export function paintedHead(emblem: Emblem, title: string, sub = ''): HTMLElemen
   );
 }
 
-/** Charge d'avance les fonds de la Route : un écran ne s'ouvre pas sur du noir. */
+/** Charge d'avance le cadre et les fonds de la Route : un écran ne s'ouvre pas sur du noir. */
 export function preloadScenes(): void {
+  for (const x of ['bandeau', 'anneau', 'cadre', 'fer', 'embleme-recompenses', 'embleme-halte'])
+    new Image().src = `/images/ui/menu/${x}.webp`;
   const scenes: Scene[] = ['carte', 'marchand', 'recompenses', 'victoire', 'defaite'];
   window.setTimeout(() => {
     for (const x of scenes) new Image().src = `/images/ui/menu/fond-${x}.webp`;
