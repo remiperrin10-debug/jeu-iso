@@ -8,6 +8,7 @@ import {
   PURSE_GOLD,
   ROAD_CARDS,
   ROAD_EVENTS,
+  MIGHTY_SCROLLS,
   SHOP,
   START_GOLD,
   WAGONS,
@@ -162,7 +163,9 @@ describe('Le marchand', () => {
     expect(goods.length).toBeGreaterThan(6);
     for (const id of goods) {
       const e = SHOP.find((x) => x.id === id);
-      expect(e?.minWave).toBeLessThanOrEqual(2);
+      // Sauf les parchemins puissants, un ou deux rangs au-dessus de l'équipe.
+      if (!Object.values(MIGHTY_SCROLLS).flat().includes(id))
+        expect(e?.minWave).toBeLessThanOrEqual(2);
       expect(goodPrice(s, id)).toBe(e?.price);
     }
     // Au troisième acte, il a ce qu'il n'avait pas au premier.

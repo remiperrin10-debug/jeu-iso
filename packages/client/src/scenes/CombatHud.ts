@@ -5,6 +5,7 @@ import {
   ballistaLoaded,
   engineLoaded,
   engineProblem,
+  reloadLeft,
   engineSpent,
   flamerInReach,
   flamerDc,
@@ -2136,21 +2137,20 @@ export class CombatHud extends Phaser.Scene {
       if (ballistaLoaded(ballista) || engineSpent(this.state, ballista))
         add(
           'actions',
-          'Tirer à la baliste ◆◆',
+          'Tirer à la baliste ◆',
           noAction ??
             hands ??
-            engineProblem(this.state, ballista, 'La baliste')?.replace(/\.$/, '') ??
-            ((combat?.actionsLeft ?? 0) < 2 ? '2 actions nécessaires' : undefined),
+            engineProblem(this.state, ballista, 'La baliste')?.replace(/\.$/, ''),
           () => this.setMode({ kind: 'ballista', ballistaId: ballista.id }),
-          '2 actions. Portée 120 ft, 3d8 + 4 perforants ; critique : double, et repoussé de 10 ft. Un tir par round, puis 1 action pour recharger.',
+          '1 action. Portée 120 ft, 3d8 + 4 perforants ; critique : double, et repoussé de 10 ft. Un tir par round, puis 3 actions pour recharger, à plusieurs ou sur plusieurs tours.',
         );
       if (!ballistaLoaded(ballista))
         add(
           'actions',
-          'Recharger la baliste',
+          `Recharger la baliste (${reloadLeft(this.state, ballista)}) ◆`,
           noAction ?? hands,
           () => this.act({ type: 'reloadBallista', creatureId: me.id, ballistaId: ballista.id }),
-          'Interagir (1 action, manipulation).',
+          'Interagir (1 action, manipulation). Le nombre est celui des actions qui restent avant le prochain tir : n’importe qui peut s’y mettre.',
         );
     }
     const flamer = summoned ? undefined : flamerInReach(this.state, me);
@@ -2158,21 +2158,20 @@ export class CombatHud extends Phaser.Scene {
       const hands = canOpenDoors(world, me) ? undefined : 'Il faut des mains';
       add(
         'actions',
-        'Lance-flammes ◆◆',
+        'Lance-flammes ◆',
         noAction ??
           hands ??
-          engineProblem(this.state, flamer, 'Le lance-flammes')?.replace(/\.$/, '') ??
-          ((combat?.actionsLeft ?? 0) < 2 ? '2 actions nécessaires' : undefined),
+          engineProblem(this.state, flamer, 'Le lance-flammes')?.replace(/\.$/, ''),
         () => this.setMode({ kind: 'flame', engineId: flamer.id }),
-        `2 actions. Cône de feu de ${FLAMER_FEET} ft : ${flamerDice(this.state)}d6, Réflexes de base DD ${flamerDc(this.state)}, la caisse des chars comprise. Brûle aussi vos alliés. Un tir par round, puis 1 action pour recharger.`,
+        `1 action. Cône de feu de ${FLAMER_FEET} ft : ${flamerDice(this.state)}d6, Réflexes de base DD ${flamerDc(this.state)}, la caisse des chars comprise. Brûle aussi vos alliés. Un tir par round, puis 3 actions pour recharger, à plusieurs ou sur plusieurs tours.`,
       );
       if (!engineLoaded(flamer))
         add(
           'actions',
-          'Recharger le lance-flammes',
+          `Recharger le lance-flammes (${reloadLeft(this.state, flamer)}) ◆`,
           noAction ?? hands,
           () => this.act({ type: 'reloadBallista', creatureId: me.id, ballistaId: flamer.id }),
-          'Interagir (1 action, manipulation).',
+          'Interagir (1 action, manipulation). Le nombre est celui des actions qui restent avant le prochain tir : n’importe qui peut s’y mettre.',
         );
     }
     // Chaudron voisin, et ouvrages à réparer.

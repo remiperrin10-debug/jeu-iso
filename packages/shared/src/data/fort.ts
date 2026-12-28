@@ -224,7 +224,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     'Baliste',
     5,
     40,
-    'Baliste : tir à 120 ft, 3d8 + 4 perforants (2 actions) ; recharger : 1 action. Solidité 5, 40 PV',
+    'Baliste : tir à 120 ft, 3d8 + 4 perforants (1 action), un tir par round ; recharger : 3 actions. Solidité 5, 40 PV',
   ),
   structureTemplate(
     'lance-flammes',
@@ -232,7 +232,7 @@ export const FORT_TEMPLATES: readonly CreatureTemplate[] = [
     'Lance-flammes',
     5,
     30,
-    'Lance-flammes : cône de feu de 25 ft (2 actions), un tir par round ; recharger : 1 action. Solidité 5, 30 PV',
+    'Lance-flammes : cône de feu de 25 ft (1 action), un tir par round ; recharger : 3 actions. Solidité 5, 30 PV',
   ),
   structureTemplate(
     'chaudron',

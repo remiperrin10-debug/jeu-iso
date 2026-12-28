@@ -90,7 +90,7 @@ export const WORKS: Readonly<Record<WorkKind, WorkDef>> = {
     name: 'Baliste',
     cost: 5,
     template: 'baliste',
-    text: 'Tir à 120 ft, 3d8 + 4 perforants (2 actions), à recharger (1 action). Un garde vient la servir. Sur le sol, un chemin de ronde ou un toit.',
+    text: 'Tir à 120 ft, 3d8 + 4 perforants (1 action), un tir par round ; recharger : 3 actions. Un garde vient la servir. Sur le sol, un chemin de ronde ou un toit.',
   },
   caltrops: {
     kind: 'caltrops',

@@ -302,9 +302,18 @@ export function engineProblem(s: GameState, b: Creature, name: string): string |
   return engineLoaded(b) ? undefined : `${name} est à recharger.`;
 }
 
+/** Recharger un engin : trois actions Interagir, à plusieurs ou sur plusieurs tours (Rémi, 28/12/2026). */
+export const RELOAD_ACTIONS = 3;
+export const reloadActions = (s: GameState): number =>
+  hasUpgrade(s, 'cliquet') || hasCard(s, 'cliquet') ? 1 : RELOAD_ACTIONS;
+/** Ce qu'il reste à faire pour qu'il tire : 0 s'il est chargé. */
+export const reloadLeft = (s: GameState, b: Creature): number =>
+  engineLoaded(b) ? 0 : (b.winding ?? reloadActions(s));
+
 export function spendEngine(ctx: Ctx, b: Creature): void {
   if (ctx.s.combat) b.firedRound = ctx.s.combat.round;
-  b.unloaded = hasUpgrade(ctx.s, 'cliquet') || hasCard(ctx.s, 'cliquet') ? [] : [EMPTY];
+  b.unloaded = [EMPTY];
+  b.winding = reloadActions(ctx.s);
 }
 
 /** Baliste debout à portée de main. */
@@ -442,13 +451,31 @@ export function firebolt(ctx: Ctx, target: Creature): void {
 export function reloadBallista(ctx: Ctx, c: Creature, ballistaId: string): void {
   const b = crewed(ctx, c, ballistaId, true);
   if (engineLoaded(b)) fail('not_allowed', 'Déjà chargé.');
-  b.unloaded = [];
+  const left = reloadLeft(ctx.s, b) - 1;
+  const flamer = b.structure === 'flamer';
+  const the = flamer ? 'le lance-flammes' : 'la baliste';
+  if (left > 0) b.winding = left;
+  else {
+    b.unloaded = [];
+    delete b.winding;
+  }
   log(
     ctx,
     'info',
-    `${c.name} recharge ${b.structure === 'flamer' ? 'le lance-flammes' : 'la baliste'}.`,
+    left > 0
+      ? `${c.name} recharge ${the} : encore ${left} action${left > 1 ? 's' : ''}.`
+      : `${c.name} a rechargé ${the}.`,
   );
-  ctx.events.push({ type: 'conditionChanged', creatureId: b.id, text: 'Rechargée' });
+  ctx.events.push({
+    type: 'conditionChanged',
+    creatureId: b.id,
+    text:
+      left > 0
+        ? `Recharge ${reloadActions(ctx.s) - left}/${reloadActions(ctx.s)}`
+        : flamer
+          ? 'Rechargé'
+          : 'Rechargée',
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

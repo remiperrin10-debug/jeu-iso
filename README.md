@@ -693,6 +693,14 @@ Retours de Rémi du 28/12/2026.
 - **Douane** : Pavois à 17 de CA au lieu de 19, un de moins à bord, 10 rounds au lieu de 11, renfort au round 8 et moins fourni.
 - Tests : `rogueRoad13.test.ts`.
 
+### Demandes du 28/12/2026 (10 h 55), étape 1 : réglages
+
+- **Engins** : tirer à la baliste ou au lance-flammes coûte 1 action ; recharger en demande 3 (`RELOAD_ACTIONS`, `winding`), à plusieurs ou sur plusieurs tours. « Treuil à cliquet » ramène la recharge à 1. Vaut aussi en survie.
+- **Parchemins puissants** (`MIGHTY_SCROLLS`) : boule de feu et convocations de rang 3 à 5. Chez le marchand, un ou deux rangs au-dessus de l'équipe ; parmi les récompenses, un rang. Un parchemin se lance au rang qui y est écrit, sans limite de niveau (Player Core) : il suffit que le sort soit dans la liste du lanceur.
+- **Baguettes** : seulement des convocations et des sorts de dégâts. Terreur, Arme runique, Flou, Rapidité, Lenteur, Vol et Mur de pierre ont disparu ; Convocation d'animal (rang 4), de mort-vivant (rang 3) et Éclair les remplacent.
+- **À l'arrêt** (`road/scene.ts`) : tous les ennemis sont des chasseurs. Voleurs et casseurs de wagons gardent leur tâche.
+- Tests : `rogueRoad14.test.ts`.
+
 ## Structure du dépôt
 
 ```

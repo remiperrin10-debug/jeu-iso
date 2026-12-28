@@ -188,6 +188,8 @@ export interface Creature {
   exposed?: boolean;
   /** Engin (baliste, lance-flammes) : round de son dernier tir. */
   firedRound?: number;
+  /** Engin déchargé : actions de recharge qui restent. */
+  winding?: number;
   /** Armes à recharger (arbalète, fronde) avant le prochain tir. */
   unloaded?: string[];
   /** Sous l'effet du Cri de guerre de cette créature (commandant orque). */
@@ -1154,10 +1156,10 @@ export type Intent =
   /** Étape D : dresser (ennemi) ou renverser (défenseur) une échelle : Interagir, 1 action. */
   | { type: 'raiseLadder'; creatureId: string; structureId: string }
   | { type: 'dropLadder'; creatureId: string; structureId: string }
-  /** Étape D : tirer à la baliste (2 actions), la recharger (1 action). */
+  /** Étape D : tirer à la baliste (1 action), la recharger (3 actions, une à la fois). */
   | { type: 'fireBallista'; creatureId: string; ballistaId: string; targetId: string }
   | { type: 'reloadBallista'; creatureId: string; ballistaId: string }
-  /** Rogue Road : le lance-flammes voisin, un cône vers ce point (2 actions). */
+  /** Rogue Road : le lance-flammes voisin, un cône vers ce point (1 action). */
   | { type: 'fireFlamer'; creatureId: string; engineId: string; point: Pos }
   /** Verser l'huile bouillante du chaudron voisin sur quatre cases (2 actions). */
   | { type: 'pourOil'; creatureId: string; cauldronId: string; point: Pos }

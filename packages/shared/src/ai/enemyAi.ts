@@ -1341,7 +1341,7 @@ function planCrew(s: GameState, world: World, me: Creature): PlannedIntent | nul
             note: `${me.name} recharge la baliste.`,
           }
         : null;
-    if (combat.actionsLeft < 2 || engineSpent(s, b)) return null;
+    if (combat.actionsLeft < 1 || engineSpent(s, b)) return null;
     const best = foes
       .map((target) => ({ target, ev: evaluateBallista(s, world, me, b, target) }))
       .filter((o) => o.ev.possible)
@@ -1398,7 +1398,7 @@ function planFlame(
       ballistaId: b.id,
       note: `${me.name} recharge le lance-flammes.`,
     };
-  if (left < 2 || engineSpent(s, b)) return null;
+  if (engineSpent(s, b)) return null;
   const best = foes
     .filter((x) => dist(x.pos, b.pos) <= FLAMER_FEET)
     .map((x) => ({ x, ev: evaluateFlamer(s, world, b, x.pos) }))

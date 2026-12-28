@@ -31,7 +31,7 @@ export const GEAR: Readonly<Record<WagonGear, { name: string; cost: number; text
   flamer: {
     name: 'Lance-flammes',
     cost: 4,
-    text: 'Un engin sur ce wagon. À côté de lui, 2 actions : un cône de feu de 25 ft, Réflexes de base, une fois par round, puis 1 action pour le recharger. Il brûle aussi la caisse des chars, et les vôtres.',
+    text: 'Un engin sur ce wagon. À côté de lui, 1 action : un cône de feu de 25 ft, Réflexes de base, une fois par round, puis 3 actions pour le recharger, à plusieurs si vous voulez. Il brûle aussi la caisse des chars, et les vôtres.',
   },
 };
 export const RAMP_FEET = 30;

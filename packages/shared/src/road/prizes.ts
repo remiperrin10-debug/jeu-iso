@@ -19,6 +19,7 @@ import type { Creature, GameState, World } from '../state/types.ts';
 import type { Rarity } from '../survival/cards.ts';
 import type { Reward } from '../survival/hero.ts';
 import {
+  MIGHTY_SCROLLS,
   SHOP,
   addItem,
   aliveCompanions,
@@ -227,6 +228,16 @@ const lot = (e: ShopEntry, qty: number): Reward => ({
   worth: e.price * qty,
 });
 
+/** Un parchemin de boule de feu ou de convocation, `over` rangs au-dessus de ce que l'on sait lancer. */
+function mightyScroll(ctx: Ctx, over: 1 | 2): ShopEntry | null {
+  const s = ctx.s;
+  const rank = Math.ceil((s.survival?.level ?? 3) / 2) + over;
+  if (rank !== 3 && rank !== 4 && rank !== 5) return null;
+  const pool = MIGHTY_SCROLLS[rank].filter((id) => !thingUseless(s, ctx.world, id));
+  const id = pick(ctx, pool);
+  return SHOP.find((e) => e.id === id) ?? null;
+}
+
 /** Un objet ou une arme, d'une valeur proche de celle de l'acte ; l'or complète. */
 export function drawThing(ctx: Ctx): Reward {
   const target = THING_WORTH[act(ctx.s)] * 100;
@@ -235,6 +246,11 @@ export function drawThing(ctx: Ctx): Reward {
     return gold ? { ...r, gold, label: `${r.label} et ${gold / 100} po` } : r;
   };
   const roll = ctx.dice.die(6);
+  if (roll === 3) {
+    // Un sort plus grand que soi, une seule fois.
+    const e = mightyScroll(ctx, 1);
+    if (e && e.price <= target * 1.3) return topUp(lot(e, 1));
+  }
   if (roll === 1) {
     // Des soins ou des parchemins, en nombre.
     const e = pick(
@@ -355,19 +371,24 @@ export function stockShop(ctx: Ctx): { goods: string[]; cards: RoadCardId[] } {
   return {
     cards,
     goods: [
-      ...several(
-        ctx,
-        onRoad(ctx, (e) => e.category === 'permanent' && !isArm(e)),
-        GOODS,
+      ...new Set(
+        [
+          ...several(
+            ctx,
+            onRoad(ctx, (e) => e.category === 'permanent' && !isArm(e)),
+            GOODS,
+          ),
+          ...[mightyScroll(ctx, 1), mightyScroll(ctx, 2)].flatMap((e) => e ?? []),
+          // Les soins de l'acte, toujours ; le reste change.
+          ...cures.slice(0, 2),
+          ...several(
+            ctx,
+            onRoad(ctx, (e) => e.category === 'consumable' && !/^potion-soins/.test(e.id)),
+            SUPPLIES,
+          ),
+        ].map((e) => e.id),
       ),
-      // Les soins de l'acte, toujours ; le reste change.
-      ...cures.slice(0, 2),
-      ...several(
-        ctx,
-        onRoad(ctx, (e) => e.category === 'consumable' && !/^potion-soins/.test(e.id)),
-        SUPPLIES,
-      ),
-    ].map((e) => e.id),
+    ],
   };
 }
 

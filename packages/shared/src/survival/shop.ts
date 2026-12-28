@@ -248,6 +248,19 @@ const companionEntry = (id: string): ShopEntry => {
   };
 };
 
+/** Convocations et boules de feu d'un rang que l'équipe ne sait pas encore lancer. */
+export const MIGHTY_SCROLLS: Readonly<Record<3 | 4 | 5, readonly string[]>> = {
+  // Un rang qui n'amène pas de créature plus forte ne se vend pas.
+  3: ['parchemin-boule-de-feu', 'parchemin-mort-vivant-3', 'parchemin-elementaire-3'],
+  4: [
+    'parchemin-boule-de-feu-4',
+    'parchemin-animal-4',
+    'parchemin-mort-vivant-4',
+    'parchemin-elementaire-4',
+  ],
+  5: ['parchemin-boule-de-feu-5', 'parchemin-animal-5', 'parchemin-elementaire-5'],
+};
+
 /** Catalogue de l'intendant. */
 export const SHOP: readonly ShopEntry[] = [
   itemEntry('potion-soins-mineure', 0),
@@ -262,8 +275,11 @@ export const SHOP: readonly ShopEntry[] = [
   itemEntry('parchemin-animal-2', 3),
   itemEntry('parchemin-boule-de-feu', 6),
   itemEntry('parchemin-lenteur', 6),
+  // Un rang d'avance sur l'équipe : rares, chers, et d'un seul usage.
+  ...MIGHTY_SCROLLS[3].slice(1).map((id) => itemEntry(id, 3)),
+  ...MIGHTY_SCROLLS[4].map((id) => itemEntry(id, 7)),
+  ...MIGHTY_SCROLLS[5].map((id) => itemEntry(id, 11)),
   itemEntry('baguette-projectile', 0),
-  itemEntry('baguette-terreur', 0),
   itemEntry('baguette-souffle', 0),
   itemEntry('baguette-elementaire', 4),
   // Lot 10, étape 1 : nouveaux sorts arcaniques.
@@ -280,8 +296,6 @@ export const SHOP: readonly ShopEntry[] = [
   itemEntry('parchemin-eclair', 6),
   itemEntry('parchemin-cecite', 6),
   itemEntry('baguette-tonnerre', 0),
-  itemEntry('baguette-arme-runique', 0),
-  itemEntry('baguette-flou', 4),
   // Lot 10, étape 2 : vision et contre-magie.
   itemEntry('parchemin-invisibilite', 3),
   itemEntry('parchemin-voir-invisible', 3),
@@ -790,7 +804,10 @@ const canRead = (s: GameState): boolean =>
 
 /** Parchemins tous différents, du plus haut rang utile à cette vague. */
 function scrollReward(ctx: Ctx, wave: number, target: number): Reward {
-  let left = SHOP.filter((e) => e.id.startsWith('parchemin-') && wave + 1 >= e.minWave);
+  const above = [...MIGHTY_SCROLLS[4], ...MIGHTY_SCROLLS[5]];
+  let left = SHOP.filter(
+    (e) => e.id.startsWith('parchemin-') && wave + 1 >= e.minWave && !above.includes(e.id),
+  );
   const price = Math.max(...left.map((e) => e.price));
   left = left.filter((e) => e.price === price);
   const lot: ShopEntry[] = [];

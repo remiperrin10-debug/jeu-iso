@@ -25,7 +25,6 @@ import type { RoadScene, RoadState } from './types.ts';
 import { roadMoved } from './vehicles.ts';
 
 const FOE_GROUP = 'poursuite';
-const SHOOTERS: readonly string[] = ['puits-arbaletrier', 'detele-frondeur'];
 /** Dégager, tourner le treuil : Athlétisme. */
 export const WORK_DC = 16;
 /** Ce qu'un Détrousseur emporte d'un coup. */
@@ -177,8 +176,8 @@ function arrive(ctx: Ctx, wave: SceneWave, i: number, more: number): Creature[] 
       FOE_GROUP,
     );
     c.side = 'enemy';
-    // Un tireur reste à distance ; les autres se partagent les héros et Grand-Mère.
-    c.role = k % 2 || wave.at === 'post' || SHOOTERS.includes(id) ? 'hunter' : 'breaker';
+    // À l'arrêt, on s'en prend à vous, pas à Grand-Mère (Rémi, 28/12/2026).
+    c.role = 'hunter';
     if (id === THIEF_ID) c.job = 'thief';
     if (id === WRECKER_ID && scene.goal !== 'rescue') c.job = 'wrecker';
     if (scene.asleep && road.scene?.alarm === undefined) c.job = 'holder';

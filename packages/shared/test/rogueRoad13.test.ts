@@ -16,6 +16,7 @@ import {
   maxHpOf,
   mountFlamer,
   pilotOf,
+  reloadLeft,
   seatPilot,
   signsShown,
   wagonsOf,
@@ -79,10 +80,25 @@ describe('Un tir par baliste et par round', () => {
     turn(s, 'bram', at(gun.pos.x - 1, gun.pos.y));
     const shot = { type: 'fireBallista', ballistaId: gun.id, targetId: foe.id } as const;
     let g = structuredClone(apply(s, { ...shot, creatureId: 'bram' }, world));
-    g = structuredClone(
-      apply(g, { type: 'reloadBallista', creatureId: 'bram', ballistaId: gun.id }, world),
-    );
+    // Une action pour tirer ; trois pour recharger, à plusieurs.
+    const reload = { type: 'reloadBallista', ballistaId: gun.id } as const;
+    expect(g.combat?.actionsLeft).toBe(2);
+    for (let i = 0; i < 2; i++)
+      g = structuredClone(apply(g, { ...reload, creatureId: 'bram' }, world));
+    expect(
+      reloadLeft(
+        g,
+        one(g, (c) => c.id === gun.id),
+      ),
+    ).toBe(1);
     turn(g, 'aldis', at(gun.pos.x - 1, gun.pos.y + 1));
+    g = structuredClone(apply(g, { ...reload, creatureId: 'aldis' }, world));
+    expect(
+      reloadLeft(
+        g,
+        one(g, (c) => c.id === gun.id),
+      ),
+    ).toBe(0);
     const again = applyIntent(g, { ...shot, creatureId: 'aldis' }, worldFor(world, g));
     expect(again.ok).toBe(false);
     if (!again.ok) expect(again.message).toContain('déjà tiré');

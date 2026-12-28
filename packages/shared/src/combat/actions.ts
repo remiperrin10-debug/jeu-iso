@@ -1549,18 +1549,18 @@ function dispatchCombatIntent(
       return settle(ctx);
     }
     case 'fireBallista': {
-      const c = requireActive(ctx, intent.creatureId, 2);
+      const c = requireActive(ctx, intent.creatureId, 1);
       notProne(c);
       const { b, target } = checkBallista(ctx, c, intent);
-      spend(ctx, 2);
+      spend(ctx, 1);
       if (tryReactiveStrikes(ctx, c, 'tire à la baliste')) fireBallista(ctx, c, b, target);
       return settle(ctx);
     }
     case 'fireFlamer': {
-      const c = requireActive(ctx, intent.creatureId, 2);
+      const c = requireActive(ctx, intent.creatureId, 1);
       notProne(c);
       const b = checkFlamer(ctx, c, intent);
-      spend(ctx, 2);
+      spend(ctx, 1);
       if (tryReactiveStrikes(ctx, c, 'ouvre le lance-flammes')) fireFlamer(ctx, c, b, intent.point);
       return settle(ctx);
     }

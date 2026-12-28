@@ -7,6 +7,7 @@ import {
   abandonEngines,
   applyIntent,
   ballistaLoaded,
+  reloadLeft,
   buildHeroTemplate,
   buildTestMaps,
   catapultRound,
@@ -315,8 +316,10 @@ describe('baliste', () => {
     )!;
     foe.pos = P(cell.x, cell.y, cell.layer);
     const { s, did } = turn(ctx.s);
-    expect(did.slice(0, 2)).toEqual(['fireBallista', 'reloadBallista']);
-    expect(ballistaLoaded(creature(s, id))).toBe(true);
+    // Un tir, puis deux des trois actions de recharge.
+    expect(did.slice(0, 3)).toEqual(['fireBallista', 'reloadBallista', 'reloadBallista']);
+    expect(ballistaLoaded(creature(s, id))).toBe(false);
+    expect(reloadLeft(s, creature(s, id))).toBe(1);
   });
 
   it('refus : déchargée, trop loin, ou plus de deux', () => {

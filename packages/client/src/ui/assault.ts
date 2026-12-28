@@ -58,7 +58,10 @@ export interface AssaultText {
 export function assaultText(s: GameState, wave?: number): AssaultText {
   if (s.road && ['salvo', 'chase'].includes(s.road.step)) {
     const p = pursuitOf(s);
-    return { title: p.name, sub: `${p.rounds} rounds, jusqu’${`à ${p.goal}`.replace(/^à le /, 'au ').replace(/^à les /, 'aux ')}` };
+    return {
+      title: p.name,
+      sub: `${p.rounds} rounds, jusqu’${`à ${p.goal}`.replace(/^à le /, 'au ').replace(/^à les /, 'aux ')}`,
+    };
   }
   if (wave) return { title: `Vague ${wave}` };
   return { title: 'Combat !' };

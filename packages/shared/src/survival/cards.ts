@@ -110,7 +110,7 @@ export const UPGRADES: readonly Perk[] = [
   {
     id: 'cliquet',
     name: 'Treuil à cliquet',
-    effect: 'La baliste se recharge toute seule après chaque tir.',
+    effect: 'La baliste se recharge en 1 action au lieu de 3.',
     rarity: 3,
   },
 ];

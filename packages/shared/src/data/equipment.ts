@@ -151,7 +151,6 @@ const OTHERS: ItemDef[] = [
   ...scroll('parchemin-boule-de-feu', 'Parchemin de Boule de feu', 'fireball', 3),
   ...scroll('parchemin-lenteur', 'Parchemin de Lenteur', 'slow', 3),
   ...wand('baguette-projectile', 'Baguette de Projectile magique', 'forceBarrage', 1),
-  ...wand('baguette-terreur', 'Baguette de Terreur', 'fear', 1),
   ...wand('baguette-souffle', 'Baguette de Souffle de feu', 'breatheFire', 1),
   ...wand('baguette-elementaire', 'Baguette de Convocation d’élémentaire', 'summonElemental', 2),
   // --- Lot 10, étape 1 : nouveaux sorts arcaniques (mêmes prix du GM Core).
@@ -177,17 +176,48 @@ const OTHERS: ItemDef[] = [
   ...scroll('parchemin-vol', 'Parchemin de Vol', 'fly', 4),
   ...scroll('parchemin-mur-pierre', 'Parchemin de Mur de pierre', 'wallOfStone', 5),
   ...scroll('parchemin-blizzard', 'Parchemin de Blizzard hurlant', 'howlingBlizzard', 5),
+  // 28/12/2026 (Rémi) : consommables puissants, au-dessus de ce que l'équipe sait lancer.
+  ...[3, 4, 5].flatMap((rank) => [
+    ...(rank > 3
+      ? scroll(
+          `parchemin-boule-de-feu-${rank}`,
+          `Parchemin de Boule de feu (rang ${rank})`,
+          'fireball',
+          rank,
+        )
+      : []),
+    ...scroll(
+      `parchemin-animal-${rank}`,
+      `Parchemin de Convocation d’animal (rang ${rank})`,
+      'summonAnimal',
+      rank,
+    ),
+    ...scroll(
+      `parchemin-mort-vivant-${rank}`,
+      `Parchemin de Convocation de mort-vivant (rang ${rank})`,
+      'summonUndead',
+      rank,
+    ),
+    ...scroll(
+      `parchemin-elementaire-${rank}`,
+      `Parchemin de Convocation d’élémentaire (rang ${rank})`,
+      'summonElemental',
+      rank,
+    ),
+  ]),
   // 26/12/2026 : pièces de maître (deuxième moitié de la survie).
   ...wand('baguette-boule-de-feu', 'Baguette de Boule de feu', 'fireball', 3),
-  ...wand('baguette-rapidite', 'Baguette de Rapidité', 'haste', 3),
-  ...wand('baguette-lenteur', 'Baguette de Lenteur', 'slow', 3),
+  ...wand('baguette-animal', 'Baguette de Convocation d’animal (rang 4)', 'summonAnimal', 4),
+  ...wand(
+    'baguette-mort-vivant',
+    'Baguette de Convocation de mort-vivant (rang 3)',
+    'summonUndead',
+    3,
+  ),
+  ...wand('baguette-eclair', 'Baguette d’Éclair', 'lightningBolt', 3),
   ...wand('baguette-mur-feu', 'Baguette de Mur de feu', 'wallOfFire', 4),
-  ...wand('baguette-vol', 'Baguette de Vol', 'fly', 4),
-  ...wand('baguette-mur-pierre', 'Baguette de Mur de pierre', 'wallOfStone', 5),
   ...wand('baguette-blizzard', 'Baguette de Blizzard hurlant', 'howlingBlizzard', 5),
   ...wand('baguette-tonnerre', 'Baguette de Coup de tonnerre', 'thunderstrike', 1),
-  ...wand('baguette-arme-runique', 'Baguette d’Arme runique', 'runicWeapon', 1),
-  ...wand('baguette-flou', 'Baguette de Flou', 'blur', 2),
   // --- Lot 10, étape 2 : vision et contre-magie.
   ...scroll('parchemin-invisibilite', 'Parchemin d’Invisibilité', 'invisibility', 2),
   ...scroll('parchemin-voir-invisible', 'Parchemin de Voir l’invisible', 'seeTheUnseen', 2),
@@ -305,7 +335,8 @@ const OTHERS: ItemDef[] = [
 
 /** Lot 7, étape 3 : parchemin (un sort, consommé à l'usage). */
 function scroll(id: string, name: string, spellId: string, rank: number): ItemDef[] {
-  const price = { 1: 400, 2: 1200, 3: 3000 }[rank] ?? 0;
+  // Rangs 4 et 5 : 70 et 150 po au GM Core, ramenés à l'échelle du jeu.
+  const price = { 1: 400, 2: 1200, 3: 3000, 4: 5000, 5: 8000 }[rank] ?? 0;
   return [
     {
       id,

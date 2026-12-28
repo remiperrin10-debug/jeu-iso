@@ -183,7 +183,7 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     'wagon',
     ['baliste'],
     'Treuil à cliquet',
-    'Vos balistes se rechargent toutes seules après chaque tir.',
+    'Vos balistes et vos lance-flammes se rechargent en 1 action au lieu de 3.',
   ),
   c(
     'prend',

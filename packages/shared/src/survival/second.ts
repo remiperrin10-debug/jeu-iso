@@ -171,11 +171,10 @@ export interface Prize {
 /** Objets chers du GM Core, et la vague après laquelle l'intendant peut en trouver un. */
 const PRIZE_ITEMS: readonly { id: string; from: number; qty?: number }[] = [
   { id: 'baguette-boule-de-feu', from: 10 },
-  { id: 'baguette-rapidite', from: 10 },
-  { id: 'baguette-lenteur', from: 10 },
+  { id: 'baguette-eclair', from: 10 },
+  { id: 'baguette-animal', from: 10 },
+  { id: 'baguette-mort-vivant', from: 10 },
   { id: 'baguette-mur-feu', from: 10 },
-  { id: 'baguette-vol', from: 10 },
-  { id: 'baguette-mur-pierre', from: 14 },
   { id: 'baguette-blizzard', from: 14 },
   { id: 'sandales-ailees', from: 10 },
   { id: 'bottes-bond-superieures', from: 13 },
