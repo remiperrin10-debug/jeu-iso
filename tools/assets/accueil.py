@@ -16,9 +16,20 @@ SRC = HERE / "sources"
 OUT = HERE.parents[1] / "packages/client/public/images/ui"
 fr = np.asarray(Image.open(SRC / "accueil-cadre.jpg").convert("RGB")).astype(np.float32) / 255
 H, W = fr.shape[:2]
-# Cadre : moins saturé, un peu plus sombre, bords fondus dans le noir.
+# Bordure de fer : les taches de couleur se fondent en une seule rouille, le relief reste.
+lab = cv2.cvtColor(fr, cv2.COLOR_RGB2LAB)
+band = np.zeros((H, W), np.float32)
+band[:52], band[-52:], band[:, :50], band[:, -50:] = 1, 1, 1, 1
+band = cv2.GaussianBlur(band, (0, 0), 5)[..., None]
+lab[..., 1:] = lab[..., 1:] * (1 - 0.8 * band) + cv2.GaussianBlur(lab[..., 1:], (0, 0), 45) * (
+    0.8 * band
+)
+# Reflets verts au bord des plaques.
+lab[..., 1] = np.where(lab[..., 1] < 0, lab[..., 1] * 0.35, lab[..., 1])
+fr = np.clip(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB), 0, 1)
+# Un peu moins saturé, bords fondus dans le noir.
 g = fr @ np.array([0.3, 0.59, 0.11], np.float32)
-fr = g[..., None] + (fr - g[..., None]) * 0.8
+fr = g[..., None] + (fr - g[..., None]) * 0.9
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 d = np.hypot((xx - W / 2) / (W / 2), (yy - H / 2) / (H / 2))
 fr *= (1 - 0.32 * np.clip(d - 0.55, 0, 1) ** 1.3)[..., None] * 0.97
