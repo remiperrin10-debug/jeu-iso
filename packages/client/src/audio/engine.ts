@@ -33,6 +33,7 @@ const MAX_VOICES = 16;
 const GAP_MS = 60;
 /** Fondu de la musique qui part et de celle qui arrive, en secondes, selon l'ambiance d'arrivée. */
 const FADE: Readonly<Record<Mood, readonly [number, number]>> = {
+  menu: [2.5, 1.5],
   calme: [3.5, 4],
   combat: [1.2, 1.5],
   boss: [1, 1],
@@ -41,6 +42,7 @@ const FADE: Readonly<Record<Mood, readonly [number, number]>> = {
 };
 /** Silence entre deux morceaux : l'ambiance calme respire, le combat enchaîne. */
 const PAUSE_MS: Readonly<Record<Mood, number>> = {
+  menu: 2000,
   calme: 7000,
   combat: 400,
   boss: 400,
@@ -61,6 +63,9 @@ class Sound {
   private readonly last = new Map<string, { at: number; k: number }>();
   private voices = 0;
   private mood: Mood | null = null;
+  get current(): Mood | null {
+    return this.mood;
+  }
   private deck: Deck | null = null;
   /** Musique calme mise en pause par un combat : elle reprend où elle en était. */
   private waiting: Deck | null = null;
@@ -253,12 +258,16 @@ class Sound {
   // -------------------------------------------------------------------------
   // Musique
 
+  /** Ambiance tranquille à reprendre après la musique de fin de run. */
+  private rest: Mood = 'calme';
+
   /** Change d'ambiance ; la même ambiance continue sans coupure. */
   setMood(mood: Mood): void {
     if (mood === this.mood) return;
     // Le morceau de fin de run va jusqu'au bout avant le retour au calme.
-    if (mood === 'calme' && (this.mood === 'victoire' || this.mood === 'defaite') && this.deck)
-      return;
+    const quiet = mood === 'calme' || mood === 'menu';
+    if (quiet) this.rest = mood;
+    if (quiet && (this.mood === 'victoire' || this.mood === 'defaite') && this.deck) return;
     const before = this.mood;
     this.mood = mood;
     if (this.ctx) this.startMood(before);
@@ -319,7 +328,7 @@ class Sound {
       if (this.deck !== d) return;
       this.deck = null;
       if (this.mood === 'victoire' || this.mood === 'defaite') {
-        this.mood = 'calme';
+        this.mood = this.rest;
         this.startMood(null);
         return;
       }

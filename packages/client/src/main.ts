@@ -22,7 +22,7 @@ import { BootScene } from './scenes/BootScene.ts';
 import { CombatHud } from './scenes/CombatHud.ts';
 import { UIScene } from './scenes/UIScene.ts';
 import { WorldScene } from './scenes/WorldScene.ts';
-import { intentCue } from './audio/cues.ts';
+import { intentCue, moodOf } from './audio/cues.ts';
 import { sound } from './audio/engine.ts';
 import type { RemoteLink } from './session.ts';
 import { changeSettings, onSettings, settings } from './settings.ts';
@@ -76,6 +76,13 @@ function keepTypingInFields(): void {
 
 /** Bruits de l'interface : actions sans événement (achat, chantier…) ; son coupé ou remis. */
 function wireSounds(session: Session, game: Phaser.Game): void {
+  // Des préparatifs à la partie ; les combats, eux, changent la musique au bon moment de la scène.
+  const quiet = (s: GameState): void => {
+    const mood = moodOf(s);
+    if (mood === 'menu' || (mood === 'calme' && sound.current === 'menu')) sound.setMood(mood);
+  };
+  sound.setMood(moodOf(session.state));
+  session.subscribe(quiet);
   session.onAct = (intent) => {
     // Les tours de l'ordinateur ont leurs propres bruits (WorldScene).
     if ('creatureId' in intent && !session.canControl(intent.creatureId)) return;
@@ -204,7 +211,7 @@ function showFatal(message: string): void {
   document.body.append(p);
 }
 
-sound.setMood('calme');
+sound.setMood('menu');
 const worldPromise = loadWorld();
 worldPromise.catch((e: unknown) => showFatal(e instanceof Error ? e.message : String(e)));
 

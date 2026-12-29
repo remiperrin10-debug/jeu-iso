@@ -29,11 +29,16 @@ export const TRACKS = {
 
 export type TrackId = keyof typeof TRACKS;
 
-/** Ambiances : calme entre les vagues et en exploration, puis combat, boss, fin de run. */
-export type Mood = 'calme' | 'combat' | 'boss' | 'victoire' | 'defaite';
+/**
+ * Ambiances : menus (accueil, choix du Capitaine et des Riders), calme entre les vagues et en
+ * exploration, puis combat, boss, fin de run.
+ */
+export type Mood = 'menu' | 'calme' | 'combat' | 'boss' | 'victoire' | 'defaite';
 
 export const PLAYLISTS: Readonly<Record<Mood, readonly TrackId[]>> = {
-  calme: ['night-vigil', 'burts-requiem', 'deep-tones', 'winter', 'lonely-mountain'],
+  // Le thème du jeu, en boucle. Pour en changer : un fichier libre de droits, et son nom ici.
+  menu: ['lonely-mountain'],
+  calme: ['night-vigil', 'burts-requiem', 'deep-tones', 'winter'],
   combat: [
     'the-enemy',
     'strength-of-the-titans',
@@ -48,6 +53,7 @@ export const PLAYLISTS: Readonly<Record<Mood, readonly TrackId[]>> = {
 };
 
 export const MOOD_NAMES: Readonly<Record<Mood, string>> = {
+  menu: 'Accueil et préparatifs',
   calme: 'Entre les vagues, exploration',
   combat: 'Combat',
   boss: 'Boss',

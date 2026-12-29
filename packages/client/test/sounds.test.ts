@@ -90,6 +90,8 @@ describe('quel bruit pour quoi', () => {
   it('ambiance selon l’état de la partie', () => {
     const s = { creatures: [], combat: null } as unknown as GameState;
     expect(moodOf(s)).toBe('calme');
+    expect(moodOf({ ...s, road: { step: 'setup' } } as unknown as GameState)).toBe('menu');
+    expect(moodOf({ ...s, survival: { phase: 'setup' } } as unknown as GameState)).toBe('menu');
     expect(moodOf({ ...s, combat: { outcome: null } } as unknown as GameState)).toBe('combat');
     expect(moodOf({ ...s, combat: { outcome: 'victory' } } as unknown as GameState)).toBe('calme');
   });
