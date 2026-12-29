@@ -3,14 +3,7 @@
  * Lot C : des lieux que l'on voit, on ne connaît que le paysage, une phrase, deux ou trois indices
  * (l'un peut être faux) et un danger estimé. Seul le boss est certain. Observer l'horizon fait le tri.
  */
-import type {
-  GameState,
-  Pursuit,
-  SceneId,
-  SignId,
-  Stop,
-  World,
-} from '@jeu-iso/shared';
+import type { GameState, Pursuit, SceneId, SignId, Stop, World } from '@jeu-iso/shared';
 import {
   ACTS,
   actOf,
