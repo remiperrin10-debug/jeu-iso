@@ -16,6 +16,11 @@ export const TRACKS = {
     author: 'Scott Buckley',
     site: 'www.scottbuckley.com.au',
   },
+  'dark-lands': {
+    title: 'Dark Lands',
+    author: 'Alexandr Zhelanov',
+    site: 'www.youtube.com/@AlexandrZhelanovsMusic',
+  },
   'night-vigil': { title: 'Night Vigil', author: 'Kevin MacLeod' },
   'burts-requiem': { title: 'Burt’s Requiem', author: 'Alexander Nakarada' },
   'deep-tones': { title: 'Deep Tones', author: 'Kevin MacLeod' },
@@ -44,7 +49,7 @@ export type Mood = 'menu' | 'calme' | 'combat' | 'boss' | 'victoire' | 'defaite'
 
 export const PLAYLISTS: Readonly<Record<Mood, readonly TrackId[]>> = {
   // Jouées dans l'ordre, et toujours depuis la première (choix de Rémi).
-  menu: ['song-of-the-forge'],
+  menu: ['song-of-the-forge', 'dark-lands'],
   calme: ['night-vigil', 'burts-requiem', 'deep-tones', 'winter', 'lonely-mountain'],
   combat: [
     'the-enemy',
