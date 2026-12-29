@@ -16,12 +16,16 @@ import {
   OATHS,
   SPELLS,
   THREAT_THEMES,
+  FINDS,
+  LAWS,
+  ROAD_CARDS,
   UPGRADES,
   WORKS,
   type WorkKind,
 } from '@jeu-iso/shared';
 import { itemIconUrl, itemSpellUrl } from '../src/render/itemArt.ts';
 import { PERK_ICONS, THREAT_FACES, WORK_ICONS } from '../src/ui/campIcons.ts';
+import { LAND_ICONS, STOP_ICONS } from '../src/ui/landIcons.ts';
 import figurines from '../src/render/figurines.json' with { type: 'json' };
 import icones from '../src/render/icones.json' with { type: 'json' };
 import portraits from '../src/render/portraits.json' with { type: 'json' };
@@ -32,10 +36,10 @@ const missing = (paths: readonly (string | null)[]): string[] =>
     .filter((p) => !existsSync(new URL(`../public/${p}`, import.meta.url)));
 
 describe('images peintes', () => {
-  it('héros : une figurine et un portrait (empruntés au besoin), une icône par carte et serment', () => {
+  it('héros : une figurine et un portrait à lui, une icône par carte et serment', () => {
     for (const k of KITS) {
-      expect(portraits).toContain(k.art);
-      expect(Object.keys(figurines)).toContain(k.art);
+      expect(portraits).toContain(k.id);
+      expect(Object.keys(figurines)).toContain(k.id);
     }
     const perks = [
       ...KITS.flatMap((k) => k.traits.map((t) => `heros-${t.id}`)),
@@ -57,12 +61,17 @@ describe('images peintes', () => {
       ...(Object.keys(WORKS) as WorkKind[]).map((k) => WORK_ICONS[k]),
       ...icones,
       ...Object.values(PERK_ICONS),
+      ...ROAD_CARDS.map((x) => `route-${x.id}`),
+      ...FINDS.map((x) => `trouvaille-${x.id}`),
+      ...Object.values(LAND_ICONS),
+      ...Object.values(STOP_ICONS),
     ];
     const perks = [
       ...[...UPGRADES, ...MASTERWORKS].map((x) => `ouvrage-${x.id}`),
       ...MINORS.map((x) => `mineure-${x.id}`),
       ...CONTRACTS.map((x) => `contrat-${x.id}`),
       ...CURSES.map((x) => `malediction-${x.id}`),
+      ...LAWS.map((x) => `loi-${x.id}`),
     ];
     expect(perks.filter((id) => !PERK_ICONS[id])).toEqual([]);
     expect(missing(names.map((n) => `images/icones/${n}.webp`))).toEqual([]);

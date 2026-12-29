@@ -4,32 +4,9 @@
  */
 import { itemById } from '@jeu-iso/shared';
 
-/** Objets qui empruntent l'icône d'un autre. */
+/** Objets qui prennent l'icône d'un autre. */
 const SAME: Readonly<Record<string, string>> = {
-  fullPlate: 'images/objets/chainMail.webp',
-  'habits-explorateur-1': 'images/objets/clothing.webp',
   'rune-arme-1': 'images/objets/rune-puissance-arme-1.webp',
-  // Pièces de maître (26/12/2026), en attendant leur peinture.
-  'potion-soins-superieure': 'images/objets/potion-soins-moderee.webp',
-  'rune-frappe-superieure': 'images/objets/rune-frappe.webp',
-  'rune-resilience-superieure': 'images/objets/rune-resilience.webp',
-  'bottes-bond-superieures': 'images/objets/bottes-bond.webp',
-  'sandales-ailees': 'images/objets/bottes-bond.webp',
-  // Rayon « Armes » (26/12/2026), en attendant leur peinture.
-  compositeShortbow: 'images/objets/shortbow.webp',
-  compositeLongbow: 'images/objets/longbow.webp',
-  arbalete: 'images/icones/recharger.webp',
-  arbaletePoing: 'images/icones/recharger.webp',
-  fronde: 'images/icones/lancer.webp',
-  javelin: 'images/objets/spear.webp',
-  lance: 'images/objets/spear.webp',
-  hatchet: 'images/objets/battleAxe.webp',
-  'rune-retour': 'images/objets/rune-puissance-arme-1.webp',
-  blessedShield: 'images/objets/steelShield.webp',
-  blessedShield7: 'images/objets/steelShield.webp',
-  blessedShield10: 'images/objets/steelShield.webp',
-  bandelettes: 'images/objets/gants-guerisseur.webp',
-  'bandouliere-lanceur': 'images/objets/ceinture-levage.webp',
 };
 
 export function itemIconUrl(itemId: string): string {

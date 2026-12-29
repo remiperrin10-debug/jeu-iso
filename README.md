@@ -557,7 +557,7 @@ Règles : `packages/shared/src/combat/siege.ts`. Chiffres simplifiés pour une s
 | Ennemis  | `data/giants.ts`, Monster Core (géant des collines : ancien Bestiary). Une seule case, allonge de 5 ft. Troll : régénération 20 coupée un tour par le feu ou l'électricité ; tombé à 0 PV sans cela, il reste une fois à 1 PV, à terre (hypothèse) |
 | Boss     | 15 : Morgash (chef ogre), Skarn (wyverne) ; 20 : Vorgul (seigneur troll), Hrimgar (jarl du givre) ; 25 : Surtha (géante de feu) ; ensuite, un de ceux des vagues 20 et 25                                                                          |
 | Simuler  | `npm run sim -- --sansfin` ; `--depuis 17` part après la 17e vague. L'ordinateur, qui joue mal ses renforts, perd vers la vague 15 en partant de la 11e ; `VOIR=1` écrit chaque round                                                              |
-| Images   | Provisoires : `tools/assets/creatures_provisoires.py` reteinte des figurines existantes                                                                                                                                                            |
+| Images   | Peintes avec Gemini (29/12/2026)                                                                                                                                                                                                                   |
 
 ### Sorts de rangs 2 à 5 (24/12/2026)
 
@@ -573,7 +573,7 @@ Règles : `packages/shared/src/combat/siege.ts`. Chiffres simplifiés pour une s
 | Absents      | Bannissement : aucun ennemi ne vient d'un autre plan. Invocation d'esprits le remplace                                                                                                                                                                            |
 | Convocations | Huit créatures de plus (niveaux 2 à 5) dans `data/bestiary.ts` ; le menu montre les neuf plus fortes. Le grizzly vient de l'ancien Bestiary                                                                                                                       |
 | Guérison     | S'intensifie maintenant avec le rang (1d8 et +8 par rang, Player Core) : elle restait à un seul dé                                                                                                                                                                |
-| Images       | Provisoires (`tools/assets/provisoires.py`, `creatures_provisoires.py`, `decor_provisoire.py`)                                                                                                                                                                    |
+| Images       | Peintes avec Gemini (29/12/2026), sauf le décor de `decor_provisoire.py`                                                                                                                                                                                          |
 
 ### Dons ajoutés (24/12/2026)
 
@@ -720,7 +720,7 @@ Retours de Rémi du 28/12/2026.
 - **Où** : la Meute, les Salines, les Faucheurs, le Cortège, la Route de Midi et le Miroir, à la place d'un char léger (`road/stages.ts`).
 - **Garance** (`data/pregensMonte.ts`, `road/steed.ts`) : championne à cheval, recrue de la Route seulement. Elle saute en selle (1 action), galope jusqu'à trois places, se glisse entre les chars ; après un galop, son prochain coup de lance du tour a +1 et un dé de plus. Son cheval Tocsin n'a pas de tour ; abattu, il manque le reste du combat et revient à la halte. L'ordinateur ne le monte pas.
 - **Choix du jeu** : Tocsin est monté dès le niveau 3 (dans le Player Core 2, un poulain ne porte un humain qu'au niveau 6) ; portées, DD et dé de charge sont simplifiés.
-- Dessins provisoires : `render/mountArt.ts` (chevaux, motos), et dans `characterView.ts` la Catapulte et l'étagère.
+- Encore dessinés par le code : `render/mountArt.ts` (chevaux, motos), et dans `characterView.ts` la Catapulte et l'étagère ; aussi les paysages (`ui/landArt.ts`), les wagons, les chars et Grand-Mère.
 - Tests : `rogueRoad16.test.ts`.
 
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
@@ -1351,26 +1351,26 @@ Résultat : **38 % de victoires** (38 % pour chaque école ; de 17 % pour les el
 
 Figurines, portraits et textures peints avec Gemini (images marquées par Google comme générées par IA), puis découpés par `tools/assets/decoupe.py` (opencv et numpy) vers `packages/client/public/images`.
 
-| Sujet     | Choix                                                                                                                                                                                                                                                                               |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Figurines | Une image par créature, animée en code (respiration, pas, élan, recul, chute), en miroir selon la direction ; sans image, l'ancien pion s'affiche                                                                                                                                   |
-| Camp      | Anneau au sol : rouge pour les ennemis, couleur du personnage pour les héros                                                                                                                                                                                                        |
-| Portraits | Barre des héros, barre d'initiative, fiche, conversations, création du magicien                                                                                                                                                                                                     |
-| Magicien  | Figurine et portrait selon l'ascendance (elfe, humain, gobelin, orc)                                                                                                                                                                                                                |
-| Boss      | Figurine et portrait propres à chacun, en 448 px pour rester nets                                                                                                                                                                                                                   |
-| Élites    | Les versions d'élite ou faibles ont l'image du profil de base                                                                                                                                                                                                                       |
-| Terrain   | Huit textures raccordables, peintes case par case dans de grandes planches (`render/art.ts`) ; les règles, les hauteurs et le brouillard ne changent pas                                                                                                                            |
-| Ouvrages  | Palissade, porte, barricades et porte du donjon peintes, intactes, abîmées (à la moitié des PV) ou détruites ; un pion caché derrière garde sa silhouette                                                                                                                           |
-| Décor     | Arbres, rochers, caisses et puits remplacent les blocs isolés, fougères sur les fourrés (`render/scenery.ts`) : dessin seulement, hauteur, couverture et vue ne changent pas                                                                                                        |
-| Objets    | Coffres, caisses, sacs de butin, torches, lanternes, chausse-trappes, engins de siège ; fenêtres et meurtrières dessinées sur les murs. Objets du sac : `images/objets/<id>.webp`                                                                                                   |
-| Scènes    | Une illustration par événement de la survie, une pour la victoire, une pour la défaite (`images/evenements`)                                                                                                                                                                        |
-| Sorts     | `render/spellFx.ts` : incantation, trajet, impact ; l'image et la couleur viennent du type de dégâts, la forme du ciblage, avec quelques exceptions par sort. Les dégâts s'affichent à l'impact. Rien n'est montré d'une créature hors de vue                                       |
-| Écran     | Léger tremblement sur les gros sorts et les coups critiques, coupé si le système demande moins d'animations                                                                                                                                                                         |
-| Coups     | Sang, os ou bois selon la cible, flèche au-delà de 15 ft, fumée quand un ouvrage tombe                                                                                                                                                                                              |
-| Interface | Cadres de bois et de laiton, parchemin pour les conversations, les quêtes et la fiche : `render/skin.ts` (Phaser) et `ui/skin.css` (HTML) ; cadre et parchemin dessinés par `tools/assets/interface.py`                                                                             |
-| Actions   | Tuiles façon BG3 : icône, touche, coût en losanges, nombre restant, nom ; détails au survol                                                                                                                                                                                         |
-| Icônes    | `images/icones/<nom>.webp` : sorts, actions, reliques, pactes, ouvrages ; toutes peintes, sauf celles de `tools/assets/provisoires.py` (pactes et reliques du 24/12/2026). `packages/client/test/images.test.ts` signale un sort, un objet, une créature ou un événement sans image |
-| Polices   | Cinzel (titres) et Alegreya Sans modifiée (« Texte Jeu »), licence SIL OFL, dans `public/polices`                                                                                                                                                                                   |
+| Sujet     | Choix                                                                                                                                                                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Figurines | Une image par créature, animée en code (respiration, pas, élan, recul, chute), en miroir selon la direction ; sans image, l'ancien pion s'affiche                                                                                             |
+| Camp      | Anneau au sol : rouge pour les ennemis, couleur du personnage pour les héros                                                                                                                                                                  |
+| Portraits | Barre des héros, barre d'initiative, fiche, conversations, création du magicien                                                                                                                                                               |
+| Magicien  | Figurine et portrait selon l'ascendance (elfe, humain, gobelin, orc)                                                                                                                                                                          |
+| Boss      | Figurine et portrait propres à chacun, en 448 px pour rester nets                                                                                                                                                                             |
+| Élites    | Les versions d'élite ou faibles ont l'image du profil de base                                                                                                                                                                                 |
+| Terrain   | Huit textures raccordables, peintes case par case dans de grandes planches (`render/art.ts`) ; les règles, les hauteurs et le brouillard ne changent pas                                                                                      |
+| Ouvrages  | Palissade, porte, barricades et porte du donjon peintes, intactes, abîmées (à la moitié des PV) ou détruites ; un pion caché derrière garde sa silhouette                                                                                     |
+| Décor     | Arbres, rochers, caisses et puits remplacent les blocs isolés, fougères sur les fourrés (`render/scenery.ts`) : dessin seulement, hauteur, couverture et vue ne changent pas                                                                  |
+| Objets    | Coffres, caisses, sacs de butin, torches, lanternes, chausse-trappes, engins de siège ; fenêtres et meurtrières dessinées sur les murs. Objets du sac : `images/objets/<id>.webp`                                                             |
+| Scènes    | Une illustration par événement de la survie, une pour la victoire, une pour la défaite (`images/evenements`)                                                                                                                                  |
+| Sorts     | `render/spellFx.ts` : incantation, trajet, impact ; l'image et la couleur viennent du type de dégâts, la forme du ciblage, avec quelques exceptions par sort. Les dégâts s'affichent à l'impact. Rien n'est montré d'une créature hors de vue |
+| Écran     | Léger tremblement sur les gros sorts et les coups critiques, coupé si le système demande moins d'animations                                                                                                                                   |
+| Coups     | Sang, os ou bois selon la cible, flèche au-delà de 15 ft, fumée quand un ouvrage tombe                                                                                                                                                        |
+| Interface | Cadres de bois et de laiton, parchemin pour les conversations, les quêtes et la fiche : `render/skin.ts` (Phaser) et `ui/skin.css` (HTML) ; cadre et parchemin dessinés par `tools/assets/interface.py`                                       |
+| Actions   | Tuiles façon BG3 : icône, touche, coût en losanges, nombre restant, nom ; détails au survol                                                                                                                                                   |
+| Icônes    | `images/icones/<nom>.webp` : sorts, actions, reliques, pactes, ouvrages, cartes, lieux ; toutes peintes. `packages/client/test/images.test.ts` signale un sort, un objet, une créature ou un événement sans image                             |
+| Polices   | Cinzel (titres) et Alegreya Sans modifiée (« Texte Jeu »), licence SIL OFL, dans `public/polices`                                                                                                                                             |
 
 ### Son (étape 6)
 
@@ -1481,7 +1481,7 @@ Rapport de 40 points ; Rémi a refusé le 14 (textes empilés). Inventions du je
 | Barre d'actions   | Sorts dépensés grisés, losanges de coût partout, l'Hymne rejoue la dernière version d'un clic (Maj + clic : choisir)                                                                                                                                                                       |
 | Convocation       | Une carte par créature : portrait, quatre chiffres, vitesse, capacités (`ui/summonPicker.ts`)                                                                                                                                                                                              |
 
-Provisoire : les icônes des dix reliques et des cinq pactes (`tools/assets/icones_provisoires.py`), celles des pièces de maître, et 21 créatures (`tools/assets/creatures_provisoires.py`).
+Images peintes avec Gemini le 29/12/2026 (icônes, pièces de maître et 21 créatures).
 
 ## Mise en ligne sur Render (service web)
 

@@ -5,12 +5,10 @@
  */
 import type {
   GameState,
-  LandId,
   Pursuit,
   SceneId,
   SignId,
   Stop,
-  StopKind,
   World,
 } from '@jeu-iso/shared';
 import {
@@ -52,6 +50,7 @@ import { artId, heroLook } from '../render/art.ts';
 import { button, h, portraitImg } from './dom.ts';
 import { paintedHead } from './menuFrame.ts';
 import { landArt } from './landArt.ts';
+import { LAND_ICONS, STOP_ICONS } from './landIcons.ts';
 
 const NS = 'http://www.w3.org/2000/svg';
 const W = 1000;
@@ -68,33 +67,9 @@ function svg(
   return el;
 }
 
-export const STOP_ICONS: Readonly<Record<StopKind, string>> = {
-  chasse: 'danger-1',
-  arret: 'porte',
-  pied: 'marcher',
-  marchand: 'or',
-  gisement: 'relique-braise',
-  epave: 'pacte-outils',
-  abri: 'abri',
-  autel: 'pacte-dette',
-  captif: 'summonAnimal',
-  lieu: 'pacte-route',
-  col: 'danger-3',
-};
-/** Un paysage, tant qu'on ne sait pas ce qu'il cache. */
-export const LAND_ICONS: Readonly<Record<LandId, string>> = {
-  piste: 'pas',
-  borne: 'pacte-page',
-  camp: 'relique-banniere',
-  puits: 'pacte-source',
-  ruine: 'pacte-route',
-  os: 'relique-crane',
-  epave: 'pacte-outils',
-  noir: 'pacte-nuit',
-};
 const SIGN_ICONS: Readonly<Record<SignId, string>> = {
   combat: 'frapper',
-  gens: 'pacte-avant-garde',
+  gens: 'serment-rang',
   or: 'or',
   metal: 'pieces',
   braise: 'relique-braise',
@@ -107,7 +82,7 @@ const SIGN_ICONS: Readonly<Record<SignId, string>> = {
 };
 /** Rencontres à l'arrêt. */
 const SITE_ICONS: Readonly<Record<SceneId, string>> = {
-  gue: 'pacte-source',
+  gue: 'lieu-gue',
   pillards: 'reparer',
   barrage: 'ouvrage-herse',
   sauvetage: 'infirmerie',

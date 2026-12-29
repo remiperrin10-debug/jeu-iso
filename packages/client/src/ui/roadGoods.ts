@@ -14,57 +14,8 @@ import {
 import { h } from './dom.ts';
 import { goodsIcon, paint } from './goods.ts';
 
-/** Icônes provisoires, prises à d'autres objets en attendant les leurs. */
-const CARD_ICONS: Readonly<Record<RoadCardId, string>> = {
-  savon: 'renverser',
-  prime: 'or',
-  epaule: 'pousser',
-  vive: 'relique-braise',
-  baches: 'pacte-ecailles',
-  renes: 'command',
-  mesure: 'relique-cloche',
-  carreaux: 'baliste-tir',
-  ceinturons: 'bless',
-  cuir: 'relique-pierre',
-  planches: 'ouvrage-palissade',
-  caisse: 'pieces',
-  sifflet: 'relique-banniere',
-  trainee: 'ignition',
-  incendiaires: 'fireball',
-  'coup-sec': 'slow',
-  embardee: 'pacte-fievre',
-  chemin: 'marcher',
-  cliquet: 'recharger',
-  prend: 'fear',
-  personne: 'soigner',
-  toles: 'bouclier',
-  contrebande: 'ouvrage-baril',
-  mord: 'pacte-lames',
-  pied: 'relique-bottes',
-  brule: 'relique-phenix',
-  salve: 'ouvrage-baliste',
-  ensemble: 'pacte-legion',
-  serment: 'relique-sceau',
-  coeur: 'pacte-coeur',
-};
-
-const FIND_ICONS: Readonly<Record<Find['id'], string>> = {
-  nappe: 'web',
-  cartes: 'parchemin',
-  mangonneau: 'ouvrage-baril',
-  montres: 'relique-sablier',
-  tambour: 'relique-cloche',
-  baguettes: 'command',
-  chat: 'furtif',
-  marmite: 'ouvrage-chaudron',
-  tampon: 'relique-comptes',
-  barriere: 'ouvrage-herse',
-  masque: 'relique-masque',
-  sermon: 'relique-grimoire',
-};
-
-export const roadCardIcon = (id: RoadCardId): HTMLElement => paint(CARD_ICONS[id]);
-export const findIcon = (id: Find['id']): HTMLElement => paint(FIND_ICONS[id]);
+export const roadCardIcon = (id: RoadCardId): HTMLElement => paint(`route-${id}`);
+export const findIcon = (id: Find['id']): HTMLElement => paint(`trouvaille-${id}`);
 
 /** « Wagons · Feu, Ordres ». */
 export const cardKind = (x: RoadCard): string =>

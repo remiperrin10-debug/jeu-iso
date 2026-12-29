@@ -31,8 +31,8 @@ const AIMS: readonly SalvoAim[] = ['driver', 'crew', 'hull', 'gun'];
 const ICONS: Readonly<Record<SalvoAim, string>> = {
   driver: 'proie',
   crew: 'pacte-avant-garde',
-  hull: 'relique-fond',
-  gun: 'relique-bombe',
+  hull: 'route-toles',
+  gun: 'atelier-arbaletes',
 };
 
 const targets = (s: GameState): RoadVehicle[] =>

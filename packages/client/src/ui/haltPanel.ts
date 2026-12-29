@@ -85,7 +85,8 @@ import {
 import { paintedHead } from './menuFrame.ts';
 import { recruitCard } from './statCard.ts';
 import { factionRows, taleRows } from './eventPanel.ts';
-import { LAND_ICONS, STOP_ICONS, crans } from './journeyPanel.ts';
+import { crans } from './journeyPanel.ts';
+import { LAND_ICONS, STOP_ICONS } from './landIcons.ts';
 import { optionCard } from './optionCard.ts';
 import { passengerCard } from './walkPanel.ts';
 import { middleOf, waspRest } from '../render/roadPoints.ts';

@@ -132,41 +132,9 @@ export function artId(c: Creature, ancestry?: string): string {
   return FIGURES[base] ? base : (BORROWED[base] ?? base);
 }
 
-/** Teintes de ceux qui portent encore l'image d'un autre, pour les distinguer. */
-const BORROWED_TINTS: readonly [RegExp, number][] = [
-  [/^zenith-archer$/, 0xffe0b0],
-  [/-archer$/, 0x9fd0ff],
-  [/^garde-bouclier$/, 0xffd27a],
-  [/^garde-hallebarde$/, 0xffa08c],
-  [/^renfort-aldis/, 0xffdc9a],
-  [/^renfort-aubin/, 0xffb68a],
-  [/^renfort-orme/, 0xaee6a4],
-  [/^renfort-zelie/, 0xffc878],
-  [/^renfort-valere/, 0xff9aa8],
-  [/^renfort-garance/, 0xb8d4ff],
-  // Rogue Riders : peaux tannées, tissus au soleil.
-  [/^zenith-(cavalier|lancier)$/, 0xffc89a],
-  [/^zenith-monte$/, 0xffe0c0],
-  [/^bete-/, 0xf0c890],
-  [/^cocher/, 0xe8c890],
-  [/^zenith-conducteur$/, 0xffb08a],
-  [/^zenith-crieur$/, 0xffd9a0],
-  [/^zenith-cracheur$/, 0xff9a7a],
-  [/^zenith-midi$/, 0xffe28a],
-  [/^eteint/, 0x8fa0c8],
-  [/^puits-arbaletrier$/, 0x9cc4ff],
-  [/^puits-/, 0x7fa8f0],
-  [/^ferraille-/, 0xd9a066],
-  [/^detele-/, 0xb9d08a],
-  [/^rescape$/, 0xe8d8b0],
-];
-
-export function borrowedTint(c: Creature): number | null {
-  // Le convoi d'avant : vos propres recrues, de l'autre côté.
-  if (c.side === 'enemy' && c.templateId.startsWith('renfort-')) return 0x8fa0c8;
-  const base = c.templateId.replace(/-(elite|weak)$/, '');
-  return FIGURES[base] ? null : (BORROWED_TINTS.find(([re]) => re.test(base))?.[1] ?? null);
-}
+/** Le convoi d'avant : vos propres recrues, de l'autre côté, sont bleuies. */
+export const borrowedTint = (c: Creature): number | null =>
+  c.side === 'enemy' && c.templateId.startsWith('renfort-') ? 0x8fa0c8 : null;
 
 /** Image d'un héros prétiré : la sienne si elle est peinte, sinon celle qu'il emprunte. */
 export const kitArt = (id: string): string =>
