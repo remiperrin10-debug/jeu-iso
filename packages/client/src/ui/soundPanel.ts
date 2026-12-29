@@ -116,8 +116,13 @@ export function soundSettings(): HTMLElement {
 /** D'où viennent les sons, les images et les polices. */
 export function credits(): HTMLElement[] {
   const byAuthor = new Map<string, string[]>();
+  const named: Track[] = [];
   for (const id of Object.keys(TRACKS) as TrackId[]) {
     const t = track(id);
+    if (t.site) {
+      named.push(t);
+      continue;
+    }
     const who = t.author ?? AUTHOR_UNKNOWN;
     byAuthor.set(who, [...(byAuthor.get(who) ?? []), t.title]);
   }
@@ -126,10 +131,14 @@ export function credits(): HTMLElement[] {
   return [
     part(
       'Musiques',
+      ...named.map(
+        (t) =>
+          `« ${t.title} » de ${t.author} (${t.site}), licence CC BY 4.0 (creativecommons.org/licenses/by/4.0), volume ajusté pour le jeu.`,
+      ),
       ...[...byAuthor].map(([who, titles]) =>
         h('span', {}, h('b', {}, who), ` : ${titles.join(', ')}`),
       ),
-      'Prises sur freepd.com, licence CC0 1.0 (domaine public).',
+      'Celles-ci sont prises sur freepd.com, licence CC0 1.0 (domaine public).',
     ),
     part(
       'Bruitages',

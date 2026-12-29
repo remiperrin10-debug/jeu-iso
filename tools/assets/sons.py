@@ -455,6 +455,8 @@ SONS = {
 # Musiques : nom -> (fichier, début, fin, niveau en LUFS, fondu d'entrée, fondu de sortie)
 
 MUSIQUES = {
+    # Menus : CC BY 4.0, auteur à citer (dossier SOURCES/cc-by).
+    'song-of-the-forge': ('Song Of The Forge', 0.35, 204, -20, 0.1, 1.5),
     'night-vigil': ('Night Vigil', 2.2, 209, -23, 1, 5),
     'burts-requiem': ("Burt's Requiem", 0.5, 240, -23, 0.5, 3),
     'deep-tones': ('Deep Tones', 0.8, 78, -23, 0.5, 4),
@@ -485,7 +487,7 @@ def effets(names) -> None:
 def musiques(names) -> None:
     for name in names:
         title, a, b, lufs, fin, fout = MUSIQUES[name]
-        src = SRC / 'cc0/freepd.com' / f'{title}.mp3'
+        src = next(p for d in ('cc0/freepd.com', 'cc-by') if (p := SRC / d / f'{title}.mp3').exists())
         dur = b - a
         cut = f'atrim={a}:{b},asetpts=PTS-STARTPTS,afade=t=in:d={fin},afade=t=out:st={dur - fout}:d={fout}'
         log = subprocess.run(

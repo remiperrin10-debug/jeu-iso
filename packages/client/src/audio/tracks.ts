@@ -1,14 +1,21 @@
 /**
- * Musiques (public/sons/musique) : quelle ambiance joue quoi, et qui les a composées. Toutes
- * viennent de freepd.com, sous licence CC0 (libres de droits, sans obligation de citer).
+ * Musiques (public/sons/musique) : quelle ambiance joue quoi, et qui les a composées. Sauf mention
+ * contraire, elles viennent de freepd.com, sous licence CC0 (sans obligation de citer).
  */
 export interface Track {
   title: string;
   /** null : le fichier ne dit pas qui l'a composée. */
   author: string | null;
+  /** Licence CC BY 4.0 : l'auteur doit être cité, avec son site (écran Crédits). */
+  site?: string;
 }
 
 export const TRACKS = {
+  'song-of-the-forge': {
+    title: 'Song Of The Forge',
+    author: 'Scott Buckley',
+    site: 'www.scottbuckley.com.au',
+  },
   'night-vigil': { title: 'Night Vigil', author: 'Kevin MacLeod' },
   'burts-requiem': { title: 'Burt’s Requiem', author: 'Alexander Nakarada' },
   'deep-tones': { title: 'Deep Tones', author: 'Kevin MacLeod' },
@@ -36,9 +43,9 @@ export type TrackId = keyof typeof TRACKS;
 export type Mood = 'menu' | 'calme' | 'combat' | 'boss' | 'victoire' | 'defaite';
 
 export const PLAYLISTS: Readonly<Record<Mood, readonly TrackId[]>> = {
-  // Le thème du jeu, en boucle. Pour en changer : un fichier libre de droits, et son nom ici.
-  menu: ['lonely-mountain'],
-  calme: ['night-vigil', 'burts-requiem', 'deep-tones', 'winter'],
+  // Jouées dans l'ordre, et toujours depuis la première (choix de Rémi).
+  menu: ['song-of-the-forge'],
+  calme: ['night-vigil', 'burts-requiem', 'deep-tones', 'winter', 'lonely-mountain'],
   combat: [
     'the-enemy',
     'strength-of-the-titans',

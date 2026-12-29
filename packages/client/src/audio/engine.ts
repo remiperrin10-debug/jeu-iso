@@ -277,6 +277,7 @@ class Sound {
     const { mood, ctx } = this;
     window.clearTimeout(this.timer);
     this.timer = 0;
+    if (mood === 'menu') this.played.delete(mood);
     if (!mood || !ctx || this.trial || (this.muted && !this.deck)) return;
     const [out, into] = FADE[mood];
     const old = this.deck;
@@ -308,14 +309,17 @@ class Sound {
     this.next(into);
   }
 
-  /** Morceau suivant de l'ambiance, au hasard, sans rejouer le dernier. */
+  /** Morceau suivant de l'ambiance : au hasard sans rejouer le dernier ; dans l'ordre aux menus. */
   private next(fadeIn: number): void {
     const { mood } = this;
     if (!mood || this.muted) return;
     const list = PLAYLISTS[mood].filter((id) => !settings().skipped.includes(id));
     const last = this.played.get(mood);
     const pool = list.length > 1 ? list.filter((id) => id !== last) : list;
-    const id = pool[Math.floor(Math.random() * pool.length)];
+    const id =
+      mood === 'menu'
+        ? list[(list.findIndex((x) => x === last) + 1) % list.length]
+        : pool[Math.floor(Math.random() * pool.length)];
     if (!id) return;
     this.played.set(mood, id);
     const d = this.open(id);

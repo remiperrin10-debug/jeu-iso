@@ -1374,7 +1374,7 @@ Figurines, portraits et textures peints avec Gemini (images marquées par Google
 
 ### Son (étape 6)
 
-Musique « discrète entre les vagues, épique en combat » (choix de Rémi). Tout est sous licence CC0 ; auteurs dans le jeu, Menu → Crédits.
+Musique « discrète entre les vagues, épique en combat » (choix de Rémi). Tout est sous licence CC0, sauf la musique des menus (CC BY 4.0, auteur à citer) ; auteurs dans le jeu, Menu → Crédits.
 
 | Sujet        | Choix                                                                                                                                                                                                                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
