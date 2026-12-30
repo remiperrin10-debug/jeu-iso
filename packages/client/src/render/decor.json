@@ -53,6 +53,12 @@
     "scale": 0.386,
     "top": 40.9
   },
+  "catapulte": {
+    "originX": 0.5,
+    "originY": 0.8142,
+    "scale": 0.3837,
+    "top": 46.4
+  },
   "chaudron": {
     "originX": 0.5,
     "originY": 0.7465,
@@ -89,6 +95,12 @@
     "scale": 0.383,
     "top": 46.2
   },
+  "etagere": {
+    "originX": 0.5,
+    "originY": 0.8083,
+    "scale": 0.3841,
+    "top": 57.3
+  },
   "etendard": {
     "originX": 0.4865,
     "originY": 0.93,
@@ -112,6 +124,12 @@
     "originY": 0.7489,
     "scale": 0.3837,
     "top": 49.2
+  },
+  "lance-flammes": {
+    "originX": 0.5,
+    "originY": 0.7257,
+    "scale": 0.3846,
+    "top": 38.3
   },
   "lanterne": {
     "originX": 0.5,

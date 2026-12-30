@@ -3,6 +3,7 @@
  * Gemini puis découpées par tools/assets/decoupe.py). Une créature sans figurine garde le pion.
  */
 import { BORROWED } from './borrowed.ts';
+import { preloadRoad } from './roadArt.ts';
 import type Phaser from 'phaser';
 import type { Cell, Creature, GameState } from '@jeu-iso/shared';
 import { kitById } from '@jeu-iso/shared';
@@ -85,6 +86,7 @@ export function preloadArt(scene: Phaser.Scene): void {
   for (const id of Object.keys(DECOR)) scene.load.image(`dec-${id}`, `images/decor/${id}.webp`);
   for (const id of PORTRAITS) scene.load.image(`por-${id}`, `images/portraits/${id}.webp`);
   for (const id of EFFECT_NAMES) scene.load.image(`fx-${id}`, `images/effets/${id}.webp`);
+  preloadRoad(scene);
   for (const id of TERRAIN_NAMES) scene.load.image(`sol-${id}`, `images/terrain/${id}.webp`);
 }
 

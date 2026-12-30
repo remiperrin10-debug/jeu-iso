@@ -191,7 +191,7 @@ import { ZoneArt } from '../render/zoneArt.ts';
 import { CameraController, type ViewLimits } from '../input/cameraController.ts';
 import { bindShortcuts } from '../input/shortcuts.ts';
 import { addDecor, figureOf, heroLook } from '../render/art.ts';
-import { rideLift } from '../render/mountArt.ts';
+import { SADDLE_UP, rideLift } from '../render/roadArt.ts';
 import { CharacterView } from '../render/characterView.ts';
 import { DebugOverlay } from '../render/debugOverlay.ts';
 import { DEGREE_COLORS, floatText, setFloatPace } from '../render/floatingText.ts';
@@ -3444,11 +3444,15 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** À cheval, au guidon ou dans la caisse : comment le peindre. */
-  private rideOf(c: Creature): { cut: number; lift: number } | null {
+  private rideOf(c: Creature): { cut: number; lift: number; up: number } | null {
     const v = c.dead || !this.road ? undefined : vehicleAt(this.session.state, c.pos);
     if (!v || !isRidden(v)) return null;
     const inBox = v.kind === 'sidecar' && c.pos.y !== v.y;
-    return { cut: inBox ? 0.42 : 0.3, lift: rideLift(c.pos.y) };
+    return {
+      cut: inBox ? 0.42 : 0.3,
+      lift: rideLift(c.pos.y),
+      up: v.kind === 'cheval' ? SADDLE_UP : 0,
+    };
   }
 
   /** Rogue Riders : saut d'un plancher à l'autre, course comprise. */

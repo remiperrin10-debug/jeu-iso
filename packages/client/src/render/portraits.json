@@ -103,6 +103,7 @@
   "sourdine",
   "stone-giant",
   "tiger",
+  "tocsin",
   "torvald",
   "treize",
   "troll",
@@ -116,12 +117,14 @@
   "zelie",
   "zenith-archer",
   "zenith-cavalier",
+  "zenith-cheval",
   "zenith-conducteur",
   "zenith-cracheur",
   "zenith-crieur",
   "zenith-lancier",
   "zenith-meche",
   "zenith-midi",
+  "zenith-monte",
   "zombie-brute",
   "zombie-shambler"
 ]

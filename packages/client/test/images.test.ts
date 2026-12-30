@@ -19,13 +19,16 @@ import {
   FINDS,
   LAWS,
   ROAD_CARDS,
+  ROAD_LANDS,
+  type LandId,
   UPGRADES,
   WORKS,
   type WorkKind,
 } from '@jeu-iso/shared';
 import { itemIconUrl, itemSpellUrl } from '../src/render/itemArt.ts';
 import { PERK_ICONS, THREAT_FACES, WORK_ICONS } from '../src/ui/campIcons.ts';
-import { LAND_ICONS, STOP_ICONS } from '../src/ui/landIcons.ts';
+import { LAND_ICONS, landImage, PROP_IDS, propImage, STOP_ICONS } from '../src/ui/landIcons.ts';
+import route from '../src/render/route.json' with { type: 'json' };
 import figurines from '../src/render/figurines.json' with { type: 'json' };
 import icones from '../src/render/icones.json' with { type: 'json' };
 import portraits from '../src/render/portraits.json' with { type: 'json' };
@@ -88,6 +91,16 @@ describe('images peintes', () => {
       ),
     ).toEqual([]);
   });
+  it('paysages et sujets des aventures, images de la Route', () => {
+    expect(
+      missing([
+        ...(Object.keys(ROAD_LANDS) as LandId[]).map(landImage),
+        ...PROP_IDS.map(propImage),
+        ...[...Object.keys(route), 'sable'].map((id) => `images/route/${id}.webp`),
+      ]),
+    ).toEqual([]);
+  });
+
   it('créatures : figurine et portrait', () => {
     const { templates } = createWorld([]);
     const ids = Object.values(templates)

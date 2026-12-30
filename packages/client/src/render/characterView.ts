@@ -141,51 +141,6 @@ function drawStructure(
     }
     return;
   }
-  if (kind === 'flamer') {
-    // Provisoire : une cuve de cuivre sur son pied, une lance et sa veilleuse.
-    prism(g, 0, 0, 0.5, 8, 0x4a3a28);
-    g.fillStyle(0x15100c, 1).fillEllipse(-5, -26, 32, 40);
-    g.fillStyle(worn ? 0x7a4a2c : 0xb0683a, 1).fillEllipse(-5, -26, 26, 34);
-    g.fillStyle(0xe8b078, 0.7).fillEllipse(-11, -32, 7, 16);
-    g.lineStyle(3, 0x2a1a10, 1).lineBetween(-17, -20, 7, -20).lineBetween(-17, -32, 7, -32);
-    g.lineStyle(8, 0x15100c, 1).lineBetween(2, -34, 30, -22);
-    g.lineStyle(4, 0x9a9488, 1).lineBetween(2, -34, 30, -22);
-    g.fillStyle(0xff8a3c, 0.95).fillCircle(32, -23, 5);
-    g.fillStyle(0xffe9ae, 1).fillCircle(32, -24, 2.4);
-    return;
-  }
-  if (kind === 'mangonel') {
-    // Provisoire : un châssis, deux montants, un bras et sa cuillère.
-    prism(g, 0, 0, 0.75, 9, 0x4a3a28);
-    const beam = (x1: number, y1: number, x2: number, y2: number, w: number, c: number): void => {
-      g.lineStyle(w + 4, 0x15100c, 1).lineBetween(x1, y1, x2, y2);
-      g.lineStyle(w, c, 1).lineBetween(x1, y1, x2, y2);
-    };
-    beam(-14, -8, 0, -44, 6, 0x6a5038);
-    beam(14, -2, 0, -44, 6, 0x7d6044);
-    beam(26, -12, -24, -56, 7, 0x9a7650);
-    g.fillStyle(0x15100c, 1).fillEllipse(-28, -60, 26, 18);
-    g.fillStyle(0x8a8f99, 1).fillEllipse(-28, -60, 20, 12);
-    g.fillStyle(0xff8a3c, 1).fillCircle(-28, -65, 7);
-    g.fillStyle(0xffe9ae, 0.9).fillCircle(-29, -67, 3);
-    g.fillStyle(0x2a2320, 1).fillRect(17, -20, 16, 14);
-    return;
-  }
-  if (kind === 'shelf') {
-    // Provisoire : deux montants, trois planches, et de quoi se servir.
-    g.fillStyle(0x15100c, 1).fillRect(-25, -58, 50, 62);
-    g.fillStyle(worn ? 0x3a2c1e : 0x4d3a27, 1).fillRect(-21, -54, 42, 54);
-    g.fillStyle(0x231a12, 1);
-    for (const y of [-51, -33, -15]) g.fillRect(-18, y, 36, 13);
-    g.lineStyle(3, 0xd8cdb8, 1);
-    for (const x of [-12, -4, 4, 12]) g.lineBetween(x, -39, x + 3, -51);
-    g.lineStyle(3, 0xb98d45, 1).strokeEllipse(-8, -27, 14, 7).lineBetween(2, -27, 16, -27);
-    for (const x of [-11, 0, 11]) {
-      g.fillStyle(0x5f8a4a, 1).fillCircle(x, -7, 5);
-      g.fillStyle(0xffb04a, 1).fillCircle(x, -13, 2);
-    }
-    return;
-  }
   if (kind === 'barricade' || kind === 'ballista' || kind === 'cauldron' || kind === 'lever') {
     const c = worn ? 0x4a3a28 : 0x66503a;
     prism(g, -4, 3, 0.55, 14, c);
@@ -278,8 +233,8 @@ function tokenRing(scene: Phaser.Scene): string {
 }
 
 /** L'échine de Grand-Mère, à l'écran, de la croupe à la tête. */
-const BEAST_RUMP = gridToScreen(4.7, 9.5, DECK + 0.9);
-const BEAST_HEAD = gridToScreen(-0.4, 9.6, DECK + 0.4);
+const BEAST_RUMP = gridToScreen(3.3, 8.9, DECK + 0.9);
+const BEAST_HEAD = gridToScreen(-1.6, 10.1, DECK + 0.4);
 type Spot = { x: number; y: number };
 function nearLine(px: number, py: number, a: Spot, b: Spot): number {
   const [dx, dy] = [b.x - a.x, b.y - a.y];
@@ -513,11 +468,12 @@ export class CharacterView {
   private readonly horse: boolean;
 
   /** En selle ou dans une caisse : la figurine s'arrête aux genoux, et passe devant les roues. */
-  setRiding(how: { cut: number; lift: number } | null): void {
+  setRiding(how: { cut: number; lift: number; up: number } | null): void {
     const key = how ? `${how.cut}:${how.lift}` : '';
     if (this.riding === key) return;
     this.riding = key;
     this.lift = how?.lift ?? 0;
+    this.up = how?.up ?? 0;
     if (this.figure && !this.token && !this.horse) {
       const { originY, contentH } = this.figure;
       const { width, height } = this.container.scene.textures.get(this.figure.key).getSourceImage();
@@ -530,6 +486,8 @@ export class CharacterView {
   }
   private riding = '';
   private lift = 0;
+  /** Assis plus haut que sa case. */
+  private up = 0;
   /** Hauteur des genoux dans l'image, quand il est en selle. */
   private seat: number | null = null;
 
@@ -800,7 +758,7 @@ export class CharacterView {
     this.bar.setVisible(show);
     if (show) {
       const y = this.beast
-        ? -96
+        ? -138
         : this.structure === 'heart'
           ? -68
           : this.work
@@ -1023,7 +981,7 @@ export class CharacterView {
         .setOrigin(this.mirrored ? 1 - fig.originX : fig.originX, this.seat ?? fig.originY)
         .setScale(fig.scale * (1 - breath * 0.4), fig.scale * (1 + breath))
         .setRotation(rotation)
-        .setPosition(x, y + this.lean * LYING_DROP);
+        .setPosition(x, y - this.up + this.lean * LYING_DROP);
   }
 
   /** Jeton : élan et recul ; à terre, le portrait se couche. */
@@ -1055,7 +1013,7 @@ export class CharacterView {
 
   hitTest(wx: number, wy: number): boolean {
     if (this.gone) return false;
-    if (this.beast) return nearLine(wx, wy, BEAST_RUMP, BEAST_HEAD) <= 38;
+    if (this.beast) return nearLine(wx, wy, BEAST_RUMP, BEAST_HEAD) <= 46;
     if (this.horse) {
       const p = (dx: number, z: number): { x: number; y: number } =>
         gridToScreen(this.pos.x + dx, this.pos.y, z);

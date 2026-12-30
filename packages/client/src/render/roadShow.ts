@@ -1,7 +1,6 @@
 /**
  * Rogue Riders, lot D : les grands moments, dessinés par le code. Une arche ou un pont étroit qui
- * passe, un char qui se disloque, un carreau de baliste, un pot à braise en cloche. Provisoire, en
- * attendant les images peintes.
+ * passe, un char qui se disloque, un carreau de baliste, un pot à braise en cloche.
  */
 import type Phaser from 'phaser';
 import { CONVOY_BOTTOM, CONVOY_TOP, DECK, gridToScreen } from '@jeu-iso/shared';

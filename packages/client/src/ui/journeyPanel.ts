@@ -350,7 +350,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
         h(
           'div',
           { class: 'jr-view' },
-          landArt(land, act) as unknown as HTMLElement,
+          landArt(land, act),
           h('b', {}, known ? trueName(trip, x) : ROAD_LANDS[land].name),
         ),
         ...(known ? sure(x) : guess(x)),

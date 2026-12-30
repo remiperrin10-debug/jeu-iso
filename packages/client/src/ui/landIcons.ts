@@ -1,5 +1,5 @@
-/** Carte de la Route : icône de chaque halte et de chaque paysage. */
-import type { LandId, StopKind } from '@jeu-iso/shared';
+/** La Route : icône de chaque halte et de chaque paysage, images des paysages et des sujets. */
+import type { LandId, PropId, StopKind } from '@jeu-iso/shared';
 
 export const STOP_ICONS: Readonly<Record<StopKind, string>> = {
   chasse: 'danger-1',
@@ -25,3 +25,30 @@ export const LAND_ICONS: Readonly<Record<LandId, string>> = {
   epave: 'lieu-epave',
   noir: 'lieu-noir',
 };
+
+/** Hauteur de chaque sujet, en part de la fenêtre. */
+export const TALL: Readonly<Record<PropId, number>> = {
+  convoi: 34,
+  homme: 62,
+  foule: 60,
+  table: 50,
+  caisse: 50,
+  puits: 70,
+  borne: 72,
+  tentes: 48,
+  feu: 46,
+  machine: 76,
+  tombe: 34,
+  armures: 60,
+  os: 80,
+  eclat: 62,
+  char: 66,
+  wagon: 64,
+  bottes: 44,
+  chaise: 50,
+  cloche: 70,
+  bete: 56,
+};
+export const landImage = (land: LandId): string => `images/paysages/${land}.webp`;
+export const propImage = (prop: PropId): string => `images/sujets/${prop}.webp`;
+export const PROP_IDS = Object.keys(TALL) as readonly PropId[];

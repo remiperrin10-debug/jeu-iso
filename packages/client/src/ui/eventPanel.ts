@@ -99,7 +99,7 @@ function adventure(v: EventView, e: RoadEvent, walk: Adventure): HTMLElement[] {
     h(
       'div',
       { class: `rr-scene pas-${step}` },
-      landArt(land, trip ? actOf(trip) : 1, walk.prop) as unknown as HTMLElement,
+      landArt(land, trip ? actOf(trip) : 1, walk.prop),
       purse(s),
     ),
     h(

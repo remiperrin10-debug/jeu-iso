@@ -26,7 +26,7 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Héros à débloquer, premier lot** (26 décembre 2026) : la run commence par le choix d'un héros prétiré, au pouvoir hors règles et au prix assorti. Vesper se relève à 0 PV mais oublie un sort à chaque fois ; Grisk envoie son ombre et lance ses dagues de là où elle se tient ; Ost, armure vide que rien ne soigne, reçoit un serment de chaque garde mort. Chacun a sa relique, dix cartes, trois événements, et une question à la victoire dont la réponse ouvre une variante. Le magicien personnalisé devient la dernière récompense. Voir « Héros ».
 
-**Test joueur 2, au village** (26 décembre 2026) : 38 des 40 points d'un test Challenger joué à la souris, mode sans fin compris (un refusé ; la peinture des créatures provisoires attend). Visée honnête, jetons ronds en vue tactique, cartes de récompense en sept familles et trois raretés, étal tiré à chaque vague, dix reliques et cinq pactes de pouvoir, **deuxième moitié de run** (vagues 11 à 20, malédictions, pièce de maître, triomphe), création sur une seule page. Voir « Test joueur 2 » plus bas.
+**Test joueur 2, au village** (26 décembre 2026) : 38 des 40 points d'un test Challenger joué à la souris, mode sans fin compris (un refusé). Visée honnête, jetons ronds en vue tactique, cartes de récompense en sept familles et trois raretés, étal tiré à chaque vague, dix reliques et cinq pactes de pouvoir, **deuxième moitié de run** (vagues 11 à 20, malédictions, pièce de maître, triomphe), création sur une seule page. Voir « Test joueur 2 » plus bas.
 
 **Niveaux 6 à 10** (24 décembre 2026) : en mode sans fin, un niveau après les vagues 12, 15, 18, 21 et 24, pour le magicien (rangs 4 et 5, incantation experte, dons jusqu'au niveau 10) et les renforts. Dix familles d'ennemis nouvelles : ogres, trolls qui se régénèrent, wyvernes, géants des collines, de pierre, du givre et de feu ; cinq boss aux vagues 15, 20 et 25. Voir « Niveaux 6 à 10 ».
 
@@ -42,7 +42,7 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Pièces de construction, suite** (24 décembre 2026) : fosse à pieux, baril incendiaire et étendard à bâtir ; cœur renforcé, ouvrages ferrés contre des pièces. En Challenger, le cœur coûte une pièce par PV, un clic à la fois.
 
-**Mode Challenger, 21 pactes et 12 reliques** (24 décembre 2026) : une case à cocher au lancement de la survie. Seuls soignent les potions, les élixirs de vie, l'infirmerie (1 po par PV) et les PV gagnés avec un niveau ; une vague repoussée ne rend rien ; gardes et renforts meurent à 0 PV ; le magicien tombé repart à 1 PV ; pas de prêtre, et Lyra et Elio perdent leur soin ; le cœur et les ouvrages ne se réparent que contre des pièces de construction. Classement séparé. L'effet de chaque pacte, prime, relique ou objet d'événement est écrit avant le choix. Icônes provisoires (game-icons.net, CC BY 3.0) en attendant leur peinture.
+**Mode Challenger, 21 pactes et 12 reliques** (24 décembre 2026) : une case à cocher au lancement de la survie. Seuls soignent les potions, les élixirs de vie, l'infirmerie (1 po par PV) et les PV gagnés avec un niveau ; une vague repoussée ne rend rien ; gardes et renforts meurent à 0 PV ; le magicien tombé repart à 1 PV ; pas de prêtre, et Lyra et Elio perdent leur soin ; le cœur et les ouvrages ne se réparent que contre des pièces de construction. Classement séparé. L'effet de chaque pacte, prime, relique ou objet d'événement est écrit avant le choix.
 
 **Corrections du test joueur** (décembre 2026) : une partie jouée à la souris sur les trois ponts a donné 35 points, dont 32 sont faits : Intendance par étapes, moitié des PV rendue entre deux vagues, infirmerie, relique de boss au choix, huile bouillante, herse, réparation, Se souvenir, sac à la façon de Baldur's Gate 2, vitesse des tours, visite de la carte. Voir « Corrections après le test joueur ».
 
@@ -663,7 +663,7 @@ Après le test joueur, lot C : la carte à indices et les aventures pas à pas.
 | `road/signs.ts`                                | Ce que l'on devine d'un lieu (`foresee`), observer l'horizon (`scout`), son vrai nom (`trueName`) |
 | `data/adventures/{tales,singles,heroes}.ts`    | Les 70 aventures : paysages, image, arrivée, approche, suite                                      |
 | `road/encounters.ts`                           | Le déroulement : `momentOf` (ce que l'on lit et peut faire), `stepOn`, `momentDc`                 |
-| `client/src/ui/eventPanel.ts`, `ui/landArt.ts` | La grande fenêtre ; les paysages et vingt silhouettes dessinés par le code, en attendant mieux    |
+| `client/src/ui/eventPanel.ts`, `ui/landArt.ts` | La grande fenêtre ; huit paysages et vingt sujets peints (`images/paysages`, `images/sujets`)     |
 
 - **Une aventure** : `beats` (une ligne par clic), `before` (comment s'y prendre), le cœur (`text` et `options` de `data/roadEvents.ts`, plus `more`), puis `after`, seulement depuis les choix de `from` (`id`, `id+` réussi, `id-` raté, `*`). Huit clics au plus.
 - **Effets propres aux aventures** : `ease` change le DD du cœur, `mark` ouvre un choix de `more` par `needs.mark` ; `cost.lead` se paie en crans.
@@ -720,7 +720,7 @@ Retours de Rémi du 28/12/2026.
 - **Où** : la Meute, les Salines, les Faucheurs, le Cortège, la Route de Midi et le Miroir, à la place d'un char léger (`road/stages.ts`).
 - **Garance** (`data/pregensMonte.ts`, `road/steed.ts`) : championne à cheval, recrue de la Route seulement. Elle saute en selle (1 action), galope jusqu'à trois places, se glisse entre les chars ; après un galop, son prochain coup de lance du tour a +1 et un dé de plus. Son cheval Tocsin n'a pas de tour ; abattu, il manque le reste du combat et revient à la halte. L'ordinateur ne le monte pas.
 - **Choix du jeu** : Tocsin est monté dès le niveau 3 (dans le Player Core 2, un poulain ne porte un humain qu'au niveau 6) ; portées, DD et dé de charge sont simplifiés.
-- Encore dessinés par le code : `render/mountArt.ts` (chevaux, motos), et dans `characterView.ts` la Catapulte et l'étagère ; aussi les paysages (`ui/landArt.ts`), les wagons, les chars et Grand-Mère.
+- Images (30/12/2026) : chevaux, sidecar, Guêpe, Grand-Mère, engins, roues, sol et décor de la Route, découpés par `tools/assets/route.py` et posés par `render/roadArt.ts` et `render/roadView.ts`. Le code dessine encore la caisse des wagons et des chars, leurs éperons, les plaques du Bélier et les barbelés.
 - Tests : `rogueRoad16.test.ts`.
 
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
@@ -1481,7 +1481,7 @@ Rapport de 40 points ; Rémi a refusé le 14 (textes empilés). Inventions du je
 | Barre d'actions   | Sorts dépensés grisés, losanges de coût partout, l'Hymne rejoue la dernière version d'un clic (Maj + clic : choisir)                                                                                                                                                                       |
 | Convocation       | Une carte par créature : portrait, quatre chiffres, vitesse, capacités (`ui/summonPicker.ts`)                                                                                                                                                                                              |
 
-Images peintes avec Gemini le 29/12/2026 (icônes, pièces de maître et 21 créatures).
+Images peintes avec Gemini les 29 et 30/12/2026 (icônes, pièces de maître, 21 créatures, portraits de boss).
 
 ## Mise en ligne sur Render (service web)
 

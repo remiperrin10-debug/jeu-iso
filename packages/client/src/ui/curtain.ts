@@ -47,11 +47,7 @@ function wonPage(s: GameState, w: RoadWon, on: () => void): HTMLElement[] {
     h(
       'div',
       { class: `rr-scene pas-1${w.boss ? ' grand' : ''}` },
-      landArt(
-        w.dark ? 'noir' : ((trip && landHere(trip)?.land) ?? 'piste'),
-        act,
-        'convoi',
-      ) as unknown as HTMLElement,
+      landArt(w.dark ? 'noir' : ((trip && landHere(trip)?.land) ?? 'piste'), act, 'convoi'),
       h(
         'div',
         { class: 'rr-curtain-title' },
@@ -117,7 +113,7 @@ function actPage(act: 1 | 2 | 3, on: () => void): HTMLElement[] {
     h(
       'div',
       { class: 'rr-scene grand pas-1' },
-      landArt(act === 3 ? 'os' : 'piste', act, 'convoi') as unknown as HTMLElement,
+      landArt(act === 3 ? 'os' : 'piste', act, 'convoi'),
       h(
         'div',
         { class: 'rr-curtain-title' },
