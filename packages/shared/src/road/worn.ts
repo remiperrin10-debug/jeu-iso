@@ -17,9 +17,9 @@ import { hasCard } from './owned.ts';
 export const crewOf = (s: GameState): Creature[] =>
   s.creatures.filter((c) => (c.id === s.survival?.heroId || !!c.companion) && !c.structure);
 
-/** Tomber, c'est le métier de Sourdine : une chute ne lui coûte que la moitié. */
+/** Tomber, c'est le métier de Tropiqueur : une chute ne lui coûte que la moitié. */
 const wornStep = (s: GameState, c: Creature): number =>
-  (c.id === s.survival?.heroId && hasKit(s, 'sourdine') ? 0.5 : 1) *
+  (c.id === s.survival?.heroId && hasKit(s, 'tropiqueur') ? 0.5 : 1) *
   (hasCard(s, 'personne') ? 0.5 : 1);
 
 /** « −20 % de PV maximum, −1 à tout ». */

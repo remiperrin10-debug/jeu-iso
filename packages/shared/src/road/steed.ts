@@ -5,6 +5,7 @@
  * ordre à un animal). Lancé au galop, le prochain coup de lance du tour touche et frappe plus fort,
  * comme la Charge du cavalier et le trait jouter, simplifiés.
  */
+import { hasTrait } from '../survival/heroes.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log, setProne } from '../combat/core.ts';
 import { toPos } from '../grid/mapIndex.ts';
@@ -38,7 +39,7 @@ import { moveVehicle, roadMoved } from './vehicles.ts';
 export const STEED = { id: 'tocsin', name: 'Tocsin', template: 'tocsin' } as const;
 export const RIDER_COMPANION = 'garance';
 /** Places parcourues au galop, d'une action. */
-export const STEED_REACH = 3;
+export const steedReach = (s: GameState): number => (hasTrait(s, 'foulees') ? 4 : 3);
 export const STEED_COST: Readonly<Record<Exclude<SteerOrder, 'ram'>, number>> = {
   launch: 1,
   slide: 1,
@@ -47,8 +48,9 @@ export const STEED_COST: Readonly<Record<Exclude<SteerOrder, 'ram'>, number>> = 
   dock: 1,
 };
 
-export const hasSteed = (c: Pick<Creature, 'companion'>): boolean =>
-  c.companion === RIDER_COMPANION;
+/** Elle est Capitaine depuis janvier 2027 ; les parties d'avant l'ont encore comme Rider. */
+export const hasSteed = (c: Pick<Creature, 'companion' | 'rider'>): boolean =>
+  !!c.rider || c.companion === RIDER_COMPANION;
 
 const other = (side: RoadSide): RoadSide => (side === 'north' ? 'south' : 'north');
 const LANES: readonly RoadLane[] = ['near', 'far'];
@@ -106,7 +108,7 @@ export function steedProblem(
   switch (order) {
     case 'slide':
       if (to.slot === undefined || to.slot === slot) return 'Vers où ?';
-      if (to.slot < 0 || to.slot > lastSlot(s) || Math.abs(to.slot - slot) > STEED_REACH)
+      if (to.slot < 0 || to.slot > lastSlot(s) || Math.abs(to.slot - slot) > steedReach(s))
         return 'Trop loin.';
       return spotAt(s, own, side, to.slot, [to.lane ?? lane]) ? null : 'La place est prise.';
     case 'lane':
@@ -134,7 +136,8 @@ export function steedChoices(s: GameState, c: Creature): SteerChoice[] {
   }
   const { side, lane, slot } = own;
   if (!side || !lane || slot === undefined) return out;
-  for (let d = -STEED_REACH; d <= STEED_REACH; d++)
+  const reach = steedReach(s);
+  for (let d = -reach; d <= reach; d++)
     if (d && slot + d >= 0 && slot + d <= lastSlot(s)) {
       const to = slot + d;
       add('slide', { x: slotX(s, to), y: own.y }, { slot: to });
@@ -212,9 +215,12 @@ function mountUp(ctx: Ctx, c: Creature, side: RoadSide): void {
   horse.helper = true;
   // Un compagnon grandit avec sa cavalière : 8 PV et 1 de CA par niveau.
   const more = Math.max(0, (s.survival?.level ?? 3) - 3);
+  const extra = 8 * more + (hasTrait(s, 'caparacon') ? 15 : 0);
+  if (extra > 0) {
+    horse.bonusHp = extra;
+    horse.hp += extra;
+  }
   if (more > 0) {
-    horse.bonusHp = 8 * more;
-    horse.hp += 8 * more;
     horse.edge = { label: 'niveau', ac: more, save: more };
   }
   road.vehicles = [

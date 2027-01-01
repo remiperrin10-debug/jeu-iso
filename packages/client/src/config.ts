@@ -119,6 +119,7 @@ const CHARACTER_COLORS: Readonly<Record<string, number>> = {
   lyra: 0x4f8fe0,
   bram: 0x58b85c,
   sora: 0xe0c04f,
+  lucien: 0x3fae7a,
   isaure: 0xf2f2f2,
   fenn: 0xb27cf0,
   // Lot 11 : renforts du mode survie.

@@ -4,7 +4,7 @@
  */
 import {
   GALLOP,
-  STEED_REACH,
+  steedReach,
   buggyOf,
   degreeChances,
   hasSteed,
@@ -130,7 +130,7 @@ function steedPanel(v: WaspView): HTMLElement[] {
           'p',
           { class: 'gp-hint' },
           own
-            ? `Au galop, jusqu’à ${STEED_REACH} places : le prochain coup de lance du tour a +${GALLOP.attack} et un dé de dégâts de plus. Entre les chars, la lance atteint ceux des deux bandes.`
+            ? `Au galop, jusqu’à ${steedReach(v.state)} places : le prochain coup de lance du tour a +${GALLOP.attack} et un dé de dégâts de plus. Entre les chars, la lance atteint ceux des deux bandes.`
             : 'Tocsin touche la route à hauteur de ce wagon. L’ennemi vise le cheval ou la cavalière. S’il tombe, elle saute à bord, ou la route la prend. Il revient à la halte.',
         ),
         reasons.length ? h('p', { class: 'gp-hint' }, `Impossible : ${reasons.join(' ')}`) : null,

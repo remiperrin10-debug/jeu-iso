@@ -695,10 +695,13 @@ function marked(spec: HeroSpec, kit: KitDef, t: CreatureTemplate): CreatureTempl
       6 * (spec.lies ?? 0) +
       (has('plaques') ? 12 : 0) +
       (has('cotes') ? 10 : 0) +
-      (has('modestie') || has('collier') ? 10 : 0) +
+      (has('modestie') || has('collier') || has('sangle') ? 10 : 0) +
       (has('place-nette') ? Math.min(30, 3 * lost) : 0),
     ac:
-      t.ac + (has('mitoyen') || has('cuir-partage') ? 1 : 0) + oath('mur') + lawValue(spec, 'peau'),
+      t.ac +
+      (has('mitoyen') || has('cuir-partage') || has('plastron') ? 1 : 0) +
+      oath('mur') +
+      lawValue(spec, 'peau'),
     speedFeet:
       t.speedFeet +
       5 * oath('pas') +

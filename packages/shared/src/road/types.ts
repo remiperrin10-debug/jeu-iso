@@ -262,6 +262,8 @@ export type HaltAct =
   | { do: 'swap'; give: 'works' | 'fuel' | 'gold' | 'scrap' }
   /** Un article, pour l'un des vôtres ; une carte. */
   | { do: 'good'; item: string; forId?: string }
+  /** Vendre un objet du sac de l'un des vôtres. */
+  | { do: 'sell'; item: string; who: string }
   /** Une arme de base, faite à bord avec des pièces de construction. */
   | { do: 'craft'; item: string; forId?: string }
   | { do: 'card'; card: RoadCardId }
@@ -412,6 +414,8 @@ export interface RoadState {
   first?: readonly WagonKind[];
   /** Ce que ce joueur n'a pas encore débloqué (data/starts.ts). */
   locked?: readonly UnlockId[];
+  /** Riders ouverts à ce joueur, à bord ou chez les marchands ; absent : tous. */
+  riders?: readonly string[];
   /** Munitions de la catapulte. */
   shells?: number;
   /** L'élite que l'on affronte ; une créature a déjà été appelée dans ce combat. */

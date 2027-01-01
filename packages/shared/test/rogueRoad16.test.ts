@@ -26,7 +26,16 @@ import {
   vehicleAt,
   worldFor,
 } from '../src/index.ts';
-import type { Creature, Ctx, GameState, Pos, RoadVehicle, Stop, World } from '../src/index.ts';
+import type {
+  Creature,
+  Ctx,
+  GameState,
+  KitId,
+  Pos,
+  RoadVehicle,
+  Stop,
+  World,
+} from '../src/index.ts';
 import { apply, arenaWorld } from './helpers/combat.ts';
 import { constantRoller } from './helpers/survie.ts';
 
@@ -42,9 +51,9 @@ const ctxOf = (s: GameState, die = 10): Ctx => ({
   dice: constantRoller(die),
   events: [],
 });
-const depart = (companions = ['bram', 'aldis']): GameState => {
+const depart = (companions = ['bram', 'aldis'], kit: KitId = 'ost'): GameState => {
   let s = createRoadState(world, { seed: 5, calm: true });
-  s = apply(s, { type: 'configureHero', spec: kitSpec('ost'), prepared: [] }, world);
+  s = apply(s, { type: 'configureHero', spec: kitSpec(kit), prepared: [] }, world);
   s = apply(s, { type: 'roadCrew', companions }, world);
   return structuredClone(apply(s, { type: 'roadDepart' }, world));
 };
@@ -73,10 +82,11 @@ const ride = (s: GameState, id = 'monte-1'): RoadVehicle => {
 };
 
 describe('Garance et Tocsin', () => {
+  const HERO = depart().survival?.heroId ?? '';
   const mounted = (): GameState => {
-    const s = chase('meute', depart(['garance', 'aldis']));
+    const s = chase('meute', depart(['bram', 'aldis'], 'garance'));
     if (!s.combat) throw new Error();
-    const g = one(s, 'garance');
+    const g = one(s, HERO);
     g.pos = at(9, 11);
     s.combat.activeId = g.id;
     s.combat.actionsLeft = 3;
@@ -85,8 +95,8 @@ describe('Garance et Tocsin', () => {
     );
   };
 
-  it('une recrue de la Route seulement', () => {
-    expect(roadRecruits(depart())).toContain('garance');
+  it('Capitaine, et plus jamais recrue', () => {
+    expect(roadRecruits(depart())).not.toContain('garance');
     const castle = depart();
     delete castle.road;
     expect(offered(castle, 'renfort-garance')).toBe(false);
@@ -101,7 +111,7 @@ describe('Garance et Tocsin', () => {
     expect(s.combat?.actionsLeft).toBe(2);
     expect(horse).toMatchObject({ side: 'party', mount: true });
     expect(s.combat?.order).not.toContain(horse.id);
-    expect(vehicleAt(s, one(s, 'garance').pos)).toBe(v);
+    expect(vehicleAt(s, one(s, HERO).pos)).toBe(v);
     expect(chariotsOf(s)).not.toContain(v);
     expect(steerProblem(s, one(s, 'aldis'), 'slide', { slot: 2 })).not.toBeNull();
   });
@@ -110,21 +120,17 @@ describe('Garance et Tocsin', () => {
     let s = mounted();
     const foe = one(s, foesOnRoad(s)[0]?.id);
     s = structuredClone(
-      apply(s, { type: 'steer', creatureId: 'garance', order: 'slide', slot: 2 }, world),
+      apply(s, { type: 'steer', creatureId: HERO, order: 'slide', slot: 2 }, world),
     );
     const near = one(s, foe.id);
     near.pos = at((steedOf(s)?.x ?? 0) + 1, 11);
     near.hp = 200;
     const look = (g: GameState) =>
-      evaluateStrike(g, worldFor(world, g), one(g, 'garance'), one(g, foe.id), 'lance');
+      evaluateStrike(g, worldFor(world, g), one(g, HERO), one(g, foe.id), 'lance');
     expect(look(s).modifierParts).toContainEqual({ label: 'au galop', value: 1 });
     const strong = look(s).expectedDamage;
     s = structuredClone(
-      apply(
-        s,
-        { type: 'strike', creatureId: 'garance', targetId: foe.id, weaponId: 'lance' },
-        world,
-      ),
+      apply(s, { type: 'strike', creatureId: HERO, targetId: foe.id, weaponId: 'lance' }, world),
     );
     if (s.combat) s.combat.attacksThisTurn = 0;
     expect(look(s).modifierParts.some((p) => p.label === 'au galop')).toBe(false);
@@ -132,23 +138,23 @@ describe('Garance et Tocsin', () => {
   });
 
   it('elle remonte à bord ; évanouie, Tocsin la ramène ; abattu, il manque le combat', () => {
-    const back = apply(mounted(), { type: 'steer', creatureId: 'garance', order: 'dock' }, world);
+    const back = apply(mounted(), { type: 'steer', creatureId: HERO, order: 'dock' }, world);
     expect(steedOf(back)).toBeUndefined();
     expect(back.creatures.some((c) => c.id === STEED.id)).toBe(false);
-    expect(onConvoy(one(back, 'garance').pos)).toBe(true);
+    expect(onConvoy(one(back, HERO).pos)).toBe(true);
 
     const faint = mounted();
-    Object.assign(one(faint, 'garance'), { hp: 0, unconscious: true });
+    Object.assign(one(faint, HERO), { hp: 0, unconscious: true });
     roadWatch(ctxOf(faint));
     expect(steedOf(faint)).toBeUndefined();
-    expect(onConvoy(one(faint, 'garance').pos)).toBe(true);
+    expect(onConvoy(one(faint, HERO).pos)).toBe(true);
 
     const down = mounted();
     Object.assign(one(down, STEED.id), { hp: 0, dead: true });
     roadWatch(ctxOf(down, 19));
     expect(road(down).steedDown).toBe(true);
-    expect(onConvoy(one(down, 'garance').pos)).toBe(true);
-    expect(steerProblem(down, one(down, 'garance'), 'launch', { side: 'south' })).toMatch(/halte/);
+    expect(onConvoy(one(down, HERO).pos)).toBe(true);
+    expect(steerProblem(down, one(down, HERO), 'launch', { side: 'south' })).toMatch(/halte/);
   });
 });
 

@@ -7,14 +7,13 @@ import {
   START_FUEL,
   START_GOLD,
   START_WORKS,
-  UNLOCKS,
   WAGONS,
   degreeDef,
   firstConvoy,
 } from '@jeu-iso/shared';
 import type { WagonKind } from '@jeu-iso/shared';
 import { h } from './dom.ts';
-import { degreeOpen, unlockOpen } from './unlocks.ts';
+import { degreeOpen } from './unlocks.ts';
 
 export interface RoadStart {
   /** Dans l'ordre où l'on les attelle ; trois au plus, trois pour partir. */
@@ -89,34 +88,31 @@ export function roadStartPicker(now: RoadStart, set: (x: RoadStart) => void): HT
     h(
       'p',
       { class: 'gp-hint' },
-      `Vous partez avec ${START_GOLD} po, ${START_WORKS} pièces et ${START_FUEL} braise, à dépenser à l’écran suivant : améliorations, armes de wagon, barbelés, étagère à projectiles. Les wagons peu communs et rares se trouvent en route.`,
+      `Vous partez avec ${START_GOLD} po, ${START_WORKS} pièces et ${START_FUEL} braise, à dépenser à l’écran suivant : améliorations, armes de wagon, barbelés, étagère à projectiles.`,
     ),
-    ...UNLOCKS.filter((u) => !unlockOpen(u.id)).map((u) =>
-      h('p', { class: 'gp-hint rs-locked' }, `Fermé : ${u.name}. ${u.opens} ${u.text}`),
-    ),
-    h('label', { class: 'hb-label' }, 'Le degré'),
-    h(
-      'div',
-      { class: 'rs-degrees' },
-      ...Array.from({ length: MAX_DEGREE + 1 }, (_, n) =>
-        h(
-          'button',
-          {
-            type: 'button',
-            class: `hb-pick${now.degree === n ? ' on' : ''}`,
-            disabled: !degreeOpen(n),
-            title: degreeOpen(n) ? '' : `Menez une Route à son terme au degré ${n - 1}.`,
-            onclick: () => set({ ...now, degree: n }),
-          },
-          h('b', {}, n === 0 ? 'La Route' : `Degré ${n}`),
+    ...(degreeOpen(1)
+      ? [
+          h('label', { class: 'hb-label' }, 'Le degré'),
           h(
-            'span',
-            {},
-            n === 0 ? 'La première fois' : degreeOpen(n) ? (degreeDef(n)?.name ?? '') : 'Fermé',
+            'div',
+            { class: 'rs-degrees' },
+            ...Array.from({ length: MAX_DEGREE + 1 }, (_, n) => n)
+              .filter(degreeOpen)
+              .map((n) =>
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: `hb-pick${now.degree === n ? ' on' : ''}`,
+                    onclick: () => set({ ...now, degree: n }),
+                  },
+                  h('b', {}, n === 0 ? 'La Route' : `Degré ${n}`),
+                  h('span', {}, n === 0 ? 'La première fois' : (degreeDef(n)?.name ?? '')),
+                ),
+              ),
           ),
-        ),
-      ),
-    ),
+        ]
+      : []),
     def
       ? h(
           'div',
@@ -124,12 +120,6 @@ export function roadStartPicker(now: RoadStart, set: (x: RoadStart) => void): HT
           h('p', { class: 'story' }, def.chapter),
           h('ul', {}, ...rules.map(([, d]) => h('li', {}, d.rule))),
         )
-      : h(
-          'p',
-          { class: 'gp-hint' },
-          degreeOpen(1)
-            ? 'Chaque degré ajoute une règle aux précédents, et un chapitre avec Monseigneur Midi.'
-            : 'Mener une Route à son terme ouvre le premier degré : Monseigneur Midi s’en souviendra.',
-        ),
+      : null,
   );
 }

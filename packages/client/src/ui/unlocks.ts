@@ -2,8 +2,27 @@
  * Héros ouverts : ce que le joueur a déjà fait (boss de la vague 5, victoires) et ses réponses aux
  * questions de la victoire. Gardé dans ce navigateur et, avec un compte, sur le serveur.
  */
-import type { GameState, HeroRecord, KitId, UnlockId, VariantId } from '@jeu-iso/shared';
-import { FIRST_UNLOCK_WAVE, ROAD_KITS, UNLOCKS, customOpen, openKits } from '@jeu-iso/shared';
+import type {
+  CaptainId,
+  GameState,
+  HeroRecord,
+  KitId,
+  RoadProgress,
+  UnlockId,
+  VariantId,
+} from '@jeu-iso/shared';
+import {
+  FIRST_UNLOCK_WAVE,
+  NO_PROGRESS,
+  ROAD_KITS,
+  UNLOCKS,
+  afterVictory,
+  bestProgress,
+  customOpen,
+  openCaptains,
+  openKits,
+  openRiders,
+} from '@jeu-iso/shared';
 import { api } from '../net/api.ts';
 
 const KEY = 'jeuIso.heros';
@@ -16,13 +35,10 @@ interface Saved {
   wins: number;
   /** « vesper:a ». */
   answers: string[];
-  /** Rogue Riders : actes dont le boss a été battu, et degré le plus haut mené à son terme (−1 : aucun). */
-  bosses: number[];
-  degree: number;
 }
 
 function read(): Saved {
-  const none: Saved = { fifth: false, won: [], wins: 0, answers: [], bosses: [], degree: -1 };
+  const none: Saved = { fifth: false, won: [], wins: 0, answers: [] };
   try {
     const x = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Saved> | null;
     const list = (v: unknown): string[] =>
@@ -33,8 +49,6 @@ function read(): Saved {
           won: list(x.won),
           wins: Number(x.wins) || 0,
           answers: list(x.answers),
-          bosses: Array.isArray(x.bosses) ? x.bosses.filter((n) => typeof n === 'number') : [],
-          degree: typeof x.degree === 'number' ? x.degree : -1,
         }
       : none;
   } catch {
@@ -58,12 +72,51 @@ export const record = (): HeroRecord => ({
   wins: Math.max(saved.wins, saved.won.length),
 });
 
-/** Sourdine et Treize : ouverts d'emblée, mais seulement sur la Route. */
+/** Ceux du convoi : seulement sur la Route. */
 export const roadOnly = (id: KitId): boolean => ROAD_KITS.some((k) => k.id === id);
-export const kitOpen = (id: KitId): boolean => roadOnly(id) || openKits(record()).includes(id);
+export const kitOpen = (id: KitId): boolean => openKits(record()).includes(id);
 export const customIsOpen = (): boolean => customOpen(record());
 export const variantOpen = (kit: KitId, v: VariantId): boolean =>
-  saved.answers.includes(`${kit}:${v}`);
+  saved.answers.includes(`${kit}:${v}`) || road.answers.includes(`${kit}:${v}`);
+
+// --- La Route (saison 2) -----------------------------------------------------------------------
+
+const ROAD_KEY = 'jeuIso.route.saison2';
+interface RoadSaved extends RoadProgress {
+  /** Parties déjà comptées ici, par leur graine. */
+  won: readonly string[];
+  answers: readonly string[];
+}
+function readRoad(): RoadSaved {
+  const none: RoadSaved = { ...NO_PROGRESS, won: [], answers: [] };
+  try {
+    const x = JSON.parse(localStorage.getItem(ROAD_KEY) ?? 'null') as Partial<RoadSaved> | null;
+    if (!x) return none;
+    const texts = (v: unknown): string[] =>
+      Array.isArray(v) ? v.filter((i): i is string => typeof i === 'string') : [];
+    return {
+      opened: Number(x.opened) || 0,
+      degree: typeof x.degree === 'number' ? x.degree : -1,
+      bosses: Array.isArray(x.bosses) ? x.bosses.filter((n) => typeof n === 'number') : [],
+      won: texts(x.won),
+      answers: texts(x.answers),
+    };
+  } catch {
+    return none;
+  }
+}
+let road = readRoad();
+function writeRoad(next: RoadSaved): void {
+  road = next;
+  try {
+    localStorage.setItem(ROAD_KEY, JSON.stringify(road));
+  } catch {
+    // Pas de stockage : le compte, s'il y en a un, s'en souvient.
+  }
+}
+export const roadProgress = (): RoadProgress => road;
+export const captainOpen = (id: CaptainId): boolean => openCaptains(road).includes(id);
+export const ridersOpen = (): readonly string[] => openRiders(road);
 
 /** Ce que cette run vient d'ouvrir (à appeler à chaque changement d'état) ; les héros nouveaux. */
 export function noteRun(s: GameState): KitId[] {
@@ -81,54 +134,67 @@ export function noteRun(s: GameState): KitId[] {
   return openKits(record()).filter((id) => !before.includes(id));
 }
 
-/** Une Route menée au bout compte comme une victoire. */
+/** Un boss tombé, ou une Route menée au bout ; les Capitaines que cela ouvre. */
 function noteRoad(s: GameState, seed: string): KitId[] {
-  const road = s.road;
+  const r = s.road;
   // Un trophée, ou la fin : le boss de cet acte est tombé.
-  const act = road?.report?.ending
-    ? 3
-    : Number(/^trophee-(\d)/.exec(road?.event?.id ?? '')?.[1] ?? 0);
-  // Le premier boss ouvre aussi le deuxième héros, comme la vague 5 en survie.
-  if (act && !saved.bosses.includes(act))
-    write({ ...saved, fifth: true, bosses: [...saved.bosses, act] });
-  if (road?.report?.ending && (road.degree ?? 0) > saved.degree)
-    write({ ...saved, degree: road.degree ?? 0 });
-  if (!s.road?.report?.ending || saved.won.includes(seed)) return [];
-  const before = openKits(record());
-  write({ ...saved, won: [...saved.won, seed].slice(-200) });
-  return openKits(record()).filter((id) => !before.includes(id));
+  const act = r?.report?.ending ? 3 : Number(/^trophee-(\d)/.exec(r?.event?.id ?? '')?.[1] ?? 0);
+  if (act && !road.bosses.includes(act)) writeRoad({ ...road, bosses: [...road.bosses, act] });
+  if (!r?.report?.ending || road.won.includes(seed)) return [];
+  const before = openCaptains(road);
+  writeRoad({
+    ...road,
+    ...afterVictory(road, { degree: r.degree ?? 0, kit: s.survival?.hero?.kit ?? null }),
+    won: [...road.won, seed].slice(-200),
+  });
+  return openCaptains(road).filter((id): id is KitId => id !== 'custom' && !before.includes(id));
 }
 
 /** Degrés ouverts. */
-export const degreeOpen = (n: number): boolean => n <= saved.degree + 1;
+export const degreeOpen = (n: number): boolean => n <= road.degree + 1;
 /** Ce qu'une victoire a ouvert : un wagon chez les marchands, la Guêpe dès le départ. */
 export const unlockOpen = (id: UnlockId): boolean => {
   switch (id) {
     case 'cage':
-      return saved.bosses.includes(1);
+      return road.bosses.includes(1);
     case 'chapelle':
-      return saved.bosses.includes(2);
+      return road.bosses.includes(2);
     case 'guepe':
-      return saved.degree >= 0;
+      return road.degree >= 0;
   }
 };
 export const lockedNow = (): UnlockId[] => UNLOCKS.map((u) => u.id).filter((id) => !unlockOpen(id));
 
-export function noteAnswer(kit: KitId, v: VariantId): void {
-  if (!variantOpen(kit, v)) write({ ...saved, answers: [...saved.answers, `${kit}:${v}`] });
+export function noteAnswer(kit: KitId, v: VariantId, onRoad = false): void {
+  const key = `${kit}:${v}`;
+  if (!variantOpen(kit, v)) {
+    if (onRoad) writeRoad({ ...road, answers: [...road.answers, key] });
+    else write({ ...saved, answers: [...saved.answers, key] });
+  }
   void api('/api/heros', { method: 'POST', body: { hero: kit, variant: v } }).catch(() => null);
 }
 
-/** Degrés et boss de la Route déjà battus avec ce compte, sur un autre appareil. */
-async function fetchRoad(): Promise<void> {
-  const r = await api<{ record: { degree: number; bosses: number[] } }>('/api/route').catch(
+/** Ce que ce compte a déjà fait sur la Route, sur un autre appareil. */
+async function fetchRoad(answers: readonly string[]): Promise<void> {
+  const r = await api<{ record: RoadProgress & { winners?: string[] } }>('/api/route').catch(
     () => null,
   );
   if (!r?.ok) return;
-  write({
-    ...saved,
-    degree: Math.max(saved.degree, Number(r.record.degree)),
-    bosses: [...new Set([...saved.bosses, ...r.record.bosses])],
+  const winners = r.record.winners ?? [];
+  writeRoad({
+    ...road,
+    ...bestProgress(road, {
+      opened: Number(r.record.opened) || 0,
+      degree: Number(r.record.degree ?? -1),
+      bosses: r.record.bosses ?? [],
+    }),
+    // Une réponse d'avant la remise à zéro ne compte que si l'on a regagné avec ce Capitaine.
+    answers: [
+      ...new Set([
+        ...road.answers,
+        ...answers.filter((a) => winners.includes(a.split(':')[0] ?? '')),
+      ]),
+    ],
   });
 }
 
@@ -138,11 +204,10 @@ export async function fetchRecord(): Promise<void> {
     () => null,
   );
   if (!r?.ok) return;
-  await fetchRoad();
+  await fetchRoad(r.answers ?? []);
   write({
     ...saved,
     fifth: saved.fifth || !!r.fifth,
     wins: Math.max(saved.wins, Number(r.wins) || 0),
-    answers: [...new Set([...saved.answers, ...(r.answers ?? [])])],
   });
 }

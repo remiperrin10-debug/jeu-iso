@@ -53,6 +53,7 @@ const EFFECTS: Readonly<Record<TimedEffect['kind'], readonly [icon: string, bad:
     bespell: ['runicWeapon', false],
     claws: ['shiftedClaws', false],
     anthem: ['courageousAnthem', false],
+    charge: ['charger', false],
     scalyHide: ['mountainResilience', false],
     goblinSong: ['noiseBlast', true],
     songImmune: null,

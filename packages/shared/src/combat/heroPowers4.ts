@@ -1,6 +1,6 @@
 /**
- * Pouvoirs des deux héros de Rogue Riders (27/12/2026, survival/heroes4.ts) : Sourdine, qui s'allume et
- * se relève si on l'a vu ; Treize, qui parle à Grand-Mère et partage ses blessures. Inventions du jeu.
+ * Pouvoirs des deux héros de Rogue Riders (27/12/2026, survival/heroes4.ts) : Tropiqueur, dont le
+ * moulinet laisse à découvert et qui se relève si on l'a vu ; Treize, qui parle à Grand-Mère et partage ses blessures. Inventions du jeu.
  */
 import { toPos } from '../grid/mapIndex.ts';
 import { canAct, coverBetween, distanceFeet, mapOf } from '../rules/geometry.ts';
@@ -25,7 +25,7 @@ import { pushCreature } from './summons.ts';
 const heroOf = (s: GameState): Creature | undefined =>
   s.creatures.find((c) => c.id === s.survival?.heroId);
 
-// --- Sourdine ----------------------------------------------------------------------------------
+// --- Tropiqueur ----------------------------------------------------------------------------------
 
 const WITNESS = 60;
 export const blazeRange = (s: GameState): number => (hasTrait(s, 'cendres-chaudes') ? 15 : 10);
@@ -41,7 +41,7 @@ export const blazeDice = (s: GameState, burnt: number): number =>
 /** Ceux des vôtres qui le voient. */
 export function onlookers(s: GameState, world: World): Creature[] {
   const hero = heroOf(s);
-  if (!hero || !hasKit(s, 'sourdine')) return [];
+  if (!hero || !hasKit(s, 'tropiqueur')) return [];
   return s.creatures.filter(
     (c) =>
       c.side === 'party' &&
@@ -58,17 +58,17 @@ export function onlookers(s: GameState, world: World): Creature[] {
 const lightsLeft = (s: GameState): number => {
   const round = s.combat?.round ?? 0;
   const lit = s.survival?.lit ?? [];
-  if (hasVariant(s, 'sourdine', 'a') && lit.some((r) => r === round - 1)) return 0;
+  if (hasVariant(s, 'tropiqueur', 'a') && lit.some((r) => r === round - 1)) return 0;
   return (hasTrait(s, 'rappel') ? 2 : 1) - lit.filter((r) => r === round).length;
 };
 
-/** Pourquoi il ne peut pas s'allumer maintenant, ou null. */
+/** Pourquoi il ne peut pas faire son numéro maintenant, ou null. */
 export function litProblem(s: GameState): string | null {
-  if (!hasKit(s, 'sourdine') || !s.combat) return 'Rien à allumer.';
-  return lightsLeft(s) > 0 ? null : 'Plus de mèche ce round-ci.';
+  if (!hasKit(s, 'tropiqueur') || !s.combat) return 'Pas de numéro ici.';
+  return lightsLeft(s) > 0 ? null : 'Il reprend son souffle ce round-ci.';
 }
 
-/** Ennemis que son feu toucherait. */
+/** Ennemis que son moulinet toucherait. */
 export function blazeTargets(s: GameState, world: World): Creature[] {
   const hero = heroOf(s);
   if (!hero) return [];
@@ -84,27 +84,27 @@ export function blazeTargets(s: GameState, world: World): Creature[] {
   );
 }
 
-/** Il s'allume. Vu, il se relève ; sinon, il est mort. */
+/** Il fait son numéro. Vu, il se relève ; sinon, il est mort. */
 export function lightUp(ctx: Ctx, hero: Creature): void {
   const s = ctx.s;
   const run = s.survival;
   const problem = litProblem(s);
   if (problem || !run || !s.combat || hero.id !== run.heroId)
-    fail('not_allowed', problem ?? `${hero.name} n’a rien à allumer.`);
+    fail('not_allowed', problem ?? `${hero.name} n’a pas de numéro.`);
   const seen = onlookers(s, ctx.world);
-  const alone = hasVariant(s, 'sourdine', 'b');
+  const alone = hasVariant(s, 'tropiqueur', 'b');
   const burnt = Math.max(0, hero.hp - 1);
   run.lit = [...(run.lit ?? []), s.combat.round];
   const dice = rollDice(ctx, blazeDice(s, burnt), 6);
   const total = alone ? Math.floor(dice.total / 2) : dice.total;
   const dc = blazeDc(s);
   const hit = blazeTargets(s, ctx.world);
-  ctx.events.push({ type: 'shout', creatureId: hero.id, text: 'Soyez témoins !' });
+  ctx.events.push({ type: 'shout', creatureId: hero.id, text: 'Regardez-moi bien !' });
   ctx.events.push({
     type: 'bossZone',
     creatureId: hero.id,
-    name: 'Il s’allume',
-    damage: 'fire',
+    name: 'Le moulinet',
+    damage: 'slashing',
     cells: mapOf(ctx.world, hero)
       .def.cells.filter((c) => c.walkable && distanceFeet(c, hero.pos) <= blazeRange(s))
       .map(toPos),
@@ -112,23 +112,23 @@ export function lightUp(ctx: Ctx, hero: Creature): void {
   log(
     ctx,
     'damage',
-    `${hero.name} s’allume : ${dice.text} = ${dice.total}${alone ? `, moitié : ${total}` : ''} de feu à ${blazeRange(s)} ft (Réflexes DD ${dc}).`,
+    `${hero.name} fait son numéro : ${dice.text} = ${dice.total}${alone ? `, moitié : ${total}` : ''} tranchants à ${blazeRange(s)} ft (Réflexes DD ${dc}).`,
   );
   // Relevé d'abord : un ennemi qui meurt en touchant quelqu'un ne le trouve pas à terre.
   hero.tempHp = 0;
   hero.persistent = [];
   const max = maxHpOf(ctx.world, hero);
   const up = seen.length > 0 || alone;
-  hero.hp = hasVariant(s, 'sourdine', 'a') ? Math.max(1, Math.floor(max / 4)) : 1;
+  hero.hp = hasVariant(s, 'tropiqueur', 'a') ? Math.max(1, Math.floor(max / 4)) : 1;
   for (const c of hit) {
     if (c.dead) continue;
     const degree = rollCheck(ctx, c, saveParts(ctx.world, c, 'reflex'), dc, {
-      label: 'Réflexes (Sourdine s’allume)',
+      label: 'Réflexes (moulinet de Tropiqueur)',
       sourceId: hero.id,
     });
     const amount = Math.floor(total * basicSaveFactor(degree));
     if (amount > 0)
-      applyDamage(ctx, c, adjustDamage(ctx, c, amount, 'fire'), degree === 'critFailure');
+      applyDamage(ctx, c, adjustDamage(ctx, c, amount, 'slashing'), degree === 'critFailure');
     if (c.dead || (degree !== 'failure' && degree !== 'critFailure')) continue;
     if (hasTrait(s, 'souffle-court')) pushCreature(ctx, hero, c, 10);
   }
@@ -149,12 +149,12 @@ export function lightUp(ctx: Ctx, hero: Creature): void {
   log(ctx, 'reaction', `${by ? `${by} l’a vu. ` : ''}${hero.name} se relève avec ${hero.hp} PV.`);
 }
 
-/** Il tombe à 0 PV : il s'allume tout seul. Vrai : il est encore debout, ou bel et bien mort. */
+/** Il tombe à 0 PV : il fait son numéro tout seul. Vrai : il est encore debout, ou bel et bien mort. */
 export function lastSpark(ctx: Ctx, hero: Creature): boolean {
   const s = ctx.s;
   if (hero.id !== s.survival?.heroId || litProblem(s) || hero.leftBehind) return false;
-  // Personne ne regarde : autant ne pas s'allumer, on peut encore le soigner.
-  if (onlookers(s, ctx.world).length === 0 && !hasVariant(s, 'sourdine', 'b')) return false;
+  // Personne ne regarde : autant ne pas le faire, on peut encore le soigner.
+  if (onlookers(s, ctx.world).length === 0 && !hasVariant(s, 'tropiqueur', 'b')) return false;
   lightUp(ctx, hero);
   return true;
 }
@@ -166,7 +166,8 @@ export function readyRoadHero(ctx: Ctx): void {
   const hero = heroOf(s);
   if (!run || !hero) return;
   delete run.lit;
-  if (hasKit(s, 'sourdine')) hero.tempHp = Math.max(hero.tempHp, 10);
+  delete run.horn;
+  if (hasKit(s, 'tropiqueur')) hero.tempHp = Math.max(hero.tempHp, 10);
   if (hasKit(s, 'treize') && hasTrait(s, 'carotte') && s.road) s.road.tender = true;
 }
 

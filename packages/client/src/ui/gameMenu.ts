@@ -22,6 +22,7 @@ import { ROAD_KEYS, roadHelp } from './roadHelp.ts';
 import { credits, soundSettings } from './soundPanel.ts';
 import { sound } from '../audio/engine.ts';
 import { speedRow, viewRows } from './settingRows.ts';
+import { rulesPage } from './rulesPage.ts';
 
 export interface MenuLinks {
   home: () => void;
@@ -31,7 +32,7 @@ export interface MenuLinks {
   kept?: string;
 }
 
-type Page = 'main' | 'help' | 'settings' | 'credits';
+type Page = 'main' | 'help' | 'rules' | 'settings' | 'credits';
 type Topic = 'road' | 'survival' | 'combat' | 'keys';
 
 const KEYS: readonly (readonly [string, string])[] = [
@@ -248,6 +249,7 @@ export class GameMenu {
     const titles: Record<Page, string> = {
       main: 'Menu',
       help: 'Aide',
+      rules: 'Règles',
       settings: 'Réglages',
       credits: 'Crédits',
     };
@@ -255,7 +257,11 @@ export class GameMenu {
       'div',
       { class: `gp-panel gm ${this.page}`, role: 'dialog' },
       paintedHead(
-        this.page === 'help' ? 'carte' : this.page === 'credits' ? 'classement' : 'reglages',
+        this.page === 'help' || this.page === 'rules'
+          ? 'carte'
+          : this.page === 'credits'
+            ? 'classement'
+            : 'reglages',
         titles[this.page],
       ),
       h('div', { class: 'gp-body' }, ...this.content()),
@@ -274,11 +280,13 @@ export class GameMenu {
 
   private content(): Child[] {
     if (this.page === 'help') return this.help();
+    if (this.page === 'rules') return [rulesPage()];
     if (this.page === 'settings') return this.options();
     if (this.page === 'credits') return credits();
     return [
       button('Reprendre', () => this.close(), { primary: true }),
       button('Aide', () => this.go('help')),
+      button('Règles de Pathfinder', () => this.go('rules')),
       button('Réglages', () => this.go('settings')),
       button('Crédits', () => this.go('credits')),
       button('Quitter vers l’accueil', () => this.links.home()),

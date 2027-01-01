@@ -481,6 +481,10 @@ export const GUIDANCE_LABEL = 'Assistance divine';
  */
 /** Lot 11 : Hymne de courage (barde). */
 export const ANTHEM_LABEL = 'Hymne de courage';
+export const HORN_LABEL = 'La charge';
+/** La charge de Garance : ce qu'elle ajoute encore aux coups de celui-ci. */
+const hornValue = (c: Creature): number =>
+  (c.effects ?? []).find((e) => e.kind === 'charge')?.value ?? 0;
 
 export function checkBonus(c: Creature): ModifierPart | null {
   if (hasEffect(c, 'heroism')) return { label: 'Héroïsme', value: 1 };
@@ -619,6 +623,8 @@ function attackParts(
       : null,
     // Lot 11 : Hymne de courage du barde.
     hasEffect(attacker, 'anthem') ? { label: ANTHEM_LABEL, value: 1 } : null,
+    // Garance a sonné la charge.
+    hornValue(attacker) > 0 ? { label: HORN_LABEL, value: hornValue(attacker) } : null,
     // Lot 10 : Héroïsme, fortifié, Assistance divine (gardée pour un jet qui en a besoin).
     checkBonus(attacker),
   ];
@@ -819,7 +825,7 @@ export function evaluateStrike(
     steedOf(s)?.driverId === attacker.id;
   if (charging) {
     modifierParts.push({ label: 'au galop', value: GALLOP.attack });
-    attack.extraDice = (attack.extraDice ?? 0) + GALLOP.dice;
+    attack.extraDice = (attack.extraDice ?? 0) + GALLOP.dice + (hasTrait(s, 'fer-froid') ? 1 : 0);
   }
   if (opts.penalty)
     modifierParts.push({
@@ -1402,6 +1408,8 @@ function damageParts(
   // Lot 7 : Cri de guerre : +1 de statut aux dégâts (pas avec la Bénédiction, qui n'en donne pas).
   if (battleCryActive(s, attacker)) flat.push({ value: 1, label: 'cri de guerre' });
   // Lot 11 : Hymne de courage : +1 de statut aux dégâts (sans cumul avec le Cri de guerre).
+  else if (hornValue(attacker) > 0)
+    flat.push({ value: hornValue(attacker), label: HORN_LABEL.toLowerCase() });
   else if (hasEffect(attacker, 'anthem')) flat.push({ value: 1, label: 'hymne' });
   // Lot 7, étape 3 : affaibli : malus aux dégâts d'une arme de Force.
   const weak = enfeebledOf(attacker);

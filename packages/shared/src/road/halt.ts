@@ -22,6 +22,7 @@ import { cellsByDistance } from '../state/formation.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, EventRoll, GameState, World } from '../state/types.ts';
 import { restParty } from '../survival/run.ts';
+import { offered } from '../survival/shop.ts';
 import { addWagon, arrange, isLoosed, mountFlamer, upgrade, upgradeProblem } from './convoy.ts';
 import { BEASTBACK, BENCH_X, ROAD_MAP, onConvoy, wagonsOf, working } from './layout.ts';
 import { actOf, linger, lingerProblem, travelProblem } from './journey.ts';
@@ -36,6 +37,8 @@ import {
   cardProblem,
   goldProblem,
   goodProblem,
+  sellGood,
+  sellProblem,
   moveGold,
   stockShop,
 } from './prizes.ts';
@@ -404,6 +407,7 @@ export function openShop(ctx: Ctx): void {
       ctx,
       Object.keys(ctx.world.templates)
         .flatMap((id) => /^renfort-(.+)-3$/.exec(id)?.[1] ?? [])
+        .filter((id) => offered(s, `renfort-${id}`) && (s.road?.riders?.includes(id) ?? true))
         .filter((id) => !known.has(id) && !!ctx.world.templates[companionTemplateId(id, level)]),
       3,
     ),
@@ -456,6 +460,7 @@ const TRADE: readonly HaltAct['do'][] = [
   'shell',
   'extort',
   'good',
+  'sell',
   'card',
 ];
 
@@ -541,6 +546,8 @@ export function haltProblem(s: GameState, act: HaltAct, world?: World): string |
         : pay(SWAP[act.give].give, act.give === 'fuel' ? 'fuel' : 'works');
     case 'good':
       return world ? goodProblem(s, world, act.item) : null;
+    case 'sell':
+      return sellProblem(s, act.item, act.who);
     case 'craft':
       return world ? craftProblem(s, world, act.item) : null;
     case 'card':
@@ -715,6 +722,9 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
     }
     case 'good':
       buyGood(ctx, act.item, act.forId);
+      return;
+    case 'sell':
+      sellGood(ctx, act.item, act.who);
       return;
     case 'craft':
       craft(ctx, act.item, act.forId);

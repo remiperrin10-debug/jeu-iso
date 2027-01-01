@@ -466,6 +466,12 @@
     "footY": 246,
     "height": 85
   },
+  "lucien": {
+    "contentH": 244,
+    "footX": 116.6,
+    "footY": 246,
+    "height": 80
+  },
   "lyra": {
     "contentH": 244,
     "footX": 115.0,
@@ -622,12 +628,6 @@
     "footY": 246,
     "height": 56
   },
-  "sourdine": {
-    "contentH": 244,
-    "footX": 135.2,
-    "footY": 246,
-    "height": 84
-  },
   "stone-giant": {
     "contentH": 244,
     "footX": 113.7,
@@ -657,6 +657,12 @@
     "footX": 99.3,
     "footY": 246,
     "height": 112
+  },
+  "tropiqueur": {
+    "contentH": 244,
+    "footX": 138.0,
+    "footY": 246,
+    "height": 84
   },
   "valere": {
     "contentH": 244,
@@ -696,7 +702,7 @@
   },
   "ysolde": {
     "contentH": 244,
-    "footX": 133.8,
+    "footX": 116.6,
     "footY": 246,
     "height": 79
   },

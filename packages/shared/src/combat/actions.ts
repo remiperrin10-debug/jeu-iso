@@ -9,6 +9,7 @@ import { launch, launchCost, launchTargets, lineTargets, shootLine } from '../ro
 import { comesBack, multishot, recallThrown, reloadWeapon, takeStance } from './ranged.ts';
 import { heartbeat, pickSoul } from './heroPowers3.ts';
 import { lightUp } from './heroPowers4.ts';
+import { hornCost, soundHorn } from './heroPowers5.ts';
 import { d20For, setHand, sew, sewCost } from './heroPowers2.ts';
 import { planNextAction } from '../ai/enemyAi.ts';
 import { isChallenger } from '../survival/relics.ts';
@@ -1413,6 +1414,13 @@ function dispatchCombatIntent(
       const c = requireActive(ctx, intent.creatureId, 1);
       spend(ctx, 1);
       lightUp(ctx, c);
+      return settle(ctx);
+    }
+    case 'horn': {
+      const cost = hornCost(ctx.s);
+      const c = requireActive(ctx, intent.creatureId, cost);
+      spend(ctx, cost);
+      soundHorn(ctx, c);
       return settle(ctx);
     }
     case 'soul':

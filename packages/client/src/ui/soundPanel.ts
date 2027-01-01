@@ -129,6 +129,17 @@ export function credits(): HTMLElement[] {
   const part = (title: string, ...lines: (string | HTMLElement)[]): HTMLElement =>
     h('section', { class: 'gm-credits' }, h('h4', {}, title), ...lines.map((l) => h('p', {}, l)));
   return [
+    h('p', { class: 'cr-maker' }, 'Un jeu de', h('b', {}, 'Rémi PERRIN')),
+    part(
+      'Conception',
+      h('span', {}, h('b', {}, 'Rémi PERRIN'), ' : idée, univers, règles du jeu, choix et essais.'),
+      h(
+        'span',
+        {},
+        h('b', {}, 'Claude'),
+        ' (Anthropic) : code, textes et mise en scène, sous sa direction.',
+      ),
+    ),
     part(
       'Musiques',
       ...named.map(
@@ -149,5 +160,15 @@ export function credits(): HTMLElement[] {
       'Peintes avec Gemini (images générées par IA), puis découpées et animées en code.',
     ),
     part('Polices', 'Cinzel et Alegreya Sans, licence SIL OFL.'),
+    part(
+      'Règles',
+      'Règles de Pathfinder, deuxième édition (Remaster), publiées par Paizo Inc. : Player Core, Player Core 2, GM Core et Monster Core. Consultées sur Archives of Nethys (2e.aonprd.com).',
+      'Pathfinder est une marque de Paizo Inc. Ce jeu d’amateur n’est ni publié, ni approuvé, ni soutenu par Paizo. L’univers, les personnages et les histoires de la Route sont originaux.',
+    ),
+    part(
+      'Outils',
+      'Phaser (moteur de jeu), Colyseus (parties en ligne), inkjs (dialogues), TypeScript et Vite : logiciels libres, licence MIT ou Apache 2.0. Hébergé par Render.',
+    ),
+    h('p', { class: 'cr-maker' }, 'Et merci à Grand-Mère.'),
   ];
 }

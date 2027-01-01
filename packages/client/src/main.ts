@@ -40,6 +40,7 @@ import { speakRoad } from './ui/words.ts';
 // Après les autres feuilles de style : habillage des panneaux.
 import './ui/skin.css';
 import './ui/hud.css';
+import './ui/pages.css';
 
 installTips();
 
@@ -287,6 +288,9 @@ function playSurvivalTrial(world: World): void {
 
 /** Rogue Riders : la poursuite en cours, gardée dans ce navigateur (pas de compte, pas de score). */
 const ROAD_KEY = 'jeuIso.route';
+/** Sourdine s'appelle Tropiqueur depuis janvier 2027 : une route commencée avec lui continue. */
+const savedRoad = (): string | null =>
+  localStorage.getItem(ROAD_KEY)?.replaceAll('"sourdine"', '"tropiqueur"') ?? null;
 function forgetRoad(): void {
   try {
     localStorage.removeItem(ROAD_KEY);
@@ -309,7 +313,7 @@ function lostConvoy(): GhostConvoy | undefined {
 /** « Ost, acte I, étape 3 » : la route qui attend, ou null. */
 function roadInProgress(): string | null {
   try {
-    const s = JSON.parse(localStorage.getItem(ROAD_KEY) ?? 'null') as GameState | null;
+    const s = JSON.parse(savedRoad() ?? 'null') as GameState | null;
     const { road, survival } = s ?? {};
     if (!road || road.step === 'over' || !survival?.hero) return null;
     const { trip } = road;
@@ -330,7 +334,7 @@ function playRoad(world: World): void {
   document.title = 'Rogue Riders';
   let state: GameState | null = null;
   try {
-    const raw = stage !== undefined ? null : localStorage.getItem(ROAD_KEY);
+    const raw = stage !== undefined ? null : savedRoad();
     const saved = raw ? (JSON.parse(raw) as GameState) : null;
     if (saved?.road && saved.road.step !== 'over') state = saved;
   } catch {

@@ -59,14 +59,14 @@ export function planRoad(s: GameState, world: World, me: Creature): Plan | null 
   return me.side === 'enemy' ? planFoe(s, world, me) : planAlly(s, world, me);
 }
 
-/** Sourdine et Treize joués par l'ordinateur (simulations). */
+/** Tropiqueur et Treize joués par l'ordinateur (simulations). */
 function planHero(s: GameState, world: World, me: Creature): Plan | null {
   if (me.id !== s.survival?.heroId || me.prone) return null;
   if (!litProblem(s)) {
     const n = blazeTargets(s, world).length;
     const seen = onlookers(s, world).length > 0;
     if (seen && (n >= 3 || (n >= 2 && me.hp < 20)))
-      return { type: 'ignite', creatureId: me.id, note: `${me.name} s’allume.` };
+      return { type: 'ignite', creatureId: me.id, note: `${me.name} fait son numéro.` };
   }
   if (!isBound(s, me) || isParked(s) || wordsLeft(s) < 1) return null;
   const plan = pilotChoice(s, me);

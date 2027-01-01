@@ -1,5 +1,6 @@
 /** Rogue Riders : la dernière équipe partie, pour repartir avec les mêmes en un clic. */
 import type { HeroSpec, WagonKind } from '@jeu-iso/shared';
+import { captainOpen, ridersOpen } from './unlocks.ts';
 
 export interface LastCrew {
   spec: HeroSpec;
@@ -17,7 +18,12 @@ const AGAIN = 'jeuIso.routeEncore';
 export function lastCrew(): LastCrew | null {
   try {
     const x = JSON.parse(localStorage.getItem(KEY) ?? 'null') as LastCrew | null;
-    return x?.spec && Array.isArray(x.companions) ? x : null;
+    if (!x?.spec || !Array.isArray(x.companions)) return null;
+    // Une équipe d'avant la remise à zéro : ce qui n'est plus ouvert ne repart pas.
+    const open = ridersOpen();
+    if (!captainOpen(x.spec.kit ?? 'custom') || !x.companions.every((id) => open.includes(id)))
+      return null;
+    return x;
   } catch {
     return null;
   }

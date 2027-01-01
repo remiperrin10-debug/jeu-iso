@@ -1,4 +1,5 @@
 /** Rogue Riders, lot 8 : ce qu'une partie finie envoie au classement, et comment on compare. */
+import { ROAD_SEASON } from './progress.ts';
 import { ACTS, legOf } from './journey.ts';
 import type { ActId } from './journey.ts';
 import { wholeTally } from './halt.ts';
@@ -24,6 +25,8 @@ export interface RoadScore {
   start: string;
   /** Nom de la fin choisie. */
   ending: string | null;
+  /** Saison : 2 depuis le 1er janvier 2027 ; avant, rien ne compte plus pour les déblocages. */
+  season?: number;
 }
 
 /** Le résultat d'une partie finie ; null si elle court encore. */
@@ -43,6 +46,7 @@ export function roadScore(s: GameState): RoadScore | null {
     kit: s.survival?.hero?.kit ?? null,
     start: (road.first ?? []).join('+') || 'postale',
     ending: report.ending?.name ?? null,
+    season: ROAD_SEASON,
   };
 }
 
@@ -89,6 +93,7 @@ export function cleanRoadScore(x: unknown): RoadScore | null {
         .slice(0, 6)
         .join('+') || 'postale',
     ending: ending ?? null,
+    ...(b.season === ROAD_SEASON ? { season: ROAD_SEASON } : {}),
   };
 }
 

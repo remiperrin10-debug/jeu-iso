@@ -9,7 +9,8 @@
 import type { Ctx } from '../combat/core.ts';
 import { fail, log, templateOf } from '../combat/core.ts';
 import { wieldBlocker } from '../inventory/hands.ts';
-import { formatMoney, itemById } from '../data/equipment.ts';
+import { formatMoney, itemById, sellPrice } from '../data/equipment.ts';
+import { takeFrom } from '../inventory/bag.ts';
 import { WEAPONS } from '../data/items.ts';
 import { ROAD_CARDS, roadCardById } from '../data/roadCards.ts';
 import type { RoadCard, RoadCardId } from '../data/roadCards.ts';
@@ -375,7 +376,7 @@ export function stockShop(ctx: Ctx): { goods: string[]; cards: RoadCardId[] } {
         [
           ...several(
             ctx,
-            onRoad(ctx, (e) => e.category === 'permanent' && !isArm(e)),
+            onRoad(ctx, (e) => e.category === 'permanent' && !isArm(e) && !isBasicRune(e.id)),
             GOODS,
           ),
           ...[mightyScroll(ctx, 1), mightyScroll(ctx, 2)].flatMap((e) => e ?? []),
@@ -410,6 +411,14 @@ export const BASIC_ARMS = [
   'compositeShortbow',
   'compositeLongbow',
 ] as const;
+/** Runes de base (demande de Rémi, 01/01/2027) : chez tout marchand, tant qu'elles servent. */
+export const BASIC_RUNES = [
+  'rune-puissance-arme-1',
+  'rune-frappe',
+  'rune-puissance-armure-1',
+  'rune-resilience',
+] as const;
+export const isBasicRune = (id: string): boolean => (BASIC_RUNES as readonly string[]).includes(id);
 export const isBasicArm = (id: string): boolean => (BASIC_ARMS as readonly string[]).includes(id);
 /** Tous ceux qui savent la manier et ont les mains pour. */
 export const armUsers = (s: GameState, world: World, id: string): Creature[] => {
@@ -459,7 +468,7 @@ export const restocks = (id: string): boolean =>
   isCure(id) || entryOf(id)?.category === 'consumable' || !!WEAPONS[id]?.thrown;
 
 export function goodProblem(s: GameState, world: World, id: string): string | null {
-  if (!s.road?.market || !(isBasicArm(id) || s.road.market.goods?.includes(id)))
+  if (!s.road?.market || !(isBasicArm(id) || isBasicRune(id) || s.road.market.goods?.includes(id)))
     return 'Il n’en a pas.';
   if (isBasicArm(id)) return goldProblem(s, goodPrice(s, id));
   return thingUseless(s, world, id) ?? goldProblem(s, goodPrice(s, id));
@@ -476,6 +485,36 @@ export function buyGood(ctx: Ctx, id: string, forId?: string): void {
   const who = giveItem(ctx, id, 1, forId);
   if (!restocks(id)) market.goods = (market.goods ?? []).filter((x) => x !== id);
   log(ctx, 'info', `Acheté : ${itemById(id).name}${who ? `, dans le sac de ${who.name}` : ''}.`);
+}
+/** Ce que l'un des vôtres peut vendre : pas ce qu'il tient ou porte, ni une arme de base. */
+export const sellable = (c: Creature): { id: string; qty: number; po: number }[] =>
+  c.inventory.flatMap((x) => {
+    const def = itemById(x.itemId);
+    const busy = c.held.includes(x.itemId) ? 1 : 0;
+    const po = Math.floor(sellPrice(def) / 100);
+    const runes = !!c.runes?.weapons?.[x.itemId];
+    return def.fixed ||
+      def.kind === 'quest' ||
+      isBasicArm(x.itemId) ||
+      runes ||
+      po < 1 ||
+      x.qty <= busy
+      ? []
+      : [{ id: x.itemId, qty: x.qty - busy, po }];
+  });
+export function sellProblem(s: GameState, id: string, who: string): string | null {
+  if (!s.road?.market) return 'Il faut un marchand.';
+  const c = team(s).find((x) => x.id === who);
+  return c && sellable(c).some((x) => x.id === id) ? null : 'Rien à vendre.';
+}
+/** Vendu à la moitié de son prix. */
+export function sellGood(ctx: Ctx, id: string, who: string): void {
+  const c = team(ctx.s).find((x) => x.id === who);
+  const x = c && sellable(c).find((y) => y.id === id);
+  if (!c || !x) return;
+  takeFrom(ctx, c, id, 1);
+  moveGold(ctx, x.po);
+  log(ctx, 'info', `Vendu : ${itemById(id).name}, ${x.po} po.`);
 }
 export function buyCard(ctx: Ctx, id: RoadCardId): void {
   const market = ctx.s.road?.market;

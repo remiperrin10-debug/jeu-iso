@@ -195,7 +195,7 @@ describe('Les petits accrocs', () => {
     expect(['standard', 'greater']).toContain(coverBetween(s, worldFor(world, s), foe, guard));
   });
 
-  it('un combat à pied rend les sorts, et Sourdine y a ses 10 PV', () => {
+  it('un combat à pied rend les sorts, et Tropiqueur y a ses 10 PV', () => {
     const s = fresh('ost');
     road(s).walk = { id: 'pied-epaves' as never, done: [], gains: [], back: {} };
     const caster = s.creatures.find((c) => c.spellcasting);
@@ -206,8 +206,8 @@ describe('Les petits accrocs', () => {
     }
   });
 
-  it('Sourdine ne s’affaiblit que de 10 % par chute', () => {
-    const s = fresh('sourdine');
+  it('Tropiqueur ne s’affaiblit que de 10 % par chute', () => {
+    const s = fresh('tropiqueur');
     const me = hero(s);
     const mate = s.creatures.find((c) => c.companion);
     if (!mate) throw new Error();

@@ -53,6 +53,7 @@ const fromWeapons: ItemDef[] = Object.values(WEAPONS)
         shortsword: 90,
         rapier: 200,
         greataxe: 200,
+        greatsword: 200,
         shortbow: 300,
         mace: 100,
         staff: 0,

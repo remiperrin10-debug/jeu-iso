@@ -19,6 +19,8 @@ import {
   cleanRoadScore,
   cleanTier,
   compareRoad,
+  ROAD_SEASON,
+  progressOf,
   kitById,
   upgradeState,
 } from '@jeu-iso/shared';
@@ -558,6 +560,9 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
       const me = (req.user as PublicUser).id;
       const rows = await context().store.listRoad();
       const mine = await context().store.listRoad(me);
+      const season = mine
+        .filter((r) => r.season === ROAD_SEASON)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
       const table = roadTable(rows).slice(0, 20);
       let rank = 0;
       res.json({
@@ -568,8 +573,9 @@ export function configureHttp(app: express.Application, expressLib: typeof expre
           return { ...r, userId: undefined, seed: undefined, rank, mine: r.userId === me };
         }),
         record: {
-          degree: mine.reduce((n, r) => (r.won ? Math.max(n, r.degree) : n), -1),
-          bosses: [1, 2, 3].filter((a) => mine.some((r) => r.act > a || r.won)),
+          // Remis à zéro le 1er janvier 2027 : seules comptent les parties de cette saison.
+          ...progressOf(season),
+          winners: season.flatMap((r) => (r.won ? [r.kit ?? 'custom'] : [])),
         },
       });
     }),

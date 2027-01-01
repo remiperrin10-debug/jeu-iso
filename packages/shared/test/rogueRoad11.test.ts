@@ -134,8 +134,8 @@ describe('La carte à indices', () => {
 describe('Les aventures', () => {
   const walks = ROAD_EVENTS.filter((e) => e.walk);
 
-  it('soixante-dix, toutes attachées à un paysage, en huit clics au plus', () => {
-    expect(walks).toHaveLength(70);
+  it('soixante-douze, toutes attachées à un paysage, en huit clics au plus', () => {
+    expect(walks).toHaveLength(72);
     expect(ROAD_EVENTS.filter((e) => !e.fixed && !e.walk)).toEqual([]);
     for (const e of walks) {
       const w = e.walk!;

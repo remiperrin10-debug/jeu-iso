@@ -63,10 +63,15 @@ export const HERO_ROADS: Readonly<Record<KitId, HeroRoad>> = {
       'Trois passagers, un seul billet. Gourde était bouchère, Maître Sourcil notaire, Mouche passait par la fenêtre. Le contrôleur est venu, il a demandé qui voyageait. Ils se sont regardés, ce qui n’est pas facile.',
     last: 'Mouche veut descendre ici. Gourde veut manger. Maître Sourcil relit le billet : il était aller-retour depuis le début.',
   },
-  sourdine: {
+  tropiqueur: {
     story:
-      'Il s’est allumé, il a sauté, il a crié « Soyez témoins ! », et tout le monde regardait de l’autre côté. Il s’est relevé dans un trou fumant, très gêné. Depuis, il recommence, dans l’espoir qu’un jour ce soit pris en compte.',
-    last: 'Il s’allume, doucement, comme une lampe. Tout le convoi se tourne vers lui. « Ah », dit-il. Il n’avait rien préparé pour la suite.',
+      'Dans les Tropiques, le soleil ne se couche pas et les barbares non plus. Il y a tout vaincu, tout bu et tout raconté. Quand la dernière femme du dernier village a bâillé, il a pris l’épée de son père, sa gourde et ses lunettes, et il est parti vers l’est, où l’on ne connaît pas encore l’histoire.',
+    last: 'Il lève l’épée. Tout le convoi le regarde, et personne ne bâille. Il reste là un moment, la bouche ouverte. « C’est ça », dit-il. « C’est exactement ça. »',
+  },
+  garance: {
+    story:
+      'Ils étaient trois cents lances à garder un pont. Le pont est tombé, puis l’ordre, dans cet ordre-là. Elle avait reçu la consigne de passer la dernière. Elle l’a fait. Il n’y avait plus personne devant. Depuis, elle cherche quelqu’un à faire passer.',
+    last: 'Elle descend de cheval. Elle n’avait pas prévu cette partie. Tocsin la pousse de la tête, doucement, pour qu’elle passe la première.',
   },
   treize: {
     story:
@@ -553,60 +558,119 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
       }),
     ],
   },
-  // --- Sourdine
+  // --- Tropiqueur
   {
-    id: 'sourdine-1',
+    id: 'tropiqueur-1',
     tale: TALE,
-    name: 'La liste de midi',
-    needs: first('sourdine'),
-    text: 'Un Crieur seul, au bord, relit la liste des morts de la semaine, pour s’entraîner. Sourdine s’approche. Il voudrait savoir, sans insister, si par hasard il y serait.',
+    name: 'La ballade de quelqu’un',
+    needs: first('tropiqueur'),
+    text: 'La ballade a onze couplets. Un barbare sans chemise y terrasse un hippopotame, séduit trois sœurs et sauve un village. Tout y est exact, sauf le nom. Le chanteur a mis « Gontran ».',
     options: [
       o(
-        'demander',
-        'Demander poliment',
+        'corriger',
+        'Exiger une correction',
         {
-          text: '« Sourdine… Non. On a dû vous oublier. » Le Crieur est désolé. Il l’ajoute au crayon, tout en bas.',
+          text: 'Le chanteur essaie. « Tropiqueur » ne rime avec rien. Il finit par déplacer l’hippopotame, et cela passe.',
           heroPoint: true,
-          flag: 'origine-sourdine',
+          flag: 'origine-tropiqueur',
         },
         {
-          check: { skill: 'diplomacy', dc: 16 },
+          check: { skill: 'intimidation', dc: 16 },
           ko: {
-            text: '« Vous n’êtes pas mort, monsieur. » C’est dit gentiment. C’est bien le problème.',
+            text: '« Gontran sonne mieux », dit le chanteur. Le public est d’accord. Une vieille dame lui tapote le bras.',
             heal: 10,
-            flag: 'origine-sourdine',
+            flag: 'origine-tropiqueur',
           },
         },
       ),
-      o('liste', 'Prendre la liste', {
-        text: 'Quarante noms. Il les apprend. Il en connaissait la moitié.',
-        rep: ['cavaliers', -1],
+      o('gontran', 'Se présenter : Gontran', {
+        text: 'On l’acclame. On lui offre à boire, une bourse, et un baiser sur chaque joue. Il répond à ce nom toute la soirée.',
+        rep: ['deteles', 1],
         gold: 20,
-        flag: 'origine-sourdine',
+        flag: 'origine-tropiqueur',
       }),
-      o('montrer', 'Lui montrer, là, tout de suite', {
-        text: 'Une belle flamme, très correcte. Le Crieur n’a pas cillé. « Ah oui », dit-il. « Oui, je vois. »',
+      o('montrer', 'Refaire la scène, sur-le-champ', {
+        text: 'Il manquait l’hippopotame. Il a pris la charrette. Le public est debout, la charrette non, et lui guère plus.',
         rep: ['cavaliers', 1],
         harm: { count: 2, sides: 8 },
-        flag: 'origine-sourdine',
+        flag: 'origine-tropiqueur',
       }),
     ],
   },
   {
-    id: 'sourdine-2',
+    id: 'tropiqueur-2',
     tale: TALE,
-    name: 'Tous ceux qu’on n’a pas vus',
-    needs: second('sourdine'),
-    text: 'Sous les côtes, des petites lumières, partout, assises. Toutes les Mèches qui ont sauté dans le vide. Elles lui font de la place. Personne, ici, n’a de témoin. Alors elles se regardent entre elles.',
+    name: 'Ceux dont on ne chante plus rien',
+    needs: second('tropiqueur'),
+    text: 'Sous les côtes, des héros, partout, assis. Tous magnifiques, tous éteints. Chacun a eu sa ballade. Chacun la fredonne, tout bas, pour ne pas l’oublier, et aucun n’écoute celle du voisin.',
     options: [
-      o('regarder', 'Les regarder, une par une', {
-        text: 'Cela prend la nuit. À la fin, elles s’éteignent avec un drôle de petit soupir. Il en a mal aux yeux.',
+      o('ecouter', 'Les écouter, un par un', {
+        text: 'Cela prend la nuit. Il ne raconte rien de lui. C’est la première fois, et il en a mal à la mâchoire. Au matin, ils dorment.',
         lead: -1,
         rep: ['eteints', 2],
         heroPoint: true,
       }),
-      o('emmener', 'En emmener une', {
-        text: 'Elle monte, elle tient un bouclier. Elle demande tout le temps si on l’a vue. On l’a vue.',
+      o('emmener', 'En emmener un', {
+        text: 'Il monte, il tient un bouclier. Il demande tout le temps si l’on connaît sa chanson. On la connaît, maintenant.',
+        guard: true,
+        fuel: 2,
+      }),
+    ],
+  },
+  // --- Garance
+  {
+    id: 'garance-1',
+    tale: TALE,
+    name: 'Le pont',
+    needs: first('garance'),
+    text: 'C’est le pont. Il est par terre, en trois morceaux, et il enjambe du sable. Deux lances sont encore plantées à l’entrée, bien droites. Entre les deux, il y a la place d’un cheval.',
+    options: [
+      o(
+        'garde',
+        'Reprendre la garde, un moment',
+        {
+          text: 'Une famille passe, gênée, en saluant. Puis une autre. À la dixième, Garance respire enfin. « Consigne remplie », dit-elle à personne.',
+          heroPoint: true,
+          rep: ['deteles', 1],
+          flag: 'origine-garance',
+        },
+        {
+          check: { skill: 'religion', dc: 16 },
+          ko: {
+            text: 'Personne ne vient. Tocsin s’endort debout. Elle le laisse faire, et cela la repose aussi.',
+            heal: 10,
+            flag: 'origine-garance',
+          },
+        },
+      ),
+      o('lances', 'Prendre les deux lances', {
+        text: 'Elles viennent toutes seules, comme si on les relevait enfin. Le fer vaut cher, et il sert encore.',
+        works: 3,
+        flag: 'origine-garance',
+      }),
+      o('sauter', 'Sauter par-dessus, au galop', {
+        text: 'Trois cents lances en rêvaient, et aucune n’a osé. Tocsin, lui, ne savait pas que c’était interdit. L’atterrissage est moins beau.',
+        lead: 1,
+        harm: { count: 2, sides: 8 },
+        flag: 'origine-garance',
+      }),
+    ],
+  },
+  {
+    id: 'garance-2',
+    tale: TALE,
+    name: 'Deux cent quatre-vingt-dix-neuf',
+    needs: second('garance'),
+    text: 'Ils sont en rang, à cheval, dans le noir. On compte sans le vouloir : deux cent quatre-vingt-dix-neuf. Il y a un trou au premier rang, à gauche. Tocsin hennit. Un cheval répond.',
+    options: [
+      o('rang', 'Reprendre sa place, une minute', {
+        text: 'Personne ne dit rien. Quelqu’un resserre sa sangle, comme avant. Puis le capitaine fait un signe du menton : vas-y, toi. Elle y va.',
+        lead: -1,
+        rep: ['eteints', 2],
+        heroPoint: true,
+      }),
+      o('rompre', 'Leur donner l’ordre de rompre', {
+        text: 'Elle n’a pas le grade. Ils obéissent quand même, un par un, avec un soulagement terrible. Le dernier décide de rester.',
         guard: true,
         fuel: 2,
       }),

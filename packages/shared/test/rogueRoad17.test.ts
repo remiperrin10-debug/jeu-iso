@@ -33,7 +33,7 @@ const ctxOf = (s: GameState): Ctx => ({
 });
 const fresh = (): GameState => {
   let s = createRoadState(world, { seed: 5, calm: true });
-  s = apply(s, { type: 'configureHero', spec: kitSpec('ost'), prepared: [] }, world);
+  s = apply(s, { type: 'configureHero', spec: kitSpec('treize'), prepared: [] }, world);
   s = apply(s, { type: 'roadCrew', companions: ['bram', 'elio'] }, world);
   return structuredClone(apply(s, { type: 'roadDepart' }, world));
 };
@@ -51,7 +51,7 @@ const fall = (s: GameState, c: Creature, times = 1): void => {
 /** Tout ce qui doit baisser d'un point par chute. */
 const figures = (s: GameState, c: Creature): Record<string, number> => {
   const w = worldFor(world, s);
-  const foe = who(s, 'Ost');
+  const foe = who(s, 'Treize');
   const out: Record<string, number> = {
     ca: sum(defenseParts(w, c, 'none', [])),
     vigueur: sum(saveParts(w, c, 'fortitude')),
@@ -124,7 +124,7 @@ describe('Un Rider tombé à 0 PV', () => {
 
   it('le Capitaine aussi, et chaque chute du même combat compte', () => {
     const s = fresh();
-    const c = who(s, 'Ost');
+    const c = who(s, 'Treize');
     const w = worldFor(world, s);
     const ac = sum(defenseParts(w, c, 'none', []));
     fall(s, c);

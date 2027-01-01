@@ -1,6 +1,8 @@
 /**
  * Rogue Riders : avant et après la poursuite. L'équipage, l'offre de Monseigneur Midi, puis le bilan.
  */
+import { riderGender, unmixed } from '../data/roadCast.ts';
+import { hasKit } from '../survival/heroes.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { startCombat } from '../combat/turns.ts';
@@ -186,6 +188,8 @@ export function boardHero(ctx: Ctx): void {
   const run = s.survival;
   if (!road || !run) return;
   road.step = 'crew';
+  const captain = s.creatures.find((c) => c.id === run.heroId);
+  if (captain && hasKit(s, 'garance')) captain.rider = true;
   run.works = { points: road.trip ? START_WORKS : ROAD_WORK_POINTS, placed: [] };
   // Le Cocher tient les rênes ; le garde de la Tour sert la baliste.
   const cocher = s.creatures.find((c) => c.templateId === PILOT_ID);
@@ -211,6 +215,8 @@ export function prepareRoad(ctx: Ctx, want: Extract<Intent, { type: 'roadSetup' 
   road.first = kinds;
   if (want.locked?.length) road.locked = [...want.locked];
   else delete road.locked;
+  if (want.riders?.length) road.riders = want.riders.filter((id) => riderGender(id) !== null);
+  else delete road.riders;
   road.degree = Math.max(0, Math.min(MAX_DEGREE, Math.floor(want.degree)));
   if (road.degree === 0) delete road.degree;
   road.trip.lead = startLead(road.degree);
@@ -247,13 +253,17 @@ function requireStep(ctx: Ctx, step: RoadState['step']): RoadState {
 
 /** Recrues qu'on peut emmener sur la route. */
 export const roadRecruits = (s: GameState): string[] =>
-  COMPANION_IDS.filter((id) => offered(s, `renfort-${id}`));
+  COMPANION_IDS.filter(
+    (id) => offered(s, `renfort-${id}`) && (!s.road?.riders || s.road.riders.includes(id)),
+  );
 
 export function chooseCrew(ctx: Ctx, companions: readonly string[]): void {
   requireStep(ctx, 'crew');
   const s = ctx.s;
   const wanted = [...new Set(companions)];
   if (wanted.length > berths(s)) fail('not_allowed', `${berths(s)} Riders au plus.`);
+  // Le client ne le propose pas, et n'en dit rien.
+  if (unmixed(s.survival?.hero?.kit, wanted)) fail('not_allowed', 'Pas cette équipe-là.');
   const known = roadRecruits(s);
   if (wanted.some((id) => !known.includes(id))) fail('not_allowed', 'Rider inconnu.');
   s.creatures = s.creatures.filter((c) => !c.companion || wanted.includes(c.companion));

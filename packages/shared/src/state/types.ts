@@ -219,6 +219,8 @@ export interface Creature {
    * identifiant du prétiré (kael, elio…).
    */
   companion?: string;
+  /** Rogue Riders : il monte Tocsin (Garance, Capitaine). */
+  rider?: true;
   /** Poste choisi par le joueur pour ce garde : il y revient après chaque vague. */
   post?: Pos;
   /** Renfort mort : son sac est déjà revenu au magicien. */
@@ -309,6 +311,8 @@ export interface TimedEffect {
     // Lot 11 : Hymne de courage (barde), Peau écailleuse (magie du sang draconique).
     | 'anthem'
     | 'scalyHide'
+    // Garance sonne la charge (combat/heroPowers5.ts) : valeur = bonus aux coups.
+    | 'charge'
     // Lot 12 : Chant gobelin (−1 de statut en Volonté et Perception), immunités temporaires.
     | 'goblinSong'
     | 'songImmune'
@@ -800,8 +804,10 @@ export interface SurvivalState {
   fallen?: number;
   roseUp?: boolean;
   returns?: number;
-  /** Sourdine : rounds où il s'est allumé, pendant ce combat. */
+  /** Tropiqueur : rounds où il a fait son numéro, pendant ce combat. */
   lit?: number[];
+  /** Garance : charges sonnées pendant ce combat. */
+  horn?: number;
   /** Rogue Riders, Cendre : l'éclat qu'elle porte (le cœur de la partie, lui, est Grand-Mère). */
   emberId?: string;
   spared?: boolean;
@@ -1126,6 +1132,8 @@ export type Intent =
       wagons?: readonly WagonKind[];
       degree: number;
       locked?: readonly UnlockId[];
+      /** Riders ouverts à ce joueur ; absent : tous. */
+      riders?: readonly string[];
     }
   /** Appeler une créature libérée (1 action), une fois par combat. */
   | { type: 'callBeast'; creatureId: string; beast: BeastId; targetId?: string }
@@ -1237,8 +1245,10 @@ export type Intent =
   | { type: 'sew'; creatureId: string; targetIds: string[] }
   /** Cendre : faire battre le cœur (1 action). */
   | { type: 'heartbeat'; creatureId: string }
-  /** Sourdine s'allume. */
+  /** Tropiqueur fait son numéro. */
   | { type: 'ignite'; creatureId: string }
+  /** Garance sonne la charge. */
+  | { type: 'horn'; creatureId: string }
   /** Le Locataire : l'âme du premier round (avant la vague) ; passer la main (Colocation). */
   | { type: 'soul'; creatureId: string; to: 0 | 1 | 2 }
   /** Décompte : choisir le dé qui sortira (`pick`), ou rejeter toute la main (`anew`). */

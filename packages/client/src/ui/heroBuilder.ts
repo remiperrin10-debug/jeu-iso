@@ -34,7 +34,15 @@ import {
 } from '@jeu-iso/shared';
 import type { AncestryId, FeatKind, SchoolId } from '@jeu-iso/shared';
 import { fetchTier, openTier } from './tiers.ts';
-import { customIsOpen, fetchRecord, kitOpen, roadOnly, variantOpen } from './unlocks.ts';
+import {
+  captainOpen,
+  customIsOpen,
+  degreeOpen,
+  fetchRecord,
+  kitOpen,
+  roadOnly,
+  variantOpen,
+} from './unlocks.ts';
 import { heroRow, heroSheet, traitChip } from './heroPick.ts';
 import { lastRoadStart, roadStartPicker, startProblem } from './roadStart.ts';
 import type { RoadStart } from './roadStart.ts';
@@ -158,7 +166,8 @@ function spellPicks(
 }
 
 /** Redessine un écran sans perdre l'endroit où l'on était : défilement et champ actif. */
-function redraw(el: HTMLElement, ...children: HTMLElement[]): void {
+function redraw(el: HTMLElement, ...all: (HTMLElement | null)[]): void {
+  const children = all.filter((x) => x !== null);
   const scrollers = (): Element[] => [...el.querySelectorAll('.hb-body, .gp-body')];
   const fields = (): HTMLElement[] => [
     ...el.querySelectorAll<HTMLElement>('button, input, select'),
@@ -331,15 +340,18 @@ export interface SetupFormHandlers {
 }
 
 /** Le dernier personnage joué s'il est toujours ouvert, sinon Vesper. */
-function playable(spec: HeroSpec | undefined): HeroSpec {
+function playable(spec: HeroSpec | undefined, road: boolean): HeroSpec {
   const ok = !spec
     ? false
     : spec.kit
-      ? kitOpen(spec.kit) && (!spec.variant || variantOpen(spec.kit, spec.variant))
-      : customIsOpen();
+      ? (road ? captainOpen(spec.kit) : kitOpen(spec.kit)) &&
+        (!spec.variant || variantOpen(spec.kit, spec.variant))
+      : road
+        ? captainOpen('custom')
+        : customIsOpen();
   // Un héros prétiré est toujours repris de sa fiche : elle peut avoir changé depuis.
   if (spec && ok) return spec.kit ? kitSpec(spec.kit, spec.variant) : spec;
-  return kitSpec('vesper');
+  return kitSpec(road ? 'tropiqueur' : 'vesper');
 }
 
 /** Écran de départ : le héros, la carte et les réglages (niveau 3). */
@@ -362,9 +374,10 @@ export class HeroSetupForm {
     this.field = { ...this.field, settings: rulesOf(this.field.settings) };
     if (handlers.daily)
       this.field = { mapId: handlers.daily.mapId, settings: handlers.daily.settings };
-    this.spec = playable(last?.spec);
+    this.spec = playable(last?.spec, !!handlers.road);
     // Les héros du convoi ne quittent pas la Route.
-    if (!handlers.road && this.spec.kit && roadOnly(this.spec.kit)) this.spec = playable(undefined);
+    if (!handlers.road && this.spec.kit && roadOnly(this.spec.kit))
+      this.spec = playable(undefined, false);
     this.prepared = fitPrepared(buildHeroTemplate(this.spec, 3).spellcasting, last?.prepared ?? []);
     this.el = h('div', { class: 'gp-panel hb-panel' });
     paintPanel(this.el, handlers.road ? 'capitaine' : null);
@@ -580,8 +593,8 @@ export class HeroSetupForm {
       ...(this.handlers.home ? [button('Retour à l’accueil', this.handlers.home)] : []),
       ...(this.handlers.road
         ? [
-            button('Wagons et degré', () =>
-              this.el.querySelector('.hb-field.rm-wagons')?.scrollIntoView({ behavior: 'smooth' }),
+            button(this.tab === 'capitaine' ? this.convoyTab() : 'Le Capitaine', () =>
+              this.turn(this.tab === 'capitaine' ? 'convoi' : 'capitaine'),
             ),
           ]
         : []),
@@ -611,6 +624,45 @@ export class HeroSetupForm {
     this.error = '';
     this.render();
   }
+  /** Rogue Riders : deux onglets, le Capitaine, puis ses wagons et le degré. */
+  private tab: 'capitaine' | 'convoi' = 'capitaine';
+  private readonly convoyTab = (): string => (degreeOpen(1) ? 'Wagons et degré' : 'Wagons');
+  private turn(tab: typeof this.tab): void {
+    this.tab = tab;
+    this.render();
+    this.el.querySelector('.hb-body')?.scrollTo(0, 0);
+  }
+  private tabs(): HTMLElement | null {
+    if (!this.handlers.road) return null;
+    const one = (id: typeof this.tab, label: string): HTMLElement =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `rr-tab${this.tab === id ? ' on' : ''}`,
+          onclick: () => this.turn(id),
+        },
+        label,
+      );
+    return h(
+      'div',
+      { class: 'rr-tabs hb-tabs' },
+      one('capitaine', 'Le Capitaine'),
+      one('convoi', this.convoyTab()),
+    );
+  }
+  /** L'onglet des wagons et du degré, le même quel que soit le Capitaine. */
+  private renderConvoy(): void {
+    this.fillFoot();
+    redraw(
+      this.el,
+      paintedHead('convoi', this.convoyTab()),
+      this.tabs() ?? h('span', {}),
+      h('div', { class: 'gp-body hb-body hb-wide' }, this.mapSection()),
+      this.foot,
+    );
+  }
+
   /** Rogue Riders : le convoi de départ et le degré. */
   roadStart: RoadStart = lastRoadStart();
 
@@ -632,18 +684,20 @@ export class HeroSetupForm {
             h('span', { class: 'gp-title' }, 'Qui défend ?'),
             h('span', { class: 'gp-sub' }, 'Une victoire en ouvre un autre'),
           ),
+      this.tabs(),
       h(
         'div',
         { class: 'gp-body hb-body hb-wide' },
         heroRow(this.spec.kit, on, !!this.handlers.road),
         heroSheet(this.spec, (t) => statBlock(t), on, !!this.handlers.road),
-        this.mapSection(),
+        this.handlers.road ? null : this.mapSection(),
       ),
       this.foot,
     );
   }
 
   private render(): void {
+    if (this.tab === 'convoi') return this.renderConvoy();
     if (this.spec.kit) return this.renderKit();
     this.custom = this.spec;
     const s = this.spec;
@@ -720,11 +774,12 @@ export class HeroSetupForm {
             h('span', { class: 'gp-title' }, 'Mode survie — votre magicien'),
             h('span', { class: 'gp-sub' }, 'Niveau 3 · Player Core (Remaster)'),
           ),
+      this.tabs(),
       h(
         'div',
         { class: 'gp-body hb-body hb-wide' },
         heroRow(undefined, { pick: (x) => this.pick(x) }, !!this.handlers.road),
-        this.mapSection(),
+        this.handlers.road ? null : this.mapSection(),
         h(
           'div',
           { class: 'hb-who' },

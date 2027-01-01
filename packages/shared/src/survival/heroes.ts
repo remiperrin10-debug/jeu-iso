@@ -12,7 +12,8 @@ import type { GameState } from '../state/types.ts';
 import type { HeroSpec } from './hero.ts';
 import { COUTURIERE, DECOMPTE, ISMERIE } from './heroes2.ts';
 import { CENDRE, LOCATAIRE } from './heroes3.ts';
-import { SOURDINE, TREIZE } from './heroes4.ts';
+import { TREIZE, TROPIQUEUR } from './heroes4.ts';
+import { GARANCE } from './heroes5.ts';
 import { coded, plainSpec } from './kitTools.ts';
 
 export type KitId =
@@ -24,8 +25,9 @@ export type KitId =
   | 'ismerie'
   | 'cendre'
   | 'locataire'
-  | 'sourdine'
-  | 'treize';
+  | 'tropiqueur'
+  | 'treize'
+  | 'garance';
 export type VariantId = 'a' | 'b';
 
 /** Carte propre à un héros. */
@@ -580,8 +582,8 @@ export const KITS: readonly KitDef[] = [
   CENDRE,
   LOCATAIRE,
 ];
-/** Ceux du convoi : ils ne quittent pas Rogue Riders, et y sont ouverts d'emblée. */
-export const ROAD_KITS: readonly KitDef[] = [SOURDINE, TREIZE];
+/** Ceux du convoi : ils ne quittent pas Rogue Riders. */
+export const ROAD_KITS: readonly KitDef[] = [TROPIQUEUR, GARANCE, TREIZE];
 const EVERY_KIT = [...KITS, ...ROAD_KITS];
 export const KIT_IDS: readonly KitId[] = KITS.map((k) => k.id);
 

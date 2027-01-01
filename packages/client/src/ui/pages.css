@@ -1,0 +1,122 @@
+/* Règles, profil et crédits : à l'accueil et dans le menu du jeu. */
+.rules-tabs,
+.hb-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin: 0 0 12px;
+}
+.gp-panel > .hb-tabs {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin: 6px 0 2px;
+}
+.rules-intro {
+  margin: 0 0 10px;
+  color: #f0dfb4;
+  font-style: italic;
+}
+.rules dl {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) 1fr;
+  gap: 8px 18px;
+  margin: 0;
+}
+.rules dt {
+  color: #ecc873;
+  font-weight: 700;
+}
+.rules dd {
+  margin: 0;
+  line-height: 1.4;
+}
+.pf-goal {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 3px solid #d98a3a;
+  background: rgba(0, 0, 0, 0.35);
+}
+.pf h3 {
+  margin: 16px 0 8px;
+  color: #ecc873;
+}
+.pf-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+.pf-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px;
+  border: 1px solid #5b4526;
+  background: rgba(12, 8, 5, 0.6);
+}
+.pf-card .gp-portrait {
+  width: 54px;
+  height: 61px;
+  flex: none;
+}
+.pf-card span,
+.pf-line {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pf-card small,
+.pf-line small {
+  color: #cdbd9a;
+  line-height: 1.3;
+}
+.pf-ombre {
+  width: 54px;
+  height: 61px;
+  flex: none;
+  overflow: hidden;
+  border: 2px solid #5b4526;
+  background: radial-gradient(#6b4d2c, #2a1c10);
+}
+.pf-ombre img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom;
+  filter: brightness(0);
+}
+.pf-lines {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 6px 12px;
+}
+.pf-line {
+  padding: 6px 10px;
+  border: 1px solid #5b4526;
+  background: rgba(12, 8, 5, 0.6);
+}
+.pf-card.ferme,
+.pf-line.ferme {
+  border-style: dashed;
+  opacity: 0.8;
+}
+.cr-maker {
+  text-align: center;
+  font-size: 1.15em;
+}
+.cr-maker b {
+  display: block;
+  color: #ecd49a;
+  font-family: Cinzel, serif;
+  font-size: 1.5em;
+}
+@media (max-width: 640px) {
+  .rules dl {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .rules dd {
+    margin-bottom: 8px;
+  }
+}

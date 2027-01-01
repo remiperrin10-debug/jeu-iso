@@ -16,7 +16,7 @@ import {
 import { PERK_ICONS } from './campIcons.ts';
 import { h, portraitImg } from './dom.ts';
 import { paint } from './goods.ts';
-import { customIsOpen, kitOpen, record, variantOpen } from './unlocks.ts';
+import { captainOpen, customIsOpen, kitOpen, record, variantOpen } from './unlocks.ts';
 import { kitArt } from '../render/art.ts';
 
 export interface HeroPickHandlers {
@@ -50,27 +50,30 @@ export function heroRow(
       h('b', {}, locked ? '?' : title),
       h('span', {}, locked ?? sub),
     );
-  return h(
-    'div',
-    { class: 'hp-row' },
-    ...[...(road ? ROAD_KITS : []), ...KITS].map((k) =>
-      card(
-        k.name,
-        k.title,
-        kitArt(k.id),
-        kitOpen(k.id) ? null : unlockHint(k.id, record()),
-        chosen === k.id,
-        () => on.pick(kitSpec(k.id)),
-      ),
-    ),
+  const custom = (locked: string | null): HTMLElement =>
     card(
       'Votre magicien',
       'ascendance, école et dons au choix',
       'fenn',
-      customIsOpen() ? null : unlockHint('custom', record()),
+      locked,
       chosen === undefined,
       () => on.pick('custom'),
-    ),
+    );
+  const kit = (k: KitDef, locked: string | null): HTMLElement =>
+    card(k.name, k.title, kitArt(k.id), locked, chosen === k.id, () => on.pick(kitSpec(k.id)));
+  // La Route ne montre que ceux qui sont ouverts ; les autres se voient dans le profil.
+  if (road)
+    return h(
+      'div',
+      { class: 'hp-row' },
+      ...[...ROAD_KITS, ...KITS].filter((k) => captainOpen(k.id)).map((k) => kit(k, null)),
+      captainOpen('custom') ? custom(null) : null,
+    );
+  return h(
+    'div',
+    { class: 'hp-row' },
+    ...KITS.map((k) => kit(k, kitOpen(k.id) ? null : unlockHint(k.id, record()))),
+    custom(customIsOpen() ? null : unlockHint('custom', record())),
   );
 }
 
@@ -151,16 +154,28 @@ export function heroSheet(
           )
         : [stats(buildHeroTemplate(spec, 3))]),
     ),
-    h(
-      'div',
-      { class: 'hp-side' },
-      h('label', { class: 'hb-label' }, 'Version'),
-      h('div', { class: 'hb-picks' }, variant(undefined), variant('a'), variant('b')),
-    ),
+    // Sur la Route, une variante encore fermée ne se voit que dans le profil.
+    road && !k.variants.some((v) => variantOpen(k.id, v.id))
+      ? null
+      : h(
+          'div',
+          { class: 'hp-side' },
+          h('label', { class: 'hb-label' }, 'Version'),
+          h(
+            'div',
+            { class: 'hb-picks' },
+            variant(undefined),
+            ...k.variants.filter((v) => !road || variantOpen(k.id, v.id)).map((v) => variant(v.id)),
+          ),
+        ),
     h(
       'details',
       { class: 'hp-traits' },
-      h('summary', {}, `Ses ${k.traits.length} cartes, à gagner pendant la run`),
+      h(
+        'summary',
+        {},
+        `Ses ${k.traits.length} cartes, à gagner ${road ? 'en chemin' : 'pendant la run'}`,
+      ),
       h('div', {}, ...k.traits.map(traitChip)),
     ),
   );

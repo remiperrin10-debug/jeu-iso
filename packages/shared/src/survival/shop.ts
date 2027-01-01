@@ -14,7 +14,7 @@
  * comme le repos complet). La réparation du fortin reste gratuite et automatique.
  */
 import { rawSkill } from '../data/wornOut.ts';
-import { ROAD_ONLY_COMPANIONS } from '../data/pregensMonte.ts';
+import { OFF_ROAD_COMPANIONS, ROAD_ONLY_COMPANIONS } from '../data/pregensMonte.ts';
 import { ROAD_MAP } from '../road/layout.ts';
 import { ROAD_SETTINGS, boardHero } from '../road/setup.ts';
 import {
@@ -178,6 +178,7 @@ export function guardsIn(r: Reward | null | undefined): number {
 export function offered(s: GameState, id: string): boolean {
   const recruit = id.replace(/^renfort-/, '');
   if (!s.road && ROAD_ONLY_COMPANIONS.includes(recruit)) return false;
+  if (s.road && OFF_ROAD_COMPANIONS.includes(recruit)) return false;
   return !(isChallenger(s) && CHALLENGER_BANNED.includes(id));
 }
 export const MAX_TRAPS = 16;

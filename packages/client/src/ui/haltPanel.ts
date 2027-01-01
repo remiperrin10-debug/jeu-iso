@@ -11,6 +11,9 @@ import {
   GEAR,
   isRiding,
   BASIC_ARMS,
+  BASIC_RUNES,
+  sellable,
+  thingUseless,
   craftCost,
   isBasicArm,
   armUsers,
@@ -102,10 +105,11 @@ const canImprove = (s: GameState): boolean =>
 /** Quatre onglets : le lieu (et son marchand), le convoi, l'équipe, le journal. */
 export type HaltTab = 'lieu' | 'convoi' | 'equipe' | 'journal';
 
-export type Stall = 'cartes' | 'objets' | 'gens' | 'wagons';
+export type Stall = 'cartes' | 'objets' | 'vendre' | 'gens' | 'wagons';
 const STALLS: readonly (readonly [Stall, string])[] = [
   ['cartes', 'Cartes'],
   ['objets', 'Armes et objets'],
+  ['vendre', 'Vendre'],
   ['gens', 'Des gens'],
   ['wagons', 'Wagons et change'],
 ];
@@ -623,7 +627,13 @@ function beastCard(v: HaltView, buy: Buy, beast: Creature): HTMLElement {
 /** Le marchand : quatre étals. */
 function trader(v: HaltView, buy: Buy): HTMLElement[] {
   if (!v.state.road?.market) return [];
-  const body = { cartes: cardStall, objets: goodStall, gens: peopleStall, wagons: wagonStall };
+  const body = {
+    cartes: cardStall,
+    objets: goodStall,
+    vendre: sellStall,
+    gens: peopleStall,
+    wagons: wagonStall,
+  };
   return [
     h(
       'div',
@@ -679,7 +689,8 @@ function cardStall(v: HaltView, buy: Buy): HTMLElement[] {
 
 function goodStall(v: HaltView, buy: Buy): HTMLElement[] {
   const { state: s, world } = v;
-  const list = s.road?.market?.goods ?? [];
+  const runes = BASIC_RUNES.filter((id) => !thingUseless(s, world, id));
+  const list = [...runes, ...(s.road?.market?.goods ?? [])];
   const row = (id: string): HTMLElement => {
     const def = itemById(id);
     return h(
@@ -707,6 +718,42 @@ function goodStall(v: HaltView, buy: Buy): HTMLElement[] {
       return some.length > 0 ? [h('h3', {}, name), ...some.map(row)] : [];
     }),
     ...arms(v, 'good'),
+  ];
+}
+
+/** Ce que chacun a en trop, à la moitié du prix. */
+function sellStall(v: HaltView): HTMLElement[] {
+  const s = v.state;
+  const bags = s.creatures
+    .filter((c) => c.side === 'party' && !c.npcAlly && !c.structure && !c.dead)
+    .map((c) => ({ c, list: sellable(c) }))
+    .filter((x) => x.list.length > 0);
+  return [
+    h(
+      'p',
+      { class: 'gp-hint' },
+      bags.length > 0
+        ? 'Le marchand reprend tout à la moitié du prix. Pas ce que l’on tient en main, ni les armes de base.'
+        : 'Rien à vendre : les sacs ne contiennent que le nécessaire.',
+    ),
+    ...bags.flatMap(({ c, list }) => [
+      h('h3', {}, c.name),
+      ...list.map((x) => {
+        const def = itemById(x.id);
+        return h(
+          'div',
+          { class: 'rr-good' },
+          goodsIcon(x.id),
+          h(
+            'span',
+            {},
+            h('b', {}, `${def.name}${x.qty > 1 ? ` × ${x.qty}` : ''}`),
+            h('small', {}, def.description),
+          ),
+          button(`Vendre ${po(x.po)}`, () => v.deal({ do: 'sell', item: x.id, who: c.id })),
+        );
+      }),
+    ]),
   ];
 }
 

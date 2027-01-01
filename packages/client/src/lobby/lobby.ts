@@ -14,6 +14,9 @@ import { SoloPartieError } from '../net/online.ts';
 import { changeSettings, onSettings, settings } from '../settings.ts';
 import { credits, soundSettings } from '../ui/soundPanel.ts';
 import { speedRow, viewRows } from '../ui/settingRows.ts';
+import { profilePage } from '../ui/profilePage.ts';
+import { rulesPage } from '../ui/rulesPage.ts';
+import { fetchRecord } from '../ui/unlocks.ts';
 import { FULL_MENU } from '../vitrine.ts';
 import { Title } from './title.ts';
 
@@ -144,7 +147,8 @@ function when(iso: string): string {
 }
 
 /** Les écrans de l'accueil. Classement, survie et compte attendent le serveur. */
-type Page = 'title' | 'fresh' | 'survival' | 'ranking' | 'account' | 'settings';
+type Page =
+  'title' | 'fresh' | 'survival' | 'ranking' | 'account' | 'settings' | 'credits' | 'rules';
 
 const EMBLEMS: Readonly<Record<Page, Emblem>> = {
   title: 'compte',
@@ -153,6 +157,8 @@ const EMBLEMS: Readonly<Record<Page, Emblem>> = {
   ranking: 'classement',
   account: 'compte',
   settings: 'reglages',
+  credits: 'classement',
+  rules: 'carte',
 };
 
 export class Lobby {
@@ -171,6 +177,12 @@ export class Lobby {
   private netError = '';
   private readonly title = new Title();
   private readonly mute: HTMLElement;
+  /** Sous les six plaques, à côté du son. */
+  private readonly rules = h(
+    'button',
+    { class: 'acc-sound', type: 'button', onclick: () => this.open('rules') },
+    'Règles de Pathfinder',
+  );
 
   constructor(hooks: LobbyHooks) {
     this.hooks = hooks;
@@ -223,6 +235,9 @@ export class Lobby {
     this.page = page;
     if (page === 'title') return this.showTitle();
     if (page === 'settings') return this.showSettings();
+    if (page === 'credits') return this.showText('Crédits', h('div', {}, ...credits()));
+    if (page === 'rules') return this.showText('Règles', rulesPage());
+    if (page === 'account' && this.accountTab === 'profil') return this.showProfile();
     if (this.net === 'waiting') return this.showWaiting();
     if (this.net === 'offline') return this.showOffline(this.netError);
     if (!this.user)
@@ -238,7 +253,7 @@ export class Lobby {
     window.clearInterval(this.refreshTimer);
     this.root.classList.add('at-title');
     paintPanel(this.root, null);
-    this.title.foot.append(this.mute);
+    this.title.foot.append(this.rules, this.mute);
     const road = this.hooks.road();
     const start = (fresh: boolean) => () => {
       this.hide();
@@ -253,9 +268,9 @@ export class Lobby {
           pick: start(false),
         },
         { label: 'Classement', pick: () => this.open('ranking') },
-        { label: 'Survie', pick: () => this.open('survival') },
-        { label: 'Réglages', pick: () => this.open('settings') },
         { label: 'Compte', pick: () => this.open('account') },
+        { label: 'Réglages', pick: () => this.open('settings') },
+        { label: 'Crédits', pick: () => this.open('credits') },
       ],
       this.net === 'waiting'
         ? 'Connexion au serveur…'
@@ -323,9 +338,61 @@ export class Lobby {
       soundSettings(),
       speedRow(),
       ...viewRows(),
-      h('details', {}, h('summary', {}, 'Crédits'), ...credits()),
       h('div', { class: 'acc-foot' }, this.backButton()),
     );
+  }
+
+  /** Une page à lire : règles ou crédits. */
+  private showText(title: string, body: HTMLElement): void {
+    this.render(
+      false,
+      ...this.head(title),
+      body,
+      h('div', { class: 'acc-foot' }, this.backButton()),
+    );
+  }
+
+  /** Compte : la connexion, le profil, et l'administration pour qui y a droit. */
+  private accountTab: 'connexion' | 'profil' | 'admin' = 'connexion';
+  private accountTabs(): HTMLElement | null {
+    if (this.page !== 'account') return null;
+    const one = (id: typeof this.accountTab, label: string): HTMLElement =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: this.accountTab === id ? 'on' : '',
+          onclick: () => {
+            this.accountTab = id;
+            if (id === 'admin') void this.showAdmin();
+            else this.open('account');
+          },
+        },
+        label,
+      );
+    return h(
+      'div',
+      { class: 'acc-tabs acc-pages' },
+      one('connexion', this.user ? 'Mon compte' : 'Connexion'),
+      one('profil', 'Profil'),
+      this.user?.admin ? one('admin', 'Administration') : null,
+    );
+  }
+  private showProfile(): void {
+    const draw = (): void =>
+      this.render(
+        false,
+        ...this.head('Compte'),
+        this.accountTabs(),
+        profilePage(),
+        h('div', { class: 'acc-foot' }, this.backButton()),
+      );
+    draw();
+    // Ce que ce compte a ouvert sur un autre appareil.
+    if (this.user)
+      void fetchRecord().then(() => {
+        if (this.page === 'account' && this.accountTab === 'profil') draw();
+      });
   }
 
   private showRanking(): void {
@@ -335,11 +402,11 @@ export class Lobby {
       false,
       ...this.head('Classement'),
       h('div', { class: 'acc-box' }, h('h2', {}, 'La Route'), this.roadScores),
-      this.scoresBox,
+      FULL_MENU ? this.scoresBox : null,
       h('div', { class: 'acc-foot' }, this.backButton()),
     );
     void this.refreshRoad();
-    void this.refreshScores();
+    if (FULL_MENU) void this.refreshScores();
   }
 
   private showAccount(): void {
@@ -351,6 +418,7 @@ export class Lobby {
     this.render(
       true,
       ...this.head('Compte'),
+      this.accountTabs(),
       h(
         'p',
         {},
@@ -364,7 +432,6 @@ export class Lobby {
         'div',
         { class: 'acc-foot' },
         act('Changer de mot de passe', () => this.showPassword()),
-        user.admin ? act('Administration', () => void this.showAdmin()) : null,
         act('Se déconnecter', () => void this.logout()),
         this.backButton(),
       ),
@@ -528,7 +595,7 @@ export class Lobby {
       'Se connecter',
     ) as HTMLButtonElement;
     const msg = h('p', { class: 'msg' });
-    const tabLogin = h('button', { type: 'button', class: 'on' }, 'Connexion');
+    const tabLogin = h('button', { type: 'button', class: 'on' }, 'J’ai un compte');
     const tabReg = h('button', { type: 'button' }, 'Créer un compte');
     const setMode = (m: 'login' | 'register'): void => {
       this.mode = m;
@@ -594,6 +661,7 @@ export class Lobby {
     this.render(
       true,
       ...this.head('Compte'),
+      this.accountTabs(),
       message ? h('p', { class: 'warn' }, message) : null,
       this.urlCode
         ? h('p', { class: 'warn' }, `Connecte-toi pour rejoindre la partie ${this.urlCode}.`)
@@ -1292,7 +1360,8 @@ export class Lobby {
     };
     this.render(
       false,
-      ...this.head('Administration'),
+      ...this.head('Compte'),
+      this.accountTabs(),
       h(
         'div',
         { class: 'acc-bar' },

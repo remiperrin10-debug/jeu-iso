@@ -101,4 +101,6 @@ export const GALLOP = { attack: 1, dice: 1 } as const;
 
 export const MOUNTED_SPECS: readonly PregenSpec[] = [GARANCE];
 /** Recrues qui n'ont leur place que sur la Route. */
-export const ROAD_ONLY_COMPANIONS: readonly string[] = MOUNTED_SPECS.map((x) => x.id);
+export const ROAD_ONLY_COMPANIONS: readonly string[] = ['garance', 'lucien'];
+/** Celles que la Route ne propose plus : Garance est Capitaine, Lucien a pris la place de Sora. */
+export const OFF_ROAD_COMPANIONS: readonly string[] = ['garance', 'sora'];

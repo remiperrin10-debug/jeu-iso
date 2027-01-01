@@ -218,6 +218,16 @@ export const WEAPONS: Readonly<Record<string, WeaponDef>> = {
     finesse: true,
     deadly: 8,
   }),
+  greatsword: weapon({
+    id: 'greatsword',
+    group: 'sword',
+    name: 'Épée à deux mains',
+    kind: 'melee',
+    die: 12,
+    damageType: 'slashing',
+    versatile: 'piercing',
+    hands: 2,
+  }),
   greataxe: weapon({
     id: 'greataxe',
     group: 'axe',

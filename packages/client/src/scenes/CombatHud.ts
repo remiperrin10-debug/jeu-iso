@@ -132,6 +132,12 @@ import {
   buggyOf,
   GALLOP,
   hasSteed,
+  hornBonus,
+  hornCost,
+  hornProblem,
+  hornRange,
+  hornRounds,
+  hornTargets,
   steedOf,
   callProblem,
   freedBeasts,
@@ -1873,14 +1879,14 @@ export class CombatHud extends Phaser.Scene {
         `Le cœur bat : ${beatDice(this.state)}d6 de feu à tous les ennemis à ${beatRange(this.state)} ft (Réflexes de base DD ${t.spellcasting?.dc ?? 10}).${cost ? ` Coûte ${cost} PV au cœur.` : ''} Maintenant : ${n === 0 ? 'personne' : `${n} ennemi${n > 1 ? 's' : ''}`}.`,
       );
     }
-    if (me.id === this.state.survival?.heroId && hasKit(this.state, 'sourdine')) {
+    if (me.id === this.state.survival?.heroId && hasKit(this.state, 'tropiqueur')) {
       const n = blazeTargets(this.state, world).length;
       const seen = onlookers(this.state, world);
-      const alone = hasVariant(this.state, 'sourdine', 'b');
+      const alone = hasVariant(this.state, 'tropiqueur', 'b');
       const doomed = seen.length === 0 && !alone;
       add(
         'actions',
-        `S’allumer ◆${doomed ? ' (personne ne regarde !)' : ''}`,
+        `Le moulinet ◆${doomed ? ' (personne ne regarde !)' : ''}`,
         noAction ??
           litProblem(this.state) ??
           // Une mort bête d'un seul clic : non.
@@ -1890,7 +1896,18 @@ export class CombatHud extends Phaser.Scene {
               ? 'Aucun ennemi à portée'
               : undefined),
         () => this.act({ type: 'ignite', creatureId: me.id }),
-        `${blazeDice(this.state, Math.max(0, me.hp - 1))}d6 de feu${alone ? ', moitié' : ''} à tous les ennemis à ${blazeRange(this.state)} ft (Réflexes DD ${blazeDc(this.state)}), et il tombe à ${hasVariant(this.state, 'sourdine', 'a') ? 'un quart de ses PV' : '1 PV'}. Maintenant : ${n === 0 ? 'personne' : `${n} ennemi${n > 1 ? 's' : ''}`}. Témoins : ${seen.map((c) => c.name).join(', ') || 'aucun'}. À 0 PV, il s’allume tout seul s’il est vu.`,
+        `${blazeDice(this.state, Math.max(0, me.hp - 1))}d6 tranchants${alone ? ', moitié' : ''} à tous les ennemis à ${blazeRange(this.state)} ft (Réflexes DD ${blazeDc(this.state)}), et il tombe à ${hasVariant(this.state, 'tropiqueur', 'a') ? 'un quart de ses PV' : '1 PV'}. Maintenant : ${n === 0 ? 'personne' : `${n} ennemi${n > 1 ? 's' : ''}`}. Son public : ${seen.map((c) => c.name).join(', ') || 'personne'}. À 0 PV, il le fait tout seul si on le regarde.`,
+      );
+    }
+    if (me.id === this.state.survival?.heroId && hasKit(this.state, 'garance')) {
+      const cost = hornCost(this.state);
+      const heard = hornTargets(this.state);
+      add(
+        'actions',
+        `Sonner la charge ${cost ? '◆' : '(libre)'}`,
+        (cost ? noAction : undefined) ?? hornProblem(this.state) ?? undefined,
+        () => this.act({ type: 'horn', creatureId: me.id }),
+        `+${hornBonus(this.state)} aux attaques et aux dégâts pendant ${hornRounds(this.state)} rounds, à ${hornRange(this.state)} ft : ${heard.map((c) => c.name).join(', ') || 'personne'}. Une fois par combat.`,
       );
     }
     if (me.id === this.state.survival?.heroId && hasVariant(this.state, 'locataire', 'a')) {

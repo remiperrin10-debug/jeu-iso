@@ -34,20 +34,17 @@ import {
   MOODS,
   ORDERS,
   berths,
-  goldOwned,
   moodOf,
   pursuitOf,
   repOf,
   wagonsOf,
   wholeTally,
-  PILOTS,
   isNight,
   isPilot,
   nightAdvance,
   orderFuel,
   orderSkill,
   pilotOfTemplate,
-  pilotProblem,
   pilotOf,
   awaitsOrder,
   WORD_DC,
@@ -74,6 +71,7 @@ import {
   sceneOf,
   strandedOf,
   roadRecruits,
+  crewWith,
   workCost,
 } from '@jeu-iso/shared';
 import { sound } from '../audio/engine.ts';
@@ -90,7 +88,7 @@ import { lastCrew, rememberCrew, takeSame, wantSame } from './lastCrew.ts';
 import { prizePanel } from './prizePanel.ts';
 import { paintedHead, paintPanel, preloadScenes } from './menuFrame.ts';
 import { recruitCard } from './statCard.ts';
-import { ownedLine, po } from './roadGoods.ts';
+import { ownedLine } from './roadGoods.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 import { Curtain } from './curtain.ts';
 import { FatePanel } from './fatePanel.ts';
@@ -104,7 +102,7 @@ import type { WaspView } from './waspPanel.ts';
 import { walkPanel, walkTags } from './walkPanel.ts';
 import type { WalkView } from './walkPanel.ts';
 import { WorldTags } from './worldTags.ts';
-import { lockedNow, noteAnswer, noteRun, variantOpen } from './unlocks.ts';
+import { lockedNow, noteAnswer, noteRun, ridersOpen, variantOpen } from './unlocks.ts';
 import './road.css';
 
 const TONGUES: readonly RoadTongue[] = ['diplomacy', 'deception', 'intimidation'];
@@ -505,8 +503,12 @@ export class RoadPanel {
         rememberRoadStart(form.roadStart);
         // La même fenêtre peut être renvoyée après un refus : on prépare, puis on choisit.
         return (
-          this.session.act({ type: 'roadSetup', ...form.roadStart, locked: lockedNow() }) ??
-          this.session.act({ type: 'configureHero', spec, prepared })
+          this.session.act({
+            type: 'roadSetup',
+            ...form.roadStart,
+            locked: lockedNow(),
+            riders: ridersOpen(),
+          }) ?? this.session.act({ type: 'configureHero', spec, prepared })
         );
       },
     });
@@ -526,6 +528,7 @@ export class RoadPanel {
         ...(wagons ? { wagons } : {}),
         degree,
         locked: lockedNow(),
+        riders: ridersOpen(),
       })
     )
       return false;
@@ -541,7 +544,6 @@ export class RoadPanel {
       type: 'roadCrew',
       companions: x.companions.slice(0, berths(this.session.state)),
     });
-    this.session.act({ type: 'roadPilot', pilot: x.pilot });
   }
 
   // ------------------------------------------------------------------------------------------
@@ -787,20 +789,18 @@ export class RoadPanel {
 
   private drawCrew(s: GameState): void {
     const aboard = s.creatures.flatMap((c) => (c.companion ? [c.companion] : []));
+    const kit = s.survival?.hero?.kit;
+    const after = (id: string): string[] | null => crewWith(kit, aboard, id, berths(s));
     const toggle = (id: string): void => {
-      const next = aboard.includes(id)
-        ? aboard.filter((x) => x !== id)
-        : [...aboard.slice(aboard.length >= berths(s) ? 1 : 0), id];
-      if (!this.act({ type: 'roadCrew', companions: next })) sound.play('ui-clic');
+      const next = after(id);
+      if (next && !this.act({ type: 'roadCrew', companions: next })) sound.play('ui-clic');
     };
     // Proposé tant que l'équipe n'est pas déjà celle-là.
     const last = lastCrew();
     const wanted = last?.companions.slice(0, berths(s)) ?? [];
     const same =
       last && wanted.length > 0 && !wanted.every((id) => aboard.includes(id))
-        ? [...wanted.map((id) => companionSpec(id).name), pilotOfTemplate(last.pilot).name].join(
-            ', ',
-          )
+        ? wanted.map((id) => companionSpec(id).name).join(', ')
         : '';
     const works = s.survival?.works?.points ?? 0;
     const riders = this.crewPage === 'riders';
@@ -864,44 +864,11 @@ export class RoadPanel {
                     type: 'button',
                     class: `rr-pilot rr-recruit${aboard.includes(id) ? ' on' : ''}`,
                     title: t?.summary ?? '',
+                    disabled: !after(id),
                     onclick: () => toggle(id),
                   },
                   portraitImg(id),
                   t ? recruitCard(id, spec.name, t) : h('b', {}, spec.name),
-                );
-              }),
-            ),
-            h('h3', {}, `Aux rênes : ${goldOwned(s)} po`),
-            h(
-              'p',
-              { class: 'gp-hint' },
-              'À chaque round, vous choisissez ce que votre pilote tente. Les autres se paient en or : autant de moins chez le marchand. Il chevauche Grand-Mère : on ne peut pas le viser, mais son endurance compte dans la sienne.',
-            ),
-            h(
-              'div',
-              { class: 'rr-pilots' },
-              ...PILOTS.map((p) => {
-                const on = pilotOfTemplate(s.road?.pilot).id === p.id;
-                const why = on ? null : pilotProblem(s, p.id);
-                return h(
-                  'button',
-                  {
-                    type: 'button',
-                    class: `rr-pilot${on ? ' on' : ''}${why ? ' ko' : ''}`,
-                    onclick: () => {
-                      if (on) return;
-                      if (!this.act({ type: 'roadPilot', pilot: p.id })) sound.play('ui-clic');
-                    },
-                  },
-                  portraitImg(p.id),
-                  h(
-                    'span',
-                    {},
-                    h('b', {}, p.name),
-                    h('i', {}, `${p.role} · ${p.cost ? po(p.cost) : 'gratuit'}`),
-                    h('small', { class: 'plus' }, p.strong),
-                    p.weak ? h('small', { class: 'moins' }, p.weak) : null,
-                  ),
                 );
               }),
             ),
@@ -910,13 +877,6 @@ export class RoadPanel {
         h(
           'div',
           { class: 'gp-foot' },
-          button(`Pilote : ${pilotOfTemplate(s.road?.pilot).name}`, () =>
-            this.crew
-              .querySelector('.rr-pilots')
-              ?.previousElementSibling?.previousElementSibling?.scrollIntoView({
-                behavior: 'smooth',
-              }),
-          ),
           aboard.length < berths(s) && !same
             ? h('span', { class: 'gp-sub' }, 'Il reste de la place à bord.')
             : null,
@@ -1540,7 +1500,7 @@ export class RoadPanel {
                 button(
                   v.answer,
                   () => {
-                    noteAnswer(kit.id, v.id);
+                    noteAnswer(kit.id, v.id, true);
                     sound.play('bienfait', { duck: true });
                     this.answered = true;
                     this.drawEnd(this.session.state);

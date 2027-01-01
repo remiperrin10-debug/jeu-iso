@@ -18,6 +18,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **L'Escalier des Rois** (26 décembre 2026) : cinquième carte de survie (`buildEscalier` dans `maps/survivalMaps.ts`), « Pour débuter » et proposée d'office à un nouveau joueur. Forteresse naine : 25 ft de dénivelé, trois volées de 14, 8 puis 4 cases en terrain difficile, deux balcons, trois gardes au départ, cœur sur le trône derrière une porte de fer. Deux mécanismes (`combat/levers.ts`, intention `pullLever`), une fois par vague, 2 actions : la boule de pierre (4d6 contondants, à terre sur un échec) et le lustre (4d6 de feu), Réflexes de base DD 18, alliés compris ; un garde voisin s'en sert. Passage muré à l'ouest (`survival/passage.ts`) : annoncé dès la vague 3 repoussée, il cède après la 5e. Trois événements propres. Pression 1,2 : en Survie (Challenger, palier 1, danger moyen, Vesper, 48 runs), l'ordinateur gagne 10 % et tient 6,4 vagues, contre 0 % et 4,3 au fortin. Les fichiers de carte ne sont plus gardés une heure par le navigateur.
 
+**Rogue Riders, janvier 2027, lot 1** (1er janvier 2027) : accueil (Compte, Réglages, Crédits ; la survie ne se propose plus, `?tout=1` la fait revenir), règles de Pathfinder à lire, profil de ce que l'on a débloqué, deux Capitaines et six Riders au départ, équipe de départ mixte, runes de base toujours en vente, revente à moitié prix. Voir « Demandes du 01/01/2027 » plus bas.
+
 **Gardes spécialisés** (26 décembre 2026) : dès la vague 2, un garde s'entraîne contre de l'or (Intendance, « Garnison », « Former ») : 30 po, puis 10 de plus à chaque formation, perdue si le garde meurt. **Porte-bouclier** : 35 PV, CA 18, réaction de parade (+2 de circonstance à la CA d'un allié voisin, d'après la « Guard's Parry » du garde de palais, NPC Core p. 14). **Hallebardier** : 1d10+4 à 10 ft, Frappe réactive comprise. **Archer** : arc long sans rechargement, faible au contact. On en gagne aussi tout formés : cartes « Recrues », trois événements (le maître d'armes, la braconnière, la compagnie dissoute) et l'embuscade des archers. Code : `packages/shared/src/survival/drill.ts` ; `npm run sim -- --gardes archer,bouclier`.
 
 **Rayon d'armes, Maëlys et Torvald** (26 décembre 2026) : la boutique a un rayon toujours ouvert : javelot, lance, dague, hachette, arcs courts et longs (et composites), arbalète, rune de retour (GM Core p. 238), bandoulière du lanceur (Treasure Vault p. 146). Deux renforts à distance : **Maëlys**, guerrière archère (Posture à bout portant, Double tir au niveau 4, Triple tir au 6) et **Torvald**, barbare lanceur (Lanceur enragé : la rage compte aussi au lancer). Règles dans `packages/shared/src/combat/ranged.ts`, fiches dans `data/pregensRanged.ts`. Hypothèses du jeu : les runes d'une arme de lancer valent pour tous ses exemplaires ; la bandoulière passe à toutes les armes de lancer à une main les runes de la meilleure. `npm run sim -- --renforts maelys,torvald` les engage d'abord.
@@ -458,14 +460,14 @@ Lot 7 :
 | `road/memory.ts`                               | Ce dont Midi se souvient au Miroir, et ce que cela change                                  |
 | `road/worn.ts`                                 | Affaibli : relever ceux qui sont tombés, les remettre d'aplomb                             |
 | `data/roadHeroes.ts`                           | Le passé des dix héros sur la Route, leurs vingt événements, les trophées et les cinq fins |
-| `survival/heroes4.ts`, `combat/heroPowers4.ts` | Sourdine et Treize                                                                         |
+| `survival/heroes4.ts`, `combat/heroPowers4.ts` | Tropiqueur et Treize                                                                       |
 
 - **Actes** (`trip.act`, `ACTS` dans `road/journey.ts`) : Les Salines (boss : la Douane roulante), Le Miroir (Monseigneur Midi), Les Côtes (le convoi d'avant). Au Miroir, la troisième étape est toujours Midi. Le décor change de couleurs avec l'acte.
 - **Convoi ennemi** : des fourgons attelés au sud, à la hauteur des nôtres. Chacun porte un module qui aide tout l'équipage. Plus un ennemi debout à bord et l'un des nôtres dessus : il est pris, et son module s'éteint. Le chef vaincu, les autres se rendent.
 - **Convoi d'avant** : `ghostFrom(s)` résume une défaite (héros, recrues, wagons) ; le client la garde dans `localStorage` (`jeuIso.convoiPerdu`) et la passe à `createRoadState(world, { ghost })`. Sans défaite, c'est `LEGEND`, le convoi perdu de la Postillonne.
 - **Fin d'acte** : boss vaincu, un trophée au choix ; seulement passé (le temps, ou Midi payé), pas de trophée. Puis l'entracte : tout le monde retrouve ses PV, 30 PV par wagon, 35 à Grand-Mère, un marchand, 9 crans.
 - **Affaibli** (`worn`) : tomber à 0 PV ne supprime plus un Rider, il perd un cinquième de ses PV maximum, trois fois au plus, et −1 à tout par chute, sans limite (voir « Demandes du 28/12/2026 (12 h 49) »). Seule la défaite du boss de l'acte l'efface. Un garde meurt toujours pour de bon.
-- **Sourdine** : l'intention `ignite`. **Treize** : un ordre à Grand-Mère en plus du pilote, pour 1 action (`drive`, voir `wordCost`), et la moitié des blessures de la bête (`shareWithTreize`). **Cendre** porte un éclat (`survival.emberId`) distinct de Grand-Mère.
+- **Tropiqueur** (Sourdine jusqu'au 31/12/2026) : l'intention `ignite`. **Garance** : `horn` (`survival/heroes5.ts`, `combat/heroPowers5.ts`). **Treize** : un ordre à Grand-Mère en plus du pilote, pour 1 action (`drive`, voir `wordCost`), et la moitié des blessures de la bête (`shareWithTreize`). **Cendre** porte un éclat (`survival.emberId`) distinct de Grand-Mère.
 
 Lot 8 :
 
@@ -688,7 +690,7 @@ Retours de Rémi du 28/12/2026.
 - **Le pilote la chevauche** (`mountPilot`) : il a sa propre carte, `BEASTBACK`, copie de la route. Il joue son tour, mais aucune règle ne l'atteint, puisque tout filtre sur la carte. Son endurance compte dans celle de Grand-Mère (`pilotHide`, `road.hide`).
 - **Engins** (`combat/siege.ts`, `combat/flamer.ts`) : un tir par engin et par round (`firedRound`), aussi en survie. Le lance-flammes est un équipement de wagon (4 pièces) : cône de 25 ft, 3d6 ou 4d6 de feu, Réflexes DD 18 ou 20, comme les pots ennemis.
 - **Bond** (`leapTargets`) : toute case à portée, en biais compris, et plus seulement les huit directions.
-- **Armes de base** (`BASIC_ARMS` dans `road/prizes.ts`) : chez tout marchand, ou faites à la halte pour 2 pièces (1 avec une Forge, qu'il faut pour les arcs composites). Lyra, Treize, Bram, Sourdine et Valère partent avec un arc court composite.
+- **Armes de base** (`BASIC_ARMS` dans `road/prizes.ts`) : chez tout marchand, ou faites à la halte pour 2 pièces (1 avec une Forge, qu'il faut pour les arcs composites). Lyra, Treize, Bram, Tropiqueur et Valère partent avec un arc court composite.
 - **Entrée en combat** (`ui/assault.ts`, `openFight` dans `WorldScene`) : à la salve (événement `inSight`), à l'arrivée d'une vague, ou au premier round. La musique de combat commence là.
 - **Douane** : Pavois à 17 de CA au lieu de 19, un de moins à bord, 10 rounds au lieu de 11, renfort au round 8 et moins fourni.
 - Tests : `rogueRoad13.test.ts`.
@@ -723,10 +725,20 @@ Retours de Rémi du 28/12/2026.
 - Images (30/12/2026) : chevaux, sidecar, Guêpe, Grand-Mère, engins, roues, sol et décor de la Route, découpés par `tools/assets/route.py` et posés par `render/roadArt.ts` et `render/roadView.ts`. Le code dessine encore la caisse des wagons et des chars, leurs éperons, les plaques du Bélier et les barbelés.
 - Tests : `rogueRoad16.test.ts`.
 
+### Demandes du 01/01/2027, lot 1
+
+- **Qui est ouvert** (`data/roadCast.ts`, `road/progress.ts`) : Tropiqueur et Garance, puis un Capitaine et un Rider par victoire à l'acte III, à condition de gagner avec le dernier Capitaine ouvert et au degré le plus haut ouvert. Saison 2 : seules comptent les parties qui portent `season: 2` ; le classement garde les anciennes. Le navigateur envoie les Riders ouverts (`roadSetup.riders`), à bord comme chez les marchands.
+- **Équipe mixte** (`unmixed`, `crewWith`) : jamais trois du même genre au départ. L'écran grise, sans rien dire ; le moteur refuse.
+- **Tropiqueur** (`survival/heroes4.ts`) garde les chiffres de Sourdine, avec une épée à deux mains et des dégâts tranchants. **Garance** (`heroes5.ts`) garde sa fiche de recrue ; son cheval suit `creature.rider`. **Lucien** (`data/pregensLucien.ts`) remplace Sora sur la Route.
+- **Départ** : deux onglets, le Capitaine, puis les wagons (et le degré dès qu'il y en a un). Plus de choix de cocher avant de partir.
+- **Marchand** : `BASIC_RUNES` toujours en vente ; `sellable` et `sellGood` pour la revente. Ni ce que l'on tient, ni les armes de base (on les fabrique pour deux pièces).
+- **Pages** : `ui/rulesPage.ts`, `ui/profilePage.ts`, `ui/pages.css`, `credits()` dans `ui/soundPanel.ts`.
+- Tests : `rogueRoad18.test.ts`.
+
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 
 - **Noms** : le mode s'appelle Rogue Riders ; le héros y est le Capitaine, les recrues sont les Riders. Seuls les textes changent : `road/`, `?route=midi`, la clé `jeuIso.route`, la table du classement et les tests `rogueRoad*` gardent leur nom. La survie garde « héros » et « renforts ».
-- **Chutes** (`falls`, `data/wornOut.ts`) : −1 à la CA, aux attaques, aux DD, aux sauvegardes, à la Perception et aux compétences par chute à 0 PV, sans limite, en plus des PV maximum. `profileOf` abaisse le profil entier, donc tout ce qui passe par `templateOf` suit (jets, ordinateur, fiches, événements) ; `showFalls` montre le malus à part dans le détail d'un jet. Les dégâts ne changent pas. Le Capitaine y est soumis comme les Riders (13 h 13) ; relevé puis retombé dans le même combat, il compte deux chutes (`fell`). Une chute sur deux seulement avec la carte « On ne laisse personne », ou pour Sourdine. Un pouvoir qui relève aussitôt (Vesper, Sourdine, Larme de phénix) n'est pas une chute.
+- **Chutes** (`falls`, `data/wornOut.ts`) : −1 à la CA, aux attaques, aux DD, aux sauvegardes, à la Perception et aux compétences par chute à 0 PV, sans limite, en plus des PV maximum. `profileOf` abaisse le profil entier, donc tout ce qui passe par `templateOf` suit (jets, ordinateur, fiches, événements) ; `showFalls` montre le malus à part dans le détail d'un jet. Les dégâts ne changent pas. Le Capitaine y est soumis comme les Riders (13 h 13) ; relevé puis retombé dans le même combat, il compte deux chutes (`fell`). Une chute sur deux seulement avec la carte « On ne laisse personne », ou pour Tropiqueur. Un pouvoir qui relève aussitôt (Vesper, Tropiqueur, Larme de phénix) n'est pas une chute.
 - **Remise d'aplomb** : seulement quand le boss de l'acte est vaincu ; le payer ou le passer n'efface plus rien.
 - **Vue figée** (13 h 13) : la molette ne fait rien. Sur la Route, `frameRoad` choisit le zoom (0,4 à 1,25) pour que tout le convoi tienne, et recadre quand il s'allonge ou que la fenêtre change ; Espace y ramène. Partout ailleurs, `FIXED_ZOOM` (1). On déplace la vue au clavier, au clic droit glissé, ou (15 h 49) en poussant la souris contre un bord : 10 px, après 0,15 s, sans dépasser la carte ni agir derrière une fenêtre plein écran ; réglage `edge`.
 - **Lance-flammes** (13 h 13) : DD de Réflexes 15 + niveau de l'équipe.

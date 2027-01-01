@@ -1,4 +1,4 @@
-/** Rogue Riders, lot 7 : trois actes, trois boss, affaiblis, Sourdine et Treize (27/12/2026). */
+/** Rogue Riders, lot 7 : trois actes, trois boss, affaiblis, Tropiqueur et Treize (27/12/2026). */
 import { describe, expect, it } from 'vitest';
 import {
   ACTS,
@@ -371,8 +371,8 @@ describe('Les héros sur la Route', () => {
     for (const k of ROAD_KITS) expect(k.traits).toHaveLength(8);
   });
 
-  it('Sourdine : vu, il se relève à 1 PV ; seul, il meurt', () => {
-    const s = facing('meute', fresh('sourdine'), 'chasse');
+  it('Tropiqueur : vu, il se relève à 1 PV ; seul, il meurt', () => {
+    const s = facing('meute', fresh('tropiqueur'), 'chasse');
     const hero = heroOf(s);
     const foe = s.creatures.find((c) => c.side === 'enemy');
     if (!foe || !s.combat) throw new Error();
@@ -392,8 +392,8 @@ describe('Les héros sur la Route', () => {
     expect(heroOf(alone).dead).toBe(true);
   });
 
-  it('Sourdine : tombé à 0 PV sous les yeux des siens, il s’allume tout seul, une fois par round', () => {
-    const s = facing('meute', fresh('sourdine'), 'chasse');
+  it('Tropiqueur : tombé à 0 PV sous les yeux des siens, il s’allume tout seul, une fois par round', () => {
+    const s = facing('meute', fresh('tropiqueur'), 'chasse');
     const hero = heroOf(s);
     applyDamage(ctxOf(s), hero, 999, false);
     expect(hero.hp).toBe(1);
