@@ -385,6 +385,10 @@
   max-width: calc(100vw - 24px);
   z-index: 7;
 }
+/* Avant l'abordage : les portraits restent à portée, pour placer chacun. */
+.rr-orders.rr-ready {
+  bottom: max(12px, var(--sur-barres, 12px));
+}
 .rr-orders.hidden {
   display: none;
 }

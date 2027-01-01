@@ -220,7 +220,8 @@ export class GameMenu {
         s.help === seen.help &&
         s.tactical === seen.tactical &&
         s.edge === seen.edge &&
-        s.dice === seen.dice;
+        s.dice === seen.dice &&
+        s.zoom === seen.zoom;
       seen = s;
       if (!same) this.render();
     });

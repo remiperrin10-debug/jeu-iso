@@ -48,7 +48,7 @@ import {
   wagonsOf,
 } from './layout.ts';
 import { stow } from './buggy.ts';
-import { openSalvo, salvoDue, salvoShot, theyAnswer } from './guns.ts';
+import { openSalvo, salvoShot, theyAnswer } from './guns.ts';
 import {
   arrivalsOf,
   bringIn,
@@ -796,8 +796,8 @@ function chase(ctx: Ctx, road: RoadState): void {
   if (!p.dark) delete road.trouble;
   crownCaptain(ctx, first);
   if (!first[0]) fail('not_allowed', 'Les chars ne trouvent pas la route.');
-  if (road.trip && !road.calm && !p.scene && !p.dark && salvoDue(s)) {
-    // Rien n'est encore engagé : on tire de loin.
+  if (road.trip && !road.calm && !p.scene) {
+    // Rien n'est encore engagé : on se place, et l'on tire de loin (demande de Rémi, 01/01/2027).
     run.phase = 'prep';
     return openSalvo(ctx);
   }

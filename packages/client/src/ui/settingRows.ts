@@ -45,6 +45,10 @@ export function viewRows(): HTMLElement[] {
       ['Déplace la vue', s.edge, () => changeSettings({ edge: true })],
       ['Rien', !s.edge, () => changeSettings({ edge: false })],
     ]),
+    row('Zoom en poursuite', [
+      ['À la molette', s.zoom, () => changeSettings({ zoom: true })],
+      ['Vue d’ensemble, toujours', !s.zoom, () => changeSettings({ zoom: false })],
+    ]),
     row('Raccourcis en haut de l’écran', [
       ['Montrer', s.help === true, () => changeSettings({ help: true })],
       ['Cacher', s.help !== true, () => changeSettings({ help: false })],

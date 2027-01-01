@@ -35,6 +35,11 @@ export const TRACKS = {
   'epic-boss-battle': { title: 'Epic Boss Battle', author: null },
   'epic-blockbuster': { title: 'Epic Blockbuster 2', author: 'Rafael Krux' },
   'rulers-of-our-lands': { title: 'Rulers of Our Lands', author: 'Rafael Krux' },
+  'the-abyss': { title: 'The Abyss', author: 'Alexander Nakarada' },
+  'ghost-town': { title: 'Ghost Town', author: 'Rafael Krux' },
+  'creepy-hallow': { title: 'Creepy Hallow', author: 'Alexander Nakarada' },
+  'mysterious-lights': { title: 'Mysterious Lights', author: 'Bryan Teoh' },
+  'dreams-of-vain': { title: 'Dreams of Vain', author: 'Rafael Krux' },
   'fanfare-x': { title: 'Fanfare X', author: 'Alexander Nakarada' },
   'after-the-end': { title: 'After the End', author: 'Rafael Krux' },
 } as const satisfies Record<string, Track>;
@@ -43,14 +48,18 @@ export type TrackId = keyof typeof TRACKS;
 
 /**
  * Ambiances : menus (accueil, choix du Capitaine et des Riders), calme entre les vagues et en
- * exploration, puis combat, boss, fin de run.
+ * exploration, conversations qui ont leur musique, puis combat, boss, fin de run.
  */
-export type Mood = 'menu' | 'calme' | 'combat' | 'boss' | 'victoire' | 'defaite';
+export type Mood =
+  'menu' | 'calme' | 'palabre' | 'noir' | 'coeur' | 'combat' | 'boss' | 'victoire' | 'defaite';
 
 export const PLAYLISTS: Readonly<Record<Mood, readonly TrackId[]>> = {
   // Jouées dans l'ordre, et toujours depuis la première (choix de Rémi).
   menu: ['song-of-the-forge', 'dark-lands'],
   calme: ['night-vigil', 'burts-requiem', 'deep-tones', 'winter', 'lonely-mountain'],
+  palabre: ['the-abyss', 'ghost-town'],
+  noir: ['creepy-hallow'],
+  coeur: ['mysterious-lights', 'dreams-of-vain'],
   combat: [
     'the-enemy',
     'strength-of-the-titans',
@@ -67,6 +76,9 @@ export const PLAYLISTS: Readonly<Record<Mood, readonly TrackId[]>> = {
 export const MOOD_NAMES: Readonly<Record<Mood, string>> = {
   menu: 'Accueil et préparatifs',
   calme: 'Entre les vagues, exploration',
+  palabre: 'Palabres avec Monseigneur Midi et les siens',
+  noir: 'La nuit, le bord du noir',
+  coeur: 'Confidences',
   combat: 'Combat',
   boss: 'Boss',
   victoire: 'Victoire',

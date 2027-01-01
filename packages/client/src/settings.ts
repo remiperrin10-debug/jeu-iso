@@ -12,13 +12,17 @@ export interface Settings {
   /** Vue tactique : carte à plat (touche T), et étages montrés à la place du sol (Maj+T). */
   tactical: boolean;
   upper: boolean;
-  /** Le d20 des jets de l'équipe : deux secondes, rapide, ou sans animation. */
+  /** Le d20 des jets de l'équipe : une bonne seconde, rapide, ou sans animation. */
   dice: 'normal' | 'fast' | 'off';
   /** La souris au bord de l'écran déplace la vue. */
   edge: boolean;
+  /** En poursuite, la molette approche ou éloigne la vue. */
+  zoom: boolean;
   /** Volumes, de 0 à 1. */
   music: number;
   effects: number;
+  /** Les voix : cris et dialogues. */
+  voices: number;
   /** Tout le son coupé (touche M). */
   mute: boolean;
   /** Musiques écartées par le joueur (noms de audio/tracks.ts). */
@@ -32,8 +36,10 @@ const DEFAULTS: Settings = {
   upper: false,
   dice: 'normal',
   edge: true,
+  zoom: true,
   music: 0.7,
   effects: 0.8,
+  voices: 0.85,
   mute: false,
   skipped: [],
 };
@@ -52,8 +58,10 @@ function read(): Settings {
       upper: raw.upper === true,
       dice: raw.dice === 'fast' || raw.dice === 'off' ? raw.dice : 'normal',
       edge: raw.edge !== false,
+      zoom: raw.zoom !== false,
       music: volume(raw.music, DEFAULTS.music),
       effects: volume(raw.effects, DEFAULTS.effects),
+      voices: volume(raw.voices, DEFAULTS.voices),
       mute: raw.mute === true,
       skipped: Array.isArray(raw.skipped)
         ? raw.skipped.filter((x): x is string => typeof x === 'string')

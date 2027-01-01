@@ -35,6 +35,9 @@ const GAP_MS = 60;
 const FADE: Readonly<Record<Mood, readonly [number, number]>> = {
   menu: [2.5, 1.5],
   calme: [3.5, 4],
+  palabre: [2, 2],
+  noir: [2, 2.5],
+  coeur: [2.5, 3],
   combat: [1.2, 1.5],
   boss: [1, 1],
   victoire: [0.8, 0.1],
@@ -44,6 +47,9 @@ const FADE: Readonly<Record<Mood, readonly [number, number]>> = {
 const PAUSE_MS: Readonly<Record<Mood, number>> = {
   menu: 2000,
   calme: 7000,
+  palabre: 3000,
+  noir: 3000,
+  coeur: 4000,
   combat: 400,
   boss: 400,
   victoire: 0,
@@ -56,6 +62,9 @@ const level = (slider: number): number => slider * slider;
 class Sound {
   private ctx: AudioContext | null = null;
   private fx: GainNode | null = null;
+  private mouth: GainNode | null = null;
+  /** Celui qui parle en ce moment : une voix à la fois. */
+  private speaking: AudioBufferSourceNode | null = null;
   private music: GainNode | null = null;
   private duck: GainNode | null = null;
   private readonly bytes = new Map<string, Promise<ArrayBuffer | null>>();
@@ -103,6 +112,8 @@ class Sound {
     limiter.connect(ctx.destination);
     this.fx = ctx.createGain();
     this.fx.connect(limiter);
+    this.mouth = ctx.createGain();
+    this.mouth.connect(limiter);
     this.duck = ctx.createGain();
     this.duck.connect(limiter);
     this.music = ctx.createGain();
@@ -161,6 +172,7 @@ class Sound {
     const s = settings();
     const t = this.ctx?.currentTime ?? 0;
     this.fx?.gain.setTargetAtTime(s.mute ? 0 : level(s.effects), t, 0.03);
+    this.mouth?.gain.setTargetAtTime(s.mute ? 0 : level(s.voices), t, 0.03);
     this.music?.gain.setTargetAtTime(s.mute ? 0 : level(s.music), t, 0.08);
   }
 
@@ -233,6 +245,45 @@ class Sound {
       src.start(Math.max(ctx.currentTime, start));
       if (o.duck) this.lower(Math.max(ctx.currentTime, start), buffer.duration);
     });
+  }
+
+  /**
+   * Une voix (public/voix). Une seule à la fois : un cri attend son tour et se perd ; `first` coupe
+   * celle qui parle (un dialogue). Rend faux si rien ne sera dit.
+   */
+  speak(id: string, first = false): boolean {
+    const { ctx, mouth } = this;
+    const s = settings();
+    if (this.speaking && !first) return false;
+    if (!ctx || !mouth || s.mute || s.voices <= 0 || document.hidden) return true;
+    this.hushVoice();
+    const src = ctx.createBufferSource();
+    this.speaking = src;
+    void this.decode(`../voix/${id}`).then((buffer) => {
+      if (this.speaking !== src) return;
+      if (!buffer) {
+        this.speaking = null;
+        return;
+      }
+      src.buffer = buffer;
+      src.connect(mouth);
+      src.onended = () => {
+        if (this.speaking === src) this.speaking = null;
+      };
+      src.start();
+      this.lower(ctx.currentTime, buffer.duration);
+    });
+    return true;
+  }
+  /** Coupe la voix en cours. */
+  hushVoice(): void {
+    const src = this.speaking;
+    this.speaking = null;
+    try {
+      if (src?.buffer) src.stop();
+    } catch {
+      /* pas encore partie */
+    }
   }
 
   /** Silence complet de la musique pendant `s` secondes (mort d'un boss). */

@@ -145,7 +145,7 @@ export class RoadPanel {
   private speech: { c: Creature; text: string; done: () => void } | null = null;
   /** La carte de la Route, et ce que la nuit demande. */
   private readonly journey = h('div', { class: 'gp-panel jr-panel hidden' });
-  private readonly salvo = h('div', { class: 'gp-panel rr-orders hidden' });
+  private readonly salvo = h('div', { class: 'gp-panel rr-orders rr-ready hidden' });
   /** Ce que l'on clique sur la route elle-même. */
   private readonly tags = new WorldTags();
   private readonly approach = h('div', { class: 'gp-panel rr-prep hidden' });

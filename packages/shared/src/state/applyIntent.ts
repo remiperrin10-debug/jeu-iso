@@ -59,6 +59,7 @@ import { isValidStep } from '../grid/neighbors.ts';
 import type { Cell } from '../grid/types.ts';
 import { choosePrize } from '../road/prizes.ts';
 import { noticeSpots } from '../road/walk.ts';
+import { onConvoy } from '../road/layout.ts';
 import { createRoller } from '../rules/dice.ts';
 import { pathCostFeet, stridesNeeded } from '../rules/movement.ts';
 import { livingOnMap, placeAround } from './formation.ts';
@@ -532,6 +533,9 @@ function applyMove(
   }
   const first = cells[0] as Cell;
   const last = cells[cells.length - 1] as Cell;
+  // Avant une poursuite, chacun se place où il veut, mais à bord.
+  if (state.road?.step === 'salvo' && !onConvoy(last))
+    return reject('not_allowed', 'Le convoi roule : restez à bord.');
   if (!samePos(first, mover.pos)) {
     return reject('bad_start', 'Le chemin ne part pas de la position du personnage.');
   }

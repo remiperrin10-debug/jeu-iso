@@ -1250,6 +1250,12 @@ MUSIQUES = {
     "epic-boss-battle": ("Epic Boss Battle", 0, 166.5, -18, 0.1, 1),
     "epic-blockbuster": ("Epic Blockbuster 2", 65.6, 141, -18, 0.2, 4),
     "rulers-of-our-lands": ("Rulers of Our Lands", 84.4, 135, -18, 0.3, 2),
+    # Conversations : Monseigneur Midi et les chefs, la nuit, les confidences.
+    "the-abyss": ("The Abyss", 0, 165, -24, 0.5, 4),
+    "ghost-town": ("Ghost Town", 0, 136, -25, 0.5, 4),
+    "creepy-hallow": ("Creepy Hallow", 0, 117, -25, 0.5, 4),
+    "mysterious-lights": ("Mysterious Lights", 0, 174, -25, 1, 4),
+    "dreams-of-vain": ("Dreams of Vain", 0, 95, -25, 0.5, 3),
     "fanfare-x": ("Fanfare X", 3.6, 39, -18, 0.2, 2),
     "after-the-end": ("After the End", 0, 97, -22, 0.3, 4),
 }

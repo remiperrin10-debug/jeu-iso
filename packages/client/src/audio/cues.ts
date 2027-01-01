@@ -10,7 +10,7 @@ import type {
   Intent,
   WeaponDef,
 } from '@jeu-iso/shared';
-import { NATURAL_WEAPONS, WEAPONS, livingBoss } from '@jeu-iso/shared';
+import { NATURAL_WEAPONS, WEAPONS, landHere, livingBoss } from '@jeu-iso/shared';
 import type { PlayOptions } from './engine.ts';
 import type { SoundName } from './catalog.ts';
 import type { Mood } from './tracks.ts';
@@ -213,6 +213,13 @@ export function moodOf(s: GameState): Mood {
   // Tant qu'on choisit son Capitaine, ses Riders ou sa carte, la partie n'a pas commencé.
   if (s.survival?.phase === 'setup' || s.road?.step === 'setup' || s.road?.step === 'crew')
     return 'menu';
+  // Certaines conversations ont leur musique.
+  const road = s.road;
+  if (road && !s.combat) {
+    if (road.step === 'offer') return 'palabre';
+    if (road.step === 'night') return 'noir';
+    if (road.step === 'event' && road.trip && landHere(road.trip)?.land === 'noir') return 'noir';
+  }
   // Sur la Route, le combat commence à la salve, avant le premier round.
   if (!s.road || s.road.step !== 'salvo') if (!s.combat || s.combat.outcome) return 'calme';
   const chief = !!s.road && s.creatures.some((c) => c.chief && c.side === 'enemy' && c.hp > 0);

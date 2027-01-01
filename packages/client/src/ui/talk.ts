@@ -11,6 +11,7 @@ import type { Roll20 } from './dice20.ts';
 import { button, h } from './dom.ts';
 import { isPaused } from './pause.ts';
 import { sound } from '../audio/engine.ts';
+import { voiceFor } from '../audio/voices.ts';
 
 export type Tone = 'story' | 'ok' | 'ko' | 'chose' | 'title' | 'note' | 'xp';
 export interface TalkLine {
@@ -395,6 +396,9 @@ export class TalkBox {
     }
     if (fresh.some((l) => l.gains?.some(([t]) => /XP/.test(t))))
       window.setTimeout(() => sound.play('xp'), Math.min(at, 1400));
+    // Ceux qui parlent ont une voix, pour leur première phrase.
+    const voice = fresh.flatMap((l) => (l.who ? (voiceFor(l.text) ?? []) : []))[0];
+    if (voice) sound.speak(voice.id, true);
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.ready = false;
     this.down();

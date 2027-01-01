@@ -22,6 +22,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Rogue Riders, janvier 2027, lot 2** (1er janvier 2027) : une fenêtre de dialogue à part, en bas, à la manière de Baldur's Gate 2 (visage, texte qui arrive mot à mot, réponses rouges numérotées, taille réglable à la souris) pour les aventures, les endroits à pied, les rencontres, Monseigneur Midi, la nuit, les chefs et le butin ; un d20 d'os et de fer qui roule pour les jets de l'équipe ; une grande roue qui tourne pour de bon ; l'expérience, 1000 par niveau ; une icône par notion ; une carte qui dit toujours vrai.
 
+**Rogue Riders, janvier 2027, lot 3** (1er janvier 2027) : avant chaque poursuite, on se place où l'on veut sur le convoi ; bandeau, halo et coup d'œil de la caméra au début de chaque tour ; ralenti et bandeau à l'entrée en combat, ralenti et gros plan sur le dernier coup ; zoom à la molette en poursuite (réglable) ; cris de bataille et premières phrases dites par des voix de synthèse ; musiques propres aux palabres et à la nuit.
+
 **Gardes spécialisés** (26 décembre 2026) : dès la vague 2, un garde s'entraîne contre de l'or (Intendance, « Garnison », « Former ») : 30 po, puis 10 de plus à chaque formation, perdue si le garde meurt. **Porte-bouclier** : 35 PV, CA 18, réaction de parade (+2 de circonstance à la CA d'un allié voisin, d'après la « Guard's Parry » du garde de palais, NPC Core p. 14). **Hallebardier** : 1d10+4 à 10 ft, Frappe réactive comprise. **Archer** : arc long sans rechargement, faible au contact. On en gagne aussi tout formés : cartes « Recrues », trois événements (le maître d'armes, la braconnière, la compagnie dissoute) et l'embuscade des archers. Code : `packages/shared/src/survival/drill.ts` ; `npm run sim -- --gardes archer,bouclier`.
 
 **Rayon d'armes, Maëlys et Torvald** (26 décembre 2026) : la boutique a un rayon toujours ouvert : javelot, lance, dague, hachette, arcs courts et longs (et composites), arbalète, rune de retour (GM Core p. 238), bandoulière du lanceur (Treasure Vault p. 146). Deux renforts à distance : **Maëlys**, guerrière archère (Posture à bout portant, Double tir au niveau 4, Triple tir au 6) et **Torvald**, barbare lanceur (Lanceur enragé : la rage compte aussi au lancer). Règles dans `packages/shared/src/combat/ranged.ts`, fiches dans `data/pregensRanged.ts`. Hypothèses du jeu : les runes d'une arme de lancer valent pour tous ses exemplaires ; la bandoulière passe à toutes les armes de lancer à une main les runes de la meilleure. `npm run sim -- --renforts maelys,torvald` les engage d'abord.
@@ -752,6 +754,15 @@ Retours de Rémi du 28/12/2026.
 - **Le dé ne se trahit pas** : les règles ont tout décidé quand il part. `holdDice` fige la barre du bas, la route et les réactions jusqu'à ce qu'il se pose (`dice-free`).
 - **Expérience** (`shared/src/road/xp.ts`) : `road.xp`, commune ; 200 à 450 par combat, 10 à 70 par tentative. Valeurs du jeu, réglées pour garder un niveau tous les trois combats.
 - **Images** : `tools/assets/talk.py` découpe le fond, la face du dé et la roue depuis `sources/janvier`.
+
+### Demandes du 01/01/2027, lot 3
+
+- **Placement** : l'étape `salvo` s'ouvre avant toute poursuite, avec ou sans baliste. L'intention `move` y marche, à bord seulement ; `placeCells` montre les cases.
+- **Tour** : `ui/turnBanner.ts`, `render/turnHalo.ts`, et `nod` dans `WorldScene` (la caméra s'approche puis revient). Un temps d'arrêt seulement pour les personnages du joueur.
+- **Dernier coup** : `lastBlow` regarde la file d'événements ; `startFinale` ralentit et s'approche. Les vaincus que les règles ont déjà retirés restent connus de la scène jusqu'à la fin (`departed`).
+- **Zoom** : `wheelZoom` ; `closer` est gardé d'un recadrage à l'autre.
+- **Voix** : une ligne de `audio/lines.json` par fichier de `public/voix` ; `barkOf` pour les cris, `voiceFor` pour les dialogues. Pour en ajouter : écrire la ligne, puis `python3 tools/assets/voix.py DOSSIER id`.
+- **Musiques** : ambiances `palabre`, `noir` et `coeur` (`audio/tracks.ts`, choisies par `moodOf`).
 
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 

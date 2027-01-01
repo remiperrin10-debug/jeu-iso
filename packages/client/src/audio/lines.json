@@ -1,0 +1,412 @@
+[
+  {
+    "id": "tropiqueur-debut-1",
+    "cast": "tropiqueur",
+    "text": "Des ennemis nous attaquent ! C’est mon jour de chance !"
+  },
+  {
+    "id": "tropiqueur-debut-2",
+    "cast": "tropiqueur",
+    "text": "Regardez bien, ça va être magnifique !"
+  },
+  {
+    "id": "tropiqueur-critique-1",
+    "cast": "tropiqueur",
+    "text": "Et voilà le travail !"
+  },
+  {
+    "id": "tropiqueur-tue-1",
+    "cast": "tropiqueur",
+    "text": "Au suivant !"
+  },
+  {
+    "id": "tropiqueur-tue-2",
+    "cast": "tropiqueur",
+    "text": "Vous avez vu ça ? C’était moi !"
+  },
+  {
+    "id": "tropiqueur-mal-1",
+    "cast": "tropiqueur",
+    "text": "Je saigne avec élégance !"
+  },
+  {
+    "id": "garance-debut-1",
+    "cast": "garance",
+    "text": "Des ennemis nous attaquent ! À vos postes !"
+  },
+  {
+    "id": "garance-debut-2",
+    "cast": "garance",
+    "text": "Serrez les rangs, on tient la route !"
+  },
+  {
+    "id": "garance-critique-1",
+    "cast": "garance",
+    "text": "En plein cœur !"
+  },
+  {
+    "id": "garance-tue-1",
+    "cast": "garance",
+    "text": "Un de moins."
+  },
+  {
+    "id": "garance-tue-2",
+    "cast": "garance",
+    "text": "Que le vent te garde."
+  },
+  {
+    "id": "garance-mal-1",
+    "cast": "garance",
+    "text": "Il en faut plus pour me désarçonner."
+  },
+  {
+    "id": "lucien-debut-1",
+    "cast": "lucien",
+    "text": "Des visiteurs ? Et je n’ai rien préparé."
+  },
+  {
+    "id": "lucien-debut-2",
+    "cast": "lucien",
+    "text": "Rangez vos armes, messieurs. Ou gardez-les, j’en fais collection."
+  },
+  {
+    "id": "lucien-critique-1",
+    "cast": "lucien",
+    "text": "Pardon, c’était presque trop facile."
+  },
+  {
+    "id": "lucien-tue-1",
+    "cast": "lucien",
+    "text": "Après vous."
+  },
+  {
+    "id": "lucien-tue-2",
+    "cast": "lucien",
+    "text": "Il ne sentira plus rien."
+  },
+  {
+    "id": "lucien-mal-1",
+    "cast": "lucien",
+    "text": "Attention, c’est mon plus beau gilet !"
+  },
+  {
+    "id": "ysolde-debut-1",
+    "cast": "ysolde",
+    "text": "Des ennemis. Tant mieux, je m’ennuyais."
+  },
+  {
+    "id": "ysolde-debut-2",
+    "cast": "ysolde",
+    "text": "Ne mourez pas. Ça me ferait de la peine."
+  },
+  {
+    "id": "ysolde-critique-1",
+    "cast": "ysolde",
+    "text": "Oh. Joli."
+  },
+  {
+    "id": "ysolde-tue-1",
+    "cast": "ysolde",
+    "text": "Dors, maintenant."
+  },
+  {
+    "id": "ysolde-tue-2",
+    "cast": "ysolde",
+    "text": "Encore un qui va me hanter."
+  },
+  {
+    "id": "ysolde-mal-1",
+    "cast": "ysolde",
+    "text": "Le rouge ne me va pas du tout."
+  },
+  {
+    "id": "orme-debut-1",
+    "cast": "orme",
+    "text": "L’orage arrive. Et moi avec."
+  },
+  {
+    "id": "orme-debut-2",
+    "cast": "orme",
+    "text": "Le ciel n’aime pas qu’on nous bouscule."
+  },
+  {
+    "id": "orme-critique-1",
+    "cast": "orme",
+    "text": "Le tonnerre a parlé."
+  },
+  {
+    "id": "orme-tue-1",
+    "cast": "orme",
+    "text": "La terre le reprend."
+  },
+  {
+    "id": "orme-tue-2",
+    "cast": "orme",
+    "text": "Le vent l’emporte."
+  },
+  {
+    "id": "orme-mal-1",
+    "cast": "orme",
+    "text": "Je plie, mais je ne casse pas."
+  },
+  {
+    "id": "valere-debut-1",
+    "cast": "valere",
+    "text": "En garde ! Et souriez, on nous regarde."
+  },
+  {
+    "id": "valere-debut-2",
+    "cast": "valere",
+    "text": "Messieurs, je vous en prie, pas tous à la fois."
+  },
+  {
+    "id": "valere-critique-1",
+    "cast": "valere",
+    "text": "Touché ! En plein dedans."
+  },
+  {
+    "id": "valere-tue-1",
+    "cast": "valere",
+    "text": "Il était presque bon."
+  },
+  {
+    "id": "valere-tue-2",
+    "cast": "valere",
+    "text": "Un partout. Enfin, presque."
+  },
+  {
+    "id": "valere-mal-1",
+    "cast": "valere",
+    "text": "Aïe. Bien joué."
+  },
+  {
+    "id": "zelie-debut-1",
+    "cast": "zelie",
+    "text": "Reculez, ça va faire du bruit !"
+  },
+  {
+    "id": "zelie-debut-2",
+    "cast": "zelie",
+    "text": "J’ai justement quelque chose à essayer !"
+  },
+  {
+    "id": "zelie-critique-1",
+    "cast": "zelie",
+    "text": "Oh oui, ça marche !"
+  },
+  {
+    "id": "zelie-tue-1",
+    "cast": "zelie",
+    "text": "C’est noté !"
+  },
+  {
+    "id": "zelie-tue-2",
+    "cast": "zelie",
+    "text": "Il n’en reste pas grand-chose."
+  },
+  {
+    "id": "zelie-mal-1",
+    "cast": "zelie",
+    "text": "Ça, ce n’était pas prévu !"
+  },
+  {
+    "id": "maelys-debut-1",
+    "cast": "maelys",
+    "text": "Je les vois. Ils sont trop près."
+  },
+  {
+    "id": "maelys-debut-2",
+    "cast": "maelys",
+    "text": "Restez bas, je m’occupe des premiers."
+  },
+  {
+    "id": "maelys-critique-1",
+    "cast": "maelys",
+    "text": "Entre les deux yeux."
+  },
+  {
+    "id": "maelys-tue-1",
+    "cast": "maelys",
+    "text": "Je ne rate jamais deux fois."
+  },
+  {
+    "id": "maelys-tue-2",
+    "cast": "maelys",
+    "text": "Il ne courra plus."
+  },
+  {
+    "id": "maelys-mal-1",
+    "cast": "maelys",
+    "text": "Je suis touchée, mais je tiens."
+  },
+  {
+    "id": "homme-debut-1",
+    "cast": "homme",
+    "text": "Des ennemis nous attaquent !"
+  },
+  {
+    "id": "homme-debut-2",
+    "cast": "homme",
+    "text": "Tenez bon, compagnons !"
+  },
+  {
+    "id": "homme-critique-1",
+    "cast": "homme",
+    "text": "Celui-là, tu l’as senti passer !"
+  },
+  {
+    "id": "homme-tue-1",
+    "cast": "homme",
+    "text": "Et voilà, un ennemi de moins !"
+  },
+  {
+    "id": "homme-mal-1",
+    "cast": "homme",
+    "text": "Je suis blessé !"
+  },
+  {
+    "id": "femme-debut-1",
+    "cast": "femme",
+    "text": "Des ennemis nous attaquent !"
+  },
+  {
+    "id": "femme-debut-2",
+    "cast": "femme",
+    "text": "Tenez bon, tout le monde !"
+  },
+  {
+    "id": "femme-critique-1",
+    "cast": "femme",
+    "text": "Prends ça !"
+  },
+  {
+    "id": "femme-tue-1",
+    "cast": "femme",
+    "text": "Un de moins !"
+  },
+  {
+    "id": "femme-mal-1",
+    "cast": "femme",
+    "text": "Je suis blessée !"
+  },
+  {
+    "id": "midi-1",
+    "cast": "midi",
+    "text": "Bonjour. Je suis Midi."
+  },
+  {
+    "id": "midi-2",
+    "cast": "midi",
+    "text": "Bonjour. Vous avez été raisonnables, et j’ai tenu parole."
+  },
+  {
+    "id": "midi-3",
+    "cast": "midi",
+    "text": "Asseyez-vous. Non ? Comme vous voudrez."
+  },
+  {
+    "id": "midi-4",
+    "cast": "midi",
+    "text": "Merci d’être venus. Sincèrement."
+  },
+  {
+    "id": "elite-1",
+    "cast": "chef-f",
+    "text": "Je vous ai gardé une place. Au bord."
+  },
+  {
+    "id": "elite-2",
+    "cast": "chef-m",
+    "text": "Vous êtes en retard. De quatre secondes. Feu."
+  },
+  {
+    "id": "elite-3",
+    "cast": "chef-m",
+    "text": "En mesure, mes sœurs !"
+  },
+  {
+    "id": "elite-4",
+    "cast": "chef-f",
+    "text": "Tenez-vous droits, les enfants, on vous regarde !"
+  },
+  {
+    "id": "cri-1",
+    "cast": "chef-m",
+    "text": "Contrôle ! Rangez-vous !"
+  },
+  {
+    "id": "cri-2",
+    "cast": "chef-m",
+    "text": "Tout se démonte !"
+  },
+  {
+    "id": "cri-3",
+    "cast": "chef-f",
+    "text": "Ici ! Regardez ici !"
+  },
+  {
+    "id": "cri-4",
+    "cast": "chef-f",
+    "text": "Contrôle général. Vos papiers, votre charge, et la date."
+  },
+  {
+    "id": "cri-5",
+    "cast": "chef-m",
+    "text": "On vous attendait."
+  },
+  {
+    "id": "cri-6",
+    "cast": "chef-m",
+    "text": "Midi ! Midi pour tous !"
+  },
+  {
+    "id": "midi-5",
+    "cast": "midi",
+    "text": "Bonjour. Ne dites rien : nous nous sommes déjà vus."
+  },
+  {
+    "id": "midi-6",
+    "cast": "midi",
+    "text": "J’ai remis les chaises. Les mêmes, vous voyez."
+  },
+  {
+    "id": "midi-7",
+    "cast": "midi",
+    "text": "Trois fois que je vous reçois, et trois fois que je vous attends trop près."
+  },
+  {
+    "id": "midi-8",
+    "cast": "midi",
+    "text": "Je calcule très bien, vous savez."
+  },
+  {
+    "id": "midi-9",
+    "cast": "midi",
+    "text": "Je ne vous propose rien."
+  },
+  {
+    "id": "midi-10",
+    "cast": "midi",
+    "text": "Pas de chaise, non."
+  },
+  {
+    "id": "midi-11",
+    "cast": "midi",
+    "text": "Vous en avez laissé partir sans les regarder."
+  },
+  {
+    "id": "midi-12",
+    "cast": "midi",
+    "text": "Trois éclats."
+  },
+  {
+    "id": "midi-13",
+    "cast": "midi",
+    "text": "Je viens avec vous, cette fois."
+  },
+  {
+    "id": "midi-14",
+    "cast": "midi",
+    "text": "On me dit que vous êtes arrivés jusqu’à lui, plusieurs fois."
+  }
+]

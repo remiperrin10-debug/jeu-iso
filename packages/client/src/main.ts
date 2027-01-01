@@ -43,6 +43,7 @@ import './ui/hud.css';
 import { holdDice, rollsDie } from './ui/diceGate.ts';
 import './ui/pages.css';
 import './ui/talk.css';
+import { TurnBanner } from './ui/turnBanner.ts';
 
 installTips();
 
@@ -170,6 +171,7 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
       : {}),
   });
   new SpeedBar(session, game);
+  new TurnBanner(game);
   new ViewBar(session, game);
   if (session.state.survival) new HeroStrip(session, game);
   // Lot 6 : réactions en direct et points de sauvegarde.

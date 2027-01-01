@@ -423,3 +423,66 @@ body:has(.rr-orders:not(.hidden)) .tk.fight {
     font-size: 16px;
   }
 }
+
+/* À qui le tour (ui/turnBanner.ts). */
+.tb {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--sous-initiative, 84px) + 46px);
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 26px 4px 8px;
+  color: #f6e4b8;
+  font-family: Cinzel, serif;
+  background: linear-gradient(90deg, rgba(20, 12, 7, 0.94) 60%, rgba(20, 12, 7, 0));
+  border-left: 4px solid #ffd45e;
+  opacity: 0;
+  transform: translate(-50%, -14px);
+  transition:
+    opacity 0.25s,
+    transform 0.25s;
+  pointer-events: none;
+}
+.tb.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+.tb .gp-portrait {
+  width: 52px;
+  height: 58px;
+  object-fit: cover;
+}
+.tb span {
+  display: grid;
+}
+.tb small {
+  color: #ffd45e;
+  font-size: 13px;
+}
+.tb b {
+  font-size: 26px;
+  line-height: 1.1;
+  text-shadow: 0 2px 4px #000;
+}
+.tb:not(.mine) {
+  padding: 2px 18px 2px 6px;
+  gap: 8px;
+}
+.tb:not(.mine) .gp-portrait {
+  width: 30px;
+  height: 34px;
+}
+.tb:not(.mine) b {
+  font-size: 16px;
+}
+.tb.foe {
+  border-left-color: #d8402c;
+}
+.tb.foe b {
+  color: #f0b6a6;
+}
+.tb.ally {
+  border-left-color: #7fc4ff;
+}

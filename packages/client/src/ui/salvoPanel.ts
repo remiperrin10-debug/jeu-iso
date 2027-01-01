@@ -1,5 +1,5 @@
 /**
- * Rogue Riders, lots 8 et D : la salve, avant l'abordage. On clique ce que l'on vise sur le char
+ * Rogue Riders : avant l'abordage, on place les siens, puis c'est la salve. On clique ce que l'on vise sur le char
  * lui-même ; la fenêtre du bas ne dit que l'essentiel. Le trait part, puis l'ennemi répond.
  */
 import {
@@ -97,14 +97,8 @@ export function salvoPanel(v: SalvoView): HTMLElement[] {
     h(
       'div',
       { class: 'gp-head' },
-      h('span', { class: 'gp-title' }, 'La salve'),
-      h(
-        'span',
-        { class: 'gp-sub' },
-        n > 0
-          ? `${n} tir${n > 1 ? 's' : ''} de baliste. Cliquez ce que vous visez, sur un char.`
-          : 'Plus rien à tirer.',
-      ),
+      h('span', { class: 'gp-title' }, 'Chacun à sa place !'),
+      h('span', { class: 'gp-sub' }, 'Un portrait, puis une case du convoi.'),
     ),
     h(
       'div',
@@ -120,6 +114,13 @@ export function salvoPanel(v: SalvoView): HTMLElement[] {
               h('p', {}, note.text),
             )
           : null,
+        n > 0
+          ? h(
+              'p',
+              { class: 'gp-hint' },
+              `${n} tir${n > 1 ? 's' : ''} de baliste : cliquez ce que vous visez, sur un char.`,
+            )
+          : null,
         h(
           'p',
           { class: 'gp-hint' },
@@ -128,7 +129,7 @@ export function salvoPanel(v: SalvoView): HTMLElement[] {
             : 'En face, personne n’a de quoi répondre.',
         ),
       ),
-      button(n > 0 ? 'À l’abordage, sans tirer' : 'À l’abordage', v.go, { primary: n === 0 }),
+      button(n > 0 ? 'Prêts, sans tirer' : 'Prêts', v.go, { primary: n === 0 }),
     ),
   ];
 }

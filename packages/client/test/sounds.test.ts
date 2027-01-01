@@ -2,7 +2,17 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Creature, GameState } from '@jeu-iso/shared';
-import { BOSSES, NATURAL_WEAPONS, WEAPONS, createWorld } from '@jeu-iso/shared';
+import {
+  BOSSES,
+  ELITES,
+  FIRST_CAPTAINS,
+  FIRST_RIDERS,
+  NATURAL_WEAPONS,
+  NEXT_RIDERS,
+  PURSUITS,
+  WEAPONS,
+  createWorld,
+} from '@jeu-iso/shared';
 import { ALL_FILES } from '../src/audio/catalog.ts';
 import {
   bossCue,
@@ -16,6 +26,7 @@ import {
   weaponNamed,
 } from '../src/audio/cues.ts';
 import { PLAYLISTS, TRACKS } from '../src/audio/tracks.ts';
+import { VOICE_LINES, barkOf, voiceFor } from '../src/audio/voices.ts';
 
 const SOUNDS = new URL('../public/sons/', import.meta.url);
 const files = (dir: string): string[] =>
@@ -33,6 +44,30 @@ const t = (id: string) => {
 const of = (id: string, over: Partial<Creature> = {}): Creature =>
   ({ id, templateId: id, side: 'enemy', ...over }) as Creature;
 const plain = { critical: false, far: false };
+
+describe('voix', () => {
+  it('chaque phrase a son fichier, et l’inverse', () => {
+    const dir = new URL('../public/voix/', import.meta.url);
+    const there = readdirSync(dir).map((f) => f.replace('.mp3', ''));
+    expect(there.sort()).toEqual(VOICE_LINES.map((l) => l.id).sort());
+  });
+  it('tous les Capitaines et les Riders ont de quoi crier', () => {
+    for (const k of ['debut', 'critique', 'tue', 'mal'] as const)
+      for (const id of [...FIRST_CAPTAINS, ...FIRST_RIDERS, ...NEXT_RIDERS, 'grisk'])
+        expect(barkOf(id, 'm', k), `${id} ${k}`).toBeTruthy();
+  });
+  it('ce que disent les chefs est bien dans le jeu', () => {
+    const said = [
+      ...PURSUITS.flatMap((p) => [p.speech ?? '', p.cry ?? '']),
+      ...Object.values(ELITES).map((e) => e.cry),
+    ];
+    for (const l of VOICE_LINES.filter((x) => /^(elite|cri)-[1-5]$/.test(x.id)))
+      expect(
+        said.some((t) => voiceFor(t)?.id === l.id),
+        l.text,
+      ).toBe(true);
+  });
+});
 
 describe('fichiers', () => {
   it('chaque bruitage du catalogue a son fichier, et l’inverse', () => {

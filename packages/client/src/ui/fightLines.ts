@@ -2,7 +2,7 @@
  * Ce que dit la petite fenêtre du bas pendant un combat de la Route : les coups, un par ligne, avec les
  * mots de la table. Une créature que l'on ne voit pas n'y est pas nommée.
  */
-import type { GameEvent, GameState } from '@jeu-iso/shared';
+import type { Creature, GameEvent } from '@jeu-iso/shared';
 import type { TalkLine } from './talk.ts';
 
 const VERDICTS: Readonly<Record<string, string>> = {
@@ -22,15 +22,15 @@ export const toneOf = (degree: string): string =>
         : 'worst';
 
 export function fightLine(
-  s: GameState,
+  find: (id: string) => Creature | undefined,
   e: GameEvent,
-  seen: (id: string) => boolean,
+  seen: (c: Creature) => boolean,
 ): TalkLine | null {
   const name = (id: string | undefined): string => {
-    const c = id ? s.creatures.find((x) => x.id === id) : undefined;
-    return !c ? '' : seen(c.id) ? c.name : 'Quelque chose';
+    const c = id ? find(id) : undefined;
+    return !c ? '' : seen(c) ? c.name : 'Quelque chose';
   };
-  const ours = (id: string): boolean => s.creatures.find((c) => c.id === id)?.side === 'party';
+  const ours = (id: string): boolean => find(id)?.side === 'party';
   switch (e.type) {
     case 'roll': {
       const d = e.detail;

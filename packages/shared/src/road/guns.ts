@@ -146,9 +146,6 @@ export const ourGuns = (s: GameState): Creature[] =>
 export const theirGuns = (s: GameState): RoadVehicle[] =>
   chariotsOf(s).filter((v) => gunReady(s, v));
 
-/** Une salve n'a lieu que si quelqu'un a de quoi tirer. */
-export const salvoDue = (s: GameState): boolean =>
-  chariotsOf(s).length > 0 && ourGuns(s).length + theirGuns(s).length > 0;
 
 export const SALVO_AIMS: Readonly<Record<SalvoAim, { name: string; text: string }>> = {
   hull: {
@@ -185,7 +182,9 @@ export function openSalvo(ctx: Ctx): void {
   // Chacun vise ailleurs : le meilleur coup, puis les wagons de la queue.
   const spare = [...wagonsOf(s)].reverse();
   road.salvo = {
-    left: ourGuns(s).flatMap((c) => (hasCard(s, 'salve') ? [c.id, c.id] : [c.id])),
+    left: chariotsOf(s).length
+      ? ourGuns(s).flatMap((c) => (hasCard(s, 'salve') ? [c.id, c.id] : [c.id]))
+      : [],
     threats: theirGuns(s).flatMap((v, i) => {
       const w = spare[i - 1];
       const p = i === 0 || !w ? at : { x: w.x + 3, y: w.y + 1 };
@@ -194,8 +193,10 @@ export function openSalvo(ctx: Ctx): void {
     notes: [],
   };
   road.step = 'salvo';
+  // Le Capitaine d'abord : on place les siens un par un.
+  s.selectedIds = [s.survival?.heroId ?? ''].filter(Boolean);
   ctx.events.push({ type: 'inSight' });
-  log(ctx, 'turn', 'Ils sont encore loin. C’est le moment de tirer.');
+  log(ctx, 'turn', 'Ils sont encore loin. Chacun court à sa place.');
 }
 
 export interface SalvoOdds {

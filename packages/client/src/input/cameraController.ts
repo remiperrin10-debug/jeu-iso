@@ -23,8 +23,8 @@ function covered(x: number, y: number): boolean {
 
 /**
  * Caméra (F4) : ZQSD et flèches pour défiler, glisser avec le clic droit, ou souris au bord de
- * l'écran (réglage `edge`). Pas de zoom à la main :
- * la vue est figée, comme dans Baldur's Gate 2 (voir `keepFraming` dans WorldScene).
+ * l'écran (réglage `edge`). La vue est figée, comme dans Baldur's Gate 2 (`keepFraming` dans
+ * WorldScene), sauf en poursuite où la molette l'approche (`wheelZoom`, réglage `zoom`).
  * Les lettres sont lues par leur code de touche : sur un clavier AZERTY, ZQSD tombe sous la main gauche.
  */
 export class CameraController {

@@ -85,6 +85,12 @@ export function soundSettings(): HTMLElement {
   );
   // Au lâcher du curseur : un coup d'épée, pour juger.
   effects.addEventListener('change', () => sound.play('lame'));
+  const voices = slider(
+    'Voix',
+    () => settings().voices,
+    (v) => changeSettings({ voices: v }),
+  );
+  voices.addEventListener('change', () => sound.speak('garance-debut-2', true));
   const el = h(
     'div',
     { class: 'gm-sound' },
@@ -95,6 +101,7 @@ export function soundSettings(): HTMLElement {
       (v) => changeSettings({ music: v }),
     ),
     effects,
+    voices,
     h(
       'details',
       {},
@@ -154,6 +161,10 @@ export function credits(): HTMLElement[] {
     part(
       'Bruitages',
       'Montés pour ce jeu à partir de sons sous licence CC0 1.0 : rubberduck (OpenGameArt), Kenney (kenney.nl), Ben Burnes, et l’orchestre échantillonné VSCO 2 Community Edition (Versilian Studios).',
+    ),
+    part(
+      'Voix',
+      'Voix de synthèse Piper, fabriquées d’avance. Femme : base SIWIS (J. Yamagishi, P.-E. Honnet, P. Garner, A. Lazaridis, Université d’Édimbourg), licence CC BY 4.0. Homme : French Single Speaker Speech Dataset, CC0. Hauteur, débit et effets changés pour le jeu.',
     ),
     part(
       'Images',

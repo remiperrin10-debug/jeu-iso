@@ -20,7 +20,11 @@ export function approachPanel(v: ApproachView): HTMLElement[] {
       'div',
       { class: 'gp-body' },
       h('h3', {}, 'Si l’on se bat'),
-      h('p', { class: 'gp-hint' }, `${scene.aim} Vos ouvrages se posent sur les wagons.`),
+      h(
+        'p',
+        { class: 'gp-hint' },
+        `${scene.aim} Vos ouvrages se posent sur les wagons, et chacun se place où il veut : un portrait, puis une case.`,
+      ),
       ...aidLine(v.state),
       v.works(),
     ),

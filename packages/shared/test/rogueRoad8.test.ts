@@ -148,10 +148,25 @@ describe('La salve', () => {
     expect(h.combat?.round).toBe(1);
   });
 
-  it('sans artillerie d’aucun côté, pas de salve', () => {
-    const s = facing('meute', depart({ wagons: ['plateau', 'serre', 'dortoir'] }, false));
+  it('sans artillerie, on se place quand même avant l’abordage : sur le convoi, pas ailleurs', () => {
+    let s = facing('meute', depart({ wagons: ['plateau', 'serre', 'dortoir'] }, false));
     expect(ourGuns(s)).toHaveLength(0);
+    expect(road(s).step).toBe('salvo');
+    expect(road(s).salvo?.left).toEqual([]);
+    const id = s.survival?.heroId ?? '';
+    expect(s.selectedIds).toEqual([id]);
+    const at = (x: GameState) =>
+      x.creatures.find((c) => c.id === id)?.pos ?? { x: 0, y: 0, layer: 0 };
+    const from = at(s);
+    const free = [-1, 1]
+      .map((d) => ({ ...from, x: from.x + d }))
+      .find((p) => !s.creatures.some((c) => !c.dead && c.pos.x === p.x && c.pos.y === p.y));
+    if (!free) throw new Error();
+    s = apply(s, { type: 'move', characterId: id, path: [from, free] }, world);
+    expect(at(s)).toEqual(free);
+    s = apply(s, { type: 'roadSalvo' }, world);
     expect(road(s).step).toBe('chase');
+    expect(s.combat?.round).toBe(1);
   });
 
   it('briser le mangonneau le fait taire ; sinon il répond là où il l’a annoncé', () => {

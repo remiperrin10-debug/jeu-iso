@@ -130,7 +130,10 @@ import {
   evaluateStrike,
   findPath,
   inMeleeReach,
+  captainGender,
   isHero,
+  onConvoy,
+  riderGender,
   leapFeet,
   SHADE_RANGE,
   hasTrait,
@@ -219,6 +222,10 @@ import { labelAmong } from '../render/labels.ts';
 import { chasmMist } from '../render/mist.ts';
 import { DICE_MS, diceHeld, holdDice, rollsDie } from '../ui/diceGate.ts';
 import type { RollEvent } from '../ui/diceGate.ts';
+import { TurnHalo } from '../render/turnHalo.ts';
+import type { TurnNews } from '../ui/turnBanner.ts';
+import { barkOf, voiceFor } from '../audio/voices.ts';
+import type { Bark } from '../audio/voices.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
 import { fightLine, toneOf, verdictOf } from '../ui/fightLines.ts';
 import { settings } from '../settings.ts';
@@ -342,6 +349,8 @@ const PROMPT_H = 130;
 /** Ralenti à la mort d'un héros ou d'un boss. */
 const SLOW = 0.35;
 const SLOW_MS = 1500;
+/** Le dernier coup d'un combat. */
+const FINALE = 0.3;
 /** Attaquer un allié : le second clic ne compte qu'après ce délai. */
 const FRIEND_MS = 500;
 const LEAP_COLOR = 0x5fe3ff;
@@ -407,7 +416,9 @@ const lastSlotX = (s: GameState): number => slotX(s, lastSlot(s));
 /** Hauteur que prend en bas la fenêtre « Que tente le Cocher ? ». */
 const ORDERS_PX = 230;
 /** Étapes où la fenêtre de la halte occupe la gauche. */
-const HALTED: readonly string[] = ['crew', 'halt', 'approach'];
+const HALTED: readonly string[] = ['crew', 'halt'];
+/** La fenêtre de dialogue occupe le bas. */
+const TALKING: readonly string[] = ['approach', 'event', 'offer', 'night'];
 
 export class WorldScene extends Phaser.Scene {
   private session!: Session;
@@ -439,6 +450,8 @@ export class WorldScene extends Phaser.Scene {
   private debug!: DebugOverlay;
   private cameraCtl!: CameraController;
   private range!: RangeOverlay;
+  /** Celui dont c'est le tour. */
+  private halo!: TurnHalo;
   /** Aperçu de zone de sort, ou cases d'arrivée d'un Bond. */
   private area!: TileOverlay;
   /** Zones persistantes (Graisse). */
@@ -544,6 +557,10 @@ export class WorldScene extends Phaser.Scene {
     this.preview = new PathPreview(this);
     this.debug = new DebugOverlay(this);
     this.range = new RangeOverlay(this);
+    this.halo = new TurnHalo(this);
+    this.input.on('wheel', (p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) =>
+      this.wheelZoom(p, dy),
+    );
     this.zones = new TileOverlay(this, 0.4);
     this.darkZones = new TileOverlay(this, 0.45);
     this.zoneArt = new ZoneArt(this);
@@ -816,8 +833,22 @@ export class WorldScene extends Phaser.Scene {
     return this.playing || this.anyMoving || this.transitioning || this.pendingTransition;
   }
 
+  /**
+   * Partis de la partie, mais pas encore de l'écran : à la fin d'un combat les règles retirent les
+   * vaincus d'un coup, alors que leur dernier coup reste à jouer.
+   */
+  private readonly departed = new Map<string, Creature>();
+  private present: readonly Creature[] = [];
+  private noteDeparted(): void {
+    const now = this.session.state.creatures;
+    const ids = new Set(now.map((c) => c.id));
+    for (const c of this.present) if (!ids.has(c.id)) this.departed.set(c.id, c);
+    for (const id of ids) this.departed.delete(id);
+    this.present = now;
+  }
+
   private creature(id: string): Creature | undefined {
-    return this.session.state.creatures.find((c) => c.id === id);
+    return this.session.state.creatures.find((c) => c.id === id) ?? this.departed.get(id);
   }
 
   private labelOf(c: Creature): string {
@@ -884,6 +915,8 @@ export class WorldScene extends Phaser.Scene {
     this.refreshZones();
     this.hoverKey = '';
     this.rangeKey = '#';
+    this.present = this.session.state.creatures;
+    this.lightActive();
     this.game.events.emit('map-displayed', index.def.id);
   }
 
@@ -1476,7 +1509,7 @@ export class WorldScene extends Phaser.Scene {
     // Et le bandeau de la poursuite, en haut.
     const top = panel ? 0 : 70;
     // Un écran très large serait trop bas : les deux bords de la route doivent tenir aussi.
-    const zoom = Phaser.Math.Clamp(
+    let zoom = Phaser.Math.Clamp(
       Math.min(
         ((width - left) * (panel ? 44 : 33)) / 2050 / end,
         (height - top) / ((end + 19) * 16 + 60),
@@ -1484,6 +1517,9 @@ export class WorldScene extends Phaser.Scene {
       ROAD_ZOOM_MIN,
       ROAD_ZOOM_MAX,
     );
+    const near = panel || TALKING.includes(this.session.state.road?.step ?? '') ? 1 : this.closer;
+    if (near === 1) this.closer = 1;
+    zoom *= near;
     this.framed = { covered, panel, key: this.frameKey() };
     cam.zoomTo(zoom, 700, 'Sine.easeInOut', true);
     const at = gridToScreen(end / 2 - 0.5, 10.6, 1);
@@ -1522,7 +1558,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.busy || this.wasAt || this.framed?.key === this.frameKey()) return;
     const step = this.session.state.road?.step ?? '';
     const last = this.framed ?? {
-      covered: step === 'salvo' ? 170 : 0,
+      covered: step === 'salvo' ? 230 : TALKING.includes(step) ? 310 : 0,
       panel: HALTED.includes(step),
     };
     this.frameRoad(last.covered, last.panel);
@@ -1555,14 +1591,15 @@ export class WorldScene extends Phaser.Scene {
     }
     if (road?.step === 'salvo' && !this.busy) {
       const now = `salve${road.trip?.at ?? road.stage ?? ''}`;
-      if (now !== this.haltSeen) this.frameRoad(170);
+      if (now !== this.haltSeen) this.frameRoad(230);
       this.haltSeen = now;
     }
-    if (!road || !HALTED.includes(road.step) || this.queue.length > 0) return;
+    const told = !!road && TALKING.includes(road.step);
+    if (!road || (!told && !HALTED.includes(road.step)) || this.queue.length > 0) return;
     const key = `${road.step}${road.stage ?? 1}:${road.vehicles.length}`;
     if (key === this.haltSeen) return;
     this.haltSeen = key;
-    this.frameRoad(0, true);
+    this.frameRoad(told ? 310 : 0, !told);
   }
   private haltSeen = '';
 
@@ -1580,7 +1617,9 @@ export class WorldScene extends Phaser.Scene {
     const at = this.wasAt;
     if (!at) return;
     this.wasAt = null;
-    this.cameras.main.pan(at.x, at.y, 450, 'Sine.easeInOut', true);
+    const cam = this.cameras.main;
+    cam.pan(at.x, at.y, 450, 'Sine.easeInOut', true);
+    if (cam.zoom !== at.zoom) cam.zoomTo(at.zoom, 450, 'Sine.easeInOut', true);
   }
 
   private readonly assault = new Assault();
@@ -1605,9 +1644,19 @@ export class WorldScene extends Phaser.Scene {
       this.goSee({ x: mid('x'), y: mid('y') }, 700);
       if (this.road) sound.play('roues', { volume: 0.8 });
     }
-    const back = this.time.delayedCall(1700, () => this.lookBack());
+    // Le temps se suspend pendant qu'on les découvre.
+    if (this.road) {
+      this.setPace(SLOW);
+      this.moaned.clear();
+      window.setTimeout(
+        () => this.bark(this.creature(s.survival?.heroId ?? ''), 'debut', true),
+        500,
+      );
+    }
+    const back = window.setTimeout(() => this.lookBack(), 1700);
     this.assault.play(s, this.session.world, assaultText(s, wave), () => {
-      back.remove();
+      window.clearTimeout(back);
+      if (this.pace === SLOW) this.setPace(1);
       this.lookBack();
       done();
     });
@@ -1965,6 +2014,7 @@ export class WorldScene extends Phaser.Scene {
   // Lecture des événements
 
   private onStateChange(_state: GameState, events: GameEvent[], meta: SessionMeta): void {
+    this.noteDeparted();
     this.hoverKey = '';
     this.rangeKey = '#';
     this.refreshZones();
@@ -2169,15 +2219,16 @@ export class WorldScene extends Phaser.Scene {
 
   /** Le coup s'écrit dans la petite fenêtre du bas. */
   private tell(e: GameEvent): void {
-    const line = fightLine(this.session.state, e, (id) => {
-      const c = this.creature(id);
-      return !!c && this.shownCreature(c);
-    });
+    const line = fightLine(
+      (id) => this.creature(id),
+      e,
+      (c) => this.shownCreature(c),
+    );
     if (line) this.game.events.emit('fight-line', line);
   }
 
   /** Le dé roule d'abord ; le geste, le chiffre et la suite ne viennent qu'une fois qu'il est posé. */
-  private rollDie(e: RollEvent, next: (ms: number) => void): void {
+  private rollDie(e: RollEvent, next: (ms: number) => void, last = false): void {
     const c = this.creature(e.creatureId);
     const on = e.targetId && e.targetId !== e.creatureId ? this.creature(e.targetId) : undefined;
     const d = e.detail;
@@ -2195,13 +2246,115 @@ export class WorldScene extends Phaser.Scene {
       DICE_MS[speed],
       () => {
         this.freeDice();
+        if (last) this.startFinale(e);
+        if (d.degree === 'critSuccess' && on?.side === 'enemy') this.bark(c, 'critique');
         this.playRoll(e, next);
       },
     );
   }
 
+  /** Partie reprise en plein combat : on montre tout de suite à qui le tour. */
+  private lightActive(): void {
+    const combat = this.session.state.combat;
+    const c = combat && !combat.outcome ? this.creature(combat.activeId) : undefined;
+    const v = c ? this.views.get(c.id) : undefined;
+    if (!c || !v || !this.shownCreature(c)) return this.halo.off();
+    this.halo.on(v, this.session.canControl(c.id) ? 'mine' : c.side === 'party' ? 'ally' : 'foe');
+  }
+
+  // --- Le dernier coup ---------------------------------------------------------------------------
+
+  private finale = false;
+  /** Plus rien à jouer que la victoire : ce coup est le dernier, on le regarde au ralenti. */
+  private lastBlow(e: GameEvent): boolean {
+    if (this.finale || this.skipFrom) return false;
+    if (e.type !== 'roll' && e.type !== 'damage') return false;
+    if (!this.queue.some((x) => x.type === 'combatEnded' && x.result === 'victory')) return false;
+    if (!this.queue.some((x) => x.type === 'creatureDown')) return false;
+    return !this.queue.some(
+      (x) => x.type === 'roll' || (e.type === 'damage' && x.type === 'damage'),
+    );
+  }
+  private startFinale(e: GameEvent): void {
+    this.finale = true;
+    const at = this.fxPoint('targetId' in e ? e.targetId : 'creatureId' in e ? e.creatureId : '');
+    const cam = this.cameras.main;
+    this.wasAt ??= { x: cam.midPoint.x, y: cam.midPoint.y, zoom: cam.zoom };
+    if (at) {
+      cam.pan(at.x, at.y + 20, 420, 'Sine.easeInOut', true);
+      cam.zoomTo(Math.min(1.5, cam.zoom * 1.5), 420, 'Sine.easeInOut', true);
+    }
+    sound.hush(1.6);
+    this.setPace(FINALE);
+    // Quoi qu'il arrive ensuite, le temps reprend.
+    window.setTimeout(() => this.endFinale(), 6000);
+  }
+  private endFinale(): void {
+    if (!this.finale) return;
+    this.finale = false;
+    this.setPace(1);
+    this.lookBack();
+  }
+
+  /** La vue s'approche un instant de celui qui va jouer, puis revient : on sait où regarder. */
+  private nod(v: CharacterView): void {
+    if (this.wasAt || this.cameraCtl.isDragging) return;
+    const cam = this.cameras.main;
+    const from = { x: cam.midPoint.x, y: cam.midPoint.y, zoom: cam.zoom };
+    this.wasAt = from;
+    const x = from.x + (v.feet.x - from.x) * 0.3;
+    const y = from.y + (v.feet.y - from.y) * 0.3;
+    cam.pan(x, y, 260, 'Sine.easeOut', true);
+    cam.zoomTo(from.zoom * 1.1, 260, 'Sine.easeOut', true);
+    window.setTimeout(() => {
+      if (this.wasAt !== from) return;
+      this.wasAt = null;
+      cam.pan(from.x, from.y, 380, 'Sine.easeInOut', true);
+      cam.zoomTo(from.zoom, 380, 'Sine.easeInOut', true);
+    }, 460);
+  }
+
+  // --- Zoom en poursuite -------------------------------------------------------------------------
+
+  /** Ce que le joueur a ajouté au cadrage du jeu : 1, la vue d'ensemble. */
+  private closer = 1;
+  private wheelZoom(p: Phaser.Input.Pointer, dy: number): void {
+    if (!this.road || !settings().zoom || this.wasAt || this.finale || dy === 0) return;
+    const cam = this.cameras.main;
+    if (cam.zoomEffect.isRunning || cam.panEffect.isRunning) return;
+    const auto = cam.zoom / this.closer;
+    const closer = Phaser.Math.Clamp(this.closer * (dy < 0 ? 1.12 : 1 / 1.12), 0.8, 2.6);
+    // Le point sous la souris ne bouge pas.
+    const before = cam.getWorldPoint(p.x, p.y);
+    this.closer = closer;
+    cam.setZoom(auto * closer);
+    cam.preRender();
+    const after = cam.getWorldPoint(p.x, p.y);
+    cam.scrollX += before.x - after.x;
+    cam.scrollY += before.y - after.y;
+  }
+
+  // --- Voix --------------------------------------------------------------------------------------
+
+  private readonly moaned = new Set<string>();
+  /** Un des nôtres crie quelque chose ; pas à chaque fois, sauf `sure`. */
+  private bark(c: Creature | undefined, kind: Bark, sure = false): void {
+    const s = this.session.state;
+    if (!this.road || !c || this.skipFrom || c.side !== 'party' || c.npcAlly || c.structure) return;
+    if (!c.companion && c.id !== s.survival?.heroId) return;
+    if (!sure && Math.random() > 0.5) return;
+    const kit = s.survival?.hero?.kit;
+    const gender = c.companion ? riderGender(c.companion) : captainGender(kit);
+    const line = barkOf(c.companion ?? kit ?? '', gender, kind);
+    if (!line || !sound.speak(line.id)) return;
+    this.game.events.emit('fight-line', { who: c.name, text: `« ${line.text} »`, tone: 'note' });
+  }
+
+  /** Le dernier qui a tenté quelque chose : c'est lui qui crie quand un ennemi tombe. */
+  private striker: string | null = null;
   /** Le jet d'une créature : son élan, son tir, et le total au-dessus d'elle. */
   private playRoll(e: RollEvent, next: (ms: number) => void): void {
+    if (this.creature(e.creatureId)?.side === 'party') this.striker = e.creatureId;
     const c = this.creature(e.creatureId);
     const d = e.detail;
     // Habillage : élan de l'attaquant (les jets de sauvegarde ont aussi une source).
@@ -2257,6 +2410,7 @@ export class WorldScene extends Phaser.Scene {
     const e = this.queue.shift();
     if (!e) {
       this.playing = false;
+      this.departed.clear();
       this.wrecks = false;
       this.lookBack();
       this.catchUpRoad();
@@ -2274,7 +2428,10 @@ export class WorldScene extends Phaser.Scene {
     };
     const hide = COSMETIC.has(e.type) && (!!this.skipFrom || this.unseen(e));
     const rolled = rollsDie(this.session.state, e);
-    if (rolled && !hide && this.game.events.listenerCount('d20') > 0) return this.rollDie(e, next);
+    const last = this.lastBlow(e);
+    if (rolled && !hide && this.game.events.listenerCount('d20') > 0)
+      return this.rollDie(e, next, last);
+    if (last) this.startFinale(e);
     if (rolled) this.freeDice();
     if (this.road && (this.skipFrom || !hide)) this.tell(e);
     if (hide) return next(0);
@@ -2303,6 +2460,11 @@ export class WorldScene extends Phaser.Scene {
           this.fx.hit(at, c.structure ? 'wood' : dry ? 'bone' : 'blood', e.critical);
         }
         if (c) this.sayHit(c, e);
+        if (c && e.amount > 0 && c.hp > 0 && c.hp <= maxHpOf(this.session.world, c) * 0.35)
+          if (!this.moaned.has(c.id)) {
+            this.moaned.add(c.id);
+            this.bark(c, 'mal', true);
+          }
         if (c?.structure === 'heart' && e.amount > 0) {
           this.game.events.emit('heart-hit', e.amount);
           if (at)
@@ -2356,6 +2518,8 @@ export class WorldScene extends Phaser.Scene {
         const c = this.creature(e.creatureId);
         if (gone && (c?.structure || c?.summon)) this.fx.puff(gone, c.structure ? 1.4 : 1);
         if (c) this.sayOf(c.id, downCue(c, templateOf(this.session.world, c)));
+        if (c?.side === 'enemy' && !c.structure)
+          this.bark(this.creature(this.striker ?? ''), 'tue');
         this.float(
           c,
           c?.structure
@@ -2452,7 +2616,10 @@ export class WorldScene extends Phaser.Scene {
         // Déjà annoncé à la salve ou à l'arrivée de la vague : il ne reste que le choc.
         if (this.announced) {
           this.announced = false;
-          if (this.road) this.game.events.emit('banner', 'À l’abordage !');
+          if (this.road) {
+            this.game.events.emit('banner', 'À l’abordage !');
+            this.linger(900);
+          }
           this.clash();
           return next(700);
         }
@@ -2696,6 +2863,8 @@ export class WorldScene extends Phaser.Scene {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
         if (v) this.road?.shout(v.feet, e.text, this.cameras.main.zoom);
+        const voice = voiceFor(e.text);
+        if (v && voice) sound.speak(voice.id);
         return next(v ? 700 : 0);
       }
       case 'fell': {
@@ -2722,14 +2891,25 @@ export class WorldScene extends Phaser.Scene {
         // Lot 8 : la caméra ne va pas montrer une créature hors de vue.
         const tc = this.creature(e.creatureId);
         // Et elle ne bouge que si celui qui joue est hors de l'écran : une case garde sa place.
-        if (v && tc && this.shownCreature(tc) && !this.onScreen(v) && !this.wholeConvoy())
-          this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
+        const aside = v && tc && this.shownCreature(tc) && !this.onScreen(v) && !this.wholeConvoy();
+        if (aside) this.cameraCtl.centerOn(v.feet.x, v.feet.y - 20, true);
         this.setMode({ kind: 'auto' });
-        if (this.session.canControl(e.creatureId)) sound.play('tour');
-        return next(300);
+        const mine = this.session.canControl(e.creatureId);
+        if (mine) sound.play('tour');
+        // Bandeau et halo pour tous ; un temps d'arrêt seulement quand la main revient au joueur.
+        if (v && tc && this.shownCreature(tc) && !this.skipFrom) {
+          this.halo.on(v, mine ? 'mine' : tc.side === 'party' ? 'ally' : 'foe');
+          const news: TurnNews = { c: tc, mine, look: this.heroAncestry };
+          this.game.events.emit('turn-news', news);
+          if (mine && !aside) this.nod(v);
+        } else this.halo.off();
+        return next(mine ? 420 : 300);
       }
       case 'combatEnded':
         this.syncAll();
+        this.halo.off();
+        this.game.events.emit('turn-news', null);
+        this.endFinale();
         if (!this.session.state.survival) {
           if (e.result === 'victory') sound.play('vague-finie', { duck: true });
           sound.setMood(e.result === 'victory' ? 'calme' : 'defaite');
@@ -5472,6 +5652,15 @@ export class WorldScene extends Phaser.Scene {
         } else this.area.clear();
       }
     } else this.areaKey = 'spell';
+    // Avant une poursuite : les cases où l'on peut se placer.
+    if (state.road?.step === 'salvo' && !state.combat) {
+      const at = this.busy || !state.selectedIds.length ? '' : `place|${state.rev}`;
+      if (at === this.rangeKey) return;
+      this.rangeKey = at;
+      if (at) this.range.show(this.index, this.placeCells());
+      else this.range.clear();
+      return;
+    }
     const key = me && !this.busy && this.mode.kind === 'auto' ? `${state.rev}|${me.id}` : '';
     if (key === this.rangeKey) return;
     this.rangeKey = key;
@@ -5480,6 +5669,23 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     this.range.show(this.index, this.walkCells(me, state.combat.actionsLeft));
+  }
+
+  /** Le convoi, moins ce qui est déjà pris. */
+  private placeCells(): { cell: Cell; strides: number }[] {
+    const s = this.session.state;
+    const end = lastSlotX(s);
+    const taken = new Set(
+      s.creatures.filter((c) => !c.dead && c.mapId === s.mapId).map((c) => `${c.pos.x},${c.pos.y}`),
+    );
+    const out: { cell: Cell; strides: number }[] = [];
+    for (let y = 0; y < this.index.def.height; y++)
+      for (let x = 0; x < end; x++) {
+        if (!onConvoy({ x, y }) || taken.has(`${x},${y}`)) continue;
+        const cell = this.index.cellsAt(x, y).find((c) => c.walkable);
+        if (cell) out.push({ cell, strides: 1 });
+      }
+    return out;
   }
 
   /** Cases où ce personnage peut finir en `strides` actions Marcher au plus. */
@@ -5746,7 +5952,7 @@ export class WorldScene extends Phaser.Scene {
       if (text) this.game.events.emit('toast', text, 'info');
     }
     const pace = others ? settings().speed : 1;
-    if (pace === this.pace || this.pace === SLOW) return;
+    if (pace === this.pace || this.pace === SLOW || this.finale) return;
     this.setPace(pace);
   }
 
@@ -5776,6 +5982,7 @@ export class WorldScene extends Phaser.Scene {
     for (const v of this.views.values()) {
       v.setOccluded(isOccluded(this.mapView, v.feet, v.depth, v.gridPos.x, v.gridPos.y, works));
     }
+    this.halo.update(delta);
     this.road?.update(delta * this.pace, this.session.state);
     if (this.road || this.marks) this.game.events.emit('eye', this.cameras.main);
     this.drawThreads();
