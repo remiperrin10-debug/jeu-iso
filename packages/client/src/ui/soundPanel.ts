@@ -164,7 +164,7 @@ export function credits(): HTMLElement[] {
     ),
     part(
       'Voix',
-      'Voix de synthèse Piper, fabriquées d’avance. Femme : base SIWIS (J. Yamagishi, P.-E. Honnet, P. Garner, A. Lazaridis, Université d’Édimbourg), licence CC BY 4.0. Homme : French Single Speaker Speech Dataset, CC0. Hauteur, débit et effets changés pour le jeu.',
+      'Voix de synthèse (générées par IA) : Gemini 3.8 Flash TTS, dans Google AI Studio, enregistrées d’avance. Aucun acteur réel n’a été imité.',
     ),
     part(
       'Images',

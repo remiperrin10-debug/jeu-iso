@@ -7,10 +7,12 @@
  * Durées : un effet de 1 minute (10 rounds) prend fin au début du tour de son lanceur.
  */
 import { hasFind } from '../road/owned.ts';
+import { saddleWatch } from '../road/saddle.ts';
 import { foesOnRoad, moreToCome, roadRound, roadWatch } from '../road/pursuit.ts';
 import { ROAD_MAP, isRiding, pilotOf } from '../road/layout.ts';
 import { pursuitLoss, pursuitLost, pursuitWon } from '../road/setup.ts';
 import { soulTurn } from './heroPowers3.ts';
+import { sleightOfHand } from './twin.ts';
 import { fillHand, tidyThreads } from './heroPowers2.ts';
 import { dreadTouch, endDread, inDread } from './feats24.ts';
 import { savesAtTurnEnd } from './spells24.ts';
@@ -118,6 +120,7 @@ export function startCombat(ctx: Ctx, target: Creature): void {
   // Les engins n'ont encore rien tiré dans ce combat-ci.
   for (const c of s.creatures) {
     delete c.firedRound;
+    delete c.twice;
     if (s.road && c.structure) c.unloaded = [];
   }
   const totals: Record<string, number> = {};
@@ -296,6 +299,7 @@ export function startTurn(ctx: Ctx, id: string): void {
   }
   delete combat.beats;
   soulTurn(ctx, c);
+  sleightOfHand(ctx, c);
   if (id === ctx.s.survival?.heroId && canAct(c) && hasTrait(ctx.s, 'somme')) {
     const hand = fillHand(ctx);
     if (new Set(hand).size < hand.length) {
@@ -581,7 +585,10 @@ export function delayTurn(ctx: Ctx, intent: Extract<Intent, { type: 'delay' }>):
 export function settle(ctx: Ctx): void {
   // Boss passé sous la moitié de ses PV : la seconde phase part au coup même.
   if (ctx.s.combat && !ctx.s.combat.outcome) bossPhase(ctx);
-  if (ctx.s.road) roadWatch(ctx);
+  if (ctx.s.road) {
+    roadWatch(ctx);
+    saddleWatch(ctx);
+  }
   tidyThreads(ctx);
   for (let guard = 0; guard < 100; guard++) {
     if (checkOutcome(ctx)) return;
@@ -670,6 +677,7 @@ export function checkOutcome(ctx: Ctx): boolean {
       c.restraint = null;
       // Lot 7, étape 3 : et les états à durée (armure mystique comprise).
       clearEffects(c);
+      delete c.saddle;
       // Simplification du lot 2 (Soigner les blessures hors périmètre) : le groupe récupère tout.
       // Lot 2b : les points de focalisation reviennent (Refocaliser, 10 minutes), pas les emplacements.
       if (c.spellcasting) c.spellcasting.focusPoints = t.spellcasting?.focus?.points ?? 0;

@@ -4,7 +4,7 @@
  */
 import { blocksMovement, evaluateStrike, occupant, templateOf } from '../combat/core.ts';
 import { leapTargets } from '../combat/actions.ts';
-import { blazeTargets, isBound, litProblem, onlookers, wordsLeft } from '../combat/heroPowers4.ts';
+import { blazeCost, blazeTargets, isBound, litProblem, wordsLeft } from '../combat/heroPowers4.ts';
 import { immobilizedByEffect } from '../combat/effects.ts';
 import { trapAt } from '../combat/traps.ts';
 import { DRIVER_ID, MIDI_ID, TORCH_ID } from '../data/roadFoes.ts';
@@ -64,9 +64,8 @@ function planHero(s: GameState, world: World, me: Creature): Plan | null {
   if (me.id !== s.survival?.heroId || me.prone) return null;
   if (!litProblem(s)) {
     const n = blazeTargets(s, world).length;
-    const seen = onlookers(s, world).length > 0;
-    if (seen && (n >= 3 || (n >= 2 && me.hp < 20)))
-      return { type: 'ignite', creatureId: me.id, note: `${me.name} fait son numéro.` };
+    if (n >= 2 && (s.combat?.actionsLeft ?? 0) >= blazeCost(s))
+      return { type: 'ignite', creatureId: me.id, note: `${me.name} fait son moulinet.` };
   }
   if (!isBound(s, me) || isParked(s) || wordsLeft(s) < 1) return null;
   const plan = pilotChoice(s, me);

@@ -915,15 +915,14 @@ export class RoadView {
     }
     const bad = ['ram', 'hook', 'haul', 'close', 'fire', 'charge'].includes(v.plan?.kind ?? '');
     const { w, h } = vehicleSize(v.kind);
-    // Pendant la salve, les cibles sont au-dessus des chars : leur nom passe dessous, à gauche.
-    const up = (wagon || v.side === 'north') && (wagon || !far);
+    const up = wagon || v.side === 'north';
     const p = up
       ? gridToScreen(v.x + w / 2 - 0.5, v.y - 0.8, DECK + (wagon ? 3 : 5.6))
       : gridToScreen(v.x + w / 2 - 0.5, v.y + h + 0.3, 0);
     t.setText(text)
       .setVisible(true)
-      .setOrigin(far && !wagon ? 1 : 0.5, up ? 1 : 0)
-      .setPosition(far && !wagon ? p.x - 46 : p.x, p.y)
+      .setOrigin(0.5, up ? 1 : 0)
+      .setPosition(p.x, p.y)
       .setColor(
         v.own
           ? v.leaving !== undefined

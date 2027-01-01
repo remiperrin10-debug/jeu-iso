@@ -5,9 +5,16 @@
  */
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
+import { LAND_FIXED } from '../data/lands.ts';
 import { captainGender, riderGender } from '../data/roadCast.ts';
 import { RIDER_TALES } from '../data/riderTales.ts';
-import type { RiderId, RiderNode, RiderOption, RiderSceneId } from '../data/riderTales.ts';
+import type {
+  RiderId,
+  RiderNode,
+  RiderOption,
+  RiderSceneDef,
+  RiderSceneId,
+} from '../data/riderTales.ts';
 import type { Creature, GameState } from '../state/types.ts';
 import { applyFx } from './fx.ts';
 import { LEGS, actOf, ahead, legOf, stopAt } from './journey.ts';
@@ -15,18 +22,19 @@ import { foresee } from './signs.ts';
 import type { Stop, Trip } from './types.ts';
 import { gainXp } from './xp.ts';
 
-const RIDER: RiderId = 'ysolde';
+/** Dans l'ordre où ils viennent, s'ils sont plusieurs à avoir quelque chose à dire. */
+const TELLERS: readonly RiderId[] = ['ysolde', 'lucien'];
 const SCENE_XP = 60;
 const has = (s: GameState, flag: string): boolean => !!s.road?.flags?.includes(flag);
 const mark = (s: GameState, flag: string): void => {
   if (s.road && !has(s, flag)) s.road.flags = [...(s.road.flags ?? []), flag];
 };
 
-export const riderBody = (s: GameState, id: RiderId = RIDER): Creature | undefined =>
+export const riderBody = (s: GameState, id: RiderId): Creature | undefined =>
   s.creatures.find((c) => c.companion === id && !c.dead);
 
 /** Une romance n'est possible qu'entre un homme et une femme. */
-export function courtable(s: GameState, id: RiderId = RIDER): boolean {
+export function courtable(s: GameState, id: RiderId): boolean {
   const me = captainGender(s.survival?.hero?.kit);
   const you = riderGender(id);
   return !!me && !!you && me !== you;
@@ -36,34 +44,51 @@ export function courtable(s: GameState, id: RiderId = RIDER): boolean {
 const stepsOf = (s: GameState): number =>
   (actOf(s.road?.trip) - 1) * (LEGS + 1) + (s.road?.trip?.path.length ?? 0);
 
-/** La scène qui attend, ou null. */
-export function sceneDue(s: GameState): RiderSceneId | null {
+const sceneOf = (id: RiderId, scene: RiderSceneId): RiderSceneDef | undefined =>
+  RIDER_TALES[id].scenes[scene];
+
+/** Ce que celui-ci a à dire maintenant, ou null. */
+function dueFor(s: GameState, id: RiderId): RiderSceneId | null {
+  if (!riderBody(s, id)) return null;
+  const [first, after, night] = RIDER_TALES[id].steps;
+  const trip = s.road?.trip;
+  if (!has(s, `${id}-1`)) return trip && (trip.wins > 0 || actOf(trip) > 1) ? first : null;
+  if (has(s, `${id}-prise`) && !has(s, `${id}-2`)) return after;
+  if (has(s, `${id}-2`) && !has(s, `${id}-3`))
+    return stepsOf(s) - (s.road?.bonds?.[id]?.at ?? 0) >= 2 ? night : null;
+  return null;
+}
+
+/** La scène qui attend, ou null : une seule conversation par halte, sauf au lieu de la quête. */
+export function sceneDue(s: GameState): { id: RiderId; scene: RiderSceneId } | null {
   const road = s.road;
   const trip = road?.trip;
   if (!road || !trip || road.calm || road.step !== 'halt' || road.rider) return null;
   if (road.prize || road.event || road.fate || road.seatOffer || road.walk || s.combat) return null;
-  if (!riderBody(s)) return null;
-  if (!has(s, 'ysolde-1')) return trip.wins > 0 || actOf(trip) > 1 ? 'veillee' : null;
-  if (has(s, 'ysolde-prise') && !has(s, 'ysolde-2')) return 'cercueil';
-  if (has(s, 'ysolde-2') && !has(s, 'ysolde-3'))
-    return stepsOf(s) - (road.bonds?.[RIDER]?.at ?? 0) >= 2 ? 'nuit' : null;
+  const now = stepsOf(s);
+  const spoke = TELLERS.some((id) => road.bonds?.[id]?.at === now);
+  for (const id of TELLERS) {
+    const scene = dueFor(s, id);
+    if (scene && (!spoke || scene === RIDER_TALES[id].steps[1])) return { id, scene };
+  }
   return null;
 }
 
-/** Sur la carte, le lieu marqué par un Rider. */
-export const questStop = (t: Trip | undefined): Stop | undefined => t?.stops.find((x) => x.quest);
+/** Sur la carte, le lieu marqué par un Rider (par celui-là, ou par n'importe lequel). */
+export const questStop = (t: Trip | undefined, id?: RiderId): Stop | undefined =>
+  t?.stops.find((x) => (id ? x.quest === id : x.quest));
 
 /** À deux étapes si possible, sur une piste que l'on peut encore prendre. */
-function placeQuest(ctx: Ctx): void {
+function placeQuest(ctx: Ctx, id: RiderId): void {
   const s = ctx.s;
   const trip = s.road?.trip;
-  if (!trip || !has(s, 'ysolde-oui') || has(s, 'ysolde-prise') || questStop(trip)) return;
-  if (!riderBody(s)) return;
+  if (!trip || !has(s, `${id}-oui`) || has(s, `${id}-prise`) || questStop(trip, id)) return;
+  if (!riderBody(s, id)) return;
   const near = ahead(trip);
   const open = new Set(near);
   for (const x of open) for (const id of x.next) open.add(stopAt(trip, id) ?? x);
   const free = [...open].filter(
-    (x) => x.leg < LEGS && !['captif', 'marchand', 'col'].includes(x.kind) && !x.elite,
+    (x) => x.leg < LEGS && !['captif', 'marchand', 'col'].includes(x.kind) && !x.elite && !x.quest,
   );
   const leg = legOf(trip);
   const spot =
@@ -73,9 +98,9 @@ function placeQuest(ctx: Ctx): void {
   if (!spot) return;
   Object.assign(spot, {
     kind: 'chasse',
-    land: 'noir',
-    pursuit: RIDER_TALES[RIDER].quest.pursuit,
-    quest: RIDER,
+    land: LAND_FIXED[RIDER_TALES[id].quest.pursuit] ?? 'piste',
+    pursuit: RIDER_TALES[id].quest.pursuit,
+    quest: id,
   });
   for (const k of ['foot', 'event', 'signs', 'omen', 'trace', 'crown', 'danger', 'clear'] as const)
     delete spot[k];
@@ -87,21 +112,23 @@ export function riderCalls(ctx: Ctx): void {
   const s = ctx.s;
   const road = s.road;
   if (!road || road.step !== 'halt') return;
-  placeQuest(ctx);
-  const scene = sceneDue(s);
-  if (!scene) return;
-  const warm = courtable(s) && (road.bonds?.[RIDER]?.heart ?? 0) >= 2;
+  for (const id of TELLERS) placeQuest(ctx, id);
+  const due = sceneDue(s);
+  if (!due) return;
+  const { id, scene } = due;
+  const { steps, night, name } = RIDER_TALES[id];
+  const warm = courtable(s, id) && (road.bonds?.[id]?.heart ?? 0) >= 2;
   road.rider = {
-    id: RIDER,
+    id,
     scene,
-    node: scene === 'nuit' ? (warm ? 'coeur' : 'amie') : 'debut',
+    node: scene === steps[2] ? (warm ? night.heart : night.friend) : 'debut',
   };
-  log(ctx, 'turn', `${RIDER_TALES[RIDER].name} voudrait vous parler.`);
+  log(ctx, 'turn', `${name} voudrait vous parler.`);
 }
 
 export function riderNode(s: GameState): RiderNode | null {
   const r = s.road?.rider;
-  return r ? (RIDER_TALES[r.id].scenes[r.scene].nodes[r.node] ?? null) : null;
+  return r ? (sceneOf(r.id, r.scene)?.nodes[r.node] ?? null) : null;
 }
 
 const CLOSE: RiderOption = { id: 'clore', name: 'Se lever' };
@@ -151,10 +178,9 @@ export function riderIntent(ctx: Ctx, optionId: string): void {
     return;
   }
   // La conversation est finie : le registre s'en souvient.
-  const tale = RIDER_TALES[r.id].scenes[r.scene];
-  const xp = gainXp(ctx, SCENE_XP, tale.name);
+  const xp = gainXp(ctx, SCENE_XP, sceneOf(r.id, r.scene)?.name ?? '');
   if (xp) gains.push(xp);
-  mark(s, `${r.id}-${{ veillee: 1, cercueil: 2, nuit: 3 }[r.scene]}`);
+  mark(s, `${r.id}-${RIDER_TALES[r.id].steps.indexOf(r.scene) + 1}`);
   if (o.quest) {
     mark(s, `${r.id}-oui`);
     gains.push([`Un lieu de plus sur la carte : ${RIDER_TALES[r.id].quest.name}`, true]);

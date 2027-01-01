@@ -357,7 +357,6 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     'bound',
     'elite',
     'called',
-    'salvo',
     'tripped',
     'climbers',
     'catUsed',

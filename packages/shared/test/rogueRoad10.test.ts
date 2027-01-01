@@ -35,7 +35,8 @@ import {
   liftFallen,
   maxHpOf,
   onConvoy,
-  openSalvo,
+  engineSpent,
+  spendEngine,
   openShop,
   orderSkill,
   ourGuns,
@@ -296,8 +297,11 @@ describe('Les cartes', () => {
 
   it('la seconde salve, et une chute qui affaiblit moins', () => {
     const s = withCards(facing('meute'), 'salve', 'personne');
-    openSalvo(ctxOf(s));
-    expect(road(s).salvo?.left).toHaveLength(2 * ourGuns(s).length);
+    const gun = ourGuns(s)[0]!;
+    spendEngine(ctxOf(s), gun);
+    expect(engineSpent(s, gun)).toBe(false);
+    spendEngine(ctxOf(s), gun);
+    expect(engineSpent(s, gun)).toBe(true);
     const bram = s.creatures.find((c) => c.companion === 'bram')!;
     bram.downed = true;
     liftFallen(ctxOf(s));

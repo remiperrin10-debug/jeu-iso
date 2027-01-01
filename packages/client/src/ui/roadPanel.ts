@@ -95,8 +95,7 @@ import { FatePanel } from './fatePanel.ts';
 import { crans, journeyPanel } from './journeyPanel.ts';
 import type { MapTool } from './survivalPanel.ts';
 import { rememberRoadStart } from './roadStart.ts';
-import { salvoPanel, salvoTags } from './salvoPanel.ts';
-import type { SalvoView } from './salvoPanel.ts';
+import { placePanel } from './placePanel.ts';
 import { waspPanel, waspTags } from './waspPanel.ts';
 import type { WaspView } from './waspPanel.ts';
 import { walkTags } from './walkPanel.ts';
@@ -146,7 +145,7 @@ export class RoadPanel {
   private speech: { c: Creature; text: string; done: () => void } | null = null;
   /** La carte de la Route, et ce que la nuit demande. */
   private readonly journey = h('div', { class: 'gp-panel jr-panel hidden' });
-  private readonly salvo = h('div', { class: 'gp-panel rr-orders rr-ready hidden' });
+  private readonly places = h('div', { class: 'gp-panel rr-orders rr-ready hidden' });
   /** Ce que l'on clique sur la route elle-même. */
   private readonly tags = new WorldTags();
   private readonly approach = h('div', { class: 'gp-panel rr-prep hidden' });
@@ -202,7 +201,7 @@ export class RoadPanel {
       this.halt,
       this.journey,
       this.approach,
-      this.salvo,
+      this.places,
       this.talk.el,
       this.fate.el,
       this.end,
@@ -332,7 +331,7 @@ export class RoadPanel {
     show(this.halt, halted && !this.mapOpen);
     show(this.journey, halted && this.mapOpen);
     show(this.approach, road.step === 'approach');
-    show(this.salvo, road.step === 'salvo' && !this.busy);
+    show(this.places, road.step === 'salvo' && !this.busy);
     // Une action faite, ou le tour passé : le panneau ouvert à la main se referme.
     if (this.hand && (this.hand.rev !== s.rev || s.combat?.activeId !== this.hand.id)) this.letGo();
     if (road.step === 'walk') this.watchSpots(s);
@@ -357,7 +356,7 @@ export class RoadPanel {
     if (road.step === 'halt') this.drawHalt(s);
     if (road.step === 'halt' && this.mapOpen) this.drawJourney(s);
     if (road.step === 'approach') this.drawApproach(s);
-    if (road.step === 'salvo') this.salvo.replaceChildren(...salvoPanel(this.salvoView(s)));
+    if (road.step === 'salvo') this.places.replaceChildren(...placePanel(() => this.setOff()));
     if (road.step === 'over') this.drawEnd(s);
   }
 
@@ -431,16 +430,10 @@ export class RoadPanel {
     }
   }
 
-  private salvoView(s: GameState): SalvoView {
-    return {
-      state: s,
-      world: this.session.world,
-      shoot: (shot) => void this.act({ type: 'roadSalvo', shot }),
-      go: () => {
-        sound.play('presage');
-        this.act({ type: 'roadSalvo' });
-      },
-    };
+  /** Chacun est à sa place. */
+  private setOff(): void {
+    sound.play('presage');
+    this.act({ type: 'roadSalvo' });
   }
 
   private waspView(s: GameState, driver: Creature): WaspView {
@@ -469,26 +462,24 @@ export class RoadPanel {
   }
 
   private tagKey = '';
-  /** Les étiquettes de la route : cibles de la salve. */
+  /** Les étiquettes de la route : ce que l'on peut cliquer sur place. */
   private drawTags(s: GameState): void {
     const road = s.road;
     const free = !this.busy && !this.fate.open && !this.curtain.open;
     const driver = free ? this.handOf(s, 'steer') : null;
     const what = driver
       ? 'guepe'
-      : free && road?.step === 'salvo'
-        ? 'salve'
-        : free && road?.step === 'walk' && !s.combat && !road.prize
-          ? 'pied'
-          : free &&
-              road?.step === 'halt' &&
-              !road.prize &&
-              !road.rider &&
-              !this.mapOpen &&
-              !this.tool &&
-              !this.levelForm
-            ? 'halte'
-            : '';
+      : free && road?.step === 'walk' && !s.combat && !road.prize
+        ? 'pied'
+        : free &&
+            road?.step === 'halt' &&
+            !road.prize &&
+            !road.rider &&
+            !this.mapOpen &&
+            !this.tool &&
+            !this.levelForm
+          ? 'halte'
+          : '';
     const key = what && `${what}|${s.rev}|${this.spot}|${this.haltTab}|${this.wagon}`;
     if (key === this.tagKey) return;
     this.tagKey = key;
@@ -502,13 +493,11 @@ export class RoadPanel {
     }
     this.game.events.emit('road-spots', []);
     this.tags.set(
-      what === 'salve'
-        ? salvoTags(this.salvoView(s))
-        : what === 'pied'
-          ? walkTags(this.walkView(s))
-          : what === 'halte'
-            ? haltTags(this.haltView(s))
-            : [],
+      what === 'pied'
+        ? walkTags(this.walkView(s))
+        : what === 'halte'
+          ? haltTags(this.haltView(s))
+          : [],
     );
   }
 

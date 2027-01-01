@@ -1,7 +1,7 @@
 /**
  * Les voix (demande de Rémi, 01/01/2027) : cris de bataille de l'équipe, et première phrase de ceux qui
- * parlent. Voix de synthèse fabriquées d'avance par tools/assets/voix.py, une ligne de lines.json par
- * fichier (public/voix). Le texte, lui, s'affiche toujours.
+ * parlent. Voix de synthèse Gemini (Google AI Studio), découpées par tools/assets/voix.py : une ligne de
+ * lines.json par fichier (public/voix). Le texte, lui, s'affiche toujours.
  */
 import lines from './lines.json' with { type: 'json' };
 

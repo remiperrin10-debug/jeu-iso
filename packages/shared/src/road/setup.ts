@@ -2,6 +2,7 @@
  * Rogue Riders : avant et après la poursuite. L'équipage, l'offre de Monseigneur Midi, puis le bilan.
  */
 import { gainXp, winXp } from './xp.ts';
+import { addEffect } from '../combat/effects.ts';
 import { questWon } from './confidences.ts';
 import type { Trip } from './types.ts';
 import { riderGender, unmixed } from '../data/roadCast.ts';
@@ -50,7 +51,7 @@ import {
   wagonsOf,
 } from './layout.ts';
 import { stow } from './buggy.ts';
-import { openSalvo, salvoShot, theyAnswer } from './guns.ts';
+import { openPlaces } from './guns.ts';
 import {
   arrivalsOf,
   bringIn,
@@ -98,15 +99,7 @@ import type { GhostConvoy } from '../data/convoys.ts';
 import { MAX_DEGREE, degreeDef } from '../data/degrees.ts';
 import { ELITES } from '../data/elites.ts';
 import { DEFAULT_CONVOY, START_FUEL, START_WORKS, firstConvoy } from '../data/starts.ts';
-import type {
-  HaltAct,
-  RoadState,
-  RoadTongue,
-  RoadVehicle,
-  SalvoAim,
-  WagonKind,
-  WalkAct,
-} from './types.ts';
+import type { HaltAct, RoadState, RoadTongue, RoadVehicle, WagonKind, WalkAct } from './types.ts';
 
 export const ROAD_FUEL = 3;
 /** Braise au départ quand chaque étape en coûte. */
@@ -802,22 +795,16 @@ function chase(ctx: Ctx, road: RoadState): void {
   crownCaptain(ctx, first);
   if (!first[0]) fail('not_allowed', 'Les chars ne trouvent pas la route.');
   if (road.trip && !road.calm && !p.scene) {
-    // Rien n'est encore engagé : on se place, et l'on tire de loin (demande de Rémi, 01/01/2027).
+    // Rien n'est encore engagé : on se place (demande de Rémi, 01/01/2027).
     run.phase = 'prep';
-    return openSalvo(ctx);
+    return openPlaces(ctx);
   }
   engage(ctx, road);
 }
 
-/** Avant l'abordage : un tir, ou l'abordage. */
-export function salvoIntent(
-  ctx: Ctx,
-  shot?: { gun: string; vehicleId: string; aim: SalvoAim },
-): void {
-  const road = requireStep(ctx, 'salvo');
-  if (shot) return salvoShot(ctx, shot);
-  theyAnswer(ctx);
-  engage(ctx, road);
+/** Chacun est à sa place : l'abordage. */
+export function placedIntent(ctx: Ctx): void {
+  engage(ctx, requireStep(ctx, 'salvo'));
 }
 
 /** L'abordage. */
@@ -877,6 +864,20 @@ export function playCards(ctx: Ctx, road: RoadState): void {
     if ((captain || c.companion === 'ysolde') && flags.includes('ysolde-coeur'))
       c.tempHp = Math.max(c.tempHp, c.companion && flags.includes('ysolde-lit') ? 16 : 8);
     if (captain && flags.includes('ysolde-amie')) c.tempHp = Math.max(c.tempHp, 12);
+    // Et avec Lucien.
+    const lucien = c.companion === 'lucien';
+    if (lucien && flags.includes('lucien-boite')) c.tempHp = Math.max(c.tempHp, 12);
+    if (
+      (lucien && flags.includes('lucien-ami')) ||
+      ((lucien || captain) && flags.includes('lucien-coeur'))
+    )
+      addEffect(ctx, c, {
+        kind: 'charge',
+        value: 1,
+        label: 'Complices',
+        sourceId: c.id,
+        endsRound: 3,
+      });
     if (c.npcAlly && hasCard(s, 'sifflet')) c.edge = { label: CARD_EDGE, attack: 1 };
   }
 }

@@ -14,6 +14,7 @@ import {
   WORN_SHARE,
   ahead,
   blazeDice,
+  litProblem,
   carsOf,
   chiefOf,
   closeAct,
@@ -371,7 +372,7 @@ describe('Les héros sur la Route', () => {
     for (const k of ROAD_KITS) expect(k.traits).toHaveLength(8);
   });
 
-  it('Tropiqueur : vu, il se relève à 1 PV ; seul, il meurt', () => {
+  it('Tropiqueur : le moulinet blesse à la ronde, une fois par round, et le découvre', () => {
     const s = facing('meute', fresh('tropiqueur'), 'chasse');
     const hero = heroOf(s);
     const foe = s.creatures.find((c) => c.side === 'enemy');
@@ -381,25 +382,21 @@ describe('Les héros sur la Route', () => {
     foe.pos = { x: hero.pos.x + 1, y: hero.pos.y, layer: 0 };
     // Un dé qui ne sauve pas l'ennemi.
     s.rng = seedState(3);
-    expect(blazeDice(s, 0)).toBe(3);
-    expect(blazeDice(s, 42)).toBe(7);
-    const seen = apply(s, { type: 'ignite', creatureId: hero.id }, world);
-    expect(heroOf(seen).hp).toBe(1);
-    expect(heroOf(seen).dead).toBe(false);
-    expect(seen.creatures.find((c) => c.id === foe.id)?.hp ?? 0).toBeLessThan(foe.hp);
-    for (const c of s.creatures) if (c.companion) c.unconscious = true;
-    const alone = apply(s, { type: 'ignite', creatureId: hero.id }, world);
-    expect(heroOf(alone).dead).toBe(true);
+    expect(blazeDice(s)).toBe(3);
+    const before = hero.hp;
+    const g = apply(s, { type: 'ignite', creatureId: hero.id }, world);
+    expect(heroOf(g).hp).toBe(before);
+    expect(g.combat?.actionsLeft).toBe(1);
+    expect(g.creatures.find((c) => c.id === foe.id)?.hp ?? 0).toBeLessThan(foe.hp);
+    expect(heroOf(g).effects?.some((e) => e.kind === 'offGuard')).toBe(true);
+    expect(litProblem(g)).toMatch(/souffle/);
   });
 
-  it('Tropiqueur : tombé à 0 PV sous les yeux des siens, il s’allume tout seul, une fois par round', () => {
+  it('Tropiqueur : à 0 PV, il tombe comme tout le monde', () => {
     const s = facing('meute', fresh('tropiqueur'), 'chasse');
     const hero = heroOf(s);
     applyDamage(ctxOf(s), hero, 999, false);
-    expect(hero.hp).toBe(1);
-    applyDamage(ctxOf(s), hero, 999, false);
     expect(hero.hp).toBe(0);
-    expect(hero.unconscious).toBe(true);
   });
 
   it('Treize : un ordre de plus, pour une action et sans braise, et la moitié des blessures de la bête', () => {

@@ -26,6 +26,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Rogue Riders, janvier 2027, lot 4** (1er janvier 2027) : l'histoire d'Ysolde, en trois temps. Elle vient parler d'elle-même à une halte, marque un lieu sur la carte (facultatif, plus dur, mieux payé), puis revient une nuit : amitié, ou romance si le Capitaine est un homme. Ses premières phrases sont dites.
 
+**Rogue Riders, 1er janvier 2027 au soir** : Tropiqueur guerrier et seul Capitaine au départ, grand saut ; Lucien l'Escamoteur et son histoire ; Garance à cheval partout où il y a de la terre ; plus de salve, seulement le placement ; toutes les voix refaites avec Gemini.
+
 **Wagons et chars repeints** (1er janvier 2027) : flancs peints selon le wagon (planches, pierre, boucliers, plaques, bande bleue, pillards), éperons, barbelés, fougères de la Serre, ombre de la raie, fosse, baril et étendard.
 
 **Gardes spécialisés** (26 décembre 2026) : dès la vague 2, un garde s'entraîne contre de l'or (Intendance, « Garnison », « Former ») : 30 po, puis 10 de plus à chaque formation, perdue si le garde meurt. **Porte-bouclier** : 35 PV, CA 18, réaction de parade (+2 de circonstance à la CA d'un allié voisin, d'après la « Guard's Parry » du garde de palais, NPC Core p. 14). **Hallebardier** : 1d10+4 à 10 ft, Frappe réactive comprise. **Archer** : arc long sans rechargement, faible au contact. On en gagne aussi tout formés : cartes « Recrues », trois événements (le maître d'armes, la braconnière, la compagnie dissoute) et l'embuscade des archers. Code : `packages/shared/src/survival/drill.ts` ; `npm run sim -- --gardes archer,bouclier`.
@@ -481,7 +483,7 @@ Lot 8 :
 
 | Fichier                             | Rôle                                                                          |
 | ----------------------------------- | ----------------------------------------------------------------------------- |
-| `road/guns.ts`, `ui/salvoPanel.ts`  | La salve avant l'abordage ; les chars à mangonneau pendant le combat          |
+| `road/guns.ts`, `ui/placePanel.ts`  | Chacun se place avant l'abordage ; les chars à mangonneau pendant le combat   |
 | `road/gear.ts`                      | Tremplin et harpon à filin, montés sur un wagon                               |
 | `road/buggy.ts`                     | La Guêpe, votre char : la lâcher, la conduire, percuter, la hisser            |
 | `data/beasts.ts`, `road/beasts.ts`  | Trois créatures à libérer, une par acte, puis à appeler une fois par combat   |
@@ -683,7 +685,7 @@ Après le test joueur, lot C : la carte à indices et les aventures pas à pas.
 
 Après le test joueur, lot D : la mise en scène.
 
-- **Tout se clique sur la route** (`ui/worldTags.ts`) : une couche HTML suit la caméra et porte des étiquettes posées sur le décor. Elle sert à la salve (`ui/salvoPanel.ts`), à la Guêpe et aux ordres de Treize (`ui/waspPanel.ts`, `steerChoices`), aux lieux à pied (`ui/walkPanel.ts`) et aux wagons à la halte (`haltTags`).
+- **Tout se clique sur la route** (`ui/worldTags.ts`) : une couche HTML suit la caméra et porte des étiquettes posées sur le décor. Elle sert au placement (`ui/placePanel.ts`), à la Guêpe et aux ordres de Treize (`ui/waspPanel.ts`, `steerChoices`), aux lieux à pied (`ui/walkPanel.ts`) et aux wagons à la halte (`haltTags`).
 - **Ce qui se passe se voit** : `salvoShot` et `potShot` (le trait et le pot volent avant leurs dégâts), `roadSight` (l'arche et le pont arrivent), `vehicleLost.wreck` (une épave, au ralenti), `fell.away` (enfui ou emporté, et non tombé). Dessins dans `render/roadShow.ts` ; la caméra y va puis revient (`goSee`, `lookBack` dans `WorldScene`).
 - **Rideaux** (`ui/curtain.ts`) : la phrase d'un chef avant le combat (`speech`), « Passés ! » après (`road.won`, écrit par `road/won.ts`), la fin et le début d'un acte. Entrée ou un clic les ferme.
 - **À pied** : dix endroits par carte (`data/foot.ts` et `data/footMore.ts`), cinq places tirées à la descente (`walk.places`). On ne voit que ce que l'on a repéré à 30 ft (`walk.found`) ; il reste toujours un passager possible.
@@ -699,7 +701,7 @@ Retours de Rémi du 28/12/2026.
 - **Engins** (`combat/siege.ts`, `combat/flamer.ts`) : un tir par engin et par round (`firedRound`), aussi en survie. Le lance-flammes est un équipement de wagon (4 pièces) : cône de 25 ft, 3d6 ou 4d6 de feu, Réflexes DD 18 ou 20, comme les pots ennemis.
 - **Bond** (`leapTargets`) : toute case à portée, en biais compris, et plus seulement les huit directions.
 - **Armes de base** (`BASIC_ARMS` dans `road/prizes.ts`) : chez tout marchand, ou faites à la halte pour 2 pièces (1 avec une Forge, qu'il faut pour les arcs composites). Lyra, Treize, Bram, Tropiqueur et Valère partent avec un arc court composite.
-- **Entrée en combat** (`ui/assault.ts`, `openFight` dans `WorldScene`) : à la salve (événement `inSight`), à l'arrivée d'une vague, ou au premier round. La musique de combat commence là.
+- **Entrée en combat** (`ui/assault.ts`, `openFight` dans `WorldScene`) : au placement (événement `inSight`), à l'arrivée d'une vague, ou au premier round. La musique de combat commence là.
 - **Douane** : Pavois à 17 de CA au lieu de 19, un de moins à bord, 10 rounds au lieu de 11, renfort au round 8 et moins fourni.
 - Tests : `rogueRoad13.test.ts`.
 
@@ -735,9 +737,9 @@ Retours de Rémi du 28/12/2026.
 
 ### Demandes du 01/01/2027, lot 1
 
-- **Qui est ouvert** (`data/roadCast.ts`, `road/progress.ts`) : Tropiqueur et Garance, puis un Capitaine et un Rider par victoire à l'acte III, à condition de gagner avec le dernier Capitaine ouvert et au degré le plus haut ouvert. Saison 2 : seules comptent les parties qui portent `season: 2` ; le classement garde les anciennes. Le navigateur envoie les Riders ouverts (`roadSetup.riders`), à bord comme chez les marchands.
+- **Qui est ouvert** (`data/roadCast.ts`, `road/progress.ts`) : Tropiqueur seul, puis Garance, puis un Capitaine et un Rider par victoire à l'acte III, à condition de gagner avec le dernier Capitaine ouvert et au degré le plus haut ouvert. Saison 2 : seules comptent les parties qui portent `season: 2` ; le classement garde les anciennes. Le navigateur envoie les Riders ouverts (`roadSetup.riders`), à bord comme chez les marchands.
 - **Équipe mixte** (`unmixed`, `crewWith`) : jamais trois du même genre au départ. L'écran grise, sans rien dire ; le moteur refuse.
-- **Tropiqueur** (`survival/heroes4.ts`) garde les chiffres de Sourdine, avec une épée à deux mains et des dégâts tranchants. **Garance** (`heroes5.ts`) garde sa fiche de recrue ; son cheval suit `creature.rider`. **Lucien** (`data/pregensLucien.ts`) remplace Sora sur la Route.
+- **Tropiqueur** (`survival/heroes4.ts`) : voir « 01/01/2027, 18 h 55 ». **Garance** (`heroes5.ts`) garde sa fiche de recrue ; son cheval suit `creature.rider`. **Lucien** (`data/pregensLucien.ts`) remplace Sora sur la Route.
 - **Départ** : deux onglets, le Capitaine, puis les wagons (et le degré dès qu'il y en a un). Plus de choix de cocher avant de partir.
 - **Marchand** : `BASIC_RUNES` toujours en vente ; `sellable` et `sellGood` pour la revente. Ni ce que l'on tient, ni les armes de base (on les fabrique pour deux pièces).
 - **Pages** : `ui/rulesPage.ts`, `ui/profilePage.ts`, `ui/pages.css`, `credits()` dans `ui/soundPanel.ts`.
@@ -765,7 +767,7 @@ Retours de Rémi du 28/12/2026.
 - **Tour** : `ui/turnBanner.ts`, `render/turnHalo.ts`, et `nod` dans `WorldScene` (la caméra s'approche puis revient). Un temps d'arrêt seulement pour les personnages du joueur.
 - **Dernier coup** : `lastBlow` regarde la file d'événements ; `startFinale` ralentit et s'approche. Les vaincus que les règles ont déjà retirés restent connus de la scène jusqu'à la fin (`departed`).
 - **Zoom** : `wheelZoom` ; `closer` est gardé d'un recadrage à l'autre.
-- **Voix** : une ligne de `audio/lines.json` par fichier de `public/voix` ; `barkOf` pour les cris, `voiceFor` pour les dialogues. Pour en ajouter : écrire la ligne, puis `python3 tools/assets/voix.py DOSSIER id`.
+- **Voix** : une ligne de `audio/lines.json` par fichier de `public/voix` ; `barkOf` pour les cris, `voiceFor` pour les dialogues. Voix : voir « 01/01/2027, 18 h 55 ».
 - **Musiques** : ambiances `palabre`, `noir` et `coeur` (`audio/tracks.ts`, choisies par `moodOf`).
 
 ### Demandes du 01/01/2027, lot 4 : les Riders parlent
@@ -773,13 +775,22 @@ Retours de Rémi du 28/12/2026.
 - **Texte** (`shared/src/data/riderTales.ts`) : par Rider, trois scènes ; par scène, des nœuds (des phrases, des réponses). `bond` : ce qu'il en pense ; `heart` : un pas vers une romance, proposé seulement entre un homme et une femme (`courtable`) ; `quest` : le lieu se marque sur la carte ; `fx` : les mêmes effets qu'une aventure.
 - **Moteur** (`road/confidences.ts`) : `riderCalls` tourne après chaque intention à une halte ; `sceneDue` dit qui attend. `placeQuest` change un lieu encore accessible en poursuite (`mortemain`, `Stop.quest`) ; manqué, il revient à l'acte suivant.
 - **Suites** : `ysolde-lit`, `ysolde-amie` et `ysolde-coeur` agissent au début des combats (`playCards`).
-- **Un Rider de plus** : ses scènes dans `RIDER_TALES`, puis généraliser `sceneDue`, écrit pour Ysolde seule.
+- **Un Rider de plus** : ses scènes dans un fichier comme `riderLucien.ts`, et son nom dans `RiderId` et `RIDER_TALES`.
 - Tests : `rogueRoad20.test.ts` (tous les chemins finissent ; romance homme-femme seulement).
+
+### Demandes du 01/01/2027, 18 h 55
+
+- **Tropiqueur** (`survival/heroes4.ts`, `combat/heroPowers4.ts`) est un guerrier : Frappe réactive, Charge soudaine, maîtrise des armes. `greatLeap` : pour 1 action, il saute à 30 ft, par-dessus les têtes, d'un wagon à un char. `shoveArmed` : il pousse les deux mains prises. `prowess` : il démoralise. Plus de Rage ; il ne se relève plus seul. Il garde son moulinet.
+- **Lucien, « l'Escamoteur »** : épée courte et arbalète de poing ensemble. `combat/twin.ts` : Lame et carreau (2 actions, une Frappe de chaque, dégâts réunis) et rechargement d'un tour de main. Histoire dans `data/riderLucien.ts` : trois scènes, une invitée (`guest`), la poursuite facultative `troupe`. Ce qu'il vole, il ne le vole que dans les dialogues.
+- **Garance à pied ou à cheval** (`road/saddle.ts`) : hors des poursuites aussi, sur la terre seulement. En selle : Vitesse 40 ft, bonus de lance après 20 ft ; un coup critique la désarçonne. `CharacterView.saddle` peint Tocsin sous elle.
+- **Salve retirée** : il ne reste que le placement. L'étape garde le nom `salvo` pour les parties en cours. La carte « Seconde salve » donne à chaque baliste un second tir au premier round.
+- **Voix** : enregistrées dans Google AI Studio (Gemini 3.8 Flash TTS), une bande par groupe de personnages (`tools/assets/sources/voix`, `bandes.json`). `python3 tools/assets/voix.py` coupe aux silences, reconnaît les phrases et écrit `public/voix`. `converse` dit à la suite toutes les répliques d'une scène.
+- Tests : `rogueRoad21.test.ts`.
 
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 
 - **Noms** : le mode s'appelle Rogue Riders ; le héros y est le Capitaine, les recrues sont les Riders. Seuls les textes changent : `road/`, `?route=midi`, la clé `jeuIso.route`, la table du classement et les tests `rogueRoad*` gardent leur nom. La survie garde « héros » et « renforts ».
-- **Chutes** (`falls`, `data/wornOut.ts`) : −1 à la CA, aux attaques, aux DD, aux sauvegardes, à la Perception et aux compétences par chute à 0 PV, sans limite, en plus des PV maximum. `profileOf` abaisse le profil entier, donc tout ce qui passe par `templateOf` suit (jets, ordinateur, fiches, événements) ; `showFalls` montre le malus à part dans le détail d'un jet. Les dégâts ne changent pas. Le Capitaine y est soumis comme les Riders (13 h 13) ; relevé puis retombé dans le même combat, il compte deux chutes (`fell`). Une chute sur deux seulement avec la carte « On ne laisse personne », ou pour Tropiqueur. Un pouvoir qui relève aussitôt (Vesper, Tropiqueur, Larme de phénix) n'est pas une chute.
+- **Chutes** (`falls`, `data/wornOut.ts`) : −1 à la CA, aux attaques, aux DD, aux sauvegardes, à la Perception et aux compétences par chute à 0 PV, sans limite, en plus des PV maximum. `profileOf` abaisse le profil entier, donc tout ce qui passe par `templateOf` suit (jets, ordinateur, fiches, événements) ; `showFalls` montre le malus à part dans le détail d'un jet. Les dégâts ne changent pas. Le Capitaine y est soumis comme les Riders (13 h 13) ; relevé puis retombé dans le même combat, il compte deux chutes (`fell`). Une chute sur deux seulement avec la carte « On ne laisse personne ». Un pouvoir qui relève aussitôt (Vesper, Larme de phénix) n'est pas une chute.
 - **Remise d'aplomb** : seulement quand le boss de l'acte est vaincu ; le payer ou le passer n'efface plus rien.
 - **Vue figée** (13 h 13) : la molette ne fait rien. Sur la Route, `frameRoad` choisit le zoom (0,4 à 1,25) pour que tout le convoi tienne, et recadre quand il s'allonge ou que la fenêtre change ; Espace y ramène. Partout ailleurs, `FIXED_ZOOM` (1). On déplace la vue au clavier, au clic droit glissé, ou (15 h 49) en poussant la souris contre un bord : 10 px, après 0,15 s, sans dépasser la carte ni agir derrière une fenêtre plein écran ; réglage `edge`.
 - **Lance-flammes** (13 h 13) : DD de Réflexes 15 + niveau de l'équipe.
@@ -790,7 +801,7 @@ Retours de Rémi du 28/12/2026.
 - **Images** : cadre, médaillon et titre peints par Rémi avec Gemini (`tools/assets/sources/accueil-*.jpg`), assemblés par `python3 tools/assets/accueil.py` : la scène entre dans l'anneau, la corne passe devant, le titre perd son fond magenta.
 - **Capitaine et Riders** (`ui/menuFrame.ts`, `ui/menu.css`) : les deux écrans d'avant le départ occupent toute la fenêtre, sur un fond peint, dans le même cadre que l'accueil, avec un bandeau et un emblème. Le Capitaine montre la rangée des héros, la fiche, puis les wagons et le degré ; on peut revenir à l'accueil. L'équipe tient en deux pages : « Vos Riders » (recrues et pilote), puis « L'atelier », à côté du convoi. Un nouvel écran s'habille avec `paintPanel` (le fond) et `paintedHead` (l'emblème et le titre) ; les douze emblèmes sont prêts. Images : `python3 tools/assets/menus.py`, depuis `tools/assets/sources/menu-*.jpg` et `fond-*.jpg`.
 - **Autres écrans peints** (28/12/2026, soir) : la carte de la Route (posée sur la peau ; la nuit déborde sur tout le tableau), le marchand (plein écran sous son onglet, le reste de la halte à côté du convoi), les trois récompenses, la victoire et la défaite, et la cabine pour les pages de l'accueil (classement, compte, réglages, survie, nouvelle route). `paintPanel(el, 'cote')` donne le cadre seul, en petit : halte, atelier, approche, marche à pied, menu Échap. `preloadScenes` charge les fonds dès le départ.
-- **Dernières fenêtres** (28/12/2026, 22 h 56) : aventures, « Passés ! » et lever d'acte, nuit, Monseigneur Midi, roue, montée de niveau et sac prennent aussi le cadre aux os. Les petites (ordres, salve, fiche, journal, réactions) ont une poutre de fer sans os (`fer.webp`), posée par `.sur-route` : la survie garde l'ancien cadre de bois et de laiton.
+- **Dernières fenêtres** (28/12/2026, 22 h 56) : aventures, « Passés ! » et lever d'acte, nuit, Monseigneur Midi, roue, montée de niveau et sac prennent aussi le cadre aux os. Les petites (ordres, placement, fiche, journal, réactions) ont une poutre de fer sans os (`fer.webp`), posée par `.sur-route` : la survie garde l'ancien cadre de bois et de laiton.
 - **Boutons** (`lobby/title.ts`, `title.css`) : le jeu écrit le texte sur les six plaques vides, en pourcentages de l'image. Nouvelle route (demande avant d'effacer une route en cours), Continuer (éteint sans route), Classement, Survie, Réglages, Compte.
 - **Serveur** : l'accueil s'affiche tout de suite ; seuls Classement, Survie et Compte attendent sa réponse. La Route se joue hors ligne.
 - **Écrans** : l'image garde ses proportions, la même floue autour ; sur un écran en hauteur, titre, médaillon et boutons s'empilent.

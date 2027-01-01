@@ -79,6 +79,10 @@ const FOREMAN = 'puits-contremaitre';
 const HARPOON = 'ferraille-harponneur';
 const WRECKER = 'ferraille-demonteur';
 const BOMBER = 'ferraille-boutefeu';
+const KNIFER = 'troupe-couteaux';
+const ACROBAT = 'troupe-acrobate';
+const FIRE_EATER = 'troupe-cracheur';
+const STRONGMAN = 'troupe-colosse';
 
 /** Le char de plus : promis par Monseigneur, ou par un vœu. */
 const PROMISED: Arrival = {
@@ -1137,6 +1141,65 @@ export const PURSUITS: readonly Pursuit[] = [
         crew: [HUSK_ID, HUSK_BRUTE, HUSK_BRUTE, HUSK_ID],
         extra: true,
         notice: 'Une dernière voiture, au nord. Les Filles elles-mêmes se sont déplacées.',
+      },
+    ],
+  },
+  {
+    id: 'troupe',
+    name: 'Delphine et sa Troupe',
+    goal: 'le dernier rappel',
+    danger: 3,
+    summary:
+      'Des roulottes de théâtre, des lampions, et un numéro de couteaux monté pour un seul spectateur. Lucien a demandé à rester au dernier rang.',
+    rounds: 8,
+    arches: [4],
+    bridges: [],
+    pulpit: 99,
+    loot: { works: 8, fuel: 3 },
+    cry: 'Mesdames et messieurs, l’Escamoteur ! Ce soir, c’est lui qu’on coupe en deux !',
+    start:
+      'Un rideau rouge se lève sur la poussière. Derrière, il y a des roues, et du monde dessus.',
+    passed: 'L’orgue s’arrête au milieu d’une mesure. Le rideau reste ouvert.',
+    sermons: {},
+    arrivals: [
+      {
+        id: 'char-1',
+        round: 1,
+        kind: 'char',
+        name: 'La roulotte des acrobates',
+        side: 'north',
+        rear: 1,
+        crew: [ACROBAT, KNIFER, ACROBAT],
+      },
+      {
+        id: 'char-2',
+        round: 1,
+        kind: 'char',
+        name: 'Le char du cracheur',
+        side: 'south',
+        rear: 1,
+        crew: [ACROBAT, FIRE_EATER, KNIFER],
+      },
+      {
+        id: 'lourd-1',
+        round: 3,
+        kind: 'lourd',
+        name: 'La grande scène',
+        side: 'north',
+        rear: 0,
+        crew: [ACROBAT, STRONGMAN, KNIFER, FIRE_EATER],
+        notice: 'La grande scène remonte par le nord. Il y a une boîte noire, au milieu.',
+      },
+      {
+        id: 'char-3',
+        round: 4,
+        kind: 'char',
+        name: 'Le char des rappels',
+        side: 'south',
+        rear: 0,
+        crew: [ACROBAT, STRONGMAN, ACROBAT],
+        extra: true,
+        notice: 'Un dernier char, au sud. Le clown blanc conduit, et il ne sourit pas.',
       },
     ],
   },

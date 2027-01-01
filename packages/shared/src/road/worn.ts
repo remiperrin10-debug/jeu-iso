@@ -8,7 +8,6 @@ import { log } from '../combat/core.ts';
 import { WORN_MOST, WORN_SHARE, maxHpOf } from '../combat/conditions.ts';
 import { wornPenalty } from '../data/wornOut.ts';
 import type { Creature, GameState } from '../state/types.ts';
-import { hasKit } from '../survival/heroes.ts';
 import { freeDeck } from './halt.ts';
 import { ROAD_MAP } from './layout.ts';
 import { hasCard } from './owned.ts';
@@ -17,10 +16,8 @@ import { hasCard } from './owned.ts';
 export const crewOf = (s: GameState): Creature[] =>
   s.creatures.filter((c) => (c.id === s.survival?.heroId || !!c.companion) && !c.structure);
 
-/** Tomber, c'est le métier de Tropiqueur : une chute ne lui coûte que la moitié. */
-const wornStep = (s: GameState, c: Creature): number =>
-  (c.id === s.survival?.heroId && hasKit(s, 'tropiqueur') ? 0.5 : 1) *
-  (hasCard(s, 'personne') ? 0.5 : 1);
+/** Ce que coûte une chute. */
+const wornStep = (s: GameState): number => (hasCard(s, 'personne') ? 0.5 : 1);
 
 /** « −20 % de PV maximum, −1 à tout ». */
 export function wornText(c: Creature): string {
@@ -37,7 +34,7 @@ export function liftFallen(ctx: Ctx, afoot = false): string[] {
     delete c.downed;
     if (!down) continue;
     const before = c.worn ?? 0;
-    const step = wornStep(s, c);
+    const step = wornStep(s);
     // Relevé puis retombé dans le même combat : chaque chute compte.
     const lost = step * Math.max(1, c.fell ?? 1);
     delete c.fell;

@@ -81,6 +81,15 @@ export interface Abilities {
   stunningBlows?: boolean;
   deflectProjectile?: boolean;
   tigerSlash?: boolean;
+  /** Tropiqueur : bond maximal en pieds (2 actions au-delà de 15 ft), par-dessus les têtes et sans jet. */
+  greatLeap?: number;
+  /** Tropiqueur : il Pousse même quand ses deux mains sont prises. */
+  shoveArmed?: boolean;
+  /** Prestance intimidante (Intimidating Prowess, don de compétence 2) : bonus pour Démoraliser. */
+  prowess?: number;
+  /** Lucien (combat/twin.ts) : lame et carreau d'un même geste ; il recharge sans action, une fois par tour. */
+  twinShot?: boolean;
+  sleightReload?: boolean;
   /** Alchimiste (combat/bombs.ts) : bombes à formule par vague ; éclaboussure, dons 8 et 10. */
   bombs?: number;
   splashInt?: boolean;

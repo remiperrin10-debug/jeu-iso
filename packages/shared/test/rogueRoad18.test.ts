@@ -76,13 +76,14 @@ describe('Ce qui s’ouvre', () => {
   it('une victoire, puis une victoire avec celui qu’elle a ouvert, au degré le plus haut', () => {
     let p = NO_PROGRESS;
     expect(openCaptains(p)).toEqual(FIRST_CAPTAINS);
-    p = afterVictory(p, { degree: 0, kit: 'garance' });
-    expect(openCaptains(p)).toContain('treize');
-    expect([goalCaptain(p), goalDegree(p)]).toEqual(['treize', 1]);
+    expect(FIRST_CAPTAINS).toEqual(['tropiqueur']);
+    p = afterVictory(p, { degree: 0, kit: 'tropiqueur' });
+    expect(openCaptains(p)).toContain('garance');
+    expect([goalCaptain(p), goalDegree(p)]).toEqual(['garance', 1]);
     // Pas lui, ou pas ce degré : rien de plus.
-    expect(afterVictory(p, { degree: 1, kit: 'garance' }).opened).toBe(1);
-    expect(afterVictory(p, { degree: 0, kit: 'treize' }).opened).toBe(1);
-    p = afterVictory(p, { degree: 1, kit: 'treize' });
+    expect(afterVictory(p, { degree: 1, kit: 'tropiqueur' }).opened).toBe(1);
+    expect(afterVictory(p, { degree: 0, kit: 'garance' }).opened).toBe(1);
+    p = afterVictory(p, { degree: 1, kit: 'garance' });
     expect(p.opened).toBe(2);
   });
   it('refait depuis les parties du compte', () => {
@@ -94,7 +95,7 @@ describe('Ce qui s’ouvre', () => {
     });
     expect(progressOf([])).toEqual(NO_PROGRESS);
     expect(progressOf([run(false, 0, 'garance', 2)])).toMatchObject({ opened: 0, bosses: [1] });
-    expect(progressOf([run(true, 0, 'tropiqueur'), run(true, 1, 'treize')])).toMatchObject({
+    expect(progressOf([run(true, 0, 'tropiqueur'), run(true, 1, 'garance')])).toMatchObject({
       opened: 2,
       degree: 1,
     });

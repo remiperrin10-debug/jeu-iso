@@ -89,7 +89,7 @@ export interface RoadVehicle {
   module?: ModuleFx;
   taken?: boolean;
   sealed?: boolean;
-  /** Mangonneau en état, ou brisé pendant la salve ; dernier round où il a tiré. */
+  /** Mangonneau en état, ou brisé ; dernier round où il a tiré. */
   gun?: 'ready' | 'broken';
   shot?: number;
   /** Votre char. */
@@ -324,16 +324,6 @@ export interface RoadParley {
   note?: { ok: boolean; text: string; roll: string };
 }
 
-/** Ce que vise un tir de la salve. */
-export type SalvoAim = 'hull' | 'driver' | 'crew' | 'gun';
-export interface Salvo {
-  /** Vos balistes qui n'ont pas encore tiré. */
-  left: string[];
-  /** Ce que leurs mangonneaux visent, annoncé d'avance. */
-  threats: { id: string; at: { x: number; y: number } }[];
-  notes: { ok: boolean; roll: string; text: string }[];
-}
-
 /** Ordres du conducteur de votre char. */
 export type SteerOrder = 'launch' | 'slide' | 'lane' | 'cross' | 'ram' | 'dock';
 
@@ -380,6 +370,7 @@ export interface RoadState {
     | 'event'
     | 'night'
     | 'offer'
+    /** Avant l'abordage : chacun se place (le nom date de la salve d'ouverture, retirée). */
     | 'salvo'
     | 'chase'
     | 'over';
@@ -399,8 +390,6 @@ export interface RoadState {
   bonds?: Partial<Record<RiderId, { bond: number; heart: number; at?: number }>>;
   /** Le dernier combat gagné, que l'écran raconte une fois (road/won.ts). */
   won?: RoadWon;
-  /** Avant l'abordage : on tire de loin (road/guns.ts). */
-  salvo?: Salvo;
   /** Votre char, s'il vous en reste un ; `out` : il roule. */
   buggy?: { hp: number; hpMax: number; name?: string; out?: boolean };
   /** Tocsin est tombé dans ce combat. */

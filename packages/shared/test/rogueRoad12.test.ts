@@ -15,7 +15,6 @@ import {
   momentOf,
   noticeSpots,
   pursuitWon,
-  salvoChoice,
   spotAt,
   steerChoices,
   steerProblem,
@@ -69,21 +68,6 @@ function facing(pursuit: string, s: GameState): { state: GameState; events: Game
   if (road(r.state).step === 'offer') r = play(r.state, { type: 'roadAnswer', answer: 'refuse' });
   return { state: structuredClone(r.state), events: r.events };
 }
-
-describe('La salve se voit', () => {
-  it('le trait part avant ses dégâts, et dit ce qu’il a fait', () => {
-    const { state } = facing('meute', fresh(5, false));
-    const shot = salvoChoice(state);
-    if (!shot) throw new Error('rien à viser');
-    const { events } = play(state, { type: 'roadSalvo', shot });
-    const at = kinds(events).indexOf('salvoShot');
-    expect(at).toBeGreaterThanOrEqual(0);
-    const hurt = events.findIndex((e) => e.type === 'damage');
-    if (hurt >= 0) expect(at).toBeLessThan(hurt);
-    const e = events[at];
-    expect(e?.type === 'salvoShot' && e.text.length).toBeGreaterThan(5);
-  });
-});
 
 describe('Une carcasse', () => {
   it('un char détruit laisse une épave à montrer', () => {

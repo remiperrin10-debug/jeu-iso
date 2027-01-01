@@ -1,6 +1,6 @@
 /**
- * Rogue Riders : qui est qui, et qui est ouvert d'emblée (demandes de Rémi, 01/01/2027). Deux Capitaines
- * et six Riders au départ ; une Route gagnée ouvre les suivants (road/progress.ts).
+ * Rogue Riders : qui est qui, et qui est ouvert d'emblée (demandes de Rémi, 01/01/2027). Tropiqueur
+ * seul et six Riders au départ ; une Route gagnée ouvre les suivants (road/progress.ts).
  */
 import type { KitId } from '../survival/heroes.ts';
 import type { CompanionId } from './pregens.ts';
@@ -8,9 +8,10 @@ import type { CompanionId } from './pregens.ts';
 export type Gender = 'f' | 'm';
 export type CaptainId = KitId | 'custom';
 
-export const FIRST_CAPTAINS: readonly CaptainId[] = ['tropiqueur', 'garance'];
+export const FIRST_CAPTAINS: readonly CaptainId[] = ['tropiqueur'];
 /** Dans l'ordre où ils s'ouvrent. */
 export const NEXT_CAPTAINS: readonly CaptainId[] = [
+  'garance',
   'treize',
   'vesper',
   'grisk',

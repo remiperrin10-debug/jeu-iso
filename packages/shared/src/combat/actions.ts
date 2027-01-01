@@ -8,7 +8,10 @@ import { steer } from '../road/buggy.ts';
 import { launch, launchCost, launchTargets, lineTargets, shootLine } from '../road/gear.ts';
 import { comesBack, multishot, recallThrown, reloadWeapon, takeStance } from './ranged.ts';
 import { heartbeat, pickSoul } from './heroPowers3.ts';
-import { lightUp } from './heroPowers4.ts';
+import { hasKit } from '../survival/heroes.ts';
+import { galloped, toggleSaddle } from '../road/saddle.ts';
+import { twinStrike } from './twin.ts';
+import { blazeCost, cryOnce, gallery, landed, lightUp } from './heroPowers4.ts';
 import { hornCost, soundHorn } from './heroPowers5.ts';
 import { d20For, setHand, sew, sewCost } from './heroPowers2.ts';
 import { planNextAction } from '../ai/enemyAi.ts';
@@ -520,7 +523,9 @@ function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {
   if (cells.length >= 2) {
     const cost = moveCost(ctx, c, cells, combat.diagonalParity);
     combat.diagonalParity = cost.parity;
-    if (!moveAlong(ctx, c, cells, `marche (${cost.feet} ft)`) || !bumped) {
+    const ok = moveAlong(ctx, c, cells, `marche (${cost.feet} ft)`);
+    if (ok) galloped(ctx, c, cost.feet);
+    if (!ok || !bumped) {
       settle(ctx);
       return;
     }
@@ -644,6 +649,14 @@ export function leapFeet(c: Creature): number {
   if (c.speedFeet >= 30) return 15;
   return c.speedFeet >= 15 ? 10 : 0;
 }
+/** Ce qu'il peut franchir d'une seule action : le grand bond en demande deux au-delà. */
+const SHORT_LEAP = 15;
+/** Actions que coûte un saut jusque-là. */
+export const leapCost = (world: World, c: Creature, to: { x: number; y: number }): number =>
+  templateOf(world, c).abilities.greatLeap &&
+  distanceFeet(c.pos, { x: to.x, y: to.y, layer: 0 }) > SHORT_LEAP
+    ? 2
+    : 1;
 
 /**
  * Cases d'arrivée d'un Bond : toute case à au plus leapFeet, sans passer au-dessus d'un mur, d'un
@@ -653,13 +666,20 @@ export function leapFeet(c: Creature): number {
 export function leapTargets(s: GameState, world: World, c: Creature): Cell[] {
   if (c.prone || !canAct(c)) return [];
   const index: MapIndex = mapOf(world, c);
-  const max = leapFeet(c);
-  const z0 = zOf(world, c);
+  // Tropiqueur : plus loin (2 actions), par-dessus les têtes, et 5 ft plus haut.
+  const great = templateOf(world, c).abilities.greatLeap;
+  const left = s.combat?.activeId === c.id ? s.combat.actionsLeft : 3;
+  const max = great ? (left >= 2 ? great : SHORT_LEAP) : leapFeet(c);
+  const z0 = zOf(world, c) + (great ? 1 : 0);
+  const reach = Math.ceil(max / 5);
   const enemies = new Set(
     s.creatures
       .filter(
         (o) =>
-          !o.dead && o.mapId === c.mapId && !o.doorOpen && (o.side !== c.side || !!o.structure),
+          !o.dead &&
+          o.mapId === c.mapId &&
+          !o.doorOpen &&
+          (o.side !== c.side ? !great || !!o.structure : !!o.structure),
       )
       .map((o) => `${o.pos.x},${o.pos.y}`),
   );
@@ -677,8 +697,8 @@ export function leapTargets(s: GameState, world: World, c: Creature): Cell[] {
     );
   };
   const out: Cell[] = [];
-  for (let dy = -3; dy <= 3; dy++)
-    for (let dx = -3; dx <= 3; dx++) {
+  for (let dy = -reach; dy <= reach; dy++)
+    for (let dx = -reach; dx <= reach; dx++) {
       const n = Math.max(Math.abs(dx), Math.abs(dy));
       const x = c.pos.x + dx;
       const y = c.pos.y + dy;
@@ -709,7 +729,10 @@ function leap(ctx: Ctx, intent: Extract<Intent, { type: 'leap' }>): void {
   const target = leapTargets(ctx.s, ctx.world, c).find((cell) => samePos(cell, intent.to));
   if (!target)
     fail('invalid_step', 'Bond impossible vers cette case (trop loin, obstacle, ou plus haut).');
-  spend(ctx, 1);
+  const great = !!templateOf(ctx.world, c).abilities.greatLeap;
+  const far = leapCost(ctx.world, c, target);
+  requireActive(ctx, c.id, far);
+  spend(ctx, far);
   c.cover = 'none';
   const from = toPos(c.pos);
   const z0 = zOf(ctx.world, c);
@@ -719,7 +742,7 @@ function leap(ctx: Ctx, intent: Extract<Intent, { type: 'leap' }>): void {
   }
   face(c, target);
   // Rogue Riders : le convoi louvoie, on peut manquer le bord d'en face.
-  if (riskyLeap(ctx.s, from, target) && !clearsTheGap(ctx, c)) {
+  if (!great && riskyLeap(ctx.s, from, target) && !clearsTheGap(ctx, c)) {
     fallOffRoad(ctx, c, from);
     settle(ctx);
     return;
@@ -727,6 +750,7 @@ function leap(ctx: Ctx, intent: Extract<Intent, { type: 'leap' }>): void {
   c.pos = toPos(target);
   emitMoved(ctx, c, [from, c.pos]);
   log(ctx, 'info', `${c.name} bondit.`);
+  if (far > 1) landed(ctx, c);
   const drop = (z0 - target.z) * 5;
   const effective = drop - (templateOf(ctx.world, c).abilities.catFallFeet ?? 0);
   if (effective > 5) {
@@ -1121,7 +1145,11 @@ function demoralize(ctx: Ctx, intent: Extract<Intent, { type: 'demoralize' }>): 
   const tt = templateOf(ctx.world, target);
   let natural = d20For(ctx, c, 'act');
   // Lot 10, étape 4 : masque de démon : +1 d'objet en Intimidation.
-  const modifier = tc.intimidation + wornSkillBonus(c, 'intimidation') - c.frightened;
+  const modifier =
+    tc.intimidation +
+    (tc.abilities.prowess ?? 0) +
+    wornSkillBonus(c, 'intimidation') -
+    c.frightened;
   const dc = 10 + tt.will - target.frightened;
   let total = natural + modifier;
   let degree = degreeOf(total, dc, natural);
@@ -1154,6 +1182,13 @@ function demoralize(ctx: Ctx, intent: Extract<Intent, { type: 'demoralize' }>): 
   if (value > target.frightened && !fearless(ctx.s, target)) {
     target.frightened = value;
     ctx.events.push({ type: 'conditionChanged', creatureId: target.id, text: `Effrayé ${value}` });
+  }
+  if (value > 0 && hasKit(ctx.s, 'tropiqueur') && c.id === ctx.s.survival?.heroId)
+    cryOnce(ctx, c, 'Regarde-moi bien. C’est la dernière chose que tu verras.');
+  const also = value > 0 ? gallery(ctx.s, c, target) : undefined;
+  if (also && !fearless(ctx.s, also)) {
+    also.frightened = 1;
+    ctx.events.push({ type: 'conditionChanged', creatureId: also.id, text: 'Effrayé 1' });
   }
   combat.demoralizeImmune[target.id] = [...(combat.demoralizeImmune[target.id] ?? []), c.id];
 }
@@ -1411,8 +1446,9 @@ function dispatchCombatIntent(
       return settle(ctx);
     }
     case 'ignite': {
-      const c = requireActive(ctx, intent.creatureId, 1);
-      spend(ctx, 1);
+      const cost = blazeCost(ctx.s);
+      const c = requireActive(ctx, intent.creatureId, cost);
+      spend(ctx, cost);
       lightUp(ctx, c);
       return settle(ctx);
     }
@@ -1472,6 +1508,18 @@ function dispatchCombatIntent(
         spend(ctx, n);
       });
       return settle(ctx);
+    case 'twinStrike': {
+      const c = requireActive(ctx, intent.creatureId, 2);
+      twinStrike(ctx, c, intent.targetIds);
+      spend(ctx, 2);
+      return settle(ctx);
+    }
+    case 'saddle': {
+      const c = requireActive(ctx, intent.creatureId, 1);
+      toggleSaddle(ctx, c);
+      spend(ctx, 1);
+      return settle(ctx);
+    }
     case 'stance':
       takeStance(ctx, requireActive(ctx, intent.creatureId, 1));
       spend(ctx, 1);

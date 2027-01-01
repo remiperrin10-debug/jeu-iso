@@ -664,6 +664,30 @@
     "footY": 246,
     "height": 84
   },
+  "troupe-acrobate": {
+    "contentH": 244,
+    "footX": 125.0,
+    "footY": 246,
+    "height": 84
+  },
+  "troupe-colosse": {
+    "contentH": 244,
+    "footX": 134.6,
+    "footY": 246,
+    "height": 100
+  },
+  "troupe-couteaux": {
+    "contentH": 244,
+    "footX": 117.4,
+    "footY": 246,
+    "height": 84
+  },
+  "troupe-cracheur": {
+    "contentH": 244,
+    "footX": 125.3,
+    "footY": 246,
+    "height": 62
+  },
   "valere": {
     "contentH": 244,
     "footX": 103.2,

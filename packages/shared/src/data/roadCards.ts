@@ -102,14 +102,7 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     'Tous les ordres à Grand-Mère sont plus faciles (DD −2).',
   ),
   c('mesure', 1, 'beast', ['ordre'], 'Tenir la mesure', '« Tenir droit » donne aussi +1 à la CA.'),
-  c(
-    'carreaux',
-    1,
-    'wagon',
-    ['baliste'],
-    'Carreaux lourds',
-    'Vos balistes font 1d8 de plus, à la salve aussi.',
-  ),
+  c('carreaux', 1, 'wagon', ['baliste'], 'Carreaux lourds', 'Vos balistes font 1d8 de plus.'),
   c(
     'ceinturons',
     1,
@@ -151,7 +144,7 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     'wagon',
     ['baliste', 'feu'],
     'Carreaux incendiaires',
-    'Chaque créature touchée par une baliste subit aussi 1d6 de feu, à la salve aussi.',
+    'Chaque créature touchée par une baliste subit aussi 1d6 de feu.',
   ),
   c(
     'coup-sec',
@@ -241,7 +234,7 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     'wagon',
     ['baliste'],
     'Seconde salve',
-    'Avant l’abordage, chacune de vos balistes tire deux fois.',
+    'Au premier round, chacune de vos balistes peut tirer deux fois.',
   ),
   c(
     'ensemble',

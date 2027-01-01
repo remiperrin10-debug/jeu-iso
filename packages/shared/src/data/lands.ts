@@ -48,6 +48,7 @@ export const LAND_FIXED: Readonly<Record<string, LandId>> = {
   pillage: 'camp',
   veillee: 'noir',
   mortemain: 'noir',
+  troupe: 'camp',
   'pied-convoi': 'epave',
   'pied-puits': 'puits',
   'pied-cote': 'os',
@@ -124,6 +125,10 @@ export const ROAD_OMENS: Readonly<Record<string, readonly string[]>> = {
   mortemain: [
     'Des corbillards vernis, au pas. Ysolde a remis ses gants.',
     'Une odeur de lis et de cire. Quelqu’un a laissé une place vide, et l’époussette.',
+  ],
+  troupe: [
+    'Des lampions en plein désert. Un orgue de Barbarie joue un peu trop vite.',
+    'Une affiche clouée sur un piquet. Lucien l’a déjà décollée.',
   ],
   salines: [
     'Le sel craque sous des roues qui ne sont pas les vôtres.',

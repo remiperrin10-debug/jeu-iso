@@ -1224,52 +1224,6 @@
   top: 0;
   pointer-events: auto;
 }
-.rr-aim {
-  display: grid;
-  justify-items: center;
-  width: 58px;
-  padding: 0;
-  background: none;
-  border: 0;
-  color: #ffe9b8;
-  font: inherit;
-  text-shadow:
-    0 1px 2px #000,
-    0 0 6px #000;
-  cursor: crosshair;
-}
-.rr-aim img {
-  width: 40px;
-  height: 40px;
-  border: 2px solid #e8b06a;
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 2px #160e0b,
-    0 2px 8px rgba(0, 0, 0, 0.7);
-}
-.rr-aim b {
-  margin-top: -9px;
-  padding: 0 6px;
-  background: #160e0b;
-  border: 1px solid #e8b06a;
-  border-radius: 9px;
-  font-size: 14px;
-}
-.rr-aim small {
-  color: #ecdfc4;
-  font-size: 12.5px;
-}
-.rr-aim:hover,
-.rr-aim:focus-visible {
-  z-index: 2;
-}
-.rr-aim:hover img,
-.rr-aim:focus-visible img {
-  border-color: #fff2c8;
-  box-shadow:
-    0 0 0 2px #160e0b,
-    0 0 16px #ffb04a;
-}
 .rr-salvo {
   display: flex;
   align-items: center;

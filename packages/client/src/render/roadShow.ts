@@ -192,62 +192,6 @@ export function wreckage(scene: Phaser.Scene, at: XY, wide: number): void {
   }
 }
 
-/** Le carreau de baliste, gros comme un pieu, avec sa traînée. `miss` : il passe au-dessus. */
-export function bolt(
-  scene: Phaser.Scene,
-  a: XY,
-  b: XY,
-  ms: number,
-  miss: boolean,
-  done: () => void,
-): void {
-  const g = scene.add.graphics().setDepth(OVER + 200);
-  const trail = scene.add.graphics().setDepth(OVER + 199);
-  g.fillStyle(0x1d130f, 1).fillRect(-46, -5, 76, 10);
-  g.fillStyle(0x9a6b3e, 1).fillRect(-44, -3, 72, 6);
-  g.fillStyle(0xdfe3e8, 1).fillTriangle(26, -9, 26, 9, 50, 0);
-  g.fillStyle(0xc4553a, 1)
-    .fillTriangle(-50, -11, -50, 0, -26, 0)
-    .fillTriangle(-50, 11, -50, 0, -26, 0);
-  g.setScale(1.1 / scene.cameras.main.zoom);
-  const past = miss ? 1.7 : 1;
-  const lift = 70;
-  const where = (t: number): XY => ({
-    x: a.x + (b.x - a.x) * t,
-    y: a.y + (b.y - a.y) * t - Math.sin(Math.min(1, t) * Math.PI) * lift - (miss ? 46 * t : 0),
-  });
-  const k = { t: 0 };
-  const put = (): void => {
-    const p = where(k.t);
-    const q = where(k.t + 0.03);
-    g.setPosition(p.x, p.y).setRotation(Math.atan2(q.y - p.y, q.x - p.x));
-    trail.clear();
-    for (let i = 1; i <= 9; i++) {
-      const u = where(Math.max(0, k.t - i * 0.022));
-      const w = where(Math.max(0, k.t - (i - 1) * 0.022));
-      trail.lineStyle(9 - i, 0xffe2a0, 0.4 - i * 0.04).lineBetween(u.x, u.y, w.x, w.y);
-    }
-  };
-  put();
-  let told = false;
-  scene.tweens.add({
-    targets: k,
-    t: past,
-    duration: ms * past,
-    onUpdate: () => {
-      put();
-      if (told || k.t < 1) return;
-      told = true;
-      done();
-    },
-    onComplete: () => {
-      g.destroy();
-      trail.destroy();
-      if (!told) done();
-    },
-  });
-}
-
 /** Un pot à braise, en cloche. */
 export function pot(scene: Phaser.Scene, a: XY, b: XY, ms: number, done: () => void): void {
   const g = scene.add.graphics().setDepth(OVER + 200);

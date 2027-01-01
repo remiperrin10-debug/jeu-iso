@@ -4,6 +4,7 @@ import type { StateMark } from './states.ts';
 import { stateMarks } from './states.ts';
 import { DECK, DIRECTIONS, depthOf, gridToScreen, leverReady, mapViewMode } from '@jeu-iso/shared';
 import { STEP_MS, characterColor, setCustomColor, summonColor } from '../config.ts';
+import { roadArt } from './roadArt.ts';
 import { decorById, figureById, figureOf, borrowedTint, tokenOf } from './art.ts';
 import type { Figure } from './art.ts';
 import { PAWN, TEX } from './textures.ts';
@@ -468,11 +469,16 @@ export class CharacterView {
   private readonly horse: boolean;
 
   /** En selle ou dans une caisse : la figurine s'arrête aux genoux, et passe devant les roues. */
-  setRiding(how: { cut: number; lift: number; up: number } | null): void {
-    const key = how ? `${how.cut}:${how.lift}` : '';
+  setRiding(how: { cut: number; lift: number; up: number; horse?: boolean } | null): void {
+    const key = how ? `${how.cut}:${how.lift}:${how.horse ? 1 : 0}` : '';
     if (this.riding === key) return;
     this.riding = key;
+    this.saddle(!!how?.horse);
     this.lift = how?.lift ?? 0;
+    // À cheval sur sa propre case, tout ce qui flotte au-dessus d'elle monte d'autant.
+    const aloft = (how?.horse ? how.up : 0) - this.aloft;
+    this.aloft = how?.horse ? how.up : 0;
+    for (const o of [this.bar, this.marks, this.status]) o.y -= aloft;
     this.up = how?.up ?? 0;
     if (this.figure && !this.token && !this.horse) {
       const { originY, contentH } = this.figure;
@@ -485,6 +491,21 @@ export class CharacterView {
     this.reseat();
   }
   private riding = '';
+  private aloft = 0;
+
+  /** Ailleurs qu'en poursuite, le cheval est peint avec sa cavalière (road/saddle.ts). */
+  private saddle(on: boolean): void {
+    this.mount?.destroy();
+    this.mount = null;
+    if (!on || !this.figure || this.token) return;
+    const a = roadArt('cheval-blanc-0');
+    this.mount = this.container.scene.add
+      .image(0, 0, 'rte-cheval-blanc-0')
+      .setOrigin(a.x, a.y)
+      .setScale(a.scale);
+    this.container.addAt(this.mount, this.container.getIndex(this.body));
+  }
+  private mount: Phaser.GameObjects.Image | null = null;
   private lift = 0;
   /** Assis plus haut que sa case. */
   private up = 0;
@@ -982,6 +1003,20 @@ export class CharacterView {
         .setScale(fig.scale * (1 - breath * 0.4), fig.scale * (1 + breath))
         .setRotation(rotation)
         .setPosition(x, y - this.up + this.lean * LYING_DROP);
+    this.trot(x, y);
+  }
+
+  /** Le cheval sous sa cavalière : l'assise de l'image tombe sous elle, des deux côtés. */
+  private trot(x: number, y: number): void {
+    if (!this.mount) return;
+    const a = roadArt('cheval-blanc-0');
+    const gallop = this.moving ? Math.floor((this.t + this.step) * 4) % 4 : 0;
+    const [seat] = a.seat ?? [a.x];
+    this.mount
+      .setTexture(`rte-cheval-blanc-${gallop}`)
+      .setFlipX(this.mirrored)
+      .setOrigin(this.mirrored ? 1 - seat : seat, a.y)
+      .setPosition(x, y);
   }
 
   /** Jeton : élan et recul ; à terre, le portrait se couche. */

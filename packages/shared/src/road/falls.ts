@@ -364,9 +364,7 @@ export function hurtVehicle(ctx: Ctx, v: RoadVehicle, raw: number, by: string, f
       v.leaving = (ctx.s.combat?.round ?? 0) + 1;
       if (v.own)
         call(ctx, `${v.name} se disloque : tout le monde saute avant la fin du round !`, 'bad');
-      // Pendant la salve, il est perdu aussitôt : la scène suffit.
-      else if (road.step !== 'salvo')
-        call(ctx, `${v.name} se disloque : il quitte la route à la fin du round.`, 'good');
+      else call(ctx, `${v.name} se disloque : il quitte la route à la fin du round.`, 'good');
     }
     return;
   }

@@ -268,15 +268,25 @@ class Sound {
       src.buffer = buffer;
       src.connect(mouth);
       src.onended = () => {
-        if (this.speaking === src) this.speaking = null;
+        if (this.speaking !== src) return;
+        this.speaking = null;
+        this.converse(this.toSay);
       };
       src.start();
       this.lower(ctx.currentTime, buffer.duration);
     });
     return true;
   }
-  /** Coupe la voix en cours. */
+  /** Plusieurs voix, l'une après l'autre (un dialogue à deux). */
+  converse(ids: readonly string[]): void {
+    const [id, ...rest] = ids;
+    if (!id || !this.speak(id, true)) return;
+    this.toSay = rest;
+  }
+  private toSay: readonly string[] = [];
+  /** Coupe la voix en cours, et celles qui attendent. */
   hushVoice(): void {
+    this.toSay = [];
     const src = this.speaking;
     this.speaking = null;
     try {

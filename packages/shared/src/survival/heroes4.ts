@@ -1,7 +1,7 @@
 /**
  * Rogue Riders, lot 7 (27/12/2026) : les deux héros du convoi, qu'on ne joue que sur la Route.
- * Personnages et pouvoirs inventés pour le jeu. Classes : barbare (Player Core 2) et rôdeur
- * (Player Core). Les effets vivent dans combat/heroPowers4.ts.
+ * Personnages et pouvoirs inventés pour le jeu. Classes : guerrier et rôdeur (Player Core).
+ * Les effets vivent dans combat/heroPowers4.ts.
  */
 import type { KitDef } from './heroes.ts';
 import { coded, plainSpec } from './kitTools.ts';
@@ -12,13 +12,13 @@ export const TROPIQUEUR: KitDef = {
   id: 'tropiqueur',
   name: 'Tropiqueur',
   title: 'le Magnifique',
-  role: 'Humain, barbare des Tropiques',
+  role: 'Humain, guerrier des Tropiques',
   color: '#d9782f',
   story:
     'Il vient des Tropiques, si loin devant que le soleil n’y bouge plus et que personne n’y possède de chemise. Il est parti chercher la gloire, les femmes, et une ballade qui parlerait des deux. Il a déjà l’épée.',
   power:
-    'Une fois par round, pour 1 action, il fait son numéro : un grand moulinet, 3d6 tranchants à tous les ennemis à 10 ft (Réflexes), plus 1d6 par tranche de 10 PV qu’il y laisse en se découvrant. Il le fait aussi tout seul quand il tombe à 0 PV, si ce n’est pas déjà fait ce round-ci. Si l’un des vôtres le regarde, il se relève à 1 PV. Finir un combat à terre l’affaiblit deux fois moins : 10 % de PV maximum, et −1 à tout une chute sur deux.',
-  price: 'Si personne ne le regarde, il meurt vraiment. De vexation, surtout.',
+    'Une fois par round, pour 2 actions, son grand moulinet : 3d6 tranchants à tous les ennemis à 10 ft (Réflexes). Il bondit jusqu’à 30 ft, par-dessus les têtes et sans jamais manquer le bord, d’un wagon à un char. Il Pousse même l’épée à deux mains. Et quand il regarde quelqu’un de travers, cela se voit.',
+  price: 'Après son moulinet, il ne se garde plus : pris au dépourvu jusqu’à son prochain tour.',
   relic: {
     name: 'Gourde des Tropiques',
     effect: 'Il boit avant chaque combat, et le fait savoir : 10 PV temporaires.',
@@ -30,13 +30,15 @@ export const TROPIQUEUR: KitDef = {
       id: 'a',
       answer: 'Pour vous, madame. Uniquement pour vous.',
       name: 'Tropiqueur le Galant',
-      effect: 'Il se relève avec un quart de ses PV, mais ne fait son numéro qu’un round sur deux.',
+      effect:
+        'Quand il atterrit d’un grand bond, chacun des vôtres à 30 ft gagne 5 PV temporaires ; mais son moulinet fait 1d6 de moins.',
     },
     {
       id: 'b',
       answer: 'Je ne comprends pas la question.',
       name: 'Tropiqueur l’Unique',
-      effect: 'Il n’a plus besoin de public, mais son moulinet fait moitié moins de dégâts.',
+      effect:
+        'Son moulinet fait 2d6 de plus s’il n’a aucun des vôtres à 10 ft, et 1d6 de moins sinon.',
     },
   ],
   traits: [
@@ -49,14 +51,15 @@ export const TROPIQUEUR: KitDef = {
     {
       id: 'cuir-bouilli',
       name: 'Torse huilé',
-      effect: 'Quand il se relève, il a 10 PV temporaires.',
+      effect: 'Les coups glissent : son moulinet ne le découvre plus.',
       rarity: 1,
     },
     { id: 'modestie', name: 'Modestie', effect: '+10 PV au maximum.', rarity: 1 },
     {
       id: 'galerie',
       name: 'La galerie',
-      effect: 'Les gardes, le pilote et les alliés de passage comptent comme public.',
+      effect:
+        'Quand il démoralise quelqu’un, l’ennemi le plus proche à 10 ft de là prend peur aussi.',
       rarity: 1,
     },
     {
@@ -68,7 +71,8 @@ export const TROPIQUEUR: KitDef = {
     {
       id: 'on-l-a-vu',
       name: 'Vous avez vu ça ?',
-      effect: 'Quand il se relève, chacun de ceux qui l’ont vu gagne 8 PV temporaires.',
+      effect:
+        'Quand son moulinet blesse deux ennemis ou plus, chacun des vôtres qui l’a vu gagne 8 PV temporaires.',
       rarity: 2,
     },
     {
@@ -80,7 +84,7 @@ export const TROPIQUEUR: KitDef = {
     {
       id: 'rappel',
       name: 'Rappel',
-      effect: 'Il peut faire son numéro deux fois par round.',
+      effect: 'Son moulinet ne coûte plus qu’une action.',
       rarity: 3,
     },
   ],
@@ -89,16 +93,16 @@ export const TROPIQUEUR: KitDef = {
   fighter: {
     id: 'magicien-survie',
     name: 'Tropiqueur',
-    summary: 'Humain, barbare',
+    summary: 'Humain, guerrier',
     ancestry: { hp: 8, speed: 25 },
-    classHp: 12,
-    attributes: { str: 4, dex: 2, con: 3, int: 0, wis: 1, cha: 0 },
+    classHp: 10,
+    attributes: { str: 4, dex: 2, con: 3, int: 0, wis: 0, cha: 1 },
     ranks: {
       perception: 'expert',
       fortitude: 'expert',
-      reflex: 'trained',
+      reflex: 'expert',
       will: 'expert',
-      weapons: 'trained',
+      weapons: 'expert',
       armor: 'trained',
       intimidation: 'trained',
       athletics: 'expert',
@@ -117,24 +121,55 @@ export const TROPIQUEUR: KitDef = {
     },
     classKey: 'str',
     toughness: true,
-    critSpecAt5: { raging: true },
-    abilities: { rage: true, rageDamage: 3, suddenCharge: true, toughness: true },
+    critSpecAt5: { groups: ['sword'] },
+    abilities: {
+      reactiveStrike: true,
+      suddenCharge: true,
+      toughness: true,
+      greatLeap: 30,
+      shoveArmed: true,
+      prowess: 1,
+    },
     skillRanks: {
       acrobatics: { attr: 'dex', rank: 'trained' },
-      religion: { attr: 'wis', rank: 'trained' },
       nature: { attr: 'wis', rank: 'trained' },
+      performance: { attr: 'cha', rank: 'trained' },
     },
     levels: {
       5: {
-        ranks: { weapons: 'expert' },
-        attributes: { dex: 3, con: 4, wis: 2 },
-        feats: [coded('Brutalité (Brutality) : armes expert', 'barbare 5')],
+        ranks: { weapons: 'master', intimidation: 'expert' },
+        attributes: { dex: 3, con: 4, cha: 2 },
+        feats: [
+          coded('Maîtrise martiale (Fighter Weapon Mastery) : maître', 'guerrier 5'),
+          coded('Intimidation experte', 'guerrier 5'),
+        ],
       },
-      6: { abilities: { cleave: true }, feats: [coded('Tranchant (Cleave)', 'don de barbare 6')] },
+      6: {
+        abilities: { cleave: true },
+        feats: [coded('Et le suivant ! (Tranchant, Cleave), pris au barbare', 'héros')],
+      },
+      7: {
+        ranks: { perception: 'master', athletics: 'master' },
+        abilities: { weaponSpecialization: 3, incredibleInitiative: true },
+        feats: [
+          coded('Spécialisation martiale (Weapon Specialization) : +3 dégâts', 'guerrier 7'),
+          coded(
+            'Vétéran du champ de bataille : Perception maître, +2 à l’initiative',
+            'guerrier 7',
+          ),
+        ],
+      },
     },
     feats: [
-      coded('Rage : +3 dégâts (instinct de la furie)', 'barbare'),
-      coded('Charge soudaine (Sudden Charge)', 'don de barbare 1'),
+      coded('Frappe réactive (Reactive Strike)', 'guerrier 1'),
+      coded('Charge soudaine (Sudden Charge)', 'don de guerrier 1'),
+      coded(
+        'Prestance intimidante (Intimidating Prowess) : +1 pour Démoraliser',
+        'don de compétence 2',
+      ),
+      coded('Bravoure (Bravery) : Volonté experte', 'guerrier 3'),
+      coded('Grand bond : jusqu’à 30 ft pour 2 actions, sans jet', 'héros'),
+      coded('Coup d’épaule : il Pousse les deux mains prises', 'héros'),
       TOUGH,
     ],
   },

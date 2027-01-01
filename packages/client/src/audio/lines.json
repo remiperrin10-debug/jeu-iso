@@ -30,6 +30,21 @@
     "text": "Je saigne avec élégance !"
   },
   {
+    "id": "tropiqueur-saut-1",
+    "cast": "tropiqueur",
+    "text": "Poussez-vous, j’arrive par les airs !"
+  },
+  {
+    "id": "tropiqueur-regard-1",
+    "cast": "tropiqueur",
+    "text": "Regarde-moi bien. C’est la dernière chose que tu verras."
+  },
+  {
+    "id": "tropiqueur-moulinet-1",
+    "cast": "tropiqueur",
+    "text": "Regardez-moi bien !"
+  },
+  {
     "id": "garance-debut-1",
     "cast": "garance",
     "text": "Des ennemis nous attaquent ! À vos postes !"
@@ -62,32 +77,37 @@
   {
     "id": "lucien-debut-1",
     "cast": "lucien",
-    "text": "Des visiteurs ? Et je n’ai rien préparé."
+    "text": "Tiens, de la visite. Pis moi qui ai rien préparé."
   },
   {
     "id": "lucien-debut-2",
     "cast": "lucien",
-    "text": "Rangez vos armes, messieurs. Ou gardez-les, j’en fais collection."
+    "text": "Rangez vos lames, messieurs. Ou gardez-les, je les ramasserai après."
   },
   {
     "id": "lucien-critique-1",
     "cast": "lucien",
-    "text": "Pardon, c’était presque trop facile."
+    "text": "Oups. Ça a rentré tout seul."
   },
   {
     "id": "lucien-tue-1",
     "cast": "lucien",
-    "text": "Après vous."
+    "text": "Après vous, mon cher."
   },
   {
     "id": "lucien-tue-2",
     "cast": "lucien",
-    "text": "Il ne sentira plus rien."
+    "text": "Il sentira plus rien. Moi non plus."
   },
   {
     "id": "lucien-mal-1",
     "cast": "lucien",
-    "text": "Attention, c’est mon plus beau gilet !"
+    "text": "Hé ! C’est mon plus beau gilet, ça !"
+  },
+  {
+    "id": "lucien-double-1",
+    "cast": "lucien",
+    "text": "La lame, c’est juste pour distraire."
   },
   {
     "id": "ysolde-debut-1",
@@ -583,5 +603,230 @@
     "id": "cri-7",
     "cast": "chef-f",
     "text": "Mademoiselle Ysolde ! Votre place est prête."
+  },
+  {
+    "id": "lucien-tour-debut",
+    "cast": "lucien",
+    "text": "Bonsoir, mon Capitaine. Tirez-vous une bûche."
+  },
+  {
+    "id": "lucien-tour-rendu",
+    "cast": "lucien",
+    "text": "Voyons donc. Je l’emprunte, je la rends, tout le monde est content."
+  },
+  {
+    "id": "lucien-tour-chapeau",
+    "cast": "lucien",
+    "text": "Oh, ben là. Je pense que je viens de tomber en amour."
+  },
+  {
+    "id": "lucien-tour-mains",
+    "cast": "lucien",
+    "text": "Arrêtez, je vais rougir, et j’ai pas le teint pour."
+  },
+  {
+    "id": "lucien-tour-pagne",
+    "cast": "lucien",
+    "text": "Je le sais bien. J’ai cherché."
+  },
+  {
+    "id": "lucien-tour-menace",
+    "cast": "lucien",
+    "text": "On les jette, on les jette. Mais qui c’est qui va ouvrir les serrures, après ?"
+  },
+  {
+    "id": "lucien-tour-compte",
+    "cast": "lucien",
+    "text": "Sept. Huit, si on compte votre confiance."
+  },
+  {
+    "id": "lucien-tour-metier",
+    "cast": "lucien",
+    "text": "J’ai fait la scène, dans le temps."
+  },
+  {
+    "id": "lucien-tour-tues",
+    "cast": "lucien",
+    "text": "Un assassin, c’est un voleur qui manque d’imagination."
+  },
+  {
+    "id": "lucien-tour-rang",
+    "cast": "lucien",
+    "text": "Vous, mon Capitaine ? Vous êtes sur la scène, pis c’est moi qui paye ma place."
+  },
+  {
+    "id": "lucien-tour-delphine",
+    "cast": "lucien",
+    "text": "Delphine Tranchemontagne. La femme coupée en deux."
+  },
+  {
+    "id": "lucien-tour-avale",
+    "cast": "lucien",
+    "text": "Vous êtes quelqu’un de bon. C’est rare, pis c’est pratique."
+  },
+  {
+    "id": "lucien-tour-verite",
+    "cast": "lucien",
+    "text": "Bon. Elle est pas morte."
+  },
+  {
+    "id": "lucien-tour-parceque",
+    "cast": "lucien",
+    "text": "Parce que ses couteaux vont traverser votre monde avant d’arriver au mien."
+  },
+  {
+    "id": "lucien-tour-excuses",
+    "cast": "lucien",
+    "text": "Des excuses. Ben oui. Avec un petit bouquet, tant qu’à faire."
+  },
+  {
+    "id": "lucien-tour-livrer",
+    "cast": "lucien",
+    "text": "Vous auriez un bon prix. J’ai vérifié."
+  },
+  {
+    "id": "lucien-tour-carte",
+    "cast": "lucien",
+    "text": "Elle joue ce soir, pas loin d’ici."
+  },
+  {
+    "id": "lucien-tour-tout",
+    "cast": "lucien",
+    "text": "La cuillère, c’est un cadeau."
+  },
+  {
+    "id": "lucien-boite-debut",
+    "cast": "lucien",
+    "text": "Pis toi, t’es encore plus belle qu’avant, Delphine."
+  },
+  {
+    "id": "lucien-boite-excuse",
+    "cast": "lucien",
+    "text": "J’ai eu peur. C’est tout."
+  },
+  {
+    "id": "lucien-boite-nuitboite",
+    "cast": "lucien",
+    "text": "Je sais. Je me suis endormi."
+  },
+  {
+    "id": "lucien-boite-paye",
+    "cast": "lucien",
+    "text": "C’est moi qui lui ai montré ça."
+  },
+  {
+    "id": "lucien-boite-engager",
+    "cast": "lucien",
+    "text": "Pas moi."
+  },
+  {
+    "id": "lucien-rideau-ami",
+    "cast": "lucien",
+    "text": "Pigez une carte, mon Capitaine. N’importe laquelle."
+  },
+  {
+    "id": "lucien-rideau-truc",
+    "cast": "lucien",
+    "text": "Il y en a pas. Je sais, ça m’inquiète aussi."
+  },
+  {
+    "id": "lucien-rideau-roi",
+    "cast": "lucien",
+    "text": "C’est un sept de carreau."
+  },
+  {
+    "id": "lucien-rideau-carte",
+    "cast": "lucien",
+    "text": "J’ai volé à peu près tout ce qui se vole."
+  },
+  {
+    "id": "lucien-rideau-sante",
+    "cast": "lucien",
+    "text": "Santé, mon Capitaine."
+  },
+  {
+    "id": "lucien-rideau-coeur",
+    "cast": "lucien",
+    "text": "J’ai pas forcé la serrure. Je voulais que ça soit noté."
+  },
+  {
+    "id": "lucien-rideau-amis",
+    "cast": "lucien",
+    "text": "C’est correct. J’ai apporté des cartes, au cas où."
+  },
+  {
+    "id": "lucien-rideau-discours",
+    "cast": "lucien",
+    "text": "J’avais préparé un beau discours."
+  },
+  {
+    "id": "lucien-rideau-oreilles",
+    "cast": "lucien",
+    "text": "Mes oreilles. Elles bougent, quand je mens."
+  },
+  {
+    "id": "lucien-rideau-reste",
+    "cast": "lucien",
+    "text": "Il reste que je vous vole des affaires pour avoir une raison de vous les rapporter."
+  },
+  {
+    "id": "lucien-rideau-matin",
+    "cast": "lucien",
+    "text": "Bon matin, ma belle. J’ai rien volé."
+  },
+  {
+    "id": "lucien-coeur-1",
+    "cast": "lucien",
+    "text": "Touchez à elle, pis je vous vide les poches. Avec le couteau."
+  },
+  {
+    "id": "lucien-coeur-2",
+    "cast": "lucien",
+    "text": "Reste proche, ma belle. J’ai encore deux ou trois affaires à te rendre."
+  },
+  {
+    "id": "cri-8",
+    "cast": "delphine",
+    "text": "Mesdames et messieurs, l’Escamoteur ! Ce soir, c’est lui qu’on coupe en deux !"
+  },
+  {
+    "id": "delphine-debut",
+    "cast": "delphine",
+    "text": "Tiens donc. L’autre moitié. T’as maigri, Lucien."
+  },
+  {
+    "id": "delphine-couteau",
+    "cast": "delphine",
+    "text": "C’est fini quand je salue, mon cœur."
+  },
+  {
+    "id": "delphine-veut",
+    "cast": "delphine",
+    "text": "Quatre ans à compter les planches d’un plafond."
+  },
+  {
+    "id": "delphine-truc",
+    "cast": "delphine",
+    "text": "Non. Ses oreilles bougent, quand il ment."
+  },
+  {
+    "id": "delphine-choix",
+    "cast": "delphine",
+    "text": "C’est votre homme, Capitaine. Décidez."
+  },
+  {
+    "id": "delphine-nuitboite",
+    "cast": "delphine",
+    "text": "T’en as manqué une."
+  },
+  {
+    "id": "delphine-paye",
+    "cast": "delphine",
+    "text": "Vingt pièces. Il m’a vendue pour moins que ça."
+  },
+  {
+    "id": "delphine-engager",
+    "cast": "delphine",
+    "text": "Avec lui ? Dans le même convoi ?"
   }
 ]

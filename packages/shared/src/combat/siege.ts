@@ -295,6 +295,9 @@ export const ballistaLoaded = engineLoaded;
 /** Un tir par engin et par round (Rémi, 28/12/2026) : le servir à plusieurs ne le presse pas. */
 export const engineSpent = (s: GameState, b: Creature): boolean =>
   !!s.combat && b.firedRound === s.combat.round;
+/** Carte « Seconde salve » : au premier round, la première flèche de chaque baliste ne compte pas. */
+const freeShot = (s: GameState, b: Creature): boolean =>
+  s.combat?.round === 1 && b.structure === 'ballista' && !b.twice && hasCard(s, 'salve');
 
 /** Pourquoi cet engin ne peut pas tirer maintenant, ou undefined. */
 export function engineProblem(s: GameState, b: Creature, name: string): string | undefined {
@@ -311,6 +314,10 @@ export const reloadLeft = (s: GameState, b: Creature): number =>
   engineLoaded(b) ? 0 : (b.winding ?? reloadActions(s));
 
 export function spendEngine(ctx: Ctx, b: Creature): void {
+  if (freeShot(ctx.s, b)) {
+    b.twice = true;
+    return;
+  }
   if (ctx.s.combat) b.firedRound = ctx.s.combat.round;
   b.unloaded = [EMPTY];
   b.winding = reloadActions(ctx.s);

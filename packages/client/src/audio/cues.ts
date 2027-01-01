@@ -221,7 +221,7 @@ export function moodOf(s: GameState): Mood {
     if (road.step === 'night') return 'noir';
     if (road.step === 'event' && road.trip && landHere(road.trip)?.land === 'noir') return 'noir';
   }
-  // Sur la Route, le combat commence à la salve, avant le premier round.
+  // Sur la Route, le combat commence quand on se place, avant le premier round.
   if (!s.road || s.road.step !== 'salvo') if (!s.combat || s.combat.outcome) return 'calme';
   const chief = !!s.road && s.creatures.some((c) => c.chief && c.side === 'enemy' && c.hp > 0);
   return chief || (s.survival && livingBoss(s)) ? 'boss' : 'combat';

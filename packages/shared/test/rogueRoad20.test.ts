@@ -52,7 +52,7 @@ describe('textes', () => {
   it('chaque réponse mène quelque part, et chaque conversation finit', () => {
     for (const [id, tale] of Object.entries(RIDER_TALES))
       for (const [k, scene] of Object.entries(tale.scenes)) {
-        const starts = k === 'nuit' ? ['amie', 'coeur'] : ['debut'];
+        const starts = k === tale.steps[2] ? [tale.night.friend, tale.night.heart] : ['debut'];
         const seen = new Set<string>(starts);
         for (const n of seen) {
           const node = scene.nodes[n];
@@ -79,8 +79,8 @@ describe('Ysolde', () => {
   it('une romance seulement entre un homme et une femme ; un mot pour Tropiqueur', () => {
     const him = called(afterWin('tropiqueur'));
     const her = called(afterWin('garance'));
-    expect(courtable(him)).toBe(true);
-    expect(courtable(her)).toBe(false);
+    expect(courtable(him, 'ysolde')).toBe(true);
+    expect(courtable(her, 'ysolde')).toBe(false);
     expect(riderOptions(him).map((o) => o.id)).toContain('bougie');
     expect(riderOptions(her).some((o) => o.heart || o.kit)).toBe(false);
   });

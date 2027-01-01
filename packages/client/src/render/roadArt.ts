@@ -36,6 +36,8 @@ export function seatOf(scene: Phaser.Scene, id: RoadArtId, at: XY): XY {
 
 /** De combien un cavalier est levé au-dessus de sa case, pour tomber sur la selle. */
 export const SADDLE_UP = 8;
+/** Et au-dessus du sol, quand le cheval est sur la même case que sa cavalière. */
+export const SADDLE_HIGH = 71;
 
 /** Contre le flanc sud du convoi, on passe devant les roues des wagons, pas devant les chars du large. */
 export const rideLift = (y: number): number => (y >= 12 && y <= 14 ? 350 : y > 14 ? 60 : 0);

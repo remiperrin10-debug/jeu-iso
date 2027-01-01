@@ -177,7 +177,10 @@ export function evaluateManeuver(
     if (!(weaponById(weaponId).traits ?? []).includes(kind))
       return no(`${weaponById(weaponId).name} n’a pas le trait voulu.`);
     used = weaponId;
-  } else if (!hasFreeHand(world, c)) {
+  } else if (
+    !hasFreeHand(world, c) &&
+    !(kind === 'shove' && templateOf(world, c).abilities.shoveArmed)
+  ) {
     used = maneuverWeapon(world, c, kind);
     if (!used)
       return no(

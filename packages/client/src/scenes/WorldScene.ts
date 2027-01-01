@@ -88,6 +88,7 @@ import {
   areaCoverBonus,
   comesBack,
   multishotProblem,
+  twinProblem,
   shotPenalty,
   isChallenger,
   barrageShards,
@@ -194,7 +195,7 @@ import { ZoneArt } from '../render/zoneArt.ts';
 import { CameraController, type ViewLimits } from '../input/cameraController.ts';
 import { bindShortcuts } from '../input/shortcuts.ts';
 import { addDecor, figureOf, heroLook } from '../render/art.ts';
-import { SADDLE_UP, rideLift } from '../render/roadArt.ts';
+import { SADDLE_HIGH, SADDLE_UP, rideLift } from '../render/roadArt.ts';
 import { CharacterView } from '../render/characterView.ts';
 import { DebugOverlay } from '../render/debugOverlay.ts';
 import { DEGREE_COLORS, floatText, setFloatPace } from '../render/floatingText.ts';
@@ -204,8 +205,8 @@ import { MapView } from '../render/mapView.ts';
 import { setFootPlaces } from '../render/scenery.ts';
 import { FootMarks } from '../render/footMarks.ts';
 import { RoadView } from '../render/roadView.ts';
-import { aimPoint, middleOf } from '../render/roadPoints.ts';
-import { bolt, passArch, passBridge, pot, wreckage } from '../render/roadShow.ts';
+import { middleOf } from '../render/roadPoints.ts';
+import { passArch, passBridge, pot, wreckage } from '../render/roadShow.ts';
 import { isOccluded } from '../render/occlusion.ts';
 import { PathPreview } from '../render/pathPreview.ts';
 import { RangeOverlay } from '../render/rangeOverlay.ts';
@@ -263,7 +264,8 @@ export type CombatMode =
   /** La Couturière : les ennemis déjà choisis pour ce fil. */
   | { kind: 'sew'; picks: string[] }
   /** Double ou Triple tir : une cible par flèche. */
-  | { kind: 'multishot'; weaponId: string; count: 2 | 3; picks: string[] }
+  /** `bolt` : Lucien, la lame d'abord (weaponId), puis ce carreau-là. */
+  | { kind: 'multishot'; weaponId: string; count: 2 | 3; picks: string[]; bolt?: string }
   | { kind: 'demoralize' }
   /** Survie, étape D : tir de la baliste voisine. */
   | { kind: 'ballista'; ballistaId: string }
@@ -1563,7 +1565,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.busy || this.wasAt || this.framed?.key === this.frameKey()) return;
     const step = this.session.state.road?.step ?? '';
     const last = this.framed ?? {
-      covered: step === 'salvo' ? 230 : TALKING.includes(step) ? 310 : 0,
+      covered: step === 'salvo' ? 120 : TALKING.includes(step) ? 310 : 0,
       panel: HALTED.includes(step),
     };
     this.frameRoad(last.covered, last.panel);
@@ -1595,8 +1597,8 @@ export class WorldScene extends Phaser.Scene {
       this.cameraCtl.centerOn(at.x - left / 2 / this.cameras.main.zoom, at.y, false);
     }
     if (road?.step === 'salvo' && !this.busy) {
-      const now = `salve${road.trip?.at ?? road.stage ?? ''}`;
-      if (now !== this.haltSeen) this.frameRoad(230);
+      const now = `place${road.trip?.at ?? road.stage ?? ''}`;
+      if (now !== this.haltSeen) this.frameRoad(120);
       this.haltSeen = now;
     }
     const told = !!road && (TALKING.includes(road.step) || !!road.rider);
@@ -1653,9 +1655,9 @@ export class WorldScene extends Phaser.Scene {
     if (this.road) {
       this.setPace(SLOW);
       this.moaned.clear();
-      const loved = s.road?.flags?.includes('ysolde-coeur')
-        ? s.creatures.find((c) => c.companion === 'ysolde' && !c.dead)
-        : undefined;
+      const loved = s.creatures.find(
+        (c) => !c.dead && !!c.companion && s.road?.flags?.includes(`${c.companion}-coeur`),
+      );
       const hers = !!loved && Math.random() < 0.5;
       const who = hers ? loved : this.creature(s.survival?.heroId ?? '');
       window.setTimeout(() => this.bark(who, hers ? 'coeur' : 'debut', true), 500);
@@ -2620,7 +2622,7 @@ export class WorldScene extends Phaser.Scene {
           this.wasAt = null;
           this.frameRoad();
         }
-        // Déjà annoncé à la salve ou à l'arrivée de la vague : il ne reste que le choc.
+        // Déjà annoncé au placement ou à l'arrivée de la vague : il ne reste que le choc.
         if (this.announced) {
           this.announced = false;
           if (this.road) {
@@ -2795,40 +2797,6 @@ export class WorldScene extends Phaser.Scene {
         const wait = passBridge(this, e.side ?? 'south', end / 2);
         // Le bandeau s'affiche pendant qu'il approche.
         return next(Math.max(200, wait - 1250));
-      }
-      case 'salvoShot': {
-        const gun = this.views.get(e.gun);
-        const v = this.rolling.find((x) => x.id === e.vehicleId);
-        if (!v || this.skipFrom) return next(0);
-        const from = gun ? { x: gun.feet.x, y: gun.feet.y - 34 } : middleOf(v);
-        const to = aimPoint(this.session.state, v, e.aim);
-        const hit = e.aim === 'driver' ? { x: to.x, y: to.y + 44 } : to;
-        this.goSee(from, 300);
-        this.wrecks = false;
-        this.time.delayedCall(420, () => {
-          sound.play('baliste');
-          this.cameras.main.shake(140, 0.004);
-          this.goSee({ x: hit.x, y: hit.y }, 620);
-          bolt(this, from, hit, 640, !e.ok, () => {
-            if (e.ok) {
-              this.cameras.main.shake(260, 0.009);
-              sound.play('rocher', { volume: 0.8 });
-              this.fx.flare({ ...hit, depth: 2_300_000 }, 0xffe2a0, 170, 380, 0.8);
-            }
-            floatText(
-              this,
-              hit.x,
-              hit.y - 60,
-              e.ok ? 'Touché !' : 'Manqué',
-              e.ok ? '#ffe2a0' : '#d8cdb8',
-              {
-                size: 24,
-              },
-            );
-            next(e.ok ? 520 : 760);
-          });
-        });
-        return;
       }
       case 'potShot': {
         const v = this.rolling.find((x) => x.id === e.vehicleId);
@@ -3688,7 +3656,8 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** À cheval, au guidon ou dans la caisse : comment le peindre. */
-  private rideOf(c: Creature): { cut: number; lift: number; up: number } | null {
+  private rideOf(c: Creature): { cut: number; lift: number; up: number; horse?: boolean } | null {
+    if (c.saddle) return { cut: 0.3, lift: 0, up: SADDLE_HIGH, horse: true };
     const v = c.dead || !this.road ? undefined : vehicleAt(this.session.state, c.pos);
     if (!v || !isRidden(v)) return null;
     const inBox = v.kind === 'sidecar' && c.pos.y !== v.y;
@@ -4180,9 +4149,10 @@ export class WorldScene extends Phaser.Scene {
   ): string | null {
     if (!target) return 'Choisissez une cible.';
     const picks = [...mode.picks, target.id];
-    const { state, world } = this.session;
-    const why = multishotProblem(state, world, me, mode.weaponId, mode.count, picks);
+    const why = this.shotsProblem(me, mode, picks);
     if (why) return why;
+    if (picks.length === mode.count && mode.bolt)
+      return this.session.act({ type: 'twinStrike', creatureId: me.id, targetIds: picks });
     if (picks.length === mode.count)
       return this.session.act({
         type: 'multishot',
@@ -4192,6 +4162,17 @@ export class WorldScene extends Phaser.Scene {
       });
     this.setMode({ ...mode, picks });
     return 'keep';
+  }
+
+  private shotsProblem(
+    me: Creature,
+    mode: Extract<CombatMode, { kind: 'multishot' }>,
+    picks: readonly string[],
+  ): string | null {
+    const { state, world } = this.session;
+    return mode.bolt
+      ? twinProblem(state, world, me, picks)
+      : multishotProblem(state, world, me, mode.weaponId, mode.count, picks);
   }
 
   /** Rang auquel ce mode lance le sort. */
@@ -5076,17 +5057,23 @@ export class WorldScene extends Phaser.Scene {
     if (mode.kind === 'multishot') {
       this.preview.clear();
       this.preview.showHover(cell, true);
-      const { state, world } = this.session;
-      const label = `Flèche ${mode.picks.length + 1} sur ${mode.count}`;
+      const second = !!mode.bolt && mode.picks.length === 1;
+      const label = mode.bolt
+        ? second
+          ? 'Le carreau'
+          : 'La lame'
+        : `Flèche ${mode.picks.length + 1} sur ${mode.count}`;
       if (!target) {
         this.game.events.emit('hud-tooltip', [`${label} : choisissez une cible`]);
         return;
       }
-      const why = multishotProblem(state, world, me, mode.weaponId, mode.count, [
-        ...mode.picks,
-        target.id,
-      ]);
-      const lines = this.strikeTooltip(me, target, mode.weaponId, shotPenalty(mode.count));
+      const why = this.shotsProblem(me, mode, [...mode.picks, target.id]);
+      const lines = this.strikeTooltip(
+        me,
+        target,
+        second ? (mode.bolt ?? mode.weaponId) : mode.weaponId,
+        mode.bolt ? 0 : shotPenalty(mode.count),
+      );
       this.game.events.emit(
         'hud-tooltip',
         why ? [`${label} : ${target.name}`, `Impossible : ${why}`] : [label, ...lines],
@@ -5589,7 +5576,7 @@ export class WorldScene extends Phaser.Scene {
       case 'huntPrey':
         return preyProblem(s, world, me, c) ?? null;
       case 'multishot':
-        return multishotProblem(s, world, me, m.weaponId, m.count, [...m.picks, c.id]);
+        return this.shotsProblem(me, m, [...m.picks, c.id]);
       case 'sew':
         return m.picks.includes(c.id) ? null : sewProblem(s, world, me, c, m.picks);
       case 'demoralize':
@@ -5611,7 +5598,11 @@ export class WorldScene extends Phaser.Scene {
       return same(me.pos, spellRangeOf(s, me, spell) || (spell.touch ? 5 : 0));
     }
     if (mode.kind === 'strike' || mode.kind === 'multishot') {
-      const w = weaponById(mode.weaponId);
+      const w = weaponById(
+        mode.kind === 'multishot' && mode.bolt && mode.picks.length === 1
+          ? mode.bolt
+          : mode.weaponId,
+      );
       const hurl = mode.kind === 'strike' && !!mode.thrown;
       if (w.kind === 'melee' && !hurl) return same(me.pos, w.reach ?? 5);
       // Une dague part de l'ombre de Grisk quand elle est sortie.

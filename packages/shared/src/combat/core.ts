@@ -9,6 +9,7 @@ import { heldBonus } from '../road/board.ts';
 import { hasCard, hasFind } from '../road/owned.ts';
 import { moduleOn } from '../road/foeConvoy.ts';
 import { onConvoy, steedOf } from '../road/layout.ts';
+import { unseated } from '../road/saddle.ts';
 import { STUBBORN_HARDNESS, moodOf } from '../road/mood.ts';
 import {
   CARRIED_MAP,
@@ -38,7 +39,7 @@ import {
   tryRetribution,
   underCommand,
 } from './heroPowers.ts';
-import { lastSpark, shareWithTreize } from './heroPowers4.ts';
+import { shareWithTreize } from './heroPowers4.ts';
 import { countOath, hasKit, hasTrait } from '../survival/heroes.ts';
 import { absorbEnergy, cleave, opportuneBackstab } from './feats24.ts';
 import { fearless, hasPact, hasRelic, hasUpgrade, isChallenger } from '../survival/relics.ts';
@@ -484,7 +485,7 @@ export const ANTHEM_LABEL = 'Hymne de courage';
 export const HORN_LABEL = 'La charge';
 /** La charge de Garance : ce qu'elle ajoute encore aux coups de celui-ci. */
 const hornValue = (c: Creature): number =>
-  (c.effects ?? []).find((e) => e.kind === 'charge')?.value ?? 0;
+  (c.effects ?? []).reduce((n, e) => (e.kind === 'charge' ? Math.max(n, e.value) : n), 0);
 
 export function checkBonus(c: Creature): ModifierPart | null {
   if (hasEffect(c, 'heroism')) return { label: 'Héroïsme', value: 1 };
@@ -822,7 +823,7 @@ export function evaluateStrike(
     !opts.reaction &&
     combat?.activeId === attacker.id &&
     attacker.gallop === combat.round &&
-    steedOf(s)?.driverId === attacker.id;
+    (attacker.saddle || steedOf(s)?.driverId === attacker.id);
   if (charging) {
     modifierParts.push({ label: 'au galop', value: GALLOP.attack });
     attack.extraDice = (attack.extraDice ?? 0) + GALLOP.dice + (hasTrait(s, 'fer-froid') ? 1 : 0);
@@ -2058,6 +2059,7 @@ export function applyDamage(ctx: Ctx, target: Creature, ...rest: DamageArgs): vo
   const life = target.hp;
   hurt(ctx, target, ...rest);
   if (target.id === ctx.s.survival?.heroId) syncShade(ctx);
+  if (target.saddle) unseated(ctx, target, !!rest[1]);
   if (ctx.s.survival && pool > 0)
     recordHit(ctx, target, Math.max(0, pool - target.hp - target.tempHp), lived);
   if (ctx.s.combat?.threads?.length) pullThread(ctx, target, life - target.hp);
@@ -2230,7 +2232,6 @@ function hurt(
   }
   if (target.hp === 0 && target.id === run?.heroId && comeBack(ctx, target)) return;
   if (target.hp === 0 && fourthTenant(ctx, target)) return;
-  if (target.hp === 0 && lastSpark(ctx, target)) return;
   // Un boss ne meurt pas avant sa seconde phase : elle se déclenche juste après (combat/bosses.ts).
   if (target.hp === 0 && run?.boss?.creatureId === target.id && !run.boss.enraged) {
     target.hp = 1;

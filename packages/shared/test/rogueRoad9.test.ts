@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   REPEAT_DC,
-  WORN_SHARE,
   ahead,
   applyIntent,
   carsOf,
@@ -15,7 +14,6 @@ import {
   hopPlan,
   isRepeat,
   kitSpec,
-  liftFallen,
   loseVehicle,
   offerReroll,
   onConvoy,
@@ -195,7 +193,7 @@ describe('Les petits accrocs', () => {
     expect(['standard', 'greater']).toContain(coverBetween(s, worldFor(world, s), foe, guard));
   });
 
-  it('un combat à pied rend les sorts, et Tropiqueur y a ses 10 PV', () => {
+  it('un combat à pied rend les sorts, et pas seulement en poursuite', () => {
     const s = fresh('ost');
     road(s).walk = { id: 'pied-epaves' as never, done: [], gains: [], back: {} };
     const caster = s.creatures.find((c) => c.spellcasting);
@@ -204,18 +202,6 @@ describe('Les petits accrocs', () => {
       walkWon(ctxOf(s));
       expect(caster.spellcasting.slots.every((x) => !x.used)).toBe(true);
     }
-  });
-
-  it('Tropiqueur ne s’affaiblit que de 10 % par chute', () => {
-    const s = fresh('tropiqueur');
-    const me = hero(s);
-    const mate = s.creatures.find((c) => c.companion);
-    if (!mate) throw new Error();
-    me.downed = true;
-    mate.downed = true;
-    liftFallen(ctxOf(s));
-    expect(WORN_SHARE * (me.worn ?? 0)).toBeCloseTo(0.1);
-    expect(WORN_SHARE * (mate.worn ?? 0)).toBeCloseTo(0.2);
   });
 
   it('on ne rackette plus un marchand à qui l’on vient d’acheter', () => {

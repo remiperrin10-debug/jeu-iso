@@ -30,7 +30,7 @@ export const ELITES: Readonly<Record<EliteId, EliteDef>> = {
   horloger: {
     id: 'horloger',
     name: 'L’Horloger',
-    rule: 'Un char à mangonneau l’accompagne, et répond à votre salve.',
+    rule: 'Un char à mangonneau l’accompagne.',
     cry: 'Vous êtes en retard. De quatre secondes. Feu.',
     bye: 'Nous reprendrons à l’heure. Remettez la vôtre.',
   },

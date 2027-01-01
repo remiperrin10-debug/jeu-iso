@@ -66,12 +66,12 @@ import {
   isBound,
   wordCost,
   wordsLeft,
+  blazeCost,
   blazeDc,
   blazeDice,
   blazeRange,
   blazeTargets,
   litProblem,
-  onlookers,
   onBridge,
   ladderInReach,
   survivalMapOf,
@@ -119,6 +119,7 @@ import {
   sewRange,
   threadEnds,
   threadLength,
+  hasTrait,
   hasVariant,
   shadeIsFree,
   shadeOf,
@@ -138,7 +139,13 @@ import {
   hornRange,
   hornRounds,
   hornTargets,
+  GALLOP_FEET,
+  STEED_SPEED,
+  saddleGround,
+  saddleProblem,
   steedOf,
+  twinArms,
+  twinProblem,
   callProblem,
   freedBeasts,
   gearHere,
@@ -788,6 +795,20 @@ export class CombatHud extends Phaser.Scene {
   /** Garance et Tocsin. */
   private steedActions(me: Creature, list: ActionButton[]): void {
     const s = this.state;
+    if (saddleGround(s, me)) {
+      const why = s.combat?.actionsLeft ? saddleProblem(s, me) : 'Plus d’action';
+      list.unshift({
+        tab: 'actions',
+        label: me.saddle ? 'Pied à terre ◆' : 'En selle ◆',
+        enabled: !why,
+        ...(why ? { why } : {}),
+        tip: me.saddle
+          ? 'Descendre de Tocsin.'
+          : `Tocsin arrive : Vitesse ${STEED_SPEED} ft. Après ${GALLOP_FEET} ft d’une traite, son prochain coup de lance du tour a +${GALLOP.attack} et un dé de plus. Un coup critique la jette à terre.`,
+        run: () => this.act({ type: 'saddle', creatureId: me.id }),
+      });
+      return;
+    }
     if (!hasSteed(me) || !s.road || s.road.scene || s.road.step !== 'chase') return;
     const own = steedOf(s);
     if (own ? own.driverId !== me.id : me.prone) return;
@@ -1884,22 +1905,15 @@ export class CombatHud extends Phaser.Scene {
     }
     if (me.id === this.state.survival?.heroId && hasKit(this.state, 'tropiqueur')) {
       const n = blazeTargets(this.state, world).length;
-      const seen = onlookers(this.state, world);
-      const alone = hasVariant(this.state, 'tropiqueur', 'b');
-      const doomed = seen.length === 0 && !alone;
+      const cost = blazeCost(this.state);
       add(
         'actions',
-        `Le moulinet ◆${doomed ? ' (personne ne regarde !)' : ''}`,
-        noAction ??
+        `Le moulinet ${'◆'.repeat(cost)}`,
+        (left < cost ? `Il faut ${cost} action${cost > 1 ? 's' : ''}` : undefined) ??
           litProblem(this.state) ??
-          // Une mort bête d'un seul clic : non.
-          (doomed
-            ? 'Personne ne le voit : il en mourrait'
-            : n === 0
-              ? 'Aucun ennemi à portée'
-              : undefined),
+          (n === 0 ? 'Aucun ennemi à portée' : undefined),
         () => this.act({ type: 'ignite', creatureId: me.id }),
-        `${blazeDice(this.state, Math.max(0, me.hp - 1))}d6 tranchants${alone ? ', moitié' : ''} à tous les ennemis à ${blazeRange(this.state)} ft (Réflexes DD ${blazeDc(this.state)}), et il tombe à ${hasVariant(this.state, 'tropiqueur', 'a') ? 'un quart de ses PV' : '1 PV'}. Maintenant : ${n === 0 ? 'personne' : `${n} ennemi${n > 1 ? 's' : ''}`}. Son public : ${seen.map((c) => c.name).join(', ') || 'personne'}. À 0 PV, il le fait tout seul si on le regarde.`,
+        `${blazeDice(this.state)}d6 tranchants à tous les ennemis à ${blazeRange(this.state)} ft (Réflexes de base DD ${blazeDc(this.state)}). Une fois par round.${hasTrait(this.state, 'cuir-bouilli') ? '' : ' Ensuite, pris au dépourvu jusqu’à son prochain tour.'} Maintenant : ${n === 0 ? 'personne' : `${n} ennemi${n > 1 ? 's' : ''}`}.`,
       );
     }
     if (me.id === this.state.survival?.heroId && hasKit(this.state, 'garance')) {
@@ -2053,7 +2067,9 @@ export class CombatHud extends Phaser.Scene {
         prone ??
         (leapTargets(this.state, world, me).length === 0 ? 'Aucune case d’arrivée' : undefined),
       () => this.setMode({ kind: 'leap' }),
-      `Bond : ${leapFeet(me)} ft en ligne droite ; on peut sauter plus bas (chute au-delà de 5 ft), pas plus haut.`,
+      t.abilities.greatLeap
+        ? `Grand bond : ${t.abilities.greatLeap} ft pour 2 actions, 15 ft pour une seule, par-dessus les têtes, 5 ft plus haut au besoin. Il ne manque jamais le bord.`
+        : `Bond : ${leapFeet(me)} ft en ligne droite ; on peut sauter plus bas (chute au-delà de 5 ft), pas plus haut.`,
     );
     const melee = attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
     if (t.abilities.suddenCharge && melee) {
@@ -2103,6 +2119,26 @@ export class CombatHud extends Phaser.Scene {
           `${tips[kind]} Dépense le panache ; plus d’attaque ensuite ce tour-ci.`,
         );
     }
+    if (t.abilities.twinShot)
+      add(
+        'actions',
+        'Lame et carreau ◆◆',
+        (left < 2 ? 'Il faut 2 actions' : undefined) ??
+          twinProblem(this.state, world, me, []) ??
+          undefined,
+        () => {
+          const arms = twinArms(world, me);
+          if (arms)
+            this.setMode({
+              kind: 'multishot',
+              weaponId: arms.blade,
+              count: 2,
+              picks: [],
+              bolt: arms.bolt,
+            });
+        },
+        'Une Frappe d’épée au contact, puis un tir d’arbalète, sur la même cible ou sur une autre. Le malus d’attaques multiples ne vient qu’après. L’arbalète se recharge toute seule au début de son tour.',
+      );
     if (t.abilities.extravagantParry)
       add(
         'actions',
@@ -2628,6 +2664,10 @@ export class CombatHud extends Phaser.Scene {
           ? 'Coudre : cliquez sur le premier ennemi (Échap pour annuler)'
           : 'Coudre : cliquez sur l’ennemi à lui coudre (Échap pour annuler)';
       case 'multishot':
+        if (this.mode.bolt)
+          return this.mode.picks.length === 0
+            ? 'Lame et carreau : cliquez sur la cible de l’épée, au contact (Échap pour annuler)'
+            : 'Lame et carreau : cliquez sur la cible du carreau, la même ou une autre (Échap pour annuler)';
         return `${this.mode.count === 3 ? 'Triple' : 'Double'} tir : cliquez sur la cible de la flèche ${this.mode.picks.length + 1} sur ${this.mode.count} (Échap pour annuler)`;
       case 'shade':
         return 'Ombre : cliquez sur une case libre en vue (Échap pour annuler)';

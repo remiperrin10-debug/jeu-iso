@@ -65,19 +65,23 @@ describe('voix', () => {
     for (const r of Object.values(RIDER_TALES))
       for (const scene of Object.values(r.scenes))
         for (const node of Object.values(scene.nodes))
-          said.push(...node.lines.flatMap((l) => (l.who === 'rider' ? [l.text] : [])));
-    for (const l of VOICE_LINES.filter((x) => /^ysolde-(veillee|cercueil|nuit)-/.test(x.id)))
+          said.push(
+            ...node.lines.flatMap((l) => (l.who === 'rider' || l.who === 'guest' ? [l.text] : [])),
+          );
+    for (const l of VOICE_LINES.filter((x) => TALES.test(x.id)))
       expect(
         said.some((t) => voiceFor(t)?.id === l.id),
         l.text,
       ).toBe(true);
-    for (const l of VOICE_LINES.filter((x) => /^(elite-\d|cri-[1-57])$/.test(x.id)))
+    for (const l of VOICE_LINES.filter((x) => /^(elite-\d|cri-[1-578])$/.test(x.id)))
       expect(
         said.some((t) => voiceFor(t)?.id === l.id),
         l.text,
       ).toBe(true);
   });
 });
+
+const TALES = /^(ysolde-(veillee|cercueil|nuit)|lucien-(tour|boite|rideau)|delphine)-/;
 
 describe('fichiers', () => {
   it('chaque bruitage du catalogue a son fichier, et l’inverse', () => {

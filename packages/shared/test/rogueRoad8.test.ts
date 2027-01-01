@@ -34,7 +34,6 @@ import {
   distanceFeet,
   drawTrip,
   fireGun,
-  gunReady,
   haltProblem,
   haltProblem as problem,
   isZenith,
@@ -47,7 +46,6 @@ import {
   planChariots,
   planGun,
   planNextAction,
-  potCells,
   potZones,
   pursuitOf,
   pursuitWon,
@@ -55,10 +53,7 @@ import {
   momentOf,
   roadEventById,
   roadScore,
-  salvoChoice,
-  salvoShot,
   steerProblem,
-  theyAnswer,
   vehicleAt,
   wagonPrice,
   wagonsAround,
@@ -132,27 +127,14 @@ function myTurn(s: GameState, at?: { x: number; y: number }): GameState {
   return g;
 }
 
-describe('La salve', () => {
-  it('ouvre chaque poursuite quand on a une baliste, et chacune tire une fois', () => {
-    const s = facing('meute', depart({}, false));
-    expect(road(s).step).toBe('salvo');
-    expect(s.combat).toBeNull();
-    const shot = salvoChoice(s);
-    if (!shot) throw new Error();
-    const g = apply(s, { type: 'roadSalvo', shot }, world);
-    expect(road(g).salvo?.left).toEqual([]);
-    expect(road(g).salvo?.notes).toHaveLength(1);
-    const h = apply(g, { type: 'roadSalvo' }, world);
-    expect(road(h).step).toBe('chase');
-    expect(road(h).salvo).toBeUndefined();
-    expect(h.combat?.round).toBe(1);
-  });
-
-  it('sans artillerie, on se place quand même avant l’abordage : sur le convoi, pas ailleurs', () => {
+describe('Le placement', () => {
+  it('avant l’abordage, on se place, sur le convoi ; personne ne tire, ni d’un côté ni de l’autre', () => {
+    const armed = facing('casse', depart({}, false));
+    expect(ourGuns(armed).length).toBeGreaterThan(0);
+    expect(road(armed).step).toBe('salvo');
+    expect(potZones(armed)).toEqual([]);
     let s = facing('meute', depart({ wagons: ['plateau', 'serre', 'dortoir'] }, false));
-    expect(ourGuns(s)).toHaveLength(0);
     expect(road(s).step).toBe('salvo');
-    expect(road(s).salvo?.left).toEqual([]);
     const id = s.survival?.heroId ?? '';
     expect(s.selectedIds).toEqual([id]);
     const at = (x: GameState) =>
@@ -167,40 +149,6 @@ describe('La salve', () => {
     s = apply(s, { type: 'roadSalvo' }, world);
     expect(road(s).step).toBe('chase');
     expect(s.combat?.round).toBe(1);
-  });
-
-  it('briser le mangonneau le fait taire ; sinon il répond là où il l’a annoncé', () => {
-    const s = facing('casse', depart({}, false));
-    const v = chariotsOf(s).find((x) => x.kind === 'batterie');
-    if (!v) throw new Error();
-    expect(gunReady(s, v)).toBe(true);
-    const at = road(s).salvo?.threats[0]?.at;
-    if (!at) throw new Error();
-    expect(potZones(s)).toEqual(potCells(at));
-    const quiet = structuredClone(s);
-    salvoShot(ctxOf(quiet, 19), {
-      gun: road(quiet).salvo?.left[0] ?? '',
-      vehicleId: v.id,
-      aim: 'gun',
-    });
-    expect(potZones(quiet)).toEqual([]);
-    const under = vehicleAt(s, at)?.hp ?? 0;
-    theyAnswer(ctxOf(s, 4));
-    expect(vehicleAt(s, at)?.hp ?? 0).toBeLessThan(under);
-    const calm = vehicleAt(quiet, at)?.hp;
-    theyAnswer(ctxOf(quiet, 4));
-    expect(vehicleAt(quiet, at)?.hp).toBe(calm);
-  });
-
-  it('un char brisé pendant la salve n’arrive jamais, avec son équipage', () => {
-    const s = facing('meute', depart({}, false));
-    const v = chariotsOf(s)[0];
-    if (!v) throw new Error();
-    v.hp = 1;
-    const crew = ridersOf(s, v).map((c) => c.id);
-    salvoShot(ctxOf(s, 19), { gun: 'baliste-tour', vehicleId: v.id, aim: 'hull' });
-    expect(chariotsOf(s).some((x) => x.id === v.id)).toBe(false);
-    expect(s.creatures.filter((c) => crew.includes(c.id)).every((c) => c.dead)).toBe(true);
   });
 });
 

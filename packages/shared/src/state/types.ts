@@ -12,7 +12,6 @@ import type {
   WalkAct,
   RoadAnswer,
   RoadOrder,
-  SalvoAim,
   SteerOrder,
   RoadLane,
   RoadSide,
@@ -193,10 +192,14 @@ export interface Creature {
   exposed?: boolean;
   /** Engin (baliste, lance-flammes) : round de son dernier tir. */
   firedRound?: number;
+  /** Cette baliste a déjà eu son tir en plus (carte « Seconde salve »). */
+  twice?: boolean;
   /** Un cheval sous son cavalier : une cible, mais pas de tour à lui. */
   mount?: boolean;
   /** Cavalière lancée au galop : round où son prochain coup de lance est renforcé. */
   gallop?: number;
+  /** Garance sur Tocsin, ailleurs qu'en poursuite (road/saddle.ts). */
+  saddle?: boolean;
   /** Engin déchargé : actions de recharge qui restent. */
   winding?: number;
   /** Armes à recharger (arbalète, fronde) avant le prochain tir. */
@@ -804,7 +807,9 @@ export interface SurvivalState {
   fallen?: number;
   roseUp?: boolean;
   returns?: number;
-  /** Tropiqueur : rounds où il a fait son numéro, pendant ce combat. */
+  /** Ce que l'on ne crie qu'une fois par combat. */
+  cried?: string[];
+  /** Tropiqueur : rounds où il a fait son moulinet, pendant ce combat. */
   lit?: number[];
   /** Garance : charges sonnées pendant ce combat. */
   horn?: number;
@@ -1137,8 +1142,8 @@ export type Intent =
     }
   /** Appeler une créature libérée (1 action), une fois par combat. */
   | { type: 'callBeast'; creatureId: string; beast: BeastId; targetId?: string }
-  /** Avant l'abordage : un tir de baliste ; sans tir, on y va. */
-  | { type: 'roadSalvo'; shot?: { gun: string; vehicleId: string; aim: SalvoAim } }
+  /** Chacun est à sa place : on y va. */
+  | { type: 'roadSalvo' }
   /** Se lancer du tremplin (2 actions) ou le long du filin (1 action) ; tirer le harpon. */
   | { type: 'launch'; creatureId: string; how: 'ramp' | 'line'; to: Pos }
   | { type: 'shootLine'; creatureId: string; vehicleId: string }
@@ -1247,7 +1252,7 @@ export type Intent =
   | { type: 'sew'; creatureId: string; targetIds: string[] }
   /** Cendre : faire battre le cœur (1 action). */
   | { type: 'heartbeat'; creatureId: string }
-  /** Tropiqueur fait son numéro. */
+  /** Tropiqueur fait son moulinet. */
   | { type: 'ignite'; creatureId: string }
   /** Garance sonne la charge. */
   | { type: 'horn'; creatureId: string }
@@ -1280,6 +1285,10 @@ export type Intent =
   | { type: 'huntedShot'; creatureId: string; weaponId: string }
   /** Double ou Triple tir : une cible par tir. */
   | { type: 'multishot'; creatureId: string; weaponId: string; targetIds: string[] }
+  /** Lucien : lame et carreau ; la cible de l'épée, puis celle du tir. */
+  | { type: 'twinStrike'; creatureId: string; targetIds: string[] }
+  /** Garance : en selle, ou pied à terre (hors poursuite). */
+  | { type: 'saddle'; creatureId: string }
   /** Posture à bout portant. */
   | { type: 'stance'; creatureId: string }
   /** Recharger une arbalète sans tirer. */
@@ -1368,7 +1377,6 @@ export type GameEvent =
   | { type: 'vehicleLost'; vehicleId: string; name: string; wreck?: boolean }
   /** Rogue Riders, lot D : ce que la caméra va voir. Un obstacle passe, un trait vole, un pot tombe. */
   | { type: 'roadSight'; sight: 'arch' | 'bridge'; side?: RoadSide }
-  | { type: 'salvoShot'; gun: string; vehicleId: string; aim: SalvoAim; ok: boolean; text: string }
   | { type: 'potShot'; vehicleId: string; at: { x: number; y: number } }
   /** Rogue Riders : des Éteints se hissent sur le convoi. */
   | { type: 'climbed'; creatureIds: string[] }
@@ -1447,7 +1455,7 @@ export type GameEvent =
   | { type: 'fell'; creatureId: string; from: Pos; to: Pos | null; away?: 'fled' | 'taken' }
   /** Lot 7 (survie) : une vague arrive (ses ennemis viennent d'apparaître). */
   | { type: 'waveStarted'; wave: number; creatureIds: string[] }
-  /** Rogue Riders : ils sont en vue, la salve commence. */
+  /** Rogue Riders : ils sont en vue, on se place. */
   | { type: 'inSight' }
   /** Lot 7 (survie) : la vague est repoussée, la run gagnée ou perdue. */
   | { type: 'waveEnded'; wave: number; result: 'repelled' | 'won' | 'lost' }

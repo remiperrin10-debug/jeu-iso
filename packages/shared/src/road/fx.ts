@@ -33,6 +33,10 @@ const FLAG_GIFTS: Readonly<Record<string, string>> = {
   'ysolde-lit': 'Ysolde : 12 PV temporaires au début de chaque combat',
   'ysolde-amie': 'Votre Capitaine : 12 PV temporaires au début de chaque combat',
   'ysolde-coeur': 'Votre Capitaine et Ysolde : 8 PV temporaires au début de chaque combat',
+  'lucien-boite': 'Lucien : 12 PV temporaires au début de chaque combat',
+  'lucien-ami': 'Lucien : +1 aux attaques et aux dégâts pendant les deux premiers rounds',
+  'lucien-coeur':
+    'Votre Capitaine et Lucien : +1 aux attaques et aux dégâts pendant les deux premiers rounds',
   masque: 'Votre Capitaine : +1 à la CA jusqu’au bout',
 };
 

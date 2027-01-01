@@ -4,7 +4,8 @@
  *
  *  - la Compagnie des Puits : boucliers, arbalètes, on tient sa place ;
  *  - les Ferrailleurs : on démonte vos wagons, on lance des bombes ;
- *  - les Dételés : on vole et on s'enfuit, on assomme plutôt que de tuer.
+ *  - les Dételés : on vole et on s'enfuit, on assomme plutôt que de tuer ;
+ *  - la Troupe de Delphine Tranchemontagne (histoire de Lucien) : on lance des couteaux, on voltige.
  */
 import { eliteOf } from './bestiary.ts';
 import type { CreatureTemplate } from './templates.ts';
@@ -262,9 +263,97 @@ const REFUGEE: CreatureTemplate = {
   survivalOnly: true,
 };
 
+const TROUPE: readonly CreatureTemplate[] = [
+  {
+    ...human,
+    id: 'troupe-couteaux',
+    name: 'Lanceuse de couteaux',
+    level: 2,
+    summary: 'Lanceuse de couteaux de la Troupe, créature 2 (humaine)',
+    attributes: { str: 1, dex: 4, con: 1, int: 0, wis: 2, cha: 3 },
+    hpMax: 26,
+    ac: 18,
+    speedFeet: 25,
+    perception: 10,
+    fortitude: 5,
+    reflex: 11,
+    will: 8,
+    intimidation: 8,
+    skills: { acrobatics: 9 },
+    athletics: 4,
+    attacks: [{ weaponId: 'dagger', bonus: 11, damageBonus: 5 }],
+    abilities: { thrownReturns: true, thrownReach: 30 },
+  },
+  {
+    ...human,
+    id: 'troupe-acrobate',
+    name: 'Acrobate',
+    level: 1,
+    summary: 'Acrobate de la Troupe, créature 1 (humain)',
+    attributes: { str: 2, dex: 4, con: 1, int: 0, wis: 1, cha: 2 },
+    hpMax: 19,
+    ac: 17,
+    speedFeet: 30,
+    perception: 7,
+    fortitude: 4,
+    reflex: 10,
+    will: 5,
+    intimidation: 5,
+    skills: { acrobatics: 10 },
+    athletics: 7,
+    attacks: [{ weaponId: 'shortsword', bonus: 9, damageBonus: 3 }],
+  },
+  {
+    ...goblin,
+    id: 'troupe-cracheur',
+    name: 'Cracheur de feu',
+    level: 2,
+    summary: 'Cracheur de feu de la Troupe, créature 2 (gobelin)',
+    attributes: { str: 1, dex: 3, con: 3, int: 0, wis: 1, cha: 3 },
+    hpMax: 28,
+    ac: 17,
+    speedFeet: 25,
+    perception: 7,
+    fortitude: 10,
+    reflex: 9,
+    will: 5,
+    intimidation: 8,
+    athletics: 5,
+    attacks: [{ weaponId: 'club', bonus: 9, damageBonus: 3 }],
+    abilities: {
+      breath: {
+        name: 'Gorgée d’alcool',
+        range: 15,
+        dc: 17,
+        damage: { count: 3, sides: 6, type: 'fire' },
+      },
+    },
+  },
+  {
+    ...orc,
+    id: 'troupe-colosse',
+    name: 'Colosse de foire',
+    level: 3,
+    summary: 'Colosse de la Troupe, créature 3 (orque) : il tord des barres, et le reste',
+    attributes: { str: 5, dex: 0, con: 4, int: 0, wis: 1, cha: 1 },
+    hpMax: 50,
+    ac: 18,
+    speedFeet: 25,
+    perception: 7,
+    fortitude: 12,
+    reflex: 6,
+    will: 8,
+    intimidation: 8,
+    athletics: 12,
+    attacks: [{ weaponId: 'greatclub', bonus: 12, damageBonus: 6 }],
+  },
+];
+
 /** Un groupe de niveau 5 ou 6 rencontre leurs aînés (ajustement d'élite). */
 export const SITE_FOES: readonly CreatureTemplate[] = [
   ...FOES,
   ...FOES.filter((t) => t.level <= 2).map(eliteOf),
+  ...TROUPE,
+  ...TROUPE.map(eliteOf),
   REFUGEE,
 ];

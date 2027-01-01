@@ -513,18 +513,23 @@ export function riderScene(v: View, answer: (option: string) => void): TalkScene
   const node = riderNode(s);
   const who = r ? riderBody(s, r.id) : undefined;
   if (!r || !node) return null;
-  const { name } = RIDER_TALES[r.id];
+  const { name, guest, night, scenes } = RIDER_TALES[r.id];
   const group = `rider|${r.id}|${r.scene}`;
   const key = `${group}|${r.node}|${r.done ? 1 : 0}`;
   const mood = r.mood && MOODS[r.mood];
-  const first = r.node === 'debut' || r.node === 'amie' || r.node === 'coeur';
+  // Le visage de qui parle en dernier.
+  const last = node.lines.filter((l) => l.who).at(-1)?.who;
+  const other = last === 'guest' && guest && !r.done ? guest : null;
+  const first = ['debut', night.friend, night.heart].includes(r.node);
   return {
     group,
     key,
-    ...(first && !r.done ? { title: RIDER_TALES[r.id].scenes[r.scene].name } : {}),
+    ...(first && !r.done ? { title: scenes[r.scene]?.name ?? '' } : {}),
     purse: purseRow(s),
-    face: portraitImg(who ? artId(who, heroLook(s)) : r.id, r.id),
-    name,
+    face: other
+      ? portraitImg(other.toLowerCase(), other)
+      : portraitImg(who ? artId(who, heroLook(s)) : r.id, r.id),
+    name: other ?? name,
     lines: [
       ...(mood
         ? [{ text: `${name} ${mood[1]}.`, tone: 'note' as const, icon: mood[0], id: `${key}-h` }]
@@ -535,8 +540,10 @@ export function riderScene(v: View, answer: (option: string) => void): TalkScene
       ...(r.done
         ? []
         : node.lines.map((l, i) => ({
-            text: l.who === 'rider' ? `« ${l.text} »` : l.text,
-            ...(l.who === 'rider' ? { who: name } : { tone: 'sees' as const }),
+            text: l.who ? `« ${l.text} »` : l.text,
+            ...(l.who
+              ? { who: l.who === 'guest' ? (guest ?? '') : name }
+              : { tone: 'sees' as const }),
             id: `${key}-${i}`,
           }))),
     ],

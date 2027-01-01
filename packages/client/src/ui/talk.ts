@@ -87,6 +87,10 @@ function sizes(): Record<Kind, Size> {
   }
 }
 
+/** Pas de signe seul en début de ligne. */
+const tied = (text: string): string =>
+  text.replace(/ ([:;!?»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
+
 export class TalkBox {
   private readonly face = h('div', { class: 'tk-face' });
   private readonly name = h('div', { class: 'tk-name' });
@@ -202,18 +206,20 @@ export class TalkBox {
     const tone = l.tone ?? 'story';
     let at = from;
     const words = (text: string): HTMLElement[] =>
-      text.split(/\s+/).map((w) => {
-        const el = h('span', { style: `animation-delay:${Math.round(at)}ms` }, `${w} `);
-        at += WORD_MS + Math.min(40, w.length * 3) + (/[.!?…:»]$/.test(w) ? STOP_MS : 0);
-        return el;
-      });
+      tied(text)
+        .split(/[ \n\t]+/)
+        .map((w) => {
+          const el = h('span', { style: `animation-delay:${Math.round(at)}ms` }, `${w} `);
+          at += WORD_MS + Math.min(40, w.length * 3) + (/[.!?…:»]$/.test(w) ? STOP_MS : 0);
+          return el;
+        });
     const typed = tone === 'sees' || tone === 'story' || tone === 'ok' || tone === 'ko';
     const p = h(
       'p',
       { class: `tk-line ${tone}` },
       l.icon ? concept(l.icon) : null,
-      l.who ? h('b', {}, `${l.who} : `) : null,
-      ...(typed ? words(l.text) : [l.text]),
+      l.who ? h('b', {}, `${l.who}\u00a0: `) : null,
+      ...(typed ? words(l.text) : [tied(l.text)]),
     );
     if (l.gains?.length) {
       const row = h(
@@ -400,8 +406,8 @@ export class TalkBox {
     if (fresh.some((l) => l.gains?.some(([t]) => /XP/.test(t))))
       window.setTimeout(() => sound.play('xp'), Math.min(at, 1400));
     // Ceux qui parlent ont une voix, pour leur première phrase.
-    const voice = fresh.flatMap((l) => (l.who ? (voiceFor(l.text) ?? []) : []))[0];
-    if (voice) sound.speak(voice.id, true);
+    const voices = fresh.flatMap((l) => (l.who ? (voiceFor(l.text)?.id ?? []) : []));
+    if (voices.length > 0) sound.converse(voices);
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.ready = false;
     this.down();

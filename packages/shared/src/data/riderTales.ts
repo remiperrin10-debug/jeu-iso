@@ -8,13 +8,14 @@
  */
 import type { FootFx } from './foot.ts';
 import type { KitId } from '../survival/heroes.ts';
+import { LUCIEN_TALE } from './riderLucien.ts';
 
-export type RiderId = 'ysolde';
-export type RiderSceneId = 'veillee' | 'cercueil' | 'nuit';
+export type RiderId = 'ysolde' | 'lucien';
+export type RiderSceneId = 'veillee' | 'cercueil' | 'nuit' | 'tour' | 'boite' | 'rideau';
 
 export interface RiderLine {
-  /** Sans nom : ce que l'on voit. */
-  who?: 'rider' | 'captain';
+  /** Sans nom : ce que l'on voit. `guest` : quelqu'un d'autre (RiderTale.guest). */
+  who?: 'rider' | 'guest';
   text: string;
 }
 export interface RiderOption {
@@ -42,17 +43,26 @@ export interface RiderSceneDef {
 }
 export interface RiderTale {
   name: string;
+  /** Qui d'autre prend la parole dans ses scènes. */
+  guest?: string;
+  /** Les trois temps : la confidence, après la quête, la nuit. */
+  steps: readonly [RiderSceneId, RiderSceneId, RiderSceneId];
+  /** Par où commence la nuit : en amis, ou plus. */
+  night: { friend: string; heart: string };
   /** Le lieu de la quête, sur la carte. */
   quest: { name: string; text: string; pursuit: string };
-  scenes: Readonly<Record<RiderSceneId, RiderSceneDef>>;
+  scenes: Readonly<Partial<Record<RiderSceneId, RiderSceneDef>>>;
 }
 
 const sees = (text: string): RiderLine => ({ text });
 const says = (text: string): RiderLine => ({ who: 'rider', text });
 
 export const RIDER_TALES: Readonly<Record<RiderId, RiderTale>> = {
+  lucien: LUCIEN_TALE,
   ysolde: {
     name: 'Ysolde',
+    steps: ['veillee', 'cercueil', 'nuit'],
+    night: { friend: 'amie', heart: 'coeur' },
     quest: {
       name: 'Le cercueil d’Ysolde',
       text: 'Mortemain et Filles, pompes funèbres roulantes. Nombreux, et très polis. Rien n’oblige à y aller.',
