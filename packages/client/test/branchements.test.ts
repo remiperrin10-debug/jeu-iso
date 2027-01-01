@@ -20,4 +20,13 @@ describe('branchements', () => {
     }
     expect(missing).toEqual([]);
   });
+  it('chaque événement du jeu est joué par la scène : un oubli bloque la partie', () => {
+    const types = readFileSync(join(src, '../../shared/src/state/types.ts'), 'utf8');
+    const union = types.slice(types.indexOf('export type GameEvent ='));
+    const body = union.slice(0, union.indexOf(';\n\n') + 1);
+    const names = [...body.matchAll(/type: '(\w+)'/g)].map((m) => m[1] ?? '');
+    expect(names.length).toBeGreaterThan(30);
+    const scene = text.get('scenes/WorldScene.ts') ?? '';
+    expect([...new Set(names)].filter((n) => !scene.includes(`case '${n}'`))).toEqual([]);
+  });
 });

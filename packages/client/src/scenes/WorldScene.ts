@@ -2403,6 +2403,9 @@ export class WorldScene extends Phaser.Scene {
         this.sayWave();
         return this.openFight(() => next(150), e.wave);
       }
+      case 'xp':
+        // La fenêtre de dialogue la montre, avec son bruit (ui/talk.ts).
+        return next(0);
       case 'waveEnded': {
         this.removeGoneViews();
         this.syncProps();
