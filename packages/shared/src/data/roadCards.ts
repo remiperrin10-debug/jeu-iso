@@ -168,7 +168,7 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     'beast',
     ['ordre'],
     'Elle connaît le chemin',
-    'Grand-Mère commence chaque combat tendre : une fois, elle améliore un ordre d’un cran.',
+    'Grand-Mère commence chaque combat tendre : une fois, elle améliore un ordre d’un degré.',
   ),
   c(
     'cliquet',

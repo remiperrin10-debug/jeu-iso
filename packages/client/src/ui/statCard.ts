@@ -2,6 +2,7 @@
 import type { CreatureTemplate } from '@jeu-iso/shared';
 import { weaponById } from '@jeu-iso/shared';
 import { h } from './dom.ts';
+import { HOW_TO_PLAY } from './playTips.ts';
 
 /** Ce qui fait la valeur de chaque renfort, en une ligne. */
 const KEY_ABILITY: Readonly<Record<string, string>> = {
@@ -11,7 +12,7 @@ const KEY_ABILITY: Readonly<Record<string, string>> = {
   sora: 'Attaque sournoise : des dés de plus sur une cible prise au dépourvu',
   isaure: 'Guérison à distance, et des soins pour toute la ligne',
   elio: 'Hymne de courage : +1 à l’attaque et aux dégâts de tous',
-  ysolde: 'Sorts de zone : Souffle de feu, puis Boule de feu',
+  ysolde: 'Explosion sonore sur tout un pont, et un mort-vivant convoqué à ses côtés',
   maelys: 'Posture à bout portant : +2 dégâts à 60 ft. Deux flèches d’un coup au niveau 4',
   aldis: 'Un coup sur un allié à 15 ft : elle en retire 5 dégâts ou plus, et rend le coup',
   aubin: 'Déluge de coups : deux attaques pour une action. Le plus rapide de tous',
@@ -98,7 +99,7 @@ const ROAD_KNACK: Readonly<Record<string, string>> = {
   maelys: 'Ses flèches atteignent les chars encore au large',
   aldis: 'Postée près du pilote, elle prend les coups pour lui',
   aubin: 'Il traverse le convoi en une action, et se rattrape presque toujours',
-  orme: 'Si le pilote tombe, c’est lui que Grand-Mère écoute le mieux',
+  orme: 'Ses sorts d’orage balaient un char entier, et il soigne',
   zelie: 'Ses bombes éclaboussent tout un pont',
   lucien: 'Il saute de char en char, une lame d’une main, l’arbalète de l’autre',
   valere: 'Il passe de char en char sans tomber, et cherche les capitaines',
@@ -119,5 +120,8 @@ export const recruitCard = (id: string, name: string, t: CreatureTemplate): HTML
           { class: 'plus' },
           `Sur un convoi : ${ROAD_KNACK[id].charAt(0).toLowerCase()}${ROAD_KNACK[id].slice(1)}.`,
         )
+      : null,
+    HOW_TO_PLAY[id]
+      ? h('small', { class: 'conseil' }, h('b', {}, 'Comment le jouer. '), HOW_TO_PLAY[id])
       : null,
   );

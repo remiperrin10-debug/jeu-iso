@@ -2,6 +2,7 @@
  * Choix du héros avant la run (26/12/2026) : une rangée de figures, dont celles qui restent à ouvrir,
  * et la fiche de celle qu'on regarde : son histoire, son pouvoir, son prix, ses cartes.
  */
+import { HOW_TO_PLAY } from './playTips.ts';
 import type { HeroSpec, KitDef, KitId, VariantId } from '@jeu-iso/shared';
 import {
   HERO_ROADS,
@@ -135,6 +136,7 @@ export function heroSheet(
       h('p', { class: 'story' }, road ? HERO_ROADS[k.id].story : k.story),
       line('Pouvoir.', 'power', k.power),
       line('Prix.', 'price', k.price),
+      road && HOW_TO_PLAY[k.id] ? line('Comment le jouer.', 'play', HOW_TO_PLAY[k.id] ?? '') : null,
       road && k.id === 'cendre'
         ? line(
             'Sur la Route.',

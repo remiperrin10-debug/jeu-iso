@@ -2137,6 +2137,9 @@
 .hp-line.price b {
   color: #f0937c;
 }
+.hp-line.play b {
+  color: #8fc7e8;
+}
 .hp-line.relic b {
   color: #e2b857;
 }

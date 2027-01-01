@@ -145,7 +145,9 @@ export function orderQuality(s: GameState, c: Creature, order: RoadOrder): Order
   const own = p.dc?.[order] ?? 0;
   add(own < 0 ? `${p.name} : son point fort` : `${p.name} : son point faible`, own);
   add('le Bélier', working(s, 'belier') ? (RAM_WEIGHT[order] ?? 0) : 0);
-  add('le même ordre deux fois de suite', isRepeat(s, order) && !p.fickle ? REPEAT_WEIGHT : 0);
+  // Le Sifflet d'os de Treize : ses ordres à elle ne faiblissent pas à se répéter.
+  const repeats = isRepeat(s, order) && !p.fickle && !isBound(s, c);
+  add('le même ordre deux fois de suite', repeats ? REPEAT_WEIGHT : 0);
   add('Grand-Mère nerveuse', moodOf(s) === 'nervous' ? NERVOUS_DC : 0);
   // De loin, elle entend moins bien (Treize) ; sauf avec le flair.
   add('ordre donné de loin', isBound(s, c) && !hasTrait(s, 'flair') ? WORD_WEIGHT : 0);

@@ -30,7 +30,7 @@ export const MOODS: Readonly<Record<MoodId, { name: string; text: string }>> = {
   },
   tender: {
     name: 'tendre',
-    text: 'Bien nourrie : une fois pendant la poursuite, elle améliore un ordre d’un cran (faible, normal, fort).',
+    text: 'Bien nourrie : une fois pendant la poursuite, elle améliore un ordre d’un degré (faible, normal, fort).',
   },
 };
 

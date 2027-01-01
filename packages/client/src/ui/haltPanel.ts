@@ -635,7 +635,7 @@ function beastCard(v: HaltView, buy: Buy, beast: Creature): HTMLElement {
         h(
           'small',
           { class: 'plus' },
-          'Elle part tendre : une fois, elle améliore un ordre d’un cran (faible, normal, fort).',
+          'Elle part tendre : une fois, elle améliore un ordre d’un degré (faible, normal, fort).',
         ),
       ),
       buy(priceTag(FEED_WORKS), { do: 'feed' }),

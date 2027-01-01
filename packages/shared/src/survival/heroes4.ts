@@ -186,7 +186,10 @@ export const TREIZE: KitDef = {
   power:
     'Elle et Grand-Mère ne font qu’une : une fois par round, à son tour, elle lui donne pour 1 action un ordre de plus que le pilote, d’où qu’elle soit (de loin, il lui vient un peu moins bien).',
   price: 'La moitié de chaque blessure de Grand-Mère passe sur elle.',
-  relic: { name: 'Sifflet d’os', effect: 'Ses ordres ne coûtent jamais de braise.' },
+  relic: {
+    name: 'Sifflet d’os',
+    effect: 'Ses ordres ne faiblissent pas quand ils répètent celui du round d’avant.',
+  },
   question:
     'Grand-Mère a posé la tête sur ses genoux. Le cocher tousse. « Patronne. De vous deux, laquelle est attelée à l’autre ? »',
   variants: [
@@ -207,11 +210,16 @@ export const TREIZE: KitDef = {
   traits: [
     { id: 'collier', name: 'Collier d’épaule', effect: '+10 PV au maximum.', rarity: 1 },
     { id: 'meme-pied', name: 'Du même pied', effect: 'Elle gagne 10 ft de Vitesse.', rarity: 1 },
-    { id: 'flair', name: 'Flair', effect: '+2 aux jets de ses ordres.', rarity: 1 },
+    {
+      id: 'flair',
+      name: 'Flair',
+      effect: 'Ses ordres donnés de loin ne faiblissent plus.',
+      rarity: 1,
+    },
     {
       id: 'crins',
       name: 'À pleins crins',
-      effect: 'Quand un de ses ordres réussit, Grand-Mère regagne 6 PV.',
+      effect: 'À chacun de ses ordres, Grand-Mère regagne 6 PV.',
       rarity: 1,
     },
     { id: 'cuir-partage', name: 'Cuir partagé', effect: '+1 à la CA.', rarity: 2 },
@@ -225,7 +233,7 @@ export const TREIZE: KitDef = {
       id: 'carotte',
       name: 'Une carotte',
       effect:
-        'Grand-Mère commence chaque combat tendre : une fois, elle améliore un ordre d’un cran.',
+        'Grand-Mère commence chaque combat tendre : une fois, elle améliore un ordre d’un degré.',
       rarity: 2,
     },
     {

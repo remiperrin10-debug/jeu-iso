@@ -128,6 +128,14 @@ describe('Treize', () => {
     expect(g.combat?.actionsLeft).toBe(2);
   });
 
+  it('son Sifflet d’os : ses ordres ne faiblissent pas à se répéter, ceux du pilote si', () => {
+    const s = facing('meute', fresh('treize'));
+    const round = s.combat?.round ?? 1;
+    road(s).given = [{ round, by: pilot(s).id, kind: 'weave' }];
+    expect(orderQuality(s, pilot(s), 'weave').why.join(' ')).toMatch(/même ordre/);
+    expect(orderQuality(s, hero(s), 'weave').why.join(' ')).not.toMatch(/même ordre/);
+  });
+
   it('un fourgon brisé ne tue pas la Directrice : elle saute sur le voisin', () => {
     const s = facing('douane', fresh('treize'), 'col');
     const chief = chiefOf(s);

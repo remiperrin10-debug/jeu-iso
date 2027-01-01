@@ -344,7 +344,7 @@ describe('l’humeur de Grand-Mère', () => {
     const v = chariotsOf(s).find((x) => x.id === wide[0]?.id);
     expect((v?.x ?? 0) - (wide[0]?.x ?? 0)).toBeGreaterThan(8);
   });
-  it('tendre, elle améliore un ordre d’un cran, une fois', () => {
+  it('tendre, elle améliore un ordre d’un degré, une fois', () => {
     const s = turnOf(chase(), 'garde-1');
     expect(moodOf(s)).toBe('calm');
     road(s).tender = true;

@@ -180,7 +180,7 @@ export type VowId = 'braise' | 'chair' | 'effroi';
 /** Vœux de la Chapelle noire : pour la poursuite qui suit. */
 export const VOWS: Readonly<Record<VowId, { name: string; gain: string; price: string }>> = {
   braise: {
-    name: 'Vœu de braise',
+    name: 'Vœu de hâte',
     gain: '+1 cran d’avance tout de suite',
     price: 'un char de plus vous attend',
   },

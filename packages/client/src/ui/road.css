@@ -979,6 +979,14 @@
 .rr-hire .plus {
   color: #b9dc9a;
 }
+.rr-hire .conseil {
+  display: block;
+  margin-top: 3px;
+  color: #d6c5a2;
+}
+.rr-hire .conseil b {
+  color: #f3d68c;
+}
 .rr-stalls {
   display: flex;
   flex-wrap: wrap;

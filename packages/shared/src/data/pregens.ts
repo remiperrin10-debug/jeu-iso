@@ -1389,8 +1389,9 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
       tradition: 'arcane',
       // Quatre tours de magie, plus Bouclier (don du sang draconique).
       cantrips: ['shield', 'electricArc', 'ignition', 'telekineticProjectile', 'daze'],
-      // Deux sorts de rang 1, plus Terreur (don du sang).
-      repertoire: ['fear', 'forceBarrage', 'sureStrike'],
+      // Deux sorts de rang 1, plus Terreur (don du sang) ; et Convocation de mort-vivant, en plus de
+      // son répertoire (demande de Rémi, 01/01/2027), sort emblématique dès le niveau 3.
+      repertoire: ['fear', 'forceBarrage', 'sureStrike', 'summonUndead'],
       slotsByRank: [3],
       focus: { points: 1, spells: ['flurryOfClaws'] },
       defaultPrepared: [],
@@ -1414,7 +1415,7 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
       2: {
         spellcasting: {
           slotsByRank: [4],
-          repertoire: ['fear', 'forceBarrage', 'sureStrike', 'command'],
+          repertoire: ['fear', 'forceBarrage', 'sureStrike', 'summonUndead', 'command'],
         },
         abilities: { widenSpell: true },
         feats: [
@@ -1435,12 +1436,13 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'fear',
             'forceBarrage',
             'sureStrike',
+            'summonUndead',
             'command',
             'invisibility',
             'blur',
             'noiseBlast',
           ],
-          spontaneous: { signature: ['forceBarrage', 'noiseBlast'] },
+          spontaneous: { signature: ['forceBarrage', 'summonUndead', 'noiseBlast'] },
         },
         feats: [
           { name: 'Sorts emblématiques', source: 'ensorceleur 3', coded: true },
@@ -1454,6 +1456,7 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'fear',
             'forceBarrage',
             'sureStrike',
+            'summonUndead',
             'command',
             'invisibility',
             'blur',
@@ -1471,6 +1474,7 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'fear',
             'forceBarrage',
             'sureStrike',
+            'summonUndead',
             'command',
             'invisibility',
             'blur',
@@ -1492,6 +1496,7 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'fear',
             'forceBarrage',
             'sureStrike',
+            'summonUndead',
             'command',
             'invisibility',
             'blur',
@@ -1504,7 +1509,9 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'acidGrip',
             'paralyze',
           ],
-          spontaneous: { signature: ['forceBarrage', 'noiseBlast', 'fireball', 'lightningBolt'] },
+          spontaneous: {
+            signature: ['forceBarrage', 'summonUndead', 'noiseBlast', 'fireball', 'lightningBolt'],
+          },
         },
       },
       7: {
@@ -1516,6 +1523,7 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'fear',
             'forceBarrage',
             'sureStrike',
+            'summonUndead',
             'command',
             'invisibility',
             'blur',
@@ -1530,7 +1538,9 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'wallOfFire',
             'confusion',
           ],
-          spontaneous: { signature: ['forceBarrage', 'noiseBlast', 'fireball', 'lightningBolt'] },
+          spontaneous: {
+            signature: ['forceBarrage', 'summonUndead', 'noiseBlast', 'fireball', 'lightningBolt'],
+          },
         },
         feats: [
           {
@@ -1548,6 +1558,7 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'fear',
             'forceBarrage',
             'sureStrike',
+            'summonUndead',
             'command',
             'invisibility',
             'blur',
@@ -1563,7 +1574,9 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'confusion',
             'fly',
           ],
-          spontaneous: { signature: ['forceBarrage', 'noiseBlast', 'fireball', 'lightningBolt'] },
+          spontaneous: {
+            signature: ['forceBarrage', 'summonUndead', 'noiseBlast', 'fireball', 'lightningBolt'],
+          },
         },
       },
       9: {
@@ -1574,6 +1587,7 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'fear',
             'forceBarrage',
             'sureStrike',
+            'summonUndead',
             'command',
             'invisibility',
             'blur',
@@ -1591,7 +1605,9 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'howlingBlizzard',
             'toxicCloud',
           ],
-          spontaneous: { signature: ['forceBarrage', 'noiseBlast', 'fireball', 'lightningBolt'] },
+          spontaneous: {
+            signature: ['forceBarrage', 'summonUndead', 'noiseBlast', 'fireball', 'lightningBolt'],
+          },
         },
         feats: [{ name: 'Réflexes experts', source: 'ensorceleur 9', coded: true }],
       },
@@ -1611,6 +1627,7 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'fear',
             'forceBarrage',
             'sureStrike',
+            'summonUndead',
             'command',
             'invisibility',
             'blur',
@@ -1629,7 +1646,9 @@ export const COMPANION_ONLY_SPECS: readonly PregenSpec[] = [
             'toxicCloud',
             'impalingSpike',
           ],
-          spontaneous: { signature: ['forceBarrage', 'noiseBlast', 'fireball', 'lightningBolt'] },
+          spontaneous: {
+            signature: ['forceBarrage', 'summonUndead', 'noiseBlast', 'fireball', 'lightningBolt'],
+          },
         },
       },
     },

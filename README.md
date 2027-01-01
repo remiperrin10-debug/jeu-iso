@@ -28,6 +28,17 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Rogue Riders, 1er janvier 2027, 20 h 19** : Traverser et Repositionner ; aux niveaux 4 et 6, un don de compétence et un don d'archétype pour Tropiqueur et Garance ; les histoires de Maëlys, d'Orme, de Valère et de Zélie, avec leurs voix et quatre poursuites nouvelles.
 
+**Rogue Riders, 2 janvier 2027, Ysolde et les conseils de jeu** :
+
+- Ysolde connaît Convocation de mort-vivant à tous les niveaux, et c'est un de ses sorts emblématiques
+  à partir du niveau 3 (`data/pregens.ts`).
+- Chaque Capitaine et chaque Rider a une ligne « Comment le jouer » dans sa présentation
+  (`ui/playTips.ts`, lue par `ui/heroPick.ts` et `ui/statCard.ts`).
+- Treize, après le retrait de la braise : son Sifflet d'os fait que ses ordres ne faiblissent pas à se
+  répéter (`road/drive.ts`) ; « Flair » et « À pleins crins » disent ce qu'ils font aujourd'hui.
+- Le Vœu de braise s'appelle Vœu de hâte. « D'un cran » ne désigne plus que l'avance sur la nuit : un
+  ordre s'améliore « d'un degré ».
+
 **Rogue Riders, 2 janvier 2027, règles allégées** : les ordres du pilote réussissent toujours, sans jet : faibles, normaux ou forts selon le pilote et ce qui pèse sur l'ordre (`orderQuality` dans `road/drive.ts`) ; « Louvoyer » devient « Zigzaguer ». Plus de braise : une étape ne coûte que des crans, et ce qui donnait de la braise donne de l'avance (2 braise pour 1 cran) ; les « pièces » s'appellent la ferraille. À 0 PV, le Capitaine est inconscient et stable, sans jet ni point d'héroïsme, et l'on ne se rattrape plus au bord quand on est inconscient. L'arche s'annonce en grand un round avant. Le second Rider attend la fin de l'acte I pour se confier. À la halte, on réordonne les wagons en les glissant (liste ou route), et les améliorations ne s'affichent que là où on peut les acheter. Le dé et la question du point d'héroïsme se rangent côte à côte.
 
 **Rogue Riders, 1er janvier 2027 au soir** : Tropiqueur guerrier et seul Capitaine au départ, grand saut ; Lucien l'Escamoteur et son histoire ; Garance à cheval partout où il y a de la terre ; plus de salve, seulement le placement ; toutes les voix refaites avec Gemini.
