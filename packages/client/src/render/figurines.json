@@ -141,6 +141,24 @@
     "footY": 246,
     "height": 86
   },
+  "chene-ecorcier": {
+    "contentH": 244,
+    "footX": 123.2,
+    "footY": 246,
+    "height": 84
+  },
+  "chene-pere": {
+    "contentH": 244,
+    "footX": 99.2,
+    "footY": 246,
+    "height": 165
+  },
+  "chene-racine": {
+    "contentH": 194,
+    "footX": 163.3,
+    "footY": 246,
+    "height": 46
+  },
   "cinder-rat": {
     "contentH": 224,
     "footX": 114.6,
@@ -382,6 +400,30 @@
     "footY": 246,
     "height": 60
   },
+  "gracie-archere": {
+    "contentH": 244,
+    "footX": 124.9,
+    "footY": 246,
+    "height": 84
+  },
+  "gracie-bourreau": {
+    "contentH": 244,
+    "footX": 120.1,
+    "footY": 246,
+    "height": 100
+  },
+  "gracie-lame": {
+    "contentH": 244,
+    "footX": 126.5,
+    "footY": 246,
+    "height": 82
+  },
+  "gracie-manque": {
+    "contentH": 244,
+    "footX": 117.4,
+    "footY": 246,
+    "height": 88
+  },
   "grisk": {
     "contentH": 244,
     "footX": 110.5,
@@ -393,6 +435,18 @@
     "footX": 157.5,
     "footY": 246,
     "height": 82
+  },
+  "grumeau-gros": {
+    "contentH": 244,
+    "footX": 125.1,
+    "footY": 246,
+    "height": 120
+  },
+  "grumeau-petit": {
+    "contentH": 244,
+    "footX": 132.9,
+    "footY": 246,
+    "height": 50
   },
   "harpy": {
     "contentH": 244,
@@ -507,6 +561,30 @@
     "footX": 122.2,
     "footY": 246,
     "height": 76
+  },
+  "montalbe-aine": {
+    "contentH": 244,
+    "footX": 121.7,
+    "footY": 246,
+    "height": 88
+  },
+  "montalbe-arbaletrier": {
+    "contentH": 244,
+    "footX": 119.3,
+    "footY": 246,
+    "height": 84
+  },
+  "montalbe-cadet": {
+    "contentH": 244,
+    "footX": 119.9,
+    "footY": 246,
+    "height": 84
+  },
+  "montalbe-pretre": {
+    "contentH": 244,
+    "footX": 141.1,
+    "footY": 246,
+    "height": 82
   },
   "ogre": {
     "contentH": 244,

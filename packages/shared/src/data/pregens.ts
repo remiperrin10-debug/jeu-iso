@@ -241,7 +241,7 @@ export function buildPregen(base: PregenSpec, level = 1): CreatureTemplate {
     // Lot 9, étape 3 : effets critiques spécialisés au niveau 5.
     abilities:
       spec.critSpecAt5 && level >= 5
-        ? { ...spec.abilities, critSpec: spec.critSpecAt5 }
+        ? { ...spec.abilities, critSpec: { ...spec.abilities.critSpec, ...spec.critSpecAt5 } }
         : spec.abilities,
     ...(spec.abilities.rage ? { rageTempHp: level + a.con } : {}),
     ...(skills ? { skills } : {}),

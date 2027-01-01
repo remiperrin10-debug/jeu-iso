@@ -59,7 +59,10 @@ describe('textes', () => {
           expect(node, `${id} ${k} ${n}`).toBeTruthy();
           expect(node?.options.length, `${id} ${k} ${n}`).toBeGreaterThan(0);
           // Toujours une réponse pour tout le monde.
-          expect(node?.options.some((o) => !o.heart && !o.kit) || n === 'heure').toBe(true);
+          expect(
+            node?.options.some((o) => !o.heart && !o.kit) || n === 'heure',
+            `${id} ${k} ${n}`,
+          ).toBe(true);
           for (const o of node?.options ?? []) if (o.to) seen.add(o.to);
         }
         expect([...seen].sort()).toEqual(Object.keys(scene.nodes).sort());
@@ -145,7 +148,7 @@ describe('Ysolde', () => {
     expect(s.road?.flags).toContain('ysolde-amie');
   });
 
-  it('sans elle à bord, rien', () => {
-    expect(called(afterWin('tropiqueur', ['zelie', 'valere'])).road?.rider).toBeUndefined();
+  it('sans elle à bord, c’est un autre qui parle', () => {
+    expect(called(afterWin('tropiqueur', ['zelie', 'valere'])).road?.rider?.id).toBe('valere');
   });
 });

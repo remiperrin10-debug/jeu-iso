@@ -828,5 +828,670 @@
     "id": "delphine-engager",
     "cast": "delphine",
     "text": "Avec lui ? Dans le même convoi ?"
+  },
+  {
+    "id": "maelys-cible-debut",
+    "cast": "maelys",
+    "text": "Vous marchez du talon. C’est laid, et cela s’entend à deux cents pas."
+  },
+  {
+    "id": "maelys-cible-regarde",
+    "cast": "maelys",
+    "text": "Je regarde tout ce qui bouge. Ne vous en flattez pas : hier, c’était une chèvre."
+  },
+  {
+    "id": "maelys-cible-tir",
+    "cast": "maelys",
+    "text": "Non. La troisième a dévié d’un doigt."
+  },
+  {
+    "id": "maelys-cible-sol",
+    "cast": "maelys",
+    "text": "Le sol vous supporte. C’est autre chose."
+  },
+  {
+    "id": "maelys-cible-tot",
+    "cast": "maelys",
+    "text": "Vous avez raison. C’est extrêmement désagréable."
+  },
+  {
+    "id": "maelys-cible-ordre",
+    "cast": "maelys",
+    "text": "Je vous obéirai au combat. La nuit, je trouve vos ordres d’assez mauvais goût."
+  },
+  {
+    "id": "maelys-cible-maison",
+    "cast": "maelys",
+    "text": "Chez les Hautecombe, on apprenait la révérence avant la marche."
+  },
+  {
+    "id": "maelys-cible-metier",
+    "cast": "maelys",
+    "text": "L’armée du Levant m’a prise à vingt ans."
+  },
+  {
+    "id": "maelys-cible-combien",
+    "cast": "maelys",
+    "text": "Quarante et un. Je connais les noms."
+  },
+  {
+    "id": "maelys-cible-rien",
+    "cast": "maelys",
+    "text": "Si. Cela me faisait quelque chose après, vers trois heures du matin."
+  },
+  {
+    "id": "maelys-cible-jamais",
+    "cast": "maelys",
+    "text": "Une fois. Il s’appelait Corentin Vaudrac."
+  },
+  {
+    "id": "maelys-cible-sauve",
+    "cast": "maelys",
+    "text": "C’est ce que j’ai cru onze jours durant."
+  },
+  {
+    "id": "maelys-cible-depuis",
+    "cast": "maelys",
+    "text": "Le douzième jour, il a pendu le greffier qui avait écrit sa sentence."
+  },
+  {
+    "id": "maelys-cible-lettres",
+    "cast": "maelys",
+    "text": "Qu’il vit pour deux, et qu’il pense à moi à chaque fois."
+  },
+  {
+    "id": "maelys-cible-morts",
+    "cast": "maelys",
+    "text": "Vous avez du cœur, et vous comptez mal."
+  },
+  {
+    "id": "maelys-cible-viser",
+    "cast": "maelys",
+    "text": "Enfin quelqu’un qui le dit. Merci."
+  },
+  {
+    "id": "maelys-cible-carte",
+    "cast": "maelys",
+    "text": "Tout près. Il campe toujours là où je peux le voir."
+  },
+  {
+    "id": "vaudrac-potence-debut",
+    "cast": "vaudrac",
+    "text": "Ma bienfaitrice. Vous avez maigri."
+  },
+  {
+    "id": "maelys-potence-debut",
+    "cast": "maelys",
+    "text": "Mal. C’est votre faute. Taisez-vous."
+  },
+  {
+    "id": "vaudrac-potence-pourquoi",
+    "cast": "vaudrac",
+    "text": "Des juges, des greffiers, deux bourreaux."
+  },
+  {
+    "id": "maelys-potence-pourquoi",
+    "cast": "maelys",
+    "text": "Le greffier avait un fils. Il m’a demandé, très poliment, où était son père."
+  },
+  {
+    "id": "maelys-potence-tir",
+    "cast": "maelys",
+    "text": "J’ai toujours tiré parce qu’un autre avait décidé."
+  },
+  {
+    "id": "vaudrac-potence-tir",
+    "cast": "vaudrac",
+    "text": "Prenez votre temps. Il n’y a pas de vent."
+  },
+  {
+    "id": "maelys-potence-choisit",
+    "cast": "maelys",
+    "text": "Vous êtes insupportable."
+  },
+  {
+    "id": "maelys-potence-sentence",
+    "cast": "maelys",
+    "text": "Quarante-deux. Celui-là, je l’ai connu."
+  },
+  {
+    "id": "maelys-potence-grace",
+    "cast": "maelys",
+    "text": "Vous me devez vingt-six vies, monsieur."
+  },
+  {
+    "id": "vaudrac-potence-grace",
+    "cast": "vaudrac",
+    "text": "Ce sera un honneur, dans les deux cas."
+  },
+  {
+    "id": "maelys-repos-amie",
+    "cast": "maelys",
+    "text": "Capitaine. Asseyez-vous, et marchez moins fort."
+  },
+  {
+    "id": "maelys-repos-dormi",
+    "cast": "maelys",
+    "text": "Six heures d’affilée. C’est indécent."
+  },
+  {
+    "id": "maelys-repos-arc",
+    "cast": "maelys",
+    "text": "Il se repose. Il paraît que cela se fait."
+  },
+  {
+    "id": "maelys-repos-verite",
+    "cast": "maelys",
+    "text": "Je vais vous dire une chose désagréable, car je n’en sais pas dire d’autres."
+  },
+  {
+    "id": "maelys-repos-coeur",
+    "cast": "maelys",
+    "text": "J’ai tourné la phrase de plusieurs façons."
+  },
+  {
+    "id": "maelys-repos-date",
+    "cast": "maelys",
+    "text": "Un mardi. Vous étiez couvert de poussière, vous hurliez sur un char, et vous avez ramassé mes flèches sans que je le demande."
+  },
+  {
+    "id": "maelys-repos-aussi",
+    "cast": "maelys",
+    "text": "Bien. C’est réglé."
+  },
+  {
+    "id": "maelys-repos-danse",
+    "cast": "maelys",
+    "text": "Vous dansez du talon. C’est laid."
+  },
+  {
+    "id": "maelys-repos-matin",
+    "cast": "maelys",
+    "text": "Ne dites rien. Huit heures. Si vous le racontez, je vous manque d’un doigt."
+  },
+  {
+    "id": "maelys-repos-amis",
+    "cast": "maelys",
+    "text": "C’est net. Je préfère. Je vous en voudrai jusqu’à jeudi."
+  },
+  {
+    "id": "orme-eclair-debut",
+    "cast": "orme",
+    "text": "Adieu, Capitaine. Approchez, approchez, c’est que de l’eau."
+  },
+  {
+    "id": "orme-eclair-proverbe",
+    "cast": "orme",
+    "text": "Boudu, si je le savais ! Mon maître en disait quarante par jour."
+  },
+  {
+    "id": "orme-eclair-ecuelle",
+    "cast": "orme",
+    "text": "Tenez. C’est pour vous. Il est joli d’un côté."
+  },
+  {
+    "id": "orme-eclair-caillou",
+    "cast": "orme",
+    "text": "Hé oui. Les fleurs, ici, il faudrait les faire venir."
+  },
+  {
+    "id": "orme-eclair-respect",
+    "cast": "orme",
+    "text": "Té, elle vous évite pas, elle vous cherche."
+  },
+  {
+    "id": "orme-eclair-nuage",
+    "cast": "orme",
+    "text": "Le nuage, l’éclair, la bourrasque : quarante ans que je les mène au doigt et à l’œil."
+  },
+  {
+    "id": "orme-eclair-marmite",
+    "cast": "orme",
+    "text": "La marmite m’avait manqué de respect."
+  },
+  {
+    "id": "orme-eclair-aveu",
+    "cast": "orme",
+    "text": "Hé bé voilà. Je commande rien du tout, moi."
+  },
+  {
+    "id": "orme-eclair-suit",
+    "cast": "orme",
+    "text": "J’en sais rien, et j’ose pas lui demander."
+  },
+  {
+    "id": "orme-eclair-cote",
+    "cast": "orme",
+    "text": "Presque toujours. J’ai pas la liste ici, mais il y a eu un clocher, à Castelmoure, et un mariage."
+  },
+  {
+    "id": "orme-eclair-mouille",
+    "cast": "orme",
+    "text": "Mouillé et cher, oui. Mais je chante juste."
+  },
+  {
+    "id": "orme-eclair-arbre",
+    "cast": "orme",
+    "text": "Il y a un arbre, sur la Route. Le dernier."
+  },
+  {
+    "id": "orme-eclair-vient",
+    "cast": "orme",
+    "text": "Il me suit comme l’orage me suit. Macarel, j’ai une de ces allures, vu de dos."
+  },
+  {
+    "id": "chene-racines-debut",
+    "cast": "chene",
+    "text": "Pluie."
+  },
+  {
+    "id": "orme-racines-debut",
+    "cast": "orme",
+    "text": "Oh, mon beau. Mon pauvre beau. Il a plus de racines, il a que des pieds."
+  },
+  {
+    "id": "chene-racines-marche",
+    "cast": "chene",
+    "text": "Petits partis. Eau partie. Moi, attendre."
+  },
+  {
+    "id": "orme-racines-marche",
+    "cast": "orme",
+    "text": "Il les a cherchés. Il a cherché les gosses de la balançoire."
+  },
+  {
+    "id": "orme-racines-boire",
+    "cast": "orme",
+    "text": "Capitaine, je sais pas faire pleuvoir."
+  },
+  {
+    "id": "chene-racines-pluie",
+    "cast": "chene",
+    "text": "Tiens."
+  },
+  {
+    "id": "orme-racines-donnee",
+    "cast": "orme",
+    "text": "Hé bé. Comme disaient les anciens…"
+  },
+  {
+    "id": "orme-racines-plante",
+    "cast": "orme",
+    "text": "Celui-là, il aura de l’ombre avant d’avoir un village."
+  },
+  {
+    "id": "orme-racines-brule",
+    "cast": "orme",
+    "text": "Ça se comprend. Il faut bien rouler."
+  },
+  {
+    "id": "orme-beautemps-ami",
+    "cast": "orme",
+    "text": "Asseyez-vous. Je lui ai demandé de pas mouiller le fromage."
+  },
+  {
+    "id": "orme-beautemps-parle",
+    "cast": "orme",
+    "text": "Je lui parle, et macarel, il écoute."
+  },
+  {
+    "id": "orme-beautemps-fromage",
+    "cast": "orme",
+    "text": "Faut pas demander d’où vient un fromage, Capitaine."
+  },
+  {
+    "id": "orme-beautemps-repond",
+    "cast": "orme",
+    "text": "Et vous savez pourquoi il me suivait ?"
+  },
+  {
+    "id": "orme-beautemps-coeur",
+    "cast": "orme",
+    "text": "Madame. Je vais vous lire un poème."
+  },
+  {
+    "id": "orme-beautemps-cailloux",
+    "cast": "orme",
+    "text": "Un par jour depuis le premier. J’ai pas osé les porter."
+  },
+  {
+    "id": "orme-beautemps-poeme",
+    "cast": "orme",
+    "text": "Vos yeux sont comme deux mares. L’une à gauche, l’autre à droite."
+  },
+  {
+    "id": "orme-beautemps-rire",
+    "cast": "orme",
+    "text": "Ah, vous riez. Boudu, que c’est joli."
+  },
+  {
+    "id": "orme-beautemps-suite",
+    "cast": "orme",
+    "text": "Il y a onze strophes. Une par caillou."
+  },
+  {
+    "id": "orme-beautemps-vrai",
+    "cast": "orme",
+    "text": "En vrai, j’ai deux cents ans, un nuage, et une pipe que j’ai laissée à un arbre."
+  },
+  {
+    "id": "orme-beautemps-tonnerre",
+    "cast": "orme",
+    "text": "C’est pas moi, c’est lui. Enfin, si."
+  },
+  {
+    "id": "orme-beautemps-matin",
+    "cast": "orme",
+    "text": "Ah, ben vous voyez. Il a fallu les faire venir."
+  },
+  {
+    "id": "orme-beautemps-amis",
+    "cast": "orme",
+    "text": "En amis, c’est très bien aussi. C’est même plus sec."
+  },
+  {
+    "id": "valere-gala-debut",
+    "cast": "valere",
+    "text": "Et Valère feinte, et Valère pique !"
+  },
+  {
+    "id": "valere-gala-moustache",
+    "cast": "valere",
+    "text": "Lucien ! Lucien a une moustache de notaire !"
+  },
+  {
+    "id": "valere-gala-rougit",
+    "cast": "valere",
+    "text": "C’est votre faute. On ne regarde pas un artiste comme ça, à bout portant."
+  },
+  {
+    "id": "valere-gala-face",
+    "cast": "valere",
+    "text": "En face, en face… Quelle vulgarité."
+  },
+  {
+    "id": "valere-gala-applaudi",
+    "cast": "valere",
+    "text": "Gracias, gracias. Trente et une victoires, pas une défaite."
+  },
+  {
+    "id": "valere-gala-dur",
+    "cast": "valere",
+    "text": "Le plus dur ? Facile. Don Ramiro, la Faucheuse de Belmonte."
+  },
+  {
+    "id": "valere-gala-aveu",
+    "cast": "valere",
+    "text": "Tous. On les avait payés, tous. Moi, je ne le savais pas, madre mía, je le jure sur ma cape !"
+  },
+  {
+    "id": "valere-gala-brave",
+    "cast": "valere",
+    "text": "Personne n’avait vu la chose sous cet angle."
+  },
+  {
+    "id": "valere-gala-disais",
+    "cast": "valere",
+    "text": "Ah, vous vous disiez. Et vous n’avez rien dit."
+  },
+  {
+    "id": "valere-gala-montalbe",
+    "cast": "valere",
+    "text": "Les Montalbe. Une grande maison, six fils, une fille, et l’envie d’un gendre célèbre."
+  },
+  {
+    "id": "valere-gala-fleurs",
+    "cast": "valere",
+    "text": "C’était il y a trois ans. J’hésite encore sur la couleur."
+  },
+  {
+    "id": "valere-gala-mariee",
+    "cast": "valere",
+    "text": "Doña Inés. Je l’ai vue quatre fois."
+  },
+  {
+    "id": "valere-gala-carte",
+    "cast": "valere",
+    "text": "Maintenant, ils sont là. Six frères, trois chars et un prêtre."
+  },
+  {
+    "id": "ines-noces-debut",
+    "cast": "ines",
+    "text": "Trois ans, señor. J’espère que les fleurs sont belles."
+  },
+  {
+    "id": "valere-noces-debut",
+    "cast": "valere",
+    "text": "Doña Inés. Vous êtes… Vous avez… une épée."
+  },
+  {
+    "id": "ines-noces-pourquoi",
+    "cast": "ines",
+    "text": "Pour qu’on ne me marie pas à un vrai duelliste."
+  },
+  {
+    "id": "valere-noces-pourquoi",
+    "cast": "valere",
+    "text": "Vous auriez pu me le dire !"
+  },
+  {
+    "id": "ines-noces-veut",
+    "cast": "ines",
+    "text": "La maison a une légende : l’Invaincu."
+  },
+  {
+    "id": "ines-noces-vraiduel",
+    "cast": "ines",
+    "text": "Il perd très bien. C’est le premier duel honnête de cette famille."
+  },
+  {
+    "id": "ines-noces-legende",
+    "cast": "ines",
+    "text": "Reposez en paix, señor. Ailleurs, si possible."
+  },
+  {
+    "id": "valere-noces-legende",
+    "cast": "valere",
+    "text": "On va me faire une statue, à Sel-Haut ?"
+  },
+  {
+    "id": "valere-noces-vie",
+    "cast": "valere",
+    "text": "Trente et une victoires, messieurs dames, et pas une de vraie."
+  },
+  {
+    "id": "valere-duel-ami",
+    "cast": "valere",
+    "text": "Capitaine, un service. Apprenez-moi."
+  },
+  {
+    "id": "valere-duel-chemise",
+    "cast": "valere",
+    "text": "C’est une règle ? C’est vraiment une règle, chez vous."
+  },
+  {
+    "id": "valere-duel-pourquoimoi",
+    "cast": "valere",
+    "text": "Parce que vous avancez. J’ai bien regardé."
+  },
+  {
+    "id": "valere-duel-lecon",
+    "cast": "valere",
+    "text": "Et Valère pare ! Non. J’ai paré. Moi."
+  },
+  {
+    "id": "valere-duel-coeur",
+    "cast": "valere",
+    "text": "Señora. J’avais une sérénade, mais je suis tombé dessus."
+  },
+  {
+    "id": "valere-duel-tremble",
+    "cast": "valere",
+    "text": "Les genoux, oui. C’est l’habitude."
+  },
+  {
+    "id": "valere-duel-serenades",
+    "cast": "valere",
+    "text": "Vingt. Toutes très réussies. C’est la première fois que je tombe."
+  },
+  {
+    "id": "valere-duel-personne",
+    "cast": "valere",
+    "text": "Parce que lui, il n’a peur de rien."
+  },
+  {
+    "id": "valere-duel-seconde",
+    "cast": "valere",
+    "text": "J’ai… C’est… Une."
+  },
+  {
+    "id": "valere-duel-question",
+    "cast": "valere",
+    "text": "Je peux ?"
+  },
+  {
+    "id": "valere-duel-matin",
+    "cast": "valere",
+    "text": "Un trait. Je n’en mets qu’un. Les trente et un autres, je les ai effacés."
+  },
+  {
+    "id": "valere-duel-amis",
+    "cast": "valere",
+    "text": "Claro. Un duel perdu, et honnête. J’en fais collection, maintenant."
+  },
+  {
+    "id": "zelie-carnet-debut",
+    "cast": "zelie",
+    "text": "Ah Capitaine parfait ne bougez pas vous avez mal quelque part non très bien alors buvez ça et dites-moi si vos oreilles chauffent !"
+  },
+  {
+    "id": "zelie-carnet-boire",
+    "cast": "zelie",
+    "text": "Les sourcils ! J’avais parié sur les oreilles, c’est beaucoup mieux, personne n’utilise ses sourcils, vous les sentez encore ?"
+  },
+  {
+    "id": "zelie-carnet-quoi",
+    "cast": "zelie",
+    "text": "Un fortifiant, ou un décapant, l’étiquette est tombée, mais en moyenne vous résistez à tout, j’ai fait une courbe !"
+  },
+  {
+    "id": "zelie-carnet-non",
+    "cast": "zelie",
+    "text": "C’est noté : refuse la science un soir sur deux, aucun problème, je compense avec une moyenne !"
+  },
+  {
+    "id": "zelie-carnet-carnet",
+    "cast": "zelie",
+    "text": "Tout ! Les doses, les vents, qui ronfle, et combien de fois on m’a dit « pas maintenant, Zélie » : quarante-sept !"
+  },
+  {
+    "id": "zelie-carnet-page",
+    "cast": "zelie",
+    "text": "Ah ça. C’est rien. C’est un petit incident."
+  },
+  {
+    "id": "zelie-carnet-incident",
+    "cast": "zelie",
+    "text": "Mon atelier, à Sainte-Poudre, troisième étage, la vue était formidable, et puis il n’y a plus eu d’étage, et puis plus de vue, c’est tout, on reconstruit, vous voulez goûter autre chose ?"
+  },
+  {
+    "id": "zelie-carnet-arrive",
+    "cast": "zelie",
+    "text": "Voilà ! C’est ce que je dis ! C’est exactement ce que je dis."
+  },
+  {
+    "id": "zelie-carnet-gens",
+    "cast": "zelie",
+    "text": "Neuf. C’était la journée portes ouvertes."
+  },
+  {
+    "id": "zelie-carnet-faute",
+    "cast": "zelie",
+    "text": "J’avais mis quelque chose à cuire."
+  },
+  {
+    "id": "zelie-carnet-maman",
+    "cast": "zelie",
+    "text": "Maman."
+  },
+  {
+    "id": "zelie-grumeau-debut",
+    "cast": "zelie",
+    "text": "Oh. Oh non. Il les a rangés par taille."
+  },
+  {
+    "id": "veuve-grumeau-debut",
+    "cast": "veuve",
+    "text": "Mademoiselle Zélie ! Vous l’avez eu !"
+  },
+  {
+    "id": "zelie-grumeau-lui",
+    "cast": "zelie",
+    "text": "Il est tout petit, maintenant, il tient dans un bocal, je l’ai mesuré, il a froid."
+  },
+  {
+    "id": "zelie-grumeau-regard",
+    "cast": "zelie",
+    "text": "Capitaine, elle m’avait fait une tarte."
+  },
+  {
+    "id": "zelie-grumeau-moi",
+    "cast": "zelie",
+    "text": "Non. C’est mon carnet."
+  },
+  {
+    "id": "zelie-grumeau-verite",
+    "cast": "zelie",
+    "text": "Ce n’était pas le gaz, madame. C’était moi."
+  },
+  {
+    "id": "veuve-grumeau-verite",
+    "cast": "veuve",
+    "text": "Racontez-moi sa dernière question."
+  },
+  {
+    "id": "zelie-grumeau-accident",
+    "cast": "zelie",
+    "text": "Oui. Le gaz. Quelle saleté, le gaz."
+  },
+  {
+    "id": "zelie-essai-amie",
+    "cast": "zelie",
+    "text": "Capitaine venez voir venez voir venez voir, c’est la plus belle chose que j’aie faite, et personne n’est blessé, j’ai vérifié deux fois, je vérifie toujours deux fois maintenant !"
+  },
+  {
+    "id": "zelie-essai-dix",
+    "cast": "zelie",
+    "text": "Bien ! Très bien ! Vous apprenez !"
+  },
+  {
+    "id": "zelie-essai-bombe",
+    "cast": "zelie",
+    "text": "Elle est à vous. Enfin, elle est vous."
+  },
+  {
+    "id": "zelie-essai-nom",
+    "cast": "zelie",
+    "text": "Beaucoup de bruit, beaucoup de fumée, tout le monde se retourne, et quand la poussière retombe, on s’aperçoit qu’elle a tenu la porte à tous les autres !"
+  },
+  {
+    "id": "cri-9",
+    "cast": "vaudrac",
+    "text": "Ma bienfaitrice ! Toujours aussi pâle !"
+  },
+  {
+    "id": "cri-11",
+    "cast": "vaudrac",
+    "text": "Valère de Nulle-Part ! On vous attend à l’autel depuis trois ans !"
+  },
+  {
+    "id": "cri-10",
+    "cast": "chene",
+    "text": "Père a soif ! Donnez l’homme de pluie !"
+  },
+  {
+    "id": "cri-12",
+    "cast": "chene",
+    "text": "Ma… man ?"
   }
 ]

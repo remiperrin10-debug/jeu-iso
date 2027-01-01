@@ -17,6 +17,7 @@ import { wagonsOf } from './layout.ts';
 import { board } from './passengers.ts';
 import { drawCard, drawThing, giveCard, giveFind, giveThing, moveGold } from './prizes.ts';
 import { remember } from './scene.ts';
+import { RIDER_GIFTS } from '../data/riderGifts.ts';
 import type { RoadState } from './types.ts';
 
 const many = (n: number, one: string): string => `${n} ${one}${n > 1 ? 's' : ''}`;
@@ -30,13 +31,7 @@ const FLAG_GIFTS: Readonly<Record<string, string>> = {
   'libre-ver': `${BEASTS.ver.name}, à appeler une fois par combat. ${BEASTS.ver.effect}`,
   'libre-raie': `${BEASTS.raie.name}, à appeler une fois par combat. ${BEASTS.raie.effect}`,
   'libre-echassiere': `${BEASTS.echassiere.name}, à appeler une fois par combat. ${BEASTS.echassiere.effect}`,
-  'ysolde-lit': 'Ysolde : 12 PV temporaires au début de chaque combat',
-  'ysolde-amie': 'Votre Capitaine : 12 PV temporaires au début de chaque combat',
-  'ysolde-coeur': 'Votre Capitaine et Ysolde : 8 PV temporaires au début de chaque combat',
-  'lucien-boite': 'Lucien : 12 PV temporaires au début de chaque combat',
-  'lucien-ami': 'Lucien : +1 aux attaques et aux dégâts pendant les deux premiers rounds',
-  'lucien-coeur':
-    'Votre Capitaine et Lucien : +1 aux attaques et aux dégâts pendant les deux premiers rounds',
+  ...Object.fromEntries(Object.entries(RIDER_GIFTS).map(([flag, g]) => [flag, g.text])),
   masque: 'Votre Capitaine : +1 à la CA jusqu’au bout',
 };
 

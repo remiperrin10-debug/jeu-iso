@@ -49,6 +49,10 @@ export const LAND_FIXED: Readonly<Record<string, LandId>> = {
   veillee: 'noir',
   mortemain: 'noir',
   troupe: 'camp',
+  manque: 'camp',
+  chene: 'piste',
+  montalbe: 'borne',
+  grumeau: 'os',
   'pied-convoi': 'epave',
   'pied-puits': 'puits',
   'pied-cote': 'os',
@@ -129,6 +133,22 @@ export const ROAD_OMENS: Readonly<Record<string, readonly string[]>> = {
   troupe: [
     'Des lampions en plein désert. Un orgue de Barbarie joue un peu trop vite.',
     'Une affiche clouée sur un piquet. Lucien l’a déjà décollée.',
+  ],
+  manque: [
+    'Une potence, toute seule. La corde est coupée, et on a planté des fleurs dessous.',
+    'Des cavaliers avec une corde au cou, qui ont l’air de bonne humeur.',
+  ],
+  chene: [
+    'De la poussière, et au-dessus, des feuilles.',
+    'Le sol tremble par petits coups, comme si quelqu’un apprenait à marcher.',
+  ],
+  montalbe: [
+    'Une cloche de mariage, ou d’enterrement. Le vent hésite.',
+    'Du velours noir en plein soleil. Ils doivent y tenir beaucoup.',
+  ],
+  grumeau: [
+    'Quelque chose appelle, très grave, et s’arrête comme pour écouter.',
+    'La piste est collante. Elle sent le caramel et l’éther.',
   ],
   salines: [
     'Le sel craque sous des roues qui ne sont pas les vôtres.',

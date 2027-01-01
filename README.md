@@ -26,6 +26,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Rogue Riders, janvier 2027, lot 4** (1er janvier 2027) : l'histoire d'Ysolde, en trois temps. Elle vient parler d'elle-même à une halte, marque un lieu sur la carte (facultatif, plus dur, mieux payé), puis revient une nuit : amitié, ou romance si le Capitaine est un homme. Ses premières phrases sont dites.
 
+**Rogue Riders, 1er janvier 2027, 20 h 19** : Traverser et Repositionner ; aux niveaux 4 et 6, un don de compétence et un don d'archétype pour Tropiqueur et Garance ; les histoires de Maëlys, d'Orme, de Valère et de Zélie, avec leurs voix et quatre poursuites nouvelles.
+
 **Rogue Riders, 1er janvier 2027 au soir** : Tropiqueur guerrier et seul Capitaine au départ, grand saut ; Lucien l'Escamoteur et son histoire ; Garance à cheval partout où il y a de la terre ; plus de salve, seulement le placement ; toutes les voix refaites avec Gemini.
 
 **Wagons et chars repeints** (1er janvier 2027) : flancs peints selon le wagon (planches, pierre, boucliers, plaques, bande bleue, pillards), éperons, barbelés, fougères de la Serre, ombre de la raie, fosse, baril et étendard.
@@ -780,12 +782,23 @@ Retours de Rémi du 28/12/2026.
 
 ### Demandes du 01/01/2027, 18 h 55
 
-- **Tropiqueur** (`survival/heroes4.ts`, `combat/heroPowers4.ts`) est un guerrier : Frappe réactive, Charge soudaine, maîtrise des armes. `greatLeap` : pour 1 action, il saute à 30 ft, par-dessus les têtes, d'un wagon à un char. `shoveArmed` : il pousse les deux mains prises. `prowess` : il démoralise. Plus de Rage ; il ne se relève plus seul. Il garde son moulinet.
+- **Tropiqueur** (`survival/heroes4.ts`, `combat/heroPowers4.ts`) est un guerrier : Frappe réactive, Charge soudaine, maîtrise des armes. `greatLeap` : il saute à 30 ft (2 actions au-delà de 15 ft, 1 avec Saut rapide), par-dessus les têtes, d'un wagon à un char. `shoveArmed` : il pousse les deux mains prises. `prowess` : il démoralise. Plus de Rage ; il ne se relève plus seul. Il garde son moulinet.
 - **Lucien, « l'Escamoteur »** : épée courte et arbalète de poing ensemble. `combat/twin.ts` : Lame et carreau (2 actions, une Frappe de chaque, dégâts réunis) et rechargement d'un tour de main. Histoire dans `data/riderLucien.ts` : trois scènes, une invitée (`guest`), la poursuite facultative `troupe`. Ce qu'il vole, il ne le vole que dans les dialogues.
 - **Garance à pied ou à cheval** (`road/saddle.ts`) : hors des poursuites aussi, sur la terre seulement. En selle : Vitesse 40 ft, bonus de lance après 20 ft ; un coup critique la désarçonne. `CharacterView.saddle` peint Tocsin sous elle.
 - **Salve retirée** : il ne reste que le placement. L'étape garde le nom `salvo` pour les parties en cours. La carte « Seconde salve » donne à chaque baliste un second tir au premier round.
 - **Voix** : enregistrées dans Google AI Studio (Gemini 3.8 Flash TTS), une bande par groupe de personnages (`tools/assets/sources/voix`, `bandes.json`). `python3 tools/assets/voix.py` coupe aux silences, reconnaît les phrases et écrit `public/voix`. `converse` dit à la suite toutes les répliques d'une scène.
 - Tests : `rogueRoad21.test.ts`.
+
+### Demandes du 01/01/2027, 20 h 19
+
+- **Traverser** (`combat/tumble.ts`, intention `tumble`) : Marcher en passant par la case d'un ennemi, terrain difficile ; Acrobaties contre son DD de Réflexes, raté on s'arrête devant lui. Proposé seulement quand il n'y a pas de détour aussi court.
+- **Repositionner** (`combat/maneuvers.ts`) : on clique sur la cible, puis sur la case, à portée ; jamais dans le vide ni sur un piège. Une main libre, ou déjà tenir la cible. Sur un échec critique, c'est elle qui vous déplace.
+- **Dons** (`survival/paths.ts`, `combat/pathPowers.ts`) : Tropiqueur et Garance seulement. Aux niveaux 4 et 6, un don de compétence et un don d'archétype ; un seul archétype par Capitaine. Tropiqueur : barbare, cogneur, acrobate. Garance : barbare, cavalière, maréchale. `HeroSpec.paths` les garde ; `pathChoices` dit ce qui est offert, `levelUp` refuse sans choix.
+- **Histoires** : `data/riderMaelys.ts`, `riderOrme.ts`, `riderValere.ts`, `riderZelie.ts`, écrites avec les aides de `taleTools.ts`. `friendOnly` : Zélie est une amie, jamais une romance. `face` : le portrait de l'invité quand c'est lui qui parle.
+- **Suites** (`data/riderGifts.ts`, `road/gifts.ts`) : ce que chaque fin donne au début des combats. Poursuites `manque`, `chene`, `montalbe`, `grumeau` ; ennemis dans `data/questFoes.ts`.
+- **Voix** : quatre bandes de plus. `coupes.json` borne à la main les répliques trop courtes pour l'alignement ; `~` devant un nom dans `bandes.json` : refaite depuis sur une autre bande.
+- **Images** : sources `figurines-gracies`, `figurines-montalbe`, `figurines-chene-grumeau` et `portraits-quetes-1` et `-2` dans `tools/assets/sources/janvier`. Les dons empruntent des icônes existantes.
+- Tests : `rogueRoad22.test.ts`.
 
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 

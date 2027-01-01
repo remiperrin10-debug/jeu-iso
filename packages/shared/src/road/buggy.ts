@@ -31,7 +31,7 @@ import {
 } from './layout.ts';
 import { isNight } from './night.ts';
 import { berth } from './pursuit.ts';
-import { STEED_COST, hasSteed, rideSteed, steedChoices, steedProblem } from './steed.ts';
+import { hasSteed, steedCost, rideSteed, steedChoices, steedProblem } from './steed.ts';
 import { bridgeAt } from './stages.ts';
 import type { RoadLane, RoadSide, RoadVehicle, SteerOrder } from './types.ts';
 import { moveVehicle, roadMoved } from './vehicles.ts';
@@ -46,8 +46,8 @@ export const STEER_COST: Readonly<Record<SteerOrder, number>> = {
   dock: 1,
 };
 /** Ce qu'un ordre coûte à ce conducteur-là. */
-export const steerCost = (c: Creature, order: SteerOrder): number =>
-  hasSteed(c) && order !== 'ram' ? STEED_COST[order] : STEER_COST[order];
+export const steerCost = (s: GameState, c: Creature, order: SteerOrder): number =>
+  hasSteed(c) && order !== 'ram' ? steedCost(s, c, order) : STEER_COST[order];
 /** Places qu'elle remonte ou perd d'un coup. */
 export const BUGGY_REACH = 2;
 

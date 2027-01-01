@@ -42,6 +42,7 @@ import {
 import { shareWithTreize } from './heroPowers4.ts';
 import { countOath, hasKit, hasTrait } from '../survival/heroes.ts';
 import { absorbEnergy, cleave, opportuneBackstab } from './feats24.ts';
+import { inDreadStance } from './pathPowers.ts';
 import { fearless, hasPact, hasRelic, hasUpgrade, isChallenger } from '../survival/relics.ts';
 import {
   confusionRecovery,
@@ -550,6 +551,9 @@ export function defenseParts(
   const parts = showFalls(target, [{ label: 'CA', value: templateOf(world, target).ac }]);
   const circ = circumstanceAc(world, target, cover, extra);
   if (circ) parts.push(circ);
+  // Barbare par archétype (Player Core 2 p. 176) : la rage découvre.
+  if (target.raging && templateOf(world, target).abilities.rageClumsy)
+    parts.push({ label: 'rage', value: -1 });
   const lure = templateOf(world, target).abilities.lure ?? 0;
   if (lure > 0) parts.push({ label: 'le cœur les attire', value: -lure });
   if (offGuard.length > 0)
@@ -1407,11 +1411,17 @@ function damageParts(
   const strategic = strategicDice(s, world, attacker, target, weapon);
   if (strategic > 0) dice.push({ count: strategic, sides: 6, label: 'frappe stratégique' });
   // Lot 7 : Cri de guerre : +1 de statut aux dégâts (pas avec la Bénédiction, qui n'en donne pas).
-  if (battleCryActive(s, attacker)) flat.push({ value: 1, label: 'cri de guerre' });
-  // Lot 11 : Hymne de courage : +1 de statut aux dégâts (sans cumul avec le Cri de guerre).
-  else if (hornValue(attacker) > 0)
-    flat.push({ value: hornValue(attacker), label: HORN_LABEL.toLowerCase() });
-  else if (hasEffect(attacker, 'anthem')) flat.push({ value: 1, label: 'hymne' });
+  // Hymne de courage, charge de Garance, Posture d'effroi (1 par dé d'arme) : de statut, le meilleur.
+  const roused = [
+    { value: battleCryActive(s, attacker) ? 1 : 0, label: 'cri de guerre' },
+    { value: hornValue(attacker), label: HORN_LABEL.toLowerCase() },
+    { value: hasEffect(attacker, 'anthem') ? 1 : 0, label: 'hymne' },
+    {
+      value: inDreadStance(s, world, attacker) ? 1 + strikingOf(attacker, weapon.id, attack) : 0,
+      label: 'posture d’effroi',
+    },
+  ].reduce((a, b) => (b.value > a.value ? b : a));
+  if (roused.value > 0) flat.push(roused);
   // Lot 7, étape 3 : affaibli : malus aux dégâts d'une arme de Force.
   const weak = enfeebledOf(attacker);
   if (weak > 0 && strBasedWeapon(t, weapon)) flat.push({ value: -weak, label: `affaibli ${weak}` });
@@ -2664,6 +2674,8 @@ function tryShieldWarden(ctx: Ctx, by: Creature, target: Creature, damage: numbe
 }
 
 const NIMBLE: ModifierPart = { label: 'Esquive agile', value: 2 };
+/** Esquive bondissante (acrobate, Player Core 2 p. 183). */
+const SPRING: ModifierPart = { label: 'Esquive bondissante', value: 1 };
 const DEFLECT: ModifierPart = { label: 'Dévier un projectile', value: 4 };
 
 /** L'esquive possible contre cette Frappe : +4 contre un projectile pour le moine (niveau 4). */
@@ -2676,7 +2688,9 @@ function dodgeOf(ctx: Ctx, target: Creature, ev: StrikeEvaluation): ModifierPart
     !ev.offGuard &&
     handsUsed(ctx.world, target) < 2
     ? DEFLECT
-    : NIMBLE;
+    : t.abilities.dodgeAway && !t.abilities.nimbleDodge && w.kind === 'melee' && !ev.offGuard
+      ? SPRING
+      : NIMBLE;
 }
 
 /** Esquive agile : +2 de circonstance à la CA contre l'attaque, au prix de la réaction. */
@@ -2874,6 +2888,7 @@ function resolveStrike(
     : (misledDie(ctx, attacker, target) ?? d20For(ctx, attacker, 'act'));
   let total = natural + ev.modifier;
   let degree = degreeOf(total, ev.dc, natural);
+  if (dodge?.label === SPRING.label && !isSuccess(degree)) target.spring = true;
   consumeGuidance(ctx, attacker, ev.modifierParts);
   // Lot 9 : point d'héroïsme d'un héros qui rate sa Frappe (pas après Frappe assurée : fortune).
   if (
@@ -3008,6 +3023,11 @@ function resolveStrike(
       t.persistent.push({ amount: 0, type: 'bleed', dice: { count: 1, sides: 4 } });
       log(ctx, 'info', `${t.name} saigne (1d4 persistant, Lames dentelées).`);
     }
+    if (critical && t && !t.dead && inDreadStance(ctx.s, ctx.world, attacker))
+      if (t.frightened < 1 && !fearless(ctx.s, t)) {
+        t.frightened = 1;
+        ctx.events.push({ type: 'conditionChanged', creatureId: t.id, text: 'Effrayé 1' });
+      }
     if (critical && t && critSpecApplies(ctx.world, attacker, t, ev.weapon, ev.offGuard)) {
       ctx.events.push({ type: 'reaction', creatureId: attacker.id, name: 'Effet critique' });
       applyCritSpec(ctx, attacker, t, ev.weapon, total, dmg.weaponDie);

@@ -73,7 +73,7 @@ describe('voix', () => {
         said.some((t) => voiceFor(t)?.id === l.id),
         l.text,
       ).toBe(true);
-    for (const l of VOICE_LINES.filter((x) => /^(elite-\d|cri-[1-578])$/.test(x.id)))
+    for (const l of VOICE_LINES.filter((x) => /^(elite-\d|cri-([1-578]|9|1[0-2]))$/.test(x.id)))
       expect(
         said.some((t) => voiceFor(t)?.id === l.id),
         l.text,
@@ -81,7 +81,8 @@ describe('voix', () => {
   });
 });
 
-const TALES = /^(ysolde-(veillee|cercueil|nuit)|lucien-(tour|boite|rideau)|delphine)-/;
+const TALES =
+  /^(ysolde-(veillee|cercueil|nuit)|lucien-(tour|boite|rideau)|delphine|(maelys|orme|valere|zelie)-[a-z]+-[a-z]+$|vaudrac|chene|ines|veuve)/;
 
 describe('fichiers', () => {
   it('chaque bruitage du catalogue a son fichier, et l’inverse', () => {

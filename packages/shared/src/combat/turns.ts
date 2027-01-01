@@ -64,6 +64,7 @@ import {
   signed,
   templateOf,
 } from './core.ts';
+import { cadenceSpent } from './pathPowers.ts';
 import {
   conditionsAtTurnEnd,
   dismissAllSummons,
@@ -273,6 +274,11 @@ export function startTurn(ctx: Ctx, id: string): void {
   combat.missedWith = [];
   // Lot 9, étape 4 : accéléré : une action de plus (Frapper ou Marcher).
   combat.quickenedLeft = 0;
+  // Esquive bondissante : le pas gagné pendant le tour de l'autre.
+  if (c.spring) {
+    delete c.spring;
+    combat.freeStep = c.id;
+  }
   if (hasEffect(c, 'quickened') && canAct(c)) {
     combat.actionsLeft += 1;
     combat.quickenedLeft = 1;
@@ -396,6 +402,7 @@ function expireEffects(ctx: Ctx, c: Creature, round: number): void {
 }
 
 function endTurnEffects(ctx: Ctx, c: Creature): void {
+  cadenceSpent(ctx, c);
   // Lot 7, étape 3 : une métamagie inutilisée est perdue à la fin du tour.
   c.spellshape = null;
   if (ctx.s.combat) ctx.s.combat.freeStep = null;

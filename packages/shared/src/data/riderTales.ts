@@ -9,13 +9,36 @@
 import type { FootFx } from './foot.ts';
 import type { KitId } from '../survival/heroes.ts';
 import { LUCIEN_TALE } from './riderLucien.ts';
+import { MAELYS_TALE } from './riderMaelys.ts';
+import { ORME_TALE } from './riderOrme.ts';
+import { VALERE_TALE } from './riderValere.ts';
+import { ZELIE_TALE } from './riderZelie.ts';
 
-export type RiderId = 'ysolde' | 'lucien';
-export type RiderSceneId = 'veillee' | 'cercueil' | 'nuit' | 'tour' | 'boite' | 'rideau';
+export type RiderId = 'ysolde' | 'lucien' | 'maelys' | 'orme' | 'valere' | 'zelie';
+export type RiderSceneId =
+  | 'veillee'
+  | 'cercueil'
+  | 'nuit'
+  | 'tour'
+  | 'boite'
+  | 'rideau'
+  | 'cible'
+  | 'potence'
+  | 'repos'
+  | 'eclair'
+  | 'racines'
+  | 'beautemps'
+  | 'gala'
+  | 'noces'
+  | 'duel'
+  | 'carnet'
+  | 'grumeau'
+  | 'essai';
 
 export interface RiderLine {
   /** Sans nom : ce que l'on voit. `guest` : quelqu'un d'autre (RiderTale.guest). */
   who?: 'rider' | 'guest';
+  /** `{capitaine}` : son nom. */
   text: string;
 }
 export interface RiderOption {
@@ -45,6 +68,10 @@ export interface RiderTale {
   name: string;
   /** Qui d'autre prend la parole dans ses scènes. */
   guest?: string;
+  /** Son portrait ; sans lui, son nom en minuscules. */
+  face?: string;
+  /** Une amitié, et rien d'autre, quel que soit le Capitaine. */
+  friendOnly?: boolean;
   /** Les trois temps : la confidence, après la quête, la nuit. */
   steps: readonly [RiderSceneId, RiderSceneId, RiderSceneId];
   /** Par où commence la nuit : en amis, ou plus. */
@@ -59,6 +86,10 @@ const says = (text: string): RiderLine => ({ who: 'rider', text });
 
 export const RIDER_TALES: Readonly<Record<RiderId, RiderTale>> = {
   lucien: LUCIEN_TALE,
+  maelys: MAELYS_TALE,
+  orme: ORME_TALE,
+  valere: VALERE_TALE,
+  zelie: ZELIE_TALE,
   ysolde: {
     name: 'Ysolde',
     steps: ['veillee', 'cercueil', 'nuit'],

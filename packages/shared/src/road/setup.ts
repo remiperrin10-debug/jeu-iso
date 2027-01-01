@@ -1,8 +1,8 @@
 /**
  * Rogue Riders : avant et après la poursuite. L'équipage, l'offre de Monseigneur Midi, puis le bilan.
  */
+import { giveGifts, strikeGifts } from './gifts.ts';
 import { gainXp, winXp } from './xp.ts';
-import { addEffect } from '../combat/effects.ts';
 import { questWon } from './confidences.ts';
 import type { Trip } from './types.ts';
 import { riderGender, unmixed } from '../data/roadCast.ts';
@@ -831,6 +831,7 @@ function engage(ctx: Ctx, road: RoadState): void {
   const line = speaker && (elite?.cry ?? p.speech ?? p.cry);
   if (speaker && line) ctx.events.push({ type: 'speech', creatureId: speaker.id, text: line });
   startCombat(ctx, lead);
+  strikeGifts(ctx);
   if (road.grudge)
     log(
       ctx,
@@ -851,33 +852,14 @@ export function playCards(ctx: Ctx, road: RoadState): void {
   if (hasCard(s, 'chemin')) road.tender = true;
   if (hasFind(s, 'sermon') && !pursuitOf(s).dark) road.doubt += 2;
   if (hasCard(s, 'coeur')) gainHeroPoints(ctx, 'cœur au ventre');
+  // Ce qu'il y a eu entre eux et vous (road/gifts.ts).
+  giveGifts(ctx);
   for (const c of s.creatures) {
     if (c.side !== 'party' || c.dead || c.structure) continue;
     // Le bonus du combat d'avant ne s'ajoute pas à lui-même.
     if (c.edge?.label === CARD_EDGE) delete c.edge;
     if (c.companion && hasCard(s, 'ceinturons')) c.tempHp = Math.max(c.tempHp, 8);
     if (c.companion && hasCard(s, 'serment')) c.edge = { label: CARD_EDGE, attack: 1, damage: 2 };
-    // Ce qu'il y a eu entre Ysolde et vous (data/riderTales.ts).
-    const flags = s.road?.flags ?? [];
-    const captain = c.id === s.survival?.heroId;
-    if (c.companion === 'ysolde' && flags.includes('ysolde-lit')) c.tempHp = Math.max(c.tempHp, 12);
-    if ((captain || c.companion === 'ysolde') && flags.includes('ysolde-coeur'))
-      c.tempHp = Math.max(c.tempHp, c.companion && flags.includes('ysolde-lit') ? 16 : 8);
-    if (captain && flags.includes('ysolde-amie')) c.tempHp = Math.max(c.tempHp, 12);
-    // Et avec Lucien.
-    const lucien = c.companion === 'lucien';
-    if (lucien && flags.includes('lucien-boite')) c.tempHp = Math.max(c.tempHp, 12);
-    if (
-      (lucien && flags.includes('lucien-ami')) ||
-      ((lucien || captain) && flags.includes('lucien-coeur'))
-    )
-      addEffect(ctx, c, {
-        kind: 'charge',
-        value: 1,
-        label: 'Complices',
-        sourceId: c.id,
-        endsRound: 3,
-      });
     if (c.npcAlly && hasCard(s, 'sifflet')) c.edge = { label: CARD_EDGE, attack: 1 };
   }
 }

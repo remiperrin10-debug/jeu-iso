@@ -513,7 +513,9 @@ export function riderScene(v: View, answer: (option: string) => void): TalkScene
   const node = riderNode(s);
   const who = r ? riderBody(s, r.id) : undefined;
   if (!r || !node) return null;
-  const { name, guest, night, scenes } = RIDER_TALES[r.id];
+  const { name, guest, face, night, scenes } = RIDER_TALES[r.id];
+  const captain = s.creatures.find((c) => c.id === s.survival?.heroId)?.name ?? '';
+  const full = (t: string): string => t.replace('{capitaine}', captain);
   const group = `rider|${r.id}|${r.scene}`;
   const key = `${group}|${r.node}|${r.done ? 1 : 0}`;
   const mood = r.mood && MOODS[r.mood];
@@ -527,7 +529,7 @@ export function riderScene(v: View, answer: (option: string) => void): TalkScene
     ...(first && !r.done ? { title: scenes[r.scene]?.name ?? '' } : {}),
     purse: purseRow(s),
     face: other
-      ? portraitImg(other.toLowerCase(), other)
+      ? portraitImg(face ?? other.toLowerCase(), other)
       : portraitImg(who ? artId(who, heroLook(s)) : r.id, r.id),
     name: other ?? name,
     lines: [
@@ -540,7 +542,7 @@ export function riderScene(v: View, answer: (option: string) => void): TalkScene
       ...(r.done
         ? []
         : node.lines.map((l, i) => ({
-            text: l.who ? `« ${l.text} »` : l.text,
+            text: l.who ? `« ${full(l.text)} »` : full(l.text),
             ...(l.who
               ? { who: l.who === 'guest' ? (guest ?? '') : name }
               : { tone: 'sees' as const }),

@@ -24,6 +24,7 @@ import type { CardFamily, Rarity } from './cards.ts';
 import { countOath, kitById } from './heroes.ts';
 import type { KitDef, KitId, VariantId } from './heroes.ts';
 import { lawValue } from './laws.ts';
+import { pathsHp, withPaths } from './paths.ts';
 import type { Law } from './laws.ts';
 
 export type AncestryId = 'elf' | 'human' | 'goblin' | 'orc';
@@ -555,6 +556,8 @@ export interface HeroSpec {
   /** Cartes propres au héros, serments d'Ost, sorts oubliés par Vesper. */
   traits?: string[];
   oaths?: string[];
+  /** Dons de compétence et d'archétype (survival/paths.ts), dans l'ordre où il les a pris. */
+  paths?: string[];
   forgotten?: string[];
   /** Ismérie : lois écrites, et mensonges payés (variante « La muette »). */
   laws?: Law[];
@@ -578,6 +581,9 @@ export interface LevelUpChoices {
   generalFeat?: string;
   /** Héros à sa propre fiche (tous sauf Vesper) : la carte de héros choisie parmi celles tirées. */
   trait?: string;
+  /** Capitaines à dons : un de compétence, un d'archétype (survival/paths.ts). */
+  skillFeat?: string;
+  pathFeat?: string;
   /** Sorts préparés dans les nouveaux emplacements (ordre de slotLayout). */
   prepared: string[];
 }
@@ -693,6 +699,7 @@ function marked(spec: HeroSpec, kit: KitDef, t: CreatureTemplate): CreatureTempl
       8 * oath('fer') +
       lawValue(spec, 'chair') -
       6 * (spec.lies ?? 0) +
+      pathsHp(spec.paths) +
       (has('plaques') ? 12 : 0) +
       (has('cotes') ? 10 : 0) +
       (has('modestie') || has('collier') || has('sangle') ? 10 : 0) +
@@ -739,7 +746,11 @@ export function buildHeroTemplate(spec: HeroSpec, level: number): CreatureTempla
   const own = kit?.souls?.[spec.soul ?? 1] ?? kit?.fighter;
   if (kit && own)
     return {
-      ...marked(spec, kit, buildPregen({ ...own, id: HERO_TEMPLATE_ID }, level)),
+      ...marked(
+        spec,
+        kit,
+        buildPregen({ ...withPaths(own, spec.paths), id: HERO_TEMPLATE_ID }, level),
+      ),
       survivalOnly: true,
     };
   const t = buildMage(spec, level);

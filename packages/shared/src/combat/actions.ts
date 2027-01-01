@@ -11,6 +11,16 @@ import { heartbeat, pickSoul } from './heroPowers3.ts';
 import { hasKit } from '../survival/heroes.ts';
 import { galloped, toggleSaddle } from '../road/saddle.ts';
 import { twinStrike } from './twin.ts';
+import {
+  CADENCE_LABEL,
+  callCadence,
+  clearTheWay,
+  marshalCourage,
+  viciousSwing,
+} from './pathPowers.ts';
+import { tumbleCheck, tumbleOptions } from './tumble.ts';
+import { bravado } from './swashbuckler.ts';
+import { steedFree } from '../road/steed.ts';
 import { blazeCost, cryOnce, gallery, landed, lightUp } from './heroPowers4.ts';
 import { hornCost, soundHorn } from './heroPowers5.ts';
 import { d20For, setHand, sew, sewCost } from './heroPowers2.ts';
@@ -498,7 +508,10 @@ function zonesOnPath(
 }
 
 function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {
-  const c = requireActive(ctx, intent.creatureId, 1);
+  // Monture impressionnante : Tocsin part sans qu'elle le lui demande, une fois par tour.
+  const own = ctx.s.creatures.find((x) => x.id === intent.creatureId);
+  const free = !!own?.saddle && steedFree(ctx.s, own);
+  const c = requireActive(ctx, intent.creatureId, free ? 0 : 1);
   const combat = ctx.s.combat;
   if (!combat) return;
   notProne(c);
@@ -519,7 +532,8 @@ function stride(ctx: Ctx, intent: Extract<Intent, { type: 'stride' }>): void {
       `Trop loin pour une action Marcher : ${planned.feet} ft pour une Vitesse de ${c.speedFeet} ft.`,
     );
   }
-  spend(ctx, 1);
+  if (free) c.steedMoved = combat.round;
+  else spend(ctx, 1);
   if (cells.length >= 2) {
     const cost = moveCost(ctx, c, cells, combat.diagonalParity);
     combat.diagonalParity = cost.parity;
@@ -586,8 +600,9 @@ function suddenCharge(ctx: Ctx, intent: Extract<Intent, { type: 'suddenCharge' }
   if (!combat) return;
   const t0 = templateOf(ctx.world, c);
   const guard = !!intent.shield;
-  const name = guard ? 'Avancée défensive' : 'Charge soudaine';
-  if (guard ? !t0.abilities.defensiveAdvance : !t0.abilities.suddenCharge)
+  const name = guard ? 'Avancée défensive' : c.saddle ? 'Charge de cavalerie' : 'Charge soudaine';
+  const mounted = !guard && !!c.saddle && !!t0.abilities.cavalierCharge;
+  if (guard ? !t0.abilities.defensiveAdvance : !t0.abilities.suddenCharge && !mounted)
     fail('not_allowed', `${c.name} ne connaît pas ${name}.`);
   if (guard && c.shieldBroken) fail('not_allowed', 'Le bouclier est brisé.');
   if (combat.flourishUsed) fail('not_allowed', 'Une seule action de déluge par tour.');
@@ -621,6 +636,7 @@ function suddenCharge(ctx: Ctx, intent: Extract<Intent, { type: 'suddenCharge' }
     ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Bouclier levé' });
   }
   const ok = moveAlong(ctx, c, cells, `${target ? 'charge' : 'avance'} (${cost.feet} ft)`);
+  if (ok) galloped(ctx, c, cost.feet);
   const t = target ? getCreature(ctx.s, target.id) : undefined;
   if (!t) {
     settle(ctx);
@@ -628,6 +644,49 @@ function suddenCharge(ctx: Ctx, intent: Extract<Intent, { type: 'suddenCharge' }
   }
   if (ok && !t.dead && inMeleeReach(ctx.world, c, t)) performStrike(ctx, c, t, intent.weaponId);
   else if (ok) log(ctx, 'info', `${c.name} n’atteint pas ${t.name} : pas de Frappe.`);
+  settle(ctx);
+}
+
+/**
+ * Traverser (combat/tumble.ts) : le jet se fait devant la case de l'ennemi. Ratée, on s'arrête là, et
+ * l'on provoque comme si l'on avait quitté sa case.
+ */
+function tumble(ctx: Ctx, intent: Extract<Intent, { type: 'tumble' }>): void {
+  const c = requireActive(ctx, intent.creatureId, 1);
+  const combat = ctx.s.combat;
+  if (!combat) return;
+  notProne(c);
+  const o = tumbleOptions(ctx.s, ctx.world, c).find((x) => samePos(x.to, intent.to));
+  const foe = o ? ctx.s.creatures.find((x) => x.id === o.targetId) : undefined;
+  if (!o || !foe) fail('invalid_step', 'Impossible de traverser jusque-là.');
+  const index = mapOf(ctx.world, c);
+  const cells = o.path.map((p) => index.cellAtPos(p)).filter((x): x is Cell => !!x);
+  const at = cells.findIndex((p) => samePos(p, foe.pos));
+  spend(ctx, 1);
+  if (at > 1 && !moveAlong(ctx, c, cells.slice(0, at), 'prend son élan')) {
+    settle(ctx);
+    return;
+  }
+  // Une graisse, un piège : il n'est pas arrivé jusque-là.
+  if (!samePos(c.pos, cells[at - 1] as Cell) || c.prone) {
+    settle(ctx);
+    return;
+  }
+  const check = tumbleCheck(ctx.s, ctx.world, c, foe);
+  const degree = rollCheck(ctx, c, check.parts, check.dc, {
+    label: `Traverser ${foe.name} (Réflexes)`,
+    sourceId: foe.id,
+  });
+  const through = degree === 'critSuccess' || (degree === 'success' && !o.critOnly);
+  if (through) {
+    combat.diagonalParity = pathCost(cells, combat.diagonalParity).parity;
+    log(ctx, 'info', `${c.name} passe sous le nez de ${foe.name}.`);
+    moveAlong(ctx, c, cells.slice(at - 1), `traverse (${o.feet} ft)`);
+  } else {
+    log(ctx, 'info', `${foe.name} lui barre le passage.`);
+    tryReactiveStrikes(ctx, c, 'tente de passer');
+  }
+  if (templateOf(ctx.world, c).abilities.preciseStrike) bravado(ctx, c, degree);
   settle(ctx);
 }
 
@@ -645,15 +704,18 @@ function stand(ctx: Ctx, intent: Extract<Intent, { type: 'stand' }>): void {
 }
 
 /** Saut maximal (Bond) en pieds : 10 ft si Vitesse ≥ 15 ft, 15 ft si Vitesse ≥ 30 ft. */
-export function leapFeet(c: Creature): number {
-  if (c.speedFeet >= 30) return 15;
-  return c.speedFeet >= 15 ? 10 : 0;
+export function leapFeet(c: Creature, world?: World): number {
+  // Bond puissant (don de compétence) : 5 ft de plus.
+  const more = world && templateOf(world, c).abilities.powerfulLeap ? 5 : 0;
+  if (c.speedFeet >= 30) return 15 + more;
+  return c.speedFeet >= 15 ? 10 + more : 0;
 }
 /** Ce qu'il peut franchir d'une seule action : le grand bond en demande deux au-delà. */
 const SHORT_LEAP = 15;
 /** Actions que coûte un saut jusque-là. */
 export const leapCost = (world: World, c: Creature, to: { x: number; y: number }): number =>
   templateOf(world, c).abilities.greatLeap &&
+  !templateOf(world, c).abilities.quickJump &&
   distanceFeet(c.pos, { x: to.x, y: to.y, layer: 0 }) > SHORT_LEAP
     ? 2
     : 1;
@@ -669,7 +731,8 @@ export function leapTargets(s: GameState, world: World, c: Creature): Cell[] {
   // Tropiqueur : plus loin (2 actions), par-dessus les têtes, et 5 ft plus haut.
   const great = templateOf(world, c).abilities.greatLeap;
   const left = s.combat?.activeId === c.id ? s.combat.actionsLeft : 3;
-  const max = great ? (left >= 2 ? great : SHORT_LEAP) : leapFeet(c);
+  const quick = !!templateOf(world, c).abilities.quickJump;
+  const max = great ? (left >= 2 || quick ? great : SHORT_LEAP) : leapFeet(c, world);
   const z0 = zOf(world, c) + (great ? 1 : 0);
   const reach = Math.ceil(max / 5);
   const enemies = new Set(
@@ -750,7 +813,7 @@ function leap(ctx: Ctx, intent: Extract<Intent, { type: 'leap' }>): void {
   c.pos = toPos(target);
   emitMoved(ctx, c, [from, c.pos]);
   log(ctx, 'info', `${c.name} bondit.`);
-  if (far > 1) landed(ctx, c);
+  if (great && distanceFeet(from, c.pos) > SHORT_LEAP) landed(ctx, c);
   const drop = (z0 - target.z) * 5;
   const effective = drop - (templateOf(ctx.world, c).abilities.catFallFeet ?? 0);
   if (effective > 5) {
@@ -1015,7 +1078,12 @@ function activateItem(ctx: Ctx, intent: Extract<Intent, { type: 'activateItem' }
     const degree = rollCheck(
       ctx,
       target,
-      saveParts(ctx.world, target, 'will', 0, false, true),
+      marshalCourage(
+        ctx.s,
+        ctx.world,
+        target,
+        saveParts(ctx.world, target, 'will', 0, false, true),
+      ),
       20,
       {
         label: 'Volonté contre le masque de démon',
@@ -1305,7 +1373,9 @@ export function applyCombatIntent(ctx: Ctx, intent: Intent): void {
   }
   // Lot 9, étape 4 : accéléré : l'action en plus ne sert qu'à Frapper ou Marcher.
   const quick = combat && actor && combat.activeId === actor.id ? (combat.quickenedLeft ?? 0) : 0;
-  const qualifies = quickenedQualifies(intent);
+  // « En cadence » (maréchale) : cette action-là ne sert qu'à Marcher.
+  const marching = !!actor?.effects?.some((e) => e.label === CADENCE_LABEL);
+  const qualifies = marching ? intent.type === 'stride' : quickenedQualifies(intent);
   if (quick > 0 && !qualifies && combat) combat.actionsLeft -= quick;
   const actionsBefore = combat?.actionsLeft ?? 0;
   // Lot 9 : après une première action, il est trop tard pour Retarder.
@@ -1507,6 +1577,17 @@ function dispatchCombatIntent(
         requireActive(ctx, intent.creatureId, n);
         spend(ctx, n);
       });
+      return settle(ctx);
+    case 'tumble':
+      return tumble(ctx, intent);
+    case 'clearTheWay':
+      clearTheWay(ctx, requireActive(ctx, intent.creatureId, 2));
+      return settle(ctx);
+    case 'viciousSwing':
+      viciousSwing(ctx, requireActive(ctx, intent.creatureId, 2), intent.targetId, intent.weaponId);
+      return settle(ctx);
+    case 'cadence':
+      callCadence(ctx, requireActive(ctx, intent.creatureId, 1));
       return settle(ctx);
     case 'twinStrike': {
       const c = requireActive(ctx, intent.creatureId, 2);

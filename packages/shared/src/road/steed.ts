@@ -11,6 +11,7 @@ import { fail, log, setProne } from '../combat/core.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import { canAct } from '../rules/geometry.ts';
 import { newCreature } from '../state/initialState.ts';
+import type { Abilities } from '../data/templates.ts';
 import type { Creature, GameState } from '../state/types.ts';
 import { call } from './falls.ts';
 import { freeDeck } from './halt.ts';
@@ -47,6 +48,16 @@ export const STEED_COST: Readonly<Record<Exclude<SteerOrder, 'ram'>, number>> = 
   cross: 1,
   dock: 1,
 };
+
+/** Ses dons d'archétype : lus sur sa fiche de la partie (survival/paths.ts). */
+const riderAbilities = (s: GameState, c: Creature): Abilities =>
+  s.customTemplates?.[c.templateId]?.abilities ?? {};
+/** Monture impressionnante : Tocsin avance une fois par tour sans qu'on le lui demande. */
+export const steedFree = (s: GameState, c: Creature): boolean =>
+  !!riderAbilities(s, c).steedFree && !!s.combat && c.steedMoved !== s.combat.round;
+/** Ce que coûte cet ordre, à l'instant. */
+export const steedCost = (s: GameState, c: Creature, order: SteerOrder): number =>
+  order === 'ram' || (order !== 'launch' && steedFree(s, c)) ? 0 : STEED_COST[order];
 
 /** Elle est Capitaine depuis janvier 2027 ; les parties d'avant l'ont encore comme Rider. */
 export const hasSteed = (c: Pick<Creature, 'companion' | 'rider'>): boolean =>
@@ -90,7 +101,7 @@ export function steedProblem(
   if (!road || road.step !== 'chase' || road.scene || !s.combat) return 'Pas de poursuite.';
   if (order === 'ram') return 'Un cheval ne percute pas un char.';
   if (c.prone) return `${c.name} est à terre.`;
-  const cost = STEED_COST[order];
+  const cost = steedCost(s, c, order);
   if (s.combat.actionsLeft < cost) return `Il faut ${cost} action${cost > 1 ? 's' : ''}.`;
   const own = steedOf(s);
   if (order === 'launch') {
@@ -162,7 +173,9 @@ export function rideSteed(ctx: Ctx, c: Creature, order: SteerOrder, to: SteerTo 
   const road = s.road;
   const why = steedProblem(s, c, order, to);
   if (why || !road || !s.combat || order === 'ram') fail('not_allowed', why ?? 'Impossible.');
-  s.combat.actionsLeft -= STEED_COST[order];
+  const cost = steedCost(s, c, order);
+  s.combat.actionsLeft -= cost;
+  if (cost === 0) c.steedMoved = s.combat.round;
   if (order === 'launch') return mountUp(ctx, c, to.side ?? 'north');
   const own = steedOf(s);
   if (!own?.side || !own.lane || own.slot === undefined) return;
@@ -215,7 +228,8 @@ function mountUp(ctx: Ctx, c: Creature, side: RoadSide): void {
   horse.helper = true;
   // Un compagnon grandit avec sa cavalière : 8 PV et 1 de CA par niveau.
   const more = Math.max(0, (s.survival?.level ?? 3) - 3);
-  const extra = 8 * more + (hasTrait(s, 'caparacon') ? 15 : 0);
+  const extra =
+    8 * more + (hasTrait(s, 'caparacon') ? 15 : 0) + (riderAbilities(s, c).steedHp ?? 0);
   if (extra > 0) {
     horse.bonusHp = extra;
     horse.hp += extra;

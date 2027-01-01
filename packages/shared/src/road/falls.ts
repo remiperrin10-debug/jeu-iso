@@ -222,7 +222,8 @@ export function fallOffRoad(ctx: Ctx, c: Creature, edge: Pos): void {
     : 'failure';
   if ((degree === 'success' || degree === 'critSuccess') && !occupant(ctx.s, c.mapId, edge, c.id)) {
     c.pos = toPos(edge);
-    if (degree === 'success') setProne(ctx, c, 'se rattrape au bord');
+    const steady = !!templateOf(ctx.world, c).abilities.steadyBalance;
+    if (degree === 'success' && !steady) setProne(ctx, c, 'se rattrape au bord');
     else log(ctx, 'info', `${c.name} se rattrape au bord.`);
     return;
   }

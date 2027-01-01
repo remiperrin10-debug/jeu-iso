@@ -9,7 +9,7 @@
  *  - un coup critique la jette à terre ; monter à bord d'un wagon la fait descendre.
  */
 import type { Ctx } from '../combat/core.ts';
-import { fail, log, setProne } from '../combat/core.ts';
+import { fail, log, setProne, templateOf } from '../combat/core.ts';
 import { addEffect, dropEffect } from '../combat/effects.ts';
 import type { Creature, GameState } from '../state/types.ts';
 import { vehicleAt } from './layout.ts';
@@ -63,7 +63,8 @@ export function galloped(ctx: Ctx, c: Creature, feet: number): void {
 
 /** Après un coup : un critique la jette à terre. */
 export function unseated(ctx: Ctx, c: Creature, critical: boolean): void {
-  if (!c.saddle || !(critical || c.hp <= 0 || c.dead)) return;
+  const firm = !!templateOf(ctx.world, c).abilities.firmSeat;
+  if (!c.saddle || !((critical && !firm) || c.hp <= 0 || c.dead)) return;
   getOff(ctx, c);
   if (c.hp > 0 && !c.dead) {
     log(ctx, 'info', `Le coup jette ${c.name} à bas de Tocsin.`);

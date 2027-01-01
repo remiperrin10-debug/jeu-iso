@@ -59,6 +59,7 @@ export function critSpecApplies(
   const group = weapon.group;
   if (!spec || !group) return false;
   if (spec.groups?.includes(group)) return true;
+  if (spec.twoHanded && weapon.kind === 'melee' && weapon.hands === 2) return true;
   if (spec.raging && attacker.raging && weapon.kind === 'melee') return true;
   if (spec.prey && attacker.preyId === target.id) return true;
   if (

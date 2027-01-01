@@ -6,6 +6,7 @@ import { BESTIARY, SURVIVAL_ELITES, SURVIVAL_WEAKS } from '../data/bestiary.ts';
 import { FORT_TEMPLATES, SIEGE_TEMPLATES } from '../data/fort.ts';
 import { COMPANION_TEMPLATES, FENN_LEVEL3, PREGENS } from '../data/pregens.ts';
 import { ROAD_ELITES, ROAD_FOES } from '../data/roadFoes.ts';
+import { QUEST_FOES } from '../data/questFoes.ts';
 import { SITE_FOES } from '../data/siteFoes.ts';
 import type { CreatureTemplate } from '../data/templates.ts';
 import { indexMap } from '../grid/mapIndex.ts';
@@ -28,6 +29,7 @@ export const DEFAULT_TEMPLATES: readonly CreatureTemplate[] = [
   // Rogue Riders : les humains de la route.
   ...ROAD_FOES,
   ...SITE_FOES,
+  ...QUEST_FOES,
   ...ROAD_ELITES,
 ];
 

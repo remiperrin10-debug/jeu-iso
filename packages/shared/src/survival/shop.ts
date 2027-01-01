@@ -122,6 +122,7 @@ import {
 } from './threats.ts';
 import type { Danger, PactDef, PactOffer, Threat } from './threats.ts';
 import { WAVE_COUNT } from './waves.ts';
+import { pathChoices } from './paths.ts';
 import { HEART_PER_LEVEL } from './works.ts';
 import type { EngineKind } from './waves.ts';
 import { forgetVision } from '../vision/view.ts';
@@ -1550,8 +1551,16 @@ export function eventBonus(world: World, c: Creature, check: EventCheck): number
       return t[check];
     case 'athletics':
       return athleticsOf(world, c);
-    default:
-      return t.skills?.[check] ?? rawSkill(t, CHECK_ATTRIBUTE[check]);
+    default: {
+      // Représentation impressionnante, Médecine naturelle (survival/paths.ts).
+      const swap =
+        check === 'diplomacy' && t.abilities.performer
+          ? t.skills?.performance
+          : check === 'medicine' && t.abilities.naturalMedicine
+            ? t.skills?.nature
+            : undefined;
+      return Math.max(t.skills?.[check] ?? rawSkill(t, CHECK_ATTRIBUTE[check]), swap ?? -Infinity);
+    }
   }
 }
 
@@ -2405,6 +2414,21 @@ export function levelUp(ctx: Ctx, intent: Extract<Intent, { type: 'levelUp' }>):
   const own = run.levelTraits ?? [];
   if (own.length > 0 && !own.includes(c.trait ?? ''))
     fail('not_allowed', 'Choisissez une carte parmi les trois.');
+  const paths = [...(base.paths ?? [])];
+  for (const [kind, id] of [
+    ['skill', c.skillFeat],
+    ['path', c.pathFeat],
+  ] as const) {
+    const options = pathChoices({ ...base, paths: base.paths ?? [] }, level, kind);
+    if (options.length === 0) continue;
+    if (!options.some((f) => f.id === id))
+      fail(
+        'not_allowed',
+        kind === 'skill' ? 'Choisissez un don de compétence.' : 'Choisissez un don d’archétype.',
+      );
+    if (id) paths.push(id);
+  }
+  if (paths.length > 0) spec.paths = paths;
   const t = buildHeroTemplate(spec, level);
   const prepared = checkPrepared(t, spec.kit ? ownPrepared(t, c.prepared) : c.prepared);
   run.hero = spec;

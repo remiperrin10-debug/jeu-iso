@@ -154,6 +154,10 @@ import {
   lastSlot,
   slotX,
   isPilot,
+  assuredTotal,
+  repositionCells,
+  tumbleCheck,
+  tumbleOptions,
   leapTargets,
   occupant,
   mapViewMode,
@@ -256,7 +260,7 @@ export type CombatMode =
       weaponId: string;
       thrown?: boolean;
       /** Moine : Déluge de coups, Entaille du tigre ; bretteur : ses bottes. */
-      art?: 'flurry' | 'slash' | Finisher;
+      art?: 'flurry' | 'slash' | 'brutal' | Finisher;
     }
   | { kind: 'step' }
   /** Grisk : la case où envoyer son ombre. */
@@ -276,7 +280,10 @@ export type CombatMode =
   /** Chaudron voisin : la case autour de laquelle verser l'huile. */
   | { kind: 'oil'; cauldronId: string }
   /** Lot 9 : manœuvres d'Athlétisme et Feinter. */
-  | { kind: 'maneuver'; maneuver: ManeuverKind }
+  /** `grab` : Repositionner, la cible choisie, avant la case ; `assured` : don Assurance. */
+  | { kind: 'maneuver'; maneuver: ManeuverKind; grab?: string; assured?: boolean }
+  /** Traverser : la case d'arrivée, de l'autre côté d'un ennemi. */
+  | { kind: 'tumble' }
   | { kind: 'feint' }
   /** Se souvenir des défenses d'une créature. */
   | { kind: 'recall' }
@@ -404,6 +411,8 @@ const MANEUVER_HINTS: Readonly<Record<ManeuverKind, string>> = {
     'Réussite : empoigné (critique : entravé) jusqu’à la fin de votre prochain tour, sauf si vous bougez',
   shove:
     'Réussite : repoussé de 5 ft (critique : 10 ft), vous suivez · échec critique : vous tombez',
+  reposition:
+    'Réussite : déplacé de 5 ft (critique : 10 ft), à portée de bras · échec critique : il vous déplace',
   disarm:
     'Réussite : −2 avec son arme · critique : il la lâche · échec critique : vous êtes pris au dépourvu',
 };
@@ -3174,10 +3183,13 @@ export class WorldScene extends Phaser.Scene {
       case 'seek':
       case 'shade':
       case 'leap':
+      case 'tumble':
       case 'climb':
       case 'sneak':
       case 'step':
         return false;
+      case 'maneuver':
+        return !m.grab && this.isOffensiveTarget(me, target);
       default:
         return this.isOffensiveTarget(me, target);
     }
@@ -3833,6 +3845,39 @@ export class WorldScene extends Phaser.Scene {
               : { type: 'leap', creatureId: me.id, to },
           )
         : 'Bond impossible vers cette case.';
+    } else if (mode.kind === 'tumble') {
+      const to = cell ? this.leapCell(me, cell) : undefined;
+      err = to
+        ? this.session.act({ type: 'tumble', creatureId: me.id, to })
+        : 'Choisissez une case en surbrillance, de l’autre côté d’un ennemi.';
+    } else if (mode.kind === 'maneuver' && mode.grab) {
+      const to = cell ? this.leapCell(me, cell) : undefined;
+      err = to
+        ? this.session.act({
+            type: 'maneuver',
+            creatureId: me.id,
+            kind: mode.maneuver,
+            targetId: mode.grab,
+            to,
+            ...(mode.assured ? { assured: true } : {}),
+          })
+        : 'Choisissez une case en surbrillance.';
+    } else if (mode.kind === 'maneuver' && mode.maneuver === 'reposition') {
+      if (!target) err = 'Choisissez d’abord un ennemi au contact.';
+      else {
+        const ev = evaluateManeuver(
+          this.session.state,
+          this.session.world,
+          me,
+          'reposition',
+          target,
+        );
+        if (ev.possible) {
+          this.setMode({ ...mode, grab: target.id });
+          return null;
+        }
+        err = ev.reason ?? 'Impossible.';
+      }
     } else if (mode.kind === 'climb') {
       const option = cell ? this.climbOptionAt(me, cell) : undefined;
       err = option
@@ -3910,10 +3955,21 @@ export class WorldScene extends Phaser.Scene {
     );
   }
 
+  /** L'action en cours se vise-t-elle sur des cases que l'on allume ? */
+  private picksCell(): boolean {
+    const m = this.mode;
+    return ['leap', 'climb', 'tumble'].includes(m.kind) || (m.kind === 'maneuver' && !!m.grab);
+  }
+
   /** Cases d'arrivée du saut en cours : Bond, tremplin ou filin. */
   private landings(me: Creature): Pos[] {
     const s = this.session.state;
     const world = this.session.world;
+    if (this.mode.kind === 'tumble') return tumbleOptions(s, world, me).map((o) => o.to);
+    if (this.mode.kind === 'maneuver' && this.mode.grab) {
+      const held = this.creature(this.mode.grab);
+      return held ? repositionCells(s, world, me, held).map((x) => x.to) : [];
+    }
     const how = this.mode.kind === 'leap' ? this.mode.how : undefined;
     return how ? launchTargets(s, world, me, how) : leapTargets(s, world, me);
   }
@@ -4520,6 +4576,13 @@ export class WorldScene extends Phaser.Scene {
         targetId: target.id,
         kind: art,
       });
+    if (art === 'brutal' && this.mode.kind === 'strike')
+      return this.session.act({
+        type: 'viciousSwing',
+        creatureId: me.id,
+        targetId: target.id,
+        weaponId: this.mode.weaponId,
+      });
     if (art)
       return this.session.act({
         type: art === 'flurry' ? 'flurryOfBlows' : 'tigerSlash',
@@ -4578,6 +4641,7 @@ export class WorldScene extends Phaser.Scene {
         targetId: target.id,
         // Pousser : on suit la cible (au plus près, comme le permet la règle).
         ...(this.mode.maneuver === 'shove' ? { follow: true } : {}),
+        ...(this.mode.assured ? { assured: true } : {}),
       });
     if (this.mode.kind === 'feint')
       return this.session.act({ type: 'feint', creatureId: me.id, targetId: target.id });
@@ -5105,6 +5169,12 @@ export class WorldScene extends Phaser.Scene {
       ]);
       return;
     }
+    if (mode.kind === 'tumble' || (mode.kind === 'maneuver' && mode.grab)) {
+      const to = cell ? this.leapCell(me, cell) : undefined;
+      this.preview.showHover(cell, !!to);
+      this.game.events.emit('hud-tooltip', this.passageLines(me, mode, to));
+      return;
+    }
     if (mode.kind === 'leap') {
       this.preview.clear();
       const to = cell ? this.leapCell(me, cell) : undefined;
@@ -5120,7 +5190,7 @@ export class WorldScene extends Phaser.Scene {
         const drop = (zOf(this.session.world, me) - (index.cellAtPos(to)?.z ?? 0)) * 5;
         const fall = drop - (templateOf(this.session.world, me).abilities.catFallFeet ?? 0);
         this.game.events.emit('hud-tooltip', [
-          `Sauter (Bond, ${leapFeet(me)} ft max)`,
+          `Sauter (Bond, ${templateOf(this.session.world, me).abilities.greatLeap ?? leapFeet(me, this.session.world)} ft max)`,
           drop > 0
             ? fall > 5
               ? `Chute de ${drop} ft : ${Math.floor(fall / 2)} dégâts et à terre`
@@ -5196,6 +5266,7 @@ export class WorldScene extends Phaser.Scene {
                 `Athlétisme ${mod >= 0 ? '+' : ''}${mod} contre DD ${ev.dc} · réussite ${pct(ev.success)} (critique ${pct(ev.crit)})`,
                 ...this.flatLines(me, [target]),
                 ...(this.mode.maneuver === 'shove' ? this.shoveLines(me, target) : []),
+                ...this.sureLines(me, ev.dc),
                 MANEUVER_HINTS[this.mode.maneuver],
               ]
             : [`${MANEUVER_LABELS[this.mode.maneuver]} : ${ev.reason ?? 'impossible'}`],
@@ -5586,6 +5657,53 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** Assurance choisie : ce que donnera la manœuvre, sans dé. */
+  private sureLines(me: Creature, dc: number): string[] {
+    if (this.mode.kind !== 'maneuver' || !this.mode.assured) return [];
+    const sure = assuredTotal(this.session.world, me);
+    return sure === null
+      ? []
+      : [
+          `Assurance : ${sure} contre DD ${dc}, ${DEGREE_LABELS[degreeOf(sure, dc, 10)].toLowerCase()}`,
+        ];
+  }
+
+  /** Traverser, ou Repositionner une fois la cible choisie : les chances, et ce qui arrive. */
+  private passageLines(me: Creature, mode: CombatMode, to: Pos | undefined): string[] {
+    const s = this.session.state;
+    const world = this.session.world;
+    const pct = (x: number): string => `${Math.round(x * 100)} %`;
+    this.preview.clear();
+    if (mode.kind === 'tumble') {
+      const o = to ? tumbleOptions(s, world, me).find((x) => samePos(x.to, to)) : undefined;
+      const foe = o ? this.creature(o.targetId) : undefined;
+      if (!o || !foe) return ['Traverser : une case en surbrillance, de l’autre côté d’un ennemi'];
+      this.preview.showPath(this.index, o.path, 0, 1, this.cameras.main.zoom);
+      const ch = tumbleCheck(s, world, me, foe);
+      const mod = ch.parts.reduce((n, p) => n + p.value, 0);
+      return [
+        `Traverser ${foe.name} (${o.feet} ft)`,
+        `Acrobaties ${mod >= 0 ? '+' : ''}${mod} contre DD ${ch.dc} · réussite ${pct(o.critOnly ? ch.crit : ch.success)}`,
+        ...(o.critOnly ? ['Trop loin pour une simple réussite : il faut un critique'] : []),
+        'Raté : vous vous arrêtez devant lui. Quitter sa portée provoque toujours.',
+      ];
+    }
+    if (mode.kind !== 'maneuver' || !mode.grab) return [];
+    const held = this.creature(mode.grab);
+    if (!held) return [];
+    const spot = to
+      ? repositionCells(s, world, me, held).find((x) => samePos(x.to, to))
+      : undefined;
+    if (!spot) return [`Repositionner ${held.name} : choisissez la case où le mettre`];
+    this.preview.showPath(this.index, spot.path, 0, 1, this.cameras.main.zoom);
+    const ev = evaluateManeuver(s, world, me, 'reposition', held);
+    return [
+      `Mettre ${held.name} ici`,
+      `Réussite ${pct(ev.success)} (critique ${pct(ev.crit)})${spot.far ? ' · à 10 ft : critique, sinon il s’arrête à 5 ft' : ''}`,
+      ...this.sureLines(me, ev.dc),
+    ];
+  }
+
   private aimRange(me: Creature): { from: Pos; near: number; far: number } | null {
     const mode = this.mode;
     const s = this.session.state;
@@ -5631,8 +5749,8 @@ export class WorldScene extends Phaser.Scene {
     const aimsArea = ['spell', 'breath', 'oil', 'flame', 'shell'].includes(this.mode.kind);
     if (!aimsArea) {
       const leapKey =
-        me && !this.busy && (this.mode.kind === 'leap' || this.mode.kind === 'climb')
-          ? `${this.mode.kind}|${'how' in this.mode ? (this.mode.how ?? '') : ''}|${state.rev}|${me.id}`
+        me && !this.busy && this.picksCell()
+          ? `${this.mode.kind}|${'how' in this.mode ? (this.mode.how ?? '') : ''}|${'grab' in this.mode ? (this.mode.grab ?? '') : ''}|${state.rev}|${me.id}`
           : 'none';
       if (leapKey !== this.areaKey) {
         this.areaKey = leapKey;

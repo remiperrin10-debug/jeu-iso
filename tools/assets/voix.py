@@ -27,6 +27,8 @@ SRC = ROOT / "tools/assets/sources/voix"
 OUT = ROOT / "packages/client/public/voix"
 LINES = json.loads((ROOT / "packages/client/src/audio/lines.json").read_text())
 TAPES = json.loads((SRC / "bandes.json").read_text())
+# Répliques trop courtes ou trop hachées pour l'alignement : leurs bornes, en secondes, à la main.
+CUTS = json.loads((SRC / "coupes.json").read_text())
 RATE = 24000
 HOP = 240  # 10 ms
 
@@ -89,7 +91,8 @@ def main() -> None:
         x = np.frombuffer(raw, np.float32).copy()
         cuts = pieces(x)
         said = [plain(hear(x[a:b])) for a, b in cuts]
-        want = [plain(by_id[i]["text"]) if i in by_id else "" for i in ids]
+        names = [i.lstrip("~") for i in ids]
+        want = [plain(by_id[i]["text"]) if i in by_id else "" for i in names]
         # Meilleur partage des morceaux entre les répliques, dans l'ordre ; neuf morceaux au plus.
         score = np.full((len(ids) + 1, len(cuts) + 1), -1e9)
         back = np.zeros((len(ids) + 1, len(cuts) + 1), int)
@@ -110,10 +113,13 @@ def main() -> None:
             spans.append((k, j))
             j = k
         for line_id, (k, j) in zip(ids, reversed(spans), strict=True):
+            # « ~ » : refaite depuis sur une autre bande.
             if line_id not in by_id:
                 continue
             line = by_id[line_id]
             a, b = max(0, cuts[k][0] - 720), min(len(x), cuts[j - 1][1] + 2400)
+            if line_id in CUTS:
+                a, b = (int(v * RATE) for v in CUTS[line_id])
             bit = x[a:b]
             got = hear(bit)
             like = difflib.SequenceMatcher(None, plain(line["text"]), plain(got)).ratio()

@@ -85,6 +85,33 @@ export interface Abilities {
   greatLeap?: number;
   /** Tropiqueur : il Pousse même quand ses deux mains sont prises. */
   shoveArmed?: boolean;
+  // --- Dons de compétence et archétypes des Capitaines (survival/paths.ts, 01/01/2027) ---
+  /** Saut rapide, Bond puissant, Équilibre assuré, Assurance (Athlétisme). */
+  quickJump?: boolean;
+  powerfulLeap?: boolean;
+  steadyBalance?: boolean;
+  assurance?: boolean;
+  /** Aventures : Représentation pour Diplomatie, Nature pour Médecine. */
+  performer?: boolean;
+  naturalMedicine?: boolean;
+  /** Barbare par archétype : −1 à la CA en rage. */
+  rageClumsy?: boolean;
+  /** Cogneur : Déblayer, Coup brutal. */
+  clearTheWay?: boolean;
+  viciousSwing?: boolean;
+  /** Acrobate : Traverser sans ralentir, Esquive bondissante, Contorsionniste. */
+  tumbler?: boolean;
+  dodgeAway?: boolean;
+  contortionist?: boolean;
+  /** Cavalière : Tocsin plus solide, elle ne tombe plus, un galop gratuit, la charge. */
+  steedHp?: number;
+  firmSeat?: boolean;
+  steedFree?: boolean;
+  cavalierCharge?: boolean;
+  /** Maréchale : aura de 15 ft, Posture d'effroi, En cadence. */
+  marshal?: boolean;
+  dreadStance?: boolean;
+  cadence?: boolean;
   /** Prestance intimidante (Intimidating Prowess, don de compétence 2) : bonus pour Démoraliser. */
   prowess?: number;
   /** Lucien (combat/twin.ts) : lame et carreau d'un même geste ; il recharge sans action, une fois par tour. */
@@ -235,6 +262,8 @@ export interface Abilities {
     raging?: boolean;
     prey?: boolean;
     offGuardAgile?: boolean;
+    /** Cogneur : toute arme de corps à corps à deux mains. */
+    twoHanded?: boolean;
   };
   // --- Lot 11 : barde (muse maître de musique) et ensorceleur (lignage draconique) ---
   /**

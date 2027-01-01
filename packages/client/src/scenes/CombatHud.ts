@@ -124,6 +124,10 @@ import {
   shadeIsFree,
   shadeOf,
   leapFeet,
+  assuredTotal,
+  cadenceProblem,
+  clearProblem,
+  tumbleOptions,
   leapTargets,
   BEASTS,
   LINE_DC,
@@ -257,6 +261,7 @@ const FIRST_COMMON = 3;
 const ART_NAMES = {
   flurry: 'Déluge de coups',
   slash: 'Entaille du tigre',
+  brutal: 'Coup brutal',
   ...FINISHER_NAMES,
 } as const;
 /** Temps pour confirmer une fin de tour avec des actions en réserve. */
@@ -2068,14 +2073,51 @@ export class CombatHud extends Phaser.Scene {
         (leapTargets(this.state, world, me).length === 0 ? 'Aucune case d’arrivée' : undefined),
       () => this.setMode({ kind: 'leap' }),
       t.abilities.greatLeap
-        ? `Grand bond : ${t.abilities.greatLeap} ft pour 2 actions, 15 ft pour une seule, par-dessus les têtes, 5 ft plus haut au besoin. Il ne manque jamais le bord.`
-        : `Bond : ${leapFeet(me)} ft en ligne droite ; on peut sauter plus bas (chute au-delà de 5 ft), pas plus haut.`,
+        ? `Grand bond : ${t.abilities.greatLeap} ft pour ${t.abilities.quickJump ? 'une action' : '2 actions, 15 ft pour une seule'}, par-dessus les têtes, 5 ft plus haut au besoin. Il ne manque jamais le bord.`
+        : `Bond : ${leapFeet(me, world)} ft en ligne droite ; on peut sauter plus bas (chute au-delà de 5 ft), pas plus haut.`,
+    );
+    add(
+      'move',
+      'Traverser',
+      noAction ??
+        prone ??
+        (me.saddle ? 'Pas à cheval' : undefined) ??
+        (tumbleOptions(this.state, world, me).length === 0
+          ? 'Aucun ennemi dont on puisse traverser la case'
+          : undefined),
+      () => this.setMode({ kind: 'tumble' }),
+      'Marcher en passant par la case d’un ennemi, qui compte double : Acrobaties contre son DD de Réflexes. Raté, on s’arrête devant lui.',
     );
     const melee = attacks.find((a) => weaponById(a.weaponId).kind === 'melee');
-    if (t.abilities.suddenCharge && melee) {
+    if (t.abilities.viciousSwing && melee)
       add(
         'actions',
-        'Charge soudaine ◆◆',
+        'Coup brutal ◆◆',
+        (left < 2 ? 'Il faut 2 actions' : undefined) ??
+          (combat?.flourishUsed ? 'Une seule action de déluge par tour' : undefined),
+        () => this.setMode({ kind: 'strike', weaponId: melee.weaponId, art: 'brutal' }),
+        'Une Frappe avec un dé d’arme de plus. Elle compte pour deux attaques.',
+      );
+    if (t.abilities.dreadStance && !inStance(me))
+      add(
+        'actions',
+        'Posture d’effroi ◆',
+        noAction ?? undefined,
+        () => this.act({ type: 'stance', creatureId: me.id }),
+        'Intimidation. Réussite : jusqu’à la fin du combat, vous et les vôtres à 15 ft avez +1 aux dégâts par dé d’arme, et vos coups critiques effraient.',
+      );
+    if (t.abilities.cadence)
+      add(
+        'actions',
+        'En cadence ◆',
+        noAction ?? cadenceProblem(this.state, world, me) ?? undefined,
+        () => this.act({ type: 'cadence', creatureId: me.id }),
+        'Une fois par combat : chacun des vôtres à 15 ft a une action de plus à son prochain tour, pour Marcher. Qui s’en sert est ralenti 1 au tour d’après.',
+      );
+    if ((t.abilities.suddenCharge || (t.abilities.cavalierCharge && me.saddle)) && melee) {
+      add(
+        'actions',
+        me.saddle ? 'Charge de cavalerie ◆◆' : 'Charge soudaine ◆◆',
         (left < 2 ? 'Il faut 2 actions' : undefined) ??
           prone ??
           (combat?.flourishUsed ? 'Une seule action de déluge par tour' : undefined),
@@ -2556,6 +2598,9 @@ export class CombatHud extends Phaser.Scene {
     return list;
   }
 
+  /** Don Assurance : les manœuvres sans dé. */
+  private assured = false;
+
   /** Lot 9 : manœuvres d'Athlétisme (Player Core p. 234-236) et Feinter (p. 239). */
   private maneuverButtons(me: Creature): ActionButton[] {
     if (me.summon) return [];
@@ -2582,16 +2627,21 @@ export class CombatHud extends Phaser.Scene {
         'Athlétisme contre le DD de Vigueur. Réussite : empoigné ; critique : entravé ; jusqu’à la fin de votre prochain tour, tant que vous ne bougez pas. Une main libre.',
       shove:
         'Athlétisme contre le DD de Vigueur. Réussite : repoussé de 5 ft (critique : 10 ft), vous le suivez ; échec critique : vous tombez. Une main libre ou une arme « pousser ».',
+      reposition:
+        'Athlétisme contre le DD de Vigueur. Réussite : vous mettez la cible sur une case voisine, à portée de bras ; critique : à 10 ft ; échec critique : c’est elle qui vous déplace. Une main libre, ou la tenir déjà. On ne jette personne dans le vide ainsi : pour cela, Pousser.',
       disarm:
         'Athlétisme contre le DD de Réflexes (entraîné seulement). Réussite : −2 avec son arme jusqu’au début de son tour ; critique : il la lâche à ses pieds.',
     };
-    for (const kind of ['trip', 'grapple', 'shove', 'disarm'] as const) {
+    for (const kind of ['trip', 'grapple', 'shove', 'reposition', 'disarm'] as const) {
       const why =
         noAction ??
         (kind === 'disarm' && t.athletics === undefined
           ? 'Il faut être entraîné en Athlétisme'
           : undefined) ??
-        (!hasFreeHand(world, me) && !maneuverWeapon(world, me, kind)
+        (!hasFreeHand(world, me) &&
+        !maneuverWeapon(world, me, kind) &&
+        !(kind === 'shove' && t.abilities.shoveArmed) &&
+        !(kind === 'reposition' && this.state.creatures.some((o) => o.restraint?.by === me.id))
           ? 'Il faut une main libre (ou une arme dotée de ce trait)'
           : undefined);
       list.push({
@@ -2600,7 +2650,37 @@ export class CombatHud extends Phaser.Scene {
         enabled: !why,
         ...(why ? { why } : {}),
         tip: tips[kind],
-        run: () => this.setMode({ kind: 'maneuver', maneuver: kind }),
+        run: () =>
+          this.setMode({
+            kind: 'maneuver',
+            maneuver: kind,
+            ...(this.assured && t.abilities.assurance ? { assured: true } : {}),
+          }),
+      });
+    }
+    if (t.abilities.assurance)
+      list.push({
+        tab: 'maneuvers',
+        label: `Assurance : ${this.assured ? 'oui' : 'non'}`,
+        enabled: true,
+        tip: `Pour les manœuvres : pas de dé, mais ${assuredTotal(world, me) ?? 10}, sans bonus ni malus. Un clic pour changer.`,
+        run: () => {
+          this.assured = !this.assured;
+          this.setMode({ kind: 'auto' });
+        },
+      });
+    if (t.abilities.clearTheWay) {
+      const why =
+        (left < 2 ? 'Il faut 2 actions' : undefined) ??
+        clearProblem(this.state, world, me) ??
+        undefined;
+      list.push({
+        tab: 'maneuvers',
+        label: 'Déblayer ◆◆',
+        enabled: !why,
+        ...(why ? { why } : {}),
+        tip: 'Pousser jusqu’à cinq ennemis à votre contact, chacun son jet, avec le même malus. Qui bascule est perdu.',
+        run: () => this.act({ type: 'clearTheWay', creatureId: me.id }),
       });
     }
     const feintWhy =
@@ -2649,7 +2729,11 @@ export class CombatHud extends Phaser.Scene {
         return 'Huile bouillante : visez une case à 15 ft du chaudron ou moins (la zone couvre 4 cases ; Échap pour annuler)';
       case 'demoralize':
         return 'Démoraliser : cliquez sur un ennemi à 30 ft ou moins (Échap pour annuler)';
+      case 'tumble':
+        return 'Traverser : cliquez sur une case en surbrillance, de l’autre côté d’un ennemi (Échap pour annuler)';
       case 'maneuver':
+        if (this.mode.grab)
+          return 'Repositionner : cliquez sur la case où le mettre (Échap pour annuler)';
         return `${MANEUVER_LABELS[this.mode.maneuver]} : cliquez sur un ennemi au contact (Échap pour annuler)`;
       case 'feint':
         return 'Feinter : cliquez sur un ennemi au contact (Échap pour annuler)';
@@ -3564,7 +3648,7 @@ export class CombatHud extends Phaser.Scene {
 
 /** Actions à une action dont l'étiquette ne porte pas de losange : la tuile le dessine quand même. */
 const ONE_ACTION =
-  /^(Se relever|Frapper|Lancer|Marcher|Être furtif|Se cacher|Chercher|Se souvenir|Sauter|Escalader|Lever le bouclier|Se mettre à l’abri|(Ouvrir|Fermer|Barrer) la porte|Recharger|Renverser l’échelle|Démoraliser|Ramasser|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre|Maintenir)/;
+  /^(Se relever|Frapper|Lancer|Marcher|Être furtif|Se cacher|Chercher|Se souvenir|Sauter|Traverser|Faire un pas|Croc-en-jambe|Saisir|Pousser|Repositionner|Désarmer|Feinter|Escalader|Lever le bouclier|Se mettre à l’abri|(Ouvrir|Fermer|Barrer) la porte|Recharger|Renverser l’échelle|Démoraliser|Ramasser|Rage|Chasser une proie|Tir du chasseur|Médecine de guerre|Maintenir)/;
 
 /** Couleur d'un personnage éclaircie, pour rester lisible sur le bois sombre. */
 function nameColor(id: string): string {

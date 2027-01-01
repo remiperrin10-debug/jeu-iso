@@ -5,6 +5,7 @@
  */
 import { soulDamage, stoked } from './heroPowers3.ts';
 import { bespell, communalHealing, explosiveArrival, sustainDread } from './feats24.ts';
+import { marshalCourage } from './pathPowers.ts';
 import { fearless, hasMinor, hasPact, hasRelic } from '../survival/relics.ts';
 import { applyLot10Spell, dispelTargetAt, heldWeaponOf, tryCounterspell } from './spells10.ts';
 import type { SpellExtra } from './spells11.ts';
@@ -1460,7 +1461,9 @@ export function spellSave(
   return rollCheck(
     ctx,
     t,
-    saveParts(ctx.world, t, save, coverBonus, false, !!spell.fearTrait),
+    spell.fearTrait
+      ? marshalCourage(ctx.s, ctx.world, t, saveParts(ctx.world, t, save, coverBonus, false, true))
+      : saveParts(ctx.world, t, save, coverBonus),
     dc,
     {
       label: `${name} contre ${spell.name}`,

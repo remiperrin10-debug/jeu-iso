@@ -659,6 +659,16 @@ export const NATURAL_WEAPONS: Readonly<Record<string, WeaponDef>> = {
     rangeIncrement: 60,
     category: 'martial',
   }),
+  // Rogue Riders, les lieux marqués par les Riders (data/questFoes.ts).
+  ramure: natural({
+    id: 'ramure',
+    name: 'Ramure',
+    die: 10,
+    damageType: 'bludgeoning',
+    reach: 10,
+  }),
+  racine: natural({ id: 'racine', name: 'Racine', die: 6, damageType: 'piercing' }),
+  gelee: natural({ id: 'gelee', name: 'Étreinte tiède', die: 8, damageType: 'bludgeoning' }),
   'zombie-fist': natural({ id: 'zombie-fist', name: 'Poing', die: 6, damageType: 'bludgeoning' }),
   'zombie-bite': natural({ id: 'zombie-bite', name: 'Morsure', die: 8, damageType: 'piercing' }),
   'plague-fist': natural({ id: 'plague-fist', name: 'Poing', die: 8, damageType: 'bludgeoning' }),

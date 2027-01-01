@@ -14,7 +14,7 @@
  *  - Botte sanglante (don 8) : saignement persistant égal aux dés de Frappe précise ;
  *  - Botte exemplaire de l'escrimeur (niveau 9) : la cible touchée est prise au dépourvu.
  *
- * Hypothèses du jeu : Traverser (Tumble Through) et Faire diversion n'existent pas ici ; la botte
+ * Traverser (combat/tumble.ts) est aussi une action de bravoure. Hypothèses du jeu : la botte
  * empalante demande qu'il y ait vraiment quelqu'un derrière ; la riposte est toujours une Frappe.
  */
 import { weaponById } from '../data/items.ts';

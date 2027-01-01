@@ -34,7 +34,7 @@ import type { Degree } from '../rules/checks.ts';
  * Seules les valeurs qui changent sont ici ; le profil fixe est dans World.templates.
  */
 /** Lot 9 : manœuvres d'Athlétisme. */
-export type ManeuverKind = 'trip' | 'grapple' | 'shove' | 'disarm';
+export type ManeuverKind = 'trip' | 'grapple' | 'shove' | 'disarm' | 'reposition';
 
 /** Lot 8, étape 2 : caché (on connaît sa case), non détecté (on ne la connaît pas), inaperçu. */
 export type StealthState = 'hidden' | 'undetected' | 'unnoticed';
@@ -200,6 +200,10 @@ export interface Creature {
   gallop?: number;
   /** Garance sur Tocsin, ailleurs qu'en poursuite (road/saddle.ts). */
   saddle?: boolean;
+  /** Monture impressionnante : round où Tocsin a déjà avancé sans qu'on le lui demande. */
+  steedMoved?: number;
+  /** Esquive bondissante réussie : le tour suivant peut commencer par un pas gratuit. */
+  spring?: boolean;
   /** Engin déchargé : actions de recharge qui restent. */
   winding?: number;
   /** Armes à recharger (arbalète, fronde) avant le prochain tir. */
@@ -322,6 +326,8 @@ export interface TimedEffect {
     | 'stenchImmune'
     // 26/12/2026 : Posture à bout portant.
     | 'pointBlank'
+    // Posture d'effroi (maréchale, survival/paths.ts).
+    | 'dreadStance'
     // Posture du tigre (moine).
     | 'tigerStance'
     // Boucliers spirituels (championne, combat/spirits.ts) : valeur = nombre de d4.
@@ -1083,7 +1089,13 @@ export type Intent =
       weaponId?: string;
       /** Pousser : suivre la cible (Marcher de la même distance). */
       follow?: boolean;
+      /** Repositionner : la case visée (à 10 ft au plus, à portée de bras). */
+      to?: Pos;
+      /** Assurance (don de compétence) : pas de jet, 10 + maîtrise. */
+      assured?: boolean;
     }
+  /** Traverser la case d'un ennemi (Acrobaties contre Réflexes). */
+  | { type: 'tumble'; creatureId: string; to: Pos }
   /** Lot 9 : Feinter (Duperie contre Perception). */
   | { type: 'feint'; creatureId: string; targetId: string }
   /** Se souvenir : ce que le héros sait des défenses de cette créature. */
@@ -1287,6 +1299,10 @@ export type Intent =
   | { type: 'multishot'; creatureId: string; weaponId: string; targetIds: string[] }
   /** Lucien : lame et carreau ; la cible de l'épée, puis celle du tir. */
   | { type: 'twinStrike'; creatureId: string; targetIds: string[] }
+  /** Archétypes des Capitaines (combat/pathPowers.ts). */
+  | { type: 'clearTheWay'; creatureId: string }
+  | { type: 'viciousSwing'; creatureId: string; targetId: string; weaponId: string }
+  | { type: 'cadence'; creatureId: string }
   /** Garance : en selle, ou pied à terre (hors poursuite). */
   | { type: 'saddle'; creatureId: string }
   /** Posture à bout portant. */

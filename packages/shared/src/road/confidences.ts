@@ -23,7 +23,7 @@ import type { Stop, Trip } from './types.ts';
 import { gainXp } from './xp.ts';
 
 /** Dans l'ordre où ils viennent, s'ils sont plusieurs à avoir quelque chose à dire. */
-const TELLERS: readonly RiderId[] = ['ysolde', 'lucien'];
+const TELLERS: readonly RiderId[] = ['ysolde', 'lucien', 'maelys', 'valere', 'zelie', 'orme'];
 const SCENE_XP = 60;
 const has = (s: GameState, flag: string): boolean => !!s.road?.flags?.includes(flag);
 const mark = (s: GameState, flag: string): void => {
@@ -35,6 +35,7 @@ export const riderBody = (s: GameState, id: RiderId): Creature | undefined =>
 
 /** Une romance n'est possible qu'entre un homme et une femme. */
 export function courtable(s: GameState, id: RiderId): boolean {
+  if (RIDER_TALES[id].friendOnly) return false;
   const me = captainGender(s.survival?.hero?.kit);
   const you = riderGender(id);
   return !!me && !!you && me !== you;

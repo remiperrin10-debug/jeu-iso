@@ -104,7 +104,15 @@ const CHAPTERS: readonly Chapter[] = [
       ],
       [
         'Manœuvres',
-        'Agripper, Pousser, Renverser, Désarmer : Athlétisme contre la Vigueur ou les Réflexes. Elles comptent comme des attaques.',
+        'Agripper, Pousser, Repositionner, Renverser, Désarmer : Athlétisme contre la Vigueur ou les Réflexes. Elles comptent comme des attaques.',
+      ],
+      [
+        'Repositionner',
+        'Vous choisissez la case où mettre l’ennemi, à portée de bras ; jamais dans le vide.',
+      ],
+      [
+        'Traverser',
+        'Marcher en passant par la case d’un ennemi, avec un jet d’Acrobaties contre ses Réflexes. Raté, vous vous arrêtez devant lui.',
       ],
     ],
   },

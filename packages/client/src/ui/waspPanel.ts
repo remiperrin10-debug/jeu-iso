@@ -88,7 +88,7 @@ export function waspTags(v: WaspView): WorldTag[] {
         h(
           'small',
           {},
-          [more, '◆'.repeat(steerCost(v.driver, x.order))].filter(Boolean).join(' · '),
+          [more, '◆'.repeat(steerCost(v.state, v.driver, x.order))].filter(Boolean).join(' · '),
         ),
       );
       el.addEventListener('mouseenter', () => v.hover(x));

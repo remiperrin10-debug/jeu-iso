@@ -19,6 +19,10 @@
  *    avant la fin du tour ; réussite critique : contre nos attaques au corps à corps jusqu'à la
  *    fin de notre prochain tour ; échec critique : on est pris au dépourvu contre ses attaques au
  *    corps à corps jusqu'à la fin de notre prochain tour.
+ *  - Repositionner (attaque) : contre le DD de Vigueur. Réussite : on place la cible à 5 ft de là ;
+ *    réussite critique : 10 ft ; toujours à portée de bras, jamais dans un piège ni dans le vide (il
+ *    n'y a que Pousser pour cela, Player Core p. 422) ; échec critique : c'est elle qui nous déplace.
+ *    Une main libre, ou la cible déjà empoignée.
  * Les manœuvres demandent une main libre, ou une arme qui a le trait correspondant (croc-en-jambe,
  * saisie, poussée, désarmement). Comme toute attaque, elles subissent le malus d'attaques
  * multiples (−4/−8 avec une arme agile) et le comptent. Hypothèses : pas de règle de taille (les
@@ -30,10 +34,10 @@ import { hasCard } from '../road/owned.ts';
 import { wornSkillBonus } from '../data/worn.ts';
 import { weaponById } from '../data/items.ts';
 import type { WeaponTrait } from '../data/items.ts';
-import { toPos } from '../grid/mapIndex.ts';
+import { samePos, toPos } from '../grid/mapIndex.ts';
 import { handsToHold, handsUsed, usesHands } from '../inventory/hands.ts';
 import type { Degree } from '../rules/checks.ts';
-import { DEGREE_LABELS, isSuccess } from '../rules/checks.ts';
+import { DEGREE_LABELS, degreeOf, isSuccess } from '../rules/checks.ts';
 import { canAct, inMeleeReach, mapOf } from '../rules/geometry.ts';
 import type { Cell, Pos } from '../grid/types.ts';
 import { isValidStep } from '../grid/neighbors.ts';
@@ -56,6 +60,7 @@ import {
   skillCheckParts,
   templateOf,
 } from './core.ts';
+import { trapAt } from './traps.ts';
 import { addEffect } from './effects.ts';
 import { pushCreature } from './summons.ts';
 
@@ -64,6 +69,7 @@ export const MANEUVER_LABELS: Readonly<Record<ManeuverKind, string>> = {
   grapple: 'Saisir',
   shove: 'Pousser',
   disarm: 'Désarmer',
+  reposition: 'Repositionner',
 };
 
 /** Le DD visé par la manœuvre. */
@@ -72,6 +78,7 @@ const MANEUVER_SAVE: Readonly<Record<ManeuverKind, 'reflex' | 'fortitude'>> = {
   grapple: 'fortitude',
   shove: 'fortitude',
   disarm: 'reflex',
+  reposition: 'fortitude',
 };
 
 const SAVE_LABELS = { reflex: 'Réflexes', fortitude: 'Vigueur' } as const;
@@ -91,6 +98,8 @@ export function hasFreeHand(world: World, c: Creature): boolean {
 
 /** Arme tenue qui porte le trait de cette manœuvre. */
 export function maneuverWeapon(world: World, c: Creature, kind: ManeuverKind): string | null {
+  // Aucune arme n'a de trait pour Repositionner.
+  if (kind === 'reposition') return null;
   const trait: WeaponTrait = kind;
   const held = usesHands(world, c) ? c.held : templateOf(world, c).attacks.map((a) => a.weaponId);
   for (const id of held) {
@@ -174,19 +183,24 @@ export function evaluateManeuver(
     return no(`${target.name} ne tient pas d’arme qu’on puisse lui arracher.`);
   let used: string | null = null;
   if (weaponId) {
-    if (!(weaponById(weaponId).traits ?? []).includes(kind))
+    if (kind === 'reposition' || !(weaponById(weaponId).traits ?? []).includes(kind))
       return no(`${weaponById(weaponId).name} n’a pas le trait voulu.`);
     used = weaponId;
   } else if (
     !hasFreeHand(world, c) &&
-    !(kind === 'shove' && templateOf(world, c).abilities.shoveArmed)
+    !(kind === 'shove' && templateOf(world, c).abilities.shoveArmed) &&
+    !(kind === 'reposition' && target.restraint?.by === c.id)
   ) {
     used = maneuverWeapon(world, c, kind);
     if (!used)
       return no(
-        `Il faut une main libre (ou une arme dotée du trait ${MANEUVER_LABELS[kind].toLowerCase()}).`,
+        kind === 'reposition'
+          ? 'Il faut une main libre, ou tenir déjà la cible.'
+          : `Il faut une main libre (ou une arme dotée du trait ${MANEUVER_LABELS[kind].toLowerCase()}).`,
       );
   }
+  if (kind === 'reposition' && repositionCells(s, world, c, target).length === 0)
+    return no(`Aucune case où mettre ${target.name}.`);
   const agile = used ? weaponById(used).agile : false;
   const parts = skillCheckParts(
     s,
@@ -239,6 +253,13 @@ function gripBonus(target: Creature): number {
   return (target.effects ?? []).some((e) => e.kind === 'grip') ? 2 : 0;
 }
 
+/** Assurance (Player Core p. 254) : 10 + maîtrise, rien d'autre, et pas de dé. */
+export function assuredTotal(world: World, c: Creature): number | null {
+  const t = templateOf(world, c);
+  if (!t.abilities.assurance || t.athletics === undefined) return null;
+  return 10 + t.athletics + (t.worn ?? 0) - t.attributes.str;
+}
+
 /** Une manœuvre d'Athlétisme (1 action, attaque). */
 export function maneuver(ctx: Ctx, intent: Extract<Intent, { type: 'maneuver' }>): void {
   const combat = ctx.s.combat;
@@ -258,12 +279,26 @@ export function maneuver(ctx: Ctx, intent: Extract<Intent, { type: 'maneuver' }>
     countAttack(ctx, c, target);
     return;
   }
+  const spots = intent.kind === 'reposition' ? repositionCells(ctx.s, ctx.world, c, target) : [];
+  const spot = spots.find((x) => samePos(x.to, intent.to ?? { x: -1, y: -1, layer: 0 }));
+  if (intent.kind === 'reposition' && !spot)
+    fail('invalid_step', 'Choisissez une case en surbrillance.');
   const label = MANEUVER_LABELS[intent.kind];
   const save = MANEUVER_SAVE[intent.kind];
-  const degree = rollCheck(ctx, c, ev.parts, ev.dc, {
-    label: `${label} contre ${target.name} (${SAVE_LABELS[save]})`,
-    sourceId: target.id,
-  });
+  const sure = intent.assured ? assuredTotal(ctx.world, c) : null;
+  let degree: Degree;
+  if (sure !== null) {
+    degree = degreeOf(sure, ev.dc, 10);
+    log(
+      ctx,
+      'roll',
+      `${c.name}, ${label} contre ${target.name} : Assurance, ${sure} contre DD ${ev.dc} → ${DEGREE_LABELS[degree]}.`,
+    );
+  } else
+    degree = rollCheck(ctx, c, ev.parts, ev.dc, {
+      label: `${label} contre ${target.name} (${SAVE_LABELS[save]})`,
+      sourceId: target.id,
+    });
   countAttack(ctx, c, target);
   switch (intent.kind) {
     case 'trip':
@@ -274,7 +309,20 @@ export function maneuver(ctx: Ctx, intent: Extract<Intent, { type: 'maneuver' }>
       return shoveResult(ctx, c, target, degree, !!intent.follow);
     case 'disarm':
       return disarmResult(ctx, c, target, degree);
+    case 'reposition':
+      return repositionResult(ctx, c, target, degree, spot?.path ?? []);
   }
+}
+
+/** Pousser sans dépenser d'action ni suivre (Déblayer) ; le compte des attaques revient à l'appelant. */
+export function shoveOnce(ctx: Ctx, c: Creature, target: Creature): void {
+  const ev = evaluateManeuver(ctx.s, ctx.world, c, 'shove', target);
+  if (!ev.possible) return;
+  const degree = rollCheck(ctx, c, ev.parts, ev.dc, {
+    label: `Pousser contre ${target.name} (Vigueur)`,
+    sourceId: target.id,
+  });
+  shoveResult(ctx, c, target, degree, false);
 }
 
 function tripResult(ctx: Ctx, c: Creature, target: Creature, degree: Degree): void {
@@ -369,6 +417,86 @@ function followShove(ctx: Ctx, c: Creature, from: Pos, cells: number): void {
     strides: 1,
   });
   log(ctx, 'info', `${c.name} suit sa cible.`);
+}
+
+export interface RepositionSpot {
+  to: Pos;
+  /** De la case de la cible à celle-ci. */
+  path: Pos[];
+  /** À 10 ft : il faut une réussite critique, sinon la cible s'arrête en chemin. */
+  far: boolean;
+}
+
+/** Où l'on peut mettre la cible : 10 ft au plus, toujours à portée de bras, et sans danger. */
+export function repositionCells(
+  s: GameState,
+  world: World,
+  c: Creature,
+  target: Creature,
+): RepositionSpot[] {
+  const index = mapOf(world, target);
+  const start = index.cellAtPos(target.pos);
+  if (!start) return [];
+  const safe = (from: Cell, n: Cell): boolean =>
+    isValidStep(index, from, n) &&
+    !occupant(s, target.mapId, n, target.id) &&
+    !trapAt(s, target.mapId, n) &&
+    inMeleeReach(world, c, { ...target, pos: toPos(n) });
+  const next = (from: Cell): Cell[] =>
+    [-1, 0, 1].flatMap((dx) =>
+      [-1, 0, 1].flatMap((dy) =>
+        dx || dy ? index.cellsAt(from.x + dx, from.y + dy).filter((n) => safe(from, n)) : [],
+      ),
+    );
+  const out = new Map<number, RepositionSpot>();
+  const first = next(start);
+  for (const a of first)
+    out.set(index.keyOf(a), { to: toPos(a), path: [toPos(start), toPos(a)], far: false });
+  for (const a of first)
+    for (const b of next(a)) {
+      // Deux diagonales font 15 ft.
+      const slant = (p: Cell, q: Cell): boolean => p.x !== q.x && p.y !== q.y;
+      if (samePos(b, start) || out.has(index.keyOf(b)) || (slant(start, a) && slant(a, b)))
+        continue;
+      out.set(index.keyOf(b), {
+        to: toPos(b),
+        path: [toPos(start), toPos(a), toPos(b)],
+        far: true,
+      });
+    }
+  return [...out.values()];
+}
+
+function shift(ctx: Ctx, t: Creature, path: Pos[], by: string): void {
+  const end = path[path.length - 1];
+  if (!end || samePos(end, t.pos)) return;
+  t.pos = { ...end };
+  ctx.events.push({ type: 'pushed', creatureId: t.id, path });
+  log(ctx, 'info', `${by} déplace ${t.name} de ${(path.length - 1) * 5} ft.`);
+}
+
+function repositionResult(
+  ctx: Ctx,
+  c: Creature,
+  target: Creature,
+  degree: Degree,
+  path: Pos[],
+): void {
+  if (isSuccess(degree))
+    return shift(ctx, target, degree === 'critSuccess' ? path : path.slice(0, 2), c.name);
+  if (degree === 'critFailure' && canAct(target)) {
+    // Elle choisit : loin de ceux qui pourraient l'aider, si elle peut.
+    const friends = ctx.s.creatures.filter(
+      (x) => x.side === c.side && x.id !== c.id && !x.dead && x.mapId === c.mapId,
+    );
+    const away = (p: Pos): number =>
+      Math.min(99, ...friends.map((f) => Math.hypot(f.pos.x - p.x, f.pos.y - p.y)));
+    const best = repositionCells(ctx.s, ctx.world, target, c)
+      .filter((x) => !x.far)
+      .sort((a, b) => away(b.to) - away(a.to))[0];
+    if (best) return shift(ctx, c, best.path, target.name);
+  }
+  log(ctx, 'info', `${target.name} ne bouge pas (${DEGREE_LABELS[degree]}).`);
 }
 
 function disarmResult(ctx: Ctx, c: Creature, target: Creature, degree: Degree): void {

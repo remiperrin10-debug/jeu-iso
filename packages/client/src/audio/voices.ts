@@ -27,5 +27,5 @@ const bare = (t: string): string => t.replace(/[«»\s]+/g, ' ').trim();
 /** La voix qui commence ce texte, s'il y en a une. */
 export function voiceFor(text: string): VoiceLine | undefined {
   const t = bare(text);
-  return VOICE_LINES.find((l) => t.startsWith(l.text));
+  return VOICE_LINES.find((l) => t.startsWith(bare(l.text)));
 }

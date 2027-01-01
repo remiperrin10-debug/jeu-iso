@@ -39,7 +39,7 @@ import {
 import { hasRelic } from '../survival/relics.ts';
 import { newCreature } from '../state/initialState.ts';
 import type { Creature, GameState, Intent, World } from '../state/types.ts';
-import { immobilizedByEffect, slowedOf } from './effects.ts';
+import { addEffect, immobilizedByEffect, slowedOf } from './effects.ts';
 import type { Ctx, ModifierPart } from './core.ts';
 import { hasArmorProperty } from '../data/runes.ts';
 import { wornSkillBonus } from '../data/worn.ts';
@@ -427,6 +427,22 @@ export function escape(ctx: Ctx, intent: Extract<Intent, { type: 'escape' }>): v
   const degree = rollCheck(ctx, c, parts, r.dc, { label: 'S’échapper' });
   combat.attacksThisTurn += 1;
   if (isSuccess(degree)) {
+    // Contorsionniste (acrobate) : celui qui le tenait s'est découvert.
+    const holder = c.restraint?.by;
+    if (holder && t.abilities.contortionist && best.label.startsWith('Acrobaties')) {
+      const o = ctx.s.creatures.find((x) => x.id === holder);
+      if (o && !o.dead)
+        addEffect(ctx, o, {
+          kind: 'offGuard',
+          value: 1,
+          label: 'Il a glissé entre ses doigts',
+          sourceId: c.id,
+          vs: c.id,
+          uses: 1,
+          endsRound: combat.round + 1,
+          atTurnEnd: true,
+        });
+    }
     if (c.restraint) c.restraint = null;
     else c.effects = (c.effects ?? []).filter((e) => e.kind !== 'immobilized');
     ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: 'Libéré' });

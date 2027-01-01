@@ -59,6 +59,7 @@ const EFFECTS: Readonly<Record<TimedEffect['kind'], readonly [icon: string, bad:
     songImmune: null,
     stenchImmune: null,
     pointBlank: ['arc', false],
+    dreadStance: ['heros-regard', false],
     tigerStance: ['flurryOfClaws', false],
     spiritShields: ['spiritShields', false],
     panache: ['sureStrike', false],

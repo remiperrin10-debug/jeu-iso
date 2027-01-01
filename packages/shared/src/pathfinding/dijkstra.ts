@@ -18,6 +18,8 @@ export interface DijkstraOptions {
   fly?: boolean;
   /** Le terrain difficile ne le ralentit pas (relique « Bottes de brume »). */
   anyTerrain?: boolean;
+  /** Terrain d'une case pour ce déplacement (Traverser : la case d'un ennemi ralentit). */
+  terrainOf?: (cell: Cell) => Cell['terrain'];
 }
 
 export function dijkstraCosts(
@@ -53,7 +55,9 @@ export function dijkstraCosts(
       const step = stepCost(
         n.diagonal,
         parity,
-        options.fly || options.anyTerrain ? 'normal' : n.cell.terrain,
+        options.fly || options.anyTerrain
+          ? 'normal'
+          : (options.terrainOf?.(n.cell) ?? n.cell.terrain),
       );
       const ng = cost + step.feet;
       if (ng > maxCostFeet) continue;
@@ -112,7 +116,9 @@ export function shortestPathTree(
         const step = stepCost(
           n.diagonal,
           (state & 1) as DiagonalParity,
-          options.fly || options.anyTerrain ? 'normal' : n.cell.terrain,
+          options.fly || options.anyTerrain
+            ? 'normal'
+            : (options.terrainOf?.(n.cell) ?? n.cell.terrain),
         );
         const nState = index.keyOf(n.cell) * 2 + step.parity;
         if (cost + step.feet < (g[nState] ?? Infinity)) {

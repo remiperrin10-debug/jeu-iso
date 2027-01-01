@@ -24,6 +24,8 @@ import {
   cantripCount,
   defaultHeroSpec,
   featChoices,
+  pathChoices,
+  pathFeat,
   heroSpecProblem,
   kitById,
   kitSpec,
@@ -43,6 +45,7 @@ import {
   roadOnly,
   variantOpen,
 } from './unlocks.ts';
+import { paint } from './goods.ts';
 import { heroRow, heroSheet, traitChip } from './heroPick.ts';
 import { lastRoadStart, roadStartPicker, startProblem } from './roadStart.ts';
 import type { RoadStart } from './roadStart.ts';
@@ -935,6 +938,8 @@ export interface LevelUpHandlers {
     cantrips?: string[];
     innateCantrip?: string;
     trait?: string;
+    skillFeat?: string;
+    pathFeat?: string;
     prepared: string[];
   }) => string | null;
   cancel: () => void;
@@ -998,6 +1003,11 @@ export class LevelUpForm {
   /** Combattant (Grisk, Ost) : ses cartes proposées, et celle choisie. */
   private readonly own: readonly string[];
   private trait: string | undefined;
+  /** Capitaines à dons (survival/paths.ts) : un de compétence, un d'archétype, aux niveaux pairs. */
+  private readonly feats: { skill: string | undefined; path: string | undefined } = {
+    skill: undefined,
+    path: undefined,
+  };
 
   constructor(
     base: HeroSpec,
@@ -1032,8 +1042,13 @@ export class LevelUpForm {
   /** Un combattant n'a pas de sorts à préparer : il garde une de ses cartes. */
   private renderFighter(): void {
     this.el.classList.add('hp-narrow');
-    const t = tryTemplate(this.base, this.level);
+    const picks = [this.feats.skill, this.feats.path].filter((x): x is string => !!x);
+    const t = tryTemplate(
+      { ...this.base, paths: [...(this.base.paths ?? []), ...picks] },
+      this.level,
+    );
     const before = tryTemplate(this.base, this.level - 1);
+    const missing = this.missingFighter();
     redraw(
       this.el,
       this.head(),
@@ -1062,6 +1077,13 @@ export class LevelUpForm {
               ),
             )
           : null,
+        this.featField('skill', 'Un don de compétence'),
+        this.featField(
+          'path',
+          (this.base.paths ?? []).some((id) => pathFeat(id)?.path)
+            ? 'La suite de son archétype'
+            : 'Un archétype',
+        ),
         t?.spellcasting
           ? h(
               'p',
@@ -1079,7 +1101,44 @@ export class LevelUpForm {
         button('Plus tard', () => this.handlers.cancel()),
         button(`Passer au niveau ${this.level}`, () => this.submit(), {
           primary: true,
-          disabled: this.own.length > 0 && !this.trait ? 'Choisissez une carte.' : false,
+          disabled: missing ?? false,
+        }),
+      ),
+    );
+  }
+
+  private missingFighter(): string | null {
+    if (this.own.length > 0 && !this.trait) return 'Choisissez une carte.';
+    if (!this.feats.skill && pathChoices(this.base, this.level, 'skill').length > 0)
+      return 'Choisissez un don de compétence.';
+    if (!this.feats.path && pathChoices(this.base, this.level, 'path').length > 0)
+      return 'Choisissez un don d’archétype.';
+    return null;
+  }
+
+  /** Les dons proposés à ce niveau, en cartes : image, nom, archétype, effet. */
+  private featField(kind: 'skill' | 'path', title: string): HTMLElement | null {
+    const options = pathChoices(this.base, this.level, kind);
+    if (options.length === 0) return null;
+    return field(
+      title,
+      h(
+        'div',
+        { class: 'hp-choose' },
+        ...options.map((f) => {
+          const chip = h(
+            'span',
+            { class: 'hp-trait r1 pickable', title: `${f.en} · ${f.source}` },
+            paint(f.icon),
+            h('b', {}, f.name),
+            h('small', {}, f.effect),
+          );
+          chip.classList.toggle('on', this.feats[kind] === f.id);
+          chip.addEventListener('click', () => {
+            this.feats[kind] = f.id;
+            this.render();
+          });
+          return chip;
         }),
       ),
     );
@@ -1293,6 +1352,8 @@ export class LevelUpForm {
       ...(spec.cantrips.join() !== this.base.cantrips.join() ? { cantrips: spec.cantrips } : {}),
       ...(this.innate ? { innateCantrip: this.innate } : {}),
       ...(this.trait ? { trait: this.trait } : {}),
+      ...(this.feats.skill ? { skillFeat: this.feats.skill } : {}),
+      ...(this.feats.path ? { pathFeat: this.feats.path } : {}),
       prepared: this.prepared,
     });
     if (err) {
