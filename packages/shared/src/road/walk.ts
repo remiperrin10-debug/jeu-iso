@@ -2,6 +2,7 @@
  * Rogue Riders, lot 5 : à pied. Toute l'équipe descend, sauf les gardes et le pilote. On marche, on
  * s'approche d'un endroit, on choisit qui essaie quoi ; un endroit ne se tente qu'une fois.
  */
+import { gainXp, tryXp } from './xp.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { readyRoadHero } from '../combat/heroPowers4.ts';
@@ -255,7 +256,7 @@ export function endFoot(
   const option = walk && spotAt(walk, i)?.options.find((o) => o.id === optionId);
   if (!road || !walk || !option) fail('not_allowed', 'Choix inconnu.');
   const { fx, roll, ok } = outcome(option, who, cast);
-  settleFx(ctx, road, walk, i, fx, who, roll, ok);
+  settleFx(ctx, road, walk, i, fx, who, roll, ok, tryXp(cast, true));
 }
 
 /** Applique un effet, le raconte, et lance le combat s'il y en a un. */
@@ -268,8 +269,11 @@ function settleFx(
   who: Creature,
   roll?: string,
   ok = true,
+  xp = 0,
 ): void {
   const lines = applyFx(ctx, road, fx, who);
+  const gained = gainXp(ctx, xp, FOOT_MAPS[walk.id].name);
+  if (gained) lines.push(gained);
   walk.note = { spot: i, ok, text: fx.text, ...(roll ? { roll } : {}), lines };
   const good = lines.filter(([, g]) => g).map(([t]) => t);
   if (good.length > 0)

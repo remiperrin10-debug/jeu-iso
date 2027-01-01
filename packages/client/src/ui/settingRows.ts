@@ -32,6 +32,11 @@ export function speedRow(): HTMLElement {
 export function viewRows(): HTMLElement[] {
   const s = settings();
   return [
+    row('Dé des jets de l’équipe', [
+      ['Il roule', s.dice === 'normal', () => changeSettings({ dice: 'normal' })],
+      ['Rapide', s.dice === 'fast', () => changeSettings({ dice: 'fast' })],
+      ['Sans animation', s.dice === 'off', () => changeSettings({ dice: 'off' })],
+    ]),
     row('Vue de la carte', [
       ['En relief', !s.tactical, () => changeSettings({ tactical: false })],
       ['Tactique (T)', s.tactical, () => changeSettings({ tactical: true })],

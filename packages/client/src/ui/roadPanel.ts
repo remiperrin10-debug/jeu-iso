@@ -7,36 +7,30 @@ import type {
   Creature,
   GameState,
   Intent,
-  RoadAnswer,
   RoadOrder,
   RoadSide,
-  RoadTongue,
   WalkAct,
   WorkKind,
 } from '@jeu-iso/shared';
 import {
   ACTS,
-  BARGAIN_DC,
   ELITES,
   MAX_DEGREE,
   roadScore,
   buggyOf,
   degreeDef,
-  noDeal,
   spotsOf,
   MODULES,
   carsOf,
   chiefOf,
   helps,
   kitById,
-  midiMemory,
   whoIsNear,
   MOODS,
   ORDERS,
   berths,
   moodOf,
   pursuitOf,
-  repOf,
   wagonsOf,
   wholeTally,
   isNight,
@@ -56,14 +50,10 @@ import {
   driveProblem,
   driveSkill,
   orderForecast,
-  BRAISE_PRICE,
-  CHECK_NAMES,
-  FAITHFUL_DC,
   ROAD_WORKS,
   WORKS,
   companionSpec,
   degreeChances,
-  eventBonus,
   isWagon,
   maxHpOf,
   roadBeat,
@@ -77,35 +67,42 @@ import {
 import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
 import { button, h, portraitImg, priceTag } from './dom.ts';
-import { artId, heroLook } from '../render/art.ts';
 import { api, getToken } from '../net/api.ts';
 import { approachPanel } from './approachPanel.ts';
 import { ESCAPE, onEscape } from './escape.ts';
-import { aidLine, eventPanel } from './eventPanel.ts';
 import { atStall, haltPanel, haltTags, packingRows } from './haltPanel.ts';
 import type { HaltTab, HaltView, Stall } from './haltPanel.ts';
 import { lastCrew, rememberCrew, takeSame, wantSame } from './lastCrew.ts';
-import { prizePanel } from './prizePanel.ts';
 import { paintedHead, paintPanel, preloadScenes } from './menuFrame.ts';
 import { recruitCard } from './statCard.ts';
 import { ownedLine } from './roadGoods.ts';
 import { HeroSetupForm, LevelUpForm } from './heroBuilder.ts';
 import { Curtain } from './curtain.ts';
+import { diceHeld } from './diceGate.ts';
+import { TalkBox } from './talk.ts';
+import type { TalkLine, TalkScene } from './talk.ts';
+import {
+  approachScene,
+  eventScene,
+  nightScene,
+  offerScene,
+  prizeScene,
+  speechScene,
+  walkScene,
+} from './talkScenes.ts';
 import { FatePanel } from './fatePanel.ts';
-import { crans, journeyPanel, nightPanel } from './journeyPanel.ts';
+import { crans, journeyPanel } from './journeyPanel.ts';
 import type { MapTool } from './survivalPanel.ts';
 import { rememberRoadStart } from './roadStart.ts';
 import { salvoPanel, salvoTags } from './salvoPanel.ts';
 import type { SalvoView } from './salvoPanel.ts';
 import { waspPanel, waspTags } from './waspPanel.ts';
 import type { WaspView } from './waspPanel.ts';
-import { walkPanel, walkTags } from './walkPanel.ts';
+import { walkTags } from './walkPanel.ts';
 import type { WalkView } from './walkPanel.ts';
 import { WorldTags } from './worldTags.ts';
 import { lockedNow, noteAnswer, noteRun, ridersOpen, variantOpen } from './unlocks.ts';
 import './road.css';
-
-const TONGUES: readonly RoadTongue[] = ['diplomacy', 'deception', 'intimidation'];
 
 export interface RoadLinks {
   /** Une nouvelle poursuite, depuis le début. */
@@ -143,17 +140,15 @@ export class RoadPanel {
   private crewPage: 'riders' | 'atelier' = 'riders';
   private haltTab: HaltTab = 'lieu';
   private stall: Stall = 'cartes';
-  /** Trois récompenses après un combat gagné. */
-  private readonly prize = h('div', { class: 'gp-panel rr-offer rr-prize hidden', role: 'dialog' });
+  /** Aventures, palabres et butins se disent là (ui/talkScenes.ts) ; en combat, le dé y roule. */
+  private readonly talk = new TalkBox();
+  private speech: { c: Creature; text: string; done: () => void } | null = null;
   /** La carte de la Route, et ce que la nuit demande. */
   private readonly journey = h('div', { class: 'gp-panel jr-panel hidden' });
-  private readonly night = h('div', { class: 'gp-panel rr-offer hidden' });
-  private readonly event = h('div', { class: 'gp-panel rr-offer rr-event hidden' });
   private readonly salvo = h('div', { class: 'gp-panel rr-orders hidden' });
   /** Ce que l'on clique sur la route elle-même. */
   private readonly tags = new WorldTags();
-  private readonly approach = h('div', { class: 'gp-panel rr-crew rr-halt hidden' });
-  private readonly walk = h('div', { class: 'gp-panel rr-crew rr-halt rr-walk hidden' });
+  private readonly approach = h('div', { class: 'gp-panel rr-prep hidden' });
   /** À pied : l'endroit dont on lit le détail, et le dernier où l'on est arrivé. */
   private spot: number | null = null;
   private near = '';
@@ -163,7 +158,6 @@ export class RoadPanel {
   private mapSeen = '';
   private levelForm: { level: number; form: LevelUpForm } | null = null;
   private levelLater = 0;
-  private readonly offer = h('div', { class: 'gp-panel rr-offer hidden' });
   private readonly strip = h('div', { class: 'rr-strip hidden' });
   /** Que tente le pilote ? */
   private readonly orders = h('div', { class: 'gp-panel rr-orders hidden' });
@@ -205,14 +199,10 @@ export class RoadPanel {
       this.wasp,
       this.crew,
       this.halt,
-      this.offer,
       this.journey,
       this.approach,
       this.salvo,
-      this.event,
-      this.walk,
-      this.night,
-      this.prize,
+      this.talk.el,
       this.fate.el,
       this.end,
       this.curtain.el,
@@ -228,9 +218,23 @@ export class RoadPanel {
       const c = session.state.creatures.find((x) => x.id === id);
       if (!c) return done();
       sound.play('presage', { duck: true });
-      this.curtain.say(session.state, c, text, done);
+      this.speech = {
+        c,
+        text,
+        done: () => {
+          this.speech = null;
+          this.refresh();
+          done();
+        },
+      };
       this.refresh();
     });
+    // Un jet de l'équipe : le dé d'abord, le reste ensuite.
+    game.events.on('d20', (r: Parameters<TalkBox['roll']>[0], ms: number, done: () => void) => {
+      this.talk.roll(r, ms, done);
+    });
+    game.events.on('dice-free', () => this.refresh());
+    game.events.on('fight-line', (l: TalkLine) => this.talk.blow(l));
     game.events.on('reins', (id: string) => this.take('reins', id));
     game.events.on('steer', (id: string) => this.take('steer', id));
     game.events.on('road-tool-close', () => this.letGo());
@@ -259,10 +263,7 @@ export class RoadPanel {
     });
     // Les autres fenêtres de la partie prennent le cadre de fer (menu.css).
     document.body.classList.add('sur-route');
-    for (const el of [this.approach, this.walk, this.event, this.night, this.offer])
-      paintPanel(el, 'cote');
     paintPanel(this.journey, 'carte');
-    paintPanel(this.prize, 'recompenses');
     preloadScenes();
     this.refresh();
   }
@@ -305,7 +306,8 @@ export class RoadPanel {
   private refresh(): void {
     const s = this.session.state;
     const road = s.road;
-    if (!road) return;
+    // Un dé roule : rien ne dit encore ce qu'il donnera.
+    if (!road || diceHeld()) return;
     this.fate.sync(s);
     // Tant que la roue tourne, rien derrière ne dit ce qu'elle a donné.
     if (!this.fate.open) this.curtain.sync(s, this.busy);
@@ -313,8 +315,7 @@ export class RoadPanel {
     // La récompense se choisit avant tout le reste, une fois le dernier coup joué.
     const won = !!road.prize && !this.busy;
     const show = (el: HTMLElement, on: boolean): void =>
-      void el.classList.toggle('hidden', !on || !spun || (won && el !== this.prize));
-    show(this.prize, won);
+      void el.classList.toggle('hidden', !on || !spun || won);
     this.refreshSetup(road.step === 'setup');
     show(this.crew, road.step === 'crew');
     const halted = road.step === 'halt' && !this.busy && !road.prize;
@@ -327,24 +328,16 @@ export class RoadPanel {
     this.refreshLevelUp(s, halted);
     show(this.halt, halted && !this.mapOpen);
     show(this.journey, halted && this.mapOpen);
-    show(this.night, road.step === 'night');
     show(this.approach, road.step === 'approach');
     show(this.salvo, road.step === 'salvo' && !this.busy);
     // Une action faite, ou le tour passé : le panneau ouvert à la main se referme.
     if (this.hand && (this.hand.rev !== s.rev || s.combat?.activeId !== this.hand.id)) this.letGo();
-    show(this.event, road.step === 'event' && !this.busy);
-    show(this.walk, road.step === 'walk' && !s.combat && !this.busy);
     if (road.step === 'walk') this.watchSpots(s);
     else this.spot = null;
     this.drawTags(s);
-    show(this.offer, road.step === 'offer');
     this.veil.classList.toggle(
       'hidden',
-      spun &&
-        !this.curtain.open &&
-        !won &&
-        !['offer', 'night', 'event'].includes(road.step) &&
-        !(halted && this.mapOpen),
+      spun && !this.curtain.open && !(halted && this.mapOpen && !won),
     );
     show(this.strip, road.step === 'chase');
     // Le dernier coup d'abord, le bilan ensuite.
@@ -353,49 +346,84 @@ export class RoadPanel {
     if (!['crew', 'halt', 'approach'].includes(road.step) && this.tool) this.setTool(null);
     if (road.step !== 'halt') this.haltTab = 'lieu';
     if (road.step === 'chase') this.drawStrip(s);
+    this.drawTalk(s, spun, won);
     const key = `${road.step}|${s.rev}|${this.tool ?? ''}|${this.mapOpen}|${this.spot}|${won}|${this.crewPage}`;
     if (key === this.key) return;
     this.key = key;
-    this.prize.replaceChildren(
-      ...prizePanel({
-        state: s,
-        world: this.session.world,
-        pick: (index) => {
-          sound.play('bienfait', { duck: true });
-          this.act({ type: 'roadPrize', index });
-        },
-      }),
-    );
     if (road.step === 'crew') this.drawCrew(s);
     if (road.step === 'halt') this.drawHalt(s);
     if (road.step === 'halt' && this.mapOpen) this.drawJourney(s);
-    if (road.step === 'night')
-      this.night.replaceChildren(
-        ...nightPanel(s, (answer) => {
-          sound.play(answer === 'face' ? 'presage' : 'ui-clic');
-          this.act({ type: 'roadNight', answer });
-        }),
-      );
-    if (road.step === 'offer') this.drawOffer(s);
     if (road.step === 'approach') this.drawApproach(s);
     if (road.step === 'salvo') this.salvo.replaceChildren(...salvoPanel(this.salvoView(s)));
-    if (road.step === 'event')
-      this.event.replaceChildren(
-        ...eventPanel({
-          state: s,
-          world: this.session.world,
-          pick: (option, who) => {
-            sound.play('evenement', { duck: true });
-            this.act({ type: 'roadEvent', option, ...(who ? { who } : {}) });
-          },
-          onward: () => {
-            sound.play('ui-clic');
-            this.act({ type: 'roadEvent' });
-          },
-        }),
-      );
-    if (road.step === 'walk' && !s.combat) this.drawWalk(s);
     if (road.step === 'over') this.drawEnd(s);
+  }
+
+  /** Ce que dit la fenêtre du bas, et ce qu'elle propose. */
+  private drawTalk(s: GameState, spun: boolean, won: boolean): void {
+    const road = s.road;
+    if (!road) return;
+    // La roue tourne, ou un écran de bilan passe devant : on n'en dit pas plus.
+    if (this.fate.open) return;
+    const fighting = !!s.combat && !s.combat.outcome && !this.speech;
+    if (fighting || (this.busy && !this.speech)) {
+      if (s.combat || road.step === 'chase')
+        this.talk.fight(true, `combat|${road.trip?.wins ?? road.stage}`);
+      return;
+    }
+    this.talk.fight(false);
+    const v = { state: s, world: this.session.world };
+    const scene = this.speech
+      ? speechScene(v, this.speech.c, this.speech.text, this.speech.done)
+      : !spun
+        ? null
+        : won
+          ? prizeScene(v, (index) => {
+              sound.play('bienfait', { duck: true });
+              this.act({ type: 'roadPrize', index });
+            })
+          : this.sceneOf(s, road.step);
+    this.talk.show(scene);
+  }
+
+  private sceneOf(s: GameState, step: string): TalkScene | null {
+    const v = { state: s, world: this.session.world };
+    switch (step) {
+      case 'event':
+        return eventScene(
+          v,
+          (option, who) => void this.act({ type: 'roadEvent', option, ...(who ? { who } : {}) }),
+          () => void this.act({ type: 'roadEvent' }),
+        );
+      case 'walk':
+        return walkScene(v, {
+          spot: this.spot,
+          attempt: (spot, option, who) => this.attempt(spot, option, who),
+          back: () => void this.walkAct({ do: 'up' }),
+        });
+      case 'offer':
+        return offerScene(
+          v,
+          (answer, heroId, tongue) =>
+            void this.act({
+              type: 'roadAnswer',
+              answer,
+              ...(heroId ? { heroId } : {}),
+              ...(tongue ? { tongue } : {}),
+            }),
+        );
+      case 'night':
+        return nightScene(v, (answer) => {
+          if (answer === 'face') sound.play('presage');
+          this.act({ type: 'roadNight', answer });
+        });
+      case 'approach':
+        return approachScene(v, (choice, heroId) => {
+          this.setTool(null);
+          this.act({ type: 'roadApproach', choice, ...(heroId ? { heroId } : {}) });
+        });
+      default:
+        return null;
+    }
   }
 
   private salvoView(s: GameState): SalvoView {
@@ -611,10 +639,6 @@ export class RoadPanel {
       ...journeyPanel({
         state: s,
         world: this.session.world,
-        scout: (who) => {
-          sound.play('evenement', { duck: true });
-          this.act({ type: 'roadHalt', act: { do: 'scout', who } });
-        },
         close: () => this.openMap(false),
         level: this.chooseLevel,
         go: (to) => {
@@ -689,24 +713,13 @@ export class RoadPanel {
         this.wish = i;
         this.game.events.emit('foot-go', i);
       },
-      attempt: (spot, option, who) => {
-        if (this.walkAct({ do: 'try', spot, option, ...(who ? { who } : {}) })) return;
-        sound.play('evenement', { duck: true });
-        this.spot = null;
-        this.refresh();
-        this.walk.querySelector('.gp-body')?.scrollTo(0, 0);
-      },
-      back: () => void this.walkAct({ do: 'up' }),
     };
   }
 
-  private drawWalk(s: GameState): void {
-    const scroll = this.walk.querySelector('.gp-body')?.scrollTop ?? 0;
-    const top = this.walk.dataset['spot'] !== String(this.spot);
-    this.walk.dataset['spot'] = String(this.spot);
-    this.walk.replaceChildren(...walkPanel(this.walkView(s)));
-    const body = this.walk.querySelector('.gp-body');
-    if (body) body.scrollTop = top ? 0 : scroll;
+  private attempt(spot: number, option: string, who?: string): void {
+    if (this.walkAct({ do: 'try', spot, option, ...(who ? { who } : {}) })) return;
+    this.spot = null;
+    this.refresh();
   }
 
   private walkAct(act: WalkAct): string | null {
@@ -718,13 +731,7 @@ export class RoadPanel {
     this.approach.replaceChildren(
       ...approachPanel({
         state: s,
-        world: this.session.world,
         works: () => this.worksRow(s),
-        choose: (choice, heroId) => {
-          this.setTool(null);
-          sound.play('evenement', { duck: true });
-          this.act({ type: 'roadApproach', choice, ...(heroId ? { heroId } : {}) });
-        },
       }),
     );
     const body = this.approach.querySelector('.gp-body');
@@ -914,202 +921,6 @@ export class RoadPanel {
 
   // ------------------------------------------------------------------------------------------
   // L'offre
-
-  private drawOffer(s: GameState): void {
-    const road = s.road;
-    if (!road) return;
-    const { parley } = road;
-    const say = (answer: RoadAnswer, heroId?: string, tongue?: RoadTongue): void => {
-      sound.play('ui-clic');
-      this.act({
-        type: 'roadAnswer',
-        answer,
-        ...(heroId ? { heroId } : {}),
-        ...(tongue ? { tongue } : {}),
-      });
-    };
-    const speakers = s.creatures.filter((c) => c.id === s.survival?.heroId || !!c.companion);
-    /** Chacun avec sa meilleure langue. */
-    const tries = (answer: RoadAnswer, dc: number): HTMLElement[] =>
-      speakers
-        .map((c) => {
-          const best = TONGUES.map((k) => ({
-            k,
-            bonus: eventBonus(this.session.world, c, k),
-          })).sort((a, b) => b.bonus - a.bonus)[0] ?? { k: 'diplomacy' as const, bonus: 0 };
-          const ch = degreeChances(best.bonus, dc);
-          return { c, ...best, pct: Math.round((ch.success + ch.critSuccess) * 100) };
-        })
-        .sort((a, b) => b.pct - a.pct)
-        .map(({ c, k, bonus, pct }) =>
-          h(
-            'button',
-            {
-              type: 'button',
-              class: 'sv-try',
-              title: `${CHECK_NAMES[k]} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc}`,
-              onclick: () => say(answer, c.id, k),
-            },
-            portraitImg(artId(c, heroLook(s)), c.id),
-            h('span', {}, `${c.name}, ${CHECK_NAMES[k]}`),
-            h('b', {}, `${pct} %`),
-          ),
-        );
-    const fx = (...lines: (readonly [string, boolean | null])[]): HTMLElement =>
-      h(
-        'span',
-        { class: 'fx' },
-        ...lines.map(([t, good]) =>
-          h('i', { class: good === null ? '' : good ? 'up' : 'down' }, t),
-        ),
-      );
-    const choice = (title: string, body: (HTMLElement | null)[], who: HTMLElement[]): HTMLElement =>
-      h(
-        'div',
-        { class: 'sv-choice' },
-        h('div', { class: 'head' }, h('b', {}, title)),
-        ...body,
-        h('div', { class: 'who' }, ...who),
-      );
-    const cheap = parley.price === 'braise';
-    const again = (parley.count ?? 1) > 1;
-    const last = !!road.trip && pursuitOf(s).id === 'miroir';
-    const degree = degreeDef(road.degree);
-    const shut = noDeal(road);
-    const tail = wagonsOf(s).slice(-(parley.count ?? 1));
-    const lost = tail.map((v) => v.name).join(' et ');
-    const p = pursuitOf(s);
-    this.offer.replaceChildren(
-      paintedHead('capitaine', 'Monseigneur Midi'),
-      h(
-        'div',
-        { class: 'gp-body' },
-        h(
-          'p',
-          { class: 'story' },
-          last
-            ? `Un disque de verre, immense, et lui au milieu${shut ? ', debout' : '. Il a fait poser deux chaises'}. Les chars attendent en cercle, à l’arrêt. On entend le soleil.`
-            : again
-              ? 'Le même char blanc, la même poussière. Il n’a pas changé de place depuis la dernière fois ; c’est vous qui êtes revenus à sa hauteur.'
-              : 'Le char blanc se range à votre hauteur, sans une arme sortie. Un homme immense s’y tient debout, le visage caché sous un masque de miroir : vous n’y voyez que vous. Autour, des chars, et des dizaines de fidèles qui se taisent.',
-        ),
-        h(
-          'p',
-          { class: 'story' },
-          degree
-            ? `« ${last ? degree.mirror : degree.meets} »`
-            : last
-              ? '« Asseyez-vous. Non ? Comme vous voudrez. Voilà trente ans que je pose la même question, et tout le monde me répond en courant. Est-il mort, ou est-ce qu’il regarde ? Laissez-moi deux wagons, et vous serez de ceux qui n’ont rien su. Sinon, nous le lui demanderons ensemble. »'
-              : again
-                ? '« Bonjour. Vous avez été raisonnables, et j’ai tenu parole. Cette fois, il m’en faut deux. Vous voyez bien que cela vous allège. »'
-                : '« Bonjour. Je suis Midi. Vous traînez de l’ombre derrière vous, mes enfants, et c’est lourd, l’ombre. Laissez-moi ce dernier wagon, avec ce qu’il porte. Vous roulerez jusqu’à la prochaine halte, et personne ne vous touchera. Je tiens toujours parole. Demandez-leur. »',
-        ),
-        ...(last && midiMemory(s).length > 0
-          ? [
-              h('h3', {}, 'Il se souvient'),
-              h(
-                'div',
-                { class: 'rr-memory' },
-                ...midiMemory(s).map((m) =>
-                  h(
-                    'div',
-                    { class: `rr-note ${m.good ? 'ok' : 'ko'}` },
-                    h('p', {}, `« ${m.says} »`),
-                    h('span', { class: 'fx' }, h('i', { class: m.good ? 'up' : 'down' }, m.effect)),
-                  ),
-                ),
-              ),
-            ]
-          : []),
-        ...aidLine(s),
-        parley.note
-          ? h(
-              'div',
-              { class: `rr-note ${parley.note.ok ? 'ok' : 'ko'}` },
-              h('small', {}, parley.note.roll),
-              h('p', {}, parley.note.text),
-            )
-          : null,
-        h(
-          'div',
-          { class: 'sv-choices' },
-          shut
-            ? null
-            : choice(
-                cheap
-                  ? `Payer ${BRAISE_PRICE} mesures de braise`
-                  : `Céder ${lost.replace(/^L/, 'l').replace(/ et L/g, ' et l')}`,
-                [
-                  cheap
-                    ? fx(['La poursuite n’a pas lieu', true], [`−${BRAISE_PRICE} braise`, false])
-                    : fx(
-                        ['La poursuite n’a pas lieu', true],
-                        [`${lost} et tout ce qu’il y a dessus : perdus`, false],
-                        [
-                          last
-                            ? 'Vous passez, mais il court toujours : pas de trophée, et les affaiblis le restent'
-                            : again
-                              ? 'Vous arrivez, mais sans avoir gagné'
-                              : 'Ni pièces ni braise à la halte, et il demandera plus la prochaine fois',
-                          false,
-                        ],
-                      ),
-                ],
-                [button('Accepter', () => say('accept'))],
-              ),
-          parley.bargained || shut
-            ? null
-            : choice(
-                'Marchander',
-                [
-                  fx(
-                    [`Réussi : il ne demande plus que ${BRAISE_PRICE} mesures de braise`, true],
-                    ['Raté : un char de plus si vous refusez', false],
-                  ),
-                ],
-                tries('bargain', BARGAIN_DC),
-              ),
-          parley.spoke
-            ? null
-            : choice(
-                'Parler à ses fidèles, par-dessus son épaule',
-                [
-                  fx(
-                    ['Réussi : deux Mèches hésiteront au moment de sauter', true],
-                    [
-                      'Dans tous les cas : ses Cavaliers ont +1 à l’attaque au premier round',
-                      false,
-                    ],
-                  ),
-                ],
-                tries('faithful', FAITHFUL_DC),
-              ),
-          choice(
-            shut ? 'Rouler' : 'Refuser',
-            [
-              h(
-                'p',
-                { class: 'gp-hint' },
-                shut
-                  ? 'Il n’attend pas de réponse.'
-                  : 'Toujours possible, sans jet. Il s’incline, et il s’éloigne.',
-              ),
-              fx(
-                [`Poursuite : ${p.rounds} rounds. Au bout : ${p.goal}`, null],
-                ...(road.flags?.includes('midi-fils')
-                  ? [['La lettre à son fils : trois Mèches n’oseront plus sauter', true] as const]
-                  : []),
-                ...(road.trouble || road.extra || road.degree || repOf(s, 'cavaliers') <= -2
-                  ? [['Un char de plus', false] as const]
-                  : []),
-              ),
-            ],
-            [button(shut ? 'En route' : 'Refuser', () => say('refuse'), { primary: true })],
-          ),
-        ),
-      ),
-    );
-  }
 
   // ------------------------------------------------------------------------------------------
   // Le bandeau de la poursuite

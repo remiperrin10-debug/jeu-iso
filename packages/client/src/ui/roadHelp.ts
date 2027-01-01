@@ -109,7 +109,7 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
   },
   {
     title: '5. La nuit derrière',
-    text: 'Sur la carte, chaque lieu ne donne que des indices : une phrase, deux ou trois signes dont l’un peut être faux, un danger estimé. Observer l’horizon (Perception, une fois par halte) fait le tri. Une étape coûte 1 braise (2 à partir de cinq wagons) et 1 cran d’avance ; changer de voie, fouiller ou se reposer en coûte un de plus. À zéro, la nuit vous rattrape : il faut l’affronter, ou lui laisser un wagon.',
+    text: 'Sur la carte, chaque lieu dit ce que l’on y trouve, en icônes, et son danger ; jamais combien, ni ce qu’il en coûtera. Une étape coûte 1 braise (2 à partir de cinq wagons) et 1 cran d’avance ; changer de voie, fouiller ou se reposer en coûte un de plus. À zéro, la nuit vous rattrape : il faut l’affronter, ou lui laisser un wagon.',
     art: [
       road,
       ...convoy,

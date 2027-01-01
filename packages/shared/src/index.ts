@@ -130,6 +130,7 @@ export * from './survival/heroes4.ts';
 export * from './survival/heroes5.ts';
 export * from './data/roadCast.ts';
 export * from './road/progress.ts';
+export * from './road/xp.ts';
 export * from './road/memory.ts';
 export * from './road/passengers.ts';
 export * from './data/foot.ts';

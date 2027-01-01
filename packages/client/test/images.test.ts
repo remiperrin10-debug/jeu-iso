@@ -27,6 +27,8 @@ import {
 } from '@jeu-iso/shared';
 import { itemIconUrl, itemSpellUrl } from '../src/render/itemArt.ts';
 import { PERK_ICONS, THREAT_FACES, WORK_ICONS } from '../src/ui/campIcons.ts';
+import { CONCEPT_ICONS } from '../src/ui/conceptIcons.ts';
+import { WHEEL_ORDER } from '../src/ui/wheelOrder.ts';
 import { LAND_ICONS, landImage, PROP_IDS, propImage, STOP_ICONS } from '../src/ui/landIcons.ts';
 import route from '../src/render/route.json' with { type: 'json' };
 import figurines from '../src/render/figurines.json' with { type: 'json' };
@@ -37,6 +39,25 @@ const missing = (paths: readonly (string | null)[]): string[] =>
   paths
     .filter((p) => p !== null)
     .filter((p) => !existsSync(new URL(`../public/${p}`, import.meta.url)));
+
+describe('dialogue, dé et roue', () => {
+  it('une icône par notion, le fond, la face du dé et la roue', () => {
+    expect(
+      missing([
+        ...CONCEPT_ICONS.map((id) => `images/icones/${id}.webp`),
+        ...['fond', 'face', 'roue'].map((n) => `images/ui/talk/${n}.webp`),
+      ]),
+    ).toEqual([]);
+  });
+  it('la roue porte les vingt numéros, jamais deux voisins qui se suivent', () => {
+    expect([...WHEEL_ORDER].sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 20 }, (_, i) => i + 1),
+    );
+    WHEEL_ORDER.forEach((n, i) =>
+      expect(Math.abs(n - (WHEEL_ORDER[(i + 1) % 20] ?? 0))).toBeGreaterThan(1),
+    );
+  });
+});
 
 describe('images peintes', () => {
   it('héros : une figurine et un portrait à lui, une icône par carte et serment', () => {

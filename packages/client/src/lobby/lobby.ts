@@ -221,6 +221,7 @@ export class Lobby {
         s.speed === seen.speed &&
         s.tactical === seen.tactical &&
         s.edge === seen.edge &&
+        s.dice === seen.dice &&
         s.help === seen.help;
       seen = s;
       if (!same && this.page === 'settings' && !this.root.classList.contains('hidden'))

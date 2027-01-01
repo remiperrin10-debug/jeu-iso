@@ -197,6 +197,7 @@ import { statusText } from '../render/states.ts';
 import { FONT_TEXT, FONT_TITLE, SkinPanel, buttonBack, iconKey } from '../render/skin.ts';
 import { labelAmong } from '../render/labels.ts';
 import { SOUL_ICONS } from '../ui/campIcons.ts';
+import { diceHeld } from '../ui/diceGate.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
 import { SummonPicker } from '../ui/summonPicker.ts';
 import { ROAD_LETTERS, letterOf } from '../ui/letters.ts';
@@ -449,6 +450,7 @@ export class CombatHud extends Phaser.Scene {
     this.game.events.on('combat-mode-sync', onModeSync);
     const onHelp = (): void => this.refresh();
     this.game.events.on('help-toggled', onHelp);
+    this.game.events.on('dice-free', onHelp);
     const onCancel = (): void => void this.cancel();
     this.game.events.on('hud-cancel', onCancel);
     const onRoadTool = (on: boolean): void => void (this.roadOpen = on);
@@ -471,6 +473,7 @@ export class CombatHud extends Phaser.Scene {
       this.game.events.off('fog-hidden', onFog);
       this.game.events.off('combat-mode-sync', onModeSync);
       this.game.events.off('help-toggled', onHelp);
+      this.game.events.off('dice-free', onHelp);
       this.game.events.off('hud-cancel', onCancel);
       this.scale.off(Phaser.Scale.Events.RESIZE, this.refresh, this);
     });
@@ -2681,6 +2684,8 @@ export class CombatHud extends Phaser.Scene {
   }
 
   private refresh(): void {
+    // Un dé roule : la barre garde ce qu'elle montrait.
+    if (diceHeld()) return;
     const { width, height } = this.scale;
     const combat = this.state.combat;
     if (combat) this.turnSince(combat.activeId);

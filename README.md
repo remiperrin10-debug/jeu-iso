@@ -20,6 +20,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Rogue Riders, janvier 2027, lot 1** (1er janvier 2027) : accueil (Compte, Réglages, Crédits ; la survie ne se propose plus, `?tout=1` la fait revenir), règles de Pathfinder à lire, profil de ce que l'on a débloqué, deux Capitaines et six Riders au départ, équipe de départ mixte, runes de base toujours en vente, revente à moitié prix. Voir « Demandes du 01/01/2027 » plus bas.
 
+**Rogue Riders, janvier 2027, lot 2** (1er janvier 2027) : une fenêtre de dialogue à part, en bas, à la manière de Baldur's Gate 2 (visage, texte qui arrive mot à mot, réponses rouges numérotées, taille réglable à la souris) pour les aventures, les endroits à pied, les rencontres, Monseigneur Midi, la nuit, les chefs et le butin ; un d20 d'os et de fer qui roule pour les jets de l'équipe ; une grande roue qui tourne pour de bon ; l'expérience, 1000 par niveau ; une icône par notion ; une carte qui dit toujours vrai.
+
 **Gardes spécialisés** (26 décembre 2026) : dès la vague 2, un garde s'entraîne contre de l'or (Intendance, « Garnison », « Former ») : 30 po, puis 10 de plus à chaque formation, perdue si le garde meurt. **Porte-bouclier** : 35 PV, CA 18, réaction de parade (+2 de circonstance à la CA d'un allié voisin, d'après la « Guard's Parry » du garde de palais, NPC Core p. 14). **Hallebardier** : 1d10+4 à 10 ft, Frappe réactive comprise. **Archer** : arc long sans rechargement, faible au contact. On en gagne aussi tout formés : cartes « Recrues », trois événements (le maître d'armes, la braconnière, la compagnie dissoute) et l'embuscade des archers. Code : `packages/shared/src/survival/drill.ts` ; `npm run sim -- --gardes archer,bouclier`.
 
 **Rayon d'armes, Maëlys et Torvald** (26 décembre 2026) : la boutique a un rayon toujours ouvert : javelot, lance, dague, hachette, arcs courts et longs (et composites), arbalète, rune de retour (GM Core p. 238), bandoulière du lanceur (Treasure Vault p. 146). Deux renforts à distance : **Maëlys**, guerrière archère (Posture à bout portant, Double tir au niveau 4, Triple tir au 6) et **Torvald**, barbare lanceur (Lanceur enragé : la rage compte aussi au lancer). Règles dans `packages/shared/src/combat/ranged.ts`, fiches dans `data/pregensRanged.ts`. Hypothèses du jeu : les runes d'une arme de lancer valent pour tous ses exemplaires ; la bandoulière passe à toutes les armes de lancer à une main les runes de la meilleure. `npm run sim -- --renforts maelys,torvald` les engage d'abord.
@@ -659,18 +661,18 @@ Après le test joueur, lot B : l'or, les récompenses, les cartes, les objets.
 
 Après le test joueur, lot C : la carte à indices et les aventures pas à pas.
 
-| Fichier                                        | Rôle                                                                                              |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `data/lands.ts`                                | Huit paysages, onze indices, les traces, la phrase de chaque lieu                                 |
-| `road/signs.ts`                                | Ce que l'on devine d'un lieu (`foresee`), observer l'horizon (`scout`), son vrai nom (`trueName`) |
-| `data/adventures/{tales,singles,heroes}.ts`    | Les 70 aventures : paysages, image, arrivée, approche, suite                                      |
-| `road/encounters.ts`                           | Le déroulement : `momentOf` (ce que l'on lit et peut faire), `stepOn`, `momentDc`                 |
-| `client/src/ui/eventPanel.ts`, `ui/landArt.ts` | La grande fenêtre ; huit paysages et vingt sujets peints (`images/paysages`, `images/sujets`)     |
+| Fichier                                        | Rôle                                                                                                |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `data/lands.ts`                                | Huit paysages, onze indices, les traces, la phrase de chaque lieu                                   |
+| `road/signs.ts`                                | Ce que l'on sait d'un lieu (`foresee`), toujours vrai depuis le 01/01/2027, et son nom (`trueName`) |
+| `data/adventures/{tales,singles,heroes}.ts`    | Les 70 aventures : paysages, image, arrivée, approche, suite                                        |
+| `road/encounters.ts`                           | Le déroulement : `momentOf` (ce que l'on lit et peut faire), `stepOn`, `momentDc`                   |
+| `client/src/ui/eventPanel.ts`, `ui/landArt.ts` | Factions et journal ; huit paysages et vingt sujets peints (`images/paysages`, `images/sujets`)     |
 
 - **Une aventure** : `beats` (une ligne par clic), `before` (comment s'y prendre), le cœur (`text` et `options` de `data/roadEvents.ts`, plus `more`), puis `after`, seulement depuis les choix de `from` (`id`, `id+` réussi, `id-` raté, `*`). Huit clics au plus.
 - **Effets propres aux aventures** : `ease` change le DD du cœur, `mark` ouvre un choix de `more` par `needs.mark` ; `cost.lead` se paie en crans.
 - **Avant un choix**, l'écran donne les chances et le prix exacts ; gains et risques passent par `hintsOf`, sans chiffre. Trophées, prises d'élite et fins gardent leurs effets exacts.
-- **Indices** : deux vrais au plus, et un faux une fois sur trois ; danger estimé à un cran près ; couronne parfois fausse. `Stop.clear` : 1, plus d'indice faux et l'on sait si l'on se battra ; 2, tout est su. Seul le boss est certain.
+- **Signes** : deux ou trois par lieu, toujours vrais, et le danger exact (`truthOf`). Plus de faux indice ni de jet pour observer l'horizon depuis le 01/01/2027. Rien n'est chiffré avant d'y être.
 - **Écrire une aventure** : l'événement dans `data/roadEvents.ts`, son approche dans `data/adventures`, au moins un paysage. `rogueRoad11.test.ts` vérifie le reste.
 
 Après le test joueur, lot D : la mise en scène.
@@ -734,6 +736,22 @@ Retours de Rémi du 28/12/2026.
 - **Marchand** : `BASIC_RUNES` toujours en vente ; `sellable` et `sellGood` pour la revente. Ni ce que l'on tient, ni les armes de base (on les fabrique pour deux pièces).
 - **Pages** : `ui/rulesPage.ts`, `ui/profilePage.ts`, `ui/pages.css`, `credits()` dans `ui/soundPanel.ts`.
 - Tests : `rogueRoad18.test.ts`.
+
+### Demandes du 01/01/2027, lot 2
+
+| Fichier (`client/src/ui`)        | Rôle                                                                                                                                     |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `talk.ts`, `talk.css`            | La fenêtre de dialogue (`TalkBox`) : `show(scene)` pour une histoire, `fight`, `blow` et `roll` pour un combat ; taille gardée par usage |
+| `talkScenes.ts`                  | Ce qu'elle dit à chaque moment : `eventScene`, `walkScene`, `approachScene`, `offerScene`, `nightScene`, `prizeScene`, `speechScene`     |
+| `concepts.ts`, `conceptIcons.ts` | Une icône par notion ; `conceptOf` la trouve d'après une ligne d'effet                                                                   |
+| `dice20.ts`, `diceGate.ts`       | Le d20, un vrai solide projeté sur une toile ; quels jets le font rouler, et combien de temps (`DICE_MS`)                                |
+| `fightLines.ts`                  | Les coups, un par ligne                                                                                                                  |
+| `fateWheel.ts`, `wheelOrder.ts`  | La roue : numéros dans le désordre, languette fixe                                                                                       |
+
+- **Avant un choix** : compétence, chances et prix ; ce qui est en jeu en icônes, réussi et raté confondus, jamais le sens ni la quantité.
+- **Le dé ne se trahit pas** : les règles ont tout décidé quand il part. `holdDice` fige la barre du bas, la route et les réactions jusqu'à ce qu'il se pose (`dice-free`).
+- **Expérience** (`shared/src/road/xp.ts`) : `road.xp`, commune ; 200 à 450 par combat, 10 à 70 par tentative. Valeurs du jeu, réglées pour garder un niveau tous les trois combats.
+- **Images** : `tools/assets/talk.py` découpe le fond, la face du dé et la roue depuis `sources/janvier`.
 
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 

@@ -5,6 +5,7 @@
  * sur la fiche du héros. Les autres joueurs voient seulement que le héros réfléchit.
  * Raccourcis : O (oui), N (non).
  */
+import { diceHeld } from './diceGate.ts';
 import type Phaser from 'phaser';
 import type { GameState, PendingReaction } from '@jeu-iso/shared';
 import type { Session } from '../session.ts';
@@ -33,6 +34,7 @@ export class ReactionPrompt {
     document.body.append(this.el);
     session.subscribe(() => this.refresh());
     session.onMembers(() => this.refresh());
+    game.events.on('dice-free', () => this.refresh());
     window.addEventListener('keydown', (e) => this.onKey(e));
     this.refresh();
   }
@@ -46,6 +48,7 @@ export class ReactionPrompt {
   }
 
   private refresh(): void {
+    if (diceHeld()) return;
     const p = this.pending();
     if (!p) {
       this.key = '';

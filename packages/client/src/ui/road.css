@@ -198,8 +198,122 @@
   visibility: hidden;
 }
 .rr-fate {
-  width: min(620px, calc(100vw - 32px));
+  position: fixed;
+  inset: 0;
   z-index: 30;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  color: #efe3c6;
+  font-family: 'Texte Jeu', Arial, sans-serif;
+  background: radial-gradient(circle at 50% 46%, rgba(20, 13, 8, 0.78) 30%, rgba(6, 4, 3, 0.94));
+}
+.rr-fate.hidden {
+  display: none;
+}
+.rr-fate h2 {
+  margin: 0;
+  color: #ecd49a;
+  font:
+    600 24px Cinzel,
+    serif;
+  text-align: center;
+  text-shadow: 0 2px 4px #000;
+}
+.rr-fate .sv-fate {
+  width: min(660px, calc(100vw - 32px));
+}
+.sv-wheel {
+  display: grid;
+  justify-items: center;
+  cursor: pointer;
+}
+.sv-wheel svg {
+  width: min(600px, 62vh, 94vw);
+  height: auto;
+  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.85));
+}
+.sv-wheel .back {
+  fill: #0d0906;
+}
+.sv-wheel .face {
+  stroke: #0d0906;
+  stroke-width: 1;
+}
+.sv-wheel .face.best {
+  fill: #a8741d;
+}
+.sv-wheel .face.good {
+  fill: #3e5a34;
+}
+.sv-wheel .face.bad {
+  fill: #57251b;
+}
+.sv-wheel .face.worst {
+  fill: #1f1416;
+}
+.sv-wheel text {
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: #ecdcb8;
+  font:
+    700 10px Cinzel,
+    serif;
+  pointer-events: none;
+}
+.sv-wheel .hub {
+  fill: #17110c;
+  stroke: #6a5b4c;
+  stroke-width: 2.5;
+}
+.sv-wheel .pointer path {
+  fill: #b8201a;
+  stroke: #1b0705;
+  stroke-width: 1.2;
+}
+.sv-wheel .pointer circle {
+  fill: #d9ad55;
+}
+.sv-wheel .value {
+  font-size: 27px;
+  fill: #ffcf73;
+  visibility: hidden;
+}
+.sv-wheel.done .value,
+.sv-wheel.done .verdict {
+  visibility: visible;
+}
+.sv-wheel.done .face:not(.hit) {
+  opacity: 0.4;
+}
+.sv-wheel.done .face.hit {
+  stroke: #ffe9b0;
+  stroke-width: 2;
+}
+.sv-wheel .verdict {
+  display: grid;
+  justify-items: center;
+  margin: 2px 0 0;
+  font-size: 16px;
+  text-shadow: 0 1px 3px #000;
+  visibility: hidden;
+}
+.sv-wheel .verdict b {
+  color: #a9d79a;
+  font:
+    700 28px Cinzel,
+    serif;
+}
+.sv-wheel .verdict.best b {
+  color: #ffd45e;
+  text-shadow: 0 0 14px rgba(255, 180, 50, 0.8);
+}
+.sv-wheel .verdict.bad b {
+  color: #ef9a83;
+}
+.sv-wheel .verdict.worst b {
+  color: #ff5c48;
 }
 .rr-line {
   display: flex;
@@ -620,19 +734,6 @@
   border-color: #6f7fc0;
   background: #1a1b2a;
 }
-.jr-card-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-.jr-card-head b {
-  color: #f3d68c;
-  font-size: 16px;
-}
-.jr-danger {
-  color: #ffb08a;
-  white-space: nowrap;
-}
 .jr-card small {
   color: #d6c5a2;
   font-size: 13.5px;
@@ -648,6 +749,10 @@
   margin-top: auto;
 }
 .jr-cost {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
   margin: 2px 0 0;
   color: #ffd9a0;
 }
@@ -670,9 +775,6 @@
 }
 .rr-go {
   pointer-events: auto;
-}
-.jr-danger.foot {
-  color: #cfe6b8;
 }
 
 /* Lot 6 : factions, journal, choix offerts par un passager ou un wagon. */
@@ -783,28 +885,6 @@
 .rr-ending h3 {
   margin: 0 0 6px;
 }
-
-/* Le Miroir : ce dont Midi se souvient, deux par ligne. */
-.rr-memory {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-  gap: 6px;
-}
-.rr-memory .rr-note {
-  margin: 0;
-}
-
-/* Lot 8 : la salve, les élites, le départ. */
-.rr-aims {
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-  opacity: 0.85;
-}
-.rr-aims b {
-  color: var(--gold, #e8c36a);
-}
 .jr-map .crown {
   fill: #f2c14e;
   stroke: #2a1608;
@@ -849,19 +929,9 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
-
-/* Lot B : récompenses, étals du marchand, recrues en quatre chiffres. */
-.rr-prize {
-  width: min(960px, calc(100vw - 32px));
-}
-.rr-prize .rw-card .plus,
 .rr-good .plus,
 .rr-hire .plus {
   color: #b9dc9a;
-}
-.rr-prize .rw-card small {
-  font-size: 14px;
-  line-height: 1.3;
 }
 .rr-stalls {
   display: flex;
@@ -1063,44 +1133,6 @@
     animation: none;
   }
 }
-.rr-scene-head {
-  position: absolute;
-  inset: 0 0 auto;
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 10px 14px 26px;
-  background: linear-gradient(rgba(14, 9, 6, 0.86), rgba(14, 9, 6, 0));
-}
-.rr-scene-head .rr-purse {
-  margin-left: auto;
-}
-.rr-telling {
-  min-height: 304px;
-}
-.rr-telling .story {
-  margin: 10px 0 12px;
-  font-size: 19px;
-  line-height: 1.45;
-}
-.rr-telling .sv-choices {
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-}
-.rr-telling .sv-choice {
-  display: flex;
-  flex-direction: column;
-}
-.rr-telling .sv-choice .who {
-  margin-top: auto;
-}
-.rr-telling .rr-note p {
-  font-size: 18px;
-  line-height: 1.45;
-}
-.rr-came .chose {
-  color: #f3d68c;
-  font-size: 15px;
-}
 .rr-event .gp-foot {
   display: flex;
   align-items: center;
@@ -1108,23 +1140,6 @@
 }
 .rr-event .gp-foot .gp-btn {
   margin-left: auto;
-}
-.rr-trail {
-  display: flex;
-  gap: 6px;
-}
-.rr-trail i {
-  width: 9px;
-  height: 9px;
-  border: 1px solid #a8854a;
-  transform: rotate(45deg);
-}
-.rr-trail .past {
-  background: #a8854a;
-}
-.rr-trail .now {
-  background: #ffe2a0;
-  border-color: #ffe2a0;
 }
 .jr-view {
   position: relative;
@@ -1188,26 +1203,6 @@
 }
 .jr-map .go.d3 .ring {
   stroke: #e5653f;
-}
-.jr-scout {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  margin-top: 10px;
-}
-.jr-scout b {
-  color: #f3d68c;
-}
-.jr-scout small {
-  flex: 1 1 260px;
-  color: #d6c5a2;
-  font-size: 13.5px;
-}
-.jr-scout .who {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 /* Lot D : ce que l'on clique sur la route. */
@@ -1373,28 +1368,6 @@
     width: 0;
   }
 }
-.rr-offer.rr-curtain.speech {
-  top: auto;
-  bottom: 40px;
-  width: min(820px, calc(100vw - 32px));
-  transform: translateX(-50%);
-}
-.rr-speech {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 16px 18px 6px;
-}
-.rr-speech img {
-  flex: none;
-  width: 148px;
-  height: 148px;
-  border: 2px solid #e8b06a;
-  object-fit: cover;
-}
-.rr-speech .story {
-  font-size: 23px;
-}
 .rr-spot {
   display: grid;
   justify-items: center;
@@ -1457,11 +1430,6 @@ button.rr-place:focus-visible,
 .rr-place.done {
   opacity: 0.55;
 }
-.rr-crew.rr-walk {
-  bottom: auto;
-  height: auto;
-  max-height: calc(100vh - 170px);
-}
 /* À la halte : une ligne par wagon, une seule fiche ouverte. */
 .rr-line-btn {
   display: grid;
@@ -1506,4 +1474,18 @@ button.rr-place:focus-visible,
 .rr-arm-for .gp-btn {
   padding: 2px 8px;
   font-size: 14px;
+}
+
+/* Devant une rencontre : les ouvrages, à côté ; l'histoire est dans la fenêtre de dialogue. */
+.rr-prep {
+  position: fixed;
+  left: 12px;
+  top: 104px;
+  width: min(400px, calc(100vw - 24px));
+  max-height: 46vh;
+  overflow-y: auto;
+  z-index: 6;
+}
+.rr-prep h3 {
+  margin-top: 0;
 }

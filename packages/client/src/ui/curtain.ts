@@ -3,7 +3,7 @@
  * combat gagné se raconte avant le butin ; un nouvel acte s'annonce. Une chose à la fois.
  */
 import { ACTS, actOf, landHere } from '@jeu-iso/shared';
-import type { Creature, GameState, RoadWon } from '@jeu-iso/shared';
+import type { GameState, RoadWon } from '@jeu-iso/shared';
 import { artId, heroLook } from '../render/art.ts';
 import { button, h, portraitImg } from './dom.ts';
 import { landArt } from './landArt.ts';
@@ -135,7 +135,6 @@ export class Curtain {
   private page = '';
   private act = 0;
   private timer = 0;
-  private speech: (() => void) | null = null;
 
   constructor(changed: () => void) {
     this.changed = changed;
@@ -157,7 +156,6 @@ export class Curtain {
     this.page = page;
     this.el.replaceChildren(...parts);
     this.el.classList.remove('hidden');
-    this.el.classList.toggle('speech', page === 'speech');
     queueMicrotask(() =>
       this.el.querySelector<HTMLButtonElement>('.gp-foot button')?.focus({ preventScroll: true }),
     );
@@ -170,35 +168,10 @@ export class Curtain {
     this.changed();
   }
 
-  /** Un chef parle ; `done` lance le combat. */
-  say(s: GameState, c: Creature, text: string, done: () => void): void {
-    this.speech = done;
-    const next = (): void => {
-      const go = this.speech;
-      this.speech = null;
-      this.drop();
-      go?.();
-    };
-    this.raise('speech', [
-      h(
-        'div',
-        { class: 'rr-speech' },
-        portraitImg(artId(c, heroLook(s))),
-        h(
-          'div',
-          {},
-          h('span', { class: 'gp-title' }, c.name),
-          h('p', { class: 'story' }, `« ${text} »`),
-        ),
-      ),
-      h('div', { class: 'gp-foot' }, button('Au combat', next, { primary: true })),
-    ]);
-  }
-
   /** Y a-t-il quelque chose à raconter ? */
   sync(s: GameState, busy: boolean): void {
     const road = s.road;
-    if (!road?.trip || this.speech) return;
+    if (!road?.trip) return;
     const act = actOf(road.trip);
     if (this.act === 0) this.act = act;
     if (busy || this.open) return;

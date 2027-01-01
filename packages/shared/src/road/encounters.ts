@@ -3,6 +3,7 @@
  * un lieu ; on y vient ligne par ligne, on choisit comment s'y prendre, puis quoi faire, puis si
  * l'on pousse plus loin.
  */
+import { gainXp, tryXp } from './xp.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { ROAD_EVENTS, roadEventById } from '../data/roadEvents.ts';
@@ -187,6 +188,8 @@ export function endEvent(ctx: Ctx, optionId: string, who: Creature, cast?: Event
   const { fx, roll, ok } = outcome(o, who, cast);
   const lines = applyFx(ctx, road, fx, who);
   const at = e.walk ? (ev.at ?? 'coeur') : 'coeur';
+  const xp = gainXp(ctx, tryXp(cast, at === 'coeur'), e.name);
+  if (xp) lines.push(xp);
   const after = e.walk?.after;
   const next = !e.walk
     ? undefined

@@ -1,0 +1,425 @@
+/* La fenêtre de dialogue (ui/talk.ts) et les icônes de notions (ui/concepts.ts). */
+.cpt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.cpt img {
+  width: 24px;
+  height: 24px;
+  border: 1px solid #7d5f34;
+  border-radius: 3px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.cpt b {
+  font-weight: 700;
+}
+.cpt.up b {
+  color: #9fdc8f;
+}
+.cpt.down b {
+  color: #f0a08c;
+}
+.cpt-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.tk {
+  position: fixed;
+  left: 50%;
+  bottom: max(14px, var(--sur-barres, 14px));
+  transform: translateX(-50%);
+  z-index: 9;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  width: min(var(--tk-w, 900px), calc(100vw - 24px));
+  height: min(max(var(--tk-h, 310px), var(--tk-need, 0px)), 72vh);
+  box-sizing: border-box;
+  padding: 12px 14px;
+  gap: 14px;
+  color: #efe3c6;
+  font-family: 'Texte Jeu', Arial, sans-serif;
+  background: #17130f url('/images/ui/talk/fond.webp') center / cover;
+  border: 2px solid #2b2621;
+  outline: 1px solid #a07a3e;
+  outline-offset: -5px;
+  box-shadow:
+    0 0 0 1px #0a0705,
+    0 10px 34px rgba(0, 0, 0, 0.75);
+  transition: opacity 0.5s;
+}
+.tk.hidden {
+  display: none;
+}
+.tk-left {
+  width: clamp(110px, calc(var(--tk-h, 310px) * 0.68), 30vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 0;
+}
+.tk.faceless .tk-left {
+  display: none;
+}
+.tk.faceless {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tk-face {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+}
+.tk-face > .gp-portrait,
+.tk-view {
+  width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  aspect-ratio: 183 / 206;
+  object-fit: cover;
+  border: 2px solid #b98d45;
+  box-shadow:
+    0 0 0 1px #0b0704,
+    0 4px 14px rgba(0, 0, 0, 0.7);
+}
+.tk-view {
+  position: relative;
+  overflow: hidden;
+}
+.tk-view > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tk-view .land-art {
+  position: absolute;
+  inset: 0;
+}
+.tk-name {
+  max-width: 100%;
+  color: #ecc873;
+  font-family: Cinzel, serif;
+  font-size: 15px;
+  text-align: center;
+  text-shadow: 0 1px 2px #000;
+}
+.tk-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 8px 4px 0;
+  scrollbar-width: thin;
+  scrollbar-color: #7d5f34 transparent;
+}
+.tk-line {
+  margin: 0 0 9px;
+  font-size: 18px;
+  line-height: 1.42;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+.tk-line > b {
+  color: #ecc873;
+}
+.tk-line > span:not(.tk-gains) {
+  opacity: 0;
+  animation: tk-mot 0.22s ease-out forwards;
+}
+.tk-gains {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin-top: 6px;
+  font-size: 15px;
+  opacity: 0;
+  animation: tk-mot 0.4s ease-out forwards;
+}
+.tk-log.all .tk-line > span,
+.tk-line.past > span {
+  opacity: 1;
+  animation: none;
+}
+.tk-gains .xp b {
+  color: #ffdf7a;
+  text-shadow: 0 0 8px rgba(255, 190, 60, 0.7);
+}
+.tk-line.past {
+  opacity: 0.62;
+}
+.tk-line.title {
+  margin: 4px 0 8px;
+  color: #ecd49a;
+  font-family: Cinzel, serif;
+  font-size: 20px;
+}
+.tk-line.note {
+  color: #c4b18b;
+  font-size: 15px;
+  font-style: italic;
+}
+.tk-line.chose {
+  color: #d9786a;
+}
+.tk-line.chose::before {
+  content: '▸ ';
+}
+.tk-line.ko {
+  color: #f0d3c4;
+}
+@keyframes tk-mot {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.tk-options {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 2px;
+}
+.tk-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  animation: tk-mot 0.25s ease-out;
+}
+.tk-pick {
+  flex: 1 1 320px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  color: #e8574a;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.35;
+  text-align: left;
+  text-shadow: 0 1px 2px #000;
+  cursor: pointer;
+}
+.tk-pick i {
+  flex: none;
+  min-width: 20px;
+  font-style: normal;
+  font-weight: 700;
+}
+.tk-pick em {
+  color: #f2b46a;
+  font-style: normal;
+}
+.tk-pick > :nth-child(2):not(:last-child) {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  overflow: hidden;
+}
+.tk-pick > :nth-child(2):not(:last-child) img {
+  width: 100%;
+  height: 100%;
+}
+.tk-pick:hover:not(:disabled),
+.tk-pick:focus-visible {
+  color: #ffb0a0;
+  background: linear-gradient(90deg, rgba(160, 50, 30, 0.34), transparent);
+  outline: none;
+}
+.tk-option.off .tk-pick {
+  color: #84675c;
+  cursor: default;
+}
+.tk-pick small {
+  font-size: 14px;
+}
+.tk-note {
+  display: block;
+  color: #cdbd9a;
+}
+.tk-thanks {
+  color: #a9cf8f;
+}
+.tk-why {
+  color: #c9826f;
+}
+.tk-stakes {
+  display: inline-flex;
+  gap: 6px;
+  font-size: 14px;
+}
+.tk-who {
+  display: inline-flex;
+  gap: 4px;
+}
+.tk-who button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #cdbd9a;
+  font: inherit;
+  cursor: pointer;
+}
+.tk-who .gp-portrait {
+  width: 30px;
+  height: 34px;
+}
+.tk-who small {
+  font-size: 11.5px;
+}
+.tk-who button:hover {
+  color: #fff;
+  filter: brightness(1.25);
+}
+.tk-next {
+  margin-top: 4px;
+}
+.tk-purse {
+  position: absolute;
+  right: 16px;
+  bottom: 100%;
+  margin-bottom: 4px;
+  padding: 3px 10px;
+  font-size: 15px;
+  background: rgba(16, 11, 7, 0.86);
+  border: 1px solid #6b5330;
+}
+.tk-purse:empty {
+  display: none;
+}
+
+/* Poignées : on tire un bord, la fenêtre reste au centre. */
+.tk-grip {
+  position: absolute;
+  z-index: 1;
+  touch-action: none;
+}
+.tk-grip.top {
+  top: -6px;
+  left: 16px;
+  right: 16px;
+  height: 12px;
+  cursor: ns-resize;
+}
+.tk-grip.left,
+.tk-grip.right {
+  top: -8px;
+  width: 22px;
+  height: 22px;
+  cursor: nesw-resize;
+}
+.tk-grip.left {
+  left: -8px;
+  cursor: nwse-resize;
+}
+.tk-grip.right {
+  right: -8px;
+}
+.tk-grip.left::after,
+.tk-grip.right::after {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border-top: 3px solid #c99a4d;
+  opacity: 0.75;
+}
+.tk-grip.left::after {
+  border-left: 3px solid #c99a4d;
+}
+.tk-grip.right::after {
+  border-right: 3px solid #c99a4d;
+}
+.tk-grip:hover::after {
+  opacity: 1;
+}
+
+/* En combat : petite, le dé à gauche. */
+.tk.fight {
+  padding: 6px 12px 6px 6px;
+  gap: 8px;
+  height: min(var(--tk-h, 138px), 60vh);
+}
+.tk.fight.calm {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.tk.fight.calm .tk-grip {
+  pointer-events: auto;
+}
+/* L'ordre du pilote, la salve, la Guêpe : leur fenêtre prend la même place. */
+body:has(.rr-orders:not(.hidden)) .tk.fight {
+  visibility: hidden;
+}
+.tk.vide {
+  visibility: hidden;
+}
+.tk.fight .tk-left {
+  width: auto;
+  justify-content: center;
+}
+.tk.fight .tk-name {
+  display: none;
+}
+.tk.fight .tk-line {
+  margin-bottom: 2px;
+  font-size: 15px;
+  line-height: 1.34;
+}
+.tk.fight .tk-line > span:not(.tk-gains) {
+  opacity: 1;
+  animation: none;
+}
+.tk-verdict {
+  color: #9d8a66;
+  font-weight: 700;
+}
+.tk-verdict.on.ok {
+  color: #a6e08f;
+}
+.tk-verdict.on.best {
+  color: #ffd45e;
+  text-shadow: 0 0 9px rgba(255, 190, 60, 0.8);
+}
+.tk-verdict.on.ko {
+  color: #e0a08c;
+}
+.tk-verdict.on.worst {
+  color: #ff6a55;
+}
+.d20.pose {
+  animation: d20-pose 0.18s ease-out;
+}
+.d20.vingt {
+  filter: drop-shadow(0 0 12px #ffb52e);
+}
+.d20.un {
+  filter: saturate(0.5) brightness(0.8) drop-shadow(0 0 8px #a11d10);
+}
+@keyframes d20-pose {
+  40% {
+    transform: scale(1.06, 0.94);
+  }
+}
+@media (max-width: 640px) {
+  .tk:not(.fight) .tk-left {
+    display: none;
+  }
+  .tk:not(.fight) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tk-line,
+  .tk-pick {
+    font-size: 16px;
+  }
+}

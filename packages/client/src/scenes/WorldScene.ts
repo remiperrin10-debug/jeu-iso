@@ -217,7 +217,10 @@ import { Routes } from '../render/routes.ts';
 import { priceTag } from '../ui/dom.ts';
 import { labelAmong } from '../render/labels.ts';
 import { chasmMist } from '../render/mist.ts';
+import { DICE_MS, diceHeld, holdDice, rollsDie } from '../ui/diceGate.ts';
+import type { RollEvent } from '../ui/diceGate.ts';
 import { ESCAPE, onEscape } from '../ui/escape.ts';
+import { fightLine, toneOf, verdictOf } from '../ui/fightLines.ts';
 import { settings } from '../settings.ts';
 import { letterTaken } from '../ui/letters.ts';
 import { isPaused } from '../ui/pause.ts';
@@ -1975,6 +1978,7 @@ export class WorldScene extends Phaser.Scene {
       this.setMode({ kind: 'auto' });
       this.buildMap();
       this.centerOnSelection(false);
+      this.freeDice();
       this.game.events.emit('combat-busy', false);
       return;
     }
@@ -2156,6 +2160,93 @@ export class WorldScene extends Phaser.Scene {
     });
   }
 
+  /** Plus aucun dé à venir dans ce que l'on joue : les barres peuvent parler. */
+  private freeDice(): void {
+    if (!diceHeld() || this.queue.some((x) => rollsDie(this.session.state, x))) return;
+    holdDice(false);
+    this.game.events.emit('dice-free');
+  }
+
+  /** Le coup s'écrit dans la petite fenêtre du bas. */
+  private tell(e: GameEvent): void {
+    const line = fightLine(this.session.state, e, (id) => {
+      const c = this.creature(id);
+      return !!c && this.shownCreature(c);
+    });
+    if (line) this.game.events.emit('fight-line', line);
+  }
+
+  /** Le dé roule d'abord ; le geste, le chiffre et la suite ne viennent qu'une fois qu'il est posé. */
+  private rollDie(e: RollEvent, next: (ms: number) => void): void {
+    const c = this.creature(e.creatureId);
+    const on = e.targetId && e.targetId !== e.creatureId ? this.creature(e.targetId) : undefined;
+    const d = e.detail;
+    const speed = settings().dice;
+    this.game.events.emit(
+      'd20',
+      {
+        natural: d.natural,
+        who: c?.name ?? '',
+        what: `${d.label}${on ? ` sur ${this.shownCreature(on) ? on.name : 'quelque chose'}` : ''},`,
+        sum: `${d.natural} ${d.modifier >= 0 ? '+' : '−'} ${Math.abs(d.modifier)} = ${d.total}`,
+        verdict: verdictOf(d.degree),
+        tone: toneOf(d.degree),
+      },
+      DICE_MS[speed],
+      () => {
+        this.freeDice();
+        this.playRoll(e, next);
+      },
+    );
+  }
+
+  /** Le jet d'une créature : son élan, son tir, et le total au-dessus d'elle. */
+  private playRoll(e: RollEvent, next: (ms: number) => void): void {
+    const c = this.creature(e.creatureId);
+    const d = e.detail;
+    // Habillage : élan de l'attaquant (les jets de sauvegarde ont aussi une source).
+    const foe = e.targetId ? this.views.get(e.targetId) : undefined;
+    const weapon = weaponNamed(d.label);
+    const attack = !!foe && (!!weapon || d.label === 'Baliste');
+    const bySpell = this.castName !== null && d.label.startsWith(this.castName);
+    if (attack && !bySpell) {
+      this.castName = null;
+      this.views.get(e.creatureId)?.strikeAt(foe.feet);
+      // Tir : au-delà de l'allonge, la flèche part.
+      const a = this.creature(e.creatureId);
+      const b = this.creature(e.targetId ?? '');
+      const by0 = e.from ? this.shadeAt(e.from) : undefined;
+      const from = this.fxPoint(by0 ?? e.creatureId);
+      const to = this.fxPoint(e.targetId);
+      const far = !!a && !!b && (!!e.from || distanceFeet(a.pos, b.pos) > 15);
+      if (from && to && far) this.fx.shot(from, to);
+      this.blow = null;
+      if (a && b) {
+        const by = templateOf(this.session.world, a);
+        const on = templateOf(this.session.world, b);
+        this.sayOf(a.id, d.label === 'Baliste' ? { sound: 'baliste' } : swingCue(by, weapon, far));
+        if (/ailure/.test(d.degree)) {
+          const miss = missCue(b, on);
+          if (miss) this.sayOf(b.id, { ...miss, delay: far ? 0.3 : 0.16 });
+        } else this.blow = { targetId: b.id, weapon, far, by: by.id };
+      }
+    }
+    if (d.label === 'Initiative') {
+      this.float(c, `Initiative ${d.total}`, '#9fd8ff', 13);
+      return next(90);
+    }
+    const sign = d.modifier >= 0 ? '+' : '−';
+    // Le journal est masqué en combat : le jet dit aussi ce qu'il est.
+    const label = d.label.length > 34 ? `${d.label.slice(0, 33)}…` : d.label;
+    this.float(
+      c,
+      `${label}\n${d.natural} ${sign} ${Math.abs(d.modifier)} = ${d.total} · ${DEGREE_LABELS[d.degree]}`,
+      DEGREE_COLORS[d.degree] ?? '#ffffff',
+      13,
+    );
+    return next(550);
+  }
+
   private playNext(): void {
     // Menu ouvert, ou roue du destin : la suite attend.
     if (isPaused() && !this.session.online) {
@@ -2171,6 +2262,7 @@ export class WorldScene extends Phaser.Scene {
       this.catchUpRoad();
       this.syncAll();
       sound.setMood(moodOf(this.session.state));
+      this.freeDice();
       this.game.events.emit('combat-busy', false);
       return;
     }
@@ -2180,7 +2272,12 @@ export class WorldScene extends Phaser.Scene {
       if (ms <= 0) this.playNext();
       else this.time.delayedCall(ms, () => this.playNext());
     };
-    if (COSMETIC.has(e.type) && (this.skipFrom || this.unseen(e))) return next(0);
+    const hide = COSMETIC.has(e.type) && (!!this.skipFrom || this.unseen(e));
+    const rolled = rollsDie(this.session.state, e);
+    if (rolled && !hide && this.game.events.listenerCount('d20') > 0) return this.rollDie(e, next);
+    if (rolled) this.freeDice();
+    if (this.road && (this.skipFrom || !hide)) this.tell(e);
+    if (hide) return next(0);
     const inCombat = !!this.session.state.combat || e.type !== 'moved';
     switch (e.type) {
       case 'moved': {
@@ -2192,54 +2289,8 @@ export class WorldScene extends Phaser.Scene {
         } else next(0);
         return;
       }
-      case 'roll': {
-        const c = this.creature(e.creatureId);
-        const d = e.detail;
-        // Habillage : élan de l'attaquant (les jets de sauvegarde ont aussi une source).
-        const foe = e.targetId ? this.views.get(e.targetId) : undefined;
-        const weapon = weaponNamed(d.label);
-        const attack = !!foe && (!!weapon || d.label === 'Baliste');
-        const bySpell = this.castName !== null && d.label.startsWith(this.castName);
-        if (attack && !bySpell) {
-          this.castName = null;
-          this.views.get(e.creatureId)?.strikeAt(foe.feet);
-          // Tir : au-delà de l'allonge, la flèche part.
-          const a = this.creature(e.creatureId);
-          const b = this.creature(e.targetId ?? '');
-          const by0 = e.from ? this.shadeAt(e.from) : undefined;
-          const from = this.fxPoint(by0 ?? e.creatureId);
-          const to = this.fxPoint(e.targetId);
-          const far = !!a && !!b && (!!e.from || distanceFeet(a.pos, b.pos) > 15);
-          if (from && to && far) this.fx.shot(from, to);
-          this.blow = null;
-          if (a && b) {
-            const by = templateOf(this.session.world, a);
-            const on = templateOf(this.session.world, b);
-            this.sayOf(
-              a.id,
-              d.label === 'Baliste' ? { sound: 'baliste' } : swingCue(by, weapon, far),
-            );
-            if (/ailure/.test(d.degree)) {
-              const miss = missCue(b, on);
-              if (miss) this.sayOf(b.id, { ...miss, delay: far ? 0.3 : 0.16 });
-            } else this.blow = { targetId: b.id, weapon, far, by: by.id };
-          }
-        }
-        if (d.label === 'Initiative') {
-          this.float(c, `Initiative ${d.total}`, '#9fd8ff', 13);
-          return next(90);
-        }
-        const sign = d.modifier >= 0 ? '+' : '−';
-        // Le journal est masqué en combat : le jet dit aussi ce qu'il est.
-        const label = d.label.length > 34 ? `${d.label.slice(0, 33)}…` : d.label;
-        this.float(
-          c,
-          `${label}\n${d.natural} ${sign} ${Math.abs(d.modifier)} = ${d.total} · ${DEGREE_LABELS[d.degree]}`,
-          DEGREE_COLORS[d.degree] ?? '#ffffff',
-          13,
-        );
-        return next(550);
-      }
+      case 'roll':
+        return this.playRoll(e, next);
       case 'damage': {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
@@ -2848,7 +2899,10 @@ export class WorldScene extends Phaser.Scene {
 
   /** Centre ce point dans la partie visible, au-dessus des barres du bas. */
   private lookAt(x: number, y: number, animate: boolean): void {
-    const offset = this.hudBottom() / 2 / this.cameras.main.zoom;
+    // La fenêtre de dialogue cache le bas de l'écran : on regarde au-dessus d'elle.
+    const said = document.querySelector<HTMLElement>('.tk:not(.hidden):not(.fight)');
+    const talk = said?.offsetHeight ?? (this.session.state.road?.walk ? 320 : 0);
+    const offset = (this.hudBottom() + talk) / 2 / this.cameras.main.zoom;
     this.cameraCtl.centerOn(x, y - 20 + offset, animate);
   }
 

@@ -204,13 +204,18 @@ describe('Les combats et les niveaux', () => {
     expect(road(s).gains?.join()).toMatch(/pièces/);
   });
 
-  it('un niveau tous les trois combats : le héros et ses recrues', () => {
+  it('1000 XP par niveau, environ trois combats : le héros et ses recrues', () => {
     let s = won(goTo(fresh(), 'chasse', 'meute'));
     expect(s.survival?.pendingLevel ?? null).toBeNull();
     s = won(goTo(s, 'chasse', 'ornieres'));
     expect(s.survival?.pendingLevel ?? null).toBeNull();
+    expect(road(s).xp).toBeGreaterThan(400);
+    // Ce que trois combats et deux aventures rapportent, à peu près.
+    s = structuredClone(s);
+    road(s).xp = (road(s).xp ?? 0) + 200;
     s = won(goTo(s, 'chasse', 'salines'));
     expect(s.survival?.pendingLevel).toBe(4);
+    expect(road(s).xp).toBeLessThan(400);
     const traits = s.survival?.levelTraits ?? [];
     expect(traits).toHaveLength(3);
     s = apply(

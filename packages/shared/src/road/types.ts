@@ -145,14 +145,14 @@ export interface Stop {
   land?: LandId;
   /** L'aventure qui attend là (data/adventures). */
   event?: string;
-  /** Ce que l'on croit savoir (road/signs.ts) : une phrase, des indices, des traces, un danger. */
+  /** Ce que l'on en sait (road/signs.ts) : une phrase, des indices, des traces, un danger. */
   omen?: string;
   signs?: { id: SignId; lie?: boolean }[];
   trace?: string;
   danger?: number;
   /** Une couronne sur une borne : une élite, ou un faussaire. */
   crown?: boolean;
-  /** Observé : 1, sans indice faux ; 2, on sait ce que c'est. */
+  /** 1 : la carte dit vrai (toujours, depuis 2027) ; 2 : on sait ce que c'est. */
   clear?: 1 | 2;
   /** Poursuite qui s'y joue (stages.ts). */
   pursuit?: string;
@@ -271,7 +271,6 @@ export type HaltAct =
   /** Prendre du temps : un cran d'avance contre des soins, des réparations ou une fouille. */
   | { do: 'linger'; what: 'repair' | 'rest' | 'dig' }
   /** Regarder l'horizon, une fois par halte. */
-  | { do: 'scout'; who?: string }
   /** Partir vers ce lieu de la carte. */
   | { do: 'travel'; to: number }
   | { do: 'leave' };
@@ -340,7 +339,6 @@ export type RoadResume =
   | { do: 'event'; option: string; who: string }
   | { do: 'foot'; spot: number; option: string; who: string }
   | { do: 'extort'; who: string }
-  | { do: 'scout'; who: string }
   | { do: 'approach'; choice: string; who: string }
   | { do: 'midi'; answer: 'bargain' | 'faithful'; who: string };
 
@@ -400,6 +398,8 @@ export interface RoadState {
   event?: RoadAdventure;
   /** Lieu d'où l'on a déjà observé l'horizon (−1 : le départ). */
   scouted?: number;
+  /** Expérience de l'équipe depuis le dernier niveau. */
+  xp?: number;
   /** Événements déjà vus, avec leur issue ; étapes des histoires. */
   tales?: { id: string; choice: string; text: string }[];
   flags?: string[];

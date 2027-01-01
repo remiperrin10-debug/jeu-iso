@@ -1,7 +1,7 @@
 /**
  * Rogue Riders, lot 3 : la carte de la Route. On va vers l'ouest (la gauche), la nuit vient de l'est.
- * Lot C : des lieux que l'on voit, on ne connaît que le paysage, une phrase, deux ou trois indices
- * (l'un peut être faux) et un danger estimé. Seul le boss est certain. Observer l'horizon fait le tri.
+ * Des lieux que l'on voit, on connaît le paysage, une phrase, deux ou trois signes et le danger. Tout
+ * y est vrai (Rémi, 01/01/2027), rien n'y est chiffré : le reste se découvre sur place.
  */
 import type { GameState, Pursuit, SceneId, SignId, Stop, World } from '@jeu-iso/shared';
 import {
@@ -10,28 +10,18 @@ import {
   BEASTS,
   ELITES,
   captiveOf,
-  DAWN_LEAD,
-  DROP_LEAD,
   FOOT_MAPS,
   LEGS,
   LOOT_GOLD,
-  CHECK_NAMES,
   ROAD_LANDS,
-  SCOUT_DC,
   SIGNS,
-  goldOwned,
   PURSUITS,
   SCENES,
   STOPS,
   ahead,
-  degreeChances,
-  eventBonus,
-  fightKnown,
   legOf,
   roadEventById,
-  scoutProblem,
   signsShown,
-  speakersOf,
   stageOf,
   stopAt,
   travelCost,
@@ -39,8 +29,10 @@ import {
   trueName,
   wagonsOf,
 } from '@jeu-iso/shared';
-import { artId, heroLook } from '../render/art.ts';
-import { button, h, portraitImg } from './dom.ts';
+import type { Concept } from './concepts.ts';
+import { concept, conceptUrl } from './concepts.ts';
+import { button, h } from './dom.ts';
+import { purseRow } from './talkScenes.ts';
 import { paintedHead } from './menuFrame.ts';
 import { landArt } from './landArt.ts';
 import { LAND_ICONS, STOP_ICONS } from './landIcons.ts';
@@ -60,18 +52,18 @@ function svg(
   return el;
 }
 
-const SIGN_ICONS: Readonly<Record<SignId, string>> = {
-  combat: 'frapper',
-  gens: 'serment-rang',
+const SIGN_ICONS: Readonly<Record<SignId, Concept>> = {
+  combat: 'combat',
+  gens: 'gens',
   or: 'or',
   metal: 'pieces',
-  braise: 'relique-braise',
-  repos: 'abri',
-  objet: 'objet',
-  voeu: 'pacte-dette',
-  noir: 'pacte-voiles',
-  etal: 'sac',
-  pas: 'marcher',
+  braise: 'braise',
+  repos: 'repos',
+  objet: 'butin',
+  voeu: 'courage',
+  noir: 'danger',
+  etal: 'marchand',
+  pas: 'inconnu',
 };
 /** Rencontres à l'arrêt. */
 const SITE_ICONS: Readonly<Record<SceneId, string>> = {
@@ -107,8 +99,6 @@ const pursuitAt = (x: Stop) => (x.pursuit ? PURSUITS[stageOf(x.pursuit)] : undef
 export interface JourneyView {
   state: GameState;
   world: World;
-  /** Observer l'horizon. */
-  scout: (who: string) => void;
   go: (to: number) => void;
   close: () => void;
   level: () => void;
@@ -214,6 +204,23 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       }),
       svg('text', { class: 'name', y: 42 }, known ? trueName(trip, x) : ROAD_LANDS[land].name),
     );
+    // Ce que l'on y trouve, en petit sous le nom : on lit la carte sans ouvrir les fiches.
+    if (!walked && !past && x.kind !== 'col')
+      signsShown(x)
+        .slice(0, 3)
+        .forEach((id, i, all) => {
+          const sx = (i - (all.length - 1) / 2) * 21 - 9;
+          g.append(
+            svg('image', {
+              class: 'sign',
+              href: conceptUrl(SIGN_ICONS[id]),
+              x: sx,
+              y: 48,
+              width: 18,
+              height: 18,
+            }),
+          );
+        });
     if (x.crown && (go.has(x.id) || x.signs))
       g.append(
         svg('path', {
@@ -248,8 +255,8 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       ...signsShown(x).map((id) =>
         h(
           'span',
-          {},
-          h('img', { src: `images/icones/${SIGN_ICONS[id]}.webp`, alt: '' }),
+          { class: 'cpt' },
+          h('img', { src: conceptUrl(SIGN_ICONS[id]), alt: '' }),
           SIGNS[id],
         ),
       ),
@@ -303,7 +310,6 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
   };
   /** Ce que l'on devine. */
   const guess = (x: Stop): HTMLElement[] => {
-    const fight = fightKnown(x);
     const danger = x.danger ?? 0;
     return [
       h('p', { class: 'jr-omen' }, x.omen ?? ROAD_LANDS[x.land ?? 'piste'].far),
@@ -314,20 +320,11 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
         { class: `jr-guess d${danger}` },
         h(
           'span',
-          { class: 'pips', title: 'Danger estimé de loin : on se trompe parfois d’un cran.' },
+          { class: 'pips', title: 'Danger' },
           ...[1, 2, 3].map((n) => h('i', { class: n <= danger ? 'on' : '' })),
         ),
-        fight === null
-          ? ([
-              'Sans doute tranquille',
-              'Peut-être risqué',
-              'Sans doute risqué',
-              'Sans doute très risqué',
-            ][danger] ?? '')
-          : fight
-            ? 'On s’y battra'
-            : 'Pas de combat',
-        x.crown ? ', et l’on croit voir une bannière de chef' : '',
+        ['Tranquille', 'Un peu risqué', 'Risqué', 'Très risqué'][danger] ?? '',
+        x.crown ? ', et une bannière de chef' : '',
       ),
     ];
   };
@@ -357,12 +354,13 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
         h(
           'p',
           { class: 'jr-cost' },
-          [cost.fuel ? `${cost.fuel} braise` : '', crans(cost.lead)].filter(Boolean).join(' · '),
-          extra.length > 0 ? ` (dont ${extra.join(', ')})` : '',
+          cost.fuel ? concept('braise', `−${cost.fuel}`) : null,
+          concept('avance', `−${cost.lead}`),
+          extra.length > 0 ? h('small', {}, `dont ${extra.join(', ')}`) : null,
         ),
         left <= 0
           ? h('small', { class: 'moins' }, 'La nuit vous rattrape en chemin.')
-          : h('small', {}, `Il restera ${crans(left)} d’avance.`),
+          : h('small', {}, `Il en restera ${left}.`),
         button('Rouler', () => v.go(x.id), {
           primary: true,
           disabled: why ?? false,
@@ -373,49 +371,6 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       el.addEventListener('mouseleave', () => drawNight());
       return el;
     });
-  const blind = scoutProblem(s);
-  const watch = next.every((x) => x.kind === 'col')
-    ? null
-    : h(
-        'div',
-        { class: 'jr-scout' },
-        h('b', {}, 'Observer l’horizon'),
-        h(
-          'small',
-          {},
-          (blind && next.some((x) => x.clear)
-            ? 'L’horizon a parlé : plus un indice faux sur ces cartes.'
-            : blind) ??
-            'Une fois par halte. Réussi : plus d’indice faux, et l’on sait où l’on se battra. Réussite critique : tout, par son nom.',
-        ),
-        blind
-          ? null
-          : h(
-              'span',
-              { class: 'who' },
-              ...speakersOf(s)
-                .map((c) => {
-                  const bonus = eventBonus(v.world, c, 'perception');
-                  const odds = degreeChances(bonus, SCOUT_DC);
-                  return { c, bonus, pct: Math.round((odds.success + odds.critSuccess) * 100) };
-                })
-                .sort((a, b) => b.pct - a.pct)
-                .map(({ c, bonus, pct }) =>
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      class: 'sv-try',
-                      title: `${CHECK_NAMES.perception} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${SCOUT_DC}`,
-                      onclick: () => v.scout(c.id),
-                    },
-                    portraitImg(artId(c, heroLook(s)), c.id),
-                    h('span', {}, c.name),
-                    h('b', {}, `${pct} %`),
-                  ),
-                ),
-            ),
-      );
   const big = wagonsOf(s).length >= 5;
   return [
     paintedHead(
@@ -436,78 +391,12 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
           )
         : null,
       h('div', { class: 'jr-cards' }, ...cards),
-      watch,
       h(
         'p',
         { class: 'gp-hint' },
-        `Une étape coûte ${big ? '2 braise (cinq wagons ou plus)' : '1 braise'} et 1 cran d’avance ; changer de voie, 1 cran de plus. À zéro, la nuit est là : il faudra l’affronter, ou lui laisser un wagon. Un indice sur un lieu peut être faux. Survolez un lieu : la nuit avance sur la carte.`,
+        `Une étape coûte ${big ? '2 braise (cinq wagons ou plus)' : '1 braise'} et 1 cran d’avance ; changer de voie, 1 cran de plus. À zéro, la nuit est là : il faudra l’affronter, ou lui laisser un wagon. Les signes d’un lieu sont sûrs ; ce qu’il vous en coûtera, vous le verrez sur place. Survolez un lieu : la nuit avance sur la carte.`,
       ),
     ),
-    h(
-      'div',
-      { class: 'gp-foot' },
-      h(
-        'span',
-        { class: 'gp-sub rr-purse' },
-        `${crans(trip.lead)} d’avance sur la nuit · ${s.road?.fuel ?? 0} braise · ${goldOwned(s)} po`,
-      ),
-      button('Retour au convoi', v.close),
-    ),
-  ];
-}
-
-/** La nuit a rattrapé le convoi : l'affronter, ou lui laisser le dernier wagon. */
-export function nightPanel(s: GameState, answer: (a: 'face' | 'drop') => void): HTMLElement[] {
-  const p = PURSUITS[stageOf('nuit')];
-  const tail = wagonsOf(s).at(-1);
-  const only = wagonsOf(s).length < 2;
-  const choice = (title: string, text: string, up: string[], down: string[], b: HTMLElement) =>
-    h(
-      'div',
-      { class: 'sv-choice' },
-      h('div', { class: 'head' }, h('b', {}, title)),
-      h('p', { class: 'gp-hint' }, text),
-      h(
-        'span',
-        { class: 'fx' },
-        ...up.map((t) => h('i', { class: 'up' }, t)),
-        ...down.map((t) => h('i', { class: 'down' }, t)),
-      ),
-      h('div', { class: 'who' }, b),
-    );
-  return [
-    paintedHead('defaite', 'La nuit vous a rattrapés'),
-    h(
-      'div',
-      { class: 'gp-body' },
-      h(
-        'p',
-        { class: 'story' },
-        'Le ciel s’éteint derrière vous, puis au-dessus. Il n’y a pas de bruit. Grand-Mère force l’allure sans qu’on le lui demande. À la queue du convoi, quelque chose vient de poser la main sur le bois.',
-      ),
-      h(
-        'div',
-        { class: 'sv-choices' },
-        choice(
-          `Laisser ${tail?.name.replace(/^L/, 'l') ?? 'un wagon'} à la nuit`,
-          'Tout le monde passe devant, et on dételle. Elle s’arrêtera pour l’examiner.',
-          [`${crans(DROP_LEAD)} d’avance, et vous arrivez où vous alliez`],
-          [`${tail?.name ?? 'Le wagon'} et tout ce qu’il y a dessus : perdus`],
-          button('Dételer', () => answer('drop'), {
-            disabled: only ? 'Il ne reste qu’un wagon.' : false,
-          }),
-        ),
-        choice(
-          'L’affronter',
-          `${p?.rounds ?? 7} rounds. Le noir remonte le convoi depuis la queue, et des Éteints s’y hissent. Le galop lui reprend du terrain ; dans le noir, le froid mord.`,
-          [
-            `Tenir : ${crans(DAWN_LEAD)} d’avance, et un combat de plus vers le niveau suivant (un tous les trois combats)`,
-            'Vous gardez vos wagons',
-          ],
-          ['Rien à gagner sur la route'],
-          button('Tenir', () => answer('face'), { primary: true }),
-        ),
-      ),
-    ),
+    h('div', { class: 'gp-foot' }, purseRow(s), button('Retour au convoi', v.close)),
   ];
 }

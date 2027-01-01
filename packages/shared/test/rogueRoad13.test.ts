@@ -18,7 +18,6 @@ import {
   pilotOf,
   reloadLeft,
   seatPilot,
-  signsShown,
   wagonsOf,
   worldFor,
 } from '../src/index.ts';
@@ -214,21 +213,5 @@ describe('Les armes de base', () => {
     for (const id of BASIC_ARMS) expect(armUsers(s, w, id).length, id).toBeGreaterThan(0);
     expect(armUsers(s, w, 'shortbow').map((c) => c.name)).toEqual(['Bram']);
     expect(armUsers(s, w, 'fronde')).toHaveLength(3);
-  });
-});
-
-describe('Les indices', () => {
-  it('un faux une fois sur trois environ', () => {
-    let lies = 0;
-    let all = 0;
-    for (let seed = 1; seed <= 90; seed++)
-      for (const x of road(fresh(seed, false)).trip?.stops ?? []) {
-        if (!x.signs?.length || x.clear) continue;
-        all += 1;
-        if (x.signs.some((k) => k.lie)) lies += 1;
-        expect(signsShown(x).length).toBeGreaterThan(0);
-      }
-    expect(lies / all).toBeGreaterThan(0.25);
-    expect(lies / all).toBeLessThan(0.42);
   });
 });

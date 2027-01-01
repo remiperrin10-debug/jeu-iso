@@ -9,7 +9,6 @@ import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
 import { liftFallen } from './worn.ts';
-import { scout, scoutProblem } from './signs.ts';
 import { gainHeroPoints } from '../combat/heroPoints.ts';
 import { companionSpec, companionTemplateId } from '../data/pregens.ts';
 import { PILOTS, PILOT_ID, isPilot, pilotOfTemplate } from '../data/roadPilots.ts';
@@ -560,8 +559,6 @@ export function haltProblem(s: GameState, act: HaltAct, world?: World): string |
           ? 'Il faut une Chapelle noire.'
           : 'Plus de vœu à cette halte.'
         : null;
-    case 'scout':
-      return scoutProblem(s);
     case 'linger':
       return lingerProblem(s, act.what);
     case 'travel':
@@ -731,9 +728,6 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       return;
     case 'card':
       buyCard(ctx, act.card);
-      return;
-    case 'scout':
-      scout(ctx, act.who);
       return;
     case 'linger':
       linger(ctx, act.what);

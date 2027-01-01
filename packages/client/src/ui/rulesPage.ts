@@ -199,7 +199,10 @@ const CHAPTERS: readonly Chapter[] = [
         'Un point d’héroïsme pour se rattraper ; sinon, on manque le reste du combat.',
       ],
       ['Soins', 'Pas de repos gratuit : potions, haltes, or et entractes.'],
-      ['Niveaux', 'Un niveau tous les trois combats gagnés, pour toute l’équipe.'],
+      [
+        'Niveaux',
+        '1000 points d’expérience par niveau, communs à l’équipe. Les combats en donnent le plus ; les rencontres aussi, même ratées.',
+      ],
       [
         'Runes',
         'Puissance : +1 pour toucher, ou à la CA. Frappe : un dé de dégâts de plus. Résilience : +1 aux sauvegardes. Tout marchand en vend.',

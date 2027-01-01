@@ -40,7 +40,9 @@ import { speakRoad } from './ui/words.ts';
 // Après les autres feuilles de style : habillage des panneaux.
 import './ui/skin.css';
 import './ui/hud.css';
+import { holdDice, rollsDie } from './ui/diceGate.ts';
 import './ui/pages.css';
+import './ui/talk.css';
 
 installTips();
 
@@ -133,6 +135,10 @@ function startGame(session: Session, saved: SavedPartie | null = null): void {
     };
     paint(session.state);
     session.subscribe(paint);
+    // Avant tous les panneaux : un dé va rouler, ils attendront qu'il se pose.
+    session.subscribe((s, events) => {
+      if (events.some((e) => rollsDie(s, e))) holdDice(true);
+    });
   }
   keepTypingInFields();
   const game = new Phaser.Game({

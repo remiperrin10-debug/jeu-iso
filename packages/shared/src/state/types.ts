@@ -1349,6 +1349,8 @@ export type GameEvent =
   | { type: 'combatStarted'; order: string[]; initiative: Record<string, number> }
   | { type: 'turnStarted'; creatureId: string; round: number }
   /** `from` : la dague part de l'ombre de Grisk. */
+  /** Rogue Riders : l'équipe gagne de l'expérience. */
+  | { type: 'xp'; amount: number; why: string }
   | { type: 'roll'; creatureId: string; targetId?: string; from?: Pos; detail: RollDetail }
   /** Lot 12 : une porte s'ouvre ou se ferme. */
   | { type: 'bridgeCut'; bridgeId: string; creatureId: string }

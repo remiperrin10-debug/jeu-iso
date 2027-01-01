@@ -1,6 +1,7 @@
 /**
  * Rogue Riders : avant et après la poursuite. L'équipage, l'offre de Monseigneur Midi, puis le bilan.
  */
+import { gainXp, winXp } from './xp.ts';
 import { riderGender, unmixed } from '../data/roadCast.ts';
 import { hasKit } from '../survival/heroes.ts';
 import type { Ctx } from '../combat/core.ts';
@@ -18,7 +19,6 @@ import { worldFor } from '../state/world.ts';
 import { moveToMap } from '../survival/field.ts';
 import { createSurvivalState } from '../survival/run.ts';
 import type { SurvivalOptions } from '../survival/run.ts';
-import { drawLevelTraits } from '../survival/heroRun.ts';
 import { offered } from '../survival/shop.ts';
 import { call, catchUp, loseVehicle, shout } from './falls.ts';
 import { gainHeroPoints, heroPointsEligible } from '../combat/heroPoints.ts';
@@ -86,7 +86,7 @@ import {
 } from './scene.ts';
 import { board, dropOff, gripe, rides, seatProblem } from './passengers.ts';
 import { callAid, endEvent, openEvent, stepOn, tryEvent } from './encounters.ts';
-import { endScout, eventAt, foresee } from './signs.ts';
+import { eventAt, foresee } from './signs.ts';
 import { castFate, settleFate, throwDegree, throwOk, throwText } from './fate.ts';
 import { climbBack, descend, endFoot, tryFoot, walkWon } from './walk.ts';
 import { roadMoved } from './vehicles.ts';
@@ -110,8 +110,6 @@ export const ROAD_FUEL = 3;
 /** Braise au départ quand chaque étape en coûte. */
 export const TRIP_FUEL = START_FUEL;
 export const ROAD_WORK_POINTS = 6;
-export const MAX_ROAD_LEVEL = 6;
-export const WINS_PER_LEVEL = 3;
 /** Marchander, et parler aux fidèles (difficile, très difficile pour une équipe de niveau 3). */
 export const BARGAIN_DC = 20;
 export const FAITHFUL_DC = 23;
@@ -572,8 +570,6 @@ export function fateIntent(ctx: Ctx, reroll: boolean): void {
       return endFoot(ctx, then.spot, then.option, who, roll);
     case 'extort':
       return endExtort(ctx, who, roll);
-    case 'scout':
-      return endScout(ctx, who, roll);
     case 'approach':
       return endApproach(ctx, then.choice, throwOk(roll));
     case 'midi':
@@ -960,12 +956,9 @@ export function pursuitWon(ctx: Ctx): void {
         trip.lead += 1;
         road.gains = [...(road.gains ?? []), 'Les cartes de Rosalie : +1 cran d’avance'];
       }
-      // Un niveau tous les trois combats : de 3 à 6 sur trois actes.
-      const level = run.level ?? 3;
-      if (trip.wins % WINS_PER_LEVEL === 0 && level < MAX_ROAD_LEVEL) {
-        run.pendingLevel = level + 1;
-        drawLevelTraits(ctx);
-      }
+      const end = !p.dark && stopAt(trip, trip.at)?.kind === 'col';
+      const xp = gainXp(ctx, winXp(p.danger, end, !!elite && !captainUp), p.name);
+      if (xp) road.gains = [...(road.gains ?? []), xp[0]];
     }
     ctx.events.push({ type: 'waveEnded', wave: run.wave, result: 'repelled' });
     if (trip && stopAt(trip, trip.at)?.kind === 'col' && !p.dark) closeAct(ctx, !!trophy);

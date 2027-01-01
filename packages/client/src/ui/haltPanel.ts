@@ -31,7 +31,6 @@ import {
   STOPS,
   SWAP,
   cardPrice,
-  goldOwned,
   goodPrice,
   guardGold,
   healGold,
@@ -74,7 +73,7 @@ import {
   working,
 } from '@jeu-iso/shared';
 import type { Creature, Linger, PassengerId, VowId, WalkAct } from '@jeu-iso/shared';
-import { button, h, pieces as pieceCount, portraitImg, priceTag } from './dom.ts';
+import { button, h, portraitImg, priceTag } from './dom.ts';
 import { goodsIcon } from './goods.ts';
 import {
   answersLine,
@@ -88,9 +87,9 @@ import {
 import { paintedHead } from './menuFrame.ts';
 import { recruitCard } from './statCard.ts';
 import { factionRows, taleRows } from './eventPanel.ts';
-import { crans } from './journeyPanel.ts';
 import { LAND_ICONS, STOP_ICONS } from './landIcons.ts';
 import { optionCard } from './optionCard.ts';
+import { purseRow } from './talkScenes.ts';
 import { passengerCard } from './walkPanel.ts';
 import { middleOf, waspRest } from '../render/roadPoints.ts';
 import type { WorldTag } from './worldTags.ts';
@@ -194,7 +193,6 @@ const bar = (now: number, top: number): HTMLElement =>
     h('i', { style: `width:${Math.max(0, Math.round((100 * now) / top))}%` }),
   );
 const braise = (n: number): string => `${n} braise`;
-const pieces = (s: GameState): number => s.survival?.works?.points ?? 0;
 
 /** Un achat : grisé avec sa raison, sinon il part. */
 const buyer =
@@ -256,11 +254,7 @@ export function haltPanel(v: HaltView): HTMLElement[] {
       siteOf(s).name,
       trip ? `Acte ${'I'.repeat(actOf(trip))}, étape ${legOf(trip)}/${LEGS}` : '',
     ),
-    h(
-      'p',
-      { class: 'rm-purse' },
-      `${goldOwned(s)} po · ${pieceCount(pieces(s))} · ${braise(road.fuel)}${trip ? ` · ${crans(trip.lead)} d’avance` : ''}`,
-    ),
+    h('p', { class: 'rm-purse' }, purseRow(s)),
     h(
       'div',
       { class: 'rr-tabs' },

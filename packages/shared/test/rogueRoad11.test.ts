@@ -5,13 +5,12 @@ import {
   ROAD_EVENTS,
   ROAD_LANDS,
   ROAD_OMENS,
-  SCOUT_DC,
   actOf,
   ahead,
   createRoadState,
   endEvent,
   foresee,
-  haltProblem,
+  fightKnown,
   isFight,
   kitSpec,
   momentDc,
@@ -68,53 +67,22 @@ describe('La carte à indices', () => {
         expect(x.danger).toBeLessThanOrEqual(3);
         expect(x.signs!.length).toBeGreaterThanOrEqual(1);
         expect(x.signs!.length).toBeLessThanOrEqual(3);
-        expect(x.signs!.filter((k) => k.lie).length).toBeLessThanOrEqual(1);
-        for (const k of x.signs!) expect(truthOf(x).includes(k.id)).toBe(!k.lie);
+        for (const k of x.signs!) expect(truthOf(x)).toContain(k.id);
       }
     }
   });
 
-  it('un combat annoncé n’est pas certain, et le danger se trompe parfois', () => {
-    let calm = 0;
-    let loud = 0;
-    let quiet = 0;
-    for (let seed = 1; seed <= 60; seed++) {
-      const t = trip(fresh(seed));
-      calm += t.stops.filter((x) => x.kind === 'lieu').length;
-      for (const x of ahead(t)) {
-        if (isFight(x)) loud += x.danger ?? 0;
-        else quiet += x.danger ?? 0;
-        if (!isFight(x) && (x.danger ?? 0) > 0) calm++;
+  it('la carte ne ment pas : les icônes, le danger, et où l’on se battra', () => {
+    for (let seed = 1; seed <= 40; seed++)
+      for (const x of ahead(trip(fresh(seed)))) {
+        if (x.kind === 'col') continue;
+        expect(signsShown(x)).toEqual(truthOf(x));
+        expect(fightKnown(x)).toBe(isFight(x));
+        expect((x.danger ?? 0) > 0).toBe(isFight(x));
       }
-    }
-    expect(calm).toBeGreaterThan(60);
-    expect(loud).toBeGreaterThan(quiet * 2);
   });
 
-  it('observer l’horizon, une fois par halte : plus d’indice faux ; très bien, on sait tout', () => {
-    const s = fresh();
-    const x = ahead(trip(s))[0]!;
-    x.signs = [{ id: 'or', lie: true }, { id: 'combat' }];
-    expect(signsShown(x)).toHaveLength(2);
-    expect(haltProblem(s, { do: 'scout' })).toBeNull();
-    const who = speakersOf(s)[0]!;
-    for (const c of s.creatures) c.heroPoints = 0;
-    const seen: (number | undefined)[] = [];
-    for (let rng = 1; rng < 80; rng++) {
-      const g = apply(
-        { ...structuredClone(s), rng: rng * 7919 },
-        { type: 'roadHalt', act: { do: 'scout', who: who.id } },
-        world,
-      );
-      seen.push(ahead(trip(g))[0]?.clear);
-      expect(haltProblem(g, { do: 'scout' })).toMatch(/d’ici/);
-      if (ahead(trip(g))[0]?.clear) expect(signsShown(ahead(trip(g))[0]!)).toEqual(['combat']);
-    }
-    expect(new Set(seen)).toEqual(new Set([undefined, 1, 2]));
-    expect(SCOUT_DC).toBe(18);
-  });
-
-  it('la cartographe voit une étape de plus, et trie toute seule', () => {
+  it('la cartographe voit une étape de plus, sans rien faire', () => {
     const s = fresh();
     road(s).passengers = ['cartographe'];
     foresee(ctxOf(s));

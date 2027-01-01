@@ -269,7 +269,6 @@
 .rm .rr-good {
   background: rgba(20, 14, 9, 0.92);
 }
-.rm .jr-scout,
 .rm.jr-panel .gp-hint {
   margin: 8px 0 0;
   padding: 7px 12px;
@@ -296,17 +295,6 @@
 /* Deux recrues par ligne, pour que leurs chiffres respirent. */
 .rm.rr-crew.rr-halt .rr-pilots {
   grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
-}
-
-/* Trois récompenses au-dessus du coffre. */
-.rm.rr-prize > .gp-body {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 3vh;
-}
-.rm.rr-prize .rw-cards {
-  width: min(1060px, 100%);
 }
 
 /* La fin d'une route : le récit à gauche, le tableau à droite. */
@@ -395,9 +383,6 @@
 }
 .gp-panel.rm-side:is(.rr-offer, .hb-level, .bag) > .gp-foot {
   margin: 0 72px;
-}
-.gp-panel.rm-side.rr-event > .gp-foot > .rr-trail {
-  margin-right: auto;
 }
 .gp-panel.rm-side.hb-level > .gp-body {
   margin-bottom: 12px;

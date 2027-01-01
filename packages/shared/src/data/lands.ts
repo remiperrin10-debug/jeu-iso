@@ -1,6 +1,6 @@
 /**
  * Rogue Riders, lot C : les paysages de la carte. On voit où l'on va, jamais ce qui s'y passe : une
- * phrase, deux ou trois indices (l'un d'eux peut être faux), et un danger estimé de loin.
+ * phrase, jusqu'à trois indices, et un danger.
  */
 import type { StopKind } from '../road/types.ts';
 

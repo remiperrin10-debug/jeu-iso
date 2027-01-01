@@ -108,6 +108,12 @@ export const SINGLES = [
   'reaction',
   // Interface
   'ui-clic',
+  'de-roule',
+  'de-pose',
+  'de-vingt',
+  'de-un',
+  'roue-cran',
+  'xp',
   'ui-page',
   'ui-livre',
   'ui-sac',

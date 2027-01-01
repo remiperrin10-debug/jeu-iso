@@ -99,7 +99,7 @@ export const PASSENGERS: Readonly<Record<PassengerId, Passenger>> = {
     id: 'cartographe',
     name: 'Isolde Vair',
     who: 'Cartographe d’un endroit qui change. Elle a l’habitude d’avoir tort.',
-    gain: 'Sur la carte, deux étapes d’avance, et plus un indice faux.',
+    gain: 'Sur la carte, deux étapes d’avance.',
     demand: 'Du feu dans la lanterne : ne jamais finir une étape sans braise.',
     quits: 'hungry',
     hello: '« Je vous préviens, la carte est exacte. C’est la Route qui se trompe. »',

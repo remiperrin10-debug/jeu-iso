@@ -4,57 +4,17 @@
  * propose de s'y tenir ou de la relancer.
  */
 import type { EventRoll, GameState } from '@jeu-iso/shared';
-import {
-  CHECK_NAMES,
-  EXTORT,
-  spotAt,
-  fxLines,
-  hintsOf,
-  heroPointsOf,
-  outcome,
-  optionNow,
-  roadEventById,
-  throwDegree,
-  throwOk,
-} from '@jeu-iso/shared';
+import { CHECK_NAMES, heroPointsOf, throwOk } from '@jeu-iso/shared';
 import { sound } from '../audio/engine.ts';
 import { button, h } from './dom.ts';
 import { fateWheel } from './fateWheel.ts';
-import { paintedHead, paintPanel } from './menuFrame.ts';
 import { holdGame } from './pause.ts';
 
 /** Le temps de lire le résultat avant ce qui en sort. */
-const READ_MS = 1100;
-
-type Line = readonly [string, boolean];
-
-/** Ce que coûte de s'en tenir à ce jet. */
-function stakes(s: GameState, roll: EventRoll): Line[] {
-  const road = s.road;
-  const then = road?.fate?.then;
-  const who = s.creatures.find((c) => c.id === then?.who);
-  if (!road || !then || !who) return [];
-  if (then.do === 'approach') return [['Il faudra se battre, contre un ennemi de plus', false]];
-  if (then.do === 'midi')
-    return then.answer === 'bargain'
-      ? [['Un char de plus si vous refusez son offre', false]]
-      : [['Personne n’hésitera, et ses Cavaliers auront +1 à l’attaque au premier round', false]];
-  if (then.do === 'scout') return [['On n’en saura pas plus d’ici', false]];
-  const option =
-    then.do === 'extort'
-      ? EXTORT
-      : then.do === 'event'
-        ? optionNow(s, then.option)
-        : road.walk && spotAt(road.walk, then.spot)?.options.find((o) => o.id === then.option);
-  if (!option) return [];
-  // Une aventure ne dit jamais tout d'avance.
-  const exact =
-    then.do === 'extort' || (then.do === 'event' && !roadEventById(road.event?.id)?.walk);
-  return (exact ? fxLines : hintsOf)(outcome(option, who, roll).fx);
-}
+const READ_MS = 1500;
 
 export class FatePanel {
-  readonly el = h('div', { class: 'gp-panel rr-offer rr-fate hidden', role: 'dialog' });
+  readonly el = h('div', { class: 'rr-fate hidden', role: 'dialog' });
   private readonly settle: (reroll: boolean) => void;
   private readonly done: () => void;
   /** Dernier jet déjà montré. */
@@ -65,7 +25,6 @@ export class FatePanel {
     this.seen = s.road?.thrown?.n ?? 0;
     this.settle = settle;
     this.done = done;
-    paintPanel(this.el, 'cote');
   }
 
   get open(): boolean {
@@ -91,7 +50,7 @@ export class FatePanel {
     const { roll } = shown;
     const hero = s.creatures.find((c) => c.id === roll.heroId);
     const who = `${hero?.name ?? 'Votre Capitaine'}, ${CHECK_NAMES[roll.check]}`;
-    const choice = road?.fate && hero ? this.choice(s, roll, hero.name, heroPointsOf(hero)) : null;
+    const choice = road?.fate && hero ? this.choice(roll, hero.name, heroPointsOf(hero)) : null;
     const wheel = fateWheel(roll, who, () => {
       sound.play(throwOk(roll) ? 'bienfait' : 'ui-refus');
       if (choice) return choice.classList.add('on');
@@ -103,15 +62,11 @@ export class FatePanel {
         this.done();
       }, READ_MS);
     });
-    this.el.replaceChildren(
-      paintedHead('carte', shown.title),
-      h('div', { class: 'gp-body' }, wheel, choice),
-    );
+    this.el.replaceChildren(h('h2', {}, shown.title), wheel, ...(choice ? [choice] : []));
   }
 
-  private choice(s: GameState, roll: EventRoll, name: string, points: number): HTMLElement {
+  private choice(roll: EventRoll, name: string, points: number): HTMLElement {
     const good = roll.faces.filter((d) => d === 'success' || d === 'critSuccess').length;
-    const lost = stakes(s, roll);
     const box = (title: string, cost: string, body: HTMLElement[], go: HTMLElement): HTMLElement =>
       h(
         'div',
@@ -131,15 +86,7 @@ export class FatePanel {
       box(
         'S’y tenir',
         '',
-        lost.length > 0
-          ? lost.map(([t, up]) => h('i', { class: up ? 'up' : 'down' }, t))
-          : [
-              h(
-                'i',
-                {},
-                throwDegree(roll) === 'critFailure' ? 'L’échec critique compte' : 'Rien de plus',
-              ),
-            ],
+        [h('i', {}, 'On s’en tient là, et l’on verra bien.')],
         button('Accepter', () => this.settle(false)),
       ),
       box(
