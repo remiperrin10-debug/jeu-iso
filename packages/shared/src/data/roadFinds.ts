@@ -49,7 +49,7 @@ export const FINDS: readonly Find[] = [
   f(
     'baguettes',
     'Les baguettes de Cadence',
-    'Répéter un ordre deux rounds de suite ne le rend plus difficile.',
+    'Répéter un ordre deux rounds de suite ne l’affaiblit plus.',
   ),
   f(
     'chat',
@@ -64,7 +64,7 @@ export const FINDS: readonly Find[] = [
   f(
     'tampon',
     'Le tampon de la Douane',
-    'Tout ce qui se paie en po coûte un quart de moins, et chaque wagon 2 pièces de moins.',
+    'Tout ce qui se paie en po coûte un quart de moins, et chaque wagon 2 ferraille de moins.',
   ),
   f('barriere', 'La barrière de péage', 'Frein réussi : 3d8 à chaque char emporté vers l’avant.'),
   f('masque', 'Le masque de Midi', 'Votre Capitaine a +1 à la CA.'),

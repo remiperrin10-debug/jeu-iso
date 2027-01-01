@@ -196,7 +196,7 @@ const CHAPTERS: readonly Chapter[] = [
     lines: [
       [
         '0 PV',
-        'Un Rider ou le Capitaine qui tombe n’est pas perdu : il est hors de combat. Chaque chute lui coûte 20 % de PV maximum et −1 à tout, jusqu’à la défaite du boss de l’acte. Les gardes, eux, meurent.',
+        'Personne n’est perdu. Le Capitaine est inconscient et stable : ni jet, ni point d’héroïsme à dépenser, et un soin le relève. Un Rider est hors de combat jusqu’à la halte. Chaque chute coûte 20 % de PV maximum et −1 à tout, jusqu’à la défaite du boss de l’acte. Les gardes, eux, meurent.',
       ],
       [
         'Gagner une poursuite',
@@ -204,7 +204,7 @@ const CHAPTERS: readonly Chapter[] = [
       ],
       [
         'Tomber du convoi',
-        'Un point d’héroïsme pour se rattraper ; sinon, on manque le reste du combat.',
+        'Un point d’héroïsme pour se rattraper, si l’on est conscient ; sinon, on manque le reste du combat.',
       ],
       ['Soins', 'Pas de repos gratuit : potions, haltes, or et entractes.'],
       [

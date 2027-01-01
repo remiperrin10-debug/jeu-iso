@@ -16,7 +16,7 @@ import {
   onConvoy,
   orderCost,
   orderForecast,
-  orderSkill,
+  orderQuality,
   pilotOf,
   shellsLeft,
   spikedLeap,
@@ -136,18 +136,19 @@ describe('La Catapulte', () => {
 });
 
 describe('Le Bélier', () => {
-  it('l’embardée cogne plus fort, le galop est plus dur', () => {
+  it('l’embardée cogne plus fort, le galop lui vient moins bien', () => {
     const plain = chase();
     const s0 = fresh();
     addWagon(ctxOf(s0), 'belier');
     const s = chase(s0);
-    const dc = (g: GameState, order: 'swerve' | 'gallop'): number => {
+    const why = (g: GameState, order: 'swerve' | 'gallop'): string[] => {
       const c = pilotOf(g);
       if (!c) throw new Error('pas de pilote');
-      return orderSkill(g, worldFor(world, g), c, order).dc;
+      return orderQuality(g, c, order).why;
     };
-    expect(dc(s, 'swerve')).toBe(dc(plain, 'swerve') - 2);
-    expect(dc(s, 'gallop')).toBe(dc(plain, 'gallop') + 2);
+    expect(why(plain, 'swerve')).toEqual([]);
+    expect(why(s, 'swerve')).toEqual(['+ le Bélier']);
+    expect(why(s, 'gallop')).toEqual(['− le Bélier']);
     const pilot = pilotOf(s);
     if (!pilot) throw new Error();
     const v = road(s).vehicles.find((x) => x.side);

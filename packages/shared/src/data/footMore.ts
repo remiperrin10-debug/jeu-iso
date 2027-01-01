@@ -336,17 +336,17 @@ export const FOOT_MORE: Readonly<Record<FootId, readonly FootSpot[]>> = {
           ko: {
             text: 'La cicatrice tire encore, par temps sec.',
             harm: { count: 2, sides: 6 },
-            fuel: 1,
+            lead: 1,
           },
         },
         {
           id: 'gratter',
           name: 'Gratter ce qui dépasse',
           check: { skill: 'crafting', dc: 16 },
-          ok: { text: 'De la braise en croûte, vieille et douce. Elle brûle lentement.', fuel: 3 },
+          ok: { text: 'De la braise en croûte, vieille et douce. Elle brûle lentement.', lead: 1 },
           ko: {
             text: 'On n’aurait pas dû tirer sur le fil.',
-            fuel: 1,
+            lead: 1,
             harm: { count: 1, sides: 8 },
           },
         },
@@ -397,7 +397,7 @@ export const FOOT_MORE: Readonly<Record<FootId, readonly FootSpot[]>> = {
         {
           id: 'border',
           name: 'Le border, et laisser une braise au pied',
-          cost: { fuel: 1 },
+          cost: { lead: 1 },
           ok: {
             text: 'Le sol soupire, sous le lit, sous vous, sous tout. Il y a longtemps que personne n’avait bordé quelqu’un d’aussi grand.',
             heroPoint: true,
@@ -437,7 +437,7 @@ export const FOOT_MORE: Readonly<Record<FootId, readonly FootSpot[]>> = {
             spoils: {
               text: 'Les clochettes se taisent. On en garde une, et le reste.',
               thing: true,
-              fuel: 1,
+              lead: 1,
             },
           },
         },
@@ -463,7 +463,7 @@ export const FOOT_MORE: Readonly<Record<FootId, readonly FootSpot[]>> = {
           cost: { gold: 12 },
           ok: {
             text: 'Coupée dans l’épaisseur, emballée, pesée large. « C’est pour offrir ? »',
-            fuel: 4,
+            lead: 2,
           },
         },
         {
@@ -473,7 +473,7 @@ export const FOOT_MORE: Readonly<Record<FootId, readonly FootSpot[]>> = {
           ok: {
             text: 'Ils posent leurs scies. Le plus vieux demande, très bas, si l’on peut recoller.',
             rep: ['eteints', 1],
-            fuel: 2,
+            lead: 1,
           },
           ko: {
             text: '« Et avec quoi on nourrit les petits, mon bon monsieur ? » Il a une grande scie.',

@@ -26,7 +26,7 @@ export const TALE_WALKS: Tales = {
         'eteindre',
         'Éteindre les vôtres, et rouler à l’aveugle',
         'Un quart d’heure dans le noir. Quand on rallume, elles rallument aussi, bien plus près. Quelqu’un a déposé de la braise sur le marchepied.',
-        { fuel: 1, ease: 2 },
+        { lead: 1, ease: 2 },
         roll('stealth', 16, 'Un quart d’heure dans le noir, et dans un rocher.', { wagon: -10 }),
       ),
       o(
@@ -400,7 +400,7 @@ export const TALE_WALKS: Tales = {
         'Baisser les lanternes',
         'Il plisse moins les yeux. Il fait un pas, puis il se souvient qu’on ne fait pas de pas.',
         { ease: 3, rep: ['eteints', 1] },
-        { cost: { fuel: 1 } },
+        { cost: { lead: 1 } },
       ),
       o(
         'signe',
@@ -730,7 +730,7 @@ export const TALE_WALKS: Tales = {
         'Poser une braise par terre',
         'On s’éloigne. On entend manger, très poliment, avec un petit bruit de bielle.',
         { ease: 2, mark: 'nourri' },
-        { cost: { fuel: 1 } },
+        { cost: { lead: 1 } },
       ),
       o(
         'appeler',
@@ -907,7 +907,7 @@ export const TALE_WALKS: Tales = {
           'tirer',
           'Tirer',
           'Une main, une manche, un juron. C’en est un, vivant, que le noir voulait garder. Il en avait mis de côté dans ses poches.',
-          { fuel: 2, heroPoint: true },
+          { lead: 1, heroPoint: true },
           roll(
             'athletics',
             18,
@@ -994,7 +994,7 @@ export const TALE_WALKS: Tales = {
         'mesurer',
         'Mesurer la main',
         'Trois cents pas d’un bord à l’autre. L’auriculaire est cassé, et ressoudé de travers. Il y a une petite bague de pierre fondue.',
-        { ease: 2, fuel: 1 },
+        { ease: 2, lead: 1 },
         { cost: { lead: 1 } },
       ),
       o(

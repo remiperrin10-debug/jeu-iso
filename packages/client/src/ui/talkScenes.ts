@@ -17,7 +17,7 @@ import type {
 } from '@jeu-iso/shared';
 import {
   BARGAIN_DC,
-  BRAISE_PRICE,
+  FERRAILLE_PRICE,
   CHECK_NAMES,
   MAX_ROAD_LEVEL,
   XP_PER_LEVEL,
@@ -87,7 +87,6 @@ export function purseRow(s: GameState): HTMLElement {
     { class: 'cpt-row' },
     concept('or', `${goldOwned(s)}`),
     concept('pieces', `${s.survival?.works?.points ?? 0}`),
-    concept('braise', `${s.road?.fuel ?? 0}`),
     concept('avance', `${s.road?.trip?.lead ?? 0}`),
     (s.survival?.level ?? 3) < MAX_ROAD_LEVEL
       ? concept('xp', `${s.road?.xp ?? 0}/${XP_PER_LEVEL}`)
@@ -122,7 +121,6 @@ function stakesOf(...all: (FootFx | undefined)[]): Concept[] {
 const costOf = (c: FootOption['cost']): [Concept, string][] => [
   ...(c?.gold ? [['or', `−${c.gold}`] as [Concept, string]] : []),
   ...(c?.works ? [['pieces', `−${c.works}`] as [Concept, string]] : []),
-  ...(c?.fuel ? [['braise', `−${c.fuel}`] as [Concept, string]] : []),
   ...(c?.lead ? [['avance', `−${c.lead}`] as [Concept, string]] : []),
 ];
 
@@ -392,7 +390,7 @@ export function offerScene(
     .slice(-(parley.count ?? 1))
     .map((x) => x.name)
     .join(' et ');
-  const cheap = parley.price === 'braise';
+  const cheap = parley.price === 'ferraille';
   const group = `midi|${road.trip?.at ?? road.stage ?? ''}|${last ? 'miroir' : ''}`;
   /** Chacun avec sa meilleure langue. */
   const talkers = (dc: number): { who: TalkWho[]; tongue: Map<string, RoadTongue> } => {
@@ -467,10 +465,10 @@ export function offerScene(
         : [
             {
               label: cheap
-                ? 'Prenez la braise, et laissez-nous passer.'
+                ? 'Prenez la ferraille, et laissez-nous passer.'
                 : `Prenez ${lost.replace(/^L/, 'l').replace(/ et L/g, ' et l')}. Et tenez parole.`,
               cost: [
-                cheap ? ['braise', `−${BRAISE_PRICE}`] : ['convoi', `−${parley.count ?? 1}`],
+                cheap ? ['pieces', `−${FERRAILLE_PRICE}`] : ['convoi', `−${parley.count ?? 1}`],
               ] as [Concept, string][],
               pick: () => say('accept'),
             },
@@ -478,7 +476,10 @@ export function offerScene(
       ...(parley.bargained || shut
         ? []
         : [
-            roll('C’est trop. Parlons plutôt braise.', 'bargain', BARGAIN_DC, ['braise', 'combat']),
+            roll('C’est trop. Parlons plutôt ferraille.', 'bargain', BARGAIN_DC, [
+              'pieces',
+              'combat',
+            ]),
           ]),
       ...(parley.spoke
         ? []

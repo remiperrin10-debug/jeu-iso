@@ -94,8 +94,12 @@ export function climbers(s: GameState, round: number): string[] {
   const rep = s.road?.rep?.eteints ?? 0;
   if (rep <= -1) list.push(HUSK_ID);
   if (rep >= 1 || s.road?.flags?.includes('eteints-facteur')) list.pop();
-  // Le convoi a louvoyé au round précédent : deux ont lâché prise.
-  if (s.road?.weaving === round - 1) list.splice(-Math.min(2, list.length - 1));
+  // Le convoi a zigzagué au round précédent : deux ont lâché prise (trois, ou un, selon l'ordre).
+  if (s.road?.weaving === round - 1) {
+    const grade = s.road.given?.find((o) => o.round === round - 1 && o.kind === 'weave')?.grade;
+    const gone = grade === 'strong' ? 3 : grade === 'weak' ? 1 : 2;
+    list.splice(-Math.min(gone, list.length - 1));
+  }
   const there = s.creatures.filter((c) => c.side === 'enemy' && !c.dead).length;
   return list.slice(0, Math.max(0, CROWD - there));
 }
@@ -129,7 +133,7 @@ export function raise(ctx: Ctx, round: number): Creature[] {
 export function nightAdvance(s: GameState): number {
   const road = s.road;
   const bearer = s.creatures.some((c) => c.templateId === HUSK_BEARER && !c.dead);
-  return NIGHT_STEP + (bearer ? 1 : 0) + (road?.pace === 'bolt' || (road?.fuel ?? 0) <= 0 ? 1 : 0);
+  return NIGHT_STEP + (bearer ? 1 : 0) + (road?.pace === 'bolt' ? 1 : 0);
 }
 
 /** Début d'un round de nuit : le noir avance, il mord, ils montent. */

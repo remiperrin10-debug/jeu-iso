@@ -576,7 +576,7 @@ export const SINGLE_WALKS: Tales = {
           'voir',
           'Jurer de garder le secret',
           'Trois boulons, une plume, un éclat du dieu gros comme une noix. « On savait pas quoi en faire. Vous, vous avez une grosse bête. »',
-          { fuel: 3 },
+          { lead: 1 },
           roll(
             'diplomacy',
             16,
@@ -607,7 +607,7 @@ export const SINGLE_WALKS: Tales = {
         'premier',
         'Arriver le premier',
         'Grand-Mère fait un effort. On a le temps de glisser un éclat dans une chaussette avant les politesses.',
-        { fuel: 1 },
+        { lead: 1 },
         roll('nature', 18, 'Grand-Mère fait un effort, un essieu aussi.', { wagon: -10 }),
       ),
       o(
@@ -1133,7 +1133,7 @@ export const SINGLE_WALKS: Tales = {
         'Apporter une bougie',
         'Ils la regardent brûler, à bonne distance, comme on regarde la mer.',
         { rep: ['eteints', 1] },
-        { cost: { fuel: 1 } },
+        { cost: { lead: 1 } },
       ),
       o(
         'approcher',

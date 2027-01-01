@@ -405,7 +405,7 @@ export const HERO_WALKS: Tales = {
         'proche',
         'En prendre un dans la main',
         'Il se calme. Il se met à la mesure. Elle le pose dans le brasero, et il y ronronne.',
-        { fuel: 2, ease: 2 },
+        { lead: 1, ease: 2 },
         roll('medicine', 16, 'Il s’affole, il chauffe, il s’excuse.', hurt(1, 8)),
       ),
       o(
@@ -443,7 +443,7 @@ export const HERO_WALKS: Tales = {
         'Remplir le bol',
         'Un peu de braise, un peu de sucre. Ce qu’elle porte fait un petit bruit, qui n’est pas un battement.',
         { heroPoint: true, beast: 10 },
-        { cost: { fuel: 1 } },
+        { cost: { lead: 1 } },
       ),
       o(
         'toucher',
@@ -584,7 +584,7 @@ export const HERO_WALKS: Tales = {
         'bras',
         'Proposer un bras de fer',
         'Ils font la queue. Il en bat onze. Le douzième le laisse gagner, et c’est très délicat.',
-        { fuel: 1 },
+        { lead: 1 },
         roll(
           'athletics',
           16,
@@ -652,7 +652,7 @@ export const HERO_WALKS: Tales = {
         'joute',
         'Accepter une dernière joute',
         'Le lieutenant lui devait une revanche. Il ne l’a pas eue, et il l’en remercie.',
-        { fuel: 1 },
+        { lead: 1 },
         roll('athletics', 16, 'Le lieutenant avait bien progressé, depuis sa mort.', hurt(1, 8)),
       ),
     ),
@@ -712,7 +712,7 @@ export const HERO_WALKS: Tales = {
         'lanterne',
         'Lever la sienne',
         'Trois fois à gauche, une fois à droite. En face, on répond sans une faute. Ils s’étaient entraînés.',
-        { ease: 2, fuel: 1 },
+        { ease: 2, lead: 1 },
         roll(
           'perception',
           14,

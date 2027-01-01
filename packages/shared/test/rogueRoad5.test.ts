@@ -202,7 +202,7 @@ describe('Descendre et remonter', () => {
     let s = near(down('pied-cote'), 3);
     s = apply(s, { type: 'roadWalk', act: { do: 'try', spot: 3, option: 'chasser' } }, world);
     expect(s.combat).not.toBeNull();
-    const had = road(s).fuel;
+    const had = trip(s).lead;
     for (const c of s.creatures) if (c.side === 'enemy') c.hp = 1;
     let n = 0;
     while (s.combat && road(s).step === 'walk' && n++ < 2000) {
@@ -213,13 +213,14 @@ describe('Descendre et remonter', () => {
     expect(s.combat).toBeNull();
     expect(road(s).step).toBe('walk');
     expect(s.survival?.phase).toBe('prep');
-    expect(road(s).fuel).toBe(had + 2);
+    // Ce qui valait 2 braise vaut 1 cran d'avance.
+    expect(trip(s).lead).toBe(had + 1);
     // Les sacs de ceux qui sont venus voir : un objet, ou une arme.
     expect(road(s).walk?.note?.lines.some(([t]) => /sac de|po$/.test(t))).toBe(true);
     expect(trip(s).wins).toBe(0);
     s = takePrize(s, world);
     s = apply(s, { type: 'roadWalk', act: { do: 'up' } }, world);
-    expect(road(s).gains?.join()).toMatch(/2 braise/);
+    expect(road(s).gains?.join()).toMatch(/1 cran/);
   });
 
   it('le héros mort à pied, la partie est perdue', () => {

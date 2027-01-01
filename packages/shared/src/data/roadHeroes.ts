@@ -457,7 +457,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
     options: [
       o('couvrir', 'Boutonner son manteau', {
         text: 'Un par un, ils s’éteignent, vexés. On ramasse les plus proches.',
-        fuel: 2,
+        lead: 1,
         flag: 'origine-cendre',
       }),
       o(
@@ -491,7 +491,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
       o('poser', 'Le poser là, une minute', {
         text: 'Il va bien. Il s’y plaît. Puis il revient dans sa main, de lui-même, un peu plus chaud.',
         heal: 40,
-        fuel: 2,
+        lead: 1,
       }),
       o('garder', 'Refermer la main', {
         text: '« Non », dit-elle. C’est la première fois qu’elle le lui dit. Il en a l’air fier.',
@@ -613,7 +613,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
       o('emmener', 'En emmener un', {
         text: 'Il monte, il tient un bouclier. Il demande tout le temps si l’on connaît sa chanson. On la connaît, maintenant.',
         guard: true,
-        fuel: 2,
+        lead: 1,
       }),
     ],
   },
@@ -672,7 +672,7 @@ export const HERO_ROAD_EVENTS: readonly RoadEvent[] = [
       o('rompre', 'Leur donner l’ordre de rompre', {
         text: 'Elle n’a pas le grade. Ils obéissent quand même, un par un, avec un soulagement terrible. Le dernier décide de rester.',
         guard: true,
-        fuel: 2,
+        lead: 1,
       }),
     ],
   },
@@ -759,7 +759,7 @@ export const ACT_EVENTS: readonly RoadEvent[] = [
         rep: ['deteles', 2],
         also: ['compagnie', 1],
         heroPoint: true,
-        fuel: 3,
+        lead: 1,
       }),
     ],
   },
@@ -780,7 +780,7 @@ export const ACT_EVENTS: readonly RoadEvent[] = [
       o('chaire', 'Démonter la Chaire', {
         text: 'Du bon bois, des miroirs, et une réserve de braise sous le plancher. Il s’en servait pour chauffer ses pieds.',
         works: 10,
-        fuel: 5,
+        lead: 2,
         wagon: 20,
       }),
       o('meches', 'Emmener ses Mèches', {
@@ -820,7 +820,7 @@ export const ACT_EVENTS: readonly RoadEvent[] = [
         {
           text: 'Toute la braise, d’un coup. Il s’embrase, il bat à tout rompre, et une paupière large comme une plaine se soulève. Il vous voit. C’est un peu long, comme regard. Puis il dit : « Encore vous ? »',
         },
-        { cost: { fuel: 5 }, end: 'Encore vous' },
+        { cost: { lead: 3 }, end: 'Encore vous' },
       ),
       o(
         'ouvrir',

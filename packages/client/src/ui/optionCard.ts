@@ -35,8 +35,7 @@ export function optionCard(o: FootOption, v: OptionView): HTMLElement {
   const dc = v.dc ?? check?.dc ?? 0;
   const cost = [
     o.cost?.gold ? `−${o.cost.gold} po` : '',
-    o.cost?.works ? `−${o.cost.works} pièce${o.cost.works > 1 ? 's' : ''}` : '',
-    o.cost?.fuel ? `−${o.cost.fuel} braise` : '',
+    o.cost?.works ? `−${o.cost.works} ferraille` : '',
     o.cost?.lead ? `−${o.cost.lead} cran${o.cost.lead > 1 ? 's' : ''} d’avance` : '',
   ].filter(Boolean);
   return h(

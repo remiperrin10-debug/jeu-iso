@@ -8,12 +8,15 @@ import {
   ROAD_MAP,
   SLOTS,
   BOARD_DC,
+  applyDamage,
   applyIntent,
+  archSoon,
+  pursuitOf,
   awaitsOrder,
   chariotsOf,
+  FERRAILLE_PRICE,
   createRoadState,
   driveProblem,
-  driveSkill,
   evaluateStrike,
   fuseCells,
   fuseOf,
@@ -23,8 +26,7 @@ import {
   leapTargets,
   newCreature,
   orderForecast,
-  orderFuel,
-  orderSkill,
+  orderQuality,
   pilotProblem,
   pilotOf,
   planNextAction,
@@ -140,10 +142,12 @@ describe('l’offre de Monseigneur Midi', () => {
         world,
       );
       if (s.road?.fate) s = apply(s, { type: 'roadFate', reroll: false }, world);
-      if (s.road?.parley.price === 'braise') {
+      if (s.road?.parley.price === 'ferraille') {
         seen.cheap = true;
         const paid = apply(s, { type: 'roadAnswer', answer: 'accept' }, world);
-        expect(paid.road?.fuel).toBe(1);
+        expect(paid.survival?.works?.points).toBe(
+          Math.max(0, (s.survival?.works?.points ?? 0) - FERRAILLE_PRICE),
+        );
         expect(wagonsOf(paid)).toHaveLength(3);
       } else {
         seen.extra = true;
@@ -275,6 +279,40 @@ describe('tomber sur la route', () => {
     expect(me.prone).toBe(true);
     expect(vehicleAt(s, me.pos)?.id).toBe('tour');
   });
+  it('inconscient, il ne se rattrape à rien : pas de point dépensé', () => {
+    const s = chase();
+    const me = hero(s);
+    applyDamage(ctxOf(s), me, 999, false);
+    expect(me).toMatchObject({ hp: 0, unconscious: true });
+    swept(ctxOf(s), me);
+    expect(me.heroPoints ?? 1).toBe(1);
+    expect(me.leftBehind).toBe(true);
+    expect(me.dead).toBe(false);
+  });
+  it('à 0 PV, le Capitaine est inconscient et stable : ni mourant, ni mort', () => {
+    const s = chase();
+    const me = hero(s);
+    applyDamage(ctxOf(s), me, 999, true);
+    expect(me).toMatchObject({ hp: 0, unconscious: true, dying: 0, dead: false, fell: 1 });
+    // Frappé à terre, même d'un coup critique, il ne se rapproche pas de la mort.
+    for (let n = 0; n < 6; n++) applyDamage(ctxOf(s), me, 30, true);
+    expect(me).toMatchObject({ hp: 0, dying: 0, dead: false, wounded: 0 });
+  });
+  it('l’arche se crie un round avant, avec ceux qui sont en hauteur', () => {
+    const s = chase();
+    if (!s.combat) throw new Error();
+    const at = pursuitOf(s).arches[0];
+    if (at === undefined) throw new Error('pas d’arche à la première poursuite');
+    s.combat.round = at - 1;
+    if (s.road) s.road.order = { round: at - 2, by: 'garde-1', kind: 'steady' };
+    expect(archSoon(s)).toBe(true);
+    const ctx = ctxOf(s);
+    roadRound(ctx);
+    const said = ctx.events.flatMap((e) => (e.type === 'roadCall' ? [e.text] : []));
+    expect(said.some((t) => /^Arche basse au prochain round/.test(t))).toBe(true);
+    s.combat.round = at - 2;
+    expect(archSoon(s)).toBe(false);
+  });
   it('sans point, il manque le combat et le rattrape ensuite', () => {
     const s = chase();
     const me = creature(s, 'bram');
@@ -376,11 +414,10 @@ describe('les rênes', () => {
     }
     expect(hit).toBe(true);
   });
-  it('chacun mène la bête avec ce qui lui réussit', () => {
+  it('un héros aux rênes donne des ordres normaux, sans jet', () => {
     const s = chase();
-    const w = worldFor(world, s);
-    expect(driveSkill(w, creature(s, 'bram')).label).toBe('Athlétisme');
-    expect(driveSkill(w, creature(s, 'garde-1')).dc).toBeGreaterThanOrEqual(18);
+    expect(orderQuality(s, creature(s, 'bram'), 'brake').grade).toBe('normal');
+    expect(orderQuality(s, creature(s, 'garde-1'), 'swerve').grade).toBe('normal');
   });
 });
 
@@ -451,12 +488,9 @@ describe('le pilote', () => {
         { type: 'drive', creatureId: 'garde-1', order: 'brake' },
         world,
       );
-      // Une réussite simple : une position.
-      if (!x.log.some((l) => /Freiner.*→ réussite\.?$/.test(l.text))) continue;
+      // Plus de jet : l'ordre fait toujours ce que l'aperçu annonçait.
       for (const m of seen) expect(char(x, m.id).x).toBe(m.x);
-      return;
     }
-    throw new Error('jamais réussi');
   });
   it('tombé, un garde court aux rênes et attend des ordres à son tour', () => {
     let s = chase();
@@ -501,25 +535,27 @@ describe('recruter un pilote', () => {
     expect(applyIntent(chase(), { type: 'roadPilot', pilot: 'cocher-rixe' }, world).ok).toBe(false);
   });
   it('chacun ouvre le round et a ses facilités', () => {
-    const dcs = (id: string): number[] => {
+    const grades = (id: string): string[] => {
       const s = led(id);
       const me = pilotOf(s);
       if (!me) throw new Error(id);
       expect(awaitsOrder(s)?.templateId).toBe(id);
-      const w = worldFor(world, s);
       return (['weave', 'brake', 'gallop', 'swerve'] as const).map(
-        (k) => orderSkill(s, w, me, k).dc,
+        (k) => orderQuality(s, me, k).grade,
       );
     };
-    expect(dcs('cocher')).toEqual([18, 18, 18, 18]);
-    expect(dcs('cocher-rixe')).toEqual([18, 18, 18, 14]);
-    expect(dcs('cocher-sillon')).toEqual([18, 18, 22, 22]);
-    expect(dcs('cocher-murmure')).toEqual([18, 14, 14, 18]);
-    expect(dcs('cocher-anguille')).toEqual([14, 22, 18, 18]);
+    expect(grades('cocher')).toEqual(['normal', 'normal', 'normal', 'normal']);
+    expect(grades('cocher-aguerri')).toEqual(['normal', 'normal', 'normal', 'normal']);
+    expect(grades('cocher-rixe')).toEqual(['normal', 'normal', 'normal', 'strong']);
+    expect(grades('cocher-sillon')).toEqual(['normal', 'normal', 'weak', 'weak']);
+    expect(grades('cocher-murmure')).toEqual(['normal', 'strong', 'strong', 'normal']);
+    expect(grades('cocher-anguille')).toEqual(['strong', 'weak', 'normal', 'normal']);
+    // Murmure la lance sans la secouer : pas de −2 aux attaques.
     const s = led('cocher-murmure');
-    expect(orderFuel(creature(s, 'garde-1'), 'gallop')).toBe(0);
+    const off = apply(s, { type: 'drive', creatureId: 'garde-1', order: 'gallop' }, world);
+    expect(off.road?.pace).toBe('steady');
   });
-  it('Vieux Sillon : +1 à la CA quand il tient droit, et jamais d’emballement', () => {
+  it('Vieux Sillon : +1 à la CA quand il tient droit, et un galop faible', () => {
     const s = led('cocher-sillon');
     const foe = Object.assign(creature(s, 'char-1-2'), { pos: P(9, 8) });
     const me = Object.assign(creature(s, 'bram'), { pos: P(9, 9) });
@@ -528,26 +564,21 @@ describe('recruter un pilote', () => {
     if (s.road) s.road.order = { round: 1, by: 'garde-1', kind: 'steady' };
     expect(dc()).toBe(before + 1);
     if (s.road) delete s.road.order;
-    let missed = 0;
-    for (let n = 1; n < 60; n++) {
-      const x = apply(
-        { ...s, rng: seedState(n) },
-        { type: 'drive', creatureId: 'garde-1', order: 'gallop' },
-        world,
-      );
-      expect(x.road?.pace).not.toBe('bolt');
-      if (x.log.some((l) => /Lancer au galop.*échec critique/.test(l.text))) missed++;
-    }
-    expect(missed).toBeGreaterThan(0);
+    // Un ordre faible n'emporte qu'un char.
+    const before2 = new Map(chariotsOf(s).map((v) => [v.id, v.slot]));
+    const x = apply(s, { type: 'drive', creatureId: 'garde-1', order: 'gallop' }, world);
+    expect(x.road?.order?.grade).toBe('weak');
+    expect(chariotsOf(x).filter((v) => before2.get(v.id) !== v.slot).length).toBeLessThanOrEqual(1);
   });
   it('Anguille : les sauts passent au DD 22, et répéter ne coûte rien', () => {
     const s = led('cocher-anguille');
     const me = creature(s, 'garde-1');
     if (!s.road || !s.combat) throw new Error();
-    s.road.order = { round: 1, by: 'garde-1', kind: 'weave' };
-    expect(weaveDc(s)).toBe(22);
-    s.combat.round = 2;
-    expect(orderSkill(s, worldFor(world, s), me, 'weave').dc).toBe(14);
+    const x = apply(s, { type: 'drive', creatureId: 'garde-1', order: 'weave' }, world);
+    expect(weaveDc(x)).toBe(22);
+    if (!x.combat) throw new Error();
+    x.combat.round = 2;
+    expect(orderQuality(x, me, 'weave').grade).toBe('strong');
   });
 });
 

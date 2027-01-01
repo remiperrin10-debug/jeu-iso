@@ -622,10 +622,11 @@ const mapNow = (ctx: Ctx) => ctx.world.maps[ROAD_MAP];
 /** L'amélioration qui met ce wagon à l'abri de l'arche. */
 const sheltered = (v: RoadVehicle | undefined): boolean => v?.kind === 'tour' && v.up === 'b';
 
-function lowArch(ctx: Ctx): void {
+/** Ceux que l'arche fauchera s'ils restent debout : en hauteur, hors d'une tour à créneaux. */
+function exposedToArch(ctx: Ctx): Creature[] {
   const s = ctx.s;
   const index = mapNow(ctx);
-  const up = s.creatures.filter(
+  return s.creatures.filter(
     (c) =>
       c.mapId === ROAD_MAP &&
       !c.dead &&
@@ -633,7 +634,11 @@ function lowArch(ctx: Ctx): void {
       !sheltered(vehicleAt(s, c.pos)) &&
       (index?.cellAtPos(c.pos)?.z ?? 0) >= DECK + 2,
   );
-  const standing = up.filter((c) => !c.prone);
+}
+
+function lowArch(ctx: Ctx): void {
+  const s = ctx.s;
+  const standing = exposedToArch(ctx).filter((c) => !c.prone);
   ctx.events.push({ type: 'roadSight', sight: 'arch' });
   call(
     ctx,
@@ -855,8 +860,24 @@ export function roadRound(ctx: Ctx): void {
   const pilot = pilotOf(s);
   if (pilot) combat.order = [pilot.id, ...combat.order.filter((id) => id !== pilot.id)];
   const soon = roadBeat(s, round + 1);
-  if (soon) call(ctx, `Au prochain round — ${soon}`, 'route');
+  // L'arche se crie un round à l'avance, en grand (demande de Rémi, 01/01/2027).
+  if (archSoon(s, round)) {
+    const up = exposedToArch(ctx).filter((c) => c.side === 'party');
+    call(
+      ctx,
+      `Arche basse au prochain round ! ${
+        up.length > 0
+          ? `En hauteur : ${up.map((c) => c.name).join(', ')}. Couchez-vous, ou descendez.`
+          : 'Personne des vôtres en hauteur.'
+      }`,
+      'bad',
+    );
+  } else if (soon) call(ctx, `Au prochain round — ${soon}`, 'route');
 }
+
+/** Une arche basse passe au round suivant. */
+export const archSoon = (s: GameState, round = s.combat?.round ?? 0): boolean =>
+  !isParked(s) && pursuitOf(s).arches.includes(round + 1);
 
 /** Case du véhicule la plus proche où se tenir (placement). */
 export const deckCells = (v: RoadVehicle): { x: number; y: number }[] =>

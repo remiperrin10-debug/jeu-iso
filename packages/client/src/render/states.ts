@@ -120,7 +120,7 @@ export function stateMarks(c: Creature): StateMark[] {
   if (c.bless) good(`Bénédiction ${c.bless.radius} ft`, 'bless');
   if (c.dread) good(`${c.dread.label} ${c.dread.radius} ft`, 'dirgeOfDoom');
   if (c.healersBlessingEnds > 0) good('Soins +2', 'healersBlessing');
-  if (c.carries && c.carries.works + c.carries.fuel > 0)
+  if (c.carries && c.carries.works > 0)
     out.unshift({ label: 'Emporte votre butin', icon: 'sac', bad: true, role: true });
   // Un gobelin a une lame ou un arc : on doit le savoir d'un coup d'œil.
   if (c.side === 'enemy' && /-archer(-|$)/.test(c.templateId))

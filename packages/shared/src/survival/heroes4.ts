@@ -184,7 +184,7 @@ export const TREIZE: KitDef = {
   story:
     'Treize wagons, c’est le convoi qu’elle a perdu. On l’appelle comme ça depuis. Elle et Grand-Mère ne se quittent plus.',
   power:
-    'Elle et Grand-Mère ne font qu’une : une fois par round, à son tour, elle lui donne pour 1 action un ordre de plus que le pilote, d’où qu’elle soit (DD 2 de plus que du siège).',
+    'Elle et Grand-Mère ne font qu’une : une fois par round, à son tour, elle lui donne pour 1 action un ordre de plus que le pilote, d’où qu’elle soit (de loin, il lui vient un peu moins bien).',
   price: 'La moitié de chaque blessure de Grand-Mère passe sur elle.',
   relic: { name: 'Sifflet d’os', effect: 'Ses ordres ne coûtent jamais de braise.' },
   question:
@@ -224,7 +224,8 @@ export const TREIZE: KitDef = {
     {
       id: 'carotte',
       name: 'Une carotte',
-      effect: 'Grand-Mère commence chaque combat tendre : un ordre raté devient réussi.',
+      effect:
+        'Grand-Mère commence chaque combat tendre : une fois, elle améliore un ordre d’un cran.',
       rarity: 2,
     },
     {

@@ -52,8 +52,8 @@ export interface Pursuit {
   sermons: Readonly<Record<number, string>>;
   /** La Chaire garde ses distances jusqu'à ce round. */
   pulpit: number;
-  /** Pièces et braise trouvées en chemin, si l'on passe. */
-  loot: { works: number; fuel: number };
+  /** Ferraille trouvée en chemin, si l'on passe. */
+  loot: { works: number };
   /** Rencontre à l'arrêt : pas de chars (data/scenes.ts). */
   scene?: SceneId;
   /** Un convoi ennemi roule au sud, wagon contre wagon (data/convoys.ts). */
@@ -156,7 +156,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [4],
     bridges: [],
     pulpit: 99,
-    loot: { works: 8, fuel: 2 },
+    loot: { works: 8 },
     start: 'Des éclaireurs vous ont trouvés. Sept rounds jusqu’au relais des Ornières.',
     passed: 'Les éclaireurs renoncent en vue du relais. Au loin, un miroir accroche le soleil.',
     sermons: { 3: 'Je ne vous connais pas encore. Cela viendra.' },
@@ -212,7 +212,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [4],
     bridges: [{ round: 7, side: 'south' }],
     pulpit: 7,
-    loot: { works: 9, fuel: 2 },
+    loot: { works: 9 },
     start: 'Dix rounds jusqu’au col de la Mâchoire. Tenez.',
     passed:
       'Le col de la Mâchoire se referme derrière vous. La poussière retombe. Vous êtes passés.',
@@ -307,7 +307,7 @@ export const PURSUITS: readonly Pursuit[] = [
       { round: 8, side: 'south' },
     ],
     pulpit: 5,
-    loot: { works: 0, fuel: 0 },
+    loot: { works: 0 },
     speech: 'Merci d’être venus. Sincèrement. Il fait un temps magnifique pour poser une question.',
     start: 'Plein jour, plus une ombre. Dix rounds jusqu’aux Côtes.',
     passed: 'L’ombre des Côtes tombe sur le convoi. Les chars s’arrêtent net à sa lisière.',
@@ -408,7 +408,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [],
     bridges: [],
     pulpit: 99,
-    loot: { works: 6, fuel: 2 },
+    loot: { works: 6 },
     start: 'De jeunes Cavaliers, venus faire leurs preuves. Six rounds jusqu’au bout de la plaine.',
     passed: 'La Meute se disperse en hurlant de rire. Ils raconteront que c’est eux qui ont gagné.',
     sermons: { 2: 'Ce sont des enfants. Soyez patients avec eux. Ils ne le seront pas avec vous.' },
@@ -465,7 +465,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [],
     bridges: [{ round: 5, side: 'north' }],
     pulpit: 99,
-    loot: { works: 8, fuel: 2 },
+    loot: { works: 8 },
     start: 'Le sel craque sous les roues. Huit rounds jusqu’à la digue.',
     passed: 'La digue de sel casse derrière vous. Les lourds n’osent pas s’y engager.',
     sermons: { 3: 'Le sel garde tout. Il vous gardera aussi, si vous lui laissez le temps.' },
@@ -530,7 +530,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [5],
     bridges: [],
     pulpit: 99,
-    loot: { works: 8, fuel: 2 },
+    loot: { works: 8 },
     start: 'Ils chantent. Sept rounds jusqu’à la borne de midi.',
     passed: 'Les chants s’éteignent un à un. Celles qui restent n’ont plus personne pour les voir.',
     sermons: { 2: 'Écoutez-les. Il n’y en a pas une qui chante faux.' },
@@ -587,7 +587,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [3],
     bridges: [{ round: 6, side: 'south' }],
     pulpit: 99,
-    loot: { works: 10, fuel: 3 },
+    loot: { works: 10 },
     start: 'Ceux-là ne crient pas. Huit rounds jusqu’aux blés morts.',
     passed: 'Les Faucheurs lèvent leurs lances, tous ensemble. C’est peut-être un salut.',
     sermons: { 4: 'Mes meilleurs. Je vous les prête. Rendez-les-moi si vous pouvez.' },
@@ -653,7 +653,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [4, 7],
     bridges: [],
     pulpit: 4,
-    loot: { works: 10, fuel: 3 },
+    loot: { works: 10 },
     start: 'On enterre quelqu’un, et vous êtes sur le chemin. Huit rounds jusqu’au pont.',
     passed:
       'Le Cortège s’arrête au pont. Il y a une place vide sur la Chaire. Il y en aura toujours.',
@@ -720,7 +720,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [],
     bridges: [],
     pulpit: 99,
-    loot: { works: 0, fuel: 0 },
+    loot: { works: 0 },
     start: 'La nuit est là. Huit rounds avant la lueur. Restez dans la lumière.',
     passed: 'Une ligne grise à l’ouest. Le noir hésite, puis redescend du convoi, wagon par wagon.',
     sermons: {},
@@ -732,7 +732,7 @@ export const PURSUITS: readonly Pursuit[] = [
     1,
     'Les roues s’enlisent, et des Dételés attendent dans les roseaux. Ils volent plus qu’ils ne tuent.',
     'l’autre rive',
-    { works: 6, fuel: 2 },
+    { works: 6 },
     'Les roues mordent enfin le gravier. Grand-Mère sort de l’eau sans se presser.',
   ),
   parked(
@@ -741,7 +741,7 @@ export const PURSUITS: readonly Pursuit[] = [
     2,
     'Une panne, et des Ferrailleurs qui viennent démonter vos wagons pendant que vous les défendez.',
     'la route dégagée',
-    { works: 10, fuel: 2 },
+    { works: 10 },
     'L’essieu tient. Ils ont laissé leurs outils, et ce sont de bons outils.',
   ),
   parked(
@@ -750,7 +750,7 @@ export const PURSUITS: readonly Pursuit[] = [
     3,
     'La Compagnie des Puits fait payer le passage. On paie, on discute, ou on tourne le treuil soi-même.',
     'l’autre côté de la barrière',
-    { works: 7, fuel: 2 },
+    { works: 7 },
     'La barrière est restée levée. Quelqu’un, derrière, écrit déjà le rapport.',
   ),
   parked(
@@ -759,7 +759,7 @@ export const PURSUITS: readonly Pursuit[] = [
     2,
     'Trois personnes coincées sous leur wagon, et des Ferrailleurs déjà au travail. On peut aussi ne pas s’arrêter.',
     'la route',
-    { works: 4, fuel: 1 },
+    { works: 4 },
     'Personne ne se retourne. Au bout d’un moment, quelqu’un demande s’il y a de l’eau.',
   ),
   parked(
@@ -768,7 +768,7 @@ export const PURSUITS: readonly Pursuit[] = [
     3,
     'Une embuscade de Ferrailleurs : des tireurs sur les corniches, un éboulis devant, du monde derrière.',
     'la sortie du défilé',
-    { works: 10, fuel: 3 },
+    { works: 10 },
     'La dernière roche roule sur le côté. Grand-Mère passe dessus quand même, par principe.',
   ),
   parked(
@@ -777,7 +777,7 @@ export const PURSUITS: readonly Pursuit[] = [
     2,
     'Des Éteints veillent quelqu’un au milieu de la Route. On se tait, on attend, ou on passe sur les bougies.',
     'la fin de la veillée',
-    { works: 8, fuel: 3 },
+    { works: 8 },
     'La dernière bougie s’éteint. Ils se rassoient, là où ils sont, et ne regardent plus personne.',
   ),
   parked(
@@ -786,7 +786,7 @@ export const PURSUITS: readonly Pursuit[] = [
     2,
     'Quatre caisses, peu de gardes, personne ne vous a vus. C’est vous, cette fois, qui attaqueriez.',
     'la route',
-    { works: 0, fuel: 0 },
+    { works: 0 },
     'On ne parle pas beaucoup, après. On compte les caisses.',
   ),
   // --- Lot 7 : les autres factions prennent la route, et deux convois entiers ---
@@ -801,7 +801,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [4],
     bridges: [],
     pulpit: 99,
-    loot: { works: 10, fuel: 1 },
+    loot: { works: 10 },
     cry: 'Contrôle ! Rangez-vous !',
     start: 'La Compagnie voudrait vous dire deux mots. Huit rounds jusqu’à la dernière borne.',
     passed:
@@ -850,7 +850,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [3, 7],
     bridges: [],
     pulpit: 99,
-    loot: { works: 13, fuel: 2 },
+    loot: { works: 13 },
     cry: 'Tout se démonte !',
     start: 'Des carcasses des deux côtés, et des moteurs dedans. Neuf rounds jusqu’à la sortie.',
     passed: 'La dernière carcasse passe. Derrière, on vous applaudit avec des clés à molette.',
@@ -908,7 +908,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [],
     bridges: [{ round: 5, side: 'north' }],
     pulpit: 99,
-    loot: { works: 9, fuel: 3 },
+    loot: { works: 9 },
     cry: '…',
     start: 'Des roues derrière vous, et aucune voix. Huit rounds jusqu’à la première côte.',
     passed: 'Ils ralentissent tous à la même seconde, comme un cortège qui arrive quelque part.',
@@ -966,7 +966,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [],
     bridges: [],
     pulpit: 99,
-    loot: { works: 8, fuel: 5 },
+    loot: { works: 8 },
     cry: 'Ici ! Regardez ici !',
     start: 'De petites lumières courent dans le noir. Sept rounds jusqu’au creux des Côtes.',
     passed: 'Les lumières s’éteignent une à une. Il en reste une, qui vous fait signe.',
@@ -1024,7 +1024,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [],
     bridges: [],
     pulpit: 99,
-    loot: { works: 8, fuel: 3 },
+    loot: { works: 8 },
     convoy: 'douane',
     cry: 'Contrôle général. Vos papiers, votre charge, et la date.',
     start:
@@ -1056,7 +1056,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [],
     bridges: [],
     pulpit: 99,
-    loot: { works: 0, fuel: 0 },
+    loot: { works: 0 },
     convoy: 'avant',
     cry: 'On vous attendait.',
     start: 'Le même convoi, à votre hauteur. Trouvez celui qui le mène, ou tenez douze rounds.',
@@ -1097,7 +1097,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [5],
     bridges: [],
     pulpit: 99,
-    loot: { works: 12, fuel: 4 },
+    loot: { works: 12 },
     cry: 'Mademoiselle Ysolde ! Votre place est prête.',
     start: 'Des corbillards vernis, à votre hauteur, au pas. Ils ont des gants blancs.',
     passed: 'Les corbillards s’arrêtent. Une portière s’ouvre, avec beaucoup de tact.',
@@ -1155,7 +1155,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [4],
     bridges: [],
     pulpit: 99,
-    loot: { works: 8, fuel: 3 },
+    loot: { works: 8 },
     cry: 'Ma bienfaitrice ! Toujours aussi pâle ! Ne tirez pas trop près, cette fois, j’ai mis mon bon manteau !',
     start: 'Ils arrivent en chantant. C’est une chanson de prison, et ils la chantent juste.',
     passed: 'La chanson s’arrête. Quelqu’un, très loin, la finit tout seul.',
@@ -1214,7 +1214,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [4],
     bridges: [],
     pulpit: 99,
-    loot: { works: 8, fuel: 3 },
+    loot: { works: 8 },
     cry: 'Père a soif ! Donnez l’homme de pluie !',
     start:
       'Le ciel se couvre, juste au-dessus d’Orme. En face, quelque chose de très haut se met à courir.',
@@ -1273,7 +1273,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [4],
     bridges: [],
     pulpit: 99,
-    loot: { works: 8, fuel: 3 },
+    loot: { works: 8 },
     cry: 'Valère de Nulle-Part ! On vous attend à l’autel depuis trois ans !',
     start:
       'Trois voitures noires remontent la piste, bien alignées. On a noué des rubans blancs aux essieux.',
@@ -1333,7 +1333,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [4],
     bridges: [],
     pulpit: 99,
-    loot: { works: 8, fuel: 3 },
+    loot: { works: 8 },
     cry: 'Ma… man ?',
     start:
       'Cela arrive par les deux côtés, en roulant. Des petits morceaux courent devant, avec des chapeaux.',
@@ -1392,7 +1392,7 @@ export const PURSUITS: readonly Pursuit[] = [
     arches: [4],
     bridges: [],
     pulpit: 99,
-    loot: { works: 8, fuel: 3 },
+    loot: { works: 8 },
     cry: 'Mesdames et messieurs, l’Escamoteur ! Ce soir, c’est lui qu’on coupe en deux !',
     start:
       'Un rideau rouge se lève sur la poussière. Derrière, il y a des roues, et du monde dessus.',

@@ -216,6 +216,9 @@ describe('Lucien', () => {
     expect(called(s).road?.rider).toBeUndefined();
     s = structuredClone(s);
     s.road?.trip?.path.push(1);
+    // Le second attend la fin de l'acte I, pour ne pas enchaîner les dialogues.
+    expect(called(s).road?.rider).toBeUndefined();
+    if (s.road?.trip) s.road.trip.act = 2;
     expect(called(s).road?.rider?.id).toBe('lucien');
   });
 

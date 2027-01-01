@@ -156,7 +156,7 @@ export function upgradeProblem(s: GameState, id: string): string | null {
   const v = s.road?.vehicles.find((x) => x.id === id);
   if (!v || !(v.kind in WAGONS)) return 'Wagon inconnu.';
   if (v.up) return 'Déjà amélioré : l’autre choix est perdu.';
-  if ((s.survival?.works?.points ?? 0) < UPGRADE_COST) return 'Pas assez de pièces.';
+  if ((s.survival?.works?.points ?? 0) < UPGRADE_COST) return 'Pas assez de ferraille.';
   return null;
 }
 
@@ -201,6 +201,9 @@ export function cutLoss(
   };
 }
 
+/** Piéger le wagon qu'on décroche, en ferraille (avant le 01/01/2027 : 1 braise). */
+export const RIG_WORKS = 2;
+
 export function uncouple(ctx: Ctx, c: Creature, w: RoadVehicle, rig: boolean): void {
   const s = ctx.s;
   const road = s.road;
@@ -211,7 +214,9 @@ export function uncouple(ctx: Ctx, c: Creature, w: RoadVehicle, rig: boolean): v
     v.leaving = s.combat.round + 1;
   }
   if (rig) {
-    road.fuel -= 1;
+    const works = s.survival?.works;
+    if (s.survival && works)
+      s.survival.works = { ...works, points: Math.max(0, works.points - RIG_WORKS) };
     w.rigged = true;
   }
   const names = gone.map((v) => v.name).join(', ');

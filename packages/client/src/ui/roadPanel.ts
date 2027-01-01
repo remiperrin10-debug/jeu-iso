@@ -36,26 +36,24 @@ import {
   isNight,
   isPilot,
   nightAdvance,
-  orderFuel,
-  orderSkill,
+  orderQuality,
+  GRADES,
   pilotOfTemplate,
   pilotOf,
   awaitsOrder,
-  WORD_DC,
   isBound,
   orderCost,
   hasSteed,
   steerChoices,
   wordsLeft,
   driveProblem,
-  driveSkill,
   orderForecast,
   ROAD_WORKS,
   WORKS,
   companionSpec,
-  degreeChances,
   isWagon,
   maxHpOf,
+  archSoon,
   roadBeat,
   rollProblem,
   sceneOf,
@@ -889,7 +887,7 @@ export class RoadPanel {
       );
     else
       this.crew.replaceChildren(
-        paintedHead('convoi', 'L’atelier', `${works} pièce${works > 1 ? 's' : ''} de construction`),
+        paintedHead('convoi', 'L’atelier', `${works} ferraille`),
         h(
           'div',
           { class: 'gp-body' },
@@ -967,7 +965,6 @@ export class RoadPanel {
           ...wagons.map((w) => this.gauge(w.hp, w.hpMax, `${w.name} : ${w.hp}/${w.hpMax} PV`)),
           road.buggy ? this.gauge(own, road.buggy.hpMax, `La Guêpe : ${own} PV`) : null,
         ),
-        h('span', { class: 'rr-item' }, `Braise ${road.fuel}`),
         chief
           ? h(
               'span',
@@ -985,7 +982,14 @@ export class RoadPanel {
               ? 'Rênes : pas d’ordre'
               : 'Rênes : personne',
         ),
-        soon ? h('span', { class: 'rr-soon' }, h('b', {}, '▸ '), soon) : null,
+        soon
+          ? h(
+              'span',
+              { class: archSoon(s, round) ? 'rr-soon alert' : 'rr-soon' },
+              h('b', {}, archSoon(s, round) ? '⚠ ' : '▸ '),
+              soon,
+            )
+          : null,
       ),
       h(
         'div',
@@ -1095,10 +1099,7 @@ export class RoadPanel {
       rescue: `à bord : ${done}/${scene.need}`,
       loot: `caisses : ${done}/${scene.need}`,
     }[scene.goal];
-    const taken = s.creatures.reduce(
-      (n, c) => n + (c.carries && !c.dead ? c.carries.works + c.carries.fuel : 0),
-      0,
-    );
+    const taken = s.creatures.reduce((n, c) => n + (c.carries && !c.dead ? c.carries.works : 0), 0);
     const why = rollProblem(s);
     const me = s.creatures.find((c) => c.id === s.combat?.activeId);
     const mine = !!me && me.side === 'party' && !me.npcAlly && !me.structure && !this.busy;
@@ -1190,11 +1191,8 @@ export class RoadPanel {
     this.choices = [];
     this.game.events.emit('order-preview', null);
     if (!pilot) return;
-    const { label, bonus, dc } = driveSkill(this.session.world, pilot);
-    const odds = degreeChances(bonus, dc);
     const talent = pilotOfTemplate(pilot.templateId);
     const bound = isBound(s, pilot);
-    const pct = (x: number): number => Math.round(x * 100);
     const hint = isNight(s)
       ? `Au prochain round, le noir gagnera ${nightAdvance(s)} cases : la ligne en pointillés.`
       : `Survolez un ordre : la route montre où les chars finiraient.${hand ? ' Échap : fermer.' : ''}`;
@@ -1203,9 +1201,7 @@ export class RoadPanel {
       const def = ORDERS[kind];
       const why = driveProblem(s, pilot, kind, side);
       const now = why ? null : orderForecast(s, pilot, kind, side);
-      const way = orderSkill(s, this.session.world, pilot, kind);
-      const chance = degreeChances(way.bonus, way.dc);
-      const fuel = orderFuel(pilot, kind, s);
+      const { grade } = orderQuality(s, pilot, kind);
       const where = side ? ` au ${side === 'north' ? 'nord' : 'sud'}` : '';
       const pick = (): void => {
         this.letGo();
@@ -1227,18 +1223,14 @@ export class RoadPanel {
         },
         h('kbd', {}, String(i + 1)),
         h('b', {}, `${def.name}${where}`),
-        h(
-          'span',
-          { class: 'rr-cost' },
-          [
-            '◆'.repeat(orderCost(s, pilot, kind)),
-            fuel ? `${fuel} braise` : '',
-            kind === 'steady' ? 'sans jet' : `${pct(chance.success + chance.critSuccess)} %`,
-          ]
-            .filter(Boolean)
-            .join(' · '),
+        h('span', { class: 'rr-cost' }, '◆'.repeat(orderCost(s, pilot, kind))),
+        kind === 'steady' || why
+          ? null
+          : h('span', { class: `rr-grade ${grade}` }, `Ordre ${GRADES[grade]}`),
+        // La qualité est déjà dite par la pastille : la liste garde ses raisons et ses effets.
+        ...(now?.lines.filter((t) => !t.startsWith('Ordre ')) ?? [why ?? '']).map((t) =>
+          h('small', {}, t),
         ),
-        ...(now?.lines ?? [why ?? '']).map((t) => h('small', {}, t)),
       );
       el.addEventListener('mouseenter', () => {
         rule.textContent = def.text;
@@ -1263,10 +1255,8 @@ export class RoadPanel {
           'span',
           { class: 'gp-sub' },
           bound
-            ? `Un ordre de plus que le pilote. ${label} +${bonus}, DD ${dc + WORD_DC} de loin. Encore ${wordsLeft(s)} ce round-ci.`
-            : talent.calm
-              ? `${talent.role}. ${label} +${bonus} contre DD ${dc}. Grand-Mère ne s’emballe pas sur un ordre raté.`
-              : `${isPilot(pilot.templateId) && talent.cost > 0 ? `${talent.role}. ` : ''}${label} +${bonus} contre DD ${dc}. Échec critique (${pct(odds.critFailure)} %) : Grand-Mère s’emballe, −4 aux attaques de tous.`,
+            ? `Un ordre de plus que le pilote ; de loin, il lui vient moins bien. Encore ${wordsLeft(s)} ce round-ci.`
+            : `${isPilot(pilot.templateId) && talent.cost > 0 ? `${talent.role}. ` : ''}Un ordre réussit toujours : faible, normal ou fort, selon le pilote et ce qui pèse sur l’ordre.`,
         ),
       ),
       h(

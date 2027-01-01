@@ -24,7 +24,7 @@ export type Grievance =
   | 'night'
   /** De l'argent à la Compagnie. */
   | 'toll'
-  /** Plus une mesure de braise. */
+  /** La nuit à un cran, à l'arrivée d'une étape (avant le 01/01/2027 : plus de braise). */
   | 'hungry'
   /** Son salaire n'est pas payé. */
   | 'wage'
@@ -100,7 +100,7 @@ export const PASSENGERS: Readonly<Record<PassengerId, Passenger>> = {
     name: 'Isolde Vair',
     who: 'Cartographe d’un endroit qui change. Elle a l’habitude d’avoir tort.',
     gain: 'Sur la carte, deux étapes d’avance.',
-    demand: 'Du feu dans la lanterne : ne jamais finir une étape sans braise.',
+    demand: 'De la marge : ne jamais finir une étape avec la nuit à un cran.',
     quits: 'hungry',
     hello: '« Je vous préviens, la carte est exacte. C’est la Route qui se trompe. »',
     bye: '« Je ne dessine pas dans le noir. »',
@@ -109,7 +109,7 @@ export const PASSENGERS: Readonly<Record<PassengerId, Passenger>> = {
     id: 'braconnier',
     name: 'Sosthène',
     who: 'Braconnier de braise. Il gratte les os du dieu, la nuit, avec une cuillère.',
-    gain: 'À chaque os du dieu, 2 braise de plus.',
+    gain: 'À chaque os du dieu, 1 cran d’avance de plus.',
     demand: 'Pas une pièce à la Compagnie. Elle lui doit une main.',
     quits: 'toll',
     hello: '« Il m’en reste une. C’est la bonne. »',
@@ -119,7 +119,7 @@ export const PASSENGERS: Readonly<Record<PassengerId, Passenger>> = {
     id: 'veuve',
     name: 'Marthe Sillon',
     who: 'La veuve d’un cocher. Elle siffle, et les bêtes lèvent la tête.',
-    gain: 'Grand-Mère part tendre à chaque poursuite : un ordre raté réussit de lui-même.',
+    gain: 'Grand-Mère part tendre à chaque poursuite : une fois, elle améliore un ordre d’un cran.',
     demand: 'Un salaire : 4 po par étape, pour les orphelins du métier.',
     quits: 'wage',
     hello: '« Elle a les pieds secs, votre bête. On ne vous a rien appris ? »',

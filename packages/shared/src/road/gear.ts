@@ -46,7 +46,7 @@ export function gearProblem(s: GameState, id: string, gear: WagonGear): string |
   if (WAGONS[v.kind as WagonKind].walled) return 'Pas entre des parois pleines.';
   if (v.gear) return `Déjà équipé : ${GEAR[v.gear].name.toLowerCase()}.`;
   const { cost } = GEAR[gear];
-  return (s.survival?.works?.points ?? 0) < cost ? `Il faut ${cost} pièces.` : null;
+  return (s.survival?.works?.points ?? 0) < cost ? `Il faut ${cost} ferraille.` : null;
 }
 
 /** Le wagon équipé sur lequel il se tient. */

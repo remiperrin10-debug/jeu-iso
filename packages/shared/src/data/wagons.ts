@@ -66,7 +66,7 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
     walled: true,
     burns: true,
     a: { name: 'Couchettes', text: 'Encore un Rider de plus.' },
-    b: { name: 'Infirmerie', text: 'À la halte, une pièce soigne 20 PV au lieu de 10.' },
+    b: { name: 'Infirmerie', text: 'À la halte, 1 ferraille soigne 20 PV au lieu de 10.' },
   },
   tour: {
     kind: 'tour',
@@ -90,7 +90,7 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
     of: 'de la Forge',
     hp: 80,
     cost: 5,
-    text: 'En combat, 2 actions à la Forge rendent 15 PV à un wagon, une fois par round. À la halte, une pièce répare 20 PV au lieu de 10.',
+    text: 'En combat, 2 actions à la Forge rendent 15 PV à un wagon, une fois par round. À la halte, 1 ferraille répare 20 PV au lieu de 10.',
     weak: 'Occupe quelqu’un.',
     a: { name: 'Enclume double', text: 'Réparer ne prend plus qu’une action.' },
     b: { name: 'Plaques rivetées', text: 'Tous les wagons ont 3 de Solidité en plus.' },
@@ -135,7 +135,7 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
     a: { name: 'Second autel', text: 'Deux vœux par poursuite.' },
     b: {
       name: 'Ossuaire',
-      text: 'Après une poursuite, 1 braise par tranche de 5 ennemis tombés pendant la poursuite.',
+      text: 'Après une poursuite, 2 ferraille par tranche de 5 ennemis tombés pendant la poursuite.',
     },
   },
   cage: {
@@ -157,8 +157,8 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
     of: 'du Bélier',
     hp: 100,
     cost: 5,
-    text: 'Des flancs ferrés et des tonnes de pierre : une embardée réussit plus facilement (DD −2) et fait 2 dés de dégâts de plus.',
-    weak: 'Lourd : lancer Grand-Mère au galop est plus difficile (DD +2).',
+    text: 'Des flancs ferrés et des tonnes de pierre : l’embardée lui vient mieux et fait 2 dés de dégâts de plus.',
+    weak: 'Lourd : le galop vient moins bien à Grand-Mère.',
     a: { name: 'Éperons', text: 'Encore 2 dés de plus à chaque embardée.' },
     b: { name: 'Lest mobile', text: 'Une embardée ne prend plus qu’une action au pilote.' },
   },
@@ -181,7 +181,7 @@ export type VowId = 'braise' | 'chair' | 'effroi';
 export const VOWS: Readonly<Record<VowId, { name: string; gain: string; price: string }>> = {
   braise: {
     name: 'Vœu de braise',
-    gain: '+2 braise tout de suite',
+    gain: '+1 cran d’avance tout de suite',
     price: 'un char de plus vous attend',
   },
   chair: {

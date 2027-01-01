@@ -6,9 +6,8 @@ import type { WagonKind } from '../road/types.ts';
 import { WAGONS } from './wagons.ts';
 
 export const FIRST_WAGONS = 3;
-/** Pièces et braise au départ. */
+/** Ferraille au départ. */
 export const START_WORKS = 8;
-export const START_FUEL = 4;
 
 export const DEFAULT_CONVOY: readonly WagonKind[] = ['plateau', 'dortoir', 'tour'];
 export const COMMON_WAGONS: readonly WagonKind[] = (Object.keys(WAGONS) as WagonKind[]).filter(

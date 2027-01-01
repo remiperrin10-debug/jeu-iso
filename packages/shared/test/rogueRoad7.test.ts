@@ -168,11 +168,12 @@ describe('Les trois actes', () => {
     if (!end) throw new Error();
     const open = (g: GameState): string[] =>
       end.options.filter((o) => meets(g, o.needs) && !eventProblem(g, o)).map((o) => o.id);
-    road(s).fuel = 0;
+    // Rallumer le cœur brûle trois crans d'avance : il faut les avoir gardés.
+    trip(s).lead = 1;
     expect(open(s)).toEqual(['regarder']);
     road(s).flags = ['dieu-2'];
     road(s).rep = { eteints: 2 };
-    road(s).fuel = 9;
+    trip(s).lead = 9;
     expect(open(s)).toEqual(['regarder', 'pousser', 'feu', 'ouvrir']);
     let g = apply(s, { type: 'roadEvent', option: 'pousser' }, world);
     g = apply(g, { type: 'roadEvent' }, world);
@@ -411,7 +412,6 @@ describe('Les héros sur la Route', () => {
     expect(h0 - hero.hp - hero.tempHp).toBe(10);
     s.combat.activeId = hero.id;
     s.combat.actionsLeft = 3;
-    road(s).fuel = 0;
     road(s).order = { round: s.combat.round, by: 'garde-1', kind: 'weave' };
     expect(driveProblem(s, hero, 'gallop')).toBeNull();
     const g = apply(s, { type: 'drive', creatureId: hero.id, order: 'gallop' }, world);

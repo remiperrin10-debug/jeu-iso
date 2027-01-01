@@ -2,8 +2,8 @@
  * Rogue Riders, lot 3 : la Route. Une carte qui va toujours vers l'ouest, étape par étape, avec la nuit
  * derrière. On voit des paysages, jamais ce qui s'y passe : voir road/signs.ts pour les indices.
  *
- *  - une étape coûte 1 braise (2 à partir de cinq wagons) et 1 cran d'avance sur la nuit ; changer
- *    de voie est un détour : 1 cran de plus. Sans braise, chaque mesure manquante coûte 1 cran ;
+ *  - une étape coûte 1 cran d'avance sur la nuit ; changer de voie est un détour : 1 cran de plus.
+ *    Plus de braise depuis le 01/01/2027 (demande de Rémi) : ce qui en donnait donne de l'avance ;
  *  - s'attarder (fouiller, réparer, se reposer) coûte 1 cran ;
  *  - à zéro, la nuit est là.
  */
@@ -39,11 +39,11 @@ export const STOPS: Readonly<Record<StopKind, { name: string; text: string }>> =
   },
   gisement: {
     name: 'Un os du dieu',
-    text: '2 braise à ramasser. On peut creuser : 2 de plus par cran, deux fois au plus.',
+    text: 'De la braise pour Grand-Mère : 1 cran d’avance gagné en passant.',
   },
   epave: {
     name: 'Une épave',
-    text: '3 pièces à ramasser. On peut démonter : 3 de plus par cran, deux fois au plus.',
+    text: '3 ferraille à ramasser. On peut démonter : 3 de plus par cran, deux fois au plus.',
   },
   abri: {
     name: 'Un abri',
@@ -261,21 +261,16 @@ export function knownOf(t: Trip, x: Stop, sight = 1): 'known' | 'rumor' {
 export const sightOf = (s: GameState): number => (rides(s, 'cartographe') ? 2 : 1);
 
 export interface TravelCost {
-  fuel: number;
   lead: number;
   detour: boolean;
-  /** Mesures de braise qui manquent, payées en crans. */
-  short: number;
 }
 
 export function travelCost(s: GameState, to: Stop): TravelCost {
   const t = s.road?.trip;
   const here = t ? stopAt(t, t.at) : undefined;
-  const need = wagonsOf(s).length >= 5 ? 2 : 1;
-  const fuel = Math.min(s.road?.fuel ?? 0, need);
   // Nine connaît les pistes.
   const detour = !!here && to.kind !== 'col' && to.lane !== here.lane && !rides(s, 'nine');
-  return { fuel, short: need - fuel, detour, lead: 1 + (detour ? 1 : 0) + (need - fuel) };
+  return { detour, lead: 1 + (detour ? 1 : 0) };
 }
 
 /** Pourquoi on ne peut pas partir là-bas, ou null. */
@@ -313,7 +308,7 @@ export function lingerProblem(s: GameState, what: Linger, world?: Ctx['world']):
       )
       ? null
       : 'Tout le monde est en forme.';
-  if (road.site?.kind !== 'gisement' && road.site?.kind !== 'epave') return 'Rien à fouiller ici.';
+  if (road.site?.kind !== 'epave') return 'Rien à fouiller ici.';
   return (road.site.digs ?? 0) >= MAX_DIGS ? 'Il ne reste rien.' : null;
 }
 
@@ -339,14 +334,9 @@ export function linger(ctx: Ctx, what: Linger): void {
   }
   if (!road.site) return;
   road.site = { ...road.site, digs: (road.site.digs ?? 0) + 1 };
-  if (road.site.kind === 'gisement') road.fuel += 2;
-  else if (s.survival?.works)
+  if (s.survival?.works)
     s.survival.works = { ...s.survival.works, points: s.survival.works.points + 3 };
-  log(
-    ctx,
-    'info',
-    `On fouille encore : ${road.site.kind === 'gisement' ? '2 braise' : '3 pièces'}. La nuit gagne un cran.`,
-  );
+  log(ctx, 'info', 'On fouille encore : 3 ferraille. La nuit gagne un cran.');
 }
 
 export const startLead = (degree: number | undefined): number =>

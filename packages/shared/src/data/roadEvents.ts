@@ -150,7 +150,7 @@ const TOLD: readonly RoadEvent[] = [
       o('ignorer', 'Regarder devant', {
         text: 'C’est ce qu’il fait aussi. Au soir, le registre compte une mesure de braise de plus.',
         flag: 'jumeau-1',
-        fuel: 1,
+        lead: 1,
       }),
     ],
   },
@@ -165,7 +165,7 @@ const TOLD: readonly RoadEvent[] = [
         text: 'Tout est à la bonne taille.',
         flag: 'jumeau-2',
         thing: true,
-        fuel: 1,
+        lead: 1,
       }),
       o(
         'repondre',
@@ -182,7 +182,7 @@ const TOLD: readonly RoadEvent[] = [
         text: 'Ça brûle bleu. Très loin au sud, quelqu’un tousse.',
         flag: 'jumeau-2',
         rep: ['eteints', -1],
-        fuel: 2,
+        lead: 1,
       }),
     ],
   },
@@ -235,7 +235,7 @@ const TOLD: readonly RoadEvent[] = [
         text: 'Rien ne manque, le lendemain. C’est assez rare pour qu’on le remarque.',
         flag: 'jumeau-3',
         works: 6,
-        fuel: 2,
+        lead: 1,
         heal: 10,
       }),
       o('note', 'Écrire une question au dos', {
@@ -351,7 +351,7 @@ const TOLD: readonly RoadEvent[] = [
         {
           text: 'Deux mesures, et une cicatrice propre. Elle demande ce qu’on fait, d’habitude, le vendredi.',
           flag: 'lettres-3',
-          fuel: 2,
+          lead: 1,
           rep: ['deteles', 1],
         },
         {
@@ -359,7 +359,7 @@ const TOLD: readonly RoadEvent[] = [
           ko: {
             text: 'Ça part de travers, sans exploser. On rit beaucoup trop fort, après.',
             flag: 'lettres-3',
-            fuel: 1,
+            lead: 1,
             harm: { count: 2, sides: 6 },
           },
         },
@@ -460,7 +460,7 @@ const TOLD: readonly RoadEvent[] = [
       o('jeter', 'Les jeter du convoi', {
         text: 'Elles retombent à l’intérieur.',
         harm: { count: 2, sides: 6 },
-        fuel: 2,
+        lead: 1,
         flag: 'courrier-3',
       }),
     ],
@@ -576,7 +576,7 @@ const TOLD: readonly RoadEvent[] = [
         text: 'Le faux convoi sera pendu par contumace. Il laisse une veuve, apparemment.',
         flag: 'dossier-2',
         gold: 30,
-        fuel: 2,
+        lead: 1,
         rep: ['compagnie', -2],
       }),
     ],
@@ -757,7 +757,7 @@ const TOLD: readonly RoadEvent[] = [
           lead: -1,
           rep: ['deteles', 2],
         },
-        { cost: { fuel: 1 } },
+        { cost: { lead: 1 } },
       ),
       o(
         'plan',
@@ -854,8 +854,6 @@ const TOLD: readonly RoadEvent[] = [
       o('paume', 'Descendre au creux de la paume', {
         text: 'La braise y affleure. Et une phrase gravée, à hauteur d’enfant : « Il a dit qu’il avait mal au bras. »',
         flag: 'dieu-2',
-        fuel: 3,
-        lead: -1,
       }),
       o(
         'chapelle',
@@ -1259,7 +1257,7 @@ const TOLD: readonly RoadEvent[] = [
         'Proposer de partager',
         {
           text: 'Cinq parts, au burin. Tout le monde se croit volé : c’est donc juste.',
-          fuel: 2,
+          lead: 1,
           rep: ['ferrailleurs', 1],
           also: ['compagnie', 1],
         },
@@ -1267,14 +1265,14 @@ const TOLD: readonly RoadEvent[] = [
           check: { skill: 'diplomacy', dc: 20 },
           ko: {
             text: 'La réunion tourne court. On repart avec des miettes et un œil noir.',
-            fuel: 1,
+            lead: 1,
             harm: { count: 2, sides: 6 },
           },
         },
       ),
       o('rafler', 'Le rafler en roulant', {
         text: 'Grand-Mère se baisse sans ralentir. Derrière, quatre équipages découvrent qu’ils ont un ennemi commun.',
-        fuel: 5,
+        lead: 2,
         trouble: true,
         rep: ['cavaliers', -1],
         also: ['ferrailleurs', -1],

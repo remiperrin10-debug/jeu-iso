@@ -43,8 +43,7 @@ export function fxLines(fx: FootFx): [string, boolean][] {
   };
   if (fx.fight) out.push(['Un combat', false]);
   add(fx.gold, (k) => `${k} po`);
-  add(fx.works, (k) => many(k, 'pièce'));
-  add(fx.fuel, (k) => `${k} braise`);
+  add(fx.works, (k) => `${k} ferraille`);
   add(fx.lead, (k) => many(k, 'cran') + ' d’avance');
   add(fx.heal, (k) => `${k} PV à chacun`);
   add(fx.beast, (k) => `${k} PV à Grand-Mère`);
@@ -98,8 +97,7 @@ export function hintsOf(fx: FootFx | undefined): [string, boolean][] {
   };
   if (fx.fight) out.push(['Il faudra se battre', false]);
   both(fx.gold, 'De l’or', 'De l’or perdu');
-  both(fx.works, 'Des pièces', 'Des pièces perdues');
-  both(fx.fuel, 'De la braise', 'De la braise perdue');
+  both(fx.works, 'De la ferraille', 'De la ferraille perdue');
   both(fx.lead, 'Du temps gagné', 'Du temps perdu');
   both(fx.heal, 'De quoi souffler', 'Tout le monde y laisse des plumes');
   both(fx.beast, 'Du bien à Grand-Mère', 'Du mal à Grand-Mère');
@@ -149,7 +147,6 @@ export function applyFx(ctx: Ctx, road: RoadState, fx: FootFx, who: Creature): [
   if (s.survival && works && fx.works)
     s.survival.works = { ...works, points: Math.max(0, works.points + fx.works) };
   if (fx.gold) moveGold(ctx, fx.gold);
-  if (fx.fuel) road.fuel = Math.max(0, road.fuel + fx.fuel);
   if (fx.lead && road.trip) road.trip.lead = Math.max(1, road.trip.lead + fx.lead);
   if (fx.heal)
     for (const c of team)
@@ -206,7 +203,7 @@ function salvage(ctx: Ctx, whole = false): void {
     const n = whole ? 8 : 3;
     if (s.survival?.works)
       s.survival.works = { ...s.survival.works, points: s.survival.works.points + n };
-    log(ctx, 'info', `Pas la place : on en tire ${n} pièces.`);
+    log(ctx, 'info', `Pas la place : on en tire ${n} ferraille.`);
     return;
   }
   addWagon(ctx, kind);

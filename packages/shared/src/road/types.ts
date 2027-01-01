@@ -262,7 +262,7 @@ export type HaltAct =
   | { do: 'pilot'; pilot: string }
   | { do: 'train' }
   | { do: 'feed' }
-  | { do: 'swap'; give: 'works' | 'fuel' | 'gold' | 'scrap' }
+  | { do: 'swap'; give: 'gold' | 'scrap' }
   /** Un article, pour l'un des vôtres ; une carte. */
   | { do: 'good'; item: string; forId?: string }
   /** Vendre un objet du sac de l'un des vôtres. */
@@ -281,6 +281,8 @@ export type HaltAct =
 export type RoadOrder = 'steady' | 'weave' | 'brake' | 'gallop' | 'swerve';
 /** Allure du convoi : elle gêne les attaques de tout le monde. */
 export type RoadPace = 'steady' | 'rough' | 'bolt';
+/** Un ordre du pilote réussit toujours : faible, normal ou fort. */
+export type OrderGrade = 'weak' | 'normal' | 'strong';
 
 /** Une Mèche allumée vise cette case : elle y sautera à son prochain tour. */
 export interface Fuse {
@@ -316,8 +318,8 @@ export interface RoadParley {
   /** Déjà tenté (une fois chacun). */
   bargained?: boolean;
   spoke?: boolean;
-  /** Prix demandé : le dernier wagon, ou deux mesures de braise après un marchandage réussi. */
-  price: 'wagon' | 'braise';
+  /** Prix demandé : le dernier wagon, ou de la ferraille après un marchandage réussi. */
+  price: 'wagon' | 'ferraille';
   /** Wagons demandés (1 par défaut ; 2 la seconde fois). */
   count?: number;
   /** Ce que la dernière tentative a donné. */
@@ -340,6 +342,8 @@ export interface GivenOrder {
   by: string;
   kind: RoadOrder;
   failed?: boolean;
+  /** Qualité de l'ordre : il réussit toujours, plus ou moins bien. */
+  grade?: OrderGrade;
 }
 
 /** Une aventure en cours : on la découvre pas à pas (road/encounters.ts). */
@@ -498,8 +502,6 @@ export interface RoadState {
   /** Bilan des poursuites déjà passées. */
   total?: RoadTally;
   vehicles: RoadVehicle[];
-  /** Mesures de braise. */
-  fuel: number;
   pace: RoadPace;
   /** L'ordre du siège : le dernier, et le round où il l'a été (Treize en donne en plus). */
   order?: GivenOrder;

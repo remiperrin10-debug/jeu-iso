@@ -19,19 +19,16 @@ export interface Pilot {
   /** Ce qu'il sait faire, et ce que cela coûte. */
   strong: string;
   weak?: string;
-  /** Écart au DD de chaque ordre (négatif : plus facile). */
+  /**
+   * Ce que chaque ordre lui pèse (négatif : il lui vient bien). À −4 l'ordre est fort, à +4 il est
+   * faible ; le reste (ordre répété, pilote formé, humeur de Grand-Mère) s'y ajoute.
+   */
   dc?: Partial<Record<RoadOrder, number>>;
-  /** Ordres qui lui demandent moins de braise. */
-  freeFuel?: boolean;
-  /** Dés de l'embardée (4 pour les autres). */
-  swerveDice?: number;
-  /** DD des sauts quand il louvoie (18 pour les autres). */
-  weaveDc?: number;
+  /** Son galop ne secoue personne : pas de −2 aux attaques. */
+  smooth?: boolean;
   /** Tenir droit : attaque et CA des nôtres sur le convoi. */
   steady?: { attack: number; ac: number };
-  /** Grand-Mère ne s'emballe pas sur un échec critique. */
-  calm?: boolean;
-  /** Le même ordre deux rounds de suite ne lui coûte rien. */
+  /** Le même ordre deux rounds de suite ne l'affaiblit pas. */
   fickle?: boolean;
 }
 
@@ -52,7 +49,9 @@ export const PILOTS: readonly Pilot[] = [
     called: 'le Cocher aguerri',
     cost: 30,
     role: 'Trente ans de route',
-    strong: 'Tous les ordres réussissent plus souvent, et Grand-Mère gagne 15 PV.',
+    strong:
+      'Ses ordres deviennent forts plus vite, et les répéter ne les affaiblit pas. Grand-Mère gagne 15 PV.',
+    dc: { weave: -2, brake: -2, gallop: -2, swerve: -2 },
   },
   {
     id: 'cocher-rixe',
@@ -60,10 +59,9 @@ export const PILOTS: readonly Pilot[] = [
     called: 'Rixe',
     cost: 15,
     role: 'Casse-cou',
-    strong: 'Embardée : plus facile, et 6d8 au lieu de 4d8.',
+    strong: 'Embardée forte : 6d8 au lieu de 4d8.',
     weak: 'Tenir droit ne donne pas de bonus aux attaques.',
     dc: { swerve: -4 },
-    swerveDice: 6,
     steady: { attack: 0, ac: 0 },
   },
   {
@@ -72,11 +70,10 @@ export const PILOTS: readonly Pilot[] = [
     called: 'le Vieux Sillon',
     cost: 15,
     role: 'Prudent',
-    strong: 'Tenir droit donne aussi +1 à la CA. Grand-Mère ne s’emballe jamais sur un ordre raté.',
-    weak: 'Galop et embardée plus difficiles.',
+    strong: 'Tenir droit donne aussi +1 à la CA.',
+    weak: 'Galop et embardée faibles.',
     dc: { gallop: 4, swerve: 4 },
     steady: { attack: 1, ac: 1 },
-    calm: true,
   },
   {
     id: 'cocher-murmure',
@@ -84,10 +81,10 @@ export const PILOTS: readonly Pilot[] = [
     called: 'Murmure',
     cost: 15,
     role: 'Parle aux bêtes',
-    strong: 'Freiner et galoper plus facilement, et le galop ne coûte pas de braise.',
+    strong: 'Frein et galop forts, et son galop ne secoue personne (pas de −2 aux attaques).',
     weak: 'Fragile : Grand-Mère perd 15 PV.',
     dc: { brake: -4, gallop: -4 },
-    freeFuel: true,
+    smooth: true,
   },
   {
     id: 'cocher-anguille',
@@ -95,11 +92,9 @@ export const PILOTS: readonly Pilot[] = [
     called: 'Anguille',
     cost: 15,
     role: 'Contrebandière',
-    strong:
-      'Louvoyer plus facilement, et les sauts passent au DD 22. Peut répéter un ordre sans malus.',
-    weak: 'Freiner plus difficile, et Grand-Mère perd 5 PV.',
+    strong: 'Zigzag fort : les sauts passent au DD 22. Peut répéter un ordre sans l’affaiblir.',
+    weak: 'Frein faible, et Grand-Mère perd 5 PV.',
     dc: { weave: -4, brake: 4 },
-    weaveDc: 22,
     fickle: true,
   },
 ];

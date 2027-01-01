@@ -195,9 +195,10 @@ export function footProblem(
   if (who && !near.includes(who)) return `${who.name} est trop loin.`;
   if (spot.crans > 0 && (road.trip?.lead ?? 99) <= spot.crans) return 'La nuit est trop proche.';
   if ((s.survival?.works?.points ?? 0) < (option.cost?.works ?? 0))
-    return `Il faut ${option.cost?.works} pièces.`;
+    return `Il faut ${option.cost?.works} ferraille.`;
   if (s.money < (option.cost?.gold ?? 0) * 100) return `Il faut ${option.cost?.gold} po.`;
-  if (road.fuel < (option.cost?.fuel ?? 0)) return `Il faut ${option.cost?.fuel} braise.`;
+  if ((road.trip?.lead ?? 99) <= spot.crans + (option.cost?.lead ?? 0))
+    return 'La nuit est trop proche.';
   const rider = option.ok.passenger ?? option.ko?.spoils?.passenger;
   return rider ? seatProblem(s, rider) : null;
 }
@@ -212,8 +213,7 @@ export function tryFoot(ctx: Ctx, i: number, optionId: string, whoId?: string): 
   const who = s.creatures.find((c) => c.id === whoId) ?? whoIsNear(s, i)[0];
   const why = footProblem(s, i, option, who);
   if (why || !who) fail('not_allowed', why ?? 'Personne n’est là.');
-  if (road.trip) road.trip.lead -= spot.crans;
-  road.fuel -= option.cost?.fuel ?? 0;
+  if (road.trip) road.trip.lead -= spot.crans + (option.cost?.lead ?? 0);
   if (option.cost?.works && s.survival?.works)
     s.survival.works = { ...s.survival.works, points: s.survival.works.points - option.cost.works };
   if (option.cost?.gold) {

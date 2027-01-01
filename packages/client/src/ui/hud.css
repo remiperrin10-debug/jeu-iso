@@ -554,6 +554,33 @@
     box-shadow: 0 0 0 0 transparent;
   }
 }
+/* Un jet et une question en même temps : le dé à gauche, la question à droite, sans se recouvrir
+   (demande de Rémi, 01/01/2027). */
+@media (min-width: 900px) {
+  body.asking .tk.fight {
+    left: 12px;
+    transform: none;
+    width: min(var(--tk-w, 900px), calc(50vw - 18px));
+  }
+  body.asking .rp {
+    left: auto;
+    right: 12px;
+    transform: none;
+    width: min(820px, calc(50vw - 18px));
+  }
+  body.asking .rp.rp-new {
+    animation: rp-new-right 0.45s ease-out;
+  }
+}
+@keyframes rp-new-right {
+  0% {
+    transform: translateY(14px);
+    box-shadow: 0 0 0 4px #ffe9ae;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
 .rp .rp-before {
   margin: 0 0 6px;
   font-size: 15px;
@@ -727,7 +754,9 @@
   border-radius: 4px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
   color: #ecdfc4;
-  font: 14px/1.35 'Texte Jeu', sans-serif;
+  font:
+    14px/1.35 'Texte Jeu',
+    sans-serif;
   white-space: pre-line;
   pointer-events: none;
 }

@@ -4,7 +4,6 @@ import {
   DEGREES,
   FIRST_WAGONS,
   MAX_DEGREE,
-  START_FUEL,
   START_GOLD,
   START_WORKS,
   WAGONS,
@@ -88,7 +87,7 @@ export function roadStartPicker(now: RoadStart, set: (x: RoadStart) => void): HT
     h(
       'p',
       { class: 'gp-hint' },
-      `Vous partez avec ${START_GOLD} po, ${START_WORKS} pièces et ${START_FUEL} braise, à dépenser à l’écran suivant : améliorations, armes de wagon, barbelés, étagère à projectiles.`,
+      `Vous partez avec ${START_GOLD} po et ${START_WORKS} ferraille, à dépenser à l’écran suivant : améliorations, armes de wagon, barbelés, étagère à projectiles.`,
     ),
     ...(degreeOpen(1)
       ? [

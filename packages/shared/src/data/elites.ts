@@ -108,7 +108,7 @@ export const PRIZE_EVENTS: readonly RoadEvent[] = [
       {
         id: 'braise',
         name: 'Vider les pots',
-        ok: { text: 'Quatre pots pleins, bien fermés. Un homme soigneux.', fuel: 5 },
+        ok: { text: 'Quatre pots pleins, bien fermés. Un homme soigneux.', lead: 2 },
       },
       {
         id: 'garder',
@@ -154,7 +154,7 @@ export const PRIZE_EVENTS: readonly RoadEvent[] = [
       {
         id: 'quete',
         name: 'Le tronc de la quête',
-        ok: { text: 'Il est lourd. On avait la foi, sur ce char.', gold: 25, fuel: 2 },
+        ok: { text: 'Il est lourd. On avait la foi, sur ce char.', gold: 25, lead: 1 },
       },
       {
         id: 'soeurs',

@@ -57,6 +57,7 @@ import {
   GRAB_EDGE_DC,
   cutBridgeProblem,
   ORDERS,
+  RIG_WORKS,
   degreeChances,
   driveProblem,
   hookInReach,
@@ -161,7 +162,6 @@ import {
   ridersOf,
   steerChoices,
   steerProblem,
-  orderFuel,
   FORGE_HP,
   HOSE_FEET,
   RIG_DC,
@@ -175,7 +175,8 @@ import {
   SITE_COST,
   WORK_DC,
   eventBonus,
-  orderSkill,
+  orderQuality,
+  GRADES,
   sceneOf,
   siteProblem,
   orderForecast,
@@ -669,21 +670,18 @@ export class CombatHud extends Phaser.Scene {
       this.beastActions(me, list);
       return this.wagonActions(me, list, noAction);
     }
-    const world = this.session.world;
     const order = (kind: RoadOrder, side?: RoadSide): ActionButton => {
       const def = ORDERS[kind];
-      const { label: how, bonus, dc } = orderSkill(s, world, me, kind);
-      const odds = degreeChances(bonus, dc);
-      const pct = Math.round((odds.success + odds.critSuccess) * 100);
       const why = driveProblem(s, me, kind, side) ?? undefined;
       const where = side ? ` au ${side === 'north' ? 'nord' : 'sud'}` : '';
-      const chance = kind === 'steady' ? 'sans jet' : `${pct} %`;
+      // Un ordre réussit toujours : on dit seulement s'il sera faible, normal ou fort.
+      const grade = kind === 'steady' ? '' : ` · ${GRADES[orderQuality(s, me, kind).grade]}`;
       const now = orderForecast(s, me, kind, side);
       return {
-        label: `${def.name}${where} ${'◆'.repeat(orderCost(s, me, kind))}${orderFuel(me, kind, s) ? ` · ${orderFuel(me, kind, s)} braise` : ''} · ${why ? why.replace(/\.$/, '') : chance}`,
+        label: `${def.name}${where} ${'◆'.repeat(orderCost(s, me, kind))}${why ? ` · ${why.replace(/\.$/, '')}` : grade}`,
         enabled: !why,
         ...(why ? { why } : {}),
-        tip: `${def.name}${where}\n${def.text}${kind === 'steady' ? '' : `\n${how} ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc} : ${pct} % de réussir ; échec critique : Grand-Mère s’emballe`}\nMaintenant : ${now.lines.join(' ; ')}`,
+        tip: `${def.name}${where}\n${def.text}\nMaintenant : ${now.lines.join(' ; ')}`,
         hover: (over) => this.game.events.emit('order-preview', over ? now.moves : null),
         run: () =>
           this.act({ type: 'drive', creatureId: me.id, order: kind, ...(side ? { side } : {}) }),
@@ -974,7 +972,7 @@ export class CombatHud extends Phaser.Scene {
       add(
         'grab',
         'Prendre la caisse',
-        `Sans jet : ${scene.each?.works ?? 0} pièces et ${scene.each?.fuel ?? 0} braise, si vous repartez avec. L’alerte est donnée.`,
+        `Sans jet : ${scene.each?.works ?? 0} ferraille, si vous repartez avec. L’alerte est donnée.`,
       );
   }
 
@@ -1014,10 +1012,12 @@ export class CombatHud extends Phaser.Scene {
       const cut = (rig: boolean): ActionButton => {
         const why =
           (left < (rig ? 2 : 1) ? `Il faut ${rig ? 2 : 1} action${rig ? 's' : ''}` : undefined) ??
-          (rig && road.fuel < 1 ? 'Plus de braise' : undefined);
+          (rig && (s.survival?.works?.points ?? 0) < RIG_WORKS
+            ? `Il faut ${RIG_WORKS} ferraille`
+            : undefined);
         return {
           label: rig
-            ? `Piéger et décrocher ◆◆ · 1 braise${why ? ` · ${why}` : ''}`
+            ? `Piéger et décrocher ◆◆ · ${RIG_WORKS} ferraille${why ? ` · ${why}` : ''}`
             : `Décrocher ◆${why ? ` · ${why}` : ''}`,
           enabled: !why,
           ...(why ? { why } : {}),
@@ -3138,7 +3138,7 @@ export class CombatHud extends Phaser.Scene {
       if (delayed) for (const o of [...face, ...tag, name, hp, bar]) o.setAlpha(0.55);
       // Il a pris quelque chose à vous : on doit savoir lequel rattraper.
       const loot =
-        !out && c.carries && c.carries.works + c.carries.fuel > 0 && this.textures.exists('ico-sac')
+        !out && c.carries && c.carries.works > 0 && this.textures.exists('ico-sac')
           ? [
               this.add.image(x + cardW - 14, 14, 'ico-sac').setDisplaySize(22, 22),
               this.add.rectangle(x + cardW - 14, 14, 24, 24).setStrokeStyle(1.5, 0xe0574a),

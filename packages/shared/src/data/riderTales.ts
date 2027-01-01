@@ -394,7 +394,7 @@ export const RIDER_TALES: Readonly<Record<RiderId, RiderTale>> = {
                 bond: 1,
                 fx: {
                   text: 'L’ébène brûle bleu, et longtemps.',
-                  fuel: 4,
+                  lead: 2,
                   heroPoint: true,
                   flag: 'ysolde-brulee',
                 },

@@ -52,6 +52,7 @@ import {
   wagonAct,
   wagonActCost,
   wagonActProblem,
+  RIG_WORKS,
 } from '../road/convoy.ts';
 import { cutHook, drive, hookInReach } from '../road/drive.ts';
 import { SITE_COST, rollAway, siteAct, siteProblem } from '../road/scene.ts';
@@ -1831,7 +1832,8 @@ function dispatchCombatIntent(
       notProne(c);
       const w = couplingInReach(ctx.s, c);
       if (!w || w.id !== intent.vehicleId) fail('not_allowed', 'Il faut être à l’attelage.');
-      if (intent.rig && (ctx.s.road?.fuel ?? 0) < 1) fail('not_allowed', 'Plus de braise.');
+      if (intent.rig && (ctx.s.survival?.works?.points ?? 0) < RIG_WORKS)
+        fail('not_allowed', `Il faut ${RIG_WORKS} ferraille.`);
       spend(ctx, cost);
       if (tryReactiveStrikes(ctx, c, 'décroche un wagon')) uncouple(ctx, c, w, !!intent.rig);
       return settle(ctx);

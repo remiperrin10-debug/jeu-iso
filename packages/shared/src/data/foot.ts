@@ -18,7 +18,6 @@ export interface FootFx {
   /** Pièces d'or. */
   gold?: number;
   works?: number;
-  fuel?: number;
   /** Crans rendus ou perdus. */
   lead?: number;
   /** PV rendus à toute l'équipe (négatif : perdus). */
@@ -57,7 +56,7 @@ export interface FootOption {
   id: string;
   name: string;
   /** `lead` : en crans. */
-  cost?: { works?: number; fuel?: number; gold?: number; lead?: number };
+  cost?: { works?: number; gold?: number; lead?: number };
   check?: { skill: EventCheck; dc: number };
   ok: FootFx;
   crit?: FootFx;
@@ -128,11 +127,11 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
             id: 'pinces',
             name: 'La sortir avec les pinces',
             check: { skill: 'crafting', dc: 18 },
-            ok: { text: 'Deux morceaux gros comme le poing.', fuel: 2 },
-            crit: { text: 'Toute la charge vient d’un bloc, sans une étincelle.', fuel: 3 },
+            ok: { text: 'Deux morceaux gros comme le poing.', lead: 1 },
+            crit: { text: 'Toute la charge vient d’un bloc, sans une étincelle.', lead: 1 },
             ko: {
               text: 'La grille cède. Un morceau, et des cloques.',
-              fuel: 1,
+              lead: 1,
               harm: { count: 2, sides: 6 },
             },
           },
@@ -140,8 +139,8 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
             id: 'main',
             name: 'Y mettre la main, vite',
             check: { skill: 'reflex', dc: 20 },
-            ok: { text: 'Plus vite que la douleur.', fuel: 3 },
-            ko: { text: 'Moins vite que la douleur.', fuel: 1, harm: { count: 4, sides: 6 } },
+            ok: { text: 'Plus vite que la douleur.', lead: 1 },
+            ko: { text: 'Moins vite que la douleur.', lead: 1, harm: { count: 4, sides: 6 } },
           },
         ],
       },
@@ -383,11 +382,11 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
             id: 'signer',
             name: 'Signer comme si l’on travaillait ici',
             check: { skill: 'deception', dc: 18 },
-            ok: { text: 'On vous aide même à porter.', works: 6, fuel: 1 },
+            ok: { text: 'On vous aide même à porter.', works: 6, lead: 1 },
             crit: {
               text: 'On vous aide à porter, et on vous demande des nouvelles du siège.',
               works: 8,
-              fuel: 2,
+              lead: 1,
             },
             ko: {
               text: 'On vous demande le prénom du chef de poste. Vous partez avec ce que vous avez en main.',
@@ -422,8 +421,8 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
           },
           {
             id: 'nouvelles',
-            name: 'Lui payer les nouvelles en braise',
-            cost: { fuel: 1 },
+            name: 'Lui payer les nouvelles en ferraille',
+            cost: { works: 2 },
             ok: { text: 'Il trace un chemin dans le sable, puis l’efface du pied.', lead: 1 },
           },
         ],
@@ -467,9 +466,9 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
             id: 'tailler',
             name: 'Tailler au burin',
             check: { skill: 'crafting', dc: 18 },
-            ok: { text: 'L’os se défend moins qu’on ne croit.', fuel: 4 },
-            crit: { text: 'Une esquille entière. Elle éclaire à travers le sac.', fuel: 6 },
-            ko: { text: 'L’os se défend.', fuel: 2, harm: { count: 2, sides: 6 } },
+            ok: { text: 'L’os se défend moins qu’on ne croit.', lead: 2 },
+            crit: { text: 'Une esquille entière. Elle éclaire à travers le sac.', lead: 3 },
+            ko: { text: 'L’os se défend.', lead: 1, harm: { count: 2, sides: 6 } },
           },
           {
             id: 'ecouter',
@@ -477,12 +476,12 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
             check: { skill: 'will', dc: 20 },
             ok: {
               text: 'Le dieu pensait à quelqu’un. Vous l’oubliez aussitôt, mais quelque chose reste.',
-              fuel: 2,
+              lead: 1,
               heroPoint: true,
             },
             ko: {
               text: 'Le dieu pensait à quelqu’un. C’était vous.',
-              fuel: 2,
+              lead: 1,
               harm: { count: 3, sides: 6 },
             },
           },
@@ -525,7 +524,7 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
           {
             id: 'braise',
             name: 'Y laisser une braise',
-            cost: { fuel: 1 },
+            cost: { lead: 1 },
             ok: {
               text: 'Les dents se rangent d’elles-mêmes. Grand-Mère, au loin, lève la tête.',
               beast: 20,
@@ -554,7 +553,7 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
             ok: {
               text: 'Un silence vexé. Puis on vous rend ce qu’on avait pris à d’autres.',
               works: 4,
-              fuel: 1,
+              lead: 1,
             },
             ko: {
               text: 'Elle n’aime pas qu’on l’imite.',
@@ -562,7 +561,7 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
               spoils: {
                 text: 'Derrière l’os, les sacs de tous ceux qui ont répondu.',
                 works: 5,
-                fuel: 1,
+                lead: 1,
               },
             },
           },
@@ -575,7 +574,7 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
               spoils: {
                 text: 'Derrière l’os, les sacs de tous ceux qui sont venus voir.',
                 thing: true,
-                fuel: 2,
+                lead: 1,
               },
             },
           },
@@ -767,7 +766,7 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
           {
             id: 'bruler',
             name: 'Y verser une braise',
-            cost: { fuel: 1 },
+            cost: { lead: 1 },
             ok: {
               text: 'Une flamme haute, très droite, et un soupir. Les murs tiédissent. On dort bien, à côté.',
               heal: 20,

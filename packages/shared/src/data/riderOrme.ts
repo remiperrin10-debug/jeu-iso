@@ -222,7 +222,7 @@ export const ORME_TALE: RiderTale = {
               bond: -1,
               fx: {
                 text: 'Elle brûle longtemps, et elle sent la pluie. Les braises sont belles, rondes, et personne ne plaisante en les ramassant.',
-                fuel: 6,
+                lead: 3,
                 flag: 'orme-braise',
               },
             }),

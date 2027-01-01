@@ -31,7 +31,7 @@ export function signsOfFx(fx: FootFx | undefined): SignId[] {
   const out: SignId[] = [];
   if ((fx.gold ?? 0) > 0) out.push('or');
   if ((fx.works ?? 0) > 0 || (fx.wagon ?? 0) > 0 || fx.oldWagon) out.push('metal');
-  if ((fx.fuel ?? 0) > 0) out.push('braise');
+  if ((fx.lead ?? 0) > 0) out.push('braise');
   if ((fx.heal ?? 0) > 0 || (fx.beast ?? 0) > 0) out.push('repos');
   if (fx.thing || fx.card || fx.find) out.push('objet');
   if (fx.guard || fx.passenger) out.push('gens');

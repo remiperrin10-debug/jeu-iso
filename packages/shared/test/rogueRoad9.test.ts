@@ -1,7 +1,6 @@
 /** Rogue Riders, après le test joueur du 27/12/2026 : bugs, frein et galop, Treize, jets hors combat. */
 import { describe, expect, it } from 'vitest';
 import {
-  REPEAT_DC,
   ahead,
   applyIntent,
   carsOf,
@@ -18,7 +17,7 @@ import {
   offerReroll,
   onConvoy,
   orderForecast,
-  orderSkill,
+  orderQuality,
   roadEventById,
   seedState,
   slotX,
@@ -105,11 +104,11 @@ describe('Freiner et galoper', () => {
     const s = facing('meute');
     const me = pilot(s);
     const round = s.combat?.round ?? 1;
-    const dc = orderSkill(s, worldFor(world, s), me, 'gallop').dc;
+    expect(orderQuality(s, me, 'gallop').grade).toBe('normal');
     road(s).given = [{ round: round - 1, by: 'x', kind: 'brake' }];
     expect(isRepeat(s, 'gallop')).toBe(true);
     expect(isRepeat(s, 'weave')).toBe(false);
-    expect(orderSkill(s, worldFor(world, s), me, 'gallop').dc).toBe(dc + REPEAT_DC);
+    expect(orderQuality(s, me, 'gallop').grade).toBe('weak');
     road(s).given = [{ round: round - 2, by: 'x', kind: 'brake' }];
     expect(isRepeat(s, 'gallop')).toBe(false);
   });

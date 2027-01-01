@@ -7,7 +7,6 @@ import {
   MAX_DIGS,
   PURSUITS,
   START_LEAD,
-  TRIP_FUEL,
   ahead,
   applyIntent,
   climbers,
@@ -106,24 +105,21 @@ describe('La carte', () => {
     }
   });
 
-  it('fait payer la braise, le détour et le manque', () => {
+  it('fait payer l’étape et le détour, en crans seulement', () => {
     const s = fresh();
     const t = trip(s);
     const first = ahead(t)[0] as Stop;
-    expect(road(s).fuel).toBe(TRIP_FUEL);
-    expect(travelCost(s, first)).toEqual({ fuel: 1, short: 0, detour: false, lead: 1 });
+    expect(travelCost(s, first)).toEqual({ detour: false, lead: 1 });
     t.at = first.id;
     const same = { ...first, leg: 2, kind: 'marchand' as const };
     const other = { ...same, lane: (first.lane === 0 ? 1 : 0) as Stop['lane'] };
     expect(travelCost(s, same).lead).toBe(1);
     expect(travelCost(s, other)).toMatchObject({ lead: 2, detour: true });
-    road(s).fuel = 0;
-    expect(travelCost(s, same)).toEqual({ fuel: 0, short: 1, detour: false, lead: 2 });
-    road(s).fuel = 4;
+    // Un grand convoi ne coûte plus rien de plus.
     const extra = wagonsOf(s)[0];
     if (!extra) throw new Error();
     road(s).vehicles.push({ ...extra, id: 'w4' }, { ...extra, id: 'w5' });
-    expect(travelCost(s, same)).toMatchObject({ fuel: 2, lead: 1 });
+    expect(travelCost(s, same)).toEqual({ detour: false, lead: 1 });
   });
 
   it('refuse un lieu sans piste, et de partir avant la montée de niveau', () => {
@@ -154,14 +150,16 @@ describe('Les lieux', () => {
     expect(haltProblem(shop, { do: 'guard' })).toBeNull();
   });
 
-  it('laisse fouiller deux fois, un cran chacune', () => {
-    let s = goTo(fresh(), 'gisement');
-    // Une braise pour venir, deux au pied de l'os.
-    expect(road(s).fuel).toBe(TRIP_FUEL - 1 + 2);
+  it('l’os du dieu rend le cran de l’étape ; l’épave se fouille deux fois, un cran chacune', () => {
+    const bone = goTo(fresh(), 'gisement');
+    expect(trip(bone).lead).toBe(START_LEAD);
+    expect(haltProblem(bone, { do: 'linger', what: 'dig' })).toMatch(/Rien à fouiller/);
+    let s = goTo(fresh(), 'epave');
     const lead = trip(s).lead;
     expect(lead).toBe(START_LEAD - 1);
+    const had = s.survival?.works?.points ?? 0;
     for (let i = 0; i < MAX_DIGS; i++) s = act(s, { do: 'linger', what: 'dig' });
-    expect(road(s).fuel).toBe(TRIP_FUEL + 1 + 4);
+    expect(s.survival?.works?.points).toBe(had + 3 * MAX_DIGS);
     expect(trip(s).lead).toBe(lead - MAX_DIGS);
     expect(haltProblem(s, { do: 'linger', what: 'dig' })).toMatch(/reste rien/);
   });
@@ -201,7 +199,7 @@ describe('Les combats et les niveaux', () => {
     expect(road(s).site?.kind).toBe('victoire');
     expect(road(s).market).toBeUndefined();
     expect(trip(s).wins).toBe(1);
-    expect(road(s).gains?.join()).toMatch(/pièces/);
+    expect(road(s).gains?.join()).toMatch(/ferraille/);
   });
 
   it('1000 XP par niveau, environ trois combats : le héros et ses recrues', () => {

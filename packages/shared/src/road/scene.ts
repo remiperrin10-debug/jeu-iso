@@ -64,14 +64,12 @@ export function openScene(ctx: Ctx, road: RoadState, id: Scene['id']): void {
 
 export function choiceCost(c: SceneChoice): {
   works: number;
-  fuel: number;
   lead: number;
   gold: number;
 } {
   return {
     gold: c.cost?.gold ?? 0,
     works: c.cost?.works ?? 0,
-    fuel: c.cost?.fuel ?? 0,
     lead: c.cost?.lead ?? 0,
   };
 }
@@ -86,9 +84,8 @@ export function choiceProblem(s: GameState, c: SceneChoice): string | null {
   if (c.friend && !signed && repOf(s, scene.faction) < 1)
     return `Il faudrait que ${faction.the} ${faction.likes}.`;
   const cost = choiceCost(c);
-  if ((s.survival?.works?.points ?? 0) < cost.works) return `Il faut ${cost.works} pièces.`;
+  if ((s.survival?.works?.points ?? 0) < cost.works) return `Il faut ${cost.works} ferraille.`;
   if (s.money < cost.gold * 100) return `Il faut ${cost.gold} po.`;
-  if (road.fuel < cost.fuel) return `Il faut ${cost.fuel} braise.`;
   if (cost.lead > 0 && (road.trip?.lead ?? 0) <= cost.lead) return 'La nuit est trop proche.';
   return null;
 }
@@ -345,7 +342,6 @@ function giveBack(ctx: Ctx, c: Creature): void {
   const { road, survival } = ctx.s;
   if (!c.carries || !road || !survival?.works) return;
   survival.works = { ...survival.works, points: survival.works.points + c.carries.works };
-  road.fuel += c.carries.fuel;
   log(ctx, 'info', `${c.name} lâche ce qu’il emportait : vous le récupérez.`);
   delete c.carries;
 }
@@ -457,16 +453,9 @@ export function siteAct(ctx: Ctx, c: Creature, act: SiteAct): void {
     }
     case 'steal': {
       const n = Math.min(STEAL_WORKS, works?.points ?? 0);
-      const f = n === 0 ? Math.min(1, road.fuel) : 0;
       if (works && s.survival) s.survival.works = { ...works, points: works.points - n };
-      road.fuel -= f;
-      c.carries = { works: n, fuel: f };
-      if (n + f > 0)
-        call(
-          ctx,
-          `On vous vole ! ${c.name} : ${n ? `${n} pièce${n > 1 ? 's' : ''}` : '1 braise'}`,
-          'bad',
-        );
+      c.carries = { works: n };
+      if (n > 0) call(ctx, `On vous vole ! ${c.name} : ${n} ferraille`, 'bad');
       else log(ctx, 'info', `${c.name} fouille, et ne trouve rien.`);
       return;
     }
@@ -477,7 +466,7 @@ export function siteAct(ctx: Ctx, c: Creature, act: SiteAct): void {
     }
     case 'flee': {
       const from = toPos(c.pos);
-      if (c.carries && c.carries.works + c.carries.fuel > 0)
+      if (c.carries && c.carries.works > 0)
         call(ctx, `${c.name} disparaît avec ce qu’il a pris.`, 'bad');
       else log(ctx, 'info', `${c.name} disparaît.`);
       ctx.events.push({ type: 'fell', creatureId: c.id, from, to: null, away: 'fled' });
@@ -546,7 +535,7 @@ export function rollAway(ctx: Ctx): void {
 }
 
 /** Ce que l'on rapporte en plus du butin, ligne par ligne. */
-export function sceneSpoils(s: GameState): { works: number; fuel: number; why: string }[] {
+export function sceneSpoils(s: GameState): { works: number; why: string }[] {
   const sc = s.road?.scene;
   const scene = sceneOf(s);
   if (!sc || !scene?.each) return [];
@@ -558,7 +547,6 @@ export function sceneSpoils(s: GameState): { works: number; fuel: number; why: s
     ? [
         {
           works: scene.each.works * n,
-          fuel: scene.each.fuel * n,
           why:
             scene.goal === 'rescue'
               ? `${n} rescapé${n > 1 ? 's' : ''}`

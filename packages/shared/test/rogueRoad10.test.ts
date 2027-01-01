@@ -38,7 +38,7 @@ import {
   engineSpent,
   spendEngine,
   openShop,
-  orderSkill,
+  orderQuality,
   ourGuns,
   pursuitWon,
   roadCardById,
@@ -246,13 +246,16 @@ describe('Les cartes', () => {
   it('les ordres : rênes, mesure, baguettes et tambour', () => {
     const s = facing('meute');
     const me = pilot(s);
-    const dc = orderSkill(s, worldFor(world, s), me, 'brake').dc;
     const round = s.combat?.round ?? 1;
     road(s).given = [{ round: round - 1, by: me.id, kind: 'brake' }];
     withCards(s, 'renes', 'mesure');
     giveFind(ctxOf(s), 'baguettes');
     expect(isRepeat(s, 'brake')).toBe(false);
-    expect(orderSkill(s, worldFor(world, s), me, 'brake').dc).toBe(dc - 2);
+    // Les baguettes effacent la répétition ; les rênes seules ne suffisent pas à rendre l'ordre fort.
+    expect(orderQuality(s, me, 'brake')).toMatchObject({
+      grade: 'normal',
+      why: ['+ rênes neuves'],
+    });
     road(s).order = { round, by: me.id, kind: 'steady' };
     expect(heldBonus(s)).toEqual({ attack: 1, ac: 1 });
     giveFind(ctxOf(s), 'tambour');

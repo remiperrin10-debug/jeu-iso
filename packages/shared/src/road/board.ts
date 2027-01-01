@@ -11,7 +11,6 @@ import type { Creature, GameState, World } from '../state/types.ts';
 import { pilotOfTemplate } from '../data/roadPilots.ts';
 import type { Pilot } from '../data/roadPilots.ts';
 import { onConvoy } from './layout.ts';
-import { moodOf } from './mood.ts';
 import { hasCard, hasFind } from './owned.ts';
 
 export const BOARD_DC = 18;
@@ -22,12 +21,15 @@ const driverTalent = (s: GameState): Pilot => {
   return pilotOfTemplate(s.creatures.find((c) => c.id === by)?.templateId);
 };
 
-/** DD des sauts d'un bord à l'autre, ce round-ci. */
-export const weaveDc = (s: GameState): number => driverTalent(s).weaveDc ?? BOARD_DC;
+/** DD des sauts d'un bord à l'autre, ce round-ci : 14, 18 ou 22 selon la qualité de l'ordre. */
+export const weaveDc = (s: GameState): number => {
+  const grade = s.road?.order?.kind === 'weave' ? s.road.order.grade : undefined;
+  return BOARD_DC + (grade === 'strong' ? 4 : grade === 'weak' ? -4 : 0);
+};
 
 /** Ce que l'allure tenue donne aux nôtres sur le convoi, ce round-ci. */
 export const heldBonus = (s: GameState): { attack: number; ac: number } =>
-  isHeld(s) && moodOf(s) !== 'hungry' ? steadyGift(s, driverTalent(s)) : { attack: 0, ac: 0 };
+  isHeld(s) ? steadyGift(s, driverTalent(s)) : { attack: 0, ac: 0 };
 
 /** « Tenir droit », talent, carte et tambour compris. */
 export function steadyGift(s: GameState, p: Pilot): { attack: number; ac: number } {

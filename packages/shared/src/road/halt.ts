@@ -1,7 +1,7 @@
 /**
- * Rogue Riders, lot 2 : la halte entre deux poursuites. Rien n'y est gratuit (Challenger) : les pièces
- * d'or paient les gens, les soins, les armes et les cartes ; les pièces, les wagons ; la braise fait
- * avancer et nourrit Grand-Mère.
+ * Rogue Riders, lot 2 : la halte entre deux poursuites. Rien n'y est gratuit (Challenger) : l'or paie
+ * les gens, les soins, les armes et les cartes ; la ferraille, les wagons et la mangeoire de
+ * Grand-Mère. Plus de braise depuis le 01/01/2027 (demande de Rémi) : seuls les crans comptent.
  */
 import { SPIKES, spikesProblem } from './spikes.ts';
 import { UNLOCKS } from '../data/starts.ts';
@@ -63,13 +63,12 @@ export const GUARD_GOLD = 15;
 export const TRAIN_GOLD = 30;
 /** 10 PV rendus à l'un des vôtres. */
 export const HEAL_GOLD = 4;
-export const FEED_FUEL = 1;
+/** Nourrir Grand-Mère, en ferraille (avant le 01/01/2027 : 1 braise). */
+export const FEED_WORKS = 2;
 /** La marmite des Brandon. */
 export const POT_HP = 12;
 /** Change : ce que l'on donne, ce que l'on reçoit. */
 export const SWAP = {
-  works: { give: 3, get: 1 },
-  fuel: { give: 1, get: 2 },
   gold: { give: 8, get: 1 },
   scrap: { give: 1, get: 4 },
 } as const;
@@ -119,7 +118,6 @@ export const pilotGold = (s: GameState, id: string): number =>
     : pilotOfTemplate(id).cost;
 
 const works = (s: GameState): number => s.survival?.works?.points ?? 0;
-const fuel = (s: GameState): number => s.road?.fuel ?? 0;
 const guards = (s: GameState): Creature[] =>
   s.creatures.filter(
     (c) => c.npcAlly && !c.helper && !c.dead && !isPilot(c.templateId) && !isLoosed(c),
@@ -240,25 +238,23 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
   if (!road || !run?.works) return;
   const p = pursuitOf(s);
   const gains: string[] = [];
-  const earn = (w: number, f: number, why: string, po = 0): void => {
-    if (!run.works || (w === 0 && f === 0 && po === 0)) return;
+  const earn = (w: number, why: string, po = 0): void => {
+    if (!run.works || (w === 0 && po === 0)) return;
     run.works = { ...run.works, points: run.works.points + w };
-    road.fuel += f;
     moveGold(ctx, po);
     gains.push(
-      `${why} : ${[...(po ? [`+${po} po`] : []), ...(w ? [`+${plural(w, 'pièce')}`] : []), ...(f ? [`+${f} braise`] : [])].join(', ')}`,
+      `${why} : ${[...(po ? [`+${po} po`] : []), ...(w ? [`+${w} ferraille`] : [])].join(', ')}`,
     );
   };
   if (!paid) {
-    earn(p.loot.works, p.loot.fuel, 'Trouvé sur la route', LOOT_GOLD[actOf(road.trip)]);
-    if (hasCard(s, 'caisse')) earn(0, 0, 'Double fond', 10);
-    if (hasCard(s, 'contrebande')) earn(0, 1, 'Contrebande');
-    if (hasCard(s, 'prime')) earn(0, 0, 'Prime à la chute', 3 * road.tally.thrown);
+    earn(p.loot.works, 'Trouvé sur la route', LOOT_GOLD[actOf(road.trip)]);
+    if (hasCard(s, 'caisse')) earn(0, 'Double fond', 10);
+    if (hasCard(s, 'contrebande')) earn(2, 'Contrebande');
+    if (hasCard(s, 'prime')) earn(0, 'Prime à la chute', 3 * road.tally.thrown);
     const scrap = Math.min(4, road.tally.chariots);
-    if (scrap)
-      earn(scrap, 0, `${plural(road.tally.chariots, 'char')} démonté${scrap > 1 ? 's' : ''}`);
+    if (scrap) earn(scrap, `${plural(road.tally.chariots, 'char')} démonté${scrap > 1 ? 's' : ''}`);
   }
-  for (const x of paid ? [] : sceneSpoils(s)) earn(x.works, x.fuel, x.why);
+  for (const x of paid ? [] : sceneSpoils(s)) earn(x.works, x.why);
   if (road.scene) {
     // Le décor s'en va : ce qui restait au sol aussi.
     s.traps = (s.traps ?? []).filter((t) => t.mapId !== ROAD_MAP || onDeck(s, t.pos));
@@ -274,9 +270,9 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
     }
   }
   const water = working(s, 'citerne');
-  if (water) earn(0, 0, 'Eau vendue', water.up === 'b' ? 24 : 12);
+  if (water) earn(0, 'Eau vendue', water.up === 'b' ? 24 : 12);
   const shrine = working(s, 'chapelle');
-  if (shrine?.up === 'b') earn(0, Math.floor(kills / 5), 'Ossuaire');
+  if (shrine?.up === 'b') earn(2 * Math.floor(kills / 5), 'Ossuaire');
 
   const lifted = liftFallen(ctx);
   if (lifted.length > 0)
@@ -328,7 +324,7 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
   road.parley = {
     // Il a déjà baissé son prix pour ceux qu'il apprécie.
     ...(repIs(s, 'cavaliers') >= 1
-      ? { price: 'braise' as const, bargained: true }
+      ? { price: 'ferraille' as const, bargained: true }
       : { price: 'wagon' as const }),
     ...(road.paid ? { count: 2 } : {}),
   };
@@ -473,18 +469,13 @@ export function haltProblem(s: GameState, act: HaltAct, world?: World): string |
   if (!packing && !market && TRADE.includes(act.do)) return 'Il faut un marchand.';
   if (!packing && !market && ['upgrade', 'gear', 'spikes'].includes(act.do) && !working(s, 'forge'))
     return 'Il faut un marchand, ou une Forge.';
-  const pay = (n: number, what: 'works' | 'fuel'): string | null =>
-    (what === 'works' ? works(s) : fuel(s)) < n
-      ? what === 'works'
-        ? `Il faut ${plural(n, 'pièce')}.`
-        : `Il faut ${n} braise.`
-      : null;
+  const pay = (n: number): string | null => (works(s) < n ? `Il faut ${n} ferraille.` : null);
   const gold = (po: number): string | null => goldProblem(s, po * 100);
   switch (act.do) {
     case 'buy':
       if (!market?.wagons.includes(act.wagon)) return 'Ce wagon n’est pas à vendre.';
       if (wagonsOf(s).length >= MAX_WAGONS) return `${MAX_WAGONS} wagons au plus.`;
-      return pay(wagonPrice(s, act.wagon), 'works');
+      return pay(wagonPrice(s, act.wagon));
     case 'upgrade':
       return upgradeProblem(s, act.wagon);
     case 'gear':
@@ -501,18 +492,18 @@ export function haltProblem(s: GameState, act: HaltAct, world?: World): string |
         return 'Trop de monde, ici, pour ce genre de conversation.';
       return market?.used ? 'Trop tard : il a déjà votre argent, et il vous a souri.' : null;
     case 'buggy':
-      return road.buggy ? 'Une Guêpe suffit.' : pay(BUGGY.cost, 'works');
+      return road.buggy ? 'Une Guêpe suffit.' : pay(BUGGY.cost);
     case 'repair': {
       const w = mendable(s, act.id);
       if (!w) return 'Wagon inconnu.';
-      return w.hp >= w.hpMax ? 'Rien à réparer.' : pay(1, 'works');
+      return w.hp >= w.hpMax ? 'Rien à réparer.' : pay(1);
     }
     case 'heal': {
       const c = s.creatures.find((x) => x.id === act.id);
       if (!c || c.side !== 'party' || c.dead || (c.structure && c.structure !== 'heart'))
         return 'Personne à soigner.';
       // Grand-Mère et le cœur porté se réparent ; les gens se paient.
-      return c.structure ? pay(1, 'works') : gold(healGold(s));
+      return c.structure ? pay(1) : gold(healGold(s));
     }
     case 'order': {
       const have = wagonsOf(s).map((w) => w.id);
@@ -537,11 +528,9 @@ export function haltProblem(s: GameState, act: HaltAct, world?: World): string |
       if (!pilotAboard(s)) return 'Aucun pilote à former.';
       return road.trained ? 'Votre pilote est déjà formé.' : gold(trainGold(s));
     case 'feed':
-      return road.tender ? 'Elle est déjà tendre.' : pay(FEED_FUEL, 'fuel');
+      return road.tender ? 'Elle est déjà tendre.' : pay(FEED_WORKS);
     case 'swap':
-      return act.give === 'gold'
-        ? gold(SWAP.gold.give)
-        : pay(SWAP[act.give].give, act.give === 'fuel' ? 'fuel' : 'works');
+      return act.give === 'gold' ? gold(SWAP.gold.give) : pay(SWAP[act.give].give);
     case 'good':
       return world ? goodProblem(s, world, act.item) : null;
     case 'sell':
@@ -595,26 +584,25 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
   if (why || !road || !run?.works) fail('not_allowed', why ?? 'Ce n’est pas une halte.');
   const market = road.market ?? { wagons: [], recruits: [], pilots: [] };
   if (road.market && TRADE.includes(act.do) && act.do !== 'extort') road.market.used = true;
-  const spend = (w: number, f: number, po = 0): void => {
+  const spend = (w: number, po = 0): void => {
     if (run.works) run.works = { ...run.works, points: run.works.points - w };
-    road.fuel -= f;
     if (po) moveGold(ctx, -po);
   };
   switch (act.do) {
     case 'buy':
-      spend(wagonPrice(s, act.wagon), 0);
+      spend(wagonPrice(s, act.wagon));
       market.wagons = market.wagons.filter((k) => k !== act.wagon);
       addWagon(ctx, act.wagon);
       log(ctx, 'info', `${WAGONS[act.wagon].name} est attelé au convoi.`);
       return;
     case 'upgrade':
-      spend(UPGRADE_COST, 0);
+      spend(UPGRADE_COST);
       upgrade(ctx, act.wagon, act.pick);
       return;
     case 'gear': {
       const v = wagonsOf(s).find((w) => w.id === act.wagon);
       if (!v) return;
-      spend(GEAR[act.gear].cost, 0);
+      spend(GEAR[act.gear].cost);
       v.gear = act.gear;
       if (act.gear === 'flamer') mountFlamer(ctx, v);
       log(ctx, 'info', `${v.name} : ${GEAR[act.gear].name.toLowerCase()} monté.`);
@@ -623,13 +611,13 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
     case 'spikes': {
       const v = wagonsOf(s).find((w) => w.id === act.wagon);
       if (!v) return;
-      spend(SPIKES.cost, 0);
+      spend(SPIKES.cost);
       v.spikes = true;
       log(ctx, 'info', `${v.name} : entouré de barbelés.`);
       return;
     }
     case 'shell':
-      spend(0, 0, shellGold(s));
+      spend(0, shellGold(s));
       road.shells = (road.shells ?? 0) + 1;
       log(ctx, 'info', `Une munition de catapulte de plus : ${road.shells}. On marche doucement.`);
       return;
@@ -637,7 +625,7 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       extort(ctx, act.who);
       return;
     case 'buggy':
-      spend(BUGGY.cost, 0);
+      spend(BUGGY.cost);
       road.buggy = { hp: BUGGY.hp, hpMax: BUGGY.hp };
       log(
         ctx,
@@ -648,7 +636,7 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
     case 'repair': {
       const w = mendable(s, act.id);
       if (!w) return;
-      spend(1, 0);
+      spend(1);
       w.hp = Math.min(w.hpMax, w.hp + repairHp(s));
       log(ctx, 'info', `${w.name} : réparé (${w.hp}/${w.hpMax}).`);
       return;
@@ -658,8 +646,8 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       if (!c) return;
       const max = maxHpOf(ctx.world, c);
       if (c.hp >= max) fail('not_allowed', `${c.name} se porte bien.`);
-      if (c.structure) spend(1, 0);
-      else spend(0, 0, healGold(s));
+      if (c.structure) spend(1);
+      else spend(0, healGold(s));
       c.hp = Math.min(max, c.hp + (c.structure ? HEAL_HP : healHp(s)));
       log(ctx, 'info', `${c.name} : soins (${c.hp}/${max}).`);
       return;
@@ -671,7 +659,7 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       const t = ctx.world.templates[companionTemplateId(act.companion, s.survival?.level ?? 3)];
       const spot = freeDeck(ctx, { x: 10, y: 9, layer: 0 });
       if (!t || !spot) fail('not_allowed', 'Plus de place à bord.');
-      spend(0, 0, recruitGold(s));
+      spend(0, recruitGold(s));
       market.recruits = market.recruits.filter((id) => id !== act.companion);
       const name = companionSpec(act.companion).name;
       const c = newCreature(t, act.companion, name, ROAD_MAP, spot);
@@ -682,38 +670,36 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       return;
     }
     case 'guard':
-      spend(0, 0, guardGold(s));
+      spend(0, guardGold(s));
       if (!addGuard(ctx)) fail('not_allowed', 'Plus de place à bord.');
       return;
     case 'pilot':
-      spend(0, 0, pilotGold(s, act.pilot));
+      spend(0, pilotGold(s, act.pilot));
       market.pilots = market.pilots.filter((id) => id !== act.pilot);
       seatPilot(ctx, act.pilot);
       return;
     case 'train': {
       const c = pilotAboard(s);
       if (!c) return;
-      spend(0, 0, trainGold(s));
+      spend(0, trainGold(s));
       road.trained = true;
       mountPilot(ctx);
       log(
         ctx,
         'info',
-        `${c.name} apprend la route : ordres plus faciles (DD −2), +${TRAIN_HP} PV pour Grand-Mère.`,
+        `${c.name} apprend la route : ses ordres lui viennent mieux, +${TRAIN_HP} PV pour Grand-Mère.`,
       );
       return;
     }
     case 'feed':
-      spend(0, FEED_FUEL);
+      spend(FEED_WORKS);
       road.tender = true;
       log(ctx, 'info', 'Grand-Mère mange dans votre main. Elle s’en souviendra une fois.');
       return;
     case 'swap': {
       const { give, get } = SWAP[act.give];
-      if (act.give === 'works') spend(give, -get);
-      else if (act.give === 'fuel') spend(-get, give);
-      else if (act.give === 'gold') spend(-get, 0, give);
-      else spend(give, 0, -get);
+      if (act.give === 'gold') spend(-get, give);
+      else spend(give, -get);
       return;
     }
     case 'good':
@@ -745,7 +731,7 @@ export const EXTORT: FootOption = {
   ok: {
     text: 'Il vide sa caisse sur la table, très calmement. Il vous regarde comme on apprend un visage.',
     gold: 30,
-    fuel: 2,
+    works: 4,
     rep: ['compagnie', -1],
   },
   ko: {
@@ -782,14 +768,14 @@ export function endExtort(ctx: Ctx, who: Creature, cast: EventRoll): void {
     fx.text,
     ...(roll ? [roll] : []),
     ...lines.map(([t]) => t),
-    'Il remballe. Chez les marchands suivants, chaque wagon coûte 1 pièce de plus, et le reste 10 % de plus',
+    'Il remballe. Chez les marchands suivants, chaque wagon coûte 1 ferraille de plus, et le reste 10 % de plus',
   ];
 }
 
 function vow(ctx: Ctx, road: RoadState, id: VowId): void {
   road.vows = [...(road.vows ?? []), id];
   if (id === 'braise') {
-    road.fuel += 2;
+    if (road.trip) road.trip.lead += 1;
     road.extra = true;
   }
   log(ctx, 'info', `${VOWS[id].name} : ${VOWS[id].gain} ; ${VOWS[id].price}.`);

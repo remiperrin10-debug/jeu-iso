@@ -46,6 +46,8 @@ import {
   isFound,
   spotsOf,
   vehicleCells,
+  wagonsOf,
+  isWagon,
   DECK,
   vehicleAt,
   vehicleSize,
@@ -513,6 +515,10 @@ export class WorldScene extends Phaser.Scene {
   private reachFar!: TileOverlay;
   private reachKey = '';
   private fromHere!: TileOverlay;
+  /** Halte : le wagon sur lequel on va déposer celui que l'on tient. */
+  private dropMark!: TileOverlay;
+  /** Halte : un wagon saisi à la souris, pour le changer de place (demande de Rémi, 01/01/2027). */
+  private wagonDrag: { id: string; x: number; y: number; moved: boolean } | null = null;
   /** 1re cible choisie : par-dessus tout, un mur ne la cache pas. */
   private picked!: TileOverlay;
   /** Clic en cours fait avec Maj (Projectile magique : tout sur la même cible). */
@@ -585,6 +591,7 @@ export class WorldScene extends Phaser.Scene {
     this.reach = new TileOverlay(this, 0.46);
     this.reachFar = new TileOverlay(this, 0.46);
     this.fromHere = new TileOverlay(this, 0.65);
+    this.dropMark = new TileOverlay(this, 0.66);
     this.picked = new TileOverlay(this, 100_000);
     this.arrivals = new Arrivals(this);
     this.fx = new SpellFx(this, (name, at, o) => this.say({ sound: name, ...o }, at));
@@ -615,6 +622,8 @@ export class WorldScene extends Phaser.Scene {
       },
     });
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onPointerDown(p));
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.dragWagon(p));
+    this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.dropWagon(p));
     // Refonte du HUD : un clic droit sans glisser annule la visée (ou ferme le petit menu).
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (p.rightButtonDown()) this.rightDown = { x: p.x, y: p.y };
@@ -3451,7 +3460,78 @@ export class WorldScene extends Phaser.Scene {
   private onPointerDown(pointer: Phaser.Input.Pointer): void {
     if (this.endTour()) return;
     if (pointer.button !== 0) return;
+    // À la halte, un wagon se saisit : le clic attend de savoir si l'on glisse.
+    const held = this.wagonUnder(pointer);
+    if (held && wagonsOf(this.session.state).length > 1) {
+      this.wagonDrag = { id: held.id, x: pointer.x, y: pointer.y, moved: false };
+      return;
+    }
     this.clickAt(pointer);
+  }
+
+  /** Halte ou départ : le wagon sous la souris, si l'on peut réordonner le convoi. */
+  private wagonUnder(pointer: Phaser.Input.Pointer): RoadVehicle | undefined {
+    const st = this.session.state;
+    const step = st.road?.step;
+    if (!this.road || st.combat || this.tool || this.busy) return undefined;
+    if (step !== 'halt' && step !== 'crew') return undefined;
+    if (st.road?.walk || this.isOverUi(pointer) || !this.mapView) return undefined;
+    const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const cell = pickGround(this.index, world.x, world.y);
+    const v = cell ? vehicleAt(st, cell) : undefined;
+    return v && isWagon(v) ? v : undefined;
+  }
+
+  private dragWagon(pointer: Phaser.Input.Pointer): void {
+    const d = this.wagonDrag;
+    if (!d) return;
+    if (!d.moved && Math.hypot(pointer.x - d.x, pointer.y - d.y) < 12) return;
+    if (!d.moved) {
+      this.preview.clear();
+      this.fromHere.clear();
+    }
+    d.moved = true;
+    const from = wagonsOf(this.session.state).find((w) => w.id === d.id);
+    const to = this.wagonUnder(pointer);
+    this.cursorLook = 'grabbing';
+    this.input.setDefaultCursor('grabbing');
+    if (!from || !to || to.id === d.id) {
+      this.dropMark.clear();
+      this.game.events.emit('hud-tooltip', [
+        `${from?.name ?? 'Ce wagon'} : déposez-le sur un autre wagon pour prendre sa place`,
+      ]);
+      return;
+    }
+    this.dropMark.show(
+      this.index,
+      vehicleCells(to).map((c) => ({ x: c.x, y: c.y, layer: c.layer ?? 0 })),
+      0xf3d68c,
+      0.55,
+    );
+    this.game.events.emit('hud-tooltip', [`Relâchez : ${from.name} prend la place de ${to.name}`]);
+  }
+
+  private dropWagon(pointer: Phaser.Input.Pointer): void {
+    const d = this.wagonDrag;
+    if (!d) return;
+    this.wagonDrag = null;
+    this.dropMark.clear();
+    if (d.moved) {
+      this.cursorLook = '';
+      this.aimCursor();
+      this.hoverKey = '';
+    }
+    // Pas de glissé : c'était un clic ordinaire.
+    if (!d.moved) return this.clickAt(pointer);
+    this.game.events.emit('hud-tooltip', null);
+    const to = this.wagonUnder(pointer);
+    const ids = wagonsOf(this.session.state).map((w) => w.id);
+    if (!to || to.id === d.id) return;
+    const next = ids.filter((id) => id !== d.id);
+    next.splice(ids.indexOf(to.id), 0, d.id);
+    const err = this.session.act({ type: 'roadHalt', act: { do: 'order', ids: next } });
+    if (err) this.game.events.emit('toast', err);
+    else sound.play('ui-clic');
   }
 
   /** Entrée pendant une visée : lancer sur les cibles déjà choisies, ou sur ce que la souris vise. */
@@ -4753,6 +4833,8 @@ export class WorldScene extends Phaser.Scene {
 
   /** Survol : exploration (F5, F7) ou combat (C6, C7). */
   private updateHover(): void {
+    // Un wagon en main : ni trajet, ni bulle de case.
+    if (this.wagonDrag?.moved) return;
     const pointer = this.input.activePointer;
     const cam = this.cameras.main;
     const state = this.session.state;

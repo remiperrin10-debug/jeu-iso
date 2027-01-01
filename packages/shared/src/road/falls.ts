@@ -126,7 +126,9 @@ export function swept(ctx: Ctx, c: Creature): void {
     setProne(ctx, c, 'se hisse à bord');
     return;
   }
-  const points = moduleOn(ctx.s, 'doom') ? 0 : heroPointsOf(c);
+  // Inconscient ou endormi, on ne se rattrape à rien : pas de point d'héroïsme à dépenser.
+  const awake = !c.unconscious && !c.asleep;
+  const points = !awake || moduleOn(ctx.s, 'doom') ? 0 : heroPointsOf(c);
   const spot = points > 0 ? rearCell(ctx, c) : undefined;
   const saved =
     !!spot &&
@@ -253,7 +255,7 @@ function drop(ctx: Ctx, c: Creature, edge: Pos): void {
   if (!c.dead && c.hp > 0) setProne(ctx, c, 'chute');
 }
 
-/** Sauter pendant que le convoi louvoie : false s'il n'arrive pas en face. */
+/** Sauter pendant que le convoi zigzague : false s'il n'arrive pas en face. */
 export function clearsTheGap(ctx: Ctx, c: Creature): boolean {
   const { label, bonus } = boardSkill(ctx.world, c);
   const degree = rollCheck(
@@ -262,7 +264,7 @@ export function clearsTheGap(ctx: Ctx, c: Creature): boolean {
     [{ label, value: bonus }, ...footing(ctx.s, c).filter((p) => p.value > 0)],
     weaveDc(ctx.s),
     {
-      label: 'Sauter, le convoi louvoie',
+      label: 'Sauter, le convoi zigzague',
     },
   );
   return degree === 'success' || degree === 'critSuccess';

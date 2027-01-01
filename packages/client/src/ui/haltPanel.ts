@@ -18,7 +18,7 @@ import {
   isBasicArm,
   armUsers,
   speakersOf,
-  FEED_FUEL,
+  FEED_WORKS,
   FOOT_MAPS,
   HEAL_HP,
   LEGS,
@@ -192,7 +192,6 @@ const bar = (now: number, top: number): HTMLElement =>
     { class: `rr-bar${now / top <= 0.35 ? ' low' : ''}` },
     h('i', { style: `width:${Math.max(0, Math.round((100 * now) / top))}%` }),
   );
-const braise = (n: number): string => `${n} braise`;
 
 /** Un achat : grisé avec sa raison, sinon il part. */
 const buyer =
@@ -392,11 +391,8 @@ function place(v: HaltView, buy: Buy): HTMLElement[] {
     h(
       'div',
       { class: 'rr-pilots' },
-      ...(kind === 'gisement'
-        ? [row('relique-braise', `Creuser (encore ${left})`, '+2 braise', 'dig')]
-        : []),
       ...(kind === 'epave'
-        ? [row('pacte-outils', `Démonter (encore ${left})`, '+3 pièces', 'dig')]
+        ? [row('pacte-outils', `Démonter (encore ${left})`, '+3 ferraille', 'dig')]
         : []),
       row('abri', 'Se reposer', `${restHp(s)} PV à chacun des vôtres, sans payer`, 'rest'),
       row('reparer', 'Réparer', `${lingerRepairHp(s)} PV à chaque wagon, sans payer`, 'repair'),
@@ -416,40 +412,77 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
   const list = wagonsOf(s);
   const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
   const ids = list.map((w) => w.id);
-  const swap = (i: number, by: number): void => {
-    const next = [...ids];
-    const [a] = next.splice(i, 1);
-    if (a) next.splice(i + by, 0, a);
+  /** Glisser un wagon sur un autre : il prend sa place (demande de Rémi, 01/01/2027). */
+  const moveTo = (id: string, onto: string): void => {
+    if (id === onto || !ids.includes(id) || !ids.includes(onto)) return;
+    const next = ids.filter((x) => x !== id);
+    next.splice(ids.indexOf(onto), 0, id);
     v.deal({ do: 'order', ids: next });
+  };
+  const draggable = <T extends HTMLElement>(el: T, id: string): T => {
+    if (ids.length < 2) return el;
+    el.draggable = true;
+    el.title = 'Glissez ce wagon sur un autre pour changer l’ordre du convoi';
+    el.addEventListener('dragstart', (e) => {
+      e.dataTransfer?.setData('text/plain', id);
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+      el.classList.add('held');
+    });
+    el.addEventListener('dragend', () => el.classList.remove('held'));
+    el.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      el.classList.add('drop');
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('drop'));
+    el.addEventListener('drop', (e) => {
+      e.preventDefault();
+      el.classList.remove('drop');
+      moveTo(e.dataTransfer?.getData('text/plain') ?? '', id);
+    });
+    return el;
   };
   const open = ids.includes(v.wagon) || ['bete', 'guepe'].includes(v.wagon) ? v.wagon : ids[0];
   /** Une ligne : on clique pour voir ce qu'on peut y faire. */
   const line = (id: string, name: string, hp: number, max: number, more = ''): HTMLElement =>
     h(
-      'button',
-      { type: 'button', class: 'rr-wagon rr-line-btn', onclick: () => v.setWagon(id) },
+      // Pas un <button> : Firefox ne laisse pas glisser un bouton.
+      'div',
+      {
+        class: 'rr-wagon rr-line-btn',
+        role: 'button',
+        tabindex: '0',
+        onclick: () => v.setWagon(id),
+        onkeydown: (e: Event) => {
+          if (e instanceof KeyboardEvent && (e.key === 'Enter' || e.key === ' ')) v.setWagon(id);
+        },
+      },
       h('b', {}, name),
       bar(hp, max),
       h('span', {}, `${hp}/${max}`),
       h('small', {}, more),
     );
-  const card = (w: RoadVehicle, i: number): HTMLElement => {
+  const card = (w: RoadVehicle): HTMLElement => {
     const def = WAGONS[w.kind as WagonKind];
+    // Hors d'un marchand ou d'une Forge, on ne montre que ce que le wagon a déjà.
+    const shop = canImprove(s);
     if (w.id !== open)
-      return line(
+      return draggable(
+        line(
+          w.id,
+          def.name,
+          w.hp,
+          w.hpMax,
+          [
+            w.up ? def[w.up].name : shop ? 'à améliorer' : '',
+            w.gear ? GEAR[w.gear].name : '',
+            w.spikes ? SPIKES.name : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        ),
         w.id,
-        def.name,
-        w.hp,
-        w.hpMax,
-        [
-          w.up ? def[w.up].name : canImprove(s) ? 'à améliorer' : '',
-          w.gear ? GEAR[w.gear].name : '',
-          w.spikes ? SPIKES.name : '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
       );
-    return h(
+    const box = h(
       'div',
       { class: 'rr-wagon on' },
       h(
@@ -464,41 +497,32 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
               id: w.id,
             })
           : null,
-        h(
-          'span',
-          { class: 'rr-move' },
-          button('◀', () => swap(i, -1), {
-            disabled: i === 0 ? 'Déjà en tête' : false,
-            title: 'Plus près de Grand-Mère',
-          }),
-          button('▶', () => swap(i, 1), {
-            disabled: i === list.length - 1 ? 'Déjà en queue' : false,
-            title: 'Plus près de la queue',
-          }),
-        ),
+        ids.length > 1 ? h('span', { class: 'rr-move', 'aria-hidden': 'true' }, '⠿ glisser') : null,
       ),
       h('small', {}, def.text),
       w.up
         ? h('small', { class: 'plus' }, `${def[w.up].name} : ${def[w.up].text}`)
-        : h(
-            'div',
-            { class: 'rr-ups' },
-            ...(['a', 'b'] as const).map((pick) =>
-              h(
-                'div',
-                {},
-                buy(`${def[pick].name} · ${priceTag(UPGRADE_COST)}`, {
-                  do: 'upgrade',
-                  wagon: w.id,
-                  pick,
-                }),
-                h('small', {}, def[pick].text),
+        : !shop
+          ? null
+          : h(
+              'div',
+              { class: 'rr-ups' },
+              ...(['a', 'b'] as const).map((pick) =>
+                h(
+                  'div',
+                  {},
+                  buy(`${def[pick].name} · ${priceTag(UPGRADE_COST)}`, {
+                    do: 'upgrade',
+                    wagon: w.id,
+                    pick,
+                  }),
+                  h('small', {}, def[pick].text),
+                ),
               ),
             ),
-          ),
       w.gear ? h('small', { class: 'plus' }, `${GEAR[w.gear].name} : ${GEAR[w.gear].text}`) : null,
       w.spikes ? h('small', { class: 'plus' }, `${SPIKES.name} : ${SPIKES.text}`) : null,
-      def.walled || !s.road?.trip || (w.gear && w.spikes)
+      def.walled || !s.road?.trip || (w.gear && w.spikes) || !shop
         ? null
         : h(
             'div',
@@ -532,6 +556,7 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
           )
         : null,
     );
+    return draggable(box, w.id);
   };
   const own = s.road?.buggy;
   return [
@@ -541,7 +566,7 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
     h(
       'p',
       { class: 'gp-hint' },
-      `Cliquez un wagon${s.road?.step === 'crew' ? ' de la liste' : ', ici ou sur la route'}. Le dernier est le plus exposé, et le premier que l’on décroche. Deux améliorations par wagon, l’une exclut l’autre${canImprove(s) ? '.' : ' : il faut un marchand, ou une Forge.'}`,
+      `Cliquez un wagon de la liste. Pour changer l’ordre, glissez un wagon sur un autre, dans cette liste ou sur la route. Le dernier est le plus exposé, et le premier que l’on décroche.${canImprove(s) ? ' Deux améliorations par wagon, l’une exclut l’autre.' : ' Les améliorations s’achètent chez un marchand, ou avec une Forge.'}`,
     ),
     // Avant le départ, elle va bien.
     ...(beast && s.road?.step !== 'crew'
@@ -610,10 +635,10 @@ function beastCard(v: HaltView, buy: Buy, beast: Creature): HTMLElement {
         h(
           'small',
           { class: 'plus' },
-          'Elle part tendre : une fois, elle réussit d’elle-même un ordre raté.',
+          'Elle part tendre : une fois, elle améliore un ordre d’un cran (faible, normal, fort).',
         ),
       ),
-      buy(braise(FEED_FUEL), { do: 'feed' }),
+      buy(priceTag(FEED_WORKS), { do: 'feed' }),
     ),
   );
 }
@@ -856,7 +881,7 @@ function peopleStall(v: HaltView, buy: Buy): HTMLElement[] {
                 h(
                   'small',
                   { class: 'plus' },
-                  'Tous ses ordres plus faciles (DD −2), et +10 PV pour Grand-Mère.',
+                  'Ses ordres lui viennent mieux : ses points faibles redeviennent normaux, et avec des rênes neuves tous ses ordres sont forts. +10 PV pour Grand-Mère.',
                 ),
               ),
               buy(po(trainGold(s)), { do: 'train' }),
@@ -945,11 +970,6 @@ function wagonStall(v: HaltView, buy: Buy): HTMLElement[] {
       { class: 'rr-works' },
       buy(`${po(SWAP.gold.give)} → ${priceTag(SWAP.gold.get)}`, { do: 'swap', give: 'gold' }),
       buy(`${priceTag(SWAP.scrap.give)} → ${po(SWAP.scrap.get)}`, { do: 'swap', give: 'scrap' }),
-      buy(`${priceTag(SWAP.works.give)} → ${braise(SWAP.works.get)}`, {
-        do: 'swap',
-        give: 'works',
-      }),
-      buy(`${braise(SWAP.fuel.give)} → ${priceTag(SWAP.fuel.get)}`, { do: 'swap', give: 'fuel' }),
     ),
     ...racket(v),
   ];
@@ -974,7 +994,7 @@ function racket(v: HaltView): HTMLElement[] {
         h(
           'i',
           { class: 'down' },
-          'chez les suivants, un wagon coûte 1 pièce de plus, et le reste 10 % de plus',
+          'chez les suivants, un wagon coûte 1 ferraille de plus, et le reste 10 % de plus',
         ),
       ),
       pick: (who) => v.deal({ do: 'extort', ...(who ? { who } : {}) }),

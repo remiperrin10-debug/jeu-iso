@@ -7,6 +7,7 @@ import {
   LAST_STAGE,
   PURSUITS,
   RECRUIT_GOLD,
+  FEED_WORKS,
   ROAD_MAP,
   WAGONS,
   addWagon,
@@ -25,7 +26,8 @@ import {
   moodOf,
   newCreature,
   orderForecast,
-  orderSkill,
+  orderQuality,
+  RIG_WORKS,
   planNextAction,
   roadRound,
   seedState,
@@ -95,7 +97,6 @@ const refused = (s: GameState, act: HaltAct): string => {
 const works = (s: GameState): number => s.survival?.works?.points ?? 0;
 function rich(s: GameState): GameState {
   if (s.survival?.works) s.survival.works.points = 60;
-  road(s).fuel = 20;
   s.money = 50000;
   return s;
 }
@@ -212,24 +213,24 @@ describe('décrocher', () => {
     roadRound(ctxOf(s));
     expect(road(s).vehicles.some((x) => x.id === v.id)).toBe(false);
   });
-  it('piégé : 1 action et 1 braise de plus, et il explose au milieu des chars', () => {
+  it('piégé : 1 action et de la ferraille en plus, et il explose au milieu des chars', () => {
     const s = turnOf(chase(), 'bram');
     creature(s, 'bram').pos = P(19, 9);
     creature(s, 'garde-2').pos = P(9, 10);
-    const fuel = road(s).fuel;
+    const had = works(s);
     const cut = apply(
       s,
       { type: 'uncouple', creatureId: 'bram', vehicleId: 'tour', rig: true },
       world,
     );
     expect(cut.combat?.actionsLeft).toBe(1);
-    expect(road(cut).fuel).toBe(fuel - 1);
+    expect(works(cut)).toBe(had - RIG_WORKS);
     if (cut.combat) cut.combat.round = 2;
     road(cut).order = { round: 1, by: 'garde-1', kind: 'steady' };
     const before = chariotsOf(cut).map((v) => ({ id: v.id, hp: v.hp }));
     roadRound(ctxOf(cut));
     for (const b of before) expect(wagon(cut, b.id).hp).toBeLessThan(b.hp);
-    road(s).fuel = 0;
+    if (s.survival?.works) s.survival.works.points = 0;
     expect(
       applyIntent(s, { type: 'uncouple', creatureId: 'bram', vehicleId: 'tour', rig: true }, world)
         .ok,
@@ -305,29 +306,27 @@ describe('la Forge, la Citerne, la Cage', () => {
 
 describe('l’humeur de Grand-Mère', () => {
   const pilot = (s: GameState): Creature => creature(s, 'garde-1');
-  it('deux ordres ratés de suite : têtue, elle refuse le dernier un round durant', () => {
+  it('un ordre réussit toujours, et le répéter l’affaiblit', () => {
     let s = turnOf(chase(), 'garde-1');
-    road(s).missed = 1;
-    for (let n = 1; ; n++) {
-      if (n > 80) throw new Error('jamais raté');
+    expect(orderQuality(s, pilot(s), 'weave').grade).toBe('normal');
+    for (let n = 1; n < 40; n++) {
       const x = apply(
         { ...s, rng: seedState(n) },
         { type: 'drive', creatureId: 'garde-1', order: 'weave' },
         world,
       );
-      if (!road(x).order?.failed) continue;
-      s = x;
-      break;
+      expect(road(x).order).toMatchObject({ kind: 'weave', grade: 'normal' });
+      expect(road(x).order?.failed).toBeUndefined();
+      expect(road(x).pace).not.toBe('bolt');
     }
-    expect(moodOf(s)).toBe('stubborn');
+    s = apply(s, { type: 'drive', creatureId: 'garde-1', order: 'weave' }, world);
     if (s.combat) s.combat.round = 2;
     turnOf(s, 'garde-1');
-    expect(driveProblem(s, pilot(s), 'weave')).toMatch(/têtue/);
-    expect(driveProblem(s, pilot(s), 'steady')).toBeNull();
-    if (s.combat) s.combat.round = 3;
-    expect(moodOf(s)).toBe('calm');
+    expect(orderQuality(s, pilot(s), 'weave').grade).toBe('weak');
+    expect(driveProblem(s, pilot(s), 'weave')).toBeNull();
+    expect(orderQuality(s, pilot(s), 'brake').grade).toBe('normal');
   });
-  it('blessée : nerveuse, DD +2 mais des écarts doublés', () => {
+  it('blessée : nerveuse, les ordres lui viennent moins bien mais les écarts sont doublés', () => {
     const s = chase();
     const beast = creature(s, s.survival?.heartId ?? '');
     road(s).beastHp = beast.hp;
@@ -336,35 +335,29 @@ describe('l’humeur de Grand-Mère', () => {
     road(s).order = { round: 1, by: 'garde-1', kind: 'steady' };
     roadRound(ctxOf(s));
     expect(moodOf(s)).toBe('nervous');
-    const w = worldFor(world, s);
-    expect(orderSkill(s, w, pilot(s), 'brake').dc).toBe(20);
+    expect(orderQuality(s, pilot(s), 'brake')).toMatchObject({
+      grade: 'normal',
+      why: ['− Grand-Mère nerveuse'],
+    });
     turnOf(s, 'garde-1');
     const wide = orderForecast(s, pilot(s), 'brake').moves;
     const v = chariotsOf(s).find((x) => x.id === wide[0]?.id);
     expect((v?.x ?? 0) - (wide[0]?.x ?? 0)).toBeGreaterThan(8);
   });
-  it('affamée sans braise ; tendre, elle rattrape un ordre raté', () => {
+  it('tendre, elle améliore un ordre d’un cran, une fois', () => {
     const s = turnOf(chase(), 'garde-1');
-    road(s).fuel = 0;
-    expect(moodOf(s)).toBe('hungry');
-    road(s).fuel = 2;
+    expect(moodOf(s)).toBe('calm');
     road(s).tender = true;
     expect(moodOf(s)).toBe('tender');
-    for (let n = 1; n < 80; n++) {
-      const x = apply(
-        { ...s, rng: seedState(n) },
-        { type: 'drive', creatureId: 'garde-1', order: 'weave' },
-        world,
-      );
-      expect(road(x).order?.failed).toBeUndefined();
-      if (!road(x).tender) return;
-    }
-    throw new Error('jamais servie');
+    expect(orderQuality(s, pilot(s), 'weave')).toMatchObject({ grade: 'strong', tender: true });
+    const x = apply(s, { type: 'drive', creatureId: 'garde-1', order: 'weave' }, world);
+    expect(road(x).order?.grade).toBe('strong');
+    expect(road(x).tender).toBeUndefined();
   });
 });
 
 describe('la halte', () => {
-  it('on y arrive avec ses blessures, des pièces et de la braise', () => {
+  it('on y arrive avec ses blessures et de la ferraille', () => {
     const s = halted();
     expect(road(s)).toMatchObject({ step: 'halt', stage: 1 });
     expect(s.combat).toBeNull();
@@ -399,7 +392,7 @@ describe('la halte', () => {
     s.money = 0;
     expect(refused(s, { do: 'heal', id: 'bram' })).toMatch(/po/);
   });
-  it('l’or paie les gens, la braise nourrit Grand-Mère', () => {
+  it('l’or paie les gens, la ferraille nourrit Grand-Mère', () => {
     let s = rich(halted());
     const [first] = road(s).market?.recruits ?? [];
     if (!first) throw new Error();
@@ -407,7 +400,7 @@ describe('la halte', () => {
     s.creatures = s.creatures.filter((c) => c.id !== 'aldis');
     const cash = s.money;
     s = deal(s, { do: 'recruit', companion: first });
-    expect(road(s).fuel).toBe(20);
+    expect(works(s)).toBe(60);
     expect(s.money).toBe(cash - 100 * RECRUIT_GOLD);
     const pick = road(s).market?.pilots.find((p) => p !== 'cocher');
     if (!pick) throw new Error();
@@ -419,12 +412,10 @@ describe('la halte', () => {
     expect(refused(s, { do: 'train' })).toMatch(/formé/);
     s = deal(s, { do: 'feed' });
     expect(moodOf(s)).toBe('tender');
-    const fuel = road(s).fuel;
-    s = deal(s, { do: 'swap', give: 'fuel' });
-    expect([road(s).fuel, works(s)]).toEqual([fuel - 1, 62]);
+    expect(works(s)).toBe(60 - FEED_WORKS);
     const rich2 = s.money;
     s = deal(s, { do: 'swap', give: 'gold' });
-    expect([s.money, works(s)]).toEqual([rich2 - 800, 63]);
+    expect([s.money, works(s)]).toEqual([rich2 - 800, 61 - FEED_WORKS]);
   });
   it('pilote mort : un cocher se trouve toujours, pour quelques pièces d’or', () => {
     let s = rich(halted());

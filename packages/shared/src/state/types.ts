@@ -79,7 +79,7 @@ export interface Creature {
   leftBehind?: boolean;
   /** Rogue Riders, à l'arrêt : son métier (voler, saboter, garder), ce qu'il emporte. */
   job?: 'thief' | 'wrecker' | 'holder';
-  carries?: { works: number; fuel: number };
+  carries?: { works: number };
   /** Rescapé : coincé, puis à bord. */
   pinned?: boolean;
   /** Il mène un convoi ennemi : s'il tombe, les autres se rendent. */

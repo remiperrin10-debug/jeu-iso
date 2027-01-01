@@ -48,12 +48,28 @@ const stepsOf = (s: GameState): number =>
 const sceneOf = (id: RiderId, scene: RiderSceneId): RiderSceneDef | undefined =>
   RIDER_TALES[id].scenes[scene];
 
+/**
+ * Un seul Rider se confie dès le début : celui que le Capitaine peut courtiser, s'il y en a un. Les
+ * autres attendent la fin de l'acte I, pour ne pas enchaîner les dialogues (demande de Rémi,
+ * 01/01/2027).
+ */
+const LATE_LEG = LEGS - 2;
+function opensEarly(s: GameState, id: RiderId): boolean {
+  // Quelqu'un a déjà commencé : c'était lui, le premier.
+  if (TELLERS.some((x) => has(s, `${x}-1`))) return false;
+  const aboard = TELLERS.filter((x) => riderBody(s, x));
+  return (aboard.find((x) => courtable(s, x)) ?? aboard[0]) === id;
+}
+
 /** Ce que celui-ci a à dire maintenant, ou null. */
 function dueFor(s: GameState, id: RiderId): RiderSceneId | null {
   if (!riderBody(s, id)) return null;
   const [first, after, night] = RIDER_TALES[id].steps;
   const trip = s.road?.trip;
-  if (!has(s, `${id}-1`)) return trip && (trip.wins > 0 || actOf(trip) > 1) ? first : null;
+  if (!has(s, `${id}-1`)) {
+    if (!trip || !(trip.wins > 0 || actOf(trip) > 1)) return null;
+    return opensEarly(s, id) || actOf(trip) > 1 || legOf(trip) >= LATE_LEG ? first : null;
+  }
   if (has(s, `${id}-prise`) && !has(s, `${id}-2`)) return after;
   if (has(s, `${id}-2`) && !has(s, `${id}-3`))
     return stepsOf(s) - (s.road?.bonds?.[id]?.at ?? 0) >= 2 ? night : null;

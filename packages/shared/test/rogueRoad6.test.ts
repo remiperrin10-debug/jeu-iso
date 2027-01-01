@@ -56,7 +56,6 @@ function facing(id: string): GameState {
   const r = road(s);
   r.event = { id, at: 'coeur' };
   r.step = 'event';
-  r.fuel = 9;
   if (r.trip) r.trip.lead = 9;
   if (s.survival?.works) s.survival.works = { ...s.survival.works, points: 30 };
   return s;
@@ -96,7 +95,6 @@ describe('Les événements, tels qu’ils sont écrits', () => {
         const r = road(s);
         r.event = { id: e.id, at };
         s.money = 0;
-        r.fuel = 0;
         if (r.trip) r.trip.lead = 1;
         if (s.survival?.works) s.survival.works = { ...s.survival.works, points: 0 };
         expect(

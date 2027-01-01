@@ -1,5 +1,5 @@
 /**
- * Une icône pour chaque notion du jeu (demande de Rémi, 01/01/2027) : avance, or, braise, pièces,
+ * Une icône pour chaque notion du jeu (demande de Rémi, 01/01/2027) : avance, or, ferraille,
  * blessure… La même partout : bourse, carte de la Route, choix, butins.
  */
 import { ICONS } from './conceptIcons.ts';
@@ -27,8 +27,7 @@ const WORDS: readonly (readonly [RegExp, Concept])[] = [
   [/la suite|plus facile/i, 'quete'],
   [/^Carte|carte/, 'carte'],
   [/\bpo\b|\bor\b|bourse/i, 'or'],
-  [/braise/i, 'braise'],
-  [/pièces?|métal/i, 'pieces'],
+  [/ferraille|pièces?|métal/i, 'pieces'],
   [/cran|avance|temps|nuit/i, 'avance'],
   [/Grand-Mère/i, 'bete'],
   [/wagon/i, 'convoi'],

@@ -194,6 +194,36 @@
   text-overflow: ellipsis;
   color: #ffd9a0;
 }
+.rr-grade {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #3a2c1c;
+  color: #ecdfc4;
+}
+.rr-grade.strong {
+  background: #2f4a2a;
+  color: #bfe8a8;
+}
+.rr-grade.weak {
+  background: #4a2a24;
+  color: #ffb3a1;
+}
+.rr-soon.alert {
+  color: #ff8a6a;
+  font-weight: 700;
+  animation: rr-alert 0.9s ease-in-out infinite alternate;
+}
+@keyframes rr-alert {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
 .rr-strip:hover .rr-soon {
   visibility: hidden;
 }
@@ -574,9 +604,21 @@
   color: #f3d68c;
 }
 .rr-move {
-  display: inline-flex;
-  gap: 4px;
   margin-left: auto;
+  font-size: 12px;
+  color: #b8a582;
+  cursor: grab;
+  user-select: none;
+}
+.rr-wagon[draggable='true'] {
+  cursor: grab;
+}
+.rr-wagon.held {
+  opacity: 0.45;
+}
+.rr-wagon.drop {
+  outline: 2px dashed #f3d68c;
+  outline-offset: 2px;
 }
 .rr-care {
   padding: 5px 0;

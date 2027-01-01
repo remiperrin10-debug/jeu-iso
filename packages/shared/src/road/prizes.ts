@@ -440,7 +440,7 @@ export function craftProblem(s: GameState, world: World, id: string): string | n
   if (!isBasicArm(id)) return 'On ne sait pas faire cela à bord.';
   if (needsForge(id) && !working(s, 'forge')) return 'Il faut une Forge.';
   const n = craftCost(s);
-  if ((s.survival?.works?.points ?? 0) < n) return `Il faut ${n} pièce${n > 1 ? 's' : ''}.`;
+  if ((s.survival?.works?.points ?? 0) < n) return `Il faut ${n} ferraille.`;
   return armUsers(s, world, id).length > 0 ? null : 'Personne chez vous ne sait s’en servir.';
 }
 

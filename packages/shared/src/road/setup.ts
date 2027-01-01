@@ -98,17 +98,15 @@ import { START_GOLD, moveGold, offerPrize } from './prizes.ts';
 import type { GhostConvoy } from '../data/convoys.ts';
 import { MAX_DEGREE, degreeDef } from '../data/degrees.ts';
 import { ELITES } from '../data/elites.ts';
-import { DEFAULT_CONVOY, START_FUEL, START_WORKS, firstConvoy } from '../data/starts.ts';
+import { DEFAULT_CONVOY, START_WORKS, firstConvoy } from '../data/starts.ts';
 import type { HaltAct, RoadState, RoadTongue, RoadVehicle, WagonKind, WalkAct } from './types.ts';
 
-export const ROAD_FUEL = 3;
-/** Braise au départ quand chaque étape en coûte. */
-export const TRIP_FUEL = START_FUEL;
 export const ROAD_WORK_POINTS = 6;
 /** Marchander, et parler aux fidèles (difficile, très difficile pour une équipe de niveau 3). */
 export const BARGAIN_DC = 20;
 export const FAITHFUL_DC = 23;
-export const BRAISE_PRICE = 2;
+/** Ce que Monseigneur accepte à la place d'un wagon, en ferraille (avant : 2 braise). */
+export const FERRAILLE_PRICE = 4;
 
 function startingWagons(kinds: readonly WagonKind[] = DEFAULT_CONVOY): RoadVehicle[] {
   const { xs } = convoyLayout(kinds);
@@ -120,7 +118,6 @@ function freshRoad(stage: number): RoadState {
     step: 'setup',
     stage,
     vehicles: startingWagons(),
-    fuel: ROAD_FUEL,
     pace: 'steady',
     parley: { price: 'wagon' },
     arrived: [],
@@ -140,7 +137,6 @@ export function createRoadState(
     ...createSurvivalState(world, { ...options, setup: true }),
     road: {
       ...freshRoad(options.stage ?? 0),
-      ...(options.stage === undefined ? { fuel: TRIP_FUEL } : {}),
       // Sans rencontres en chemin, ni salve (essais).
       ...(options.calm ? { calm: true } : {}),
       ...(options.ghost ? { ghost: options.ghost } : {}),
@@ -304,14 +300,13 @@ export function depart(ctx: Ctx): void {
   foresee(ctx);
 }
 
-/** On choisit une route : la braise, les crans, et peut-être la nuit au bout. */
+/** On choisit une route : les crans, et peut-être la nuit au bout. */
 function travel(ctx: Ctx, road: RoadState, to: number): void {
   const trip = road.trip;
   const why = travelProblem(ctx.s, to);
   const stop = trip ? stopAt(trip, to) : undefined;
   if (why || !trip || !stop) fail('not_allowed', why ?? 'Aucune piste n’y mène.');
   const cost = travelCost(ctx.s, stop);
-  road.fuel -= cost.fuel;
   trip.lead -= cost.lead;
   trip.pending = to;
   delete road.market;
@@ -322,7 +317,7 @@ function travel(ctx: Ctx, road: RoadState, to: number): void {
   if ((road.rep?.deteles ?? 0) <= -2 && ctx.s.survival?.works?.points) {
     const run = ctx.s.survival;
     if (run.works) run.works = { ...run.works, points: run.works.points - 1 };
-    log(ctx, 'info', 'Une pièce a disparu dans la nuit. Les Dételés savent où vous dormez.');
+    log(ctx, 'info', 'De la ferraille a disparu dans la nuit. Les Dételés savent où vous dormez.');
   }
   if (trip.lead > 0) return arrive(ctx, road);
   trip.lead = 0;
@@ -376,17 +371,18 @@ function unfold(ctx: Ctx, road: RoadState): void {
   road.gains = [];
   const works = ctx.s.survival?.works;
   if (stop.kind === 'gisement') {
-    const more = rides(ctx.s, 'braconnier') ? 2 : 0;
-    road.fuel += 2 + more;
-    road.gains.push('Ramassé au pied de l’os : +2 braise');
-    if (more) road.gains.push('Sosthène et sa cuillère : +2 braise');
+    // L'os du dieu : de la braise pour Grand-Mère, donc de l'avance (avant le 01/01/2027 : 2 braise).
+    const more = rides(ctx.s, 'braconnier') ? 1 : 0;
+    if (road.trip) road.trip.lead += 1 + more;
+    road.gains.push('Ramassé au pied de l’os : +1 cran d’avance');
+    if (more) road.gains.push('Sosthène et sa cuillère : +1 cran d’avance');
   }
   if (stop.kind === 'epave' && works && ctx.s.survival) {
     ctx.s.survival.works = { ...works, points: works.points + 3 };
-    road.gains.push('Ramassé autour de l’épave : +3 pièces');
+    road.gains.push('Ramassé autour de l’épave : +3 ferraille');
   }
   if (stop.kind === 'marchand') openShop(ctx);
-  if (road.fuel <= 0) gripe(ctx, 'hungry');
+  if ((road.trip?.lead ?? 99) <= 1) gripe(ctx, 'hungry');
   log(ctx, 'turn', `${STOPS[stop.kind].name}. ${STOPS[stop.kind].text}`);
   foresee(ctx);
 }
@@ -503,7 +499,6 @@ export function answerApproach(ctx: Ctx, choiceId: string, heroId?: string): voi
   const cost = choiceCost(choice);
   if (s.survival?.works)
     s.survival.works = { ...s.survival.works, points: s.survival.works.points - cost.works };
-  road.fuel -= cost.fuel;
   if (cost.gold) moveGold(ctx, -cost.gold);
   if (road.trip) road.trip.lead -= cost.lead;
   if (choice.rep) remember(ctx, scene.faction, choice.rep);
@@ -627,7 +622,7 @@ function endWords(ctx: Ctx, answer: 'bargain' | 'faithful', who: Creature, cast:
   const ok = throwOk(cast);
   const roll = throwText(who.name, cast);
   if (answer === 'bargain') {
-    if (ok) road.parley.price = 'braise';
+    if (ok) road.parley.price = 'ferraille';
     else road.extra = true;
     road.parley = {
       ...road.parley,
@@ -636,7 +631,7 @@ function endWords(ctx: Ctx, answer: 'bargain' | 'faithful', who: Creature, cast:
         ok,
         roll,
         text: ok
-          ? `« Vous êtes attachés à ces planches. Je comprends. » Il ne demande plus que ${BRAISE_PRICE} mesures de braise.`
+          ? `« Vous êtes attachés à ces planches. Je comprends. » Il ne demande plus que ${FERRAILLE_PRICE} ferraille.`
           : '« Vous marchandez avec le soleil ? » Il lève un doigt : un char de plus vous attendra si vous refusez.',
       },
     };
@@ -688,9 +683,10 @@ function pay(ctx: Ctx, road: RoadState): void {
   const run = s.survival;
   if (!run) return;
   let text: string;
-  if (road.parley.price === 'braise') {
-    road.fuel = Math.max(0, road.fuel - BRAISE_PRICE);
-    text = `Vous lui laissez ${BRAISE_PRICE} mesures de braise. Il vous souhaite une bonne route, et il est sincère.`;
+  if (road.parley.price === 'ferraille') {
+    if (run.works)
+      run.works = { ...run.works, points: Math.max(0, run.works.points - FERRAILLE_PRICE) };
+    text = `Vous lui laissez ${FERRAILLE_PRICE} ferraille. Il vous souhaite une bonne route, et il est sincère.`;
   } else {
     const n = road.parley.count ?? 1;
     const gone = dropTail(ctx, n);
@@ -729,7 +725,7 @@ function opinion(road: RoadState, result: 'passed' | 'paid' | 'lost'): string {
   const { unseen, chariots } = all;
   const seen = all.seen.map((n) => n.replace(/^Mèche /, ''));
   if (result === 'paid')
-    return road.parley.price === 'braise'
+    return road.parley.price === 'ferraille'
       ? 'Vous parlez bien. J’aime les gens qui parlent bien. Nous reparlerons.'
       : 'Vous avez choisi la sagesse. C’est rare, et cela ne dure pas. Bonne route.';
   if (result === 'lost')

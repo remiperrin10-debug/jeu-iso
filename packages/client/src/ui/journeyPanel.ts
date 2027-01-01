@@ -28,7 +28,6 @@ import {
   travelCost,
   travelProblem,
   trueName,
-  wagonsOf,
 } from '@jeu-iso/shared';
 import type { Concept } from './concepts.ts';
 import { concept, conceptUrl } from './concepts.ts';
@@ -58,7 +57,7 @@ const SIGN_ICONS: Readonly<Record<SignId, Concept>> = {
   gens: 'gens',
   or: 'or',
   metal: 'pieces',
-  braise: 'braise',
+  braise: 'avance',
   repos: 'repos',
   objet: 'butin',
   voeu: 'courage',
@@ -86,10 +85,7 @@ export const crans = (n: number): string => `${n} cran${n > 1 ? 's' : ''}`;
 /** Ce que rapporte une rencontre à l'arrêt. */
 function siteGain(p: Pursuit): string {
   const scene = p.scene ? SCENES[p.scene] : undefined;
-  const what = (n: { works: number; fuel: number }): string =>
-    [n.works ? `${n.works} pièce${n.works > 1 ? 's' : ''}` : '', n.fuel ? `${n.fuel} braise` : '']
-      .filter(Boolean)
-      .join(', ');
+  const what = (n: { works: number }): string => (n.works ? `${n.works} ferraille` : '');
   const each = scene?.each
     ? `${what(scene.each)} par ${scene.goal === 'rescue' ? 'personne sauvée' : 'caisse'}`
     : '';
@@ -306,7 +302,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
               { class: 'plus' },
               p.scene
                 ? siteGain(p)
-                : `${p.rounds} rounds. Au bout : ${LOOT_GOLD[act]} po, ${p.loot.works} pièces, ${p.loot.fuel} braise, et une récompense à choisir parmi trois.`,
+                : `${p.rounds} rounds. Au bout : ${LOOT_GOLD[act]} po, ${p.loot.works} ferraille, et une récompense à choisir parmi trois.`,
             ),
           ]
         : []),
@@ -342,10 +338,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       const known = x.kind === 'col' || x.clear === 2;
       const quest = x.quest ? RIDER_TALES[x.quest].quest : undefined;
       const land = x.land ?? 'piste';
-      const extra = [
-        ...(cost.detour ? ['1 de détour'] : []),
-        ...(cost.short ? [`${cost.short} faute de braise`] : []),
-      ];
+      const extra = cost.detour ? ['1 de détour'] : [];
       const el = h(
         'div',
         { class: `jr-card${left <= 0 ? ' dark' : ''}` },
@@ -360,7 +353,6 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
         h(
           'p',
           { class: 'jr-cost' },
-          cost.fuel ? concept('braise', `−${cost.fuel}`) : null,
           concept('avance', `−${cost.lead}`),
           extra.length > 0 ? h('small', {}, `dont ${extra.join(', ')}`) : null,
         ),
@@ -377,7 +369,6 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       el.addEventListener('mouseleave', () => drawNight());
       return el;
     });
-  const big = wagonsOf(s).length >= 5;
   return [
     paintedHead(
       'carte',
@@ -400,7 +391,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       h(
         'p',
         { class: 'gp-hint' },
-        `Une étape coûte ${big ? '2 braise (cinq wagons ou plus)' : '1 braise'} et 1 cran d’avance ; changer de voie, 1 cran de plus. À zéro, la nuit est là : il faudra l’affronter, ou lui laisser un wagon. Les signes d’un lieu sont sûrs ; ce qu’il vous en coûtera, vous le verrez sur place. Survolez un lieu : la nuit avance sur la carte.`,
+        `Une étape coûte 1 cran d’avance ; changer de voie, 1 cran de plus. À zéro, la nuit est là : il faudra l’affronter, ou lui laisser un wagon. Les signes d’un lieu sont sûrs ; ce qu’il vous en coûtera, vous le verrez sur place. Survolez un lieu : la nuit avance sur la carte.`,
       ),
     ),
     h('div', { class: 'gp-foot' }, purseRow(s), button('Retour au convoi', v.close)),

@@ -144,9 +144,8 @@ export function eventProblem(s: GameState, o: EventOption): string | null {
   if (!momentOf(s)?.options.includes(o)) return 'Pas maintenant.';
   if (!meets(s, o.needs)) return 'Ce choix n’est pas pour vous.';
   if ((s.survival?.works?.points ?? 0) < (o.cost?.works ?? 0))
-    return `Il faut ${o.cost?.works} pièces.`;
+    return `Il faut ${o.cost?.works} ferraille.`;
   if (s.money < (o.cost?.gold ?? 0) * 100) return `Il faut ${o.cost?.gold} po.`;
-  if (road.fuel < (o.cost?.fuel ?? 0)) return `Il faut ${o.cost?.fuel} braise.`;
   if ((road.trip?.lead ?? 99) <= (o.cost?.lead ?? 0) - Math.min(0, o.ok.lead ?? 0))
     return 'La nuit est trop proche.';
   return o.ok.passenger ? seatProblem(s, o.ok.passenger) : null;
@@ -165,7 +164,6 @@ export function tryEvent(ctx: Ctx, optionId: string, whoId?: string): void {
   if (!who) fail('not_allowed', 'Personne ne répond.');
   if (o.cost?.works && s.survival?.works)
     s.survival.works = { ...s.survival.works, points: s.survival.works.points - o.cost.works };
-  road.fuel -= o.cost?.fuel ?? 0;
   if (o.cost?.gold) moveGold(ctx, -o.cost.gold);
   if (o.cost?.lead && road.trip) road.trip.lead -= o.cost.lead;
   const roll = o.check

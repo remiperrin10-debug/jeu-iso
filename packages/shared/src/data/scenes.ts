@@ -47,7 +47,7 @@ export const FACTIONS: Readonly<Record<FactionId, Faction>> = {
     likes: 'vous apprécient',
     recalls: 's’en souviendront',
     creed: 'Le dieu n’est pas mort, il regarde. Il faut brûler sous ses yeux.',
-    liked: 'Monseigneur Midi se contente de braise, au lieu d’un wagon.',
+    liked: 'Monseigneur Midi se contente de ferraille, au lieu d’un wagon.',
     allied: 'Deux Lanciers montent à bord pour un combat difficile, une fois par acte.',
     disliked: 'Rien encore. On vous a remarqués.',
     hated: 'Un char de plus à chaque poursuite.',
@@ -61,10 +61,10 @@ export const FACTIONS: Readonly<Record<FactionId, Faction>> = {
     recalls: 's’en souviendra',
     creed: 'L’eau est un contrat.',
     liked:
-      'Les marchands baissent le prix des wagons d’une pièce. Les barrages vous laissent passer.',
+      'Les marchands baissent le prix des wagons de 1 ferraille. Les barrages vous laissent passer.',
     allied: 'Un Pavois et un Péagiste viennent pour un combat difficile, une fois par acte.',
-    disliked: `Les wagons coûtent une pièce de plus. ${MORE}`,
-    hated: `Les wagons coûtent une pièce de plus. ${MOST}`,
+    disliked: `Les wagons coûtent 1 ferraille de plus. ${MORE}`,
+    hated: `Les wagons coûtent 1 ferraille de plus. ${MOST}`,
     aid: ['puits-pavois', 'puits-arbaletrier'],
   },
   ferrailleurs: {
@@ -74,7 +74,7 @@ export const FACTIONS: Readonly<Record<FactionId, Faction>> = {
     likes: 'vous apprécient',
     recalls: 's’en souviendront',
     creed: 'Tout se démonte, même vous.',
-    liked: 'Une pièce répare 5 PV de plus à un wagon. À l’essieu, ils vous aident.',
+    liked: '1 ferraille répare 5 PV de plus à un wagon. À l’essieu, ils vous aident.',
     allied: 'Deux Harponneurs viennent pour un combat difficile, une fois par acte.',
     disliked: MORE,
     hated: MOST,
@@ -90,7 +90,7 @@ export const FACTIONS: Readonly<Record<FactionId, Faction>> = {
     liked: 'Un Rider coûte 10 po de moins. Au gué, ils poussent aux roues.',
     allied: 'Deux Frondeurs viennent pour un combat difficile, une fois par acte.',
     disliked: MORE,
-    hated: `Une pièce disparaît à chaque étape. ${MOST}`,
+    hated: `1 ferraille disparaît à chaque étape. ${MOST}`,
     aid: ['detele-frondeur', 'detele-frondeur'],
   },
   eteints: {
@@ -126,7 +126,7 @@ export interface SceneChoice {
   /** Se battre, ou passer. */
   leads: 'fight' | 'pass';
   /** `gold` : en pièces d'or. */
-  cost?: { works?: number; fuel?: number; lead?: number; gold?: number };
+  cost?: { works?: number; lead?: number; gold?: number };
   /** Ce que la faction en retient. */
   rep?: number;
   /** Un jet : réussi, on passe ; raté, on se bat, contre un de plus. */
@@ -146,7 +146,7 @@ export interface Scene {
   /** Nom de l'action de travail, et de l'endroit. */
   work?: { act: string; at: string };
   /** Ce que rapporte chaque unité (rescapé, caisse). */
-  each?: { works: number; fuel: number };
+  each?: { works: number };
   story: readonly string[];
   choices: readonly SceneChoice[];
   waves: readonly SceneWave[];
@@ -173,7 +173,7 @@ export const SCENES: Readonly<Record<SceneId, Scene>> = {
     faction: 'deteles',
     goal: 'hold',
     need: 6,
-    aim: 'Tenez le temps de tirer les roues de la vase. Ne les laissez pas partir avec vos pièces.',
+    aim: 'Tenez le temps de tirer les roues de la vase. Ne les laissez pas partir avec votre ferraille.',
     story: [
       'L’eau n’est pas profonde, mais la vase l’est. Les roues s’y enfoncent jusqu’au moyeu, et Grand-Mère renâcle.',
       'Sur les deux rives, des gens se lèvent des roseaux. Ils ont l’air fatigués, et bien organisés.',
@@ -345,7 +345,7 @@ export const SCENES: Readonly<Record<SceneId, Scene>> = {
     need: 3,
     aim: 'Dégagez les rescapés, couvrez leur course jusqu’au convoi, puis repartez.',
     work: { act: 'Dégager', at: 'près d’un rescapé, au sud-est' },
-    each: { works: 1, fuel: 1 },
+    each: { works: 3 },
     story: [
       'Un wagon seul, couché sur le flanc, les roues encore chaudes. Dessous, quelqu’un frappe sur le bois, à intervalles réguliers.',
       'Les Ferrailleurs sont déjà dessus. Ils commencent par les roues. Ils finiront par le reste.',
@@ -431,7 +431,7 @@ export const SCENES: Readonly<Record<SceneId, Scene>> = {
     need: 4,
     aim: 'Prenez ce que vous pouvez, et repartez quand vous voulez. Les renforts arrivent dès l’alerte.',
     work: { act: 'Prendre la caisse', at: 'à une caisse du campement, au sud' },
-    each: { works: 4, fuel: 1 },
+    each: { works: 6 },
     asleep: true,
     story: [
       'Un campement de la Compagnie, au bord de la Route. Quatre caisses, peu de monde, un feu.',
@@ -447,7 +447,7 @@ export const SCENES: Readonly<Record<SceneId, Scene>> = {
       {
         id: 'attaquer',
         name: 'Attaquer',
-        text: 'Quatre caisses : 4 pièces et 1 braise chacune. La Compagnie s’en souviendra.',
+        text: 'Quatre caisses : 6 ferraille chacune. La Compagnie s’en souviendra.',
         leads: 'fight',
         rep: -2,
       },

@@ -1850,12 +1850,21 @@ function tryFerocity(ctx: Ctx, c: Creature): boolean {
 /** Mourant : augmentation, avec mort à mourant 4. */
 export function increaseDying(ctx: Ctx, c: Creature, by: number): void {
   // Lot 9 : Rétablissement héroïque, si le héros est déjà mourant ; condamné : mort plus tôt.
+  if (staysStable(ctx.s, c)) return;
   const limit = deathThreshold(ctx.world, c);
   if (c.dying > 0 && offerHeroicRecovery(ctx, c, c.dying + by, c.dying + by >= limit)) return;
   c.dying += by;
   ctx.events.push({ type: 'conditionChanged', creatureId: c.id, text: `Mourant ${c.dying}` });
   if (c.dying >= limit) die(ctx, c);
 }
+
+/**
+ * Rogue Riders (demande de Rémi, 01/01/2027) : à 0 PV, un des vôtres est inconscient et stable.
+ * Ni état mourant, ni jet de récupération, ni point d'héroïsme à dépenser : il ne meurt pas pendant
+ * le combat. Ce que la chute lui coûte jusqu'au boss de l'acte (`fell`) ne change pas.
+ */
+export const staysStable = (s: GameState, c: Creature): boolean =>
+  !!s.road && c.side === 'party' && !diesAtZero(c);
 
 function knockOut(ctx: Ctx, c: Creature, critical: boolean): void {
   if (ctx.s.road && c.side === 'party') {
@@ -1884,6 +1893,11 @@ function knockOut(ctx: Ctx, c: Creature, critical: boolean): void {
     combat.order.splice(Math.max(0, i), 0, c.id);
   }
   ctx.events.push({ type: 'creatureDown', creatureId: c.id, dead: false });
+  if (staysStable(ctx.s, c)) {
+    c.dying = 0;
+    log(ctx, 'damage', `${c.name} tombe inconscient, stable.`);
+    return;
+  }
   log(ctx, 'damage', `${c.name} tombe inconscient.`);
   increaseDying(ctx, c, (critical ? 2 : 1) + c.wounded);
 }
@@ -2213,6 +2227,8 @@ function hurt(
     }
     return;
   }
+  // Rogue Riders : déjà à terre et stable, un coup de plus ne le rapproche pas de la mort.
+  if (target.hp === 0 && staysStable(ctx.s, target)) return;
   if (!diesAtZero(target) && target.hp === 0) {
     // Déjà à 0 PV : mourant +1 (+2 sur un critique) ; s'il était stabilisé, il redevient mourant.
     increaseDying(

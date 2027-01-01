@@ -13,7 +13,6 @@ import {
   RAMP_FEET,
   ROAD_EVENTS,
   DEFAULT_CONVOY,
-  START_FUEL,
   START_WORKS,
   UNLOCKS,
   START_LEAD,
@@ -419,7 +418,6 @@ describe('Les trois premiers wagons', () => {
       const s = depart({ wagons });
       expect(wagonsOf(s).map((w) => w.kind)).toEqual(wagons);
       expect(s.survival?.works?.points).toBe(START_WORKS);
-      expect(road(s).fuel).toBe(START_FUEL);
       expect(ourGuns(s)).toHaveLength((wagons as readonly string[]).includes('tour') ? 1 : 0);
       const index = worldFor(world, s).maps['route'];
       for (const c of s.creatures)

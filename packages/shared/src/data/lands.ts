@@ -82,7 +82,7 @@ export const SIGNS: Readonly<Record<SignId, string>> = {
   gens: 'Des gens',
   or: 'De l’or',
   metal: 'Du métal',
-  braise: 'De la braise',
+  braise: 'De quoi gagner du temps',
   repos: 'De quoi souffler',
   objet: 'Quelque chose à prendre',
   voeu: 'Un endroit où l’on jure',

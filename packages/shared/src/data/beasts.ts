@@ -121,7 +121,7 @@ export const CAPTIVE_EVENTS: readonly RoadEvent[] = [
       {
         id: 'braise',
         name: 'Faire fondre le verre',
-        cost: { fuel: 3 },
+        cost: { lead: 2 },
         ok: {
           text: 'Trois mesures, en cercle. Le verre redevient du sable, et le sable la laisse passer. Il fait frais, tout à coup.',
           flag: 'libre-raie',

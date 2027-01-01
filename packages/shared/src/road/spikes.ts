@@ -24,7 +24,9 @@ export function spikesProblem(s: GameState, id: string): string | null {
   if (!v || !isWagon(v)) return 'Wagon inconnu.';
   if (WAGONS[v.kind as WagonKind].walled) return 'Ses parois arrêtent déjà les sauteurs.';
   if (v.spikes) return 'Déjà entouré de barbelés.';
-  return (s.survival?.works?.points ?? 0) < SPIKES.cost ? `Il faut ${SPIKES.cost} pièces.` : null;
+  return (s.survival?.works?.points ?? 0) < SPIKES.cost
+    ? `Il faut ${SPIKES.cost} ferraille.`
+    : null;
 }
 
 type XY = { x: number; y: number };

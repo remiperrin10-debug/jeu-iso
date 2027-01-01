@@ -322,7 +322,6 @@ describe('Les histoires de Maëlys, Orme, Valère et Zélie', () => {
       // Une équipe mixte, où il est le premier à parler.
       const mate = { maelys: 'valere', orme: 'zelie', valere: 'maelys', zelie: 'orme' }[id];
       let s = afterWin(kit, [id, mate]);
-      if (s.road) s.road.flags = [`${mate}-1`];
       s = called(s);
       expect(s.road?.rider).toMatchObject({ id, scene: tale.steps[0], node: 'debut' });
       save(`h-${id}-1`, s);

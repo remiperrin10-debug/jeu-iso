@@ -3,7 +3,7 @@ export const ICONS = {
   avance: ['c-avance', 'Avance sur la nuit'],
   or: ['c-or', 'Or'],
   braise: ['c-braise', 'Braise'],
-  pieces: ['c-pieces', 'Pièces'],
+  pieces: ['c-pieces', 'Ferraille'],
   blessure: ['c-blessure', 'Blessures'],
   soin: ['c-soin', 'Soins'],
   butin: ['c-butin', 'Objet'],

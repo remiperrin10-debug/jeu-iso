@@ -33,6 +33,8 @@ function afterWin(
   s = apply(s, { type: 'roadCrew', companions: crew }, world);
   s = structuredClone(apply(s, { type: 'roadDepart' }, world));
   if (s.road?.trip) s.road.trip.wins = 1;
+  // Avec Garance, c'est Lucien qui se confie d'abord : Ysolde attend la fin de l'acte I. On s'y place.
+  if (kit === 'garance' && s.road?.trip) s.road.trip.act = 2;
   // N'importe quelle affaire à la halte suffit à la faire venir.
   return apply(s, { type: 'select', characterIds: [] }, world);
 }

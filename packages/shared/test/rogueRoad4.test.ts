@@ -205,7 +205,7 @@ describe('À l’arrêt', () => {
     let g = apply(s, { type: 'siteAct', creatureId: thief.id, act: 'steal' }, world);
     expect(g.survival?.works?.points).toBe(had - 2);
     const him = who(g, thief.id);
-    expect(him.carries).toEqual({ works: 2, fuel: 0 });
+    expect(him.carries).toEqual({ works: 2 });
     him.hp = 0;
     him.dead = true;
     turnOf(g, who(g, 'bram'));

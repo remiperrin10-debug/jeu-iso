@@ -99,7 +99,7 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     'beast',
     ['ordre'],
     'Rênes graissées',
-    'Tous les ordres à Grand-Mère sont plus faciles (DD −2).',
+    'Tous les ordres lui viennent mieux : avec un pilote formé ou aguerri, ils sont forts.',
   ),
   c('mesure', 1, 'beast', ['ordre'], 'Tenir la mesure', '« Tenir droit » donne aussi +1 à la CA.'),
   c('carreaux', 1, 'wagon', ['baliste'], 'Carreaux lourds', 'Vos balistes font 1d8 de plus.'),
@@ -168,7 +168,7 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     'beast',
     ['ordre'],
     'Elle connaît le chemin',
-    'Grand-Mère commence chaque combat tendre : une fois, elle rattrape un ordre raté.',
+    'Grand-Mère commence chaque combat tendre : une fois, elle améliore un ordre d’un cran.',
   ),
   c(
     'cliquet',
@@ -200,8 +200,8 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     2,
     'crew',
     ['feu'],
-    'Braise de contrebande',
-    '1 braise de plus après chaque combat gagné.',
+    'Ferraille de contrebande',
+    '2 ferraille de plus après chaque combat gagné.',
   ),
   c(
     'mord',
@@ -217,7 +217,7 @@ export const ROAD_CARDS: readonly RoadCard[] = [
     'hero',
     ['chute'],
     'Pied de convoyeur',
-    'Les vôtres ont +4 pour se rattraper au bord et pour sauter quand le convoi louvoie.',
+    'Les vôtres ont +4 pour se rattraper au bord et pour sauter quand le convoi zigzague.',
   ),
   // Épiques
   c(
