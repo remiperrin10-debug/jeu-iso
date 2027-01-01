@@ -14,6 +14,7 @@ import type { GhostConvoy, ModuleFx } from '../data/convoys.ts';
 import type { VowId } from '../data/wagons.ts';
 import type { EventRoll } from '../state/types.ts';
 import type { EliteId } from '../data/elites.ts';
+import type { RiderId, RiderSceneId } from '../data/riderTales.ts';
 import type { UnlockId } from '../data/starts.ts';
 import type { RoadCardId } from '../data/roadCards.ts';
 import type { FindId } from '../data/roadFinds.ts';
@@ -158,6 +159,8 @@ export interface Stop {
   pursuit?: string;
   /** Une élite la mène (data/elites.ts). */
   elite?: EliteId;
+  /** Un Rider l'a marqué sur la carte (data/riderTales.ts). */
+  quest?: RiderId;
   /** Carte où l'on descend à pied. */
   foot?: FootId;
   next: number[];
@@ -382,6 +385,18 @@ export interface RoadState {
     | 'over';
   /** La carte de la Route (absente : poursuites d'affilée, lot 2). */
   trip?: Trip;
+  /** Un Rider vous parle (road/confidences.ts) ; `done` : il a fini, on lit ce qui en sort. */
+  rider?: {
+    id: RiderId;
+    scene: RiderSceneId;
+    node: string;
+    mood?: 'bien' | 'mal' | 'coeur';
+    text?: string;
+    gains?: [string, boolean][];
+    done?: boolean;
+  };
+  /** Ce qu'il y a entre le Capitaine et chaque Rider ; `at` : étape de leur dernière conversation. */
+  bonds?: Partial<Record<RiderId, { bond: number; heart: number; at?: number }>>;
   /** Le dernier combat gagné, que l'écran raconte une fois (road/won.ts). */
   won?: RoadWon;
   /** Avant l'abordage : on tire de loin (road/guns.ts). */

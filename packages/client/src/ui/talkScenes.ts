@@ -25,6 +25,10 @@ import {
   FAITHFUL_DC,
   FOOT_MAPS,
   PASSENGERS,
+  RIDER_TALES,
+  riderBody,
+  riderNode,
+  riderOptions,
   ROAD_LANDS,
   TALES,
   WAGONS,
@@ -492,6 +496,61 @@ export function offerScene(
         pick: () => say('refuse'),
       },
     ],
+  };
+}
+
+// --- Un Rider vient parler ---------------------------------------------------------------------
+
+const MOODS: Readonly<Record<'bien' | 'mal' | 'coeur', [Concept, string]>> = {
+  bien: ['allie', 'a aimé'],
+  mal: ['dispute', 'n’a pas aimé'],
+  coeur: ['romance', 'vous regarde autrement'],
+};
+
+export function riderScene(v: View, answer: (option: string) => void): TalkScene | null {
+  const s = v.state;
+  const r = s.road?.rider;
+  const node = riderNode(s);
+  const who = r ? riderBody(s, r.id) : undefined;
+  if (!r || !node) return null;
+  const { name } = RIDER_TALES[r.id];
+  const group = `rider|${r.id}|${r.scene}`;
+  const key = `${group}|${r.node}|${r.done ? 1 : 0}`;
+  const mood = r.mood && MOODS[r.mood];
+  const first = r.node === 'debut' || r.node === 'amie' || r.node === 'coeur';
+  return {
+    group,
+    key,
+    ...(first && !r.done ? { title: RIDER_TALES[r.id].scenes[r.scene].name } : {}),
+    purse: purseRow(s),
+    face: portraitImg(who ? artId(who, heroLook(s)) : r.id, r.id),
+    name,
+    lines: [
+      ...(mood
+        ? [{ text: `${name} ${mood[1]}.`, tone: 'note' as const, icon: mood[0], id: `${key}-h` }]
+        : []),
+      ...(r.text || r.gains?.length
+        ? [{ text: r.text ?? '', tone: 'ok' as const, gains: r.gains ?? [], id: `${key}-fx` }]
+        : []),
+      ...(r.done
+        ? []
+        : node.lines.map((l, i) => ({
+            text: l.who === 'rider' ? `« ${l.text} »` : l.text,
+            ...(l.who === 'rider' ? { who: name } : { tone: 'sees' as const }),
+            id: `${key}-${i}`,
+          }))),
+    ],
+    options: r.done
+      ? [{ label: 'Se lever', next: true, pick: () => answer('clore') }]
+      : riderOptions(s).map((o) => ({
+          label: o.name,
+          stakes: [
+            ...(o.heart ? (['romance'] as const) : []),
+            ...(o.quest ? (['quete'] as const) : []),
+            ...(o.fx ? stakesOf(o.fx) : []),
+          ],
+          pick: () => answer(o.id),
+        })),
   };
 }
 

@@ -283,6 +283,7 @@ export function travelProblem(s: GameState, to: number): string | null {
   const t = s.road?.trip;
   if (!t || s.road?.step !== 'halt') return 'Ce n’est pas le moment.';
   if (s.survival?.pendingLevel) return `Montez d’abord au niveau ${s.survival.pendingLevel}.`;
+  if (s.road?.rider) return 'Quelqu’un vous parle.';
   if (t.pending !== undefined) return 'La route est déjà choisie.';
   return ahead(t).some((x) => x.id === to) ? null : 'Aucune piste n’y mène d’ici.';
 }

@@ -13,12 +13,14 @@ import { isPaused } from './pause.ts';
 import { sound } from '../audio/engine.ts';
 import { voiceFor } from '../audio/voices.ts';
 
-export type Tone = 'story' | 'ok' | 'ko' | 'chose' | 'title' | 'note' | 'xp';
+export type Tone = 'sees' | 'story' | 'ok' | 'ko' | 'chose' | 'title' | 'note' | 'xp';
 export interface TalkLine {
   text: string;
   tone?: Tone;
   /** Dite une fois dans ce lieu, elle ne se redit pas. */
   id?: string;
+  /** Une notion, devant la phrase. */
+  icon?: Concept;
   /** Qui parle : son nom précède la phrase. */
   who?: string;
   /** Ce qui en sort : une icône et quelques mots chacun. */
@@ -205,10 +207,11 @@ export class TalkBox {
         at += WORD_MS + Math.min(40, w.length * 3) + (/[.!?…:»]$/.test(w) ? STOP_MS : 0);
         return el;
       });
-    const typed = tone === 'story' || tone === 'ok' || tone === 'ko';
+    const typed = tone === 'sees' || tone === 'story' || tone === 'ok' || tone === 'ko';
     const p = h(
       'p',
       { class: `tk-line ${tone}` },
+      l.icon ? concept(l.icon) : null,
       l.who ? h('b', {}, `${l.who} : `) : null,
       ...(typed ? words(l.text) : [l.text]),
     );

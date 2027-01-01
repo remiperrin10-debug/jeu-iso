@@ -10,6 +10,7 @@ import {
   NATURAL_WEAPONS,
   NEXT_RIDERS,
   PURSUITS,
+  RIDER_TALES,
   WEAPONS,
   createWorld,
 } from '@jeu-iso/shared';
@@ -61,7 +62,16 @@ describe('voix', () => {
       ...PURSUITS.flatMap((p) => [p.speech ?? '', p.cry ?? '']),
       ...Object.values(ELITES).map((e) => e.cry),
     ];
-    for (const l of VOICE_LINES.filter((x) => /^(elite|cri)-[1-5]$/.test(x.id)))
+    for (const r of Object.values(RIDER_TALES))
+      for (const scene of Object.values(r.scenes))
+        for (const node of Object.values(scene.nodes))
+          said.push(...node.lines.flatMap((l) => (l.who === 'rider' ? [l.text] : [])));
+    for (const l of VOICE_LINES.filter((x) => /^ysolde-(veillee|cercueil|nuit)-/.test(x.id)))
+      expect(
+        said.some((t) => voiceFor(t)?.id === l.id),
+        l.text,
+      ).toBe(true);
+    for (const l of VOICE_LINES.filter((x) => /^(elite-\d|cri-[1-57])$/.test(x.id)))
       expect(
         said.some((t) => voiceFor(t)?.id === l.id),
         l.text,

@@ -2,6 +2,8 @@
  * Rogue Riders : avant et après la poursuite. L'équipage, l'offre de Monseigneur Midi, puis le bilan.
  */
 import { gainXp, winXp } from './xp.ts';
+import { questWon } from './confidences.ts';
+import type { Trip } from './types.ts';
 import { riderGender, unmixed } from '../data/roadCast.ts';
 import { hasKit } from '../survival/heroes.ts';
 import type { Ctx } from '../combat/core.ts';
@@ -751,6 +753,7 @@ function opinion(road: RoadState, result: 'passed' | 'paid' | 'lost'): string {
   return 'Vous êtes passés. Tant mieux : il m’aurait déplu que ce soit si court.';
 }
 
+const NOWHERE: Trip = { stops: [], at: null, lead: 0, wins: 0, path: [] };
 /** On refuse : les moteurs grondent. */
 function chase(ctx: Ctx, road: RoadState): void {
   const s = ctx.s;
@@ -780,6 +783,8 @@ function chase(ctx: Ctx, road: RoadState): void {
   if (road.trip && p.id === 'miroir') recallMidi(ctx);
   // Un mauvais tour en chemin, ou des Cavaliers qui vous cherchent : un char de plus.
   if (!p.scene && !p.dark && (road.trouble || (road.rep?.cavaliers ?? 0) <= -2)) road.extra = true;
+  // Ceux que l'on est allé chercher vous attendaient.
+  if (stopAt(road.trip ?? NOWHERE, road.trip?.at)?.quest) road.extra = true;
   if (road.elite === 'brandon' || (road.degree && isZenith(p))) road.extra = true;
   if (road.elite === 'cadence') road.zeal = 2;
   if (p.dark) setNight(ctx, convoyEnd(s) + 1);
@@ -865,6 +870,13 @@ export function playCards(ctx: Ctx, road: RoadState): void {
     if (c.edge?.label === CARD_EDGE) delete c.edge;
     if (c.companion && hasCard(s, 'ceinturons')) c.tempHp = Math.max(c.tempHp, 8);
     if (c.companion && hasCard(s, 'serment')) c.edge = { label: CARD_EDGE, attack: 1, damage: 2 };
+    // Ce qu'il y a eu entre Ysolde et vous (data/riderTales.ts).
+    const flags = s.road?.flags ?? [];
+    const captain = c.id === s.survival?.heroId;
+    if (c.companion === 'ysolde' && flags.includes('ysolde-lit')) c.tempHp = Math.max(c.tempHp, 12);
+    if ((captain || c.companion === 'ysolde') && flags.includes('ysolde-coeur'))
+      c.tempHp = Math.max(c.tempHp, c.companion && flags.includes('ysolde-lit') ? 16 : 8);
+    if (captain && flags.includes('ysolde-amie')) c.tempHp = Math.max(c.tempHp, 12);
     if (c.npcAlly && hasCard(s, 'sifflet')) c.edge = { label: CARD_EDGE, attack: 1 };
   }
 }
@@ -945,6 +957,7 @@ export function pursuitWon(ctx: Ctx): void {
     enterHalt(ctx, kills, false);
     if (trip) {
       trip.wins += 1;
+      questWon(s);
       road.site = { kind: p.dark ? 'aube' : 'victoire' };
       offerPrize(
         ctx,

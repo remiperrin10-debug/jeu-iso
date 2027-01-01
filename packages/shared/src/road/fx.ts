@@ -30,6 +30,9 @@ const FLAG_GIFTS: Readonly<Record<string, string>> = {
   'libre-ver': `${BEASTS.ver.name}, à appeler une fois par combat. ${BEASTS.ver.effect}`,
   'libre-raie': `${BEASTS.raie.name}, à appeler une fois par combat. ${BEASTS.raie.effect}`,
   'libre-echassiere': `${BEASTS.echassiere.name}, à appeler une fois par combat. ${BEASTS.echassiere.effect}`,
+  'ysolde-lit': 'Ysolde : 12 PV temporaires au début de chaque combat',
+  'ysolde-amie': 'Votre Capitaine : 12 PV temporaires au début de chaque combat',
+  'ysolde-coeur': 'Votre Capitaine et Ysolde : 8 PV temporaires au début de chaque combat',
   masque: 'Votre Capitaine : +1 à la CA jusqu’au bout',
 };
 

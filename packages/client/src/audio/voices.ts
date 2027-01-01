@@ -5,7 +5,7 @@
  */
 import lines from './lines.json' with { type: 'json' };
 
-export type Bark = 'debut' | 'critique' | 'tue' | 'mal';
+export type Bark = 'debut' | 'critique' | 'tue' | 'mal' | 'coeur';
 export interface VoiceLine {
   id: string;
   cast: string;

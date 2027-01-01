@@ -1162,6 +1162,8 @@ export type Intent =
   | { type: 'roadFate'; reroll: boolean }
   /** Combat gagné sur la Route : la récompense choisie parmi trois. */
   | { type: 'roadPrize'; index: number }
+  /** Rogue Riders : ce que l'on répond à un Rider venu parler. */
+  | { type: 'roadRider'; option: string }
   /** Décrocher un wagon et tout ce qui le suit, piégé ou non. */
   | { type: 'uncouple'; creatureId: string; vehicleId: string; rig?: boolean }
   /** Se servir de la Forge (un wagon), de la Citerne (une Mèche) ou de la Cage. */

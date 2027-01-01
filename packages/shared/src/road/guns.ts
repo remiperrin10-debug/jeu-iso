@@ -146,7 +146,6 @@ export const ourGuns = (s: GameState): Creature[] =>
 export const theirGuns = (s: GameState): RoadVehicle[] =>
   chariotsOf(s).filter((v) => gunReady(s, v));
 
-
 export const SALVO_AIMS: Readonly<Record<SalvoAim, { name: string; text: string }>> = {
   hull: {
     name: 'La caisse',

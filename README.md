@@ -24,6 +24,8 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Rogue Riders, janvier 2027, lot 3** (1er janvier 2027) : avant chaque poursuite, on se place où l'on veut sur le convoi ; bandeau, halo et coup d'œil de la caméra au début de chaque tour ; ralenti et bandeau à l'entrée en combat, ralenti et gros plan sur le dernier coup ; zoom à la molette en poursuite (réglable) ; cris de bataille et premières phrases dites par des voix de synthèse ; musiques propres aux palabres et à la nuit.
 
+**Rogue Riders, janvier 2027, lot 4** (1er janvier 2027) : l'histoire d'Ysolde, en trois temps. Elle vient parler d'elle-même à une halte, marque un lieu sur la carte (facultatif, plus dur, mieux payé), puis revient une nuit : amitié, ou romance si le Capitaine est un homme. Ses premières phrases sont dites.
+
 **Gardes spécialisés** (26 décembre 2026) : dès la vague 2, un garde s'entraîne contre de l'or (Intendance, « Garnison », « Former ») : 30 po, puis 10 de plus à chaque formation, perdue si le garde meurt. **Porte-bouclier** : 35 PV, CA 18, réaction de parade (+2 de circonstance à la CA d'un allié voisin, d'après la « Guard's Parry » du garde de palais, NPC Core p. 14). **Hallebardier** : 1d10+4 à 10 ft, Frappe réactive comprise. **Archer** : arc long sans rechargement, faible au contact. On en gagne aussi tout formés : cartes « Recrues », trois événements (le maître d'armes, la braconnière, la compagnie dissoute) et l'embuscade des archers. Code : `packages/shared/src/survival/drill.ts` ; `npm run sim -- --gardes archer,bouclier`.
 
 **Rayon d'armes, Maëlys et Torvald** (26 décembre 2026) : la boutique a un rayon toujours ouvert : javelot, lance, dague, hachette, arcs courts et longs (et composites), arbalète, rune de retour (GM Core p. 238), bandoulière du lanceur (Treasure Vault p. 146). Deux renforts à distance : **Maëlys**, guerrière archère (Posture à bout portant, Double tir au niveau 4, Triple tir au 6) et **Torvald**, barbare lanceur (Lanceur enragé : la rage compte aussi au lancer). Règles dans `packages/shared/src/combat/ranged.ts`, fiches dans `data/pregensRanged.ts`. Hypothèses du jeu : les runes d'une arme de lancer valent pour tous ses exemplaires ; la bandoulière passe à toutes les armes de lancer à une main les runes de la meilleure. `npm run sim -- --renforts maelys,torvald` les engage d'abord.
@@ -763,6 +765,14 @@ Retours de Rémi du 28/12/2026.
 - **Zoom** : `wheelZoom` ; `closer` est gardé d'un recadrage à l'autre.
 - **Voix** : une ligne de `audio/lines.json` par fichier de `public/voix` ; `barkOf` pour les cris, `voiceFor` pour les dialogues. Pour en ajouter : écrire la ligne, puis `python3 tools/assets/voix.py DOSSIER id`.
 - **Musiques** : ambiances `palabre`, `noir` et `coeur` (`audio/tracks.ts`, choisies par `moodOf`).
+
+### Demandes du 01/01/2027, lot 4 : les Riders parlent
+
+- **Texte** (`shared/src/data/riderTales.ts`) : par Rider, trois scènes ; par scène, des nœuds (des phrases, des réponses). `bond` : ce qu'il en pense ; `heart` : un pas vers une romance, proposé seulement entre un homme et une femme (`courtable`) ; `quest` : le lieu se marque sur la carte ; `fx` : les mêmes effets qu'une aventure.
+- **Moteur** (`road/confidences.ts`) : `riderCalls` tourne après chaque intention à une halte ; `sceneDue` dit qui attend. `placeQuest` change un lieu encore accessible en poursuite (`mortemain`, `Stop.quest`) ; manqué, il revient à l'acte suivant.
+- **Suites** : `ysolde-lit`, `ysolde-amie` et `ysolde-coeur` agissent au début des combats (`playCards`).
+- **Un Rider de plus** : ses scènes dans `RIDER_TALES`, puis généraliser `sceneDue`, écrit pour Ysolde seule.
+- Tests : `rogueRoad20.test.ts` (tous les chemins finissent ; romance homme-femme seulement).
 
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 

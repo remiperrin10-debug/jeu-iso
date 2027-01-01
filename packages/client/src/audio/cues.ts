@@ -216,6 +216,7 @@ export function moodOf(s: GameState): Mood {
   // Certaines conversations ont leur musique.
   const road = s.road;
   if (road && !s.combat) {
+    if (road.rider) return 'coeur';
     if (road.step === 'offer') return 'palabre';
     if (road.step === 'night') return 'noir';
     if (road.step === 'event' && road.trip && landHere(road.trip)?.land === 'noir') return 'noir';

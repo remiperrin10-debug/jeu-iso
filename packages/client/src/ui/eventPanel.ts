@@ -1,6 +1,15 @@
 /** Rogue Riders, lot 6 : les pages « Factions » et « Journal » de la halte. */
 import type { FactionId, GameState } from '@jeu-iso/shared';
-import { FACTIONS, FACTION_IDS, REP_MAX, ROAD_EVENTS, TALES, aidFor, repOf } from '@jeu-iso/shared';
+import {
+  FACTIONS,
+  FACTION_IDS,
+  REP_MAX,
+  RIDER_TALES,
+  ROAD_EVENTS,
+  TALES,
+  aidFor,
+  repOf,
+} from '@jeu-iso/shared';
 import { h } from './dom.ts';
 
 /** Avant un combat : qui viendra vous aider. */
@@ -82,12 +91,33 @@ export function taleRows(s: GameState): HTMLElement[] {
       h('small', {}, t.choice),
       h('p', { class: 'story' }, t.text),
     );
-  const loose = told.filter((t) => !t.e?.tale);
+  const loose = told.filter((t) => t.e && !t.e.tale);
+  const riders = Object.entries(RIDER_TALES).flatMap(([id, r]) => {
+    const list = past.flatMap((t) => {
+      const scene = Object.entries(r.scenes).find(([k]) => t.id === `${id}-${k}`)?.[1];
+      return scene ? [{ name: scene.name, ...t }] : [];
+    });
+    return list.length
+      ? [
+          h('h3', {}, r.name),
+          ...list.map((t) =>
+            h(
+              'div',
+              { class: 'rr-tale' },
+              h('b', {}, t.name),
+              h('small', {}, t.choice),
+              t.text ? h('p', { class: 'story' }, t.text) : null,
+            ),
+          ),
+        ]
+      : [];
+  });
   return [
     ...Object.entries(TALES).flatMap(([id, name]) => {
       const list = told.filter((t) => t.e?.tale === id);
       return list.length ? [h('h3', {}, name), ...list.map(entry)] : [];
     }),
+    ...riders,
     ...(loose.length ? [h('h3', {}, 'Rencontres'), ...loose.map(entry)] : []),
   ];
 }

@@ -8,6 +8,7 @@ import type { FootFx } from '../data/foot.ts';
 import { FOOT_MAPS } from '../data/foot.ts';
 import { ROAD_LANDS, ROAD_OMENS, TRACES } from '../data/lands.ts';
 import type { SignId } from '../data/lands.ts';
+import { RIDER_TALES } from '../data/riderTales.ts';
 import { roadEventById } from '../data/roadEvents.ts';
 import type { RoadEvent } from '../data/roadEvents.ts';
 import type { Roller } from '../rules/dice.ts';
@@ -63,7 +64,13 @@ const MAIN: Readonly<Partial<Record<StopKind, readonly SignId[]>>> = {
 /** Ce que l'on y trouve vraiment. */
 export function truthOf(x: Stop): SignId[] {
   const e = roadEventById(x.event);
-  return [...new Set([...(MAIN[x.kind] ?? []), ...(e ? signsOfEvent(e) : [])])].slice(0, 3);
+  return [
+    ...new Set([
+      ...(x.quest ? (['quete'] as const) : []),
+      ...(MAIN[x.kind] ?? []),
+      ...(e ? signsOfEvent(e) : []),
+    ]),
+  ].slice(0, 3);
 }
 
 /** Prépare un lieu que l'on voit pour la première fois. */
@@ -122,6 +129,7 @@ export const fightKnown = (x: Stop): boolean | null =>
 /** Le vrai nom d'un lieu : une fois passé, ou très bien observé. */
 export function trueName(t: Trip, x: Stop): string {
   if (x.kind === 'col') return ACTS[actOf(t)].end.name;
+  if (x.quest) return RIDER_TALES[x.quest].quest.name;
   if (x.pursuit) return PURSUITS[stageOf(x.pursuit)]?.name ?? '';
   if (x.foot) return FOOT_MAPS[x.foot].name;
   return x.kind === 'lieu' ? (roadEventById(x.event)?.name ?? '') : STOPS[x.kind].name;

@@ -58,6 +58,7 @@ import { samePos, toPos } from '../grid/mapIndex.ts';
 import { isValidStep } from '../grid/neighbors.ts';
 import type { Cell } from '../grid/types.ts';
 import { choosePrize } from '../road/prizes.ts';
+import { riderCalls, riderIntent } from '../road/confidences.ts';
 import { noticeSpots } from '../road/walk.ts';
 import { onConvoy } from '../road/layout.ts';
 import { createRoller } from '../rules/dice.ts';
@@ -197,6 +198,8 @@ export function applyIntent(
         intent,
         answers,
       );
+    case 'roadRider':
+      return applyWithCtx(state, world, (ctx) => riderIntent(ctx, intent.option), intent, answers);
     case 'roadPrize':
       return applyWithCtx(state, world, (ctx) => choosePrize(ctx, intent.index), intent, answers);
     case 'roadFate':
@@ -392,6 +395,8 @@ function applyWithCtx(
   try {
     if (typeof note === 'string' && note !== '') log(ctx, 'ai', note);
     fn(ctx);
+    // Une halte, tout est réglé : un Rider a peut-être quelque chose à dire.
+    if (ctx.s.road?.step === 'halt') riderCalls(ctx);
   } catch (err) {
     if (err instanceof NeedDecision && intent) {
       return {

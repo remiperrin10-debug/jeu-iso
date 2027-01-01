@@ -102,6 +102,8 @@ export * from './road/buggy.ts';
 export * from './road/beasts.ts';
 export * from './data/beasts.ts';
 export * from './data/elites.ts';
+export * from './data/riderTales.ts';
+export * from './road/confidences.ts';
 export * from './data/degrees.ts';
 export * from './data/starts.ts';
 export * from './road/gear.ts';

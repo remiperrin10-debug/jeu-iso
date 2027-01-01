@@ -408,5 +408,180 @@
     "id": "midi-14",
     "cast": "midi",
     "text": "On me dit que vous êtes arrivés jusqu’à lui, plusieurs fois."
+  },
+  {
+    "id": "ysolde-veillee-debut",
+    "cast": "ysolde",
+    "text": "Vous marchez comme quelqu’un qui n’a jamais été enterré."
+  },
+  {
+    "id": "ysolde-veillee-place",
+    "cast": "ysolde",
+    "text": "Oh. Il est joueur."
+  },
+  {
+    "id": "ysolde-veillee-page",
+    "cast": "ysolde",
+    "text": "Pas avant longtemps."
+  },
+  {
+    "id": "ysolde-veillee-vite",
+    "cast": "ysolde",
+    "text": "Tout le monde dit cela. Et puis tout le monde a le temps, à la fin."
+  },
+  {
+    "id": "ysolde-veillee-noms",
+    "cast": "ysolde",
+    "text": "Des noms. Personne ne les prend, alors je m’en charge."
+  },
+  {
+    "id": "ysolde-veillee-liens",
+    "cast": "ysolde",
+    "text": "Oui. Cela crée des liens."
+  },
+  {
+    "id": "ysolde-veillee-metier",
+    "cast": "ysolde",
+    "text": "De mon premier métier. J’étais pleureuse, chez Mortemain et Filles."
+  },
+  {
+    "id": "ysolde-veillee-pretre",
+    "cast": "ysolde",
+    "text": "Les sourcils, surtout. Il en a refait d’autres, mais moins convaincus."
+  },
+  {
+    "id": "ysolde-veillee-sang",
+    "cast": "ysolde",
+    "text": "Une de mes grands-mères s’est mal conduite avec un dragon."
+  },
+  {
+    "id": "ysolde-veillee-main",
+    "cast": "ysolde",
+    "text": "Voilà. Maintenant, vous savez quelque chose de moi, et il fait moins froid."
+  },
+  {
+    "id": "ysolde-veillee-dette",
+    "cast": "ysolde",
+    "text": "C’est là que cela devient gênant."
+  },
+  {
+    "id": "ysolde-veillee-dedans",
+    "cast": "ysolde",
+    "text": "Parce qu’il y a quelque chose dedans. Quelque chose à moi."
+  },
+  {
+    "id": "ysolde-veillee-moment",
+    "cast": "ysolde",
+    "text": "Cela ne l’est jamais. C’est même leur devise, peinte sur le côté."
+  },
+  {
+    "id": "ysolde-veillee-marque",
+    "cast": "ysolde",
+    "text": "Je vous ai marqué l’endroit où ils passent, à l’encre noire."
+  },
+  {
+    "id": "ysolde-veillee-gratitude",
+    "cast": "ysolde",
+    "text": "Ma gratitude."
+  },
+  {
+    "id": "ysolde-cercueil-debut",
+    "cast": "ysolde",
+    "text": "Il est plus petit que dans mon souvenir."
+  },
+  {
+    "id": "ysolde-cercueil-ouvrir",
+    "cast": "ysolde",
+    "text": "Mes morts. Ceux des six premières années."
+  },
+  {
+    "id": "ysolde-cercueil-lire",
+    "cast": "ysolde",
+    "text": "Josépha, lavandière. Elle chantait faux et elle le savait."
+  },
+  {
+    "id": "ysolde-cercueil-taire",
+    "cast": "ysolde",
+    "text": "Merci. Les gens parlent toujours, à ce moment-là. C’est épuisant."
+  },
+  {
+    "id": "ysolde-cercueil-ecaille",
+    "cast": "ysolde",
+    "text": "Ma grand-mère. Ou lui. On se ressemble beaucoup, dans la famille."
+  },
+  {
+    "id": "ysolde-cercueil-boite",
+    "cast": "ysolde",
+    "text": "Je n’ai jamais su quoi faire d’une boîte à mes mesures."
+  },
+  {
+    "id": "ysolde-cercueil-feu",
+    "cast": "ysolde",
+    "text": "Dix ans de cauchemars, et cela fait de très jolies braises."
+  },
+  {
+    "id": "ysolde-cercueil-lit",
+    "cast": "ysolde",
+    "text": "Vous n’imaginez pas comme on y dort bien."
+  },
+  {
+    "id": "ysolde-cercueil-don",
+    "cast": "ysolde",
+    "text": "Il ira très bien dedans. Il avait de belles épaules."
+  },
+  {
+    "id": "ysolde-nuit-amie",
+    "cast": "ysolde",
+    "text": "Vin de messe. Je l’ai volé chez Mortemain"
+  },
+  {
+    "id": "ysolde-nuit-registre",
+    "cast": "ysolde",
+    "text": "J’ai fini votre page."
+  },
+  {
+    "id": "ysolde-nuit-finamie",
+    "cast": "ysolde",
+    "text": "Ne mourez pas, d’accord ? J’ai horreur de recommencer une page."
+  },
+  {
+    "id": "ysolde-nuit-coeur",
+    "cast": "ysolde",
+    "text": "J’ai fini le registre. Il ne me reste qu’une page, la vôtre."
+  },
+  {
+    "id": "ysolde-nuit-amis",
+    "cast": "ysolde",
+    "text": "C’est une très bonne page aussi."
+  },
+  {
+    "id": "ysolde-nuit-heure",
+    "cast": "ysolde",
+    "text": "J’ai passé six ans à regarder des gens trop tard."
+  },
+  {
+    "id": "ysolde-nuit-veut",
+    "cast": "ysolde",
+    "text": "Que tu ne meures pas demain. Et que tu arrêtes de parler ce soir."
+  },
+  {
+    "id": "ysolde-nuit-matin",
+    "cast": "ysolde",
+    "text": "De très près."
+  },
+  {
+    "id": "ysolde-coeur-1",
+    "cast": "ysolde",
+    "text": "Reste en vie. J’ai des projets pour ce soir."
+  },
+  {
+    "id": "ysolde-coeur-2",
+    "cast": "ysolde",
+    "text": "Le premier qui te touche, je l’écris en rouge."
+  },
+  {
+    "id": "cri-7",
+    "cast": "chef-f",
+    "text": "Mademoiselle Ysolde ! Votre place est prête."
   }
 ]

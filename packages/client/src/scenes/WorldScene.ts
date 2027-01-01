@@ -1517,7 +1517,12 @@ export class WorldScene extends Phaser.Scene {
       ROAD_ZOOM_MIN,
       ROAD_ZOOM_MAX,
     );
-    const near = panel || TALKING.includes(this.session.state.road?.step ?? '') ? 1 : this.closer;
+    const near =
+      panel ||
+      TALKING.includes(this.session.state.road?.step ?? '') ||
+      this.session.state.road?.rider
+        ? 1
+        : this.closer;
     if (near === 1) this.closer = 1;
     zoom *= near;
     this.framed = { covered, panel, key: this.frameKey() };
@@ -1594,9 +1599,9 @@ export class WorldScene extends Phaser.Scene {
       if (now !== this.haltSeen) this.frameRoad(230);
       this.haltSeen = now;
     }
-    const told = !!road && TALKING.includes(road.step);
+    const told = !!road && (TALKING.includes(road.step) || !!road.rider);
     if (!road || (!told && !HALTED.includes(road.step)) || this.queue.length > 0) return;
-    const key = `${road.step}${road.stage ?? 1}:${road.vehicles.length}`;
+    const key = `${road.step}${road.stage ?? 1}:${road.vehicles.length}${told ? '!' : ''}`;
     if (key === this.haltSeen) return;
     this.haltSeen = key;
     this.frameRoad(told ? 310 : 0, !told);
@@ -1648,10 +1653,12 @@ export class WorldScene extends Phaser.Scene {
     if (this.road) {
       this.setPace(SLOW);
       this.moaned.clear();
-      window.setTimeout(
-        () => this.bark(this.creature(s.survival?.heroId ?? ''), 'debut', true),
-        500,
-      );
+      const loved = s.road?.flags?.includes('ysolde-coeur')
+        ? s.creatures.find((c) => c.companion === 'ysolde' && !c.dead)
+        : undefined;
+      const hers = !!loved && Math.random() < 0.5;
+      const who = hers ? loved : this.creature(s.survival?.heroId ?? '');
+      window.setTimeout(() => this.bark(who, hers ? 'coeur' : 'debut', true), 500);
     }
     const back = window.setTimeout(() => this.lookBack(), 1700);
     this.assault.play(s, this.session.world, assaultText(s, wave), () => {

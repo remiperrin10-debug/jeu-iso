@@ -87,6 +87,7 @@ import {
   nightScene,
   offerScene,
   prizeScene,
+  riderScene,
   speechScene,
   walkScene,
 } from './talkScenes.ts';
@@ -314,11 +315,13 @@ export class RoadPanel {
     const spun = !this.fate.open && !this.curtain.open;
     // La récompense se choisit avant tout le reste, une fois le dernier coup joué.
     const won = !!road.prize && !this.busy;
+    // Un Rider attend une réponse : la halte vient après.
+    const told = !!road.rider && !won;
     const show = (el: HTMLElement, on: boolean): void =>
       void el.classList.toggle('hidden', !on || !spun || won);
     this.refreshSetup(road.step === 'setup');
     show(this.crew, road.step === 'crew');
-    const halted = road.step === 'halt' && !this.busy && !road.prize;
+    const halted = road.step === 'halt' && !this.busy && !road.prize && !told;
     // Au départ, la première chose à faire est de choisir une route.
     if (halted && road.site?.kind === 'depart' && this.mapSeen !== 'depart') {
       this.mapSeen = 'depart';
@@ -411,6 +414,8 @@ export class RoadPanel {
               ...(tongue ? { tongue } : {}),
             }),
         );
+      case 'halt':
+        return riderScene(v, (option) => void this.act({ type: 'roadRider', option }));
       case 'night':
         return nightScene(v, (answer) => {
           if (answer === 'face') sound.play('presage');
@@ -478,6 +483,7 @@ export class RoadPanel {
           : free &&
               road?.step === 'halt' &&
               !road.prize &&
+              !road.rider &&
               !this.mapOpen &&
               !this.tool &&
               !this.levelForm

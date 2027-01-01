@@ -148,6 +148,13 @@
 .tk-line.past {
   opacity: 0.62;
 }
+.tk-line.sees {
+  color: #cdbd9a;
+}
+.tk-line.note .cpt {
+  margin-right: 8px;
+  vertical-align: middle;
+}
 .tk-line.title {
   margin: 4px 0 8px;
   color: #ecd49a;

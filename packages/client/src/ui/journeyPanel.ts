@@ -13,6 +13,7 @@ import {
   FOOT_MAPS,
   LEGS,
   LOOT_GOLD,
+  RIDER_TALES,
   ROAD_LANDS,
   SIGNS,
   PURSUITS,
@@ -64,6 +65,7 @@ const SIGN_ICONS: Readonly<Record<SignId, Concept>> = {
   noir: 'danger',
   etal: 'marchand',
   pas: 'inconnu',
+  quete: 'quete',
 };
 /** Rencontres à l'arrêt. */
 const SITE_ICONS: Readonly<Record<SceneId, string>> = {
@@ -173,7 +175,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
   for (const x of trip.stops) {
     const walked = trip.path.includes(x.id);
     // Vu de près, ou très bien observé : on sait. Sinon, un paysage.
-    const known = walked || x.kind === 'col' || x.clear === 2;
+    const known = walked || x.kind === 'col' || x.clear === 2 || !!x.quest;
     const land = x.land ?? 'piste';
     const [px, py] = spotOf(x);
     const past = x.leg <= leg && !walked;
@@ -182,15 +184,17 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       class: `spot${go.has(x.id) ? ` go d${x.danger ?? 0}` : ''}${past ? ' past' : ''}${known ? '' : ' rumor'}`,
       transform: `translate(${px} ${py})`,
     });
-    const icon = !known
-      ? LAND_ICONS[land]
-      : p?.scene
-        ? SITE_ICONS[p.scene]
-        : p
-          ? `danger-${Math.min(3, p.danger)}`
-          : x.kind === 'lieu'
-            ? LAND_ICONS[land]
-            : STOP_ICONS[x.kind];
+    const icon = x.quest
+      ? 'c-quete'
+      : !known
+        ? LAND_ICONS[land]
+        : p?.scene
+          ? SITE_ICONS[p.scene]
+          : p
+            ? `danger-${Math.min(3, p.danger)}`
+            : x.kind === 'lieu'
+              ? LAND_ICONS[land]
+              : STOP_ICONS[x.kind];
     g.append(
       svg('title', {}, known ? trueName(trip, x) : (x.omen ?? ROAD_LANDS[land].far)),
       svg('circle', { class: 'ring', r: 24 }),
@@ -336,6 +340,7 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
       const left = trip.lead - cost.lead;
       const why = travelProblem(s, x.id);
       const known = x.kind === 'col' || x.clear === 2;
+      const quest = x.quest ? RIDER_TALES[x.quest].quest : undefined;
       const land = x.land ?? 'piste';
       const extra = [
         ...(cost.detour ? ['1 de détour'] : []),
@@ -348,9 +353,10 @@ export function journeyPanel(v: JourneyView): HTMLElement[] {
           'div',
           { class: 'jr-view' },
           landArt(land, act),
-          h('b', {}, known ? trueName(trip, x) : ROAD_LANDS[land].name),
+          h('b', {}, quest?.name ?? (known ? trueName(trip, x) : ROAD_LANDS[land].name)),
         ),
         ...(known ? sure(x) : guess(x)),
+        quest ? h('small', { class: 'jr-elite' }, quest.text) : null,
         h(
           'p',
           { class: 'jr-cost' },

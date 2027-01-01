@@ -47,6 +47,7 @@ export const LAND_FIXED: Readonly<Record<string, LandId>> = {
   defile: 'ruine',
   pillage: 'camp',
   veillee: 'noir',
+  mortemain: 'noir',
   'pied-convoi': 'epave',
   'pied-puits': 'puits',
   'pied-cote': 'os',
@@ -68,8 +69,10 @@ export type SignId =
   | 'voeu'
   | 'noir'
   | 'etal'
-  | 'pas';
+  | 'pas'
+  | 'quete';
 export const SIGNS: Readonly<Record<SignId, string>> = {
+  quete: 'Le passé d’Ysolde',
   combat: 'Des armes',
   gens: 'Des gens',
   or: 'De l’or',
@@ -117,6 +120,10 @@ export const ROAD_OMENS: Readonly<Record<string, readonly string[]>> = {
   meute: [
     'On entend compter, au loin. À voix haute, et à plusieurs.',
     'Trois poussières qui n’en font plus qu’une.',
+  ],
+  mortemain: [
+    'Des corbillards vernis, au pas. Ysolde a remis ses gants.',
+    'Une odeur de lis et de cire. Quelqu’un a laissé une place vide, et l’époussette.',
   ],
   salines: [
     'Le sel craque sous des roues qui ne sont pas les vôtres.',
