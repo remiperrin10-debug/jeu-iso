@@ -50,6 +50,8 @@ const WHEEL_TILT = Math.atan2(0.6053, 0.796);
 const WHEEL_STRETCH = { x: 37.594, y: 18.726 };
 const WHEEL_TURN = -Math.atan2(0.3542, 0.9352);
 
+export type FlankStyle = 'planches' | 'boucliers' | 'pierre' | 'plaques' | 'bande' | 'pillards';
+
 export class RoadSprites {
   private readonly images = new Map<string, Phaser.GameObjects.Image>();
   private readonly wheels = new Map<
@@ -85,6 +87,45 @@ export class RoadSprites {
       .setDepth(depth)
       .setAngle(0)
       .setVisible(true);
+  }
+
+  /** Un décor de carte (images/decor) posé sur un véhicule. */
+  decor(key: string, id: string, at: XY, depth: number, scale: number, originY: number): void {
+    this.used.add(key);
+    let image = this.images.get(key);
+    if (!image) {
+      image = this.scene.add.image(0, 0, `dec-${id}`);
+      this.images.set(key, image);
+    }
+    image
+      .setOrigin(0.5, originY)
+      .setScale(scale)
+      .setPosition(at.x, at.y)
+      .setDepth(depth)
+      .setVisible(true);
+  }
+
+  /**
+   * Le flanc peint d'un véhicule, case par case : chaque tranche a la profondeur de sa case, donc un char
+   * voisin passe bien devant ou derrière. `at` : le coin gauche de la première case, au plancher.
+   */
+  flank(
+    key: string,
+    side: 'flanc' | 'bout',
+    style: FlankStyle,
+    cells: number,
+    at: XY,
+    depth: (i: number) => number,
+    tint: number,
+  ): void {
+    const id = `${side}-${style}-${cells}` as RoadArtId;
+    if (!(id in ROUTE)) return;
+    const { width, height } = this.scene.textures.get(`rte-${id}`).getSourceImage();
+    const slice = width / cells;
+    for (let i = 0; i < cells; i++)
+      this.put(`${key}-${side}-${i}`, id, at, depth(i))
+        .setCrop(i * slice, 0, slice, height)
+        .setTint(tint);
   }
 
   /** `foot` : le point du sol sous le moyeu ; `r` : rayon, en cases. */

@@ -1,6 +1,6 @@
 """Images de la Route : paysages, sujets du premier plan, décor qui défile, montures et engins.
 
-python3 tools/assets/route.py          (planches : tools/assets/sources/route/)
+python3 tools/assets/route.py          (planches : tools/assets/sources/route/ et janvier/)
 
 Écrit images/sujets/*.webp (fenêtres), images/route/*.webp et src/render/route.json (carte), et trois
 ouvrages dans images/decor (voir decoupe.py). Les vues de profil sont redressées : tout roule vers
@@ -170,6 +170,90 @@ def sand():
     save(out, IMG / "route/sable.webp", 80)
 
 
+#: Flancs peints (janvier 2027) : du haut en bas de la planche.
+STRIPS = "planches boucliers pierre pillards plaques bande".split()
+#: Hauteur d'un flanc à l'écran, et largeur idéale d'un panneau.
+SIDE_H, PANEL_W = 31, 50
+#: Ce que les véhicules demandent : longueur vue du sud, puis largeur vue de l'est, en cases.
+SIDES = {
+    "planches": ((5, 6), (4,)),
+    "boucliers": ((6,), (4,)),
+    "pierre": ((6,), (4,)),
+    "plaques": ((5, 6), (3, 4)),
+    "bande": ((3, 6), (2, 4)),
+    "pillards": ((4, 5), (2, 3)),
+}
+
+
+def flanks():
+    """Un flanc par longueur : des panneaux entiers, puis le plan du côté (un pixel de haut pour deux)."""
+    img = cv2.imread(str(SRC.parent / "janvier/flancs.png")).astype(np.float32) / 255
+    pink = (img[..., 0] > 0.6) & (img[..., 2] > 0.6) & (img[..., 1] < 0.35)
+    rows = np.where(pink.mean(1) < 0.4)[0]
+    bands = np.split(rows, np.where(np.diff(rows) > 1)[0] + 1)
+    bands = [b for b in bands if len(b) > 40]
+    assert len(bands) == len(STRIPS), len(bands)
+    for name, band in zip(STRIPS, bands):
+        strip = img[band[0] + 3 : band[-1] - 2]
+        period = strip.shape[1] / 8
+        for which, cells_ in zip(("flanc", "bout"), SIDES[name]):
+            for n in cells_:
+                wide = n * 32
+                k = max(1, min(8, round(wide / PANEL_W)))
+                cut = strip[:, : round(k * period)]
+                cut = cv2.resize(cut, (wide * 2, SIDE_H * 2), interpolation=cv2.INTER_AREA)
+                # Plus sombre vers le bas, et le bout tourne le dos à la lumière.
+                fall = np.linspace(1.55, 0.95, cut.shape[0])[:, None, None]
+                cut = np.clip(cut * fall * (1 if which == "flanc" else 0.62), 0, 1)
+                pre = np.dstack([cut, np.ones(cut.shape[:2], np.float32)])
+                down = which == "flanc"
+                pre = shear(pre, 0.5) if down else shear(pre[:, ::-1], 0.5)[:, ::-1]
+                put(f"{which}-{name}-{n}", pre, wide, (0, 0 if down else wide))
+
+
+def objects():
+    """Éperons et barbelés ; la fosse, le baril et l'étendard, posés sur une case ; l'ombre de la raie."""
+    rgba = decoupe.key(cv2.imread(str(SRC.parent / "janvier/objets.png")))
+    rgba[..., 3] = np.where(rgba[..., 3] < 0.08, 0, rgba[..., 3])
+    h, w = rgba.shape[:2]
+    out = []
+    for i in range(8):
+        x0, y0 = (i % 4) * w // 4, (i // 4) * h // 2
+        part = rgba[y0 : y0 + h // 2, x0 : x0 + w // 4]
+        _, lab, stats, _ = cv2.connectedComponentsWithStats(
+            cv2.dilate((part[..., 3] > 0.3).astype(np.uint8), np.ones((9, 9)))
+        )
+        mask = lab == 1 + int(np.argmax(stats[1:, 4]))
+        ys, xs = np.where(mask & (part[..., 3] > 0.35))
+        cut = part[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1].copy()
+        cut[..., 3] *= mask[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
+        out.append(premul(unpink(cut)))
+    _, wire, ram, raider, flag, barrel, pit, ray = out
+    h, w = wire.shape[:2]
+    put("barbeles", shear(wire, 0.5), 66, (0, h * 0.94))
+    for name, pre, width in (("eperon-fer", ram, 104), ("eperon-pillard", raider, 104)):
+        h, w = pre.shape[:2]
+        put(name, shear(pre), width, sheared((w * 0.86, h * 0.62)))
+    h, w = ray.shape[:2]
+    put("raie", ray, 900, (w / 2, h / 2))
+    path = decoupe.ROOT / "src/render/decor.json"
+    manifest = json.loads(path.read_text())
+    for n, pre, width, base in (("fosse", pit, 62, 15), ("baril", barrel, 30, 6), ("etendard", flag, 30, 4)):
+        h, w = pre.shape[:2]
+        k = min(1, 2.6 * width / w)
+        pre = cv2.copyMakeBorder(resize(pre, k), 2, 2, 2, 2, cv2.BORDER_CONSTANT)
+        save(pre, IMG / f"decor/{n}.webp", 92)
+        h, w = pre.shape[:2]
+        scale = width / (w - 4)
+        manifest[n] = {
+            "scale": round(scale, 4),
+            "originX": 0.5,
+            "originY": round(1 - (2 + base / scale) / h, 4),
+            "top": round((h - 4) * scale - base, 1),
+        }
+    path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+
+
 def main():
     names = "homme foule table caisse puits borne tentes feu".split()
     names += "machine tombe armures os eclat bottes chaise cloche".split()
@@ -252,6 +336,8 @@ def main():
     put("harpon", premul(harpoon), 58, (harpoon.shape[1] / 2, harpoon.shape[0] * 0.9))
     put("tremplin", premul(ramp), 74, (ramp.shape[1] / 2, ramp.shape[0] * 0.75))
     sand()
+    flanks()
+    objects()
     (decoupe.ROOT / "src/render/route.json").write_text(
         json.dumps(MANIFEST, indent=2, sort_keys=True) + "\n"
     )

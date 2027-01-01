@@ -9,6 +9,8 @@ import type { BeastId, ChariotKind, GameState, OrderForecast, RoadVehicle } from
 import { borrowedTint, figureOf } from './art.ts';
 import {
   isRiding,
+  mapViewMode,
+  pursuitOf,
   CONVOY_BOTTOM,
   CONVOY_TOP,
   DECK,
@@ -33,7 +35,7 @@ import {
 import { FONT_TEXT, FONT_TITLE } from './skin.ts';
 import { waspCell } from './roadPoints.ts';
 import { RoadSprites, SADDLE_UP, rideLift, roadArt, seatOf } from './roadArt.ts';
-import type { RoadArtId } from './roadArt.ts';
+import type { FlankStyle, RoadArtId } from './roadArt.ts';
 
 const GROUND = -6_000_000;
 const MARKS = 1_900_000;
@@ -330,6 +332,7 @@ export class RoadView {
     this.drawNight(deltaMs, state);
     this.paintSite(state);
     this.blow(deltaMs);
+    this.mourning = !!road && ['corbillards', 'mortemain'].includes(pursuitOf(state).id);
     this.art.begin();
     this.roll();
     this.drawBeast();
@@ -429,6 +432,39 @@ export class RoadView {
     }
   }
 
+  /** Des corbillards : tout y est plus sombre. */
+  private mourning = false;
+
+  /** Les deux côtés que l'on voit, peints : le flanc sud et le bout est. */
+  private sides(v: RoadVehicle, at: XY, lead: number, w: number, h: number): void {
+    const style = flankOf(v);
+    const [x, y] = [Math.round(at.x), Math.round(at.y)];
+    const tint = this.mourning && !v.own && !isWagon(v) ? GRAVE : 0xffffff;
+    // Le coin gauche de la case, puis son coin bas.
+    // Une planche de rive, à peine plus haute que le plancher.
+    const south = gridToScreen(at.x + lead - 0.5, at.y + h - 0.5, DECK + LIP);
+    const east = gridToScreen(at.x + w - 0.5, at.y + h - 0.5, DECK + LIP);
+    this.art.flank(
+      v.id,
+      'flanc',
+      style,
+      w - lead,
+      south,
+      // Devant les parois du bord aussi.
+      (i) => depthOf(x + lead + i, y + h - 1, DECK + 2, false) + 3,
+      tint,
+    );
+    this.art.flank(
+      v.id,
+      'bout',
+      style,
+      h,
+      east,
+      (i) => depthOf(x + w - 1, y + h - 1 - i, DECK + 2, false) + 3,
+      tint,
+    );
+  }
+
   /** Roues du flanc sud, celui qu'on voit. */
   private roll(): void {
     for (const v of this.vehicles) {
@@ -500,8 +536,22 @@ export class RoadView {
           depthOf(Math.round(at.x) + w + 1, Math.round(at.y) + h - 1, DECK, false) + 2.1,
         ),
       );
-      if (!isWagon(v) && !isCar(v))
-        prow(g, at.x, at.y, h, v.kind === 'chaire', v.own ? 0x7fb4cc : 0x9a9084);
+      // Vue à plat : il n'y a pas de côtés à montrer.
+      if (mapViewMode() === 'relief') this.sides(v, at, lead, w, h);
+      if (!isWagon(v) && !isCar(v)) {
+        const nose = gridToScreen(at.x - 0.5, at.y + h / 2 - 0.5, 0.9);
+        this.art
+          .put(
+            `${v.id}-eperon`,
+            v.own || v.kind === 'fourgon' || v.kind === 'batterie'
+              ? 'eperon-fer'
+              : 'eperon-pillard',
+            nose,
+            depthOf(Math.round(at.x) - 1, Math.round(at.y) + h - 1, DECK, false) + 1,
+          )
+          .setTint(this.mourning && !v.own ? GRAVE : 0xffffff);
+        if (v.kind === 'chaire') mirror(g, at.x, at.y + h / 2 - 0.5);
+      }
       if (v.kind === 'batterie') {
         const whole = v.gun !== 'broken';
         const foot = gridToScreen(at.x + 1.7, at.y + 1.3, DECK);
@@ -526,8 +576,33 @@ export class RoadView {
             g.depth + 0.2,
           )
           .setFlipX(true);
-      if (v.kind === 'belier') ramPlates(g, at.x + lead, side, w - lead);
-      if (v.spikes) wire(g, at.x + lead, at.y, w - lead, h);
+      // La Serre : des fougères sur ses bacs.
+      if (v.kind === 'serre' && mapViewMode() === 'relief')
+        for (const dy of [0, 3])
+          for (const dx of [1, 2, 4, 5])
+            this.art.decor(
+              `${v.id}-plante-${dx}-${dy}`,
+              'fougeres',
+              gridToScreen(at.x + dx, at.y + dy, DECK + 1),
+              depthOf(Math.round(at.x) + dx, Math.round(at.y) + dy, DECK + 1, false) + 4,
+              0.5,
+              0.72,
+            );
+      if (v.spikes)
+        for (const [edge, y] of [
+          ['n', at.y - 0.5],
+          ['s', at.y + h - 0.5],
+        ] as const)
+          for (let i = 0; i < 3; i++) {
+            const from = gridToScreen(at.x + lead - 0.5 + i * 2, y, DECK);
+            const row = edge === 'n' ? Math.round(at.y) - 1 : Math.round(at.y) + h - 1;
+            this.art.put(
+              `${v.id}-fil-${edge}-${i}`,
+              'barbeles',
+              from,
+              depthOf(Math.round(at.x) + lead + i * 2 + 1, row, DECK, true) + 2,
+            );
+          }
     }
   }
 
@@ -571,6 +646,17 @@ export class RoadView {
     const breath = Math.sin(this.scene.time.now / 900) * 0.8;
     const foot = at(2.35, 10.55, 0);
     this.art.put('grand-mere', id, { x: foot.x, y: foot.y + breath }, g.depth + 0.5);
+    // Le marchepied, devant elle.
+    if (mapViewMode() === 'relief')
+      this.art.flank(
+        'grand-mere',
+        'flanc',
+        'planches',
+        5,
+        gridToScreen(1.5, CONVOY_BOTTOM + 0.5, DECK + LIP),
+        (i) => depthOf(2 + i, CONVOY_BOTTOM, DECK, false) + 3,
+        0xffffff,
+      );
     // Le pilote, à califourchon sur la selle.
     const seat = seatOf(this.scene, id, { x: foot.x, y: foot.y + breath });
     this.rider?.setPosition(seat.x, seat.y);
@@ -928,31 +1014,26 @@ export class RoadView {
     const g = this.scene.add.graphics().setDepth(2_500_000);
     const done = (): void => g.destroy();
     if (id === 'raie') {
-      // Une aile immense, d'est en ouest.
+      // Une aile immense, d'est en ouest : on ne voit que son ombre.
       const from = gridToScreen(X1 * 0.7, -2, 0);
       const to = gridToScreen(X0 - 10, 18, 0);
-      g.fillStyle(0x0a1420, 0.55);
-      g.fillPoints(
-        [
-          { x: -520, y: 0 },
-          { x: -120, y: -210 },
-          { x: 190, y: -330 },
-          { x: 90, y: -40 },
-          { x: 560, y: 10 },
-          { x: 90, y: 50 },
-          { x: 190, y: 330 },
-          { x: -120, y: 210 },
-        ],
-        true,
-      );
-      g.setPosition(from.x, from.y);
+      const ray = this.scene.add
+        .image(from.x, from.y, 'rte-raie')
+        .setDepth(2_500_000)
+        .setScale(roadArt('raie').scale * 1.25, roadArt('raie').scale * 0.8)
+        .setAngle(-64)
+        .setTintFill(0x0a1420)
+        .setAlpha(0.55);
       this.scene.tweens.add({
-        targets: g,
+        targets: ray,
         x: to.x,
         y: to.y,
         duration: 2200,
         ease: 'Sine.easeInOut',
-        onComplete: done,
+        onComplete: () => {
+          ray.destroy();
+          done();
+        },
       });
       return;
     }
@@ -1091,82 +1172,33 @@ function arrow(g: Phaser.GameObjects.Graphics, a: XY, b: XY, color: number): voi
   g.fillStyle(color, 1).fillPoints([tip(12, 0), tip(-7, 10), tip(-7, -10)], true);
 }
 
-/** Le Bélier : des plaques de fer et trois éperons sur le flanc. */
-function ramPlates(g: Phaser.GameObjects.Graphics, x: number, side: number, w: number): void {
-  const plate = [
-    gridToScreen(x - 0.5, side, DECK),
-    gridToScreen(x + w - 0.5, side, DECK),
-    gridToScreen(x + w - 0.5, side, 0.55),
-    gridToScreen(x - 0.5, side, 0.55),
-  ];
-  g.fillStyle(0x15100c, 1).fillPoints(plate, true);
-  g.fillStyle(0x6f747c, 1).fillPoints(
-    plate.map((p, i) => ({ x: p.x, y: p.y + (i < 2 ? 3 : -3) })),
-    true,
-  );
-  for (let i = 0; i < 3; i++) {
-    const at = x + 0.6 + (i * (w - 1.8)) / 2;
-    const a = gridToScreen(at - 0.35, side, 1.3);
-    const b = gridToScreen(at + 0.35, side, 0.75);
-    const tip = gridToScreen(at, side + 0.75, 0.95);
-    g.fillStyle(0x15100c, 1).fillTriangle(a.x - 2, a.y - 3, b.x + 2, b.y + 3, tip.x, tip.y + 4);
-    g.fillStyle(0xc8bfae, 1).fillTriangle(a.x, a.y, b.x, b.y, tip.x, tip.y);
-  }
-}
-
-/** Barbelés : des pieux penchés vers la route, et du fil entre eux. */
-function wire(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number): void {
-  for (const [edge, out] of [
-    [y - 0.45, -0.45],
-    [y + h - 0.55, 0.45],
-  ] as const) {
-    const feet: XY[] = [];
-    const tips: XY[] = [];
-    for (let k = 0; k <= w * 2; k++) {
-      feet.push(gridToScreen(x - 0.4 + k * 0.5 - 0.05, edge, DECK));
-      tips.push(gridToScreen(x - 0.4 + k * 0.5 + 0.05, edge + out, DECK + 0.75));
-    }
-    feet.forEach((a, k) => {
-      const b = tips[k];
-      if (!b) return;
-      g.lineStyle(5, 0x15100c, 1).lineBetween(a.x, a.y, b.x, b.y);
-      g.lineStyle(2.5, 0xa9845a, 1).lineBetween(a.x, a.y, b.x, b.y);
-    });
-    for (const t of [0.45, 0.85]) {
-      const line = feet.map((a, k) => {
-        const b = tips[k] ?? a;
-        return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t + (k % 2 ? 3 : -1) };
-      });
-      g.lineStyle(1.5, 0xc9ccd2, 0.95).strokePoints(line, false);
-    }
-  }
-}
-
-/** Éperon des chars, et miroir de la Chaire. */
-function prow(
-  g: Phaser.GameObjects.Graphics,
-  x: number,
-  y: number,
-  h: number,
-  mirror: boolean,
-  metal = 0x9a9084,
-): void {
-  const mid = y + h / 2 - 0.5;
-  const tip = gridToScreen(x - 1.5, mid, 1.1);
-  const a = gridToScreen(x - 0.5, mid - 0.5, 1.7);
-  const b = gridToScreen(x - 0.5, mid + 0.5, 0.9);
-  g.fillStyle(0x15100d, 1).fillPoints([tip, a, b], true);
-  g.fillStyle(metal, 1).fillTriangle(tip.x, tip.y, a.x, a.y + 4, b.x, b.y - 5);
-  // Une arête : le dessus prend la lumière, le dessous reste dans l'ombre.
-  const ridge = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-  g.fillStyle(0x1a120c, 0.5).fillTriangle(tip.x, tip.y, ridge.x, ridge.y, b.x, b.y - 5);
-  g.lineStyle(1.5, 0xe8dcc4, 0.7).lineBetween(tip.x, tip.y, a.x, a.y + 4);
-  if (!mirror) return;
+/** Le miroir de la Chaire. */
+function mirror(g: Phaser.GameObjects.Graphics, x: number, mid: number): void {
   const m = gridToScreen(x + 4.2, mid, 5);
   g.fillStyle(0x2a1a10, 1).fillCircle(m.x, m.y, 27);
   g.fillStyle(0xf3d68c, 1).fillCircle(m.x, m.y, 23);
   g.fillStyle(0xfff6d8, 0.9).fillCircle(m.x - 6, m.y - 6, 9);
 }
+
+const LIP = 0.2;
+/** Le bois des morts. */
+const GRAVE = 0x77718a;
+const FLANKS: Readonly<Partial<Record<RoadVehicle['kind'], FlankStyle>>> = {
+  plateau: 'planches',
+  dortoir: 'pierre',
+  tour: 'boucliers',
+  forge: 'plaques',
+  serre: 'bande',
+  citerne: 'bande',
+  chapelle: 'pierre',
+  cage: 'plaques',
+  belier: 'plaques',
+  catapulte: 'boucliers',
+  batterie: 'plaques',
+  fourgon: 'bande',
+  guepe: 'bande',
+};
+const flankOf = (v: RoadVehicle): FlankStyle => FLANKS[v.kind] ?? 'pillards';
 
 function textures(scene: Phaser.Scene): void {
   const make = (

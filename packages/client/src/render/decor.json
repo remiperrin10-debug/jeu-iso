@@ -13,9 +13,9 @@
   },
   "baril": {
     "originX": 0.5,
-    "originY": 0.85,
-    "scale": 0.3,
-    "top": 29
+    "originY": 0.8442,
+    "scale": 0.3846,
+    "top": 35.9
   },
   "barricade": {
     "originX": 0.5,
@@ -102,16 +102,16 @@
     "top": 57.3
   },
   "etendard": {
-    "originX": 0.4865,
-    "originY": 0.93,
-    "scale": 0.385,
-    "top": 60
+    "originX": 0.5,
+    "originY": 0.9319,
+    "scale": 0.3846,
+    "top": 64.5
   },
   "fosse": {
     "originX": 0.5,
-    "originY": 0.561,
-    "scale": 0.485,
-    "top": 16
+    "originY": 0.61,
+    "scale": 0.3851,
+    "top": 23.9
   },
   "fougeres": {
     "originX": 0.5,

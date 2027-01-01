@@ -4,6 +4,56 @@
     "x": 0.5,
     "y": 0.9
   },
+  "barbeles": {
+    "scale": 0.4545,
+    "x": 0.0,
+    "y": 0.439
+  },
+  "bout-bande-2": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.5079
+  },
+  "bout-bande-4": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.6737
+  },
+  "bout-boucliers-4": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.6737
+  },
+  "bout-pierre-4": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.6737
+  },
+  "bout-pillards-2": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.5079
+  },
+  "bout-pillards-3": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.6076
+  },
+  "bout-planches-4": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.6737
+  },
+  "bout-plaques-3": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.6076
+  },
+  "bout-plaques-4": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.6737
+  },
   "buisson": {
     "scale": 0.4545,
     "x": 0.5,
@@ -67,6 +117,66 @@
     "x": 0.5,
     "y": 0.9
   },
+  "eperon-fer": {
+    "scale": 0.5417,
+    "x": 0.86,
+    "y": 0.7004
+  },
+  "eperon-pillard": {
+    "scale": 0.5474,
+    "x": 0.86,
+    "y": 0.6952
+  },
+  "flanc-bande-3": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.0
+  },
+  "flanc-bande-6": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.0
+  },
+  "flanc-boucliers-6": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.0
+  },
+  "flanc-pierre-6": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.0
+  },
+  "flanc-pillards-4": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.0
+  },
+  "flanc-pillards-5": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.0
+  },
+  "flanc-planches-5": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.0
+  },
+  "flanc-planches-6": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.0
+  },
+  "flanc-plaques-5": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.0
+  },
+  "flanc-plaques-6": {
+    "scale": 0.5,
+    "x": 0.0,
+    "y": 0.0
+  },
   "grand-mere-0": {
     "scale": 0.6009,
     "seat": [0.6345, 0.4235],
@@ -110,6 +220,11 @@
     "scale": 0.9659,
     "x": 0.45,
     "y": 0.93
+  },
+  "raie": {
+    "scale": 4.5685,
+    "x": 0.5,
+    "y": 0.5
   },
   "rocher": {
     "scale": 0.46,

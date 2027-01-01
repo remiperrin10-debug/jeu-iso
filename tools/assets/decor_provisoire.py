@@ -1,4 +1,4 @@
-"""Décors provisoires dessinés (fosse à pieux, baril incendiaire, étendard), en attendant Gemini.
+"""Décors dessinés (mur, boule, treuil). La fosse, le baril et l'étendard sont peints : voir route.py.
 
 python3 tools/assets/decor_provisoire.py
 """
@@ -137,7 +137,7 @@ def winch(gone=False):
 
 def main():
     rng = np.random.default_rng(3)
-    for name, make in (('fosse', pit), ('baril', barrel), ('etendard', standard), ('mur', wall), ('mur-abime', lambda: wall(True)), ('boule', ball), ('boule-seule', lone_ball), ('boule-partie', lambda: ball(True)), ('treuil', winch), ('treuil-lache', lambda: winch(True))):
+    for name, make in (('mur', wall), ('mur-abime', lambda: wall(True)), ('boule', ball), ('boule-seule', lone_ball), ('boule-partie', lambda: ball(True)), ('treuil', winch), ('treuil-lache', lambda: winch(True))):
         w, h, body = make()
         svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w*Z}" height="{h*Z}">{body}</svg>'
         png = subprocess.run(['rsvg-convert'], input=svg.encode(), capture_output=True, check=True).stdout
