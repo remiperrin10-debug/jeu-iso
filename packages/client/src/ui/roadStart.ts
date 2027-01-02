@@ -1,6 +1,6 @@
 /** Rogue Riders : avant de partir, les trois premiers wagons et le degré. */
 import {
-  COMMON_WAGONS,
+  startWagons,
   DEGREES,
   FIRST_WAGONS,
   MAX_DEGREE,
@@ -12,7 +12,7 @@ import {
 } from '@jeu-iso/shared';
 import type { WagonKind } from '@jeu-iso/shared';
 import { h } from './dom.ts';
-import { degreeOpen } from './unlocks.ts';
+import { degreeOpen, lockedNow } from './unlocks.ts';
 
 export interface RoadStart {
   /** Dans l'ordre où l'on les attelle ; trois au plus, trois pour partir. */
@@ -31,7 +31,7 @@ export function lastRoadStart(): RoadStart {
   }
   const degree = Number(x?.degree) || 0;
   return {
-    wagons: [...firstConvoy(Array.isArray(x?.wagons) ? x.wagons : undefined)],
+    wagons: [...firstConvoy(Array.isArray(x?.wagons) ? x.wagons : undefined, lockedNow())],
     degree: degreeOpen(degree) ? degree : 0,
   };
 }
@@ -59,7 +59,7 @@ export function roadStartPicker(now: RoadStart, set: (x: RoadStart) => void): HT
     h(
       'div',
       { class: 'rs-starts' },
-      ...COMMON_WAGONS.map((kind) => {
+      ...startWagons(lockedNow()).map((kind) => {
         const w = WAGONS[kind];
         const rank = now.wagons.indexOf(kind);
         const full = rank < 0 && now.wagons.length >= FIRST_WAGONS;

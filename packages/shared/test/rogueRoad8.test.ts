@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   BATTERY,
   BEAST_LIST,
-  BUGGY,
   DEGREES,
   ELITES,
   EXTORT_DC,
@@ -22,7 +21,6 @@ import {
   berths,
   bestShot,
   bringIn,
-  buggyOf,
   callProblem,
   captiveOf,
   chariotsOf,
@@ -52,7 +50,6 @@ import {
   momentOf,
   roadEventById,
   roadScore,
-  steerProblem,
   vehicleAt,
   wagonPrice,
   wagonsAround,
@@ -216,69 +213,6 @@ describe('Se lancer', () => {
     if (!to) throw new Error();
     const h = apply(g, { type: 'launch', creatureId: heroOf(g).id, how: 'line', to }, world);
     expect(vehicleAt(h, heroOf(h).pos)?.id).toBe(held.id);
-  });
-});
-
-describe('La Guêpe', () => {
-  const launched = (): GameState => {
-    const s = facing('meute');
-    road(s).buggy = { hp: BUGGY.hp, hpMax: BUGGY.hp };
-    const w = wagonsOf(s).at(-1);
-    if (!w) throw new Error();
-    const g = myTurn(s, { x: w.x + 1, y: 8 });
-    const side = steerProblem(g, heroOf(g), 'launch', { side: 'north' }) ? 'south' : 'north';
-    return apply(g, { type: 'steer', creatureId: heroOf(g).id, order: 'launch', side }, world);
-  };
-
-  it('se lance, file, prend le large, se hisse, et garde ses coups', () => {
-    let s = launched();
-    const own = buggyOf(s);
-    expect(own?.driverId).toBe(heroOf(s).id);
-    expect(vehicleAt(s, heroOf(s).pos)?.id).toBe('guepe');
-    expect(chariotsOf(s).some((v) => v.own)).toBe(false);
-    s = myTurn(s);
-    const slot = own?.slot ?? 0;
-    const free = [slot - 1, slot + 1, slot - 2, slot + 2].find(
-      (i) => !steerProblem(s, heroOf(s), 'slide', { slot: i }),
-    );
-    if (free === undefined) throw new Error();
-    s = apply(s, { type: 'steer', creatureId: heroOf(s).id, order: 'slide', slot: free }, world);
-    expect(buggyOf(s)?.slot).toBe(free);
-    expect(vehicleAt(s, heroOf(s).pos)?.id).toBe('guepe');
-    const hurt = buggyOf(s);
-    if (hurt) hurt.hp = 22;
-    s = apply(s, { type: 'steer', creatureId: heroOf(s).id, order: 'dock' }, world);
-    expect(buggyOf(s)).toBeUndefined();
-    expect(road(s).buggy).toEqual({ hp: 22, hpMax: BUGGY.hp });
-  });
-
-  it('percute : le char perd sa manœuvre et des PV, elle aussi', () => {
-    const s = launched();
-    const own = buggyOf(s);
-    const v = chariotsOf(s)[0];
-    if (!own || !v) throw new Error();
-    Object.assign(v, {
-      side: own.side,
-      lane: own.lane === 'near' ? 'far' : 'near',
-      slot: own.slot,
-    });
-    const g = myTurn(s);
-    const h = apply(
-      g,
-      { type: 'steer', creatureId: heroOf(g).id, order: 'ram', vehicleId: v.id },
-      world,
-    );
-    const after = road(h).vehicles;
-    expect(after.find((x) => x.id === 'guepe')?.hp ?? 0).toBeLessThanOrEqual(BUGGY.hp);
-    expect(h.combat?.actionsLeft ?? 0).toBeLessThanOrEqual(1);
-  });
-
-  it('sans conducteur, elle s’en va ; à la halte, elle est de retour si elle a tenu', () => {
-    const s = launched();
-    pursuitWon(ctxOf(s));
-    expect(road(s).buggy?.out).toBeUndefined();
-    expect(road(s).vehicles.every((v) => !v.own)).toBe(true);
-    expect(vehicleAt(s, heroOf(s).pos)?.kind).not.toBe('guepe');
   });
 });
 

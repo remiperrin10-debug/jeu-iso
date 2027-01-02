@@ -152,14 +152,14 @@ function noteRoad(s: GameState, seed: string): KitId[] {
 
 /** Degrés ouverts. */
 export const degreeOpen = (n: number): boolean => n <= road.degree + 1;
-/** Ce qu'une victoire a ouvert : un wagon chez les marchands, la Guêpe dès le départ. */
+/** Ce qu'une victoire a ouvert : un wagon chez les marchands, ou au départ. */
 export const unlockOpen = (id: UnlockId): boolean => {
   switch (id) {
     case 'cage':
       return road.bosses.includes(1);
     case 'chapelle':
       return road.bosses.includes(2);
-    case 'guepe':
+    case 'belier':
       return road.degree >= 0;
   }
 };

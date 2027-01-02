@@ -2,6 +2,7 @@
  * Rogue Riders : décisions propres à la route. Les autres (frapper, approcher, soigner) restent celles
  * de l'IA ordinaire (ai/enemyAi.ts), qui appelle `planRoad` d'abord.
  */
+import { atBorder } from './morale.ts';
 import { blocksMovement, evaluateStrike, occupant, templateOf } from '../combat/core.ts';
 import { leapTargets } from '../combat/actions.ts';
 import { blazeCost, blazeTargets, isBound, litProblem, wordsLeft } from '../combat/heroPowers4.ts';
@@ -52,6 +53,7 @@ export function planRoad(s: GameState, world: World, me: Creature): Plan | null 
   if (!s.road || !combat || !canAct(me) || combat.actionsLeft <= 0) return null;
   // Le pilote ne fait que tenir les rênes.
   if (isRiding(me)) return awaitsOrder(s)?.id === me.id ? pilotChoice(s, me) : end(me);
+  if (me.broken === 'flee') return planFlight(s, world, me);
   if (me.mapId !== ROAD_MAP) return null;
   const own = me.side === 'party' ? planHero(s, world, me) : null;
   if (own) return own;
@@ -76,6 +78,15 @@ function planHero(s: GameState, world: World, me: Creature): Plan | null {
     : null;
 }
 
+/** Il fuit : à pied, il court au bord de la carte ; sur son char, il se tasse, et attend le demi-tour. */
+function planFlight(s: GameState, world: World, me: Creature): Plan {
+  const index = world.maps[me.mapId];
+  if (!index || (!s.road?.scene && !s.road?.walk)) return end(me, `${me.name} ne se bat plus.`);
+  if (me.prone) return { type: 'stand', creatureId: me.id, note: `${me.name} se relève.` };
+  const run = walkOff(s, world, me, (p) => atBorder(index, p));
+  return run ? { ...run, note: `${me.name} s’enfuit !` } : end(me);
+}
+
 const end = (me: Creature, note?: string): Plan => ({
   type: 'endTurn',
   creatureId: me.id,
@@ -90,6 +101,7 @@ function foesOf(s: GameState, me: Creature): Creature[] {
       !c.dead &&
       c.hp > 0 &&
       !c.structure &&
+      !c.broken &&
       canAct(c),
   );
 }
@@ -492,14 +504,14 @@ export function walkOff(
   me: Creature,
   ok: (p: { x: number; y: number }) => boolean,
 ): Plan | null {
-  const index = world.maps[ROAD_MAP];
+  const index = world.maps[me.mapId];
   if (!index || !s.combat) return null;
   const tree = shortestPathTree(index, me.pos, {
     isBlocked: (c) => blocksMovement(s, me, c),
     startParity: s.combat.diagonalParity,
   });
   const cells = index.def.cells
-    .filter((c) => c.walkable && ok(c) && !occupant(s, ROAD_MAP, c, me.id))
+    .filter((c) => c.walkable && ok(c) && !occupant(s, me.mapId, c, me.id))
     .map((c) => ({ c, cost: tree.costTo(c) }))
     .filter((o) => Number.isFinite(o.cost))
     .sort((a, b) => a.cost - b.cost);
@@ -510,7 +522,7 @@ export function walkOff(
   // Aussi loin que la Vitesse le permet, sur une case libre.
   for (let i = path.length - 1; i > 0; i--) {
     const p = path[i];
-    if (!p || tree.costTo(p) > me.speedFeet || occupant(s, ROAD_MAP, p, me.id)) continue;
+    if (!p || tree.costTo(p) > me.speedFeet || occupant(s, me.mapId, p, me.id)) continue;
     return {
       type: 'stride',
       creatureId: me.id,

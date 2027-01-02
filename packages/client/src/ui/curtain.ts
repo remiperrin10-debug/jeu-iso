@@ -40,6 +40,8 @@ function wonPage(s: GameState, w: RoadWon, on: () => void): HTMLElement[] {
   const facts = [
     some(w.kills, 'ennemi vaincu', 'ennemis vaincus'),
     some(w.tally.thrown, 'tombé sur la route', 'tombés sur la route'),
+    some(w.fled ?? 0, 'enfui', 'enfuis'),
+    some(w.gave ?? 0, 'rendu', 'rendus'),
     some(w.tally.chariots, 'char laissé derrière', 'chars laissés derrière'),
   ].filter(Boolean);
   const lost = [...w.tally.lost, ...w.tally.wagons];

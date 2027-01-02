@@ -1,6 +1,7 @@
 /**
  * Rogue Riders : avant et après la poursuite. L'équipage, l'offre de Monseigneur Midi, puis le bilan.
  */
+import { gatherBroken } from './morale.ts';
 import { giveGifts, strikeGifts } from './gifts.ts';
 import { gainXp, winXp } from './xp.ts';
 import { questWon } from './confidences.ts';
@@ -57,6 +58,7 @@ import {
   bringIn,
   crownCaptain,
   foesOnRoad,
+  hookFirst,
   isZenith,
   planChariots,
 } from './pursuit.ts';
@@ -200,7 +202,7 @@ export function prepareRoad(ctx: Ctx, want: Extract<Intent, { type: 'roadSetup' 
   const s = ctx.s;
   const road = s.road;
   if (!road?.trip || road.step !== 'setup') fail('not_allowed', 'Le convoi est déjà attelé.');
-  const kinds = firstConvoy(want.wagons);
+  const kinds = firstConvoy(want.wagons, want.locked);
   road.first = kinds;
   if (want.locked?.length) road.locked = [...want.locked];
   else delete road.locked;
@@ -793,7 +795,7 @@ function chase(ctx: Ctx, road: RoadState): void {
   if (road.trip && !road.calm && !p.scene) {
     // Rien n'est encore engagé : on se place (demande de Rémi, 01/01/2027).
     run.phase = 'prep';
-    return openPlaces(ctx);
+    return openPlaces(ctx, p.dark || p.convoy ? undefined : hookFirst(ctx));
   }
   engage(ctx, road);
 }
@@ -897,6 +899,7 @@ export function pursuitWon(ctx: Ctx): void {
   if (!road || !run) return;
   delete road.won;
   const fought = pursuitOf(s);
+  const broken = gatherBroken(ctx);
   tellWon(
     ctx,
     fought,
@@ -905,6 +908,7 @@ export function pursuitWon(ctx: Ctx): void {
       : road.passed || fought.scene
         ? fought.passed
         : `Plus rien ne roule derrière vous. En vue : ${fought.goal}.`,
+    broken,
   );
   catchUp(ctx);
   const kills = s.creatures.filter((c) => c.side === 'enemy' && c.dead).length;

@@ -54,6 +54,7 @@ import {
   wagonAtSlot,
 } from './layout.ts';
 import { NERVOUS_HURT } from './mood.ts';
+import { moraleWatch, oursAboard } from './morale.ts';
 import { hasCard, hasFind } from './owned.ts';
 import { buggyWatch } from './buggy.ts';
 import { steedWatch } from './steed.ts';
@@ -208,21 +209,30 @@ export function arrivalsOf(s: GameState): readonly Arrival[] {
   if (road.elite === 'horloger' || (isZenith(p) && (road.degree ?? 0) >= GUNS_DEGREE && act >= 2))
     more.push(BATTERY);
   if ((road.degree ?? 0) >= MAX_DEGREE && p.id === 'avant') more.push(LAST_RIDE);
-  return more.length > 0 ? [...p.arrivals, ...more].sort((a, b) => a.round - b.round) : p.arrivals;
+  // Les renforts se suivent de plus près : une poursuite ne traîne pas. Pas dans
+  // les plus faciles, par où l'on commence.
+  return [...p.arrivals, ...more]
+    .map((a) => (!p.convoy && p.danger > 1 && a.round > 2 ? { ...a, round: a.round - 1 } : a))
+    .sort((a, b) => a.round - b.round);
 }
+
+/** Un chef est annoncé : tant qu'il n'est pas venu, la route vide ne suffit pas pour gagner. */
+const LATE_CHIEF = /^(zenith-midi|montalbe-aine|gracie-manque|chene-pere|grumeau-gros)/;
+const chiefsToCome = (s: GameState): Arrival[] =>
+  pending(s).filter((a) => a.crew.some((id) => LATE_CHIEF.test(id)));
 
 function pending(s: GameState): Arrival[] {
   const road = s.road;
   return arrivalsOf(s).filter((a) => !road?.arrived.includes(a.id) && (!a.extra || !!road?.extra));
 }
 
-/** Encore des chars à venir : le combat continue même si la route est vide. */
+/** La route est vide : on a gagné, sauf si un chef annoncé doit encore venir. */
 export const moreToCome = (s: GameState): boolean =>
   s.road?.walk || s.road?.yielded
     ? false
     : isParked(s)
       ? sceneGoesOn(s)
-      : isNight(s) || pending(s).length > 0;
+      : isNight(s) || (pursuitOf(s).convoy ? pending(s).length > 0 : chiefsToCome(s).length > 0);
 
 export const foesOnRoad = (s: GameState): Creature[] =>
   s.creatures.filter(
@@ -232,6 +242,7 @@ export const foesOnRoad = (s: GameState): Creature[] =>
       !c.mount &&
       !c.dead &&
       !c.leftBehind &&
+      !c.broken &&
       c.hp > 0,
   );
 
@@ -359,6 +370,32 @@ export function bringIn(ctx: Ctx, a: Arrival): Creature[] {
       .join(', ')}.`,
   );
   return crew;
+}
+
+/** Avant l'abordage, le premier char est déjà là, grappins en place : on se place en le sachant. */
+export function hookFirst(ctx: Ctx): RoadVehicle | undefined {
+  const s = ctx.s;
+  for (const v of chariotsOf(s)) {
+    const { side, slot } = v;
+    if ((v.kind !== 'char' && v.kind !== 'lourd') || !side || slot === undefined) continue;
+    const open = slotsOf(s)
+      .map((_, i) => i)
+      .filter((i) => {
+        const w = wagonAtSlot(s, i);
+        return i > 0 && !!w && !WAGONS[w.kind as WagonKind].walled;
+      })
+      .sort((a, b) => Math.abs(a - slot) - Math.abs(b - slot));
+    const at = open.find((i) =>
+      roomFor(s, v, slotX(s, i), laneY(v.kind as ChariotKind, side, 'near')),
+    );
+    if (at === undefined) continue;
+    Object.assign(v, { lane: 'near', slot: at });
+    moveVehicle(ctx, v, slotX(s, at), laneY(v.kind as ChariotKind, side, 'near'));
+    v.hooked = true;
+    roadMoved(ctx);
+    return v;
+  }
+  return undefined;
 }
 
 /** L'élite a un capitaine : le premier combattant de la première ligne. */
@@ -671,33 +708,68 @@ function narrowBridge(ctx: Ctx, side: RoadSide): void {
     if (v.side === side) loseVehicle(ctx, v, 's’écrase contre le parapet');
 }
 
+/** Un char qui n'a plus de conducteur secoue ceux qui sont dessus. */
+const ADRIFT_DC = 17;
+
+/** L'un des vôtres est encore sur un char qui s'en va : on le dit, en grand. */
+function warnAboard(ctx: Ctx, v: RoadVehicle): void {
+  const ours = oursAboard(ctx.s, v);
+  if (ours.length === 0 || v.own) return;
+  const names = ours.map((c) => c.name).join(', ');
+  call(
+    ctx,
+    `${names} ${ours.length > 1 ? 'sont' : 'est'} sur ${v.name} : sautez avant qu’il ne quitte la route, ou c’est la chute !`,
+    'bad',
+  );
+}
+
 /** Un char vient de perdre son conducteur ; Monseigneur est à bout. Vérifié après chaque action. */
 export function roadWatch(ctx: Ctx): void {
   const s = ctx.s;
   const road = s.road;
   const combat = s.combat;
-  if (!road || road.step !== 'chase' || !combat || combat.outcome) return;
-  if (road.scene) return sceneWatch(ctx);
+  if (!road || !combat || combat.outcome) return;
+  if (road.walk) return moraleWatch(ctx);
+  if (road.step !== 'chase') return;
+  if (road.scene) {
+    sceneWatch(ctx);
+    return moraleWatch(ctx);
+  }
   convoyWatch(ctx);
   napkin(ctx);
   if (road.yielded) return;
   ridersWatch(ctx);
   for (const v of chariotsOf(s)) {
     if (isCar(v) || v.leaving !== undefined || driverOf(s, v)) continue;
-    v.leaving = combat.round + 2;
     delete v.plan;
+    // Accroché à un wagon, il tient encore : tant que son équipage se bat.
+    if (v.hooked && ridersOf(s, v).some((c) => c.side === 'enemy' && !c.mount && canAct(c))) {
+      if (!v.loose)
+        call(ctx, `${v.name} n’a plus de conducteur, mais ses grappins tiennent.`, 'route');
+      v.loose = true;
+      continue;
+    }
+    delete v.hooked;
+    roadMoved(ctx);
+    v.leaving = combat.round + 2;
     call(
       ctx,
       v.kind === 'cheval'
         ? `${v.name} : la selle est vide, le cheval s’en ira à la fin du prochain round.`
         : v.kind === 'sidecar'
           ? `${v.name} : plus personne au guidon, elle quitte la route à la fin du prochain round.`
-          : `${v.name} n’a plus de conducteur : il quitte la route à la fin du prochain round.`,
+          : `${v.name} n’a plus de conducteur : il part de travers, et quitte la route à la fin du prochain round.`,
       'good',
     );
+    if (!isRidden(v)) {
+      // Il zigzague : tout le monde à bord se rattrape, ou tombe à terre ; au pire, sur la route.
+      jolt(ctx, ridersOf(s, v), ADRIFT_DC, 'Char sans conducteur', () => true);
+      warnAboard(ctx, v);
+    }
   }
   buggyWatch(ctx);
   steedWatch(ctx);
+  moraleWatch(ctx);
   const cocher = s.creatures.find((c) => isPilot(c.templateId) || c.name === 'Cocher');
   if (!road.pilotDown && (!cocher || cocher.dead || cocher.unconscious)) {
     road.pilotDown = true;
@@ -832,6 +904,7 @@ export function roadRound(ctx: Ctx): void {
   for (const v of [...road.vehicles])
     if (v.leaving !== undefined && v.leaving <= round && road.vehicles.includes(v))
       loseVehicle(ctx, v, v.cut ? 'reste derrière' : 'quitte la route');
+  for (const v of chariotsOf(s)) if (v.leaving === round + 1) warnAboard(ctx, v);
   if (isNight(s)) nightRound(ctx, round);
   for (const v of road.vehicles)
     if (v.line && v.line.until <= round) {
@@ -847,9 +920,11 @@ export function roadRound(ctx: Ctx): void {
   for (const v of chariotsOf(s)) carryOut(ctx, v);
   const bridge = bridgeAt(s, round);
   if (bridge) narrowBridge(ctx, bridge);
-  // Plus personne sur la route : les suivants arrivent plus tôt.
+  // Plus personne sur la route, sauf un chef annoncé : il presse le pas.
   const due = pending(s).filter((a) => a.round <= round);
-  const next = due.length === 0 && foesOnRoad(s).length === 0 ? pending(s).slice(0, 1) : due;
+  const early = pursuitOf(s).convoy ? pending(s) : chiefsToCome(s);
+  const empty = foesOnRoad(s).length === 0;
+  const next = empty && (due.length === 0 || !pursuitOf(s).convoy) ? early.slice(0, 1) : due;
   for (const a of next) bringIn(ctx, a);
   planChariots(ctx);
   const midi = s.creatures.find((c) => c.templateId === MIDI_ID && canAct(c) && !c.leftBehind);

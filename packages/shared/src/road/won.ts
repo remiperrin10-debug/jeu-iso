@@ -20,6 +20,9 @@ export interface RoadWon {
   held: { id: string; name: string; hp: number; max: number }[];
   blow?: { name: string; amount: number; target: string };
   kills: number;
+  /** Ceux qui se sont enfuis, et ceux qui se sont rendus. */
+  fled?: number;
+  gave?: number;
   tally: Pick<RoadTally, 'thrown' | 'chariots' | 'lost' | 'wagons'>;
 }
 
@@ -30,7 +33,12 @@ const FALLEN: Readonly<Record<ActId, string>> = {
 };
 
 /** À appeler avant que ceux qui sont tombés se relèvent et que la halte remette les compteurs à zéro. */
-export function tellWon(ctx: Ctx, p: Pick<Pursuit, 'id' | 'name' | 'dark'>, text: string): void {
+export function tellWon(
+  ctx: Ctx,
+  p: Pick<Pursuit, 'id' | 'name' | 'dark'>,
+  text: string,
+  broken = { fled: 0, gave: 0 },
+): void {
   const s = ctx.s;
   const road = s.road;
   const run = s.survival;
@@ -53,7 +61,10 @@ export function tellWon(ctx: Ctx, p: Pick<Pursuit, 'id' | 'name' | 'dark'>, text
         max: maxHpOf(ctx.world, c),
       })),
     ...(run.tally?.best ? { blow: { ...run.tally.best } } : {}),
-    kills: s.creatures.filter((c) => c.side === 'enemy' && (c.dead || c.hp <= 0)).length,
+    kills: s.creatures.filter((c) => c.side === 'enemy' && (c.dead || c.hp <= 0) && !c.mount)
+      .length,
+    ...(broken.fled ? { fled: broken.fled } : {}),
+    ...(broken.gave ? { gave: broken.gave } : {}),
     tally: { thrown, chariots, lost: [...lost], wagons: [...wagons] },
   };
 }

@@ -1,6 +1,8 @@
 /** Rogue Riders, demandes du 28/12/2026 (10 h 55), étape 2 : wagons, catapulte, étagère, barbelés. */
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_CONVOY,
+  firstConvoy,
   MAX_SHELLS,
   SHELF_ARMS,
   SPIKES,
@@ -76,7 +78,7 @@ const turn = (s: GameState, id: string, pos: Pos, left = 3): void => {
 };
 
 describe('Avant de partir', () => {
-  it('on équipe et on améliore ses wagons ; la Guêpe attend une victoire', () => {
+  it('on équipe et on améliore ses wagons ', () => {
     let s = crewed();
     expect(road(s).step).toBe('crew');
     s = apply(s, { type: 'roadHalt', act: { do: 'spikes', wagon: 'plateau' } }, world);
@@ -88,10 +90,9 @@ describe('Avant de partir', () => {
     s = apply(s, { type: 'roadHalt', act: { do: 'upgrade', wagon: 'tour', pick: 'a' } }, world);
     expect(s.creatures.filter((c) => c.structure === 'ballista')).toHaveLength(2);
     expect(haltProblem(s, { do: 'buy', wagon: 'forge' })).not.toBeNull();
-    const shut = structuredClone(crewed());
-    road(shut).locked = ['guepe'];
-    expect(haltProblem(shut, { do: 'buggy' })).toMatch(/terme/);
-    expect(haltProblem(crewed(), { do: 'buggy' })).toBeNull();
+    // Le Bélier part avec vous après une Route finie.
+    expect(firstConvoy(['belier', 'tour', 'serre'], ['belier'])).toEqual(DEFAULT_CONVOY);
+    expect(firstConvoy(['belier', 'tour', 'serre'], [])).toContain('belier');
   });
 });
 
@@ -170,7 +171,8 @@ describe('Les barbelés', () => {
     if (!v || !plateau) throw new Error();
     v.y = 13;
     v.x = 7;
-    for (const c of s.creatures) if (c.side === 'enemy') c.pos = at(50, 1);
+    for (const c of s.creatures)
+      if (c.side === 'enemy') c.pos = c.id === v.driverId ? at(v.x + 3, v.y + 1) : at(50, 1);
     turn(s, 'bram', at(8, 11));
     const to = leapTargets(
       s,

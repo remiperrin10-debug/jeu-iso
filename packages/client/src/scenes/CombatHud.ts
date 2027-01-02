@@ -135,7 +135,6 @@ import {
   RAMP_FEET,
   beastChars,
   beastFoes,
-  buggyOf,
   GALLOP,
   hasSteed,
   hornBonus,
@@ -154,7 +153,6 @@ import {
   callProblem,
   freedBeasts,
   gearHere,
-  isWagon,
   launchTargets,
   lineBonus,
   lineTargets,
@@ -737,7 +735,6 @@ export class CombatHud extends Phaser.Scene {
     });
     this.wagonActions(me, list, noAction);
     this.gearActions(me, list);
-    this.buggyActions(me, list);
     this.steedActions(me, list);
     this.beastActions(me, list);
     const hooked = hookInReach(s, me);
@@ -856,45 +853,6 @@ export class CombatHud extends Phaser.Scene {
         : 'Son cheval touche la route à hauteur de ce wagon. Il se faufile entre les chars : à la lance, elle atteint leur équipage, conducteur compris.',
       run: () => this.game.events.emit('steer', me.id),
     });
-  }
-
-  /** Lot 8 : la Guêpe, votre char. */
-  private buggyActions(me: Creature, list: ActionButton[]): void {
-    const s = this.state;
-    if (!s.road?.buggy || me.npcAlly || hasSteed(me)) return;
-    const own = buggyOf(s);
-    const open = (label: string, tip: string): void => {
-      const all = steerChoices(s, me);
-      const ok = all.some((x) => !x.why);
-      list.unshift({
-        tab: 'actions',
-        label,
-        enabled: ok,
-        ...(ok
-          ? {}
-          : {
-              why:
-                [...new Set(all.map((x) => x.why ?? ''))].join('\n') ||
-                (steerProblem(s, me, 'launch', { side: 'north' }) ?? ''),
-            }),
-        tip,
-        run: () => this.game.events.emit('steer', me.id),
-      });
-    };
-    if (!own) {
-      const on = vehicleAt(s, me.pos);
-      if (!on || !isWagon(on) || me.prone) return;
-      open(
-        'Lancer la Guêpe ◆ ▸',
-        `Votre char touche la route à hauteur de ce wagon, et vous tenez ses rênes (${s.road.buggy.hp}/${s.road.buggy.hpMax} PV). Deux autres peuvent sauter dessus.`,
-      );
-      return;
-    }
-    if (own.driverId !== me.id || vehicleAt(s, me.pos) !== own) return;
-    open(
-      'Conduire la Guêpe ▸',
-      `La Guêpe : ${own.hp}/${own.hpMax} PV, ${own.side === 'south' ? 'au sud' : 'au nord'}. Elle ne bouge que si vous la menez ; sans conducteur, elle quitte la route. Percuter : 4d8 au char, 2d8 à la Guêpe.`,
-    );
   }
 
   /** Lot 8 : siffler une créature qu'on a libérée. */
@@ -3109,7 +3067,11 @@ export class CombatHud extends Phaser.Scene {
             ? 'Endormi'
             : c.prone
               ? 'À terre'
-              : '';
+              : c.broken === 'flee'
+                ? 'Fuit'
+                : c.broken === 'yield'
+                  ? 'Se rend'
+                  : '';
       const max = maxHpOf(this.session.world, c);
       const hp = this.add
         .text(
@@ -3170,7 +3132,45 @@ export class CombatHud extends Phaser.Scene {
               this.add.rectangle(x + cardW - 14, 14, 24, 24).setStrokeStyle(1.5, 0xe0574a),
             ]
           : [];
-      this.initiative.add([box, ...face, ...tag, strip, name, hp, bar, ...frame, ...loot]);
+      // Il fuit ou se rend : un bandeau en travers du portrait, et le reste en gris.
+      const quits =
+        c.broken && !out
+          ? [
+              this.add.rectangle(
+                x + cardW / 2,
+                24,
+                cardW,
+                17,
+                c.broken === 'yield' ? 0xe9e2cf : 0xd9a441,
+              ),
+              this.add
+                .text(
+                  x + cardW / 2,
+                  24,
+                  c.broken === 'yield' ? (small ? 'Rendu' : 'Se rend') : 'Fuit',
+                  {
+                    ...FONT,
+                    fontSize: small ? '10px' : '12px',
+                    color: '#241a12',
+                    fontStyle: 'bold',
+                  },
+                )
+                .setOrigin(0.5),
+            ]
+          : [];
+      if (quits.length > 0) for (const f of face) f.setAlpha(0.55);
+      this.initiative.add([
+        box,
+        ...face,
+        ...tag,
+        strip,
+        name,
+        hp,
+        bar,
+        ...frame,
+        ...loot,
+        ...quits,
+      ]);
     });
   }
 

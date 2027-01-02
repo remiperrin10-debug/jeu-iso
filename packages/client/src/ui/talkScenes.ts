@@ -5,6 +5,7 @@
  */
 import { RIDER_BACKS } from './riderBacks.ts';
 import type {
+  MercyId,
   Creature,
   FootFx,
   FootOption,
@@ -51,6 +52,11 @@ import {
   landHere,
   meets,
   midiMemory,
+  cellsLeft,
+  mercyFaction,
+  mercyProblem,
+  ransomGold,
+  robGold,
   momentDc,
   momentOf,
   noDeal,
@@ -651,6 +657,82 @@ export function prizeScene(v: View, pick: (index: number) => void): TalkScene | 
     }),
   };
 }
+
+/** Ils se sont rendus : un seul choix pour tout le groupe. */
+export function mercyScene(v: View, pick: (choice: MercyId) => void): TalkScene | null {
+  const { state: s, world } = v;
+  const mercy = s.road?.mercy;
+  const first = mercy?.who[0];
+  if (!mercy || !first) return null;
+  const many = mercy.who.length > 1;
+  const f = mercyFaction(s);
+  const the = f ? FACTIONS[f].the : 'les leurs';
+  const room = cellsLeft(s);
+  const names = mercy.who.map((x) => x.name);
+  const group = `rendus|${s.road?.trip?.wins ?? 0}|${names.join()}`;
+  const t = world.templates[first.templateId];
+  const option = (
+    id: MercyId,
+    label: string,
+    note: string,
+    icon: Parameters<typeof paint>[0],
+  ): TalkOption => {
+    const why = mercyProblem(s, id);
+    return {
+      label,
+      note: why ?? note,
+      icon: paint(icon),
+      ...(why ? { why } : {}),
+      pick: () => pick(id),
+    };
+  };
+  return {
+    group,
+    key: group,
+    title: 'Ils se rendent',
+    purse: purseRow(s),
+    face: t ? portraitImg(t.id) : null,
+    name: first.name,
+    lines: [
+      {
+        text: `${names.join(', ')} ${many ? 'sont' : 'est'} à genoux sur le bord de la route, les mains en vue. ${many ? 'Ils attendent' : 'Il attend'} ce que vous allez décider.`,
+      },
+    ],
+    options: [
+      option(
+        'kill',
+        many ? 'Les achever' : 'L’achever',
+        `${upper(the)} s’en souviendront, et ne se rendront plus jamais.`,
+        'c-blessure',
+      ),
+      option(
+        'free',
+        many ? 'Les laisser partir' : 'Le laisser partir',
+        `${upper(the)} s’en souviendront, en bien.`,
+        'c-avance',
+      ),
+      option(
+        'rob',
+        many
+          ? 'Leur vider les poches, puis les laisser partir'
+          : 'Lui vider les poches, puis le laisser partir',
+        `+${robGold(s)} po. ${upper(the)} n’apprécieront pas.`,
+        'or',
+      ),
+      option(
+        'take',
+        many && room < mercy.who.length
+          ? `Garder ${room > 1 ? `${room} prisonniers` : 'un prisonnier'}, laisser partir les autres`
+          : many
+            ? 'Les faire prisonniers'
+            : 'Le faire prisonnier',
+        `À la prochaine halte : ${ransomGold(s)} po de rançon chacun, ou un garde de plus.`,
+        'c-garde',
+      ),
+    ],
+  };
+}
+const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** Un chef parle avant le combat. */
 export const speechScene = (v: View, c: Creature, text: string, done: () => void): TalkScene => ({

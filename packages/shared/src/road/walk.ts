@@ -2,6 +2,7 @@
  * Rogue Riders, lot 5 : à pied. Toute l'équipe descend, sauf les gardes et le pilote. On marche, on
  * s'approche d'un endroit, on choisit qui essaie quoi ; un endroit ne se tente qu'une fois.
  */
+import { gatherBroken } from './morale.ts';
 import { gainXp, tryXp } from './xp.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
@@ -339,6 +340,7 @@ export function walkWon(ctx: Ctx): void {
   const road = s.road;
   const walk = road?.walk;
   if (!road || !walk || !s.survival) return;
+  gatherBroken(ctx);
   s.creatures = s.creatures.filter((c) => c.side !== 'enemy');
   liftFallen(ctx, true);
   // Comme après une poursuite : les sorts et les états, pas les PV.

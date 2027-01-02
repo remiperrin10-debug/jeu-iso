@@ -838,6 +838,19 @@ Retours de Rémi du 28/12/2026.
 - **Lisibilité** : les étiquettes et les états des pions grossissent quand la vue s'éloigne ; rien ne se surligne en jouant à la souris.
 - Tests : `rogueRoad24.test.ts`.
 
+### Demandes du 02/01/2027, lot 2 : les combats
+
+- **Premier char** (`hookFirst`, `road/pursuit.ts`) : accroché à un wagon avant l'abordage ; on se place en le voyant.
+- **Route vide** : la poursuite est gagnée, sauf si un chef annoncé doit encore venir (`LATE_CHIEF`) ; il arrive alors au round suivant. Au-delà du danger 1, les renforts arrivent un round plus tôt.
+- **Ceux qui craquent** (`road/morale.ts`) : à la moitié hors de combat, aux trois quarts, et quand un chef tombe, Volonté DD 15 (+2 par malheur, +1 par niveau au-dessus de 3). Humains : fuir ou se rendre ; animaux : fuir ; morts-vivants, plantes, gelées, Mèches, Crieur, chefs : rien. Sur son char, le fuyard fait demi-tour avec lui ; à pied, il disparaît au bord de la carte.
+- **Sort de ceux qui se rendent** (`roadMercy`) : achever (−2, et cette faction ne se rend plus), laisser partir (+1), racketter (de l'or, −1), capturer (une place, deux de plus dans la Cage ; rançon ou garde à la halte).
+- **Conducteur tué** : char accroché, il tient tant que son équipage se bat ; sinon il part de travers (Réflexes DD 17, à terre ou sur la route) et s'en va à la fin du round suivant. Un avertissement nomme ceux des vôtres qui sont dessus.
+- **PV** : conducteur 32, Cavalier 17, Lancier 26, Mèche 19, Cracheur 37.
+- **Chute d'un boss** : au ralenti (`bossFalls`). On tombe aussi du bord extérieur des chars du large.
+- **« Tenir droit »** deux rounds de suite ne donne plus de bonus aux attaques.
+- **La Guêpe** est retirée ; une Route finie ouvre le Bélier parmi les wagons de départ. `road/buggy.ts` reste pour mener Tocsin.
+- Tests : `rogueRoad25.test.ts`.
+
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 
 - **Noms** : le mode s'appelle Rogue Riders ; le héros y est le Capitaine, les recrues sont les Riders. Seuls les textes changent : `road/`, `?route=midi`, la clé `jeuIso.route`, la table du classement et les tests `rogueRoad*` gardent leur nom. La survie garde « héros » et « renforts ».

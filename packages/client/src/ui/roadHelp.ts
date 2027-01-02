@@ -136,7 +136,9 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
 export const ROAD_KEYS: readonly (readonly [string, string])[] = [
   ['1 à 6', 'l’ordre du pilote, quand sa fenêtre est ouverte'],
   ['G', 'parler à Grand-Mère, ou prendre les rênes'],
-  ['B', 'la Guêpe : la lancer, la conduire'],
+  ['E', 'le grand geste du Capitaine (le moulinet)'],
+  ['R', 'se relever'],
+  ['V', 'la baliste : tirer, recharger'],
   ['X', 'siffler une créature libérée'],
   ['H', 'verser l’huile, à côté d’un chaudron'],
 ];

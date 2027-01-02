@@ -2338,6 +2338,45 @@ export class WorldScene extends Phaser.Scene {
     this.lookBack();
   }
 
+  /** Un boss bascule sur la route : tout s'arrête pour le regarder tomber (demande de Rémi, 02/01/2027). */
+  private bossFalls(c: Creature, v: CharacterView, next: (ms: number) => void): void {
+    const cam = this.cameras.main;
+    const from = this.wasAt ?? { x: cam.midPoint.x, y: cam.midPoint.y, zoom: cam.zoom };
+    this.wasAt = from;
+    this.finale = true;
+    this.setPace(1);
+    sound.hush(2.6);
+    cam.pan(v.feet.x, v.feet.y + 40, 520, 'Sine.easeInOut', true);
+    cam.zoomTo(Math.min(2.2, from.zoom * 2.1), 520, 'Sine.easeInOut', true);
+    const who = c.name.split(',')[0] ?? c.name;
+    window.setTimeout(() => {
+      this.game.events.emit('banner', `${who} bascule !`);
+      sound.play('critique');
+      cam.flash(160, 255, 236, 200);
+      // Un dixième de la vitesse : on voit le pied manquer la planche.
+      this.setPace(0.14);
+      v.fall(null);
+      const at = { x: v.feet.x, y: v.feet.y };
+      window.setTimeout(() => {
+        this.setPace(0.55);
+        sound.play('chute');
+        sound.play('rocher', { volume: 0.8 });
+        cam.shake(520, 0.016);
+        // Un grand nuage de poussière, là où la route l'a pris.
+        for (const [dx, dy, r] of [
+          [0, 90, 240],
+          [-70, 70, 150],
+          [80, 110, 170],
+        ] as const)
+          this.fx.flare({ x: at.x + dx, y: at.y + dy, depth: 2_300_000 }, 0xd9b183, r, 900, 0.85);
+      }, 2300);
+      window.setTimeout(() => {
+        this.endFinale();
+        next(300);
+      }, 3900);
+    }, 560);
+  }
+
   /** La vue s'approche un instant de celui qui va jouer, puis revient : on sait où regarder. */
   private nod(v: CharacterView): void {
     if (this.wasAt || this.cameraCtl.isDragging) return;
@@ -2879,6 +2918,7 @@ export class WorldScene extends Phaser.Scene {
         const c = this.creature(e.creatureId);
         const v = c ? this.views.get(c.id) : undefined;
         if (!c || !v || !this.shownCreature(c)) return next(0);
+        if (c.chief && !e.to && !e.away && !this.skipFrom) return this.bossFalls(c, v, next);
         const word = e.away === 'fled' ? 'Enfui' : e.away === 'taken' ? 'Emporté !' : 'Chute !';
         this.float(c, word, '#ffb347', 17);
         if (!e.away) this.sayOf(c.id, { sound: 'chute' });

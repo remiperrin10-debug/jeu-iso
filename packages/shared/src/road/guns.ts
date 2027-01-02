@@ -9,7 +9,7 @@ import { basicSaveFactor } from '../combat/spells.ts';
 import { canAct } from '../rules/geometry.ts';
 import type { Creature, GameState } from '../state/types.ts';
 import { hurtVehicle } from './falls.ts';
-import { ROAD_MAP, chariotsOf, isWagon, onOurs, ridersOf, vehicleAt } from './layout.ts';
+import { ROAD_MAP, chariotsOf, isWagon, onOurs, ridersOf, vehicleAt, slotName } from './layout.ts';
 import type { Manoeuvre, RoadVehicle } from './types.ts';
 
 type At = { x: number; y: number };
@@ -118,14 +118,20 @@ export const ourGuns = (s: GameState): Creature[] =>
   );
 
 /** Avant l'abordage : on place les siens, le Capitaine d'abord. */
-export function openPlaces(ctx: Ctx): void {
+export function openPlaces(ctx: Ctx, near?: RoadVehicle): void {
   const s = ctx.s;
   const road = s.road;
   if (!road) return;
   road.step = 'salvo';
   s.selectedIds = [s.survival?.heroId ?? ''].filter(Boolean);
   ctx.events.push({ type: 'inSight' });
-  log(ctx, 'turn', 'Ils sont encore loin. Chacun court à sa place.');
+  log(
+    ctx,
+    'turn',
+    near
+      ? `${near.name} est déjà accroché, à hauteur ${slotName(s, near.slot ?? 1)}. Chacun court à sa place.`
+      : 'Ils sont encore loin. Chacun court à sa place.',
+  );
 }
 
 /** Qui va tirer, et où cela tombera. */

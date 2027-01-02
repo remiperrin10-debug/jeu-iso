@@ -3,8 +3,8 @@
  * les gens, les soins, les armes et les cartes ; la ferraille, les wagons et la mangeoire de
  * Grand-Mère. Plus de braise depuis le 01/01/2027 (demande de Rémi) : seuls les crans comptent.
  */
+import { ransom } from './morale.ts';
 import { SPIKES, spikesProblem } from './spikes.ts';
-import { UNLOCKS } from '../data/starts.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
@@ -47,7 +47,6 @@ import { isRefugee } from '../data/scenes.ts';
 import type { FootOption } from '../data/foot.ts';
 import { castFate } from './fate.ts';
 import { applyFx, outcome } from './fx.ts';
-import { BUGGY } from './buggy.ts';
 import { GEAR, gearProblem } from './gear.ts';
 import { rides } from './passengers.ts';
 import { roadMoved } from './vehicles.ts';
@@ -317,6 +316,8 @@ export function enterHalt(ctx: Ctx, kills: number, paid: boolean): void {
   if (!road.trip) road.stage = (road.stage ?? 1) + 1;
   road.step = 'halt';
   road.pace = 'steady';
+  // La Guêpe a quitté le jeu (Rémi, 02/01/2027) : les parties d'avant la perdent ici.
+  delete road.buggy;
   road.arrived = [];
   road.fuses = [];
   road.doubt = 0;
@@ -423,18 +424,16 @@ export function openShop(ctx: Ctx): void {
 // Acheter
 // ---------------------------------------------------------------------------------------------
 
-/** Un wagon, ou la Guêpe. */
+/** Un wagon. */
 const mendable = (
   s: GameState,
   id: string,
 ): { name: string; hp: number; hpMax: number } | undefined => {
-  const own = s.road?.buggy;
-  if (id !== 'guepe' || !own) return wagonsOf(s).find((v) => v.id === id);
-  return Object.assign(own, { name: BUGGY.name });
+  return wagonsOf(s).find((v) => v.id === id);
 };
 
 /** Avant le départ : on équipe et on améliore ses premiers wagons, sans marchand. */
-const PACKING: readonly HaltAct['do'][] = ['upgrade', 'gear', 'spikes', 'buggy', 'order'];
+const PACKING: readonly HaltAct['do'][] = ['upgrade', 'gear', 'spikes', 'order'];
 
 /** Munitions qu'un convoi emporte, et leur prix en po. */
 export const MAX_SHELLS = 4;
@@ -450,7 +449,6 @@ const TRADE: readonly HaltAct['do'][] = [
   'pilot',
   'train',
   'swap',
-  'buggy',
   'shell',
   'extort',
   'good',
@@ -464,8 +462,6 @@ export function haltProblem(s: GameState, act: HaltAct, world?: World): string |
   const market = road?.market;
   const packing = road?.step === 'crew' && !!road.trip && PACKING.includes(act.do);
   if (!road || (road.step !== 'halt' && !packing)) return 'Ce n’est pas une halte.';
-  if (packing && act.do === 'buggy' && road.locked?.includes('guepe'))
-    return UNLOCKS.find((u) => u.id === 'guepe')?.opens ?? 'Pas encore.';
   if (!packing && !market && TRADE.includes(act.do)) return 'Il faut un marchand.';
   if (!packing && !market && ['upgrade', 'gear', 'spikes'].includes(act.do) && !working(s, 'forge'))
     return 'Il faut un marchand, ou une Forge.';
@@ -491,8 +487,6 @@ export function haltProblem(s: GameState, act: HaltAct, world?: World): string |
       if (road.site?.kind !== 'marchand')
         return 'Trop de monde, ici, pour ce genre de conversation.';
       return market?.used ? 'Trop tard : il a déjà votre argent, et il vous a souri.' : null;
-    case 'buggy':
-      return road.buggy ? 'Une Guêpe suffit.' : pay(BUGGY.cost);
     case 'repair': {
       const w = mendable(s, act.id);
       if (!w) return 'Wagon inconnu.';
@@ -516,6 +510,11 @@ export function haltProblem(s: GameState, act: HaltAct, world?: World): string |
       if (s.creatures.filter((c) => !!c.companion && !c.dead).length >= berths(s))
         return 'Plus une couchette libre : il faut un Dortoir, ou des Couchettes.';
       return gold(recruitGold(s));
+    case 'ransom':
+      return road.captives?.[act.index] ? null : 'Pas de prisonnier.';
+    case 'enlist':
+      if (!road.captives?.[act.index]) return 'Pas de prisonnier.';
+      return guards(s).length >= ROAD_GUARDS ? `${ROAD_GUARDS} gardes au plus.` : null;
     case 'guard':
       return guards(s).length >= ROAD_GUARDS
         ? `${ROAD_GUARDS} gardes au plus.`
@@ -624,15 +623,6 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
     case 'extort':
       extort(ctx, act.who);
       return;
-    case 'buggy':
-      spend(BUGGY.cost);
-      road.buggy = { hp: BUGGY.hp, hpMax: BUGGY.hp };
-      log(
-        ctx,
-        'info',
-        'La Guêpe est arrimée au convoi. Elle est petite, et elle a mauvais caractère.',
-      );
-      return;
     case 'repair': {
       const w = mendable(s, act.id);
       if (!w) return;
@@ -667,6 +657,16 @@ export function deal(ctx: Ctx, act: Exclude<HaltAct, { do: 'leave' | 'travel' }>
       c.frail = true;
       s.creatures.push(c);
       log(ctx, 'info', `${c.name} monte à bord.`);
+      return;
+    }
+    case 'ransom':
+      ransom(ctx, act.index);
+      return;
+    case 'enlist': {
+      const who = road.captives?.[act.index];
+      if (!addGuard(ctx)) fail('not_allowed', 'Plus de place à bord.');
+      road.captives = (road.captives ?? []).filter((_, i) => i !== act.index);
+      log(ctx, 'info', `${who?.name ?? 'Le prisonnier'} change de camp : un garde de plus.`);
       return;
     }
     case 'guard':

@@ -96,6 +96,15 @@ export function retire(ctx: Ctx, midi: Creature, words: string): void {
   midi.mapId = ROADSIDE;
 }
 
+/** Il s'en va pour de bon, vivant. */
+export function fleeAway(ctx: Ctx, c: Creature): void {
+  ctx.events.push({ type: 'fell', creatureId: c.id, from: toPos(c.pos), to: null, away: 'fled' });
+  log(ctx, 'turn', `${c.name} s’enfuit.`);
+  delete c.carries;
+  c.leftBehind = true;
+  c.mapId = ROADSIDE;
+}
+
 /** `c` a quitté le convoi (ou son char) : ce qu'il devient. */
 export function swept(ctx: Ctx, c: Creature): void {
   const road = ctx.s.road;
@@ -304,7 +313,12 @@ export function loseVehicle(ctx: Ctx, v: RoadVehicle, why: string): void {
   s.creatures = s.creatures.filter((c) => !works.has(c.id));
   road.vehicles = road.vehicles.filter((x) => x.id !== v.id);
   roadMoved(ctx);
-  for (const c of aboard) if (!c.structure && !(c.chief && jumpsClear(ctx, c))) swept(ctx, c);
+  for (const c of aboard) {
+    if (c.structure || (c.chief && jumpsClear(ctx, c))) continue;
+    // Le char a fait demi-tour : ceux d'en face s'en vont, ils ne tombent pas.
+    if (v.fled && c.side === 'enemy' && !c.mount) fleeAway(ctx, c);
+    else swept(ctx, c);
+  }
   if (v.kind === 'fourgon') closeRanks(ctx, v);
 }
 

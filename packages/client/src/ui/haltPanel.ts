@@ -6,7 +6,6 @@ import type { GameState, HaltAct, RoadVehicle, WagonKind, World } from '@jeu-iso
 import {
   ACTS,
   actOf,
-  BUGGY,
   EXTORT,
   GEAR,
   isRiding,
@@ -71,6 +70,7 @@ import {
   vowsAllowed,
   wagonsOf,
   working,
+  ransomGold,
 } from '@jeu-iso/shared';
 import type { Creature, Linger, PassengerId, VowId, WalkAct } from '@jeu-iso/shared';
 import { button, h, portraitImg, priceTag } from './dom.ts';
@@ -91,11 +91,8 @@ import { LAND_ICONS, STOP_ICONS } from './landIcons.ts';
 import { optionCard } from './optionCard.ts';
 import { purseRow } from './talkScenes.ts';
 import { passengerCard } from './walkPanel.ts';
-import { middleOf, waspRest } from '../render/roadPoints.ts';
+import { middleOf } from '../render/roadPoints.ts';
 import type { WorldTag } from './worldTags.ts';
-
-const BUGGY_TEXT =
-  'Un char léger, arrimé au convoi. En poursuite, le Capitaine ou un Rider le lance (1 action) et le conduit : il file, percute, passe d’un côté à l’autre. Deux autres peuvent sauter dessus.';
 
 /** Un marchand ou une Forge : on peut améliorer les wagons ici. */
 const canImprove = (s: GameState): boolean =>
@@ -121,7 +118,7 @@ export interface HaltView {
   /** Chez le marchand : ce que l'on regarde. */
   stall: Stall;
   setStall: (stall: Stall) => void;
-  /** Ce que l'on regarde du convoi : un wagon, « bete » ou « guepe ». */
+  /** Ce que l'on regarde du convoi : un wagon, ou « bete ». */
   wagon: string;
   setWagon: (id: string) => void;
   deal: (act: HaltAct) => void;
@@ -201,10 +198,10 @@ const buyer =
     return button(label, () => v.deal(act), { disabled: why ?? false, title: why ?? title });
   };
 
-/** Avant le départ : équiper ses premiers wagons, et la Guêpe si elle est ouverte. */
+/** Avant le départ : équiper ses premiers wagons. */
 export function packingRows(v: HaltView): HTMLElement[] {
   const buy = buyer(v);
-  return [...convoy(v, buy), ...(v.state.road?.buggy ? [] : [buggyCard(buy)])];
+  return convoy(v, buy);
 }
 
 /** Chez le marchand, plein écran ; le reste de la halte se lit à côté du convoi. */
@@ -238,6 +235,7 @@ export function haltPanel(v: HaltView): HTMLElement[] {
     ],
     equipe: () => [
       ...care(v, buy),
+      ...captives(v, buy),
       ...(passengersOf(s).length > 0 ? [h('h3', {}, 'Passagers'), ...passengers(v)] : []),
       ...(trip ? [h('h3', {}, 'Cartes et objets'), ...ownedRows(s)] : []),
       ...(trip ? arms(v, 'craft') : []),
@@ -441,7 +439,7 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
     });
     return el;
   };
-  const open = ids.includes(v.wagon) || ['bete', 'guepe'].includes(v.wagon) ? v.wagon : ids[0];
+  const open = ids.includes(v.wagon) || v.wagon === 'bete' ? v.wagon : ids[0];
   /** Une ligne : on clique pour voir ce qu'on peut y faire. */
   const line = (id: string, name: string, hp: number, max: number, more = ''): HTMLElement =>
     h(
@@ -558,7 +556,6 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
     );
     return draggable(box, w.id);
   };
-  const own = s.road?.buggy;
   return [
     ...(s.road?.trip || !s.road?.gains?.length
       ? []
@@ -575,30 +572,6 @@ function convoy(v: HaltView, buy: Buy): HTMLElement[] {
         : [line('bete', 'Grand-Mère', beast.hp, maxHpOf(world, beast), 'soigner, nourrir')]
       : []),
     ...list.map(card),
-    ...(own
-      ? open === 'guepe'
-        ? [
-            h(
-              'div',
-              { class: 'rr-wagon on' },
-              h(
-                'div',
-                { class: 'rr-wagon-head' },
-                h('b', {}, BUGGY.name),
-                bar(own.hp, own.hpMax),
-                h('span', {}, `${own.hp}/${own.hpMax}`),
-                own.hp < own.hpMax
-                  ? buy(
-                      `Réparer ${Math.min(repairHp(s), own.hpMax - own.hp)} PV · ${priceTag(1)}`,
-                      { do: 'repair', id: 'guepe' },
-                    )
-                  : null,
-              ),
-              h('small', {}, BUGGY_TEXT),
-            ),
-          ]
-        : [line('guepe', BUGGY.name, own.hp, own.hpMax, 'arrimée au convoi')]
-      : []),
   ];
 }
 
@@ -911,21 +884,6 @@ function peopleStall(v: HaltView, buy: Buy): HTMLElement[] {
   ];
 }
 
-const buggyCard = (buy: Buy): HTMLElement =>
-  h(
-    'div',
-    { class: 'rr-wagon' },
-    h(
-      'div',
-      { class: 'rr-wagon-head' },
-      h('b', {}, BUGGY.name),
-      h('span', {}, `${BUGGY.hp} PV`),
-      h('span', { class: 'rr-move' }, buy(`Acheter · ${priceTag(BUGGY.cost)}`, { do: 'buggy' })),
-    ),
-    h('small', { class: 'plus' }, BUGGY_TEXT),
-    h('small', { class: 'moins' }, 'Brisée, ou laissée sans conducteur, elle est perdue.'),
-  );
-
 function wagonStall(v: HaltView, buy: Buy): HTMLElement[] {
   const s = v.state;
   const market = s.road?.market;
@@ -963,7 +921,6 @@ function wagonStall(v: HaltView, buy: Buy): HTMLElement[] {
           ),
         ]
       : []),
-    ...(s.road?.trip ? [h('h3', {}, 'Un char à vous'), buggyCard(buy)] : []),
     h('h3', {}, 'Change'),
     h(
       'div',
@@ -1055,6 +1012,34 @@ function care(v: HaltView, buy: Buy): HTMLElement[] {
   ];
 }
 
+/** Prisonniers à bord : rendus contre rançon, ou passés de votre côté. */
+function captives(v: HaltView, buy: Buy): HTMLElement[] {
+  const s = v.state;
+  const list = s.road?.captives ?? [];
+  if (list.length === 0) return [];
+  return [
+    h('h3', {}, 'Prisonniers'),
+    h(
+      'div',
+      { class: 'rr-pilots' },
+      ...list.map((x, index) =>
+        h(
+          'div',
+          { class: 'rr-pilot' },
+          portraitImg(x.templateId),
+          h('span', {}, h('b', {}, x.name), h('small', {}, 'Les siens paieraient pour le revoir.')),
+          h(
+            'span',
+            { class: 'rr-works' },
+            buy(`Rançon · +${ransomGold(s)} po`, { do: 'ransom', index }),
+            buy('L’enrôler comme garde', { do: 'enlist', index }),
+          ),
+        ),
+      ),
+    ),
+  ];
+}
+
 /** Quelqu'un demande à monter. */
 function seatOffer(v: HaltView, id: PassengerId): HTMLElement[] {
   const why = seatProblem(v.state, id);
@@ -1133,11 +1118,10 @@ function vowRows(v: HaltView, buy: Buy): HTMLElement[] {
   ];
 }
 
-/** À la halte : chaque wagon, Grand-Mère et la Guêpe se cliquent sur la route. */
+/** À la halte : chaque wagon et Grand-Mère se cliquent sur la route. */
 export function haltTags(v: HaltView): WorldTag[] {
   const s = v.state;
   const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
-  const own = s.road?.buggy;
   const list = wagonsOf(s);
   const tag = (
     id: string,
@@ -1191,6 +1175,5 @@ export function haltTags(v: HaltView): WorldTag[] {
         w.up || !canImprove(s) ? '' : 'à améliorer',
       ),
     ),
-    ...(own ? [tag('guepe', 'La Guêpe', own.hp, own.hpMax, up(waspRest(s), -40))] : []),
   ];
 }

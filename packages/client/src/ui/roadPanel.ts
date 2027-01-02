@@ -87,6 +87,7 @@ import {
   nightScene,
   offerScene,
   prizeScene,
+  mercyScene,
   riderScene,
   speechScene,
   walkScene,
@@ -314,14 +315,14 @@ export class RoadPanel {
     if (!this.fate.open) this.curtain.sync(s, this.busy);
     const spun = !this.fate.open && !this.curtain.open;
     // La récompense se choisit avant tout le reste, une fois le dernier coup joué.
-    const won = !!road.prize && !this.busy;
+    const won = (!!road.prize || !!road.mercy) && !this.busy;
     // Un Rider attend une réponse : la halte vient après.
     const told = !!road.rider && !won;
     const show = (el: HTMLElement, on: boolean): void =>
       void el.classList.toggle('hidden', !on || !spun || won);
     this.refreshSetup(road.step === 'setup');
     show(this.crew, road.step === 'crew');
-    const halted = road.step === 'halt' && !this.busy && !road.prize && !told;
+    const halted = road.step === 'halt' && !this.busy && !won && !told;
     // Au départ, la première chose à faire est de choisir une route.
     if (halted && road.site?.kind === 'depart' && this.mapSeen !== 'depart') {
       this.mapSeen = 'depart';
@@ -380,10 +381,12 @@ export class RoadPanel {
       : !spun
         ? null
         : won
-          ? prizeScene(v, (index) => {
-              sound.play('bienfait', { duck: true });
-              this.act({ type: 'roadPrize', index });
-            })
+          ? road.mercy
+            ? mercyScene(v, (choice) => void this.act({ type: 'roadMercy', choice }))
+            : prizeScene(v, (index) => {
+                sound.play('bienfait', { duck: true });
+                this.act({ type: 'roadPrize', index });
+              })
           : this.sceneOf(s, road.step);
     this.talk.show(scene);
   }

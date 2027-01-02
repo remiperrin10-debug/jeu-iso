@@ -35,6 +35,8 @@ export function canAct(c: Creature): boolean {
   return (
     !c.dead &&
     !c.leftBehind &&
+    // Rendu : il ne fait plus rien.
+    c.broken !== 'yield' &&
     !c.unconscious &&
     !c.asleep &&
     c.hp > 0 &&

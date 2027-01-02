@@ -14,8 +14,8 @@ export const COMMON_WAGONS: readonly WagonKind[] = (Object.keys(WAGONS) as Wagon
   (k) => WAGONS[k].rarity === 1,
 );
 
-/** Ce qu'une victoire ouvre : un wagon chez les marchands, ou la Guêpe dès le départ. */
-export type UnlockId = 'cage' | 'chapelle' | 'guepe';
+/** Ce qu'une victoire ouvre : un wagon chez les marchands, ou dès le départ. */
+export type UnlockId = 'cage' | 'chapelle' | 'belier';
 export interface UnlockDef {
   id: UnlockId;
   name: string;
@@ -37,15 +37,23 @@ export const UNLOCKS: readonly UnlockDef[] = [
     opens: 'Battez Monseigneur Midi au Miroir.',
   },
   {
-    id: 'guepe',
-    name: 'La Guêpe',
-    text: 'À acheter avant même de partir.',
+    id: 'belier',
+    name: 'Le Bélier',
+    text: 'Au choix parmi les trois premiers wagons.',
     opens: 'Menez une Route à son terme.',
   },
 ];
 
-/** Trois wagons communs différents, ou le convoi de toujours. */
-export const firstConvoy = (wanted: readonly WagonKind[] | undefined): readonly WagonKind[] => {
-  const list = [...new Set(wanted ?? [])].filter((k) => COMMON_WAGONS.includes(k));
+/** Les wagons au choix avant de partir ; le Bélier s'y ajoute après une Route finie. */
+export const startWagons = (locked: readonly string[] = []): readonly WagonKind[] =>
+  locked.includes('belier') ? COMMON_WAGONS : [...COMMON_WAGONS, 'belier'];
+
+/** Trois wagons différents parmi eux, ou le convoi de toujours. */
+export const firstConvoy = (
+  wanted: readonly WagonKind[] | undefined,
+  locked: readonly string[] = ['belier'],
+): readonly WagonKind[] => {
+  const open = startWagons(locked);
+  const list = [...new Set(wanted ?? [])].filter((k) => open.includes(k));
   return list.length === FIRST_WAGONS ? list : DEFAULT_CONVOY;
 };

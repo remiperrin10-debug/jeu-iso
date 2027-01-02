@@ -540,6 +540,11 @@ export function pushPath(
       .find((n) => cur !== undefined && isValidStep(index, cur, n));
     // Rien où poser le pied : le vide d'un ravin.
     if (!next && isChasm(index, cur.x + dx, cur.y + dy)) return { path, over: true };
+    // En poursuite, la route continue au-delà de la carte : le bord du char du large donne dessus.
+    if (!next && s.road?.step === 'chase' && !s.road.scene && !s.road.walk) {
+      const beyond = index.cellsAt(cur.x + dx, cur.y + dy).length === 0;
+      if (beyond) return { path, over: true };
+    }
     // Rogue Riders, à l'arrêt : du plancher d'un wagon, on tombe sur le sol.
     if (!next && s.road?.scene && cur.z > 0) {
       const low = index.cellsAt(cur.x + dx, cur.y + dy).find((n) => n.walkable && n.z === 0);

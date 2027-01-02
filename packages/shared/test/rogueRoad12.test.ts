@@ -6,7 +6,6 @@ import {
   FOOT_PLACES,
   ahead,
   applyIntent,
-  buggyOf,
   chariotsOf,
   createRoadState,
   isFound,
@@ -16,8 +15,6 @@ import {
   noticeSpots,
   pursuitWon,
   spotAt,
-  steerChoices,
-  steerProblem,
   worldFor,
 } from '../src/index.ts';
 import type { Ctx, FootId, GameEvent, GameState, Intent, Stop, World } from '../src/index.ts';
@@ -106,21 +103,6 @@ describe('Un chef parle avant de se battre', () => {
   });
   it('une poursuite ordinaire commence sans discours', () => {
     expect(kinds(facing('meute', fresh()).events)).not.toContain('speech');
-  });
-});
-
-describe('La Guêpe se joue sur la route', () => {
-  it('chaque endroit proposé dit la même chose que la règle', () => {
-    const { state } = facing('meute', fresh());
-    road(state).buggy = { hp: 40, hpMax: 40 } as never;
-    const hero = state.creatures.find((c) => c.id === state.survival?.heroId);
-    if (!hero || !state.combat) throw new Error();
-    state.combat.activeId = hero.id;
-    state.combat.actionsLeft = 3;
-    expect(buggyOf(state)).toBeUndefined();
-    const list = steerChoices(state, hero);
-    expect(list.every((x) => x.order === 'launch')).toBe(true);
-    for (const x of list) expect(x.why).toBe(steerProblem(state, hero, x.order, x.to));
   });
 });
 

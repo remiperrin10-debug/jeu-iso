@@ -1595,6 +1595,8 @@ function planUsual(s: GameState, world: World): PlannedIntent {
       !c.dead &&
       !c.unconscious &&
       c.hp > 0 &&
+      // Vos gardes ne s'acharnent pas sur qui fuit ou se rend.
+      !c.broken &&
       // Le Wagon couché : ils démontent d'abord, et ne s'en prennent aux rescapés qu'ensuite.
       !(me.side === 'enemy' && isRefugee(c) && combat.round < REFUGEE_ROUND) &&
       // Un brasero, un pont coupé ou un mécanisme n'est pas une cible.

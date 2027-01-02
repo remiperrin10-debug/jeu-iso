@@ -80,6 +80,9 @@ export function stateMarks(c: Creature): StateMark[] {
   const good = (label: string, icon: string): void => {
     out.push({ label, icon, bad: false });
   };
+  // Il ne se bat plus : c'est la première chose à voir.
+  if (c.broken === 'flee') good('Prend la fuite', 'marcher');
+  if (c.broken === 'yield') good('S’est rendu', 'sanctuary');
   if (c.dying > 0) bad(`Mourant ${c.dying}`, 'stabilize', c.dying);
   else if (c.unconscious) bad('Inconscient', 'sleep');
   const falls = wornPenalty(c);

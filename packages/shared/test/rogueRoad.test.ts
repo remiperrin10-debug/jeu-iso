@@ -388,6 +388,9 @@ describe('les rênes', () => {
     const s = chase();
     round(s, 2);
     char(s, 'char-1').hooked = true;
+    // La place au large, libre.
+    if (s.road) s.road.vehicles = s.road.vehicles.filter((v) => v.id !== 'lourd-1');
+    s.creatures = s.creatures.filter((c) => !c.id.startsWith('lourd-1'));
     const me = Object.assign(creature(s, 'bram'), { pos: P(23, 8) });
     expect(hookInReach(s, me)?.id).toBe('char-1');
     const cut = apply(

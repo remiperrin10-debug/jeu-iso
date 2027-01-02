@@ -33,9 +33,13 @@ export const heldBonus = (s: GameState): { attack: number; ac: number } =>
 
 /** « Tenir droit », talent, carte et tambour compris. */
 export function steadyGift(s: GameState, p: Pilot): { attack: number; ac: number } {
+  // Deux rounds de suite, ils ont compris l'allure : plus de bonus aux attaques.
+  const stale = (s.road?.given ?? []).some(
+    (o) => o.kind === 'steady' && o.round === (s.combat?.round ?? 0) - 1,
+  );
   const { attack, ac } = p.steady ?? { attack: 1, ac: 0 };
   return {
-    attack: attack + (hasFind(s, 'tambour') ? 1 : 0),
+    attack: (stale ? 0 : attack) + (hasFind(s, 'tambour') ? 1 : 0),
     ac: ac + (hasCard(s, 'mesure') ? 1 : 0),
   };
 }

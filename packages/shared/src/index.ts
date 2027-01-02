@@ -118,6 +118,7 @@ export * from './road/walk.ts';
 export * from './road/fx.ts';
 export * from './road/owned.ts';
 export * from './road/prizes.ts';
+export * from './road/morale.ts';
 export * from './road/won.ts';
 export * from './data/roadCards.ts';
 export * from './data/roadFinds.ts';

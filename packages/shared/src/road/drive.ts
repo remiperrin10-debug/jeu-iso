@@ -63,7 +63,7 @@ export const ORDERS: Readonly<Record<RoadOrder, { name: string; cost: number; te
   steady: {
     name: 'Tenir droit',
     cost: 1,
-    text: 'L’allure tenue aide les vôtres sur le convoi jusqu’à la fin du round. Les Réflexes : contre les secousses, l’arche et les explosions.',
+    text: 'L’allure tenue aide les vôtres sur le convoi jusqu’à la fin du round ; deux rounds de suite, elle n’aide plus les attaques. Les Réflexes : contre les secousses, l’arche et les explosions.',
   },
   weave: {
     name: 'Zigzaguer',

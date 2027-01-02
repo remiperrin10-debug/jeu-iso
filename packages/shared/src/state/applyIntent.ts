@@ -58,6 +58,7 @@ import { samePos, toPos } from '../grid/mapIndex.ts';
 import { isValidStep } from '../grid/neighbors.ts';
 import type { Cell } from '../grid/types.ts';
 import { choosePrize } from '../road/prizes.ts';
+import { showMercy } from '../road/morale.ts';
 import { riderCalls, riderIntent } from '../road/confidences.ts';
 import { noticeSpots } from '../road/walk.ts';
 import { onConvoy } from '../road/layout.ts';
@@ -123,6 +124,8 @@ export function applyIntent(
   }
   if (state.road?.fate && intent.type !== 'roadFate' && /^(road|move$)/.test(intent.type))
     return reject('not_allowed', 'Un jet attend votre décision.');
+  if (state.road?.mercy && intent.type !== 'roadMercy' && /^(road|move$)/.test(intent.type))
+    return reject('not_allowed', 'Décidez d’abord du sort de ceux qui se sont rendus.');
   if (state.road?.prize && intent.type !== 'roadPrize' && /^(road|move$)/.test(intent.type))
     return reject('not_allowed', 'Choisissez d’abord votre récompense.');
   if (state.road && SURVIVAL_TRADE.has(intent.type))
@@ -200,6 +203,8 @@ export function applyIntent(
       );
     case 'roadRider':
       return applyWithCtx(state, world, (ctx) => riderIntent(ctx, intent.option), intent, answers);
+    case 'roadMercy':
+      return applyWithCtx(state, world, (ctx) => showMercy(ctx, intent.choice), intent, answers);
     case 'roadPrize':
       return applyWithCtx(state, world, (ctx) => choosePrize(ctx, intent.index), intent, answers);
     case 'roadFate':

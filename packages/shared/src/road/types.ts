@@ -82,6 +82,10 @@ export interface RoadVehicle {
   driverId?: string;
   /** Planches et grappins en place. */
   hooked?: boolean;
+  /** Plus personne aux rênes, mais encore accroché : il reste tant que son équipage tient. */
+  loose?: boolean;
+  /** Il abandonne la poursuite : son équipage s'en va, il ne tombe pas. */
+  fled?: boolean;
   plan?: Manoeuvre;
   /** Au début de ce round, il quitte la route avec ceux qui sont restés dessus. */
   leaving?: number;
@@ -248,7 +252,6 @@ export type HaltAct =
   | { do: 'upgrade'; wagon: string; pick: 'a' | 'b' }
   /** Monter un tremplin ou un harpon sur un wagon ouvert ; acheter un char à soi. */
   | { do: 'gear'; wagon: string; gear: WagonGear }
-  | { do: 'buggy' }
   /** Des barbelés autour d'un wagon ; une munition de catapulte. */
   | { do: 'spikes'; wagon: string }
   | { do: 'shell' }
@@ -259,6 +262,9 @@ export type HaltAct =
   | { do: 'order'; ids: string[] }
   | { do: 'recruit'; companion: string }
   | { do: 'guard' }
+  /** Un prisonnier rendu contre rançon, ou enrôlé. */
+  | { do: 'ransom'; index: number }
+  | { do: 'enlist'; index: number }
   | { do: 'pilot'; pilot: string }
   | { do: 'train' }
   | { do: 'feed' }
@@ -361,6 +367,13 @@ export interface RoadAdventure {
   note?: { ok: boolean; text: string; roll?: string; lines: [string, boolean][] };
   /** Après cette note : la suite, ou plus rien. */
   next?: 'coeur' | 'apres';
+}
+
+/** Achever, laisser partir, racketter, capturer. */
+export type MercyId = 'kill' | 'free' | 'rob' | 'take';
+export interface Captive {
+  name: string;
+  templateId: string;
 }
 
 export interface RoadState {
@@ -473,6 +486,10 @@ export interface RoadState {
   /** Cartes et objets uniques gagnés depuis le départ (data/roadCards.ts, data/roadFinds.ts). */
   cards?: RoadCardId[];
   finds?: FindId[];
+  /** Ceux qui se sont rendus : on décide de leur sort avant le butin (road/morale.ts). */
+  mercy?: { who: Captive[] };
+  /** Prisonniers à bord. */
+  captives?: Captive[];
   /** Combat gagné : une récompense à choisir parmi trois. */
   prize?: { why: string; options: RoadPrize[] };
   /** La nappe de Rosalie : dernier round où elle a servi ; ennemis vus à bord. */

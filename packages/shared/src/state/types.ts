@@ -9,6 +9,7 @@ import type { CreatureTemplate, Side, StructureKind } from '../data/templates.ts
 import type { SurvivalMapId } from '../maps/survivalMaps.ts';
 import type {
   HaltAct,
+  MercyId,
   WalkAct,
   RoadAnswer,
   RoadOrder,
@@ -82,6 +83,9 @@ export interface Creature {
   carries?: { works: number };
   /** Rescapé : coincé, puis à bord. */
   pinned?: boolean;
+  /** Rogue Riders : il a craqué (road/morale.ts) : il fuit, ou il s'est rendu. `nerve` : doutes déjà surmontés. */
+  broken?: 'flee' | 'yield';
+  nerve?: number;
   /** Il mène un convoi ennemi : s'il tombe, les autres se rendent. */
   chief?: boolean;
   /** Rogue Riders : affaibli (chutes à 0 PV depuis le dernier boss) ; tombé pendant ce combat. */
@@ -1179,6 +1183,8 @@ export type Intent =
   | { type: 'roadFate'; reroll: boolean }
   /** Combat gagné sur la Route : la récompense choisie parmi trois. */
   | { type: 'roadPrize'; index: number }
+  /** Le sort de ceux qui se sont rendus. */
+  | { type: 'roadMercy'; choice: MercyId }
   /** Rogue Riders : ce que l'on répond à un Rider venu parler. */
   | { type: 'roadRider'; option: string }
   /** Décrocher un wagon et tout ce qui le suit, piégé ou non. */

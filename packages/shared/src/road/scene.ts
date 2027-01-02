@@ -256,7 +256,7 @@ export function sceneRound(ctx: Ctx, round: number): void {
   if (scene.asleep && road.scene.alarm === undefined && round >= ALARM_ROUND)
     raiseAlarm(ctx, 'Une ronde passe, et s’arrête. Ils ont vu le convoi.');
   const foes = s.creatures.some(
-    (c) => c.side === 'enemy' && c.group === FOE_GROUP && !c.dead && !c.leftBehind,
+    (c) => c.side === 'enemy' && c.group === FOE_GROUP && !c.dead && !c.leftBehind && !c.broken,
   );
   const due = waiting(s).filter((o) => o.round <= round);
   const next = due.length === 0 && !foes && sceneGoesOn(s) ? waiting(s).slice(0, 1) : due;

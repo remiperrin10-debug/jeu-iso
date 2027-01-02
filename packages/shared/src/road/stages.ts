@@ -168,7 +168,7 @@ export const PURSUITS: readonly Pursuit[] = [
         name: 'Char aux grelots',
         side: 'south',
         rear: 1,
-        crew: [DRIVER_ID, CAVALIER, CAVALIER, LANCER],
+        crew: [DRIVER_ID, CAVALIER, LANCER],
       },
       {
         id: 'char-2',
