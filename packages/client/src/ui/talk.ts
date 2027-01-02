@@ -379,7 +379,11 @@ export class TalkBox {
   private paint(url: string | undefined): void {
     if ((url ?? '') === this.backNow) return;
     this.backNow = url ?? '';
-    if (url) this.back.style.setProperty('--tk-img', `url('${url}')`);
+    if (url) {
+      this.back.style.setProperty('--tk-img', `url('${url}')`);
+      // Les lieux sont peints avec leur horizon au milieu ; les fonds de menu, avec leur sujet en bas.
+      this.back.style.setProperty('--tk-pos', url.includes('/lieu-') ? '42%' : 'bottom');
+    }
     this.back.classList.toggle('on', !!url);
   }
 

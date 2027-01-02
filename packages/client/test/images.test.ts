@@ -1,6 +1,6 @@
 /** Habillage : tout ce que le jeu affiche a son image peinte dans public/images. */
 import { GROUND_ART } from '../src/render/roadGround.ts';
-import { RIDER_BACKS } from '../src/ui/riderBacks.ts';
+import { BACK_URLS } from '../src/ui/riderBacks.ts';
 import { BORROWED } from '../src/render/borrowed.ts';
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -125,7 +125,7 @@ describe('images peintes', () => {
   });
 
   it('tableaux derrière les histoires de Riders', () => {
-    expect(missing(RIDER_BACKS.map((url) => url.slice(1)))).toEqual([]);
+    expect(missing(BACK_URLS.map((url) => url.slice(1)))).toEqual([]);
   });
 
   it('créatures : figurine et portrait', () => {

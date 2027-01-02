@@ -62,7 +62,11 @@ def unpink(rgba, band=5, k=1.45):
 
 def cells(name, cols, rows):
     """Les sujets d'une grille, dans l'ordre de lecture, chacun détouré avec ses petits morceaux."""
-    rgba = load(name)
+    return grid(load(name), cols, rows)
+
+
+def grid(rgba, cols, rows, near=25):
+    """Comme `cells`, sur une planche déjà détourée ; `near` : jusqu'où va un morceau du sujet."""
     h, w = rgba.shape[:2]
     solid = cv2.dilate((rgba[..., 3] > 0.3).astype(np.uint8), np.ones((7, 7)))
     _, lab, stats, cent = cv2.connectedComponentsWithStats(solid)
@@ -79,7 +83,7 @@ def cells(name, cols, rows):
             ids = [
                 i
                 for i in ids
-                if x - 25 < cent[i][0] < x + bw + 25 and y - 25 < cent[i][1] < y + bh + 25
+                if x - near < cent[i][0] < x + bw + near and y - near < cent[i][1] < y + bh + near
             ]
             mask = np.isin(lab, ids)
             ys, xs = np.where(mask & (rgba[..., 3] > 0.35))

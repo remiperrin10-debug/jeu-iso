@@ -2,7 +2,8 @@
 
 python3 tools/assets/sol_route.py
 
-Part des textures peintes de public/images/terrain (boue, herbe, dalles, pierre). Chaque sol est
+Part des textures peintes de public/images/terrain (boue, herbe, dalles, pierre, et les sols du
+02/01/2027 : sol-sable, sol-argile, sol-sel, sol-cendre, sol-galets, sol-piste, voir grands_decors.py). Chaque sol est
 composé vu de dessus sur un carré de 16 cases qui se raccorde, puis couché en vue isométrique dans un
 rectangle de 1024 x 512 qui se raccorde aussi (une case : 64 x 32 pixels ; les nuances : 32 cases). Le jeu les pose en
 multiplication sur la couleur de l'acte (render/roadGround.ts) : ils sont donc clairs, autour du blanc.
@@ -14,7 +15,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[2] / "packages/client/public/images"
 SRC = ROOT / "terrain"
@@ -98,34 +98,45 @@ def pebbles(img, count, seed, dark=0.55, light=1.18):
     return cv2.GaussianBlur(out, (0, 0), 0.6)
 
 
+def turned(tex):
+    return cv2.flip(cv2.rotate(tex, cv2.ROTATE_90_CLOCKWISE), 1)
+
+
+def matter(name, k, chroma=0.3):
+    """Une matière peinte, ramenée autour du gris moyen : relief adouci (`k`), teinte à peine gardée.
+
+    Le jeu donne la couleur de l'acte ; ici, seules les matières doivent changer, sans tache."""
+    tex = load(f"sol-{name}")
+    tex = tex / tex.reshape(-1, 3).mean(axis=0)
+    lum = tex.mean(axis=2, keepdims=True)
+    return 0.5 * (1 + (lum + (tex - lum) * chroma - 1) * k)
+
+
 def earth(cells=16):
-    """La terre hors piste : deux échelles de boue, des touffes d'herbe sèche, des cailloux."""
+    """La terre hors piste : argile craquelée, sable ridé qui la recouvre, cailloux par plaques."""
     side = cells * PX
-    boue = load("boue")
-    a = tiled(boue, 4, cells)
-    b = tiled(cv2.flip(cv2.rotate(boue, cv2.ROTATE_90_CLOCKWISE), 1), 8, cells)
-    m = smooth(noise(side, 1.6, 11), 0.35, 0.65)[..., None]
-    base = a * (1 - m) + b * m
-    herbe = tiled(load("herbe"), 4, cells)
-    straw = herbe.mean(axis=2, keepdims=True) * np.array([0.55, 0.86, 1.0]) * 1.5
-    g = smooth(noise(side, 2.1, 12), 0.66, 0.8)[..., None] * 0.75
-    base = base * (1 - g) + straw * base.mean() / straw.mean() * g
-    tone = 0.82 + 0.36 * noise(side, 2.4, 13)[..., None]
-    return pebbles(base * tone, 110, 14), side
+    base = tiled(matter("argile", 0.75), 8, cells)
+    dune = tiled(turned(matter("sable", 0.9)), 8, cells) * 1.06
+    m = smooth(noise(side, 2.2, 11), 0.28, 0.66)[..., None]
+    base = base * (1 - m) + dune * m
+    g = smooth(noise(side, 2.2, 12), 0.6, 0.86)[..., None] * 0.9
+    base = base * (1 - g) + tiled(matter("galets", 0.7), 8, cells) * g
+    return base * (0.9 + 0.2 * noise(side, 2.4, 13)[..., None]), side
 
 
 def track(cells=16):
-    """La piste : terre tassée, ornières dans le sens de la marche, gravier."""
+    """La piste : la route peinte, et des ornières dans le sens de la marche."""
     side = cells * PX
-    boue = load("boue")
-    base = cv2.GaussianBlur(tiled(boue, 4, cells), (0, 0), 1.1)
-    base = base * (0.9 + 0.2 * noise(side, 2.2, 21)[..., None])
+    road = matter("piste", 0.55)
+    a, b = tiled(road, 8, cells), np.roll(tiled(cv2.flip(road, -1), 8, cells), 3 * PX, axis=0)
+    m = smooth(noise(side, 2.0, 24), 0.35, 0.65)[..., None]
+    base = (a * (1 - m) + b * m) * (0.9 + 0.2 * noise(side, 2.2, 21)[..., None])
     yy, xx = np.mgrid[0:side, 0:side].astype(np.float32)
     ruts = np.zeros((side, side), np.float32)
     r = np.random.default_rng(22)
-    for row in np.arange(0.5, cells, 1.0):
+    for row in np.arange(0.5, cells, 1.6):
         width = float(r.uniform(3.5, 7.5))
-        depth = float(r.uniform(0.1, 0.24))
+        depth = float(r.uniform(0.08, 0.2))
         # Une ondulation qui se raccorde d'un bout à l'autre.
         wave = sum(
             float(r.uniform(1.5, 5)) * np.sin(2 * np.pi * k * xx / side + float(r.uniform(0, 6.28)))
@@ -137,34 +148,29 @@ def track(cells=16):
         # Le bourrelet clair à côté de l'ornière.
         ruts -= depth * 0.45 * np.exp(-(((d - width * 1.7) / (width * 0.8)) ** 2))
     base = base * (1 - np.clip(ruts, -0.2, 0.5))[..., None]
-    return pebbles(base, 220, 23, dark=0.5, light=1.2), side
+    return pebbles(base, 120, 23, dark=0.5, light=1.2), side
 
 
 def salt(cells=16):
-    """Le sel du Miroir : des plaques à cinq ou six côtés, fendues, presque blanches."""
+    """Le sel du Miroir : la croûte peinte, à deux échelles, presque blanche."""
     side = cells * PX
-    r = np.random.default_rng(31)
-    n = 19
-    pts = (np.stack(np.meshgrid(np.arange(n), np.arange(n)), -1).reshape(-1, 2) + r.uniform(0.1, 0.9, (n * n, 2))) / n * side
-    tone = r.uniform(0.88, 1.0, len(pts))
-    tiles = np.concatenate([pts + np.array([dx, dy]) for dx in (-side, 0, side) for dy in (-side, 0, side)])
-    tree = cKDTree(tiles)
-    yy, xx = np.mgrid[0:side, 0:side]
-    d, i = tree.query(np.stack([xx.ravel(), yy.ravel()], -1), k=2)
-    edge = (d[:, 1] - d[:, 0]).reshape(side, side).astype(np.float32)
-    plate = tone[i[:, 0] % len(pts)].reshape(side, side).astype(np.float32)
-    wide = cv2.resize(noise(256, 1.8, 33), (side, side), interpolation=cv2.INTER_CUBIC)
-    # Le sel se soulève en bourrelets clairs le long des fentes ; la fente elle-même est fine, et ne
-    # se voit pas partout.
-    ridge = np.exp(-((edge / (3.0 + 3.0 * wide)) ** 2))
-    crack = (1 - smooth(edge, 0.2, 1.6)) * (0.35 + 0.65 * smooth(wide, 0.25, 0.7))
-    hollow = 1 - 0.17 * np.exp(-(((edge - 8) / 6.0) ** 2))
-    grain = load("boue").mean(axis=2)
-    grain = np.tile(cv2.resize(grain, (4 * PX, 4 * PX)), (cells // 4, cells // 4))
-    grain = grain / grain.mean()
-    v = plate * hollow * (0.86 + 0.14 * grain) * (0.88 + 0.2 * noise(side, 2.3, 32))
-    v = np.clip(v * (1 + 0.1 * ridge), 0, 1.02) * (1 - 0.42 * crack)
-    return np.dstack([v * 1.0, v * 0.985, v * 0.95]), side
+    crust = matter("sel", 1.3, 0.7)
+    a = tiled(crust, 8, cells)
+    b = np.roll(tiled(cv2.flip(crust, -1), 16, cells), (3 * PX, 5 * PX), axis=(0, 1))
+    m = smooth(noise(side, 1.9, 33), 0.42, 0.58)[..., None]
+    base = a * (1 - m) + b * m
+    base = around_white(base, 0.9)
+    return base * (0.9 + 0.14 * noise(side, 2.3, 32)[..., None]), side
+
+
+def ash(cells=16):
+    """La cendre des Côtes : grise, avec des éclats d'os."""
+    side = cells * PX
+    a = matter("cendre", 0.4)
+    b = np.roll(tiled(cv2.flip(a, -1), 16, cells), (2 * PX, 5 * PX), axis=(0, 1))
+    m = smooth(noise(side, 1.9, 61), 0.4, 0.6)[..., None]
+    base = tiled(a, 8, cells) * (1 - m) + b * m
+    return base * (0.9 + 0.2 * noise(side, 2.4, 62)[..., None]), side
 
 
 def shades(cells=32):
@@ -211,6 +217,8 @@ def main():
     save(iso(around_white(top, 0.86), 1024, 512), "sol-terre")
     top, _ = track()
     save(iso(around_white(top, 0.86), 1024, 512), "sol-piste")
+    top, _ = ash()
+    save(iso(around_white(top, 0.86).astype(np.float32), 1024, 512), "sol-cendre")
     top, _ = salt()
     save(iso(np.clip(top, 0, 1).astype(np.float32), 1024, 512), "sol-sel")
     top, _ = shades()
@@ -224,6 +232,11 @@ def main():
     save_patch(patch(dalles * 1.2, 5, 54, (0.72, 0.86, 1.0), cover=0.55, holes=0.38), "plaque-dalles-2")
     save_patch(patch(pierre * 1.1, 6, 55, (0.7, 0.82, 0.95), cover=0.42, holes=0.5), "plaque-pierre")
     save_patch(patch(boue * 0.95, 9, 56, (0.8, 0.85, 0.95), cover=0.5), "plaque-terre-sombre")
+    sable, argile, galets, cendre = (load(f"sol-{n}") for n in ("sable", "argile", "galets", "cendre"))
+    save_patch(patch(sable * 0.82, 11, 58, (0.82, 0.9, 1.0), cover=0.55, cells_per_tile=8), "plaque-sable")
+    save_patch(patch(argile, 10, 59, (0.95, 1.0, 1.05), cover=0.5, holes=0.34, cells_per_tile=8), "plaque-argile")
+    save_patch(patch(galets * 0.95, 8, 60, (0.9, 0.95, 1.0), cover=0.5, holes=0.34, cells_per_tile=8), "plaque-galets")
+    save_patch(patch(cendre, 10, 63, (1.05, 1.0, 1.0), cover=0.55, cells_per_tile=8), "plaque-cendre")
     sel, _ = salt()
     save_patch(patch(sel[: 16 * PX, : 16 * PX].astype(np.float32), 9, 57, (1, 1, 1), cover=0.55, holes=0.3, cells_per_tile=16), "plaque-sel")
 

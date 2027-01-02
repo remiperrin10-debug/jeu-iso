@@ -88,6 +88,7 @@ export const GROUND_ART = [
   'sol-terre',
   'sol-piste',
   'sol-sel',
+  'sol-cendre',
   'sol-nuances',
   'plaque-herbe-1',
   'plaque-herbe-2',
@@ -96,14 +97,21 @@ export const GROUND_ART = [
   'plaque-pierre',
   'plaque-terre-sombre',
   'plaque-sel',
+  'plaque-sable',
+  'plaque-argile',
+  'plaque-galets',
+  'plaque-cendre',
 ] as const;
 type Patch = Extract<(typeof GROUND_ART)[number], `plaque-${string}`>;
 
 /** Ce qui tache le sol, selon l'acte : les plus fréquents d'abord. */
 const PATCHES: Readonly<Record<Act, readonly Patch[]>> = {
   1: [
+    'plaque-sable',
     'plaque-herbe-1',
+    'plaque-galets',
     'plaque-herbe-2',
+    'plaque-argile',
     'plaque-dalles-1',
     'plaque-herbe-1',
     'plaque-pierre',
@@ -111,9 +119,11 @@ const PATCHES: Readonly<Record<Act, readonly Patch[]>> = {
     'plaque-dalles-2',
     'plaque-sel',
   ],
-  2: ['plaque-sel', 'plaque-dalles-2', 'plaque-sel', 'plaque-pierre', 'plaque-dalles-1'],
+  2: ['plaque-sel', 'plaque-sable', 'plaque-sel', 'plaque-dalles-2', 'plaque-pierre'],
   3: [
+    'plaque-cendre',
     'plaque-terre-sombre',
+    'plaque-galets',
     'plaque-pierre',
     'plaque-dalles-1',
     'plaque-herbe-2',
@@ -195,8 +205,46 @@ const SCENERY: Readonly<Record<Act, readonly Formation[]>> = {
   2: ['cristaux', 'seul', 'cristaux', 'ossuaire', 'amas', 'cristaux', 'epave', 'seul'],
   3: ['ossuaire', 'amas', 'ossuaire', 'bosquet', 'seul', 'ossuaire', 'amas', 'seul'],
 };
+/**
+ * Les grands repères de l'acte (peints le 02/01/2027) : un à la fois, loin des autres. `tall` : de
+ * combien de cases il dépasse vers le haut de l'écran ; au sud de la piste, on l'éloigne d'autant.
+ */
+const LANDMARKS: Readonly<Record<Act, readonly (readonly [RoadArtId, tall: number])[]>> = {
+  1: [
+    ['butte', 9],
+    ['chariot-ensable', 5],
+    ['arche', 9],
+    ['tour-guet', 7],
+    ['char-brule', 4],
+    ['butte', 9],
+    ['puits-balancier', 6],
+  ],
+  2: [
+    ['piliers-sel', 8],
+    ['barque', 5],
+    ['mare', 3],
+    ['statue-sel', 7],
+    ['carcasse', 7],
+    ['mats', 6],
+    ['mare', 3],
+  ],
+  3: [
+    ['cotes-dieu', 8],
+    ['lanternes', 5],
+    ['crane-dieu', 8],
+    ['arbre-noir', 7],
+    ['vertebres', 7],
+    ['steles', 5],
+    ['lanternes', 5],
+  ],
+};
 /** Ce qui plie au vent. */
-const SWAYS: Partial<Record<RoadArtId, number>> = { arbre: 0.012, buisson: 0.03 };
+const SWAYS: Partial<Record<RoadArtId, number>> = {
+  arbre: 0.012,
+  buisson: 0.03,
+  'arbre-noir': 0.006,
+  mats: 0.008,
+};
 
 interface Drift {
   image: Phaser.GameObjects.Image;
@@ -210,6 +258,8 @@ interface Drift {
   sway?: number;
   beat?: number;
   alpha?: number;
+  /** Il se dresse : ce qui est plus bas à l'écran passe devant. */
+  tall?: boolean;
 }
 
 export class RoadGround {
@@ -224,6 +274,8 @@ export class RoadGround {
   private scenery: Drift[] = [];
   private act: Act = 1;
   private time = 0;
+  /** L'ordre du décor est à refaire. */
+  private stale = true;
   /** Une carte à pied : là où rien ne pousse. */
   private readonly still: Plot | null;
 
@@ -343,7 +395,8 @@ export class RoadGround {
       line(0, 3, 0xe9b877, 0.2);
     }
     const salt = this.act === 2;
-    this.earth.setTexture(shaded(this.scene, salt ? 'sol-sel' : 'sol-terre'));
+    const wild = { 1: 'sol-terre', 2: 'sol-sel', 3: 'sol-cendre' } as const;
+    this.earth.setTexture(shaded(this.scene, wild[this.act]));
     this.track.setTexture(shaded(this.scene, salt ? 'sol-sel' : 'sol-piste'));
     // Le Miroir : une pellicule d'eau sur le sel, où les plaques se devinent à peine.
     this.track.setAlpha(salt ? 0.6 : 1);
@@ -376,6 +429,7 @@ export class RoadGround {
   private plant(): void {
     for (const d of this.scenery) d.image.destroy();
     this.scenery = [];
+    this.stale = true;
     const patches = PATCHES[this.act];
     for (let i = 0; i < 40; i++) {
       // Une plaque sur cinq est sur la piste : terre sombre ou vieux pavés seulement.
@@ -393,6 +447,7 @@ export class RoadGround {
         .setFlipX(Math.random() < 0.5);
       this.scenery.push({ image, x: at.x, y: at.y, k: 1, alpha: onTrack ? 0.5 : 0.92 });
     }
+    const big = this.landmarks();
     const kinds = SCENERY[this.act];
     for (let i = 0; i < 76; i++) {
       // Près de la piste, du petit ; au loin, de grands ensembles.
@@ -400,6 +455,8 @@ export class RoadGround {
       const kind = far ? (kinds[i % kinds.length] ?? 'seul') : i % 3 === 1 ? 'seul' : pick(kinds);
       const near = this.still ? 3 : 1.5;
       const { x: cx, y: cy } = this.spot(i, far ? 9 : near, far ? 34 : 12);
+      // Pas d'amas au pied d'un grand repère.
+      if (big.some((b) => Math.hypot(b.x - cx, b.y - cy) < b.r)) continue;
       const grow = far ? rnd(1.1, 1.5) : rnd(0.7, 1);
       for (const [id, dx, dy, scale] of FORMATIONS[kind]()) {
         const a = roadArt(id);
@@ -409,18 +466,65 @@ export class RoadGround {
           .image(0, 0, `rte-${id}`)
           .setOrigin(a.x, a.y)
           .setScale(a.scale * scale * grow)
-          .setFlipX(Math.random() < 0.5)
-          .setDepth(GROUND + 10 + Math.round((y + dx - Y0) * 10));
+          .setFlipX(Math.random() < 0.5);
         const sway = SWAYS[id];
         this.scenery.push({
           image,
           x: cx + dx,
           y,
           k: 1,
+          tall: true,
           ...(sway ? { sway, beat: Math.random() * 6.28 } : {}),
         });
       }
     }
+  }
+
+  /** Un repère toutes les huit cases, au nord et au sud tour à tour. */
+  private landmarks(): (XY & { r: number })[] {
+    const list = LANDMARKS[this.act];
+    const n = this.still ? 5 : 16;
+    const step = (X1 - X0) / n;
+    const first = Math.floor(Math.random() * list.length);
+    const out: (XY & { r: number })[] = [];
+    for (let i = 0; i < n; i++) {
+      const [id, tall] = list[(first + i) % list.length] ?? (['rocher', 3] as const);
+      const at = this.still
+        ? this.beyond(tall)
+        : {
+            x: X0 + (i + rnd(0.2, 0.8)) * step,
+            y: i % 2 ? rnd(TRACK_TOP - 16, TRACK_TOP - 4) : TRACK_BOTTOM + tall + rnd(1, 9),
+          };
+      if (!at || out.some((b) => Math.hypot(b.x - at.x, b.y - at.y) < 12)) continue;
+      const a = roadArt(id);
+      const image = this.scene.add
+        .image(0, 0, `rte-${id}`)
+        .setOrigin(a.x, a.y)
+        .setScale(a.scale * rnd(0.9, 1.25))
+        .setFlipX(Math.random() < 0.5);
+      const sway = SWAYS[id];
+      this.scenery.push({
+        image,
+        ...at,
+        k: 1,
+        tall: true,
+        ...(sway ? { sway, beat: rnd(0, 6) } : {}),
+      });
+      out.push({ ...at, r: 6 });
+    }
+    return out;
+  }
+
+  /** Autour d'une carte à pied : derrière elle, ou assez loin devant pour ne pas mordre dessus. */
+  private beyond(tall: number): XY | null {
+    const plot = this.still;
+    if (!plot) return null;
+    for (let n = 0; n < 12; n++) {
+      const p = this.spot(0, 7, 26);
+      if (p.y < plot.y0 - 4 || p.x < plot.x0 - 4 || p.y > plot.y1 + tall || p.x > plot.x1 + tall)
+        return p;
+    }
+    return null;
   }
 
   /** `move` : de combien de cases le sol a reculé depuis la dernière image. */
@@ -435,11 +539,22 @@ export class RoadGround {
     const drift = (deltaMs / 1000) * 0.5;
     for (const d of this.marks) this.place(d, move, d.k < 1 ? drift : 0, gust);
     for (const d of this.scenery) this.place(d, move, 0, gust);
+    if (this.stale) this.layer();
+  }
+
+  /** Qui passe devant : tout avance ensemble, donc cela ne change que si l'un repart du bord. */
+  private layer(): void {
+    this.stale = false;
+    for (const d of this.scenery)
+      if (d.tall) d.image.setDepth(GROUND + 10 + Math.round((d.x + d.y - X0 - Y0) * 5));
   }
 
   private place(d: Drift, move: number, drift: number, gust: number): void {
     d.x += move * d.k + drift;
-    if (d.x > X1) d.x -= X1 - X0;
+    if (d.x > X1) {
+      d.x -= X1 - X0;
+      this.stale = true;
+    }
     const p: XY = gridToScreen(d.x, d.y, 0);
     d.image.setPosition(p.x, p.y);
     // Les bords du décor s'effacent au lieu d'apparaître d'un coup.
@@ -465,7 +580,10 @@ export class RoadGround {
  * Un sol et ses grandes nuances, mêlés une fois pour toutes : quatre copies du sol (16 cases de
  * période) sous les nuances (32 cases). Une seule image à poser, au lieu de deux passes plein écran.
  */
-function shaded(scene: Phaser.Scene, name: 'sol-terre' | 'sol-piste' | 'sol-sel'): string {
+function shaded(
+  scene: Phaser.Scene,
+  name: 'sol-terre' | 'sol-piste' | 'sol-sel' | 'sol-cendre',
+): string {
   const key = `rte-${name}-nuances`;
   if (scene.textures.exists(key)) return key;
   const t = scene.textures.createCanvas(key, 2048, 1024);

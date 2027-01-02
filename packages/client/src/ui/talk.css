@@ -46,7 +46,7 @@
   content: '';
   position: absolute;
   inset: 0 0 36vh;
-  background: var(--tk-img) center bottom / cover no-repeat;
+  background: var(--tk-img) center var(--tk-pos, bottom) / cover no-repeat;
   will-change: transform;
 }
 .tk-back.on::before {
