@@ -68,16 +68,12 @@ describe('voix', () => {
           said.push(
             ...node.lines.flatMap((l) => (l.who === 'rider' || l.who === 'guest' ? [l.text] : [])),
           );
+    // Une recherche par phrase dite, pas une par paire : l'essai prenait près de 5 s.
+    const heard = new Set(said.map((x) => voiceFor(x)?.id));
     for (const l of VOICE_LINES.filter((x) => TALES.test(x.id)))
-      expect(
-        said.some((t) => voiceFor(t)?.id === l.id),
-        l.text,
-      ).toBe(true);
+      expect(heard.has(l.id), l.text).toBe(true);
     for (const l of VOICE_LINES.filter((x) => /^(elite-\d|cri-([1-578]|9|1[0-2]))$/.test(x.id)))
-      expect(
-        said.some((t) => voiceFor(t)?.id === l.id),
-        l.text,
-      ).toBe(true);
+      expect(heard.has(l.id), l.text).toBe(true);
   });
 });
 
