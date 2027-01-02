@@ -15,6 +15,8 @@ export interface RoadWon {
   /** Le boss de cet acte vient de tomber. */
   boss?: ActId;
   dark?: boolean;
+  /** Une traque (road/hunt.ts) : la proie est à vous, ou elle s'est échappée. */
+  prey?: boolean;
   rounds: number;
   /** Les vôtres, tels que le combat les laisse. */
   held: { id: string; name: string; hp: number; max: number }[];
@@ -51,6 +53,7 @@ export function tellWon(
     text: boss ? FALLEN[boss] : text,
     ...(boss ? { boss } : {}),
     ...(p.dark ? { dark: true } : {}),
+    ...(road.hunt ? { prey: !!road.hunt.taken } : {}),
     rounds: s.combat?.round ?? (run.tally?.rounds || 1),
     held: s.creatures
       .filter((c) => c.id === run.heroId || c.companion)

@@ -3,7 +3,7 @@
  * combat gagné se raconte avant le butin ; un nouvel acte s'annonce. Une chose à la fois.
  */
 import { ACTS, actOf, landHere } from '@jeu-iso/shared';
-import type { GameState, RoadWon } from '@jeu-iso/shared';
+import type { GameState, PropId, RoadWon } from '@jeu-iso/shared';
 import { artId, heroLook } from '../render/art.ts';
 import { button, h, portraitImg } from './dom.ts';
 import { landArt } from './landArt.ts';
@@ -31,6 +31,17 @@ function note(id: string): void {
 const some = (n: number, one: string, many: string): string =>
   n > 0 ? `${n} ${n > 1 ? many : one}` : '';
 
+/** Ce que l'on voit au bord de la route : ce que ce combat a laissé, pas toujours le même convoi. */
+function leftBehind(w: RoadWon): PropId {
+  if (w.prey) return 'caisse';
+  if (w.boss || w.dark) return 'convoi';
+  if (w.tally.wagons.length > 0) return 'wagon';
+  if (w.tally.chariots >= 3) return 'char';
+  if (w.tally.thrown + w.kills >= 10) return 'armures';
+  const sum = [...w.id].reduce((n, c) => n + c.charCodeAt(0), 0);
+  return (['bete', 'convoi', 'feu', 'borne'] as const)[sum % 4] ?? 'convoi';
+}
+
 /** « Passés ! » : le lieu, qui a tenu, le coup du combat. */
 function wonPage(s: GameState, w: RoadWon, on: () => void): HTMLElement[] {
   const trip = s.road?.trip;
@@ -49,11 +60,21 @@ function wonPage(s: GameState, w: RoadWon, on: () => void): HTMLElement[] {
     h(
       'div',
       { class: `rr-scene pas-1${w.boss ? ' grand' : ''}` },
-      landArt(w.dark ? 'noir' : ((trip && landHere(trip)?.land) ?? 'piste'), act, 'convoi'),
+      landArt(w.dark ? 'noir' : ((trip && landHere(trip)?.land) ?? 'piste'), act, leftBehind(w)),
       h(
         'div',
         { class: 'rr-curtain-title' },
-        h('b', {}, w.boss ? `Fin de l’acte ${ACT_NUM[w.boss]}` : 'Passés !'),
+        h(
+          'b',
+          {},
+          w.boss
+            ? `Fin de l’acte ${ACT_NUM[w.boss]}`
+            : w.prey === undefined
+              ? 'Passés !'
+              : w.prey
+                ? 'Elle est à vous !'
+                : 'Échappée',
+        ),
         h('span', {}, w.name),
       ),
     ),
