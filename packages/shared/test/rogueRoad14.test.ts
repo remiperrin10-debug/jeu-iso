@@ -8,7 +8,7 @@ import {
   openScene,
   setScene,
   spellById,
-  stockShop,
+  goodOffers,
   summonChoices,
   worldFor,
 } from '../src/index.ts';
@@ -56,9 +56,9 @@ describe('Parchemins et baguettes', () => {
   it('le marchand vend un parchemin au-dessus du rang de l’équipe à qui sait le lire', () => {
     const above = [...MIGHTY_SCROLLS[3], ...MIGHTY_SCROLLS[4]] as string[];
     const s = fresh('couturiere');
-    const goods = stockShop(ctxOf(s, 1)).goods;
-    expect(goods.filter((id) => above.includes(id)).length).toBeGreaterThanOrEqual(2);
-    expect(new Set(goods).size).toBe(goods.length);
+    const seen = Array.from({ length: 30 }, (_, k) => goodOffers(ctxOf(s, k + 1)));
+    expect(seen.flat().some((id) => above.includes(id))).toBe(true);
+    for (const goods of seen) expect(new Set(goods).size).toBe(goods.length);
   });
 });
 

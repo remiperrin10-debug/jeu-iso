@@ -9,6 +9,7 @@
  * fosse ou un baril), ni de façon à
  * fermer tout chemin vers le cœur (une porte ou une barricade compte comme un passage : elle cède).
  */
+import { stallOpen } from '../road/stalls.ts';
 import { onConvoy } from '../road/layout.ts';
 import type { Ctx } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
@@ -245,6 +246,9 @@ export function workProblem(s: GameState, world: World, kind: WorkKind, p: Pos):
   if (s.road && !ROAD_WORKS.includes(kind)) return 'Pas sur un wagon.';
   if (s.road && (!['crew', 'halt', 'approach'].includes(s.road.step) || !onConvoy(p)))
     return 'On bâtit sur le convoi, avant le départ.';
+  // Depuis le 02/01/2027, la ferraille ne se dépense qu'à l'atelier (road/stalls.ts).
+  if (s.road?.step === 'halt' && s.road.trip && !stallOpen(s, 'atelier'))
+    return 'Il faut trouver l’atelier.';
   if (kind === 'palisade' && !usefulWork(s, kind)) return 'Inutile sous terre.';
   if (run.works.points < workCost(s, kind)) return 'Pas assez de pièces de construction.';
   const map = survivalMapOf(s);

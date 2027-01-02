@@ -96,7 +96,7 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
   },
   {
     title: '4. Le vide',
-    text: 'Pousser, renverser au bord, une embardée : qui bascule sur la route est perdu pour le combat. Un point d’héroïsme rattrape un des vôtres à l’arrière, s’il est conscient. À 0 PV, le Capitaine est inconscient et stable, sans jet ; pendant un combat, aucun sort ne soigne l’équipe, seuls les élixirs le font ; un Rider est hors de combat jusqu’à la halte. Chaque chute à 0 PV, du Capitaine ou d’un Rider, coûte −1 à tout et 20 % de PV maximum tant que le boss de l’acte n’est pas vaincu ; un garde ne revient pas.',
+    text: 'Pousser, renverser au bord, une embardée : qui bascule sur la route est perdu pour le combat. Un point d’héroïsme rattrape un des vôtres à l’arrière, s’il est conscient. À 0 PV, le Capitaine est inconscient et stable, sans jet ; pendant un combat, aucun sort ne soigne l’équipe, seuls les élixirs le font ; un Rider est hors de combat jusqu’à la halte. Chaque chute à 0 PV, du Capitaine ou d’un Rider, coûte −1 à tout et 20 % de PV maximum jusqu’à ce qu’un soigneur s’en occupe ; un garde ne revient pas.',
     art: [
       road,
       ...convoy,
@@ -109,7 +109,7 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
   },
   {
     title: '5. La nuit derrière',
-    text: 'Sur la carte, chaque lieu dit ce que l’on y trouve, en icônes, et son danger ; jamais combien, ni ce qu’il en coûtera. Une étape coûte 1 cran d’avance ; changer de voie, fouiller ou se reposer en coûte un de plus. Certains choix en font gagner ou perdre. À zéro, la nuit vous rattrape : il faut l’affronter, ou lui laisser un wagon.',
+    text: 'Un acte : trois combats, puis le boss. Avant chacun, deux pistes côte à côte : vous savez le combat, ce qu’il y a en chemin, et les étals de la halte au bout. Une piste coûte 1 cran d’avance, 2 s’il y a un lieu en chemin ; fouiller ou se reposer, 1 aussi. À zéro, la nuit vous rattrape : il faut l’affronter, ou lui laisser votre wagon le plus solide.',
     art: [
       road,
       ...convoy,
@@ -121,14 +121,14 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
   },
   {
     title: '6. La halte',
-    text: 'Deux monnaies : l’or paie les gens, les soins, les armes et les cartes ; la ferraille, les wagons. Après chaque combat gagné, une récompense parmi trois. Une rune se grave depuis le sac (I).',
+    text: 'Un cadeau, toujours, puis les deux étals de votre piste. La ferraille ne se dépense qu’à l’atelier ; tout le reste se paie en or. Les fioles sont à tout le monde : un clic, une personne. En combat, 2 actions. Un Rider tombé reste affaibli jusqu’au soigneur. Une rune se grave depuis le sac (I).',
     art: [
       road,
       ...convoy,
       ['path', { d: 'M 70 112 L 92 84 L 114 112 Z', fill: '#6d5a3a', stroke: '#120b06' }],
       dot(140, 100, '#ff9a4a', 7),
       dot(140, 100, '#ffd98a', 3.5),
-      word(192, 104, 'réparer, soigner'),
+      word(192, 104, 'deux étals, un cadeau'),
     ],
   },
 ];

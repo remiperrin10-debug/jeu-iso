@@ -6,14 +6,13 @@ import {
   HEAL_GOLD,
   LAST_STAGE,
   PURSUITS,
-  RECRUIT_GOLD,
   FEED_WORKS,
   ROAD_MAP,
   WAGONS,
   addWagon,
   applyIntent,
   arrange,
-  berths,
+  guardsMax,
   chariotsOf,
   convoyLayout,
   couplingInReach,
@@ -39,6 +38,8 @@ import {
   wagonActProblem,
   wagonsOf,
   worldFor,
+  templateOf,
+  DRILL_GOLD,
 } from '../src/index.ts';
 import type {
   Creature,
@@ -161,9 +162,9 @@ describe('composer le convoi', () => {
     expect(solidity(s, wagon(s, 'tour'))).toBe(8);
     upgrade(ctx, 'tour', 'a');
     expect(s.creatures.filter((c) => c.structure === 'ballista')).toHaveLength(2);
-    expect(berths(s)).toBe(2);
+    expect(guardsMax(s)).toBe(3);
     upgrade(ctx, 'dortoir', 'a');
-    expect(berths(s)).toBe(3);
+    expect(guardsMax(s)).toBe(4);
   });
   it('le feu fait double dégât au Dortoir', () => {
     const s = chase();
@@ -394,18 +395,23 @@ describe('la halte', () => {
   });
   it('l’or paie les gens, la ferraille nourrit Grand-Mère', () => {
     let s = rich(halted());
-    const [first] = road(s).market?.recruits ?? [];
-    if (!first) throw new Error();
-    expect(refused(s, { do: 'recruit', companion: first })).toMatch(/couchette/);
-    s.creatures = s.creatures.filter((c) => c.id !== 'aldis');
+    const market = road(s).market;
+    if (!market) throw new Error();
+    market.offers = [
+      { kind: 'man', id: 'garde-archer' },
+      { kind: 'drill', rider: 'bram', drill: 'garde' },
+      { kind: 'pilot', id: 'cocher-aguerri' },
+    ];
+    const ac = templateOf(worldFor(world, s), creature(s, 'bram')).ac;
     const cash = s.money;
-    s = deal(s, { do: 'recruit', companion: first });
+    s = deal(s, { do: 'hire', index: 1 });
     expect(works(s)).toBe(60);
-    expect(s.money).toBe(cash - 100 * RECRUIT_GOLD);
-    const pick = road(s).market?.pilots.find((p) => p !== 'cocher');
-    if (!pick) throw new Error();
-    s = deal(s, { do: 'pilot', pilot: pick });
-    expect(creature(s, 'garde-1').templateId).toBe(pick);
+    expect(s.money).toBe(cash - 100 * DRILL_GOLD);
+    expect(templateOf(worldFor(world, s), creature(s, 'bram')).ac).toBe(ac + 1);
+    s = deal(s, { do: 'hire', index: 1 });
+    expect(creature(s, 'garde-1').templateId).toBe('cocher-aguerri');
+    s = deal(s, { do: 'hire', index: 0 });
+    expect(s.creatures.filter((c) => c.templateId === 'garde-archer')).toHaveLength(1);
     s = deal(s, { do: 'train' });
     const c = creature(s, 'garde-1');
     expect(c.hp).toBe(maxHpOf(worldFor(world, s), c));
@@ -421,7 +427,8 @@ describe('la halte', () => {
     let s = rich(halted());
     const cash = s.money;
     Object.assign(creature(s, 'garde-1'), { dead: true, hp: 0 });
-    s = deal(s, { do: 'pilot', pilot: 'cocher' });
+    if (road(s).market) road(s).market!.offers = [{ kind: 'pilot', id: 'cocher' }];
+    s = deal(s, { do: 'hire', index: 0 });
     expect(s.money).toBe(cash - 100 * COCHER_GOLD);
     expect(creature(s, 'garde-1').pos.x).toBe(BENCH_X);
   });

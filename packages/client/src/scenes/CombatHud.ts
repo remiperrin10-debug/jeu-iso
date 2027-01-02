@@ -76,6 +76,9 @@ import {
   onBridge,
   ladderInReach,
   survivalMapOf,
+  curesOf,
+  cureById,
+  cureHp,
 } from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type {
@@ -1659,9 +1662,21 @@ export class CombatHud extends Phaser.Scene {
     const allies = this.state.creatures.filter(
       (c) => c.id !== me.id && isHero(c) && !c.dead && inMeleeReach(world, me, c),
     );
-    return me.inventory.flatMap((stack) => {
-      const def = itemById(stack.itemId);
-      if (!def.heal && !def.drink) return [];
+    // Sur la Route : la réserve commune d'abord.
+    const shared = curesOf(this.state).flatMap(({ cure, qty }) => {
+      const x = cureById(cure);
+      const hp = cureHp(this.state, cure);
+      return x
+        ? [{ id: cure, name: x.name, qty, text: `Réserve commune. Rend ${hp} PV, toujours.` }]
+        : [];
+    });
+    const own = me.inventory.flatMap((stack) => {
+      const d = itemById(stack.itemId);
+      return d.heal || d.drink
+        ? [{ id: d.id, name: d.name, qty: stack.qty, text: d.description }]
+        : [];
+    });
+    return [...shared, ...own].flatMap((def) => {
       const variants = [me, ...allies].map((c): ActionButton => {
         const hp = `${c.hp}/${maxHpOf(world, c)} PV`;
         return {
@@ -1674,9 +1689,9 @@ export class CombatHud extends Phaser.Scene {
       });
       return [
         this.choiceButton(
-          `${def.name}${stack.qty > 1 ? ` ×${stack.qty}` : ''} ◆◆`,
+          `${def.name}${def.qty > 1 ? ` ×${def.qty}` : ''} ◆◆`,
           def.name,
-          def.description,
+          def.text,
           variants,
           'items',
           def.id,

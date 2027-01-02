@@ -3,6 +3,7 @@
  * à la main, on ramène des gens, ou l'on prend et l'on repart. Règles inventées pour le jeu, avec les
  * jets d'Athlétisme de Pathfinder.
  */
+import { thinned } from './journey.ts';
 import { enroll } from '../combat/bosses.ts';
 import type { Ctx } from '../combat/core.ts';
 import { die, fail, log, rollCheck, rollDice } from '../combat/core.ts';
@@ -157,7 +158,7 @@ function arrive(ctx: Ctx, wave: SceneWave, i: number, more: number): Creature[] 
   const [x, y] = ground.zones[wave.at];
   const high = wave.at === 'ledgeN' || wave.at === 'ledgeS';
   const elite = (s.survival?.level ?? 3) >= 5;
-  const crew = [...wave.crew, ...wave.crew.slice(0, more)];
+  const crew = [...thinned(s, wave.crew), ...wave.crew.slice(0, more)];
   const out: Creature[] = [];
   crew.forEach((id, k) => {
     const t = (elite ? ctx.world.templates[`${id}-elite`] : undefined) ?? ctx.world.templates[id];

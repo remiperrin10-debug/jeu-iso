@@ -77,6 +77,17 @@ export function truthOf(x: Stop): SignId[] {
 function sketch(ctx: Ctx, trip: Trip, x: Stop): void {
   const { s, dice } = ctx;
   if (x.signs || x.kind === 'col') return;
+  // Ce qui attend en chemin, avant le combat de la piste.
+  if (x.way && !x.way.event) {
+    const taken = trip.stops.flatMap((y) => [y.event, y.way?.event].flatMap((e) => e ?? []));
+    const id =
+      x.way.kind === 'captif'
+        ? `captif-${actOf(trip)}`
+        : x.way.kind === 'lieu' && !s.road?.calm
+          ? pickEvent(s, dice, x.way.land, taken)
+          : undefined;
+    if (id) x.way.event = id;
+  }
   if (x.kind === 'captif') x.event = `captif-${actOf(trip)}`;
   else if (
     !x.event &&
@@ -113,7 +124,7 @@ export function foresee(ctx: Ctx): void {
 }
 
 /** On arrive : l'aventure prévue tient-elle toujours ? (Un passager a pu descendre entre-temps.) */
-export function eventAt(ctx: Ctx, x: Stop): string | undefined {
+export function eventAt(ctx: Ctx, x: Pick<Stop, 'event' | 'land'>): string | undefined {
   const e = roadEventById(x.event);
   if (!e || ctx.s.road?.tales?.some((t) => t.id === e.id)) return undefined;
   return meets(ctx.s, e.needs) ? e.id : pickEvent(ctx.s, ctx.dice, x.land ?? 'piste');

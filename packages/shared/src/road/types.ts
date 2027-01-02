@@ -5,6 +5,8 @@
  * bandes parallèles : proche (on saute à bord) ou lointaine, au nord ou au sud.
  */
 import type { RoadWon } from './won.ts';
+import type { CureId } from '../data/cures.ts';
+import type { DrillId } from '../data/drills.ts';
 import type { FactionId, SceneId } from '../data/scenes.ts';
 import type { Pos } from '../grid/types.ts';
 import type { FootFx, FootId } from '../data/foot.ts';
@@ -139,6 +141,17 @@ export type StopKind =
   | 'lieu'
   | 'col';
 
+/** Ce que l'on trouve à une halte (road/stalls.ts). */
+export type StallId = 'marchand' | 'soigneur' | 'atelier' | 'entraineur' | 'mercenaires' | 'cadeau';
+
+/** Un lieu en chemin, avant le combat de la piste. */
+export interface Way {
+  kind: StopKind;
+  land: LandId;
+  event?: string;
+  foot?: FootId;
+}
+
 export interface Stop {
   id: number;
   /** Étape, de 1 au col. */
@@ -167,6 +180,9 @@ export interface Stop {
   quest?: RiderId;
   /** Carte où l'on descend à pied. */
   foot?: FootId;
+  /** Ce qu'il y a en chemin (un cran de plus), et les étals de la halte au bout. */
+  way?: Way;
+  stalls?: StallId[];
   next: number[];
 }
 
@@ -182,6 +198,8 @@ export interface Trip {
   wins: number;
   /** Où l'on allait quand la nuit est venue. */
   pending?: number;
+  /** On est en chemin : le combat de la piste est encore devant. */
+  onWay?: boolean;
   path: number[];
 }
 
@@ -229,19 +247,40 @@ export type WalkAct =
 export type RoadPrize =
   | { kind: 'card'; card: RoadCardId }
   | { kind: 'thing'; reward: Reward }
-  | { kind: 'gold'; po: number };
+  | { kind: 'gold'; po: number }
+  | { kind: 'works'; n: number }
+  | { kind: 'cures'; cure: CureId; qty: number };
 
-/** Ce que le marchand propose à cette halte. */
+/** Un étal cadeau : une chose parmi trois. */
+export interface RoadGift {
+  why: string;
+  options: RoadPrize[];
+}
+
+/** Ce que proposent les mercenaires : un homme d'armes, un cocher, ou une leçon pour un Rider. */
+export type MercOffer =
+  | { kind: 'man'; id: string }
+  | { kind: 'pilot'; id: string }
+  | { kind: 'drill'; rider: string; drill: DrillId };
+
+/** Les étals de cette halte, et ce qu'ils proposent. Sans `stalls` : tous (poursuites d'affilée). */
 export interface RoadMarket {
+  stalls?: StallId[];
+  /** Atelier. */
   wagons: WagonKind[];
-  recruits: string[];
-  pilots: string[];
+  /** Mercenaires. */
+  offers?: MercOffer[];
+  /** Soigneur. */
+  cures?: { cure: CureId; qty: number }[];
+  /** Cadeaux à ouvrir : on n'en part pas sans avoir choisi. */
+  gifts?: RoadGift[];
+  /** Offres déjà renouvelées, étal par étal. */
+  rolls?: Partial<Record<StallId, number>>;
   /** Articles de Pathfinder 2e, et cartes de la Route (road/prizes.ts). */
   goods?: string[];
   cards?: RoadCardId[];
-  /** Déjà fait à cette halte. */
-  fed?: boolean;
-  trained?: boolean;
+  /** L'entraîneur a déjà donné sa carte. */
+  taught?: boolean;
   /** On y a déjà acheté : trop tard pour le racketter. */
   used?: boolean;
 }
@@ -260,12 +299,22 @@ export type HaltAct =
   | { do: 'repair'; id: string }
   | { do: 'heal'; id: string }
   | { do: 'order'; ids: string[] }
-  | { do: 'recruit'; companion: string }
-  | { do: 'guard' }
+  /** Chez les mercenaires : la énième offre. */
+  | { do: 'hire'; index: number }
+  /** Chez le soigneur : des élixirs pour la réserve, ou une chute effacée. */
+  | { do: 'pack'; index: number }
+  | { do: 'mend'; id: string }
+  /** Un élixir de la réserve, pour celui-là. */
+  | { do: 'cure'; cure: CureId; id: string }
+  /** Un cadeau : lequel, et ce que l'on garde. */
+  | { do: 'gift'; gift: number; index: number }
+  /** D'autres offres, payées dans la monnaie de l'étal. */
+  | { do: 'reroll'; stall: StallId }
+  /** Un Rider attend près du feu : il monte. */
+  | { do: 'welcome'; companion: string }
   /** Un prisonnier rendu contre rançon, ou enrôlé. */
   | { do: 'ransom'; index: number }
   | { do: 'enlist'; index: number }
-  | { do: 'pilot'; pilot: string }
   | { do: 'train' }
   | { do: 'feed' }
   | { do: 'swap'; give: 'gold' | 'scrap' }
@@ -279,7 +328,6 @@ export type HaltAct =
   | { do: 'vow'; vow: VowId }
   /** Prendre du temps : un cran d'avance contre des soins, des réparations ou une fouille. */
   | { do: 'linger'; what: 'repair' | 'rest' | 'dig' }
-  /** Regarder l'horizon, une fois par halte. */
   /** Partir vers ce lieu de la carte. */
   | { do: 'travel'; to: number }
   | { do: 'leave' };
@@ -483,6 +531,14 @@ export interface RoadState {
   /** Abscisse des positions le long du convoi, fixée au départ : un wagon perdu laisse sa place vide. */
   slots?: number[];
   market?: RoadMarket;
+  /** La réserve commune de soins en bouteille (data/cures.ts). */
+  cures?: Partial<Record<CureId, number>>;
+  /** Riders qui attendent à cette halte : on en choisit un. */
+  hire?: string[];
+  /** Avant le départ : ce Rider propose un bonus parmi trois (data/riderStart.ts). */
+  dowry?: string;
+  /** Combats gagnés à pied depuis la dernière halte : autant de cadeaux de plus. */
+  spoils?: number;
   /** Cartes et objets uniques gagnés depuis le départ (data/roadCards.ts, data/roadFinds.ts). */
   cards?: RoadCardId[];
   finds?: FindId[];

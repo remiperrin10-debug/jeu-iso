@@ -23,7 +23,7 @@ import { applyFx, outcome } from './fx.ts';
 import { ROAD_MAP } from './layout.ts';
 import { liftFallen } from './worn.ts';
 import { gripe, seatProblem } from './passengers.ts';
-import { moveGold, offerPrize } from './prizes.ts';
+import { moveGold } from './prizes.ts';
 import type { RoadState, WalkState } from './types.ts';
 
 const FOE_GROUP = 'poursuite';
@@ -351,5 +351,6 @@ export function walkWon(ctx: Ctx): void {
   delete walk.fight;
   const who = walkersOf(s)[0];
   if (fight?.spoils && who) settleFx(ctx, road, walk, fight.spot, fight.spoils, who);
-  offerPrize(ctx, 'Le combat est gagné');
+  // Le butin attend à la prochaine halte, avec l'autre cadeau.
+  road.spoils = (road.spoils ?? 0) + 1;
 }

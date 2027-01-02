@@ -60,6 +60,8 @@ import type { Cell } from '../grid/types.ts';
 import { choosePrize } from '../road/prizes.ts';
 import { showMercy } from '../road/morale.ts';
 import { riderCalls, riderIntent } from '../road/confidences.ts';
+import { firstRider, takeStart } from '../road/crew.ts';
+import { poolCures } from '../road/stalls.ts';
 import { noticeSpots } from '../road/walk.ts';
 import { onConvoy } from '../road/layout.ts';
 import { createRoller } from '../rules/dice.ts';
@@ -181,6 +183,16 @@ export function applyIntent(
         intent,
         answers,
       );
+    case 'roadFirst':
+      return applyWithCtx(
+        state,
+        world,
+        (ctx) => firstRider(ctx, intent.companion),
+        intent,
+        answers,
+      );
+    case 'roadStart':
+      return applyWithCtx(state, world, (ctx) => takeStart(ctx, intent.index), intent, answers);
     case 'roadPilot':
       return applyWithCtx(state, world, (ctx) => choosePilot(ctx, intent.pilot), intent, answers);
     case 'roadDepart':
@@ -400,6 +412,8 @@ function applyWithCtx(
   try {
     if (typeof note === 'string' && note !== '') log(ctx, 'ai', note);
     fn(ctx);
+    // Un soin en bouteille va dans la réserve commune.
+    poolCures(ctx);
     // Une halte, tout est réglé : un Rider a peut-être quelque chose à dire.
     if (ctx.s.road?.step === 'halt') riderCalls(ctx);
   } catch (err) {

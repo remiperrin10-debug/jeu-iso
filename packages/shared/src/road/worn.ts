@@ -1,7 +1,7 @@
 /**
  * Rogue Riders, lot 7 : tomber à 0 PV ne supprime plus un Rider. Qui tombe s'affaiblit (un
  * cinquième de ses PV maximum, trois fois au plus) et prend −1 à tout par chute, sans limite
- * (data/wornOut.ts), Capitaine compris. Seule la défaite du boss de l'acte l'efface (Rémi, 28/12/2026).
+ * (data/wornOut.ts), Capitaine compris. Seul un soigneur l'efface, chute par chute (Rémi, 02/01/2027).
  */
 import type { Ctx } from '../combat/core.ts';
 import { log } from '../combat/core.ts';
@@ -72,17 +72,8 @@ export function liftFallen(ctx: Ctx, afoot = false): string[] {
     log(
       ctx,
       'info',
-      `${c.name} se relève, affaibli : ${wornText(c)}, jusqu’à la défaite du boss de l’acte.`,
+      `${c.name} se relève, affaibli : ${wornText(c)}, jusqu’à ce qu’un soigneur s’en occupe.`,
     );
   }
   return names;
-}
-
-/** Le boss est vaincu : tout le monde s'en remet. Seulement passé : rien ne s'efface. */
-export function mendCrew(ctx: Ctx, won: boolean): void {
-  if (!won) return;
-  for (const c of crewOf(ctx.s)) {
-    delete c.worn;
-    delete c.falls;
-  }
 }

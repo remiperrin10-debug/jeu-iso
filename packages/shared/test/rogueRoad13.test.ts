@@ -48,6 +48,7 @@ const chase = (s = fresh()): GameState => {
   const to = ahead(trip)[0] as Stop;
   Object.assign(to, { kind: 'chasse', pursuit: 'meute' });
   delete to.foot;
+  delete to.way;
   delete to.event;
   const g = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
   expect(road(g).step).toBe('chase');
@@ -193,10 +194,12 @@ describe('Le pilote chevauche Grand-Mère', () => {
 });
 
 describe('Les armes de base', () => {
-  it('se fabriquent à toute halte ; les arcs composites demandent une Forge', () => {
+  it('se fabriquent à l’atelier, ou à toute halte avec une Forge', () => {
     let s = fresh();
     const w = worldFor(world, s);
     const before = s.survival?.works?.points ?? 0;
+    expect(haltProblem(s, { do: 'craft', item: 'javelin' }, w)).toContain('atelier');
+    if (s.road) s.road.market = { stalls: ['atelier'], wagons: [] };
     expect(haltProblem(s, { do: 'craft', item: 'compositeShortbow' }, w)).toContain('Forge');
     expect(haltProblem(s, { do: 'good', item: 'shortbow' }, w)).toBeTruthy();
     s = apply(

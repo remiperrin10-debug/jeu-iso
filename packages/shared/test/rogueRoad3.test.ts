@@ -59,6 +59,7 @@ function goTo(s: GameState, kind: StopKind, pursuit?: string): GameState {
   to.kind = kind;
   if (pursuit) to.pursuit = pursuit;
   else delete to.pursuit;
+  delete to.way;
   const here = stopAt(t, t.at);
   if (here) to.lane = here.lane;
   return act(s, { do: 'travel', to: to.id });
@@ -74,14 +75,14 @@ function won(s: GameState): GameState {
 }
 
 describe('La carte', () => {
-  it('va toujours vers l’ouest, sans cul-de-sac, avec un marchand à portée de chaque départ', () => {
+  it('trois fourches de deux pistes, puis le boss, sans cul-de-sac', () => {
     for (let seed = 1; seed <= 80; seed++) {
       const t = trip(createRoadState(world, { seed }));
       const col = t.stops.filter((x) => x.kind === 'col');
       expect(col).toHaveLength(1);
       for (let leg = 1; leg < LEGS; leg++) {
         const here = t.stops.filter((x) => x.leg === leg);
-        expect(here.length).toBeGreaterThanOrEqual(2);
+        expect(here).toHaveLength(2);
         expect(new Set(here.map((x) => x.lane)).size).toBe(here.length);
         for (const x of here) {
           expect(x.next.length).toBeGreaterThan(0);
@@ -105,21 +106,20 @@ describe('La carte', () => {
     }
   });
 
-  it('fait payer l’étape et le détour, en crans seulement', () => {
+  it('fait payer la piste, et le lieu en chemin, en crans seulement', () => {
     const s = fresh();
     const t = trip(s);
     const first = ahead(t)[0] as Stop;
-    expect(travelCost(s, first)).toEqual({ detour: false, lead: 1 });
-    t.at = first.id;
-    const same = { ...first, leg: 2, kind: 'marchand' as const };
-    const other = { ...same, lane: (first.lane === 0 ? 1 : 0) as Stop['lane'] };
-    expect(travelCost(s, same).lead).toBe(1);
-    expect(travelCost(s, other)).toMatchObject({ lead: 2, detour: true });
+    const short = { ...first };
+    delete short.way;
+    const long: Stop = { ...first, way: { kind: 'lieu', land: 'piste' } };
+    expect(travelCost(s, short)).toEqual({ way: false, lead: 1 });
+    expect(travelCost(s, long)).toEqual({ way: true, lead: 2 });
     // Un grand convoi ne coûte plus rien de plus.
     const extra = wagonsOf(s)[0];
     if (!extra) throw new Error();
     road(s).vehicles.push({ ...extra, id: 'w4' }, { ...extra, id: 'w5' });
-    expect(travelCost(s, same)).toEqual({ detour: false, lead: 1 });
+    expect(travelCost(s, short)).toEqual({ way: false, lead: 1 });
   });
 
   it('refuse un lieu sans piste, et de partir avant la montée de niveau', () => {
@@ -134,20 +134,20 @@ describe('La carte', () => {
 });
 
 describe('Les lieux', () => {
-  it('ne vend rien hors de chez un marchand', () => {
+  it('ne vend rien loin de ses étals', () => {
     const s = goTo(fresh(), 'abri');
     expect(road(s).step).toBe('halt');
     expect(road(s).market).toBeUndefined();
-    for (const a of [
-      { do: 'guard' },
-      { do: 'train' },
-      { do: 'swap', give: 'works' },
-      { do: 'upgrade', wagon: 'w1', pick: 'a' },
-    ] as HaltAct[])
-      expect(haltProblem(s, a)).toMatch(/marchand/);
+    for (const [a, where] of [
+      [{ do: 'train' }, /mercenaires/],
+      [{ do: 'swap', give: 'scrap' }, /marchand/],
+      [{ do: 'upgrade', wagon: 'w1', pick: 'a' }, /atelier/],
+      [{ do: 'heal', id: 'bram' }, /soigneur/],
+    ] as [HaltAct, RegExp][])
+      expect(haltProblem(s, a)).toMatch(where);
     const shop = goTo(fresh(), 'marchand');
     expect(road(shop).market?.wagons).toHaveLength(3);
-    expect(haltProblem(shop, { do: 'guard' })).toBeNull();
+    expect(haltProblem(shop, { do: 'swap', give: 'scrap' })).toBeNull();
   });
 
   it('l’os du dieu rend le cran de l’étape ; l’épave se fouille deux fois, un cran chacune', () => {
@@ -190,14 +190,16 @@ describe('Les lieux', () => {
 });
 
 describe('Les combats et les niveaux', () => {
-  it('un lieu de poursuite lance la sienne, et l’on s’arrête ensuite sans marchand', () => {
+  it('un lieu de poursuite lance la sienne, puis ses deux étals ouvrent', () => {
     let s = goTo(fresh(), 'chasse', 'meute');
     expect(road(s).step).toBe('chase');
     expect(pursuitOf(s).id).toBe('meute');
     s = won(s);
     expect(road(s).step).toBe('halt');
     expect(road(s).site?.kind).toBe('victoire');
-    expect(road(s).market).toBeUndefined();
+    const stalls = stopAt(trip(s), trip(s).at)?.stalls ?? [];
+    expect(stalls).toHaveLength(2);
+    for (const id of stalls) expect(road(s).market?.stalls).toContain(id);
     expect(trip(s).wins).toBe(1);
     expect(road(s).gains?.join()).toMatch(/ferraille/);
   });

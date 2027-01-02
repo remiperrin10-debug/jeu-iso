@@ -116,10 +116,24 @@ export function apply(state: GameState, intent: Intent, world: World): GameState
   return r.state;
 }
 
-/** Rogue Riders : combat gagné, on prend la bourse (le dernier des trois choix). */
-export function takePrize(state: GameState, world: World): GameState {
-  const n = state.road?.prize?.options.length;
-  return n ? apply({ ...state, combat: null }, { type: 'roadPrize', index: n - 1 }, world) : state;
+/** Rogue Riders : combat gagné, on ouvre chaque cadeau et on prend la bourse (le dernier choix). */
+export function takePrize(state: GameState, world: World, index?: number): GameState {
+  if (!state.road?.market?.gifts?.length && !state.road?.hire) return state;
+  let s = structuredClone(state);
+  s.combat = null;
+  // Le Rider qui attend ne monte pas : les essais gardent leur équipe.
+  delete s.road?.hire;
+  // Un trophée ou une prise passe avant la halte.
+  const step = s.road?.step;
+  if (s.road) s.road.step = 'halt';
+  for (;;) {
+    const n = s.road?.market?.gifts?.[0]?.options.length;
+    if (!n) break;
+    const act = { do: 'gift' as const, gift: 0, index: index ?? n - 1 };
+    s = apply(s, { type: 'roadHalt', act }, world);
+  }
+  if (s.road && step) s.road.step = step;
+  return s;
 }
 
 /** Survie : répond à tout ce qui attend, au plus simple (dernier choix : gratuit et sans jet). */

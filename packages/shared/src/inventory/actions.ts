@@ -4,6 +4,9 @@
  * ce sont des actions de manipulation, qui provoquent la Frappe réactive. Hors combat, tout est
  * gratuit. Fouiller un coffre et commercer ne se font que hors combat.
  */
+import { addCures, cureHp } from '../road/stalls.ts';
+import type { CureDef, CureId } from '../data/cures.ts';
+import { cureById } from '../data/cures.ts';
 import { unhealable } from '../survival/heroes.ts';
 import { hasMinor } from '../survival/relics.ts';
 import { maxHpOf } from '../combat/conditions.ts';
@@ -157,8 +160,35 @@ function stow(ctx: Ctx, intent: Extract<Intent, { type: 'stow' }>): void {
   settle(ctx);
 }
 
+/** Une fiole de la réserve commune, en plein combat : 2 actions, pour soi ou au contact. */
+function drinkShared(ctx: Ctx, c: Creature, cure: CureDef, targetId: string): void {
+  const target = getCreature(ctx.s, targetId);
+  if (!inCombat(ctx, c)) fail('not_allowed', 'La réserve se boit à la halte, ou en combat.');
+  if (target.dead || target.mapId !== c.mapId)
+    fail('invalid_target', `${target.name} est hors d’atteinte.`);
+  if (target.id !== c.id && !inMeleeReach(ctx.world, c, target))
+    fail(
+      'out_of_range',
+      `Il faut être au contact de ${target.name} pour lui faire boire la fiole.`,
+    );
+  if (unhealable(ctx.s, target.id))
+    fail('not_allowed', `${target.name} est une armure vide : on la répare, on ne la soigne pas.`);
+  if (manipulate(ctx, c, 2)) {
+    addCures(ctx, cure.id, -1);
+    const hp = cureHp(ctx.s, cure.id) + (hasMinor(ctx.s, 'fiole') ? 5 : 0);
+    const who = target.id === c.id ? 'boit' : `fait boire à ${target.name}`;
+    log(ctx, 'info', `${c.name} ${who} : ${cure.name} (${hp} PV).`);
+    heal(ctx, target, hp, cure.name, 'potion');
+  }
+  settle(ctx);
+}
+
 function useItem(ctx: Ctx, intent: Extract<Intent, { type: 'useItem' }>): void {
   const c = hero(ctx, intent.creatureId);
+  // Sur la Route, les soins en bouteille sont à tout le monde, et rendent une somme fixe.
+  const cure =
+    (ctx.s.road?.cures?.[intent.itemId as CureId] ?? 0) > 0 ? cureById(intent.itemId) : undefined;
+  if (cure) return drinkShared(ctx, c, cure, intent.targetId);
   owned(c, intent.itemId);
   const item = itemById(intent.itemId);
   if (!item.heal && !item.drink) fail('not_allowed', `${item.name} ne s’utilise pas ainsi.`);

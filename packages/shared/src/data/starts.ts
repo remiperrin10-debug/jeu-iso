@@ -14,7 +14,7 @@ export const COMMON_WAGONS: readonly WagonKind[] = (Object.keys(WAGONS) as Wagon
   (k) => WAGONS[k].rarity === 1,
 );
 
-/** Ce qu'une victoire ouvre : un wagon chez les marchands, ou dès le départ. */
+/** Ce qu'une victoire ouvre : un wagon à l'atelier, ou dès le départ. */
 export type UnlockId = 'cage' | 'chapelle' | 'belier';
 export interface UnlockDef {
   id: UnlockId;
@@ -27,13 +27,13 @@ export const UNLOCKS: readonly UnlockDef[] = [
   {
     id: 'cage',
     name: 'La Cage',
-    text: 'Chez les marchands, ou en chemin.',
+    text: 'À l’atelier, ou en chemin.',
     opens: 'Battez la Douane roulante.',
   },
   {
     id: 'chapelle',
     name: 'La Chapelle noire',
-    text: 'Chez les marchands, ou en chemin.',
+    text: 'À l’atelier, ou en chemin.',
     opens: 'Battez Monseigneur Midi au Miroir.',
   },
   {

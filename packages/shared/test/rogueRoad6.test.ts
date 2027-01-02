@@ -16,18 +16,19 @@ import {
   eventProblem,
   fxLines,
   grudgeFoes,
-  haltProblem,
   kitSpec,
   meets,
   momentOf,
   possibleEvents,
-  recruitGold,
+  guardProblem,
+  offerGold,
   repairHp,
   speakersOf,
   tryEvent,
   wagonPrice,
   wagonsOf,
   worldFor,
+  pursuitOf,
 } from '../src/index.ts';
 import type { Ctx, FactionId, GameState, Stop, World } from '../src/index.ts';
 import { apply, arenaWorld } from './helpers/combat.ts';
@@ -68,6 +69,7 @@ function heading(s: GameState, look: Partial<Stop>): GameState {
   if (!to) throw new Error('pas de carte');
   delete to.pursuit;
   delete to.foot;
+  delete to.way;
   Object.assign(to, look);
   return apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
 }
@@ -137,10 +139,14 @@ describe('Les événements, tels qu’ils sont écrits', () => {
 });
 
 describe('En chemin', () => {
-  it('une aventure attend au lieu où l’on va, puis on s’y installe', () => {
-    for (let seed = 1; seed < 40; seed++) {
-      const s = heading(fresh(seed, false), { kind: 'gisement' });
-      if (road(s).step !== 'event') continue;
+  it('une aventure attend en chemin, puis le combat de la piste', () => {
+    {
+      const s = heading(fresh(3, false), {
+        kind: 'chasse',
+        pursuit: 'meute',
+        way: { kind: 'lieu', land: 'piste', event: 'puits-sec' },
+      });
+      expect(road(s).step).toBe('event');
       let on = s;
       let clicks = 0;
       let choices = 0;
@@ -162,12 +168,14 @@ describe('En chemin', () => {
       expect(choices).toBeGreaterThanOrEqual(2);
       expect(clicks).toBeLessThanOrEqual(9);
       expect(road(on).tales).toHaveLength(1);
-      expect(road(on).step).toBe('halt');
-      expect(road(on).site?.kind).toBe('gisement');
+      expect(['salvo', 'halt']).toContain(road(on).step);
       expect(road(on).event).toBeUndefined();
-      return;
+      // Quelqu'un demande à monter : on répond, puis on repart au combat.
+      if (road(on).step === 'halt')
+        on = apply(on, { type: 'roadHalt', act: { do: 'leave' } }, world);
+      expect(road(on).step).toBe('salvo');
+      expect(pursuitOf(on).id).toBe('meute');
     }
-    throw new Error('jamais d’événement');
   });
 
   it('jamais deux fois le même, et la suite vient après le début', () => {
@@ -236,8 +244,9 @@ describe('Les cinq factions', () => {
     expect(wagonPrice(rep('compagnie', -3), 'forge')).toBe(WAGONS.forge.cost + 1);
   });
 
-  it('les Dételés baissent le prix des recrues, ou volent une pièce', () => {
-    expect(recruitGold(rep('deteles', 1))).toBe(recruitGold(fresh()) - 10);
+  it('les Dételés baissent le prix des mercenaires, ou volent une pièce', () => {
+    const man = { kind: 'man', id: 'garde-archer' } as const;
+    expect(offerGold(rep('deteles', 1), man)).toBe(offerGold(fresh(), man) - 5);
     const s = rep('deteles', -2);
     if (s.survival?.works) s.survival.works = { ...s.survival.works, points: 10 };
     expect(points(heading(s, { kind: 'gisement' }))).toBe(9);
@@ -278,9 +287,7 @@ describe('Les cinq factions', () => {
     expect(helpers.every((c) => c.side === 'party' && c.npcAlly)).toBe(true);
     expect(road(fight).aided).toEqual(['deteles']);
     // Ils ne comptent pas parmi vos gardes.
-    expect(haltProblem({ ...fight, road: { ...road(fight), step: 'halt' } }, { do: 'guard' })).toBe(
-      haltProblem({ ...g, road: { ...road(g), step: 'halt' } }, { do: 'guard' }),
-    );
+    expect(guardProblem(fight)).toBe(guardProblem(g));
   });
 
   it('chaque faction dit ce qu’elle change, et ses alliés existent', () => {

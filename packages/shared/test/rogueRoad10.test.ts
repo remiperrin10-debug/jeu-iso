@@ -37,7 +37,9 @@ import {
   onConvoy,
   engineSpent,
   spendEngine,
-  openShop,
+  OFFERS,
+  cardPrice,
+  openStalls,
   orderQuality,
   ourGuns,
   pursuitWon,
@@ -51,7 +53,7 @@ import {
   worldFor,
 } from '../src/index.ts';
 import type { Creature, Ctx, GameState, RoadCardId, Stop, World } from '../src/index.ts';
-import { apply, arenaWorld } from './helpers/combat.ts';
+import { apply, arenaWorld, takePrize } from './helpers/combat.ts';
 import { constantRoller } from './helpers/survie.ts';
 
 const world: World = arenaWorld(5, 5);
@@ -75,6 +77,7 @@ function facing(pursuit: string, s = fresh(), more: Partial<Stop> = {}): GameSta
   const to = ahead(road(s).trip as NonNullable<GameState['road']>['trip'] & object)[0] as Stop;
   Object.assign(to, { kind: 'chasse', pursuit, ...more });
   delete to.foot;
+  delete to.way;
   let g = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
   if (road(g).step === 'offer') g = apply(g, { type: 'roadAnswer', answer: 'refuse' }, world);
   return structuredClone(g);
@@ -108,23 +111,25 @@ const turn = (s: GameState, id: string): GameState => {
 const shop = (s: GameState): GameState => {
   road(s).step = 'halt';
   road(s).site = { kind: 'marchand' };
-  openShop(ctxOf(s, 7));
+  openStalls(ctxOf(s, 7), ['marchand', 'entraineur']);
   return s;
 };
 
-describe('Trois récompenses après un combat gagné', () => {
+describe('Un cadeau après un combat gagné', () => {
   it('une carte, un objet, de l’or ; on ne repart pas sans choisir', () => {
     const s = won(facing('meute'));
-    const list = road(s).prize?.options ?? [];
+    const list = road(s).market?.gifts?.[0]?.options ?? [];
     expect(list.map((x) => x.kind)).toEqual(['card', 'thing', 'gold']);
     const next = ahead(road(s).trip!)[0]!;
     const r = applyIntent(s, { type: 'roadHalt', act: { do: 'travel', to: next.id } }, world);
     expect(r.ok).toBe(false);
     const cash = s.money;
-    const gold = apply(s, { type: 'roadPrize', index: 2 }, world);
+    const gift = (index: number): GameState =>
+      apply(s, { type: 'roadHalt', act: { do: 'gift', gift: 0, index } }, world);
+    const gold = gift(2);
     expect(gold.money).toBe(cash + 100 * PURSE_GOLD[1]);
-    expect(road(gold).prize).toBeUndefined();
-    const card = apply(s, { type: 'roadPrize', index: 0 }, world);
+    expect(road(gold).market?.gifts ?? []).toHaveLength((road(s).market?.gifts?.length ?? 1) - 1);
+    const card = gift(0);
     expect(road(card).cards).toHaveLength(1);
     expect(card.money).toBe(cash);
   });
@@ -135,7 +140,7 @@ describe('Trois récompenses après un combat gagné', () => {
     won(s);
     expect(s.money).toBeGreaterThan(cash);
     expect(road(s).event?.id).toBe('prise-horloger');
-    const first = road(s).prize?.options[0];
+    const first = road(s).market?.gifts?.[0]?.options[0];
     expect(
       first?.kind === 'card' && (roadCardById(first.card)?.rarity ?? 0),
     ).toBeGreaterThanOrEqual(2);
@@ -155,13 +160,13 @@ describe('Trois récompenses après un combat gagné', () => {
   });
 });
 
-describe('Le marchand', () => {
-  it('vend des cartes et des articles de l’acte, au prix des livres', () => {
+describe('Le marchand et l’entraîneur', () => {
+  it('proposent trois cartes et trois articles de l’acte, au prix des livres', () => {
     const s = shop(fresh());
     const { goods = [], cards = [] } = road(s).market ?? {};
     expect(cards).toHaveLength(CARDS_SOLD);
     expect(new Set(cards).size).toBe(CARDS_SOLD);
-    expect(goods.length).toBeGreaterThan(6);
+    expect(goods).toHaveLength(OFFERS);
     for (const id of goods) {
       const e = SHOP.find((x) => x.id === id);
       // Sauf les parchemins puissants, un ou deux rangs au-dessus de l'équipe.
@@ -187,9 +192,15 @@ describe('Le marchand', () => {
     s = apply(s, { type: 'roadHalt', act: { do: 'good', item: id } }, world);
     expect(s.money).toBe(100000 - goodPrice(s, id));
     expect(road(s).market?.goods).not.toContain(id);
-    const card = road(s).market!.cards![0]!;
-    s = apply(s, { type: 'roadHalt', act: { do: 'card', card } }, world);
-    expect(hasCard(s, card)).toBe(true);
+    // La première carte est offerte, la suivante se paie.
+    const [card, next] = road(s).market!.cards!;
+    const cash = s.money;
+    s = apply(s, { type: 'roadHalt', act: { do: 'card', card: card! } }, world);
+    expect(s.money).toBe(cash);
+    const price = cardPrice(s, next!);
+    s = apply(s, { type: 'roadHalt', act: { do: 'card', card: next! } }, world);
+    expect(s.money).toBe(cash - price);
+    expect(hasCard(s, card!)).toBe(true);
     expect(road(s).market?.cards).not.toContain(card);
     // L'intendant de la survie, lui, n'est pas là.
     expect(applyIntent(s, { type: 'careFor', patientId: null }, world).ok).toBe(false);
@@ -197,7 +208,7 @@ describe('Le marchand', () => {
 
   it('le tampon de la Douane fait baisser les prix', () => {
     const s = shop(fresh());
-    const id = road(s).market!.goods!.find((x) => goodPrice(s, x) >= 1000)!;
+    const id = 'rune-frappe';
     const before = goodPrice(s, id);
     giveFind(ctxOf(s), 'tampon');
     expect(goodPrice(s, id)).toBeLessThan(before);
@@ -294,7 +305,7 @@ describe('Les cartes', () => {
       expect(road(s).tender).toBe(true);
       expect(bram.edge).toMatchObject({ attack: 1, damage: 2 });
       expect(bram.tempHp).toBe(8);
-      if (k === 0) s = apply(won(s), { type: 'roadPrize', index: 2 }, world);
+      if (k === 0) s = takePrize(won(s), world, 2);
     }
   });
 

@@ -105,10 +105,10 @@ describe('le convoi', () => {
     expect(wagonsOf(s).map((w) => w.kind)).toEqual(['plateau', 'dortoir', 'tour']);
     expect(creature(s, 'garde-1').pos.x).toBe(BENCH_X);
   });
-  it('trois recrues, ou une recrue inconnue : refusé', () => {
+  it('quatre Riders, ou un Rider inconnu : refusé', () => {
     const s = crewed();
-    const three = { type: 'roadCrew' as const, companions: ['bram', 'aldis', 'kael'] };
-    expect(applyIntent(s, three, world).ok).toBe(false);
+    const four = { type: 'roadCrew' as const, companions: ['bram', 'aldis', 'kael', 'lyra'] };
+    expect(applyIntent(s, four, world).ok).toBe(false);
     expect(applyIntent(s, { type: 'roadCrew', companions: ['isaure'] }, world).ok).toBe(false);
     const one = apply(s, { type: 'roadCrew', companions: ['kael'] }, world);
     expect(one.creatures.flatMap((c) => c.companion ?? [])).toEqual(['kael']);

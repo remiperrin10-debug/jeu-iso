@@ -74,6 +74,7 @@ function arriveAt(id: FootId, s = fresh()): GameState {
   to.kind = 'pied';
   to.foot = id;
   delete to.pursuit;
+  delete to.way;
   return apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
 }
 const down = (id: FootId): GameState =>
@@ -143,13 +144,14 @@ describe('Les cartes à pied', () => {
     expect(PASSENGER_IDS.filter((id) => !found.has(id)).sort()).toEqual(['medecin', 'nine']);
   });
 
-  it('la Route en propose deux par acte, différentes', () => {
+  it('la Route en propose une ou deux par acte, différentes', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const t = trip(createRoadState(world, { seed }));
-      const feet = t.stops.flatMap((x) => (x.foot ? [x.foot] : []));
+      const feet = t.stops.flatMap((x) => (x.way?.foot ? [x.way.foot] : []));
       expect(new Set(feet).size).toBe(feet.length);
-      expect(feet.length).toBe(2);
-      expect(t.stops.every((x) => (x.kind === 'pied') === !!x.foot)).toBe(true);
+      expect(feet.length).toBeGreaterThanOrEqual(1);
+      expect(feet.length).toBeLessThanOrEqual(2);
+      expect(t.stops.every((x) => (x.way?.kind === 'pied') === !!x.way?.foot)).toBe(true);
       expect(t.stops.filter((x) => x.leg === LEGS)).toHaveLength(1);
     }
   });
@@ -265,20 +267,14 @@ describe('Les passagers', () => {
     }
   });
 
-  it('Nine évite le prix des détours ; la nuit la fait descendre', () => {
+  it('Nine évite le prix des lieux en chemin ; la nuit la fait descendre', () => {
     const s = fresh();
     const t = trip(s);
     const first = ahead(t)[0] as Stop;
-    t.at = first.id;
-    const other = {
-      ...first,
-      kind: 'marchand' as const,
-      lane: (first.lane === 0 ? 1 : 0) as Stop['lane'],
-    };
+    const other: Stop = { ...first, way: { kind: 'lieu', land: 'piste' } };
     expect(travelCost(s, other).lead).toBe(2);
     withRider('nine', s);
     expect(travelCost(s, other).lead).toBe(1);
-    t.at = null;
     t.lead = 1;
     const g = apply(s, { type: 'roadHalt', act: { do: 'travel', to: first.id } }, world);
     expect(road(g).step).toBe('night');
@@ -313,6 +309,7 @@ describe('Les passagers', () => {
     const to = ahead(trip(s))[0] as Stop;
     to.kind = 'arret';
     to.pursuit = 'barrage';
+    delete to.way;
     const g = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
     const friend = sceneOf(g)?.choices.find((c) => c.friend);
     if (!friend) throw new Error();

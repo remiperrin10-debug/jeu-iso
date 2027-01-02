@@ -92,7 +92,7 @@ export function ownedRows(s: GameState): HTMLElement[] {
           h(
             'p',
             { class: 'gp-hint' },
-            'Rien encore. Une carte parmi les trois récompenses de chaque combat gagné, d’autres chez les marchands. Les objets uniques se prennent aux élites et aux boss.',
+            'Rien encore. Une carte se trouve dans le cadeau de chaque combat gagné, d’autres chez l’entraîneur. Les objets uniques se prennent aux élites et aux boss.',
           ),
         ]
       : []),

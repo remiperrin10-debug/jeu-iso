@@ -68,7 +68,7 @@ export const PASSENGERS: Readonly<Record<PassengerId, Passenger>> = {
     id: 'nine',
     name: 'Nine',
     who: 'Une petite qui compte tout, à voix basse. Elle est née sur la Route.',
-    gain: 'Elle connaît les pistes : changer de voie ne coûte plus de cran.',
+    gain: 'Elle connaît les pistes : un lieu en chemin ne coûte plus de cran.',
     demand: 'Ne jamais laisser la nuit vous rattraper.',
     quits: 'night',
     hello: '« Il y a quarante et un rivets sur votre porte. Il en manque un. »',

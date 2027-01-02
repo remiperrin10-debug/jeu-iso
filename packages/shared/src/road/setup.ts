@@ -1,17 +1,20 @@
 /**
  * Rogue Riders : avant et après la poursuite. L'équipage, l'offre de Monseigneur Midi, puis le bilan.
  */
+import type { StepGift } from './stalls.ts';
+import { callRiders, drawRiders, roadRecruits } from './crew.ts';
+import { openStalls, TRADES } from './stalls.ts';
 import { gatherBroken } from './morale.ts';
 import { giveGifts, strikeGifts } from './gifts.ts';
 import { gainXp, winXp } from './xp.ts';
 import { questWon } from './confidences.ts';
-import type { Trip } from './types.ts';
+import type { Trip, Stop } from './types.ts';
 import { riderGender, unmixed } from '../data/roadCast.ts';
 import { hasKit } from '../survival/heroes.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log } from '../combat/core.ts';
 import { startCombat } from '../combat/turns.ts';
-import { companionSpec, COMPANION_IDS, companionTemplateId } from '../data/pregens.ts';
+import { companionSpec, companionTemplateId } from '../data/pregens.ts';
 import { PILOTS, PILOT_ID, pilotOfTemplate } from '../data/roadPilots.ts';
 import { toPos } from '../grid/mapIndex.ts';
 import type { Pos } from '../grid/types.ts';
@@ -23,24 +26,22 @@ import { worldFor } from '../state/world.ts';
 import { moveToMap } from '../survival/field.ts';
 import { createSurvivalState } from '../survival/run.ts';
 import type { SurvivalOptions } from '../survival/run.ts';
-import { offered } from '../survival/shop.ts';
 import { call, catchUp, loseVehicle, shout } from './falls.ts';
 import { gainHeroPoints, heroPointsEligible } from '../combat/heroPoints.ts';
 import { heartOf } from '../combat/heroPowers3.ts';
 import { readyRoadHero } from '../combat/heroPowers4.ts';
-import { armTower, isLoosed, newWagon } from './convoy.ts';
+import { armTower, isLoosed, newWagon, arrange } from './convoy.ts';
 import {
-  berths,
   deal,
   endExtort,
   enterHalt,
   haltProblem,
-  openShop,
   freeDeck,
   freshTally,
   mountPilot,
   seatPilot,
   wholeTally,
+  RIDERS_ABOARD,
 } from './halt.ts';
 import {
   ROAD_MAP,
@@ -96,7 +97,7 @@ import { castFate, settleFate, throwDegree, throwOk, throwText } from './fate.ts
 import { climbBack, descend, endFoot, tryFoot, walkWon } from './walk.ts';
 import { roadMoved } from './vehicles.ts';
 import { hasCard, hasFind } from './owned.ts';
-import { START_GOLD, moveGold, offerPrize } from './prizes.ts';
+import { START_GOLD, moveGold } from './prizes.ts';
 import type { GhostConvoy } from '../data/convoys.ts';
 import { MAX_DEGREE, degreeDef } from '../data/degrees.ts';
 import { ELITES } from '../data/elites.ts';
@@ -194,6 +195,10 @@ export function boardHero(ctx: Ctx): void {
     gunner.guardOrder = 'crew';
   }
   if (road.trip && road.first) settle(ctx);
+  if (road.trip) {
+    const list = drawRiders(ctx);
+    if (list.length > 0) road.hire = list;
+  }
   log(ctx, 'turn', 'Le convoi est attelé. Qui monte avec vous ?');
 }
 
@@ -242,17 +247,12 @@ function requireStep(ctx: Ctx, step: RoadState['step']): RoadState {
   return road;
 }
 
-/** Recrues qu'on peut emmener sur la route. */
-export const roadRecruits = (s: GameState): string[] =>
-  COMPANION_IDS.filter(
-    (id) => offered(s, `renfort-${id}`) && (!s.road?.riders || s.road.riders.includes(id)),
-  );
-
+/** Essais, et poursuites d'affilée : toute l'équipe d'un coup. */
 export function chooseCrew(ctx: Ctx, companions: readonly string[]): void {
   requireStep(ctx, 'crew');
   const s = ctx.s;
   const wanted = [...new Set(companions)];
-  if (wanted.length > berths(s)) fail('not_allowed', `${berths(s)} Riders au plus.`);
+  if (wanted.length > RIDERS_ABOARD) fail('not_allowed', `${RIDERS_ABOARD} Riders au plus.`);
   // Le client ne le propose pas, et n'en dit rien.
   if (unmixed(s.survival?.hero?.kit, wanted)) fail('not_allowed', 'Pas cette équipe-là.');
   const known = roadRecruits(s);
@@ -273,6 +273,7 @@ export function chooseCrew(ctx: Ctx, companions: readonly string[]): void {
     s.creatures.push(c);
     log(ctx, 'info', `${c.name} monte à bord.`);
   }
+  delete s.road?.hire;
 }
 
 /** Pourquoi on ne peut pas recruter ce pilote avant le départ, ou null. */
@@ -296,6 +297,8 @@ export function choosePilot(ctx: Ctx, id: string): void {
 export function depart(ctx: Ctx): void {
   const road = requireStep(ctx, 'crew');
   if (!road.trip) return rollOut(ctx, road);
+  if (road.dowry) fail('not_allowed', 'Votre Rider attend votre réponse.');
+  delete road.hire;
   road.step = 'halt';
   road.site = { kind: 'depart' };
   log(ctx, 'turn', 'Le convoi s’ébranle. La nuit est loin derrière. Par où passe-t-on ?');
@@ -348,6 +351,21 @@ function arrive(ctx: Ctx, road: RoadState): void {
   delete road.site;
   delete road.market;
   delete road.elite;
+  if (!stop.way) return meet(ctx, road, stop);
+  // Quelque chose attend en chemin : le combat vient après.
+  trip.onWay = true;
+  const id = stop.way.kind === 'captif' ? stop.way.event : eventAt(ctx, stop.way);
+  if (id) return openEvent(ctx, id);
+  unfold(ctx, road);
+}
+
+/** Au bout de la piste : son combat. */
+function meet(ctx: Ctx, road: RoadState, stop: Stop): void {
+  const trip = road.trip;
+  if (!trip) return;
+  delete trip.onWay;
+  delete road.site;
+  delete road.gains;
   if (stop.pursuit) {
     if (stop.elite) road.elite = stop.elite;
     road.stage = stageOf(stop.pursuit);
@@ -364,38 +382,53 @@ function unfold(ctx: Ctx, road: RoadState): void {
   const trip = road.trip;
   const stop = trip ? stopAt(trip, trip.at) : undefined;
   if (!trip || !stop) return;
+  const here = trip.onWay && stop.way ? stop.way : stop;
+  // Une aventure est finie, et personne n'attend de réponse : on file au combat.
+  if (trip.onWay && ['lieu', 'captif'].includes(here.kind) && !road.seatOffer)
+    return meet(ctx, road, stop);
   road.step = 'halt';
   road.site = {
-    kind: stop.kind,
-    ...(stop.foot ? { foot: stop.foot } : {}),
-    ...(stop.land ? { land: stop.land } : {}),
+    kind: here.kind,
+    ...(here.foot ? { foot: here.foot } : {}),
+    ...(here.land ? { land: here.land } : {}),
   };
   road.gains = [];
   const works = ctx.s.survival?.works;
-  if (stop.kind === 'gisement') {
+  if (here.kind === 'gisement') {
     // L'os du dieu : de la braise pour Grand-Mère, donc de l'avance (avant le 01/01/2027 : 2 braise).
     const more = rides(ctx.s, 'braconnier') ? 1 : 0;
     if (road.trip) road.trip.lead += 1 + more;
     road.gains.push('Ramassé au pied de l’os : +1 cran d’avance');
     if (more) road.gains.push('Sosthène et sa cuillère : +1 cran d’avance');
   }
-  if (stop.kind === 'epave' && works && ctx.s.survival) {
+  if (here.kind === 'epave' && works && ctx.s.survival) {
     ctx.s.survival.works = { ...works, points: works.points + 3 };
     road.gains.push('Ramassé autour de l’épave : +3 ferraille');
   }
-  if (stop.kind === 'marchand') openShop(ctx);
+  // Les parties d'avant 2027 ont encore leurs marchands : tous les étals y sont.
+  if (here.kind === 'marchand') openStalls(ctx, TRADES);
   if ((road.trip?.lead ?? 99) <= 1) gripe(ctx, 'hungry');
-  log(ctx, 'turn', `${STOPS[stop.kind].name}. ${STOPS[stop.kind].text}`);
+  log(ctx, 'turn', `${STOPS[here.kind].name}. ${STOPS[here.kind].text}`);
   foresee(ctx);
 }
 
-/** La nuit est là : l'affronter, ou lui laisser le dernier wagon. */
+/** Le wagon que la nuit réclame : le plus solide. */
+export const nightWants = (s: GameState): RoadVehicle | undefined =>
+  [...wagonsOf(s)].sort((a, b) => b.hp - a.hp)[0];
+
+/** La nuit est là : l'affronter, ou lui laisser le wagon qu'elle veut. */
 export function answerNight(ctx: Ctx, answer: 'face' | 'drop'): void {
   const road = requireStep(ctx, 'night');
   const trip = road.trip;
   if (!trip) return;
   if (answer === 'drop') {
     if (wagonsOf(ctx.s).length < 2) fail('not_allowed', 'Il ne reste qu’un wagon à lui donner.');
+    // La nuit choisit, et elle choisit bien : pas question de lui glisser un wagon tout neuf et vide.
+    const want = nightWants(ctx.s);
+    arrange(ctx, [
+      ...wagonsOf(ctx.s).flatMap((w) => (w.id === want?.id ? [] : [w.id])),
+      ...(want ? [want.id] : []),
+    ]);
     const gone = dropTail(ctx, 1);
     trip.lead = DROP_LEAD;
     log(ctx, 'turn', `La nuit s’arrête sur ${gone}, et l’examine. Vous repartez devant.`);
@@ -412,6 +445,8 @@ export function halt(ctx: Ctx, act: HaltAct): void {
   if (act.do === 'travel') return travel(ctx, road, act.to);
   const why = haltProblem(ctx.s, act);
   if (why) fail('not_allowed', why);
+  const stop = road.trip?.onWay ? stopAt(road.trip, road.trip.at) : undefined;
+  if (stop) return meet(ctx, road, stop);
   if (road.trip) return arrive(ctx, road);
   delete road.market;
   delete road.gains;
@@ -538,7 +573,17 @@ function endApproach(ctx: Ctx, choiceId: string, pass: boolean): void {
   road.step = 'halt';
   road.site = { kind: 'passage' };
   road.gains = [];
+  settleIn(ctx, { why: 'Oublié au bord de la route, ou laissé exprès', size: 'small' });
   foresee(ctx);
+}
+
+/** La halte au bout d'une piste : ses étals, son cadeau, et peut-être un Rider. */
+function settleIn(ctx: Ctx, gift: StepGift): void {
+  const road = ctx.s.road;
+  const trip = road?.trip;
+  if (!road || !trip) return;
+  openStalls(ctx, stopAt(trip, trip.at)?.stalls ?? [], gift);
+  callRiders(ctx);
 }
 
 /** Celui des vôtres qui prend la parole. */
@@ -702,7 +747,10 @@ function pay(ctx: Ctx, road: RoadState): void {
     enterHalt(ctx, 0, true);
     run.phase = 'prep';
     if (boss) closeAct(ctx, false);
-    else road.site = { kind: 'passage' };
+    else {
+      road.site = { kind: 'passage' };
+      settleIn(ctx, { why: 'Tombé d’un char, en partant', size: 'small' });
+    }
     return foresee(ctx);
   }
   if ((road.stage ?? 1) < LAST_STAGE) return enterHalt(ctx, 0, true);
@@ -954,11 +1002,13 @@ export function pursuitWon(ctx: Ctx): void {
       trip.wins += 1;
       questWon(s);
       road.site = { kind: p.dark ? 'aube' : 'victoire' };
-      offerPrize(
-        ctx,
-        prizeWhy(p, trophy, elite && !captainUp),
-        !!trophy || (!!elite && !captainUp),
-      );
+      const gift: StepGift = {
+        why: prizeWhy(p, trophy, elite && !captainUp),
+        size: trophy || (elite && !captainUp) ? 'rich' : 'plain',
+      };
+      // La nuit tombe en route : un cadeau, mais pas d'étals. Après le boss, c'est l'entracte.
+      if (p.dark) openStalls(ctx, [], gift);
+      else if (stopAt(trip, trip.at)?.kind !== 'col') settleIn(ctx, gift);
       if (p.dark) trip.lead = DAWN_LEAD;
       if (hasFind(s, 'cartes')) {
         trip.lead += 1;

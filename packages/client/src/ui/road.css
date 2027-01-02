@@ -1497,3 +1497,386 @@ button.rr-place:focus-visible,
 .rr-prep h3 {
   margin-top: 0;
 }
+
+/* La fourche : deux pistes côte à côte (journeyPanel.ts). */
+.fk-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fk-strip {
+  position: relative;
+  flex: none;
+  height: 54px;
+  background: linear-gradient(90deg, rgba(214, 160, 84, 0.34), rgba(58, 42, 28, 0.5) 60%);
+  border: 1px solid #6b5330;
+  overflow: hidden;
+}
+.fk-way {
+  position: absolute;
+  left: 8%;
+  right: 12%;
+  top: 50%;
+  border-top: 3px dashed rgba(255, 226, 160, 0.65);
+}
+.fk-night {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  background: linear-gradient(90deg, transparent, rgba(11, 13, 24, 0.92) 34px);
+  transition: left 0.25s ease-out;
+}
+.fk-night small {
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
+  color: #aebbe8;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.fk-node,
+.fk-here {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid #8a6a3c;
+  border-radius: 50%;
+  background: #241a12;
+  color: #d6c5a2;
+  font-weight: 700;
+  transform: translate(-50%, -50%);
+}
+.fk-node.done {
+  background: #6b5330;
+  color: #fff6da;
+}
+.fk-node.next {
+  border-color: #ffe2a0;
+  color: #ffe2a0;
+}
+.fk-node.boss {
+  width: 36px;
+  height: 36px;
+  border-color: #c8523a;
+  color: #ffb08a;
+  font-size: 20px;
+}
+.fk-here {
+  border: 0;
+  background: none;
+  top: 30%;
+}
+.fk-here img {
+  width: 30px;
+  height: 30px;
+}
+.fk-tracks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+.fk-track {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: rgba(20, 14, 9, 0.94);
+  border: 1px solid #6b5330;
+}
+.fk-track:hover {
+  border-color: #f3d68c;
+}
+.fk-track.elite {
+  border-color: #b8862f;
+}
+.fk-track.dark {
+  border-color: #6f7fc0;
+}
+.fk-track.boss {
+  border-color: #a5442f;
+}
+.fk-view {
+  position: relative;
+  flex: 1 1 64px;
+  min-height: 64px;
+  overflow: hidden;
+}
+.fk-view .land-art {
+  position: absolute;
+  inset: 0;
+}
+.fk-view > b {
+  position: absolute;
+  left: 14px;
+  bottom: 8px;
+  color: #ffe9b8;
+  font-family: var(--titre, inherit);
+  font-size: clamp(19px, 1.9vw, 34px);
+  text-shadow:
+    0 2px 4px #000,
+    0 0 10px #000;
+}
+
+.fk-info {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 4px;
+  overflow-y: auto;
+}
+.fk-row {
+  display: flex;
+  gap: 10px;
+}
+.fk-row > img {
+  flex: none;
+  width: 52px;
+  height: 52px;
+}
+.fk-row > span {
+  flex: 1;
+  min-width: 0;
+}
+.fk-row > span > * {
+  display: block;
+}
+.fk-row i,
+.fk-end > i {
+  color: #bda986;
+  font-size: 13px;
+  font-style: normal;
+}
+.fk-row i .pips {
+  display: inline-flex;
+  margin: 0 6px 0 10px;
+  vertical-align: middle;
+}
+.fk-row > span > b {
+  color: #f3d68c;
+  font-size: 18px;
+}
+.fk-row small {
+  color: #e0d1b0;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.fk-row small.plus {
+  color: #b9dc9a;
+}
+.fk-row > span > .jr-signs {
+  display: flex;
+}
+.fk-end {
+  padding-top: 8px;
+  border-top: 1px solid rgba(180, 140, 80, 0.3);
+}
+.fk-stalls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 4px;
+}
+
+.fk-stall {
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #f5e8cc;
+}
+.fk-stall img {
+  width: 46px;
+  height: 46px;
+}
+.fk-stall.gift b {
+  color: #ffd98a;
+}
+.fk-go {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 10px;
+}
+.fk-go small {
+  flex: 1;
+  color: #d6c5a2;
+  font-size: 13.5px;
+}
+.fk-go .moins {
+  color: #aebbe8;
+}
+.fk-far {
+  flex: none;
+  margin: 0;
+  color: #cbbb9a;
+  font-size: 14px;
+}
+.fk-far img {
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+/* Les étals : trois offres en grand (stallPanels.ts). */
+.st-offers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.st-offer {
+  --rar: #6b5330;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 12px 10px;
+  background: rgba(20, 14, 9, 0.94);
+  border: 1px solid #6b5330;
+  border-top: 3px solid var(--rar);
+  text-align: center;
+}
+.st-offer:hover {
+  border-color: #f3d68c;
+}
+.st-offer.r2 {
+  --rar: #5b9bea;
+}
+.st-offer.r3 {
+  --rar: #d08bff;
+}
+.st-pic:empty {
+  display: none;
+}
+.st-pic img {
+  width: 68px;
+  height: 68px;
+  object-fit: cover;
+}
+.st-pic .it-icon {
+  position: relative;
+  display: inline-block;
+}
+.st-offer > b {
+  color: #f3d68c;
+  font-size: 17px;
+  line-height: 1.2;
+}
+.st-offer > i {
+  color: #bda986;
+  font-size: 13px;
+  font-style: normal;
+}
+.st-text {
+  flex: 1;
+}
+.st-text > * {
+  display: block;
+  margin-bottom: 4px;
+}
+.st-text small {
+  color: #e0d1b0;
+  font-size: 13.5px;
+  line-height: 1.32;
+}
+.st-text .plus {
+  color: #b9dc9a;
+}
+.st-text .moins {
+  color: #ffb08a;
+}
+.st-more {
+  display: flex;
+  justify-content: flex-end;
+  margin: 8px 0 6px;
+}
+.st-gift {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.st-gift img {
+  width: 30px;
+  height: 30px;
+}
+.st-fold {
+  margin: 6px 0;
+}
+.st-fold summary {
+  padding: 5px 0;
+  color: #f3d68c;
+  cursor: pointer;
+}
+.st-pool {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 8px 0;
+  padding: 7px 12px;
+  background: rgba(20, 14, 9, 0.9);
+  border: 1px solid #5a4628;
+}
+.st-pool .it-icon,
+.st-pool .it-icon img {
+  width: 30px;
+  height: 30px;
+}
+.st-pool small {
+  color: #d6c5a2;
+  font-size: 13.5px;
+}
+.st-care {
+  padding: 4px 0;
+}
+.st-care .rr-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 5px;
+}
+.st-sip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.st-sip .it-icon,
+.st-sip .it-icon img {
+  width: 22px;
+  height: 22px;
+}
+.rr-tab img {
+  width: 20px;
+  height: 20px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.rr-tab.todo {
+  border-color: #f3d68c;
+}
+.fk-row .pips i {
+  width: 9px;
+  height: 9px;
+  margin-right: 3px;
+  border: 1px solid #c8a05a;
+  border-radius: 50%;
+}
+.fk-row .pips i.on {
+  background: #e0793f;
+}
+.st-riders .rr-recruit {
+  align-items: center;
+  cursor: default;
+}
+.st-riders .rr-recruit > .gp-btn {
+  align-self: center;
+}

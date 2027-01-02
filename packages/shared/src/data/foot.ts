@@ -6,6 +6,9 @@
  */
 import type { EventCheck } from '../survival/events.ts';
 import { FOOT_MORE } from './footMore.ts';
+import type { CureId } from './cures.ts';
+import type { DrillId } from './drills.ts';
+import type { RoadCardId } from './roadCards.ts';
 import type { PassengerId } from './passengers.ts';
 import type { FindId } from './roadFinds.ts';
 import type { FactionId } from './scenes.ts';
@@ -44,6 +47,10 @@ export interface FootFx {
   card?: 1 | 2 | 3;
   thing?: boolean;
   find?: FindId;
+  /** Cette carte-là ; des soins pour la réserve ; des leçons pour qui agit. */
+  give?: RoadCardId;
+  cures?: readonly [CureId, number];
+  drill?: readonly DrillId[];
   /** Dans une aventure : la suite est plus facile (DD), ou l'on a remarqué quelque chose. */
   ease?: number;
   mark?: string;

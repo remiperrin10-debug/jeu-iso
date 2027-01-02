@@ -51,6 +51,7 @@ function facing(pursuit: string, s: GameState): { state: GameState; events: Game
   const to = ahead(road(s).trip as NonNullable<ReturnType<typeof road>['trip']>)[0] as Stop;
   Object.assign(to, { kind: 'chasse', pursuit });
   delete to.foot;
+  delete to.way;
   let r = play(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } });
   while (road(r.state).step === 'event') {
     const list = momentOf(r.state)?.options ?? [];

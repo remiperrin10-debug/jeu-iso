@@ -52,6 +52,7 @@ function chase(kit: KitId, pursuit: string, who = 'hero', crew?: string[]): Game
   if (!to) throw new Error();
   Object.assign(to, { kind: 'chasse', pursuit });
   delete to.foot;
+  delete to.way;
   delete to.event;
   s = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
   if (s.road?.step === 'offer') s = apply(s, { type: 'roadAnswer', answer: 'refuse' }, world);

@@ -67,6 +67,7 @@ function before(id: SceneId, seed = 5): GameState {
   if (!to) throw new Error();
   to.kind = 'arret';
   to.pursuit = id;
+  delete to.way;
   return apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
 }
 const pick = (s: GameState, choice: string): GameState =>

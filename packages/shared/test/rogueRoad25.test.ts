@@ -50,6 +50,7 @@ function facing(pursuit: string, calm = true): GameState {
   const to = ahead(road(s).trip as NonNullable<GameState['road']>['trip'] & object)[0] as Stop;
   Object.assign(to, { kind: 'chasse', pursuit });
   delete to.foot;
+  delete to.way;
   let g = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
   if (road(g).step === 'offer') g = apply(g, { type: 'roadAnswer', answer: 'refuse' }, world);
   return structuredClone(g);

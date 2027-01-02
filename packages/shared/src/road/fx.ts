@@ -1,4 +1,8 @@
 /** Rogue Riders : ce qu'un choix rapporte ou coûte, à pied (lot 5) comme en chemin (lot 6). */
+import { addCures, teach } from './stalls.ts';
+import { DRILLS } from '../data/drills.ts';
+import { cureById } from '../data/cures.ts';
+import { roadCardById } from '../data/roadCards.ts';
 import type { Ctx } from '../combat/core.ts';
 import { applyDamage, log, rollDice } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
@@ -65,6 +69,13 @@ export function fxLines(fx: FootFx): [string, boolean][] {
   if (find) out.push([`${find.name} : ${find.effect}`, true]);
   if (fx.card)
     out.push([['Une carte', 'Une carte rare', 'Une carte épique'][fx.card - 1] ?? '', true]);
+  const card = roadCardById(fx.give);
+  if (card) out.push([`Carte « ${card.name} » : ${card.effect}`, true]);
+  if (fx.cures) {
+    const cure = cureById(fx.cures[0]);
+    if (cure) out.push([`${fx.cures[1]} × ${cure.name} (${cure.hp} PV chacun)`, true]);
+  }
+  for (const id of fx.drill ?? []) out.push([`${DRILLS[id].name} : ${DRILLS[id].effect}`, true]);
   if (fx.thing) out.push(['Un objet ou une arme', true]);
   if (fx.ease)
     out.push([
@@ -107,7 +118,8 @@ export function hintsOf(fx: FootFx | undefined): [string, boolean][] {
   if (fx.heroPoint) out.push(['Du courage', true]);
   for (const r of [fx.rep, fx.also])
     if (r) out.push([`${FACTIONS[r[0]].short} : ${r[1] > 0 ? 'en bien' : 'en mal'}`, r[1] > 0]);
-  if (fx.card || fx.thing || fx.find) out.push(['Quelque chose à garder', true]);
+  if (fx.card || fx.thing || fx.find || fx.give || fx.cures || fx.drill)
+    out.push(['Quelque chose à garder', true]);
   both(fx.ease, 'Un avantage pour la suite', 'Une suite plus difficile');
   if (fx.mark) out.push(['Une piste', true]);
   if (fx.passenger || fx.guard) out.push(['Quelqu’un à bord', true]);
@@ -182,6 +194,9 @@ export function applyFx(ctx: Ctx, road: RoadState, fx: FootFx, who: Creature): [
       got.push([`Carte « ${card.name} » : ${card.effect}`, true]);
     }
   }
+  if (fx.give) giveCard(ctx, fx.give);
+  if (fx.cures) addCures(ctx, fx.cures[0], fx.cures[1]);
+  for (const id of fx.drill ?? []) teach(ctx, who, id);
   if (fx.thing) got.push([giveThing(ctx, drawThing(ctx)), true]);
   // Ce que l'on a tiré se lit à la place de la promesse.
   const plain: FootFx = { ...fx };

@@ -851,6 +851,21 @@ Retours de Rémi du 28/12/2026.
 - **La Guêpe** est retirée ; une Route finie ouvre le Bélier parmi les wagons de départ. `road/buggy.ts` reste pour mener Tocsin.
 - Tests : `rogueRoad25.test.ts`.
 
+### Demandes du 02/01/2027, lots 3 et 4 : la fourche, les étals, les Riders un par un
+
+- **Un acte** (`drawTrip`, `road/journey.ts`) : trois fourches de deux pistes, puis le boss (`LEGS = 4`). Une piste (`Stop`) porte son combat, parfois un lieu en chemin (`way` : aventure, carte à pied, créature, os, épave, autel) et deux étals (`stalls`). Elle coûte 1 cran, 2 avec un lieu. Départ : 7 crans. Une route commencée avant garde son ancienne carte, et tous les étals chez ses marchands.
+- **En chemin** (`trip.onWay`) : l'aventure d'abord, puis le combat ; on ne s'arrête que s'il y a quelque chose à y faire.
+- **Étals** (`road/stalls.ts`) : marchand (or), soigneur (or), atelier (ferraille), entraîneur (une carte offerte, les suivantes en or), mercenaires (or). Trois offres chacun ; les renouveler se paie dans la même monnaie, un peu plus cher à chaque fois, jamais en crans. `AT` dit à quel étal se fait chaque affaire ; la Forge permet de réparer et de fabriquer partout.
+- **Cadeau** : toujours là, à la place des récompenses de combat ; une fois sur trois, un second cadeau remplace un étal, et la carte le montre. Passé sans se battre, il est maigre. Un combat gagné à pied en ajoute un à la halte suivante (`road.spoils`). On ne repart pas sans l'avoir pris.
+- **Soins en bouteille** (`data/cures.ts`, `road.cures`) : une réserve commune (`poolCures` y verse ce qui traîne dans les sacs), une somme fixe par fiole (la moyenne de ses dés). Un clic par personne à la halte ; 2 actions en combat. La Serre donne 2 décoctions après chaque combat (4 avec le Carré de simples).
+- **Chutes** : seul un soigneur les efface, une par une (15 po, plus cher à chaque acte). Le boss vaincu ne les efface plus.
+- **Mercenaires** : porte-bouclier, hallebardier, archer, cochers, et une leçon par Rider (`data/drills.ts`, lue par `profileOf`). Deux hommes d'armes à bord, un de plus avec le Dortoir, un autre avec les Couchettes.
+- **Riders** (`road/crew.ts`) : un parmi trois au départ, puis un à chacune des deux haltes suivantes, sans payer. Le premier propose un bonus parmi trois, dans son thème (`data/riderStart.ts`). Tant que l'équipe n'est pas au complet, les groupes ennemis comptent un ou deux hommes de moins (`thinned`).
+- **« Plus tard. »** : toute discussion avec un Rider se ferme en une réplique ; il revient à l'acte suivant.
+- **La nuit** prend le wagon le plus solide, plus le dernier attelé.
+- Écrans : `ui/journeyPanel.ts` (la fourche), `ui/stallPanels.ts` (les étals), `ui/haltPanel.ts` (la halte).
+- Tests : `rogueRoad26.test.ts`.
+
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 
 - **Noms** : le mode s'appelle Rogue Riders ; le héros y est le Capitaine, les recrues sont les Riders. Seuls les textes changent : `road/`, `?route=midi`, la clé `jeuIso.route`, la table du classement et les tests `rogueRoad*` gardent leur nom. La survie garde « héros » et « renforts ».

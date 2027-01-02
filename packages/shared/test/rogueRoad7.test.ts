@@ -45,6 +45,7 @@ import {
   swept,
   worldFor,
   seedState,
+  START_LEAD,
 } from '../src/index.ts';
 import type { Creature, Ctx, GameState, KitId, Stop, Trip, World } from '../src/index.ts';
 import { applyDamage } from '../src/combat/core.ts';
@@ -78,6 +79,7 @@ function facing(pursuit: string, s = fresh(), kind: Stop['kind'] = 'col'): GameS
   const to = ahead(trip(s))[0] as Stop;
   Object.assign(to, { kind, pursuit });
   delete to.foot;
+  delete to.way;
   let g = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
   if (road(g).step === 'offer') g = apply(g, { type: 'roadAnswer', answer: 'refuse' }, world);
   return structuredClone(g);
@@ -121,10 +123,10 @@ describe('Les trois actes', () => {
     }
   });
 
-  it('au Miroir, une seule piste au troisième tronçon : Midi vous a trouvés', () => {
+  it('au Miroir, les deux pistes de la deuxième fourche mènent à Midi', () => {
     const t = drawTrip(createRoller(3), 2);
-    const leg = t.stops.filter((x) => x.leg === 3);
-    expect(leg.map((x) => x.pursuit)).toEqual(['midi']);
+    const leg = t.stops.filter((x) => x.leg === 2);
+    expect(leg.map((x) => x.pursuit)).toEqual(['midi', 'midi']);
   });
 
   it('l’entracte repose tout le monde, et l’on n’entre pas trop jeune', () => {
@@ -133,10 +135,11 @@ describe('Les trois actes', () => {
     mate(s).worn = 2;
     nextAct(ctxOf(s), true);
     expect(trip(s).act).toBe(2);
-    expect(trip(s).lead).toBe(9);
+    expect(trip(s).lead).toBe(START_LEAD);
     expect(heroOf(s).hp).toBe(maxHpOf(worldFor(world, s), heroOf(s)));
-    expect(mate(s).worn).toBeUndefined();
-    expect(road(s).market).toBeDefined();
+    // Les chutes, elles, attendent un soigneur : il y en a toujours un après le boss.
+    expect(mate(s).worn).toBe(2);
+    expect(road(s).market?.stalls).toContain('soigneur');
     expect(s.survival?.pendingLevel).toBe(4);
   });
 
@@ -295,6 +298,7 @@ describe('Le rendez-vous du Miroir', () => {
     trip(s).act = 2;
     const to = ahead(trip(s))[0] as Stop;
     Object.assign(to, { kind: 'col', pursuit: 'miroir' });
+    delete to.way;
     let g = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
     expect(road(g).step).toBe('offer');
     g = apply(g, { type: 'roadAnswer', answer: 'accept' }, world);
@@ -320,7 +324,7 @@ describe('Affaibli plutôt que perdu', () => {
     expect(road(s).gains?.join()).toMatch(/Affaibli/);
   });
 
-  it('PV : trois fois au plus ; seule la défaite du boss efface l’affaiblissement', () => {
+  it('PV : trois fois au plus ; la défaite du boss n’efface rien', () => {
     const s = fresh();
     const bram = mate(s);
     for (let i = 0; i < 5; i++) {
@@ -333,8 +337,8 @@ describe('Affaibli plutôt que perdu', () => {
     expect(mate(s).worn).toBe(3);
     expect(mate(s).falls).toBe(5);
     nextAct(ctxOf(lucky), true);
-    expect(mate(lucky).worn).toBeUndefined();
-    expect(mate(lucky).falls).toBeUndefined();
+    expect(mate(lucky).worn).toBe(3);
+    expect(mate(lucky).falls).toBe(5);
   });
 
   it('un garde, lui, reste perdu', () => {

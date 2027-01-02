@@ -70,11 +70,13 @@ import {
   spotsOf,
   wagonsOf,
   whoIsNear,
+  startGift,
+  nightWants,
 } from '@jeu-iso/shared';
 import type { EventNeeds } from '@jeu-iso/shared';
 import { artId, heroLook } from '../render/art.ts';
 import type { Concept } from './concepts.ts';
-import { concept, conceptOf } from './concepts.ts';
+import { concept, conceptOf, conceptUrl } from './concepts.ts';
 import { h, portraitImg } from './dom.ts';
 import { paint } from './goods.ts';
 import { landArt } from './landArt.ts';
@@ -572,11 +574,42 @@ export function riderScene(v: View, answer: (option: string) => void): TalkScene
   };
 }
 
+/** Le premier Rider est monté : trois bonus, un seul à garder. */
+export function startScene(v: View, pick: (index: number) => void): TalkScene | null {
+  const s = v.state;
+  const x = startGift(s);
+  const who = s.creatures.find((c) => c.companion === x?.id);
+  if (!x || !who) return null;
+  const group = `depart|${x.id}`;
+  return {
+    group,
+    key: group,
+    title: 'Avant de partir',
+    purse: purseRow(s),
+    back: RIDER_BACKS[0],
+    face: portraitImg(artId(who, heroLook(s)), x.id),
+    name: who.name,
+    lines: [
+      { text: x.start.seen, tone: 'sees', id: `${group}-vu` },
+      { text: `« ${x.start.says} »`, who: who.name, id: `${group}-dit` },
+    ],
+    options: x.gifts.map((g, i) => ({
+      label: g.name,
+      note: fxLines(g.fx)
+        .map(([t]) => t)
+        .join(' · '),
+      icon: h('img', { src: conceptUrl(conceptOf(fxLines(g.fx)[0]?.[0] ?? '')), alt: '' }),
+      pick: () => pick(i),
+    })),
+  };
+}
+
 // --- La nuit -----------------------------------------------------------------------------------
 
 export function nightScene(v: View, answer: (a: 'face' | 'drop') => void): TalkScene {
   const s = v.state;
-  const tail = wagonsOf(s).at(-1);
+  // Elle réclame le plus solide, où qu'il soit attelé.
+  const tail = nightWants(s);
   const only = wagonsOf(s).length < 2;
   const group = `nuit|${s.road?.trip?.at ?? ''}`;
   return {
@@ -588,12 +621,12 @@ export function nightScene(v: View, answer: (a: 'face' | 'drop') => void): TalkS
     name: 'La nuit',
     lines: [
       {
-        text: 'Le ciel s’éteint derrière vous, puis au-dessus. Il n’y a pas de bruit. Grand-Mère force l’allure sans qu’on le lui demande. À la queue du convoi, quelque chose vient de poser la main sur le bois.',
+        text: 'Le ciel s’éteint derrière vous, puis au-dessus. Il n’y a pas de bruit. Grand-Mère force l’allure sans qu’on le lui demande. À la queue du convoi, quelque chose vient de poser la main sur le bois. Elle passe de wagon en wagon, et s’arrête sur le plus solide.',
       },
     ],
     options: [
       {
-        label: `Tout le monde devant ! On lui laisse ${tail?.name.replace(/^L/, 'l') ?? 'un wagon'}.`,
+        label: `Tout le monde devant ! On lui laisse ${tail?.name.replace(/^L/, 'l') ?? 'un wagon'}, puisqu’elle le veut.`,
         cost: [['convoi', '−1']],
         why: only ? 'Il ne reste qu’un wagon.' : null,
         pick: () => answer('drop'),
@@ -646,6 +679,7 @@ export function prizeScene(v: View, pick: (index: number) => void): TalkScene | 
           pick: () => pick(i),
         };
       }
+      if (x.kind !== 'thing') return { label: '', pick: () => pick(i) };
       const r = x.reward;
       const who = r.id === 'or' ? undefined : holderOf(s, world, r.id);
       return {

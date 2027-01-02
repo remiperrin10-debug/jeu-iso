@@ -11,6 +11,8 @@ import {
   kitSpec,
   liftFallen,
   maxHpOf,
+  mendFall,
+  mendGold,
   nextAct,
   perceptionDc,
   saveParts,
@@ -113,13 +115,21 @@ describe('Un Rider tombé à 0 PV', () => {
     expect(maxHpOf(w, c)).toBe(Math.floor(max * 0.8));
   });
 
-  it('seule la défaite du boss le remet : passer sans vaincre ne rend rien', () => {
+  it('seul un soigneur le remet, chute par chute : le boss vaincu ne rend rien', () => {
     const s = fresh();
     fall(s, who(s, 'Bram'), 2);
     nextAct(ctxOf(s), false);
     expect(wornPenalty(who(s, 'Bram'))).toBe(2);
     nextAct(ctxOf(s), true);
-    expect(wornPenalty(who(s, 'Bram'))).toBe(0);
+    expect(wornPenalty(who(s, 'Bram'))).toBe(2);
+    expect(s.road?.market?.stalls).toContain('soigneur');
+    s.money = 100 * 100;
+    const cost = 100 * mendGold(s);
+    mendFall(ctxOf(s), 'bram');
+    expect(wornPenalty(who(s, 'Bram'))).toBe(1);
+    expect(s.money).toBe(10000 - cost);
+    mendFall(ctxOf(s), 'bram');
+    expect(who(s, 'Bram').worn).toBeUndefined();
   });
 
   it('le Capitaine aussi, et chaque chute du même combat compte', () => {

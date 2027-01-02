@@ -1,9 +1,10 @@
 /**
- * Rogue Riders, lot 3 : la Route. Une carte qui va toujours vers l'ouest, étape par étape, avec la nuit
- * derrière. On voit des paysages, jamais ce qui s'y passe : voir road/signs.ts pour les indices.
+ * Rogue Riders, lot 3 : la Route. Elle va toujours vers l'ouest, avec la nuit derrière. Depuis le
+ * 02/01/2027 (demande de Rémi), un acte compte trois fourches, puis le boss. À chaque fourche, deux
+ * pistes côte à côte : on sait le combat de chacune, et les deux étals de la halte au bout.
  *
- *  - une étape coûte 1 cran d'avance sur la nuit ; changer de voie est un détour : 1 cran de plus.
- *    Plus de braise depuis le 01/01/2027 (demande de Rémi) : ce qui en donnait donne de l'avance ;
+ *  - une piste coûte 1 cran d'avance sur la nuit ; 2 s'il y a un lieu en chemin (une aventure, une
+ *    carte à pied) ;
  *  - s'attarder (fouiller, réparer, se reposer) coûte 1 cran ;
  *  - à zéro, la nuit est là.
  */
@@ -14,16 +15,17 @@ import type { GameState } from '../state/types.ts';
 import type { Roller } from '../rules/dice.ts';
 import { wagonsOf, working } from './layout.ts';
 import { rides } from './passengers.ts';
-import type { Stop, StopKind, Trip } from './types.ts';
+import type { StallId, Stop, StopKind, Trip, Way } from './types.ts';
+import { unsettled, RIDERS_ABOARD } from './halt.ts';
 import { CAPTAIN_IDS } from '../data/elites.ts';
 import { FOOT_IDS } from '../data/foot.ts';
 import { LAND_FIXED, LAND_OF } from '../data/lands.ts';
 
-export const START_LEAD = 9;
+export const START_LEAD = 7;
 /** Degré 3 : la nuit part plus tôt. */
 export const HASTE_DEGREE = 3;
 /** Étapes d'un acte ; la dernière est le col. */
-export const LEGS = 7;
+export const LEGS = 4;
 /** Avance reprise après une nuit passée, ou en lui laissant un wagon. */
 export const DAWN_LEAD = 4;
 export const DROP_LEAD = 3;
@@ -35,7 +37,7 @@ export const STOPS: Readonly<Record<StopKind, { name: string; text: string }>> =
   pied: { name: 'À pied', text: 'On peut descendre, et aller voir.' },
   marchand: {
     name: 'Un marchand',
-    text: 'Wagons, améliorations, Riders, gardes et pilotes. C’est le seul endroit où acheter.',
+    text: 'Des étals, et quelqu’un derrière chacun.',
   },
   gisement: {
     name: 'Un os du dieu',
@@ -62,7 +64,14 @@ export const STOPS: Readonly<Record<StopKind, { name: string; text: string }>> =
 };
 
 type Lane = Stop['lane'];
-const LANES: readonly Lane[] = [-1, 0, 1];
+/** Les cinq étals d'une piste (road/stalls.ts). */
+const TRADE_IDS: readonly StallId[] = [
+  'marchand',
+  'soigneur',
+  'atelier',
+  'entraineur',
+  'mercenaires',
+];
 
 function shuffled<T>(dice: Roller, list: readonly T[]): T[] {
   const left = [...list];
@@ -71,15 +80,10 @@ function shuffled<T>(dice: Roller, list: readonly T[]): T[] {
   return out;
 }
 
-/** Ce que chaque étape peut offrir, une case par voie. */
-const PLAN: readonly (readonly StopKind[])[] = [
-  ['chasse', 'arret', 'lieu'],
-  ['marchand', 'pied', 'gisement'],
-  ['chasse', 'arret', 'autel'],
-  ['pied', 'gisement', 'marchand'],
-  ['chasse', 'arret', 'epave'],
-  ['marchand', 'abri', 'captif'],
-];
+/** Ce que chaque acte propose en chemin, puis le reste s'il y a de la place. */
+const FIRST_WAYS: readonly StopKind[] = ['lieu', 'pied', 'captif'];
+const MORE_WAYS: readonly StopKind[] = ['lieu', 'pied'];
+const SMALL_WAYS: readonly StopKind[] = ['gisement', 'epave', 'autel'];
 
 export type ActId = 1 | 2 | 3;
 export interface ActDef {
@@ -109,7 +113,8 @@ export const ACTS: Readonly<Record<ActId, ActDef>> = {
     ],
     sites: [
       ['gue', 'pillards'],
-      ['pillards', 'sauvetage', 'barrage', 'veillee'],
+      // Le barrage attend une équipe au complet.
+      ['pillards', 'sauvetage', 'veillee'],
       ['defile', 'barrage', 'sauvetage', 'veillee'],
     ],
   },
@@ -153,13 +158,24 @@ export const actOf = (t: Trip | undefined): ActId => t?.act ?? 1;
 export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] = []): Trip {
   const def = ACTS[act];
   const stops: Stop[] = [];
-  // Une fois par acte, un campement mal gardé prend la place d'un os du dieu.
-  const camp = dice.die(2) === 1 ? 1 : 3;
+  // Une fois par acte, la rencontre à l'arrêt peut être un campement mal gardé.
+  const camp = dice.die(2) === 1 ? 0 : 2;
   const known = new Set(seen);
   const walks = shuffled(
     dice,
     FOOT_IDS.filter((id) => !known.has(id)),
   );
+  /** Le prochain lieu en chemin. */
+  const drawWay = (): Way => {
+    const want = ways.shift() ?? 'lieu';
+    const foot = want === 'pied' ? walks.shift() : undefined;
+    const kind: StopKind = want === 'pied' && !foot ? 'lieu' : want;
+    const land =
+      LAND_FIXED[foot ?? (kind === 'captif' ? `captif-${act}` : '')] ??
+      shuffled(dice, LAND_OF[kind])[0] ??
+      'piste';
+    return { kind, land, ...(foot ? { foot } : {}) };
+  };
   /** Du neuf d'abord. */
   const pick = (from: readonly string[]): string | undefined => {
     const fresh = from.filter((id) => !known.has(id));
@@ -167,64 +183,60 @@ export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] =
     if (id) known.add(id);
     return id;
   };
-  PLAN.forEach((plan, i) => {
-    const leg = i / 2;
-    const kinds: StopKind[] =
-      // Une seule piste : c'est lui qui vous a trouvés.
-      def.sites[leg]?.length === 0
-        ? ['chasse']
-        : plan.map((k) =>
-            i === camp && k === 'gisement'
-              ? 'arret'
-              : k === 'pied' && walks.length < 1
-                ? 'epave'
-                : // Un combat annoncé sur quatre n'en est pas un.
-                  // Celui de l'élite, au troisième, en est toujours un.
-                  (k === 'arret' || (k === 'chasse' && leg < 2)) && dice.die(4) === 1
-                  ? 'lieu'
-                  : k,
-          );
-    const lanes = shuffled(dice, LANES).slice(0, kinds.length);
-    // Deux lieux seulement : la voie du milieu en fait partie, pour qu'on y accède toujours.
-    if (kinds.length <= 2 && !lanes.includes(0)) lanes[0] = 0;
+  const ways = [
+    ...shuffled(dice, FIRST_WAYS),
+    ...shuffled(dice, [...MORE_WAYS, shuffled(dice, SMALL_WAYS)[0] ?? 'epave']),
+  ];
+  // À chaque fourche, un étal manque, jamais le même ; les quatre autres se partagent les pistes.
+  const away = shuffled(dice, TRADE_IDS);
+  for (let leg = 0; leg < LEGS - 1; leg++) {
+    const alone = def.sites[leg]?.length === 0;
+    const kinds: StopKind[] = ['chasse', alone || dice.die(3) === 1 ? 'chasse' : 'arret'];
+    const here: StallId[] = shuffled(
+      dice,
+      TRADE_IDS.filter((x) => x !== away[leg]),
+    );
+    // Une fois sur trois, un cadeau à la place d'un étal, mais pas à celle du soigneur.
+    const swap = here.findIndex((x) => x !== 'soigneur');
+    if (dice.die(3) === 1 && swap >= 0) here[swap] = 'cadeau';
+    // Une piste au moins passe par quelque chose ; l'autre, une fois sur trois.
+    const long = dice.die(2) - 1;
+    const both = dice.die(3) === 1;
+    const lanes: readonly Lane[] = dice.die(2) === 1 ? [-1, 1] : [1, -1];
     kinds.forEach((kind, k) => {
-      const lane = lanes[k] ?? 0;
       const pursuit =
         kind === 'chasse'
           ? pick(def.fights[leg] ?? [])
-          : kind !== 'arret'
-            ? undefined
-            : i === camp
-              ? 'pillage'
-              : pick(def.sites[leg] ?? []);
-      const foot = kind === 'pied' ? walks.shift() : undefined;
+          : leg === camp
+            ? 'pillage'
+            : pick(def.sites[leg] ?? []);
       // Une élite au troisième combat de l'acte, et une fois sur deux au deuxième (jamais Midi).
       const elite =
-        kind === 'chasse' && pursuit !== 'midi' && (leg === 2 || (leg === 1 && dice.die(2) === 1))
+        kind === 'chasse' &&
+        k === 0 &&
+        pursuit !== 'midi' &&
+        (leg === 2 || (leg === 1 && dice.die(2) === 1))
           ? shuffled(
               dice,
               CAPTAIN_IDS.filter((id) => !known.has(id)),
             )[0]
           : undefined;
       if (elite) known.add(elite);
-      const real: StopKind = kind === 'pied' && !foot ? 'epave' : kind;
-      const land =
-        LAND_FIXED[pursuit ?? foot ?? (real === 'captif' ? `captif-${act}` : '')] ??
-        shuffled(dice, LAND_OF[real])[0] ??
-        'piste';
+      const way = k === long || both ? drawWay() : undefined;
       stops.push({
         id: stops.length,
-        leg: i + 1,
-        lane,
-        kind: real,
-        land,
+        leg: leg + 1,
+        lane: lanes[k] ?? 0,
+        kind,
+        land: LAND_FIXED[pursuit ?? ''] ?? shuffled(dice, LAND_OF[kind])[0] ?? 'piste',
         ...(pursuit ? { pursuit } : {}),
-        ...(foot ? { foot } : {}),
         ...(elite ? { elite } : {}),
+        ...(way ? { way } : {}),
+        stalls: here.slice(2 * k, 2 * k + 2),
         next: [],
       });
     });
-  });
+  }
   stops.push({
     id: stops.length,
     leg: LEGS,
@@ -232,20 +244,25 @@ export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] =
     kind: 'col',
     land: 'borne',
     pursuit: def.boss,
+    // Après le boss, une vraie halte : toujours un soigneur, et un étal de plus.
+    stalls: [
+      'soigneur',
+      shuffled(
+        dice,
+        TRADE_IDS.filter((x) => x !== 'soigneur'),
+      )[0] ?? 'atelier',
+    ],
     next: [],
   });
-  // On passe d'une voie à la voisine ; au col, toutes se rejoignent.
-  for (const a of stops) {
-    const ahead = stops.filter((b) => b.leg === a.leg + 1);
-    const near = ahead.filter((b) => b.kind === 'col' || Math.abs(b.lane - a.lane) <= 1);
-    a.next = (near.length > 0 ? near : ahead).map((b) => b.id);
-  }
+  for (const a of stops) a.next = stops.filter((b) => b.leg === a.leg + 1).map((b) => b.id);
   return { act, stops, at: null, lead: START_LEAD, wins: 0, path: [] };
 }
 
 export const stopAt = (t: Trip, id: number | null | undefined): Stop | undefined =>
   t.stops.find((x) => x.id === id);
 export const legOf = (t: Trip): number => stopAt(t, t.at)?.leg ?? 0;
+/** Étapes de cet acte (sept dans les parties d'avant le 02/01/2027). */
+export const legsOf = (t: Trip): number => Math.max(LEGS, ...t.stops.map((x) => x.leg));
 
 /** Lieux où l'on peut aller maintenant. */
 export function ahead(t: Trip): Stop[] {
@@ -262,15 +279,14 @@ export const sightOf = (s: GameState): number => (rides(s, 'cartographe') ? 2 : 
 
 export interface TravelCost {
   lead: number;
-  detour: boolean;
+  /** Il y a un lieu en chemin. */
+  way: boolean;
 }
 
 export function travelCost(s: GameState, to: Stop): TravelCost {
-  const t = s.road?.trip;
-  const here = t ? stopAt(t, t.at) : undefined;
-  // Nine connaît les pistes.
-  const detour = !!here && to.kind !== 'col' && to.lane !== here.lane && !rides(s, 'nine');
-  return { detour, lead: 1 + (detour ? 1 : 0) };
+  // Nine connaît les pistes : un lieu en chemin ne lui prend pas de temps.
+  const way = !!to.way;
+  return { way, lead: 1 + (way && !rides(s, 'nine') ? 1 : 0) };
 }
 
 /** Pourquoi on ne peut pas partir là-bas, ou null. */
@@ -279,7 +295,9 @@ export function travelProblem(s: GameState, to: number): string | null {
   if (!t || s.road?.step !== 'halt') return 'Ce n’est pas le moment.';
   if (s.survival?.pendingLevel) return `Montez d’abord au niveau ${s.survival.pendingLevel}.`;
   if (s.road?.rider) return 'Quelqu’un vous parle.';
+  if (t.onWay) return 'Le combat de cette piste est encore devant.';
   if (t.pending !== undefined) return 'La route est déjà choisie.';
+  if (unsettled(s)) return unsettled(s);
   return ahead(t).some((x) => x.id === to) ? null : 'Aucune piste n’y mène d’ici.';
 }
 
@@ -341,3 +359,21 @@ export function linger(ctx: Ctx, what: Linger): void {
 
 export const startLead = (degree: number | undefined): number =>
   START_LEAD - ((degree ?? 0) >= HASTE_DEGREE ? 1 : 0);
+
+/**
+ * Le premier combat se joue avec un seul Rider, le deuxième avec deux (Rémi, 02/01/2027) : tant que
+ * l'équipe n'est pas au complet, ceux d'en face sont moins nombreux. Jamais un conducteur, un chef ou
+ * une Mèche de moins.
+ */
+const RANK_AND_FILE = /^(zenith-(cavalier|lancier)|detele-|ferraille-|puits-(pavois|arbaletrier))/;
+export function thinned(s: GameState, crew: readonly string[]): readonly string[] {
+  if (!s.road?.trip || s.road.calm || actOf(s.road.trip) > 1) return crew;
+  const riders = s.creatures.filter((c) => !!c.companion && !c.dead).length;
+  const missing = Math.max(0, RIDERS_ABOARD - riders);
+  const out = [...crew];
+  for (let n = crew.length >= 4 ? missing : crew.length >= 3 ? missing - 1 : 0; n > 0; n--) {
+    const i = out.map((id) => RANK_AND_FILE.test(id)).lastIndexOf(true);
+    if (i >= 0) out.splice(i, 1);
+  }
+  return out;
+}

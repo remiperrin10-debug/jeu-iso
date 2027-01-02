@@ -17,7 +17,7 @@ export interface WagonDef {
   hp: number;
   /** 1 commun (on peut partir avec), 2 peu commun, 3 rare. */
   rarity: 1 | 2 | 3;
-  /** Prix en pièces de construction, chez un marchand. */
+  /** Prix en pièces de construction, à l'atelier. */
   cost: number;
   text: string;
   weak: string;
@@ -61,12 +61,12 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
     of: 'du Dortoir',
     hp: 90,
     cost: 4,
-    text: 'Un Rider de plus. Ses parois ne s’abordent pas.',
+    text: 'Un homme d’armes et un passager de plus. Ses parois ne s’abordent pas.',
     weak: 'Prend feu : le feu y fait double dégât.',
     walled: true,
     burns: true,
-    a: { name: 'Couchettes', text: 'Encore un Rider de plus.' },
-    b: { name: 'Infirmerie', text: 'À la halte, 1 ferraille soigne 20 PV au lieu de 10.' },
+    a: { name: 'Couchettes', text: 'Encore un homme d’armes de plus.' },
+    b: { name: 'Infirmerie', text: 'À la halte, chaque élixir rend 5 PV de plus.' },
   },
   tour: {
     kind: 'tour',
@@ -102,13 +102,13 @@ export const WAGONS: Readonly<Record<WagonKind, WagonDef>> = {
     of: 'de la Serre',
     hp: 50,
     cost: 4,
-    text: 'De quoi manger : après chaque poursuite, chacun des vôtres récupère 10 PV.',
+    text: 'Des simples en pots : après chaque combat, 2 décoctions de plus dans la réserve (10 PV chacune).',
     weak: 'Fragile, et le feu y fait double dégât.',
     burns: true,
-    a: { name: 'Carré de simples', text: '20 PV au lieu de 10.' },
+    a: { name: 'Carré de simples', text: '4 décoctions au lieu de 2.' },
     b: {
       name: 'Fourrage',
-      text: 'Après chaque poursuite, Grand-Mère regagne 15 PV et repart tendre.',
+      text: 'Après chaque combat, Grand-Mère regagne 15 PV et repart tendre.',
     },
   },
   citerne: {

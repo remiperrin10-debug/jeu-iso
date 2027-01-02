@@ -53,7 +53,7 @@ const sceneOf = (id: RiderId, scene: RiderSceneId): RiderSceneDef | undefined =>
  * autres attendent la fin de l'acte I, pour ne pas enchaîner les dialogues (demande de Rémi,
  * 01/01/2027).
  */
-const LATE_LEG = LEGS - 2;
+const LATE_LEG = LEGS - 1;
 function opensEarly(s: GameState, id: RiderId): boolean {
   // Quelqu'un a déjà commencé : c'était lui, le premier.
   if (TELLERS.some((x) => has(s, `${x}-1`))) return false;
@@ -66,13 +66,14 @@ function dueFor(s: GameState, id: RiderId): RiderSceneId | null {
   if (!riderBody(s, id)) return null;
   const [first, after, night] = RIDER_TALES[id].steps;
   const trip = s.road?.trip;
+  if (has(s, `${id}-tard-${actOf(trip)}`)) return null;
   if (!has(s, `${id}-1`)) {
     if (!trip || !(trip.wins > 0 || actOf(trip) > 1)) return null;
     return opensEarly(s, id) || actOf(trip) > 1 || legOf(trip) >= LATE_LEG ? first : null;
   }
   if (has(s, `${id}-prise`) && !has(s, `${id}-2`)) return after;
   if (has(s, `${id}-2`) && !has(s, `${id}-3`))
-    return stepsOf(s) - (s.road?.bonds?.[id]?.at ?? 0) >= 2 ? night : null;
+    return stepsOf(s) - (s.road?.bonds?.[id]?.at ?? 0) >= 1 ? night : null;
   return null;
 }
 
@@ -81,6 +82,8 @@ export function sceneDue(s: GameState): { id: RiderId; scene: RiderSceneId } | n
   const road = s.road;
   const trip = road?.trip;
   if (!road || !trip || road.calm || road.step !== 'halt' || road.rider) return null;
+  // D'abord ce que la halte demande : un Rider à choisir, un cadeau à prendre.
+  if (road.hire?.length || road.market?.gifts?.length || trip.onWay || refused(s)) return null;
   if (road.prize || road.event || road.fate || road.seatOffer || road.walk || s.combat) return null;
   const now = stepsOf(s);
   const spoke = TELLERS.some((id) => road.bonds?.[id]?.at === now);
@@ -95,7 +98,7 @@ export function sceneDue(s: GameState): { id: RiderId; scene: RiderSceneId } | n
 export const questStop = (t: Trip | undefined, id?: RiderId): Stop | undefined =>
   t?.stops.find((x) => (id ? x.quest === id : x.quest));
 
-/** À deux étapes si possible, sur une piste que l'on peut encore prendre. */
+/** À la prochaine fourche si possible, sur une piste que l'on peut encore prendre. */
 function placeQuest(ctx: Ctx, id: RiderId): void {
   const s = ctx.s;
   const trip = s.road?.trip;
@@ -104,14 +107,9 @@ function placeQuest(ctx: Ctx, id: RiderId): void {
   const near = ahead(trip);
   const open = new Set(near);
   for (const x of open) for (const id of x.next) open.add(stopAt(trip, id) ?? x);
-  const free = [...open].filter(
-    (x) => x.leg < LEGS && !['captif', 'marchand', 'col'].includes(x.kind) && !x.elite && !x.quest,
-  );
+  const free = [...open].filter((x) => x.kind !== 'col' && !x.elite && !x.quest);
   const leg = legOf(trip);
-  const spot =
-    free.find((x) => x.leg === leg + 2) ??
-    free.find((x) => x.leg > leg + 2) ??
-    free.find((x) => x.leg === leg + 1);
+  const spot = free.find((x) => x.leg === leg + 1) ?? free.find((x) => x.leg > leg + 1);
   if (!spot) return;
   Object.assign(spot, {
     kind: 'chasse',
@@ -149,13 +147,24 @@ export function riderNode(s: GameState): RiderNode | null {
 }
 
 const CLOSE: RiderOption = { id: 'clore', name: 'Se lever' };
+/** L'envoyer promener, à n'importe quel moment (demande de Rémi, 02/01/2027). */
+export const BRUSH_OFF: RiderOption = {
+  id: 'bouler',
+  name: 'Plus tard. Là, j’ai un convoi à faire rouler.',
+};
+/** Renvoyé à cette étape : personne d'autre ne vient, et lui repassera à l'acte suivant. */
+const refused = (s: GameState): boolean => has(s, `bouler-${stepsOf(s)}`);
 /** Ce que l'on peut répondre. */
 export function riderOptions(s: GameState): RiderOption[] {
   const r = s.road?.rider;
   if (r?.done) return [CLOSE];
-  return (riderNode(s)?.options ?? []).filter(
-    (o) => (!o.kit || s.survival?.hero?.kit === o.kit) && (!o.heart || (!!r && courtable(s, r.id))),
-  );
+  return [
+    ...(riderNode(s)?.options ?? []).filter(
+      (o) =>
+        (!o.kit || s.survival?.hero?.kit === o.kit) && (!o.heart || (!!r && courtable(s, r.id))),
+    ),
+    BRUSH_OFF,
+  ];
 }
 
 export function riderIntent(ctx: Ctx, optionId: string): void {
@@ -167,6 +176,14 @@ export function riderIntent(ctx: Ctx, optionId: string): void {
   if (!road || !r || !o) fail('not_allowed', 'Personne ne vous a posé cette question.');
   if (r.done) {
     delete road.rider;
+    return;
+  }
+  if (o.id === BRUSH_OFF.id) {
+    // Pas de rancune : il reviendra à l'acte suivant, et ne dira plus rien d'ici là.
+    mark(s, `bouler-${stepsOf(s)}`);
+    mark(s, `${r.id}-tard-${actOf(road.trip)}`);
+    delete road.rider;
+    log(ctx, 'info', `${RIDER_TALES[r.id].name} hausse une épaule, et s’en va.`);
     return;
   }
   const was = road.bonds?.[r.id] ?? { bond: 0, heart: 0 };

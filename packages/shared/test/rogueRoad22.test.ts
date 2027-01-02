@@ -69,6 +69,7 @@ function chase(kit: KitId, pursuit: string, crew: string[], paths: string[] = []
   if (!to) throw new Error();
   Object.assign(to, { kind: 'chasse', pursuit });
   delete to.foot;
+  delete to.way;
   delete to.event;
   s = ok(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } });
   if (s.road?.step === 'offer') s = ok(s, { type: 'roadAnswer', answer: 'refuse' });
@@ -382,6 +383,7 @@ describe('Les histoires de Maëlys, Orme, Valère et Zélie', () => {
     if (!to) throw new Error();
     Object.assign(to, { kind: 'chasse', pursuit: 'meute' });
     delete to.foot;
+    delete to.way;
     delete to.event;
     s = ok(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } });
     if (s.road?.step === 'offer') s = ok(s, { type: 'roadAnswer', answer: 'refuse' });

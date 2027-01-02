@@ -1,28 +1,29 @@
 /**
- * Rogue Riders, lot 3 : la carte de la Route. On va vers l'ouest (la gauche), la nuit vient de l'est.
- * Des lieux que l'on voit, on connaît le paysage, une phrase, deux ou trois signes et le danger. Tout
- * y est vrai (Rémi, 01/01/2027), rien n'y est chiffré : le reste se découvre sur place.
+ * Rogue Riders : la fourche (demande de Rémi, 02/01/2027). Deux pistes côte à côte ; de chacune, on
+ * sait ce qu'il y a en chemin, le combat qui suit, et les étals de la halte au bout. Au-dessus, où l'on
+ * en est dans l'acte, et la nuit derrière. Tout y est vrai ; le reste se découvre sur place.
  */
-import type { GameState, Pursuit, SceneId, SignId, Stop, World } from '@jeu-iso/shared';
+import type { GameState, Pursuit, SignId, StallId, Stop, Way, World } from '@jeu-iso/shared';
 import {
   ACTS,
-  actOf,
   BEASTS,
   ELITES,
-  captiveOf,
   FOOT_MAPS,
-  LEGS,
   LOOT_GOLD,
-  RIDER_TALES,
-  ROAD_LANDS,
-  SIGNS,
   PURSUITS,
+  RIDER_TALES,
   SCENES,
+  SIGNS,
+  STALLS,
   STOPS,
+  actOf,
   ahead,
+  captiveOf,
   legOf,
+  legsOf,
   roadEventById,
-  signsShown,
+  sightOf,
+  signsOfEvent,
   stageOf,
   stopAt,
   travelCost,
@@ -32,25 +33,11 @@ import {
 import type { Concept } from './concepts.ts';
 import { concept, conceptUrl } from './concepts.ts';
 import { button, h } from './dom.ts';
-import { purseRow } from './talkScenes.ts';
-import { paintedHead } from './menuFrame.ts';
 import { landArt } from './landArt.ts';
 import { LAND_ICONS, STOP_ICONS } from './landIcons.ts';
-
-const NS = 'http://www.w3.org/2000/svg';
-const W = 1000;
-const H = 330;
-
-function svg(
-  tag: string,
-  attrs: Record<string, string | number> = {},
-  ...children: (SVGElement | string)[]
-): SVGElement {
-  const el = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-  el.append(...children);
-  return el;
-}
+import { paintedHead } from './menuFrame.ts';
+import { stallImg } from './stallPanels.ts';
+import { purseRow } from './talkScenes.ts';
 
 const SIGN_ICONS: Readonly<Record<SignId, Concept>> = {
   combat: 'combat',
@@ -66,33 +53,22 @@ const SIGN_ICONS: Readonly<Record<SignId, Concept>> = {
   pas: 'inconnu',
   quete: 'quete',
 };
-/** Rencontres à l'arrêt. */
-const SITE_ICONS: Readonly<Record<SceneId, string>> = {
-  gue: 'lieu-gue',
-  pillards: 'reparer',
-  barrage: 'ouvrage-herse',
-  sauvetage: 'infirmerie',
-  defile: 'escalader',
-  pillage: 'sac',
-  veillee: 'light',
-};
-const legX = (leg: number): number => 938 - leg * 122;
-const spotOf = (x: Stop): [number, number] => [legX(x.leg), 150 + x.lane * 96];
-/** Où en est la nuit : tant de crans derrière le convoi. */
-const nightX = (leg: number, lead: number): number => legX(leg) + 34 + lead * 40;
 
 export const crans = (n: number): string => `${n} cran${n > 1 ? 's' : ''}`;
-/** Ce que rapporte une rencontre à l'arrêt. */
-function siteGain(p: Pursuit): string {
-  const scene = p.scene ? SCENES[p.scene] : undefined;
-  const what = (n: { works: number }): string => (n.works ? `${n.works} ferraille` : '');
-  const each = scene?.each
-    ? `${what(scene.each)} par ${scene.goal === 'rescue' ? 'personne sauvée' : 'caisse'}`
-    : '';
-  return `À l’arrêt, autour du convoi. À gagner : ${[what(p.loot), each].filter(Boolean).join(', plus ')}.`;
-}
 
-const pursuitAt = (x: Stop) => (x.pursuit ? PURSUITS[stageOf(x.pursuit)] : undefined);
+const pursuitAt = (x: Stop): Pursuit | undefined =>
+  x.pursuit ? PURSUITS[stageOf(x.pursuit)] : undefined;
+
+/** Ce que rapporte le combat, en plus du cadeau. */
+function gainOf(p: Pursuit, act: 1 | 2 | 3): string {
+  const scene = p.scene ? SCENES[p.scene] : undefined;
+  const each = scene?.each
+    ? `${scene.each.works} ferraille par ${scene.goal === 'rescue' ? 'personne sauvée' : 'caisse'}`
+    : '';
+  return [`${LOOT_GOLD[act]} po`, p.loot.works ? `${p.loot.works} ferraille` : '', each]
+    .filter(Boolean)
+    .join(', ');
+}
 
 export interface JourneyView {
   state: GameState;
@@ -102,297 +78,256 @@ export interface JourneyView {
   level: () => void;
 }
 
+/** Un étal au bout de la piste : son image, son nom, ce que l'on y fait. */
+const stallChip = (id: StallId): HTMLElement =>
+  h(
+    'span',
+    { class: `fk-stall${id === 'cadeau' ? ' gift' : ''}`, title: STALLS[id].text },
+    stallImg(id),
+    h('b', {}, STALLS[id].name),
+  );
+
+/** Ce qui attend en chemin. */
+function wayRow(way: Way, act: 1 | 2 | 3): HTMLElement {
+  const foot = way.foot ? FOOT_MAPS[way.foot] : undefined;
+  const event = roadEventById(way.event);
+  const [icon, name, text]: [string, string, string] = foot
+    ? ['marcher', `À pied : ${foot.name}`, foot.summary]
+    : way.kind === 'captif'
+      ? [STOP_ICONS.captif, BEASTS[captiveOf(act).id].name, STOPS.captif.text]
+      : way.kind === 'lieu'
+        ? [LAND_ICONS[way.land], 'Une aventure', event?.walk?.omen ?? '']
+        : [STOP_ICONS[way.kind], STOPS[way.kind].name, STOPS[way.kind].text];
+  return h(
+    'div',
+    { class: 'fk-row' },
+    h('img', { src: `images/icones/${icon}.webp`, alt: '' }),
+    h(
+      'span',
+      {},
+      h('i', {}, 'En chemin'),
+      h('b', {}, name),
+      h('small', {}, text),
+      way.kind === 'lieu' && event
+        ? h(
+            'span',
+            { class: 'jr-signs' },
+            ...signsOfEvent(event)
+              .slice(0, 3)
+              .map((id) =>
+                h(
+                  'span',
+                  { class: 'cpt' },
+                  h('img', { src: conceptUrl(SIGN_ICONS[id]), alt: '' }),
+                  SIGNS[id],
+                ),
+              ),
+          )
+        : null,
+    ),
+  );
+}
+
+const pips = (danger: number): HTMLElement =>
+  h(
+    'span',
+    { class: 'pips', title: 'Danger' },
+    ...[1, 2, 3].map((n) => h('i', { class: n <= danger ? 'on' : '' })),
+  );
+const DANGER = ['Tranquille', 'Un peu risqué', 'Risqué', 'Très risqué'];
+
+function fightRow(x: Stop, act: 1 | 2 | 3): HTMLElement | null {
+  const p = pursuitAt(x);
+  if (!p) return null;
+  const danger = Math.min(3, p.danger);
+  const elite = x.elite ? ELITES[x.elite] : undefined;
+  return h(
+    'div',
+    { class: 'fk-row' },
+    h('img', { src: `images/icones/danger-${Math.max(1, danger)}.webp`, alt: '' }),
+    h(
+      'span',
+      {},
+      h(
+        'i',
+        {},
+        p.scene ? 'Le combat, à l’arrêt' : `La poursuite, ${p.rounds} rounds`,
+        pips(danger),
+        DANGER[danger] ?? '',
+      ),
+      h('b', {}, p.name),
+      h('small', {}, p.summary),
+      elite
+        ? h(
+            'small',
+            { class: 'jr-elite' },
+            h('b', {}, `Élite : ${elite.name}. `),
+            `${elite.rule} Vaincue, elle laisse une prise et un cadeau plus riche.`,
+          )
+        : null,
+      x.quest
+        ? h(
+            'small',
+            { class: 'jr-elite' },
+            h('b', {}, `${RIDER_TALES[x.quest].quest.name}. `),
+            RIDER_TALES[x.quest].quest.text,
+          )
+        : null,
+      h('small', { class: 'plus' }, `À gagner : ${gainOf(p, act)}.`),
+    ),
+  );
+}
+
+/** Où l'on en est : trois combats, le boss, et la nuit qui suit. */
+function strip(s: GameState, hover?: Stop): HTMLElement {
+  const trip = s.road?.trip;
+  if (!trip) return h('div');
+  const legs = legsOf(trip);
+  const leg = hover ? hover.leg : legOf(trip);
+  const lead = hover ? Math.max(0, trip.lead - travelCost(s, hover).lead) : trip.lead;
+  // De l'est (100 %) à l'ouest (0) ; un cran vaut un peu moins d'une demi-étape.
+  const at = (n: number): number => 88 - (n * 78) / legs;
+  const night = Math.min(97, at(leg) + 2 + lead * 5.4);
+  const act = actOf(trip);
+  return h(
+    'div',
+    { class: 'fk-strip' },
+    h('span', { class: 'fk-night', style: `left:${night}%` }, h('small', {}, 'La nuit')),
+    h('span', { class: 'fk-way' }),
+    ...Array.from({ length: legs }, (_, i) => {
+      const n = i + 1;
+      const done = trip.stops.find((x) => x.leg === n && trip.path.includes(x.id));
+      const boss = n === legs;
+      const p = done ? pursuitAt(done) : undefined;
+      return h(
+        'span',
+        {
+          class: `fk-node${done ? ' done' : ''}${boss ? ' boss' : ''}${n === legOf(trip) + 1 ? ' next' : ''}`,
+          style: `left:${at(n)}%`,
+          title: boss ? ACTS[act].end.name : (p?.name ?? `Combat ${n}`),
+        },
+        boss ? '♛' : `${n}`,
+      );
+    }),
+    h(
+      'span',
+      { class: 'fk-here', style: `left:${at(legOf(trip))}%`, title: 'Le convoi' },
+      h('img', { src: 'images/icones/c-convoi.webp', alt: '' }),
+    ),
+  );
+}
+
+/** Une piste. */
+function track(v: JourneyView, x: Stop, redraw: (to?: Stop) => void): HTMLElement {
+  const s = v.state;
+  const trip = s.road?.trip;
+  const act = actOf(trip);
+  const cost = travelCost(s, x);
+  const left = (trip?.lead ?? 0) - cost.lead;
+  const why = travelProblem(s, x.id);
+  const boss = x.kind === 'col';
+  const stalls: StallId[] = x.stalls ? ['cadeau', ...x.stalls] : [];
+  const p = pursuitAt(x);
+  const el = h(
+    'div',
+    {
+      class: `fk-track${left <= 0 ? ' dark' : ''}${x.elite ? ' elite' : ''}${boss ? ' boss' : ''}`,
+    },
+    h(
+      'div',
+      { class: 'fk-view' },
+      landArt(x.land ?? 'piste', act),
+      h('b', {}, x.elite ? '♛ ' : '', trip ? trueName(trip, x) : ''),
+    ),
+    h(
+      'div',
+      { class: 'fk-info' },
+      boss ? h('p', { class: 'jr-omen' }, ACTS[act].end.text) : null,
+      x.way ? wayRow(x.way, act) : null,
+      p ? fightRow(x, act) : h('p', { class: 'jr-omen' }, x.omen ?? STOPS[x.kind].text),
+      stalls.length > 0
+        ? h(
+            'div',
+            { class: 'fk-end' },
+            h('i', {}, boss ? 'Après lui, l’entracte' : 'Au bout, la halte'),
+            h('div', { class: 'fk-stalls' }, ...stalls.map(stallChip)),
+          )
+        : null,
+    ),
+    h(
+      'div',
+      { class: 'fk-go' },
+      concept('avance', `−${cost.lead}`),
+      left <= 0
+        ? h('small', { class: 'moins' }, 'La nuit vous rattrape en chemin.')
+        : h('small', {}, `Il restera ${crans(left)} d’avance.`),
+      button(boss ? 'Y aller' : 'Prendre cette piste', () => v.go(x.id), {
+        primary: true,
+        disabled: why ?? false,
+        ...(why ? { title: why } : {}),
+      }),
+    ),
+  );
+  el.addEventListener('mouseenter', () => redraw(x));
+  el.addEventListener('mouseleave', () => redraw());
+  return el;
+}
+
+/** La cartographe voit une fourche plus loin. */
+function further(s: GameState, next: readonly Stop[]): HTMLElement | null {
+  const trip = s.road?.trip;
+  if (!trip || sightOf(s) < 2) return null;
+  const ids = new Set(next.flatMap((x) => x.next));
+  const list = [...ids].flatMap((id) => stopAt(trip, id) ?? []);
+  if (list.length === 0) return null;
+  return h(
+    'p',
+    { class: 'fk-far' },
+    h('b', {}, 'Plus loin : '),
+    ...list.map((x, i) =>
+      h(
+        'span',
+        {},
+        `${i > 0 ? ' ou ' : ''}${trueName(trip, x)}`,
+        ...(x.stalls ?? []).map(stallImg),
+      ),
+    ),
+  );
+}
+
 export function journeyPanel(v: JourneyView): HTMLElement[] {
   const s = v.state;
   const trip = s.road?.trip;
   if (!trip) return [];
-  const next = ahead(trip);
-  const go = new Set(next.map((x) => x.id));
-  const leg = legOf(trip);
+  const next = [...ahead(trip)].sort((a, b) => a.lane - b.lane);
   const act = actOf(trip);
-  const spots = new Map<number, SVGElement>();
-  const night = svg('g', { class: 'night' });
-  /** La nuit telle qu'elle est, ou telle qu'elle serait après ce trajet. */
-  const drawNight = (to?: Stop): void => {
-    const lead = to ? Math.max(0, trip.lead - travelCost(s, to).lead) : trip.lead;
-    const x = nightX(to ? to.leg : leg, lead);
-    night.replaceChildren(
-      // Bien plus grande que la carte : elle déborde sur tout le fond peint, et s'estompe en haut et en bas.
-      svg('rect', {
-        x,
-        y: -H,
-        width: Math.max(0, W - x) + 1200,
-        height: H * 3,
-        fill: 'url(#jr-night)',
-        mask: 'url(#jr-fade)',
-      }),
-    );
-    if (x < W - 60)
-      night.append(svg('text', { class: 'night-name', x: x + 40, y: H - 14 }, 'La nuit'));
-    for (const [id, el] of spots) el.classList.toggle('on', id === to?.id);
+  let bar = strip(s);
+  const redraw = (to?: Stop): void => {
+    const fresh = strip(s, to);
+    bar.replaceWith(fresh);
+    bar = fresh;
   };
-
-  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'jr-map' });
-  root.innerHTML = `<defs>
-    <linearGradient id="jr-fall" x1="0" x2="0" y1="0" y2="1"><stop offset=".2" stop-color="#000"/><stop offset=".34" stop-color="#fff"/><stop offset=".66" stop-color="#fff"/><stop offset=".95" stop-color="#000"/></linearGradient>
-    <mask id="jr-fade" maskUnits="userSpaceOnUse" x="-100" y="${-H}" width="${W + 1400}" height="${H * 3}"><rect x="-100" y="${-H}" width="${W + 1400}" height="${H * 3}" fill="url(#jr-fall)"/></mask>
-    <linearGradient id="jr-night" gradientUnits="objectBoundingBox" x1="0" x2="1"><stop offset="0" stop-color="#0b0d18" stop-opacity="0"/><stop offset=".08" stop-color="#0b0d18" stop-opacity=".82"/><stop offset="1" stop-color="#07080f"/></linearGradient>
-    <clipPath id="jr-disc"><circle r="21"/></clipPath></defs>`;
-  root.append(
-    svg('text', { class: 'side', x: 14, y: 22 }, '← l’ouest, le jour'),
-    svg('text', { class: 'side end', x: W - 14, y: 22 }, 'l’est, d’où vient la nuit'),
-  );
-  for (const a of trip.stops)
-    for (const id of a.next) {
-      const b = stopAt(trip, id);
-      if (!b) continue;
-      const [x1, y1] = spotOf(a);
-      const [x2, y2] = spotOf(b);
-      const walked = trip.path.includes(a.id) && trip.path.includes(b.id);
-      const open = a.id === trip.at;
-      root.append(
-        svg('path', {
-          class: `road${walked ? ' walked' : ''}${open ? ' open' : ''}`,
-          d: `M ${x1} ${y1} C ${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`,
-        }),
-      );
-    }
-  if (trip.at === null)
-    for (const b of next) {
-      const [x2, y2] = spotOf(b);
-      const x1 = legX(0);
-      root.append(
-        svg('path', {
-          class: 'road open',
-          d: `M ${x1} 150 C ${(x1 + x2) / 2} 150 ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`,
-        }),
-      );
-    }
-  for (const x of trip.stops) {
-    const walked = trip.path.includes(x.id);
-    // Vu de près, ou très bien observé : on sait. Sinon, un paysage.
-    const known = walked || x.kind === 'col' || x.clear === 2 || !!x.quest;
-    const land = x.land ?? 'piste';
-    const [px, py] = spotOf(x);
-    const past = x.leg <= leg && !walked;
-    const p = pursuitAt(x);
-    const g = svg('g', {
-      class: `spot${go.has(x.id) ? ` go d${x.danger ?? 0}` : ''}${past ? ' past' : ''}${known ? '' : ' rumor'}`,
-      transform: `translate(${px} ${py})`,
-    });
-    const icon = x.quest
-      ? 'c-quete'
-      : !known
-        ? LAND_ICONS[land]
-        : p?.scene
-          ? SITE_ICONS[p.scene]
-          : p
-            ? `danger-${Math.min(3, p.danger)}`
-            : x.kind === 'lieu'
-              ? LAND_ICONS[land]
-              : STOP_ICONS[x.kind];
-    g.append(
-      svg('title', {}, known ? trueName(trip, x) : (x.omen ?? ROAD_LANDS[land].far)),
-      svg('circle', { class: 'ring', r: 24 }),
-      svg('image', {
-        href: `images/icones/${icon}.webp`,
-        x: -21,
-        y: -21,
-        width: 42,
-        height: 42,
-        'clip-path': 'url(#jr-disc)',
-      }),
-      svg('text', { class: 'name', y: 42 }, known ? trueName(trip, x) : ROAD_LANDS[land].name),
-    );
-    // Ce que l'on y trouve, en petit sous le nom : on lit la carte sans ouvrir les fiches.
-    if (!walked && !past && x.kind !== 'col')
-      signsShown(x)
-        .slice(0, 3)
-        .forEach((id, i, all) => {
-          const sx = (i - (all.length - 1) / 2) * 21 - 9;
-          g.append(
-            svg('image', {
-              class: 'sign',
-              href: conceptUrl(SIGN_ICONS[id]),
-              x: sx,
-              y: 48,
-              width: 18,
-              height: 18,
-            }),
-          );
-        });
-    if (x.crown && (go.has(x.id) || x.signs))
-      g.append(
-        svg('path', {
-          class: 'crown',
-          d: 'M -13 -26 l 0 -13 l 7 6 l 6 -10 l 6 10 l 7 -6 l 0 13 Z',
-        }),
-      );
-    if (go.has(x.id)) {
-      g.addEventListener('mouseenter', () => drawNight(x));
-      g.addEventListener('mouseleave', () => drawNight());
-      g.addEventListener('click', () => v.go(x.id));
-      spots.set(x.id, g);
-    }
-    root.append(g);
-  }
-  const here = stopAt(trip, trip.at);
-  const [hx, hy] = here ? spotOf(here) : [legX(0), 150];
-  root.append(
-    night,
-    svg(
-      'g',
-      { class: 'token', transform: `translate(${hx} ${hy - 26})` },
-      svg('path', { d: 'M 0 0 l -9 -14 h 18 Z' }),
-    ),
-  );
-  drawNight();
-
-  const signRow = (x: Stop): HTMLElement =>
-    h(
-      'div',
-      { class: 'jr-signs' },
-      ...signsShown(x).map((id) =>
-        h(
-          'span',
-          { class: 'cpt' },
-          h('img', { src: conceptUrl(SIGN_ICONS[id]), alt: '' }),
-          SIGNS[id],
-        ),
-      ),
-    );
-  /** Ce que l'on sait pour de bon : le boss, ou un lieu très bien observé. */
-  const sure = (x: Stop): HTMLElement[] => {
-    const p = pursuitAt(x);
-    const tale = roadEventById(x.event)?.name;
-    const foot = x.foot ? FOOT_MAPS[x.foot] : undefined;
-    const text = p
-      ? p.summary
-      : x.kind === 'captif'
-        ? `${BEASTS[captiveOf(act).id].name}. ${STOPS.captif.text}`
-        : (foot?.summary ?? STOPS[x.kind].text);
-    return [
-      ...(x.kind === 'lieu'
-        ? [h('p', { class: 'jr-omen' }, x.omen ?? ''), signRow(x)]
-        : [h('small', {}, text)]),
-      ...(tale && x.kind !== 'lieu' && x.kind !== 'captif'
-        ? [
-            h(
-              'small',
-              { class: 'jr-elite' },
-              h('b', {}, 'Il s’y passe quelque chose : '),
-              `${tale}.`,
-            ),
-          ]
-        : []),
-      ...(x.elite
-        ? [
-            h(
-              'small',
-              { class: 'jr-elite' },
-              h('b', {}, `Élite : ${ELITES[x.elite].name}. `),
-              `${ELITES[x.elite].rule} Au bout, une prise à choisir en plus.`,
-            ),
-          ]
-        : []),
-      ...(p && x.kind !== 'col'
-        ? [
-            h(
-              'small',
-              { class: 'plus' },
-              p.scene
-                ? siteGain(p)
-                : `${p.rounds} rounds. Au bout : ${LOOT_GOLD[act]} po, ${p.loot.works} ferraille, et une récompense à choisir parmi trois.`,
-            ),
-          ]
-        : []),
-    ];
-  };
-  /** Ce que l'on devine. */
-  const guess = (x: Stop): HTMLElement[] => {
-    const danger = x.danger ?? 0;
-    return [
-      h('p', { class: 'jr-omen' }, x.omen ?? ROAD_LANDS[x.land ?? 'piste'].far),
-      signRow(x),
-      h('small', {}, x.trace ?? ''),
-      h(
-        'small',
-        { class: `jr-guess d${danger}` },
-        h(
-          'span',
-          { class: 'pips', title: 'Danger' },
-          ...[1, 2, 3].map((n) => h('i', { class: n <= danger ? 'on' : '' })),
-        ),
-        ['Tranquille', 'Un peu risqué', 'Risqué', 'Très risqué'][danger] ?? '',
-        x.crown ? ', et une bannière de chef' : '',
-      ),
-    ];
-  };
-
-  const cards = [...next]
-    .sort((a, b) => a.lane - b.lane)
-    .map((x) => {
-      const cost = travelCost(s, x);
-      const left = trip.lead - cost.lead;
-      const why = travelProblem(s, x.id);
-      const known = x.kind === 'col' || x.clear === 2;
-      const quest = x.quest ? RIDER_TALES[x.quest].quest : undefined;
-      const land = x.land ?? 'piste';
-      const extra = cost.detour ? ['1 de détour'] : [];
-      const el = h(
-        'div',
-        { class: `jr-card${left <= 0 ? ' dark' : ''}` },
-        h(
-          'div',
-          { class: 'jr-view' },
-          landArt(land, act),
-          h('b', {}, quest?.name ?? (known ? trueName(trip, x) : ROAD_LANDS[land].name)),
-        ),
-        ...(known ? sure(x) : guess(x)),
-        quest ? h('small', { class: 'jr-elite' }, quest.text) : null,
-        h(
-          'p',
-          { class: 'jr-cost' },
-          concept('avance', `−${cost.lead}`),
-          extra.length > 0 ? h('small', {}, `dont ${extra.join(', ')}`) : null,
-        ),
-        left <= 0
-          ? h('small', { class: 'moins' }, 'La nuit vous rattrape en chemin.')
-          : h('small', {}, `Il en restera ${left}.`),
-        button('Rouler', () => v.go(x.id), {
-          primary: true,
-          disabled: why ?? false,
-          ...(why ? { title: why } : {}),
-        }),
-      );
-      el.addEventListener('mouseenter', () => drawNight(x));
-      el.addEventListener('mouseleave', () => drawNight());
-      return el;
-    });
+  const level = s.survival?.pendingLevel;
   return [
     paintedHead(
       'carte',
-      'La Route',
-      `Acte ${'I'.repeat(act)}, ${ACTS[act].name}, étape ${leg}/${LEGS}${s.road?.degree ? `, degré ${s.road.degree}` : ''}`,
+      next.length > 1 ? 'Deux pistes' : 'La Route',
+      `Acte ${'I'.repeat(act)}, ${ACTS[act].name}${s.road?.degree ? `, degré ${s.road.degree}` : ''}`,
     ),
-    h('div', { class: 'jr-frame' }, root as unknown as HTMLElement),
     h(
       'div',
-      { class: 'gp-body' },
-      s.survival?.pendingLevel
+      { class: 'gp-body fk-body' },
+      bar,
+      level
         ? h(
             'p',
             { class: 'jr-level' },
-            `Votre Capitaine passe au niveau ${s.survival.pendingLevel}. `,
+            `Votre Capitaine passe au niveau ${level}. `,
             button('Choisir', v.level, { primary: true }),
           )
         : null,
-      h('div', { class: 'jr-cards' }, ...cards),
-      h(
-        'p',
-        { class: 'gp-hint' },
-        `Une étape coûte 1 cran d’avance ; changer de voie, 1 cran de plus. À zéro, la nuit est là : il faudra l’affronter, ou lui laisser un wagon. Les signes d’un lieu sont sûrs ; ce qu’il vous en coûtera, vous le verrez sur place. Survolez un lieu : la nuit avance sur la carte.`,
-      ),
+      h('div', { class: 'fk-tracks' }, ...next.map((x) => track(v, x, redraw))),
+      further(s, next),
     ),
     h('div', { class: 'gp-foot' }, purseRow(s), button('Retour au convoi', v.close)),
   ];

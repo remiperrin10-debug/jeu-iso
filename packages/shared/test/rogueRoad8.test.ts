@@ -18,7 +18,6 @@ import {
   ahead,
   arrivalsOf,
   beastFlag,
-  berths,
   bestShot,
   bringIn,
   callProblem,
@@ -84,7 +83,7 @@ const depart = (
   if (setup.wagons || setup.degree || setup.locked)
     s = apply(s, { type: 'roadSetup', degree: 0, ...setup }, world);
   s = apply(s, { type: 'configureHero', spec: kitSpec('ost'), prepared: [] }, world);
-  s = apply(s, { type: 'roadCrew', companions: ['bram', 'aldis'].slice(0, berths(s)) }, world);
+  s = apply(s, { type: 'roadCrew', companions: ['bram', 'aldis'] }, world);
   return structuredClone(apply(s, { type: 'roadDepart' }, world));
 };
 /** Devant cette poursuite. `calm` : sans salve. */
@@ -92,6 +91,7 @@ function facing(pursuit: string, s = depart(), more: Partial<Stop> = {}): GameSt
   const to = ahead(trip(s))[0] as Stop;
   Object.assign(to, { kind: 'chasse', pursuit, ...more });
   delete to.foot;
+  delete to.way;
   let g = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
   while (road(g).step === 'event') {
     const list = momentOf(g)?.options ?? [];
@@ -217,13 +217,11 @@ describe('Se lancer', () => {
 });
 
 describe('Les créatures captives', () => {
-  it('une par acte, à la dernière étape avant le boss', () => {
+  it('une par acte, en chemin', () => {
     for (const act of [1, 2, 3] as const)
       for (let seed = 1; seed < 12; seed++) {
         const t = drawTrip(createRoller(seed), act);
-        const list = t.stops.filter((x) => x.kind === 'captif');
-        expect(list).toHaveLength(1);
-        expect(list[0]?.leg).toBe(6);
+        expect(t.stops.filter((x) => x.way?.kind === 'captif')).toHaveLength(1);
       }
   });
 
@@ -262,6 +260,7 @@ describe('Les créatures captives', () => {
     const to = ahead(trip(s))[0] as Stop;
     to.kind = 'captif';
     delete to.pursuit;
+    delete to.way;
     s = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
     expect(road(s).event?.id).toBe('captif-1');
     // L'arrivée, ligne par ligne, puis comment s'y prendre.
@@ -326,13 +325,14 @@ describe('Racketter un marchand', () => {
     const to = ahead(trip(s))[0] as Stop;
     to.kind = 'marchand';
     delete to.pursuit;
+    delete to.way;
     s = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
     expect(problem(s, { do: 'extort' })).toBeNull();
     const before = wagonPrice(s, 'forge');
     let g = apply(s, { type: 'roadHalt', act: { do: 'extort' } }, world);
     // Raté avec un point d'héroïsme en poche : on s'y tient.
     if (road(g).fate) g = apply(g, { type: 'roadFate', reroll: false }, world);
-    expect(road(g).market).toBeUndefined();
+    expect(road(g).market?.stalls).not.toContain('marchand');
     expect(road(g).rep?.compagnie).toBe(-1);
     expect(road(g).robbed).toBe(1);
     // Un cran pour la Compagnie fâchée, un pour la réputation de bandit.

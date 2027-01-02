@@ -116,6 +116,7 @@ describe('Garance sonne la charge', () => {
     if (!to) throw new Error();
     Object.assign(to, { kind: 'chasse', pursuit: 'meute' });
     delete to.foot;
+    delete to.way;
     delete to.event;
     s = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
     if (s.road?.step === 'offer') s = apply(s, { type: 'roadAnswer', answer: 'refuse' }, world);
@@ -148,7 +149,7 @@ describe('Chez le marchand', () => {
     s = apply(s, { type: 'roadCrew', companions: ['bram', 'aldis'] }, world);
     s = structuredClone(apply(s, { type: 'roadDepart' }, world));
     if (!s.road) throw new Error();
-    s.road.market = { wagons: [], recruits: [], pilots: [], goods: [], cards: [] };
+    s.road.market = { wagons: [], goods: [], cards: [] };
     s.money = 100_000;
     return s;
   };

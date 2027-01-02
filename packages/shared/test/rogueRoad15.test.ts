@@ -56,6 +56,7 @@ const chase = (s = fresh()): GameState => {
   const to = ahead(trip)[0] as Stop;
   Object.assign(to, { kind: 'chasse', pursuit: 'meute' });
   delete to.foot;
+  delete to.way;
   delete to.event;
   let g = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
   if (road(g).step === 'salvo') g = apply(g, { type: 'roadSalvo' }, world);
@@ -101,7 +102,7 @@ describe('La Catapulte', () => {
     const s0 = fresh();
     addWagon(ctxOf(s0), 'catapulte');
     expect(shellsLeft(s0)).toBe(1);
-    road(s0).market = { wagons: [], recruits: [], pilots: [] };
+    road(s0).market = { wagons: [] };
     s0.money = 100_000;
     let h = s0;
     for (let i = 1; i < MAX_SHELLS; i++)

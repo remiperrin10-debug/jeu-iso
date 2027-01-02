@@ -65,7 +65,7 @@ import { isParked, sceneBeat, sceneGoesOn, sceneRound, sceneWatch } from './scen
 import { bridgeAt, pursuitOf } from './stages.ts';
 import { BATTERY, LAST_RIDE } from './stages.ts';
 import type { Arrival, Pursuit } from './stages.ts';
-import { actOf } from './journey.ts';
+import { actOf, thinned } from './journey.ts';
 import { MAX_DEGREE } from '../data/degrees.ts';
 import { CAPTAIN, ELITES } from '../data/elites.ts';
 import type {
@@ -212,6 +212,7 @@ export function arrivalsOf(s: GameState): readonly Arrival[] {
   // Les renforts se suivent de plus près : une poursuite ne traîne pas. Pas dans
   // les plus faciles, par où l'on commence.
   return [...p.arrivals, ...more]
+    .map((a) => ({ ...a, crew: thinned(s, a.crew) }))
     .map((a) => (!p.convoy && p.danger > 1 && a.round > 2 ? { ...a, round: a.round - 1 } : a))
     .sort((a, b) => a.round - b.round);
 }

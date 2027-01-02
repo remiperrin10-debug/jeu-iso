@@ -1,9 +1,9 @@
 /**
  * Rogue Riders, après le test joueur, lot B : ce que l'on gagne et ce que l'on achète.
  *
- * Trois monnaies : les pièces d'or paient les gens, les armes et les cartes ; les pièces de
- * construction, les wagons ; la braise fait avancer. Après chaque combat gagné, une récompense parmi
- * trois : une carte, un objet, de l'or. Les objets sont ceux de Pathfinder 2e, au prix du Player Core
+ * Deux monnaies : les pièces d'or paient les gens, les soins, les armes et les cartes ; la
+ * ferraille, les wagons. Après chaque combat gagné, un étal cadeau à la halte (road/stalls.ts) : une
+ * carte, un objet ou de l'or. Les objets sont ceux de Pathfinder 2e, au prix du Player Core
  * et du GM Core (runes de haut niveau réduites, comme en survie) ; l'acte dit ce que l'on trouve.
  */
 import type { Ctx } from '../combat/core.ts';
@@ -11,6 +11,7 @@ import { fail, log, templateOf } from '../combat/core.ts';
 import { wieldBlocker } from '../inventory/hands.ts';
 import { formatMoney, itemById, sellPrice } from '../data/equipment.ts';
 import { takeFrom } from '../inventory/bag.ts';
+import { cureById, isCureItem } from '../data/cures.ts';
 import { WEAPONS } from '../data/items.ts';
 import { ROAD_CARDS, roadCardById } from '../data/roadCards.ts';
 import type { RoadCard, RoadCardId } from '../data/roadCards.ts';
@@ -45,7 +46,7 @@ const act = (s: GameState): 1 | 2 | 3 => (s.road?.trip ? actOf(s.road.trip) : 1)
 /** Pièces d'or au départ. */
 export const START_GOLD = 30;
 /** Ramassé après chaque combat gagné ; la bourse que l'on peut choisir en plus. */
-export const LOOT_GOLD: Readonly<Record<1 | 2 | 3, number>> = { 1: 12, 2: 20, 3: 35 };
+export const LOOT_GOLD: Readonly<Record<1 | 2 | 3, number>> = { 1: 20, 2: 30, 3: 45 };
 export const PURSE_GOLD: Readonly<Record<1 | 2 | 3, number>> = { 1: 30, 2: 55, 3: 90 };
 /** Valeur de l'objet proposé, en po. */
 const THING_WORTH: Readonly<Record<1 | 2 | 3, number>> = { 1: 40, 2: 75, 3: 130 };
@@ -59,8 +60,6 @@ const ODDS: Readonly<Record<1 | 2 | 3, readonly [number, number]>> = {
 };
 /** Vague de la survie qui donnerait les mêmes articles : l'acte en débloque de plus rares. */
 const TIER: Readonly<Record<1 | 2 | 3, number>> = { 1: 2, 2: 6, 3: 11 };
-export const GOODS = 5;
-export const SUPPLIES = 3;
 export const CARDS_SOLD = 3;
 
 // ---------------------------------------------------------------------------------------------
@@ -319,28 +318,30 @@ export function giveThing(ctx: Ctx, r: Reward): string {
   const who = giveItem(ctx, r.id, r.qty);
   for (const x of r.more ?? []) giveItem(ctx, x.id, x.qty, who?.id);
   if (r.gold) moveGold(ctx, r.gold / 100);
-  return `${r.label}${who ? `, dans le sac de ${who.name}` : ''}`;
+  const at = isCureItem(r.id) ? ', dans la réserve' : who ? `, dans le sac de ${who.name}` : '';
+  return `${r.label}${at}`;
 }
 
 // ---------------------------------------------------------------------------------------------
 // Une récompense parmi trois
 // ---------------------------------------------------------------------------------------------
 
-/** Le combat est gagné : trois récompenses, on en garde une. */
-export function offerPrize(ctx: Ctx, why: string, elite = false): void {
+/** Ce que l'on garde, d'un cadeau ou (parties d'avant 2027) d'une récompense de combat. */
+export function takePrize(ctx: Ctx, x: RoadPrize): void {
   const s = ctx.s;
-  const road = s.road;
-  if (!road?.trip || road.prize) return;
-  const card = drawCard(ctx, elite ? 2 : 1);
-  const po = PURSE_GOLD[act(s)] * (elite ? 1.5 : 1);
-  road.prize = {
-    why,
-    options: [
-      ...(card ? [{ kind: 'card' as const, card: card.id }] : []),
-      { kind: 'thing', reward: drawThing(ctx) },
-      { kind: 'gold', po: Math.round(po / 5) * 5 },
-    ],
-  };
+  if (x.kind === 'card') giveCard(ctx, x.card);
+  else if (x.kind === 'thing') log(ctx, 'info', `Cadeau : ${giveThing(ctx, x.reward)}.`);
+  else if (x.kind === 'works') {
+    if (s.survival?.works)
+      s.survival.works = { ...s.survival.works, points: s.survival.works.points + x.n };
+    log(ctx, 'info', `Cadeau : ${x.n} ferraille.`);
+  } else if (x.kind === 'cures') {
+    if (s.road) s.road.cures = { ...s.road.cures, [x.cure]: (s.road.cures?.[x.cure] ?? 0) + x.qty };
+    log(ctx, 'info', `Cadeau : ${x.qty} × ${cureById(x.cure)?.name ?? ''}, dans la réserve.`);
+  } else {
+    moveGold(ctx, x.po);
+    log(ctx, 'info', `Cadeau : ${x.po} po.`);
+  }
 }
 
 export function choosePrize(ctx: Ctx, index: number): void {
@@ -348,49 +349,47 @@ export function choosePrize(ctx: Ctx, index: number): void {
   const x: RoadPrize | undefined = road?.prize?.options[index];
   if (!road || !x) fail('not_allowed', 'Aucune récompense à choisir.');
   delete road.prize;
-  if (x.kind === 'card') giveCard(ctx, x.card);
-  else if (x.kind === 'thing') log(ctx, 'info', `Récompense : ${giveThing(ctx, x.reward)}.`);
-  else {
-    moveGold(ctx, x.po);
-    log(ctx, 'info', `Récompense : ${x.po} po.`);
-  }
+  takePrize(ctx, x);
 }
 
 // ---------------------------------------------------------------------------------------------
 // Chez le marchand
 // ---------------------------------------------------------------------------------------------
 
-/** Ce qu'il vend : des cartes, et des articles de Pathfinder 2e. */
-export function stockShop(ctx: Ctx): { goods: string[]; cards: RoadCardId[] } {
+/** Ce que l'entraîneur sait : trois cartes que l'on n'a pas. */
+export function cardOffers(ctx: Ctx): RoadCardId[] {
   const cards: RoadCardId[] = [];
   while (cards.length < CARDS_SOLD) {
     const x = drawCard(ctx, 1, cards);
     if (!x) break;
     cards.push(x.id);
   }
-  const cures = onRoad(ctx, (e) => /^potion-soins/.test(e.id)).sort((a, b) => b.price - a.price);
-  return {
-    cards,
-    goods: [
-      ...new Set(
-        [
-          ...several(
-            ctx,
-            onRoad(ctx, (e) => e.category === 'permanent' && !isArm(e) && !isBasicRune(e.id)),
-            GOODS,
-          ),
-          ...[mightyScroll(ctx, 1), mightyScroll(ctx, 2)].flatMap((e) => e ?? []),
-          // Les soins de l'acte, toujours ; le reste change.
-          ...cures.slice(0, 2),
-          ...several(
-            ctx,
-            onRoad(ctx, (e) => e.category === 'consumable' && !/^potion-soins/.test(e.id)),
-            SUPPLIES,
-          ),
-        ].map((e) => e.id),
-      ),
-    ],
-  };
+  return cards;
+}
+
+/** Trois articles du marchand : un objet, un objet ou une arme, un parchemin ou un consommable. */
+export function goodOffers(ctx: Ctx): string[] {
+  const lasting = onRoad(
+    ctx,
+    (e) => e.category === 'permanent' && !isBasicRune(e.id) && !isBasicArm(e.id),
+  );
+  const things = several(
+    ctx,
+    lasting.filter((e) => !isArm(e)),
+    1,
+  );
+  const more = several(
+    ctx,
+    lasting.filter((e) => !things.includes(e)),
+    1,
+  );
+  const scrolls = [mightyScroll(ctx, 1), mightyScroll(ctx, 2)].flatMap((e) => e ?? []);
+  const used = several(
+    ctx,
+    [...scrolls, ...onRoad(ctx, (e) => e.category === 'consumable' && !isCureItem(e.id))],
+    1,
+  );
+  return [...new Set([...things, ...more, ...used].map((e) => e.id))];
 }
 
 /**
@@ -468,14 +467,16 @@ export const restocks = (id: string): boolean =>
   isCure(id) || entryOf(id)?.category === 'consumable' || !!WEAPONS[id]?.thrown;
 
 export function goodProblem(s: GameState, world: World, id: string): string | null {
-  if (!s.road?.market || !(isBasicArm(id) || isBasicRune(id) || s.road.market.goods?.includes(id)))
+  if (!(isBasicArm(id) || isBasicRune(id) || s.road?.market?.goods?.includes(id)))
     return 'Il n’en a pas.';
   if (isBasicArm(id)) return goldProblem(s, goodPrice(s, id));
   return thingUseless(s, world, id) ?? goldProblem(s, goodPrice(s, id));
 }
 export function cardProblem(s: GameState, id: RoadCardId): string | null {
   if (!s.road?.market?.cards?.includes(id)) return 'Il n’en a pas.';
-  return hasCard(s, id) ? 'Vous l’avez déjà.' : goldProblem(s, cardPrice(s, id));
+  if (hasCard(s, id)) return 'Vous l’avez déjà.';
+  // La première est offerte.
+  return s.road.market.taught ? goldProblem(s, cardPrice(s, id)) : null;
 }
 
 export function buyGood(ctx: Ctx, id: string, forId?: string): void {
@@ -503,7 +504,6 @@ export const sellable = (c: Creature): { id: string; qty: number; po: number }[]
       : [{ id: x.itemId, qty: x.qty - busy, po }];
   });
 export function sellProblem(s: GameState, id: string, who: string): string | null {
-  if (!s.road?.market) return 'Il faut un marchand.';
   const c = team(s).find((x) => x.id === who);
   return c && sellable(c).some((x) => x.id === id) ? null : 'Rien à vendre.';
 }
@@ -519,7 +519,8 @@ export function sellGood(ctx: Ctx, id: string, who: string): void {
 export function buyCard(ctx: Ctx, id: RoadCardId): void {
   const market = ctx.s.road?.market;
   if (!market) return;
-  moveGold(ctx, -cardPrice(ctx.s, id) / 100);
+  if (market.taught) moveGold(ctx, -cardPrice(ctx.s, id) / 100);
+  market.taught = true;
   market.cards = (market.cards ?? []).filter((x) => x !== id);
   giveCard(ctx, id);
 }

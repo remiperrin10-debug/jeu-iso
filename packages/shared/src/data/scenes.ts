@@ -60,8 +60,7 @@ export const FACTIONS: Readonly<Record<FactionId, Faction>> = {
     likes: 'vous apprécie',
     recalls: 's’en souviendra',
     creed: 'L’eau est un contrat.',
-    liked:
-      'Les marchands baissent le prix des wagons de 1 ferraille. Les barrages vous laissent passer.',
+    liked: 'À l’atelier, un wagon coûte 1 ferraille de moins. Les barrages vous laissent passer.',
     allied: 'Un Pavois et un Péagiste viennent pour un combat difficile, une fois par acte.',
     disliked: `Les wagons coûtent 1 ferraille de plus. ${MORE}`,
     hated: `Les wagons coûtent 1 ferraille de plus. ${MOST}`,
@@ -87,7 +86,7 @@ export const FACTIONS: Readonly<Record<FactionId, Faction>> = {
     likes: 'vous apprécient',
     recalls: 's’en souviendront',
     creed: 'Un convoi se mérite, donc il se vole.',
-    liked: 'Un Rider coûte 10 po de moins. Au gué, ils poussent aux roues.',
+    liked: 'Les mercenaires coûtent 5 po de moins. Au gué, ils poussent aux roues.',
     allied: 'Deux Frondeurs viennent pour un combat difficile, une fois par acte.',
     disliked: MORE,
     hated: `1 ferraille disparaît à chaque étape. ${MOST}`,

@@ -52,6 +52,7 @@ function facing(pursuit: string, s = fresh(), kind: Stop['kind'] = 'chasse'): Ga
   const to = ahead(road(s).trip as NonNullable<GameState['road']>['trip'] & object)[0] as Stop;
   Object.assign(to, { kind, pursuit });
   delete to.foot;
+  delete to.way;
   let g = apply(s, { type: 'roadHalt', act: { do: 'travel', to: to.id } }, world);
   if (road(g).step === 'offer') g = apply(g, { type: 'roadAnswer', answer: 'refuse' }, world);
   return structuredClone(g);
@@ -214,9 +215,10 @@ describe('Les petits accrocs', () => {
   it('on ne rackette plus un marchand à qui l’on vient d’acheter', () => {
     const s = fresh();
     road(s).site = { kind: 'marchand' };
-    road(s).market = { wagons: ['forge'], recruits: [], pilots: [] };
+    road(s).market = { wagons: [], goods: ['rune-frappe'] };
+    s.money = 100_000;
     expect(haltProblem(s, { do: 'extort' })).toBeNull();
-    const g = apply(s, { type: 'roadHalt', act: { do: 'buy', wagon: 'forge' } }, world);
+    const g = apply(s, { type: 'roadHalt', act: { do: 'good', item: 'rune-frappe' } }, world);
     expect(haltProblem(g, { do: 'extort' })).toMatch(/Trop tard/);
   });
 

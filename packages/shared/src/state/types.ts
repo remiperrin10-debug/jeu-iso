@@ -1,3 +1,4 @@
+import type { DrillId } from '../data/drills.ts';
 import type { BoonId } from '../survival/relics.ts';
 import type { EventCheck, EventDegree } from '../survival/events.ts';
 import type { Prize } from '../survival/second.ts';
@@ -58,6 +59,8 @@ export interface Creature {
   edge?: { label: string; attack?: number; ac?: number; save?: number; damage?: number };
   /** Survie : PV max ajoutés contre des pièces (cœur renforcé, ouvrage ferré). */
   bonusHp?: number;
+  /** Rogue Riders : leçons apprises chez les mercenaires (data/drills.ts). */
+  drills?: DrillId[];
   /** Survie, Challenger : briseur (il va au cœur) ou chasseur (il traque les héros). */
   role?: 'breaker' | 'hunter';
   /** Survie : ouvrage ferré : Solidité +3. */
@@ -1138,6 +1141,9 @@ export type Intent =
   // Rogue Riders
   /** Équipage : les recrues qui montent à bord. */
   | { type: 'roadCrew'; companions: string[] }
+  /** Le premier Rider, puis le bonus qu'il propose. */
+  | { type: 'roadFirst'; companion: string }
+  | { type: 'roadStart'; index: number }
   /** Qui tient les rênes : un pilote recruté contre des pièces. */
   | { type: 'roadPilot'; pilot: string }
   /** En route : Monseigneur Midi se présente. */

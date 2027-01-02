@@ -6,11 +6,11 @@ import { degreeDef } from '../data/degrees.ts';
 import { roadEventById } from '../data/roadEvents.ts';
 import { HERO_ROADS } from '../data/roadHeroes.ts';
 import { drawLevelTraits } from '../survival/heroRun.ts';
-import { openShop } from './halt.ts';
+import { TRADES, openStalls } from './stalls.ts';
 import { ACTS, actOf, drawTrip, startLead, stopAt } from './journey.ts';
 import type { ActId } from './journey.ts';
 import { wagonsOf } from './layout.ts';
-import { crewOf, mendCrew } from './worn.ts';
+import { crewOf } from './worn.ts';
 
 export const isTrophy = (id: string): boolean => id.startsWith('trophee-');
 export const FINALE = 'fin';
@@ -33,7 +33,7 @@ export function closeAct(ctx: Ctx, trophy: boolean): void {
   if (e) log(ctx, 'turn', `${e.name}. ${e.text}`);
 }
 
-/** L'entracte : on dort pour de bon, on répare, un marchand attend, et la carte est neuve. */
+/** L'entracte : on dort pour de bon, on répare, trois étals attendent, et la carte est neuve. */
 export function nextAct(ctx: Ctx, won: boolean): void {
   const s = ctx.s;
   const road = s.road;
@@ -50,7 +50,7 @@ export function nextAct(ctx: Ctx, won: boolean): void {
   road.trip = { ...next, wins: old.wins, lead: startLead(road.degree) };
   road.aided = [];
   const worn = crewOf(s).some((c) => c.worn);
-  mendCrew(ctx, won);
+  const { stalls } = stopAt(old, old.at) ?? {};
   for (const c of s.creatures) {
     if (c.dead || c.side !== 'party') continue;
     const max = maxHpOf(ctx.world, c);
@@ -66,16 +66,13 @@ export function nextAct(ctx: Ctx, won: boolean): void {
   road.gains = [
     ...(road.gains ?? []),
     'Une vraie nuit : tout le monde retrouve ses PV',
-    ...(worn
-      ? [
-          won
-            ? 'Le boss est vaincu : plus personne n’est affaibli'
-            : 'Le boss court toujours : les affaiblis le restent',
-        ]
-      : []),
+    ...(worn ? ['Les affaiblis le restent : il leur faut un soigneur'] : []),
     `Grand-Mère : jusqu’à ${REST_BEAST} PV rendus ; chaque wagon : jusqu’à ${REST_WAGON}`,
   ];
-  openShop(ctx);
+  openStalls(ctx, stalls ?? TRADES, {
+    why: won ? 'Leur chef est tombé' : 'La route est à vous',
+    size: won ? 'rich' : 'small',
+  });
   // On n'entre pas dans un acte trop jeune, même quand on a évité les combats.
   const level = run.level ?? 3;
   if (!run.pendingLevel && level < act + 2) {

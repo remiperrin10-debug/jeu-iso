@@ -152,7 +152,7 @@ function noteRoad(s: GameState, seed: string): KitId[] {
 
 /** Degrés ouverts. */
 export const degreeOpen = (n: number): boolean => n <= road.degree + 1;
-/** Ce qu'une victoire a ouvert : un wagon chez les marchands, ou au départ. */
+/** Ce qu'une victoire a ouvert : un wagon à l'atelier, ou au départ. */
 export const unlockOpen = (id: UnlockId): boolean => {
   switch (id) {
     case 'cage':

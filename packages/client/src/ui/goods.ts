@@ -32,6 +32,7 @@ export function goodsIcon(id: string): HTMLElement | null {
   if (face) return h('span', { class: 'it-icon face' }, portraitImg(face));
   if (relicById(id)) return paint(`relique-${id}`);
   if (id === 'or' || id === 'pieces') return paint(id);
+  if (id === 'decoction') return paint('infirmerie');
   if (id === 'chausse-trappes') return paint('ouvrage-chausse-trappes');
   return itemIcon(id);
 }
