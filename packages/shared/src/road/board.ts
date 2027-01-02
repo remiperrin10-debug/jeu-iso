@@ -5,6 +5,7 @@
  * p. 212). À l'allure normale, le jeu s'en passe ; quand le convoi louvoie, le jet revient, pour tout
  * le monde, au DD 18 (choix du jeu).
  */
+import { atSpeed } from './speed.ts';
 import type { ModifierPart } from '../combat/core.ts';
 import { eventBonus } from '../survival/shop.ts';
 import type { Creature, GameState, World } from '../state/types.ts';
@@ -21,10 +22,10 @@ const driverTalent = (s: GameState): Pilot => {
   return pilotOfTemplate(s.creatures.find((c) => c.id === by)?.templateId);
 };
 
-/** DD des sauts d'un bord à l'autre, ce round-ci : 14, 18 ou 22 selon la qualité de l'ordre. */
+/** DD des sauts d'un bord à l'autre, ce round-ci : 14, 18 ou 22 selon la qualité de l'ordre, puis la vitesse. */
 export const weaveDc = (s: GameState): number => {
   const grade = s.road?.order?.kind === 'weave' ? s.road.order.grade : undefined;
-  return BOARD_DC + (grade === 'strong' ? 4 : grade === 'weak' ? -4 : 0);
+  return atSpeed(s, BOARD_DC + (grade === 'strong' ? 4 : grade === 'weak' ? -4 : 0));
 };
 
 /** Ce que l'allure tenue donne aux nôtres sur le convoi, ce round-ci. */

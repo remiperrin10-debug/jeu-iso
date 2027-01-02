@@ -1,21 +1,18 @@
 /**
- * Rogue Riders : l'humeur de Grand-Mère (lot 2). Une seule à la fois ; inventions du jeu.
+ * Rogue Riders : l'humeur de Grand-Mère (lot 2). Il n'en reste qu'une, invention du jeu :
  *
- *  - nerveuse : blessée au round précédent. Les ordres lui viennent moins bien, mais frein et galop
- *    emportent les chars deux fois plus loin ;
  *  - tendre : nourrie en plus. Une fois, elle améliore un ordre d'un cran.
  *
- * Depuis le 01/01/2027, les ordres réussissent toujours et la braise n'existe plus : « têtue » (deux
- * ordres ratés) et « affamée » (plus de braise) ont disparu. « stubborn » reste lu dans les parties
+ * « Têtue » et « affamée » ont disparu le 01/01/2027. « Nerveuse » aussi, le 02/01/2027 : blessée, elle
+ * prend peur et accélère (road/speed.ts). « stubborn » et « nervous » restent lus dans les parties
  * enregistrées avant.
  */
 import type { GameState } from '../state/types.ts';
 
 export type MoodId = 'calm' | 'stubborn' | 'nervous' | 'tender';
 
-export const NERVOUS_DC = 2;
-/** PV perdus en un round qui la rendent nerveuse. */
-export const NERVOUS_HURT = 8;
+/** PV perdus en un round qui lui font prendre une allure. */
+export const FRIGHT_HURT = 8;
 export const STUBBORN_HARDNESS = 5;
 
 export const MOODS: Readonly<Record<MoodId, { name: string; text: string }>> = {
@@ -26,7 +23,7 @@ export const MOODS: Readonly<Record<MoodId, { name: string; text: string }>> = {
   },
   nervous: {
     name: 'nerveuse',
-    text: 'Blessée au round précédent : les ordres lui viennent moins bien, mais frein et galop emportent les chars deux fois plus loin.',
+    text: 'Blessée au round précédent.',
   },
   tender: {
     name: 'tendre',

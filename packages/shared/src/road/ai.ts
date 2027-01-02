@@ -2,6 +2,8 @@
  * Rogue Riders : décisions propres à la route. Les autres (frapper, approcher, soigner) restent celles
  * de l'IA ordinaire (ai/enemyAi.ts), qui appelle `planRoad` d'abord.
  */
+import { speedOf, CRUISE } from './speed.ts';
+import { huntOn, preyOf } from './hunt.ts';
 import { atBorder } from './morale.ts';
 import { blocksMovement, evaluateStrike, occupant, templateOf } from '../combat/core.ts';
 import { leapTargets } from '../combat/actions.ts';
@@ -146,12 +148,14 @@ function planFoe(s: GameState, world: World, me: Creature): Plan | null {
   }
   // Monseigneur ne descend de sa chaire que lorsque les planches sont jetées.
   const rooted =
-    aboard?.leaving === undefined &&
-    (me.templateId === MIDI_ID
-      ? !aboard?.hooked
-      : // La Directrice garde sa Caisse ; celui d'avant finit par venir.
-        !!me.chief &&
-        (me.templateId === CHIEF_CUSTOMS ? !customsRoused(s) : combat.round < GHOST_COMES));
+    (aboard?.leaving === undefined &&
+      (me.templateId === MIDI_ID
+        ? !aboard?.hooked
+        : // La Directrice garde sa Caisse ; celui d'avant finit par venir.
+          !!me.chief &&
+          (me.templateId === CHIEF_CUSTOMS ? !customsRoused(s) : combat.round < GHOST_COMES))) ||
+    // Ceux de la proie gardent ce qu'elle porte.
+    !!aboard?.prey;
   // Le Crieur reste à bord : on a besoin de ses yeux.
   const watcher = cry && me.templateId !== MIDI_ID && aboard?.leaving === undefined;
   const jump = rooted || watcher || !aboard ? null : planJump(s, world, me, (p) => onOurs(s, p));
@@ -400,6 +404,11 @@ function planAlly(s: GameState, world: World, me: Creature): Plan | null {
   if (!me.npcAlly && onConvoy(me.pos) && !onBench(me.pos)) {
     const melee = attacksOf(world, me).some((a) => weaponById(a.weaponId).kind === 'melee');
     const caster = !!templateOf(world, me).spellcasting;
+    const prey = preyOf(s);
+    if (prey && huntOn(s) && melee && !caster) {
+      const board = planJump(s, world, me, (p) => vehicleAt(s, p) === prey);
+      if (board) return board;
+    }
     if (melee && !caster && !foesOf(s, me).some((x) => onConvoy(x.pos)))
       return planJump(s, world, me, (p) => {
         const v = vehicleAt(s, p);
@@ -480,6 +489,18 @@ export function pilotChoice(s: GameState, me: Creature): Plan {
     return (lit < 16 ? order('gallop') : null) ?? order('weave') ?? order('steady') ?? end(me);
   }
   const list = chariotsOf(s);
+  if (huntOn(s)) {
+    // On chasse : grand train, puis bord à bord.
+    const v = preyOf(s);
+    const go = v
+      ? v.lane === 'far' && !v.hooked
+        ? order('close', v.side)
+        : null
+      : speedOf(s) <= CRUISE
+        ? order('gallop')
+        : null;
+    if (go) return go;
+  }
   const near = (side: RoadSide): RoadVehicle[] =>
     list.filter((v) => v.side === side && v.lane === 'near' && v.leaving === undefined);
   const aboard = (v: RoadVehicle): number =>

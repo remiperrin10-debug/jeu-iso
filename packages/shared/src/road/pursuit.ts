@@ -5,6 +5,7 @@
  * chars, puis les obstacles de la route, puis les renforts. Un char sans conducteur quitte la route
  * à la fin du round suivant, avec ceux qui n'ont pas sauté.
  */
+import { huntOn, huntRound, huntWatch, loseHunt } from './hunt.ts';
 import { enroll } from '../combat/bosses.ts';
 import type { Ctx } from '../combat/core.ts';
 import {
@@ -53,7 +54,8 @@ import {
   vehicleCells,
   wagonAtSlot,
 } from './layout.ts';
-import { NERVOUS_HURT } from './mood.ts';
+import { FRIGHT_HURT } from './mood.ts';
+import { SPEEDS, atSpeed, impactDice, shiftSpeed, speedOf } from './speed.ts';
 import { moraleWatch, oursAboard } from './morale.ts';
 import { hasCard, hasFind } from './owned.ts';
 import { buggyWatch } from './buggy.ts';
@@ -231,9 +233,11 @@ function pending(s: GameState): Arrival[] {
 export const moreToCome = (s: GameState): boolean =>
   s.road?.walk || s.road?.yielded
     ? false
-    : isParked(s)
-      ? sceneGoesOn(s)
-      : isNight(s) || (pursuitOf(s).convoy ? pending(s).length > 0 : chiefsToCome(s).length > 0);
+    : huntOn(s)
+      ? true
+      : isParked(s)
+        ? sceneGoesOn(s)
+        : isNight(s) || (pursuitOf(s).convoy ? pending(s).length > 0 : chiefsToCome(s).length > 0);
 
 export const foesOnRoad = (s: GameState): Creature[] =>
   s.creatures.filter(
@@ -435,6 +439,8 @@ export function planChariot(s: GameState, v: RoadVehicle): Manoeuvre | undefined
   if (v.hooked) return { kind: 'haul' };
   if (bridgeAt(s, round + 1) === side && !v.line) return { kind: 'merge' };
   if (v.line) return { kind: 'hold' };
+  // La proie ne cherche qu'à s'écarter.
+  if (v.prey) return { kind: lane === 'near' ? 'drift' : 'hold' };
   if (isRidden(v)) return planRider(s, v);
   const gun = planGun(s, v);
   if (gun) return gun;
@@ -508,6 +514,7 @@ export function manoeuvreText(s: GameState, v: RoadVehicle): string {
       : 'quitte la route à la fin du prochain round';
   }
   const p = v.plan;
+  if (v.prey && p?.kind === 'hold') return 'la proie : montez à bord';
   switch (p?.kind) {
     case 'slide':
       return `glisse à hauteur ${slotName(s, p.slot)}`;
@@ -602,10 +609,11 @@ function carryOut(ctx: Ctx, v: RoadVehicle): void {
     }
     case 'ram': {
       const ram = RAM[kind];
+      const dice = impactDice(s, ram.count);
       log(ctx, 'info', `${v.name} heurte le convoi !`);
-      strikeConvoy(ctx, v, ram.count, `Le bélier de ${v.name}`);
+      strikeConvoy(ctx, v, dice, `Le bélier de ${v.name}`);
       jolt(ctx, facing(s, v).people, ram.dc, 'Secousse', onEdge(side));
-      hurtVehicle(ctx, v, rollDice(ctx, ram.count, 8).total, 'Le choc en retour');
+      hurtVehicle(ctx, v, rollDice(ctx, dice, 8).total, 'Le choc en retour');
       return;
     }
     case 'hook': {
@@ -684,13 +692,13 @@ function lowArch(ctx: Ctx): void {
     'route',
   );
   if (standing.length === 0) return;
-  const roll = rollDice(ctx, 4, 6);
+  const roll = rollDice(ctx, impactDice(s, 4), 6);
   for (const c of standing) {
     const degree = rollCheck(
       ctx,
       c,
       [...saveParts(ctx.world, c, 'reflex'), ...braced(s, c)],
-      ARCH_DC,
+      atSpeed(s, ARCH_DC),
       {
         label: 'Réflexes contre l’arche',
       },
@@ -736,6 +744,7 @@ export function roadWatch(ctx: Ctx): void {
     sceneWatch(ctx);
     return moraleWatch(ctx);
   }
+  huntWatch(ctx);
   convoyWatch(ctx);
   napkin(ctx);
   if (road.yielded) return;
@@ -878,6 +887,7 @@ export function roadRound(ctx: Ctx): void {
   if (road.scene) return sceneRound(ctx, round);
   const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
   if (round > pursuitOf(s).rounds) {
+    loseHunt(ctx, 'Trop tard : vous le regardez passer.');
     road.passed = true;
     return;
   }
@@ -887,24 +897,21 @@ export function roadRound(ctx: Ctx): void {
       call(ctx, 'Personne aux rênes : Grand-Mère s’emballe ! −4 aux attaques de tous.', 'bad');
     road.pace = 'bolt';
   } else road.pace = 'steady';
-  // Blessée au round précédent, elle s'énerve (si elle ne boude pas déjà).
+  // Blessée au round précédent, elle prend peur, et accélère.
   if (road.mood && road.mood.until < round) delete road.mood;
   const lost = (road.beastHp ?? beast?.hp ?? 0) - (beast?.hp ?? 0);
-  if (!road.mood && lost >= NERVOUS_HURT) {
-    road.mood = { kind: 'nervous', until: round };
-    call(
-      ctx,
-      'Grand-Mère saigne et s’énerve : ordres plus difficiles, réponses plus vives.',
-      'bad',
-    );
-  }
+  // Avant le 02/01/2027, elle devenait « nerveuse » ; sa peur se lit maintenant dans la vitesse.
+  if (lost >= FRIGHT_HURT && shiftSpeed(ctx, 1))
+    call(ctx, `Grand-Mère saigne et prend peur : on file ${SPEEDS[speedOf(s)]?.name}.`, 'bad');
   if (beast) road.beastHp = beast.hp;
   if (road.zeal !== undefined && road.zeal < round) delete road.zeal;
   for (const v of road.vehicles.filter((x) => x.rigged && (x.leaving ?? 99) <= round))
     blowUp(ctx, v);
   for (const v of [...road.vehicles])
-    if (v.leaving !== undefined && v.leaving <= round && road.vehicles.includes(v))
+    if (v.leaving !== undefined && v.leaving <= round && road.vehicles.includes(v)) {
+      if (v.prey) loseHunt(ctx, `${v.name} verse au fossé, et tout ce qu’il portait avec.`);
       loseVehicle(ctx, v, v.cut ? 'reste derrière' : 'quitte la route');
+    }
   for (const v of chariotsOf(s)) if (v.leaving === round + 1) warnAboard(ctx, v);
   if (isNight(s)) nightRound(ctx, round);
   for (const v of road.vehicles)
@@ -927,6 +934,7 @@ export function roadRound(ctx: Ctx): void {
   const empty = foesOnRoad(s).length === 0;
   const next = empty && (due.length === 0 || !pursuitOf(s).convoy) ? early.slice(0, 1) : due;
   for (const a of next) bringIn(ctx, a);
+  huntRound(ctx);
   planChariots(ctx);
   const midi = s.creatures.find((c) => c.templateId === MIDI_ID && canAct(c) && !c.leftBehind);
   const words = pursuitOf(s).sermons[round];

@@ -79,6 +79,7 @@ import {
   curesOf,
   cureById,
   cureHp,
+  atSpeed,
 } from '@jeu-iso/shared';
 import Phaser from 'phaser';
 import type {
@@ -716,6 +717,8 @@ export class CombatHud extends Phaser.Scene {
       order('weave'),
       order('brake'),
       order('gallop'),
+      order('close', 'north'),
+      order('close', 'south'),
       order('swerve', 'north'),
       order('swerve', 'south'),
     ];
@@ -791,13 +794,14 @@ export class CombatHud extends Phaser.Scene {
     }
     if (gearHere(s, me, 'harpoon')) {
       const bonus = lineBonus(world, me);
-      const odds = degreeChances(bonus, LINE_DC);
+      const dc = atSpeed(s, LINE_DC);
+      const odds = degreeChances(bonus, dc);
       const pct = Math.round((odds.success + odds.critSuccess) * 100);
       const marks = lineTargets(s, me);
       add(
         `Tirer le harpon ◆◆ · ${pct} % ▸`,
         need(2) ?? (marks.length ? undefined : 'Aucun char libre à 60 ft'),
-        `Athlétisme ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${LINE_DC} : le char ne manœuvre plus pendant deux rounds, et l’on glisse jusqu’à lui pour 1 action, sans jet.`,
+        `Athlétisme ${bonus < 0 ? '−' : '+'}${Math.abs(bonus)} contre DD ${dc} : le char ne manœuvre plus pendant deux rounds, et l’on glisse jusqu’à lui pour 1 action, sans jet.`,
         () =>
           this.openPopover(
             'Quel char ?',

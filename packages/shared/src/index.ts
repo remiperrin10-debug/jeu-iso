@@ -155,6 +155,8 @@ export * from './data/drills.ts';
 export * from './data/riderStart.ts';
 export * from './road/journey.ts';
 export * from './road/mood.ts';
+export * from './road/speed.ts';
+export * from './road/hunt.ts';
 export * from './road/night.ts';
 export * from './road/pursuit.ts';
 export * from './road/stages.ts';

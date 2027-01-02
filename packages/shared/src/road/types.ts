@@ -6,6 +6,7 @@
  */
 import type { RoadWon } from './won.ts';
 import type { CureId } from '../data/cures.ts';
+import type { Speed } from './speed.ts';
 import type { DrillId } from '../data/drills.ts';
 import type { FactionId, SceneId } from '../data/scenes.ts';
 import type { Pos } from '../grid/types.ts';
@@ -82,6 +83,8 @@ export interface RoadVehicle {
   slot?: number;
   /** Qui tient les rênes de ce char. */
   driverId?: string;
+  /** Celui que l'on chasse (road/hunt.ts). */
+  prey?: boolean;
   /** Planches et grappins en place. */
   hooked?: boolean;
   /** Plus personne aux rênes, mais encore accroché : il reste tant que son équipage tient. */
@@ -332,7 +335,7 @@ export type HaltAct =
   | { do: 'travel'; to: number }
   | { do: 'leave' };
 
-export type RoadOrder = 'steady' | 'weave' | 'brake' | 'gallop' | 'swerve';
+export type RoadOrder = 'steady' | 'weave' | 'brake' | 'gallop' | 'swerve' | 'close';
 /** Allure du convoi : elle gêne les attaques de tout le monde. */
 export type RoadPace = 'steady' | 'rough' | 'bolt';
 /** Un ordre du pilote réussit toujours : faible, normal ou fort. */
@@ -554,6 +557,10 @@ export interface RoadState {
   /** Le chat des Brandon a déjà repêché quelqu'un dans ce combat. */
   catUsed?: boolean;
   mood?: BeastMood;
+  /** Allure du convoi, de 0 (au pas) à 4 (à tombeau ouvert) ; 2 par défaut (road/speed.ts). */
+  speed?: Speed;
+  /** Poursuite où c'est nous qui chassons (road/hunt.ts) : longueurs d'écart, et prise ou non. */
+  hunt?: { gap: number; taken?: boolean; gone?: boolean };
   /** Ordres ratés de suite. */
   missed?: number;
   /** Bien nourrie : une fois, elle rattrape un ordre raté. */

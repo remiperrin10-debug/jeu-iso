@@ -24,7 +24,6 @@ import {
   maxHpOf,
   moodOf,
   newCreature,
-  orderForecast,
   orderQuality,
   RIG_WORKS,
   planNextAction,
@@ -40,6 +39,7 @@ import {
   worldFor,
   templateOf,
   DRILL_GOLD,
+  speedOf,
 } from '../src/index.ts';
 import type {
   Creature,
@@ -327,23 +327,17 @@ describe('l’humeur de Grand-Mère', () => {
     expect(driveProblem(s, pilot(s), 'weave')).toBeNull();
     expect(orderQuality(s, pilot(s), 'brake').grade).toBe('normal');
   });
-  it('blessée : nerveuse, les ordres lui viennent moins bien mais les écarts sont doublés', () => {
+  it('blessée : elle prend peur et accélère (lot 5 : « nerveuse » est devenue de la vitesse)', () => {
     const s = chase();
     const beast = creature(s, s.survival?.heartId ?? '');
     road(s).beastHp = beast.hp;
     beast.hp -= 12;
     if (s.combat) s.combat.round = 2;
     road(s).order = { round: 1, by: 'garde-1', kind: 'steady' };
+    expect(speedOf(s)).toBe(2);
     roadRound(ctxOf(s));
-    expect(moodOf(s)).toBe('nervous');
-    expect(orderQuality(s, pilot(s), 'brake')).toMatchObject({
-      grade: 'normal',
-      why: ['− Grand-Mère nerveuse'],
-    });
-    turnOf(s, 'garde-1');
-    const wide = orderForecast(s, pilot(s), 'brake').moves;
-    const v = chariotsOf(s).find((x) => x.id === wide[0]?.id);
-    expect((v?.x ?? 0) - (wide[0]?.x ?? 0)).toBeGreaterThan(8);
+    expect(speedOf(s)).toBe(3);
+    expect(moodOf(s)).toBe('calm');
   });
   it('tendre, elle améliore un ordre d’un degré, une fois', () => {
     const s = turnOf(chase(), 'garde-1');

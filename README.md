@@ -866,6 +866,15 @@ Retours de Rémi du 28/12/2026.
 - Écrans : `ui/journeyPanel.ts` (la fourche), `ui/stallPanels.ts` (les étals), `ui/haltPanel.ts` (la halte).
 - Tests : `rogueRoad26.test.ts`.
 
+### Demandes du 02/01/2027, lot 5 : la vitesse, « Se rapprocher », la traque
+
+- **Vitesse** (`road/speed.ts`, `road.speed`) : cinq allures, de « au pas » à « à tombeau ouvert » ; on part à la troisième. Galoper monte d'un cran, freiner en descend d'un. Par cran au-dessus ou au-dessous : ±2 aux DD de la route (sauts, secousses, bord, arche, filin, tremplin) et ±1 dé aux chocs (embardée, heurt, arche, collision), pour tout le monde. Le bandeau la montre.
+- **« Nerveuse » n'existe plus** : Grand-Mère blessée (8 PV ou plus dans le round) prend peur et accélère d'un cran. « Tendre » reste.
+- **« Se rapprocher » au nord ou au sud** (1 action) : le convoi se colle à un char du large, pour l'aborder. Si ce char venait aussi, c'est la collision : 3d8 au char et au wagon (à bonne allure), et chute possible de part et d'autre. L'aperçu l'annonce.
+- **La traque** (`road/hunt.ts`, `Pursuit.hunt`) : La Recette (actes I et II) et Le Reliquaire (actes II et III). La proie a 3 ou 4 longueurs d'avance ; grand train, on en gagne une par round, à tombeau ouvert deux, et une de mieux sans escorte sur la route. À zéro, elle roule au large, à hauteur. Gagné quand son conducteur est hors de combat avec un des nôtres à bord : cadeau riche. Si elle verse, ou si les rounds s'écoulent, elle est perdue : on passe quand même, avec un petit cadeau. La fourche dit « C'est vous qui chassez ». Jamais une élite, pas de char accroché au départ.
+- **Roues** plus grandes, à l'avant et à l'arrière des wagons et des chars (`render/roadView.ts`).
+- Tests : `rogueRoad27.test.ts`.
+
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 
 - **Noms** : le mode s'appelle Rogue Riders ; le héros y est le Capitaine, les recrues sont les Riders. Seuls les textes changent : `road/`, `?route=midi`, la clé `jeuIso.route`, la table du classement et les tests `rogueRoad*` gardent leur nom. La survie garde « héros » et « renforts ».

@@ -424,12 +424,9 @@
 }
 .rr-order-list {
   display: grid;
-  grid-template-columns: repeat(6, minmax(150px, 200px));
+  grid-template-columns: repeat(4, minmax(190px, 300px));
   gap: 6px;
   padding: 8px;
-}
-.rr-order-list.five {
-  grid-template-columns: repeat(5, minmax(150px, 220px));
 }
 .rr-order {
   position: relative;
@@ -1879,4 +1876,31 @@ button.rr-place:focus-visible,
 }
 .st-riders .rr-recruit > .gp-btn {
   align-self: center;
+}
+.rr-notches {
+  display: inline-flex;
+  gap: 2px;
+  margin: 0 5px;
+}
+.rr-notches i {
+  width: 5px;
+  height: 12px;
+  background: #3a2c1b;
+}
+.rr-notches i.on {
+  background: #d8a24a;
+}
+.rr-speed.warn .rr-notches i.on {
+  background: #e0643f;
+}
+.rr-speed.ok .rr-notches i.on {
+  background: #8fbf6a;
+}
+.fk-row em.fk-hunt {
+  color: #f0a860;
+  font-size: 15px;
+  font-style: normal;
+}
+.rr-hunt {
+  color: #f0c487;
 }

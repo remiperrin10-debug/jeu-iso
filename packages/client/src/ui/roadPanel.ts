@@ -59,6 +59,11 @@ import {
   workCost,
   attacksOf,
   strikingOf,
+  speedOf,
+  speedText,
+  huntText,
+  SPEEDS,
+  SPEED_DC,
 } from '@jeu-iso/shared';
 import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
@@ -112,6 +117,8 @@ const CHOICES: readonly (readonly [RoadOrder, RoadSide?])[] = [
   ['weave'],
   ['brake'],
   ['gallop'],
+  ['close', 'north'],
+  ['close', 'south'],
   ['swerve', 'north'],
   ['swerve', 'south'],
 ];
@@ -238,9 +245,9 @@ export class RoadPanel {
       this.tool = tool;
       this.refresh();
     });
-    // 1 à 6 : l'ordre du pilote, tant que la fenêtre est ouverte.
+    // 1 à 8 : l'ordre du pilote, tant que la fenêtre est ouverte.
     window.addEventListener('keydown', (e) => {
-      const n = /^(?:Digit|Numpad)([1-6])$/.exec(e.code)?.[1];
+      const n = /^(?:Digit|Numpad)([1-8])$/.exec(e.code)?.[1];
       if (!n || e.repeat || this.choices.length === 0) return;
       if (e.target instanceof HTMLInputElement) return;
       const c = this.choices[Number(n) - 1];
@@ -844,6 +851,39 @@ export class RoadPanel {
   // ------------------------------------------------------------------------------------------
   // Le bandeau de la poursuite
 
+  /** L'allure : cinq crans, et ce qu'elle change pour tout le monde. */
+  private speedChip(s: GameState): HTMLElement | null {
+    if (pursuitOf(s).scene) return null;
+    const n = speedOf(s);
+    return h(
+      'span',
+      {
+        class: `rr-item rr-speed${n > 2 ? ' warn' : n < 2 ? ' ok' : ''}`,
+        title: `${speedText(n) || 'DD et chocs normaux'}. Galoper monte d’un cran, freiner en descend d’un ; Grand-Mère blessée prend peur et accélère. Cela vaut pour tout le monde.`,
+      },
+      h('b', {}, SPEEDS[n]?.short ?? ''),
+      h(
+        'span',
+        { class: 'rr-notches' },
+        ...SPEEDS.map((_, i) => h('i', { class: i <= n ? 'on' : '' })),
+      ),
+      n === 2 ? null : `DD ${n > 2 ? '+' : '−'}${Math.abs(n - 2) * SPEED_DC}`,
+    );
+  }
+
+  /** La traque : à combien est la proie. */
+  private huntChip(s: GameState): HTMLElement | null {
+    const t = huntText(s);
+    if (!t) return null;
+    const name = pursuitOf(s).hunt?.prey.name ?? 'La proie';
+    return h(
+      'span',
+      { class: 'rr-item rr-hunt', title: `${name}. ${t.text}` },
+      h('b', {}, 'La proie'),
+      t.short,
+    );
+  }
+
   private drawStrip(s: GameState): void {
     const road = s.road;
     if (!road) return;
@@ -880,11 +920,11 @@ export class RoadPanel {
           'Grand-Mère',
           this.gauge(beast?.dead ? 0 : (beast?.hp ?? 0), max),
           `${beast?.dead ? 0 : (beast?.hp ?? 0)}`,
-          mood === 'calm'
-            ? null
-            : h('span', { class: mood === 'tender' ? 'ok' : 'warn' }, MOODS[mood].name),
+          mood === 'tender' ? h('span', { class: 'ok' }, MOODS[mood].name) : null,
           pace,
         ),
+        this.speedChip(s),
+        this.huntChip(s),
         h(
           'span',
           { class: 'rr-item rr-minis' },
@@ -927,6 +967,14 @@ export class RoadPanel {
               { class: 'rr-next' },
               h('b', {}, ELITES[road.elite].name),
               ` ${ELITES[road.elite].rule}`,
+            )
+          : null,
+        huntText(s)
+          ? h(
+              'div',
+              { class: 'rr-next' },
+              h('b', {}, p.hunt?.prey.name ?? ''),
+              ` ${huntText(s)?.text ?? ''}`,
             )
           : null,
         p.convoy ? this.convoyLine(s) : null,
@@ -1194,7 +1242,7 @@ export class RoadPanel {
       ),
       h(
         'div',
-        { class: `rr-order-list${bound ? ' five' : ''}` },
+        { class: 'rr-order-list' },
         ...CHOICES.filter(([kind]) => !bound || kind !== 'steady').map(card),
       ),
       rule,

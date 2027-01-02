@@ -96,6 +96,8 @@ export function moraleWatch(ctx: Ctx): void {
     const gave: Creature[] = [];
     for (const c of s.creatures.filter(fighting)) {
       if ((c.nerve ?? 0) >= why || !canAct(c)) continue;
+      // Sur la proie, on ne lâche pas la caisse.
+      if (c.mapId === ROAD_MAP && vehicleAt(s, c.pos)?.prey) continue;
       c.nerve = why;
       const { flee, yields } = nerveOf(ctx, c);
       if (!flee && !yields) continue;

@@ -58,6 +58,14 @@ export interface Pursuit {
   scene?: SceneId;
   /** Un convoi ennemi roule au sud, wagon contre wagon (data/convoys.ts). */
   convoy?: 'douane' | 'avant';
+  /** C'est nous qui chassons (road/hunt.ts) : la proie, son avance, et ce que l'on en raconte. */
+  hunt?: {
+    prey: Omit<Arrival, 'round'>;
+    /** Longueurs d'avance au départ. */
+    gap: number;
+    taken: string;
+    gone: string;
+  };
   /** Ce qui remplace le cri des Cavaliers. */
   cry?: string;
   /** Ce que dit leur chef, avant le premier coup. */
@@ -1437,6 +1445,124 @@ export const PURSUITS: readonly Pursuit[] = [
         crew: [ACROBAT, STRONGMAN, ACROBAT],
         extra: true,
         notice: 'Un dernier char, au sud. Le clown blanc conduit, et il ne sourit pas.',
+      },
+    ],
+  },
+  {
+    id: 'recette',
+    name: 'La Recette',
+    goal: 'la barrière du péage',
+    danger: 2,
+    summary:
+      'Un fourgon de la Compagnie file devant avec la recette du péage. Cette fois, c’est vous qui chassez : rattrapez-le, montez à bord, et prenez-lui les rênes avant la barrière.',
+    rounds: 10,
+    arches: [],
+    bridges: [],
+    pulpit: 99,
+    loot: { works: 8 },
+    cry: 'Ils nous suivent ! Ils nous suivent vraiment !',
+    start:
+      'Le fourgon vous a vus. Il fouette. Dix rounds avant la barrière : il faut aller plus vite que lui.',
+    passed: 'La barrière se referme.',
+    sermons: {},
+    hunt: {
+      gap: 3,
+      prey: {
+        id: 'proie',
+        kind: 'lourd',
+        name: 'Le fourgon de la recette',
+        side: 'south',
+        rear: 1,
+        crew: [DRIVER_ID, FOREMAN, SHIELD, BOLT],
+      },
+      taken:
+        'Le fourgon ralentit, puis s’arrête, très poliment. Dans le coffre, tout est compté, rangé, étiqueté. Il ne manque que le reçu.',
+      gone: 'La barrière retombe derrière le fourgon. À la fenêtre, quelqu’un vous tend un formulaire de réclamation.',
+    },
+    arrivals: [
+      {
+        id: 'char-1',
+        round: 1,
+        kind: 'char',
+        name: 'Char d’escorte',
+        side: 'north',
+        rear: 1,
+        crew: [DRIVER_ID, SHIELD, BOLT, BOLT],
+      },
+      PROMISED,
+      {
+        id: 'char-2',
+        round: 3,
+        kind: 'char',
+        name: 'Char de la relève',
+        side: 'south',
+        rear: 0,
+        crew: [DRIVER_ID, SHIELD, SHIELD, BOLT],
+        notice: 'Un second char d’escorte se laisse glisser, par le sud.',
+      },
+    ],
+  },
+  {
+    id: 'reliquaire',
+    name: 'Le Reliquaire',
+    goal: 'le temple de Midi',
+    danger: 3,
+    summary:
+      'Un char lourd du Zénith emporte une châsse dorée, et un éclat de dieu dedans. Cette fois, c’est vous qui chassez : rattrapez-le, montez à bord, et prenez-lui les rênes avant le temple.',
+    rounds: 11,
+    arches: [5],
+    bridges: [],
+    pulpit: 99,
+    loot: { works: 11 },
+    cry: 'On nous prend le soleil !',
+    start:
+      'La châsse brille trop pour se cacher. Onze rounds avant le temple : il faut aller plus vite.',
+    passed: 'Les portes du temple se referment.',
+    sermons: { 4: 'Laissez-les courir. Ils croient que c’est un trésor. C’est un os.' },
+    hunt: {
+      gap: 4,
+      prey: {
+        id: 'proie',
+        kind: 'lourd',
+        name: 'Le Reliquaire',
+        side: 'north',
+        rear: 1,
+        crew: [DRIVER_ID, LANCER, LANCER, CRIER_ID, CAVALIER],
+      },
+      taken:
+        'Le char s’arrête. Personne n’ouvre la châsse tout de suite. Dedans, c’est tiède, et cela bat encore un peu.',
+      gone: 'Les portes dorées se referment sur la châsse. Toute la nuit, on entend chanter.',
+    },
+    arrivals: [
+      {
+        id: 'char-1',
+        round: 1,
+        kind: 'char',
+        name: 'Char de la garde',
+        side: 'south',
+        rear: 1,
+        crew: [DRIVER_ID, CAVALIER, CAVALIER, LANCER],
+      },
+      PROMISED,
+      {
+        id: 'char-2',
+        round: 2,
+        kind: 'char',
+        name: 'Char aux encensoirs',
+        side: 'north',
+        rear: 0,
+        crew: [DRIVER_ID, CAVALIER, SPITTER, TORCH_ID],
+        notice: 'Un char se laisse glisser par le nord, une Mèche à bord.',
+      },
+      {
+        id: 'char-3',
+        round: 5,
+        kind: 'char',
+        name: 'Char des pénitents',
+        side: 'south',
+        rear: 0,
+        crew: [DRIVER_ID, CAVALIER, LANCER, CAVALIER],
+        notice: 'Le dernier char d’escorte freine pour vous barrer la route, par le sud.',
       },
     ],
   },

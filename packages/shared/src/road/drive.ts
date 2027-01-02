@@ -4,9 +4,10 @@
  * Conduire (GM Core p. 212) demande en principe un jet de Nature contre le DD de la bête. Choix du
  * jeu (demande de Rémi, 01/01/2027) : plus de jet. Un ordre réussit toujours ; ce qui change, c'est
  * sa qualité, faible, normale ou forte, selon qui tient les rênes et ce qui pèse sur l'ordre (le même
- * deux rounds de suite, Grand-Mère nerveuse, un pilote formé…). C'est d'abord l'affaire du pilote, un
+ * deux rounds de suite, un pilote formé…). C'est d'abord l'affaire du pilote, un
  * allié : il ouvre chaque round, et le joueur choisit ce qu'il ordonne.
  */
+import { huntForecast } from './hunt.ts';
 import type { Ctx } from '../combat/core.ts';
 import { adjustDamage, applyDamage, fail, log, rollDice } from '../combat/core.ts';
 import { maxHpOf } from '../combat/conditions.ts';
@@ -35,9 +36,20 @@ import {
   vehicleSize,
   wagonAtSlot,
   working,
+  vehicleAt,
 } from './layout.ts';
 import { isCar } from './foeConvoy.ts';
-import { NERVOUS_DC, moodOf } from './mood.ts';
+import {
+  CRUISE,
+  SPEEDS,
+  atSpeed,
+  haste,
+  impactDice,
+  shiftSpeed,
+  speedAfter,
+  speedOf,
+  speedText,
+} from './speed.ts';
 import { manoeuvreText, onEdge, unhook } from './pursuit.ts';
 import { NIGHT_BACK, isNight, setNight } from './night.ts';
 import type {
@@ -73,12 +85,17 @@ export const ORDERS: Readonly<Record<RoadOrder, { name: string; cost: number; te
   brake: {
     name: 'Freiner',
     cost: 1,
-    text: 'Les chars qui ne sont pas accrochés sont emportés une position plus loin vers l’avant. Fort : deux positions. Faible : un seul char. Ils font quand même ce qu’ils avaient annoncé, là où ils arrivent. Freiner et galoper comptent ensemble : deux fois de suite, l’ordre faiblit.',
+    text: 'Une allure de moins : sauts et secousses plus faciles, chocs moins forts. Les chars qui ne sont pas accrochés sont emportés une position plus loin vers l’avant. Fort : deux positions. Faible : un seul char. Ils font quand même ce qu’ils avaient annoncé, là où ils arrivent. Freiner et galoper comptent ensemble : deux fois de suite, l’ordre faiblit.',
   },
   gallop: {
     name: 'Lancer au galop',
     cost: 2,
-    text: 'Les chars qui ne sont pas accrochés perdent une position. Fort : deux positions. Faible : un seul char. Ils font quand même ce qu’ils avaient annoncé, là où ils arrivent. −2 aux attaques de tous jusqu’à la fin du round. Freiner et galoper comptent ensemble : deux fois de suite, l’ordre faiblit.',
+    text: 'Une allure de plus : sauts et secousses plus durs, chocs plus forts, pour tout le monde. Les chars qui ne sont pas accrochés perdent une position. Fort : deux positions. Faible : un seul char. Ils font quand même ce qu’ils avaient annoncé, là où ils arrivent. −2 aux attaques de tous jusqu’à la fin du round. Freiner et galoper comptent ensemble : deux fois de suite, l’ordre faiblit.',
+  },
+  close: {
+    name: 'Se rapprocher',
+    cost: 1,
+    text: 'Le convoi se colle à un char encore au large, de ce côté : vous pouvez l’aborder, et lui aussi. Fort : deux chars. Faible : les vôtres au bord font Réflexes DD 13, ou tombent à terre. S’il venait justement se coller, on se percute : des dégâts au char et au wagon, selon la vitesse, et chacun à son bord, ou au vôtre de ce côté, peut tomber.',
   },
   swerve: {
     name: 'Embardée',
@@ -148,7 +165,6 @@ export function orderQuality(s: GameState, c: Creature, order: RoadOrder): Order
   // Le Sifflet d'os de Treize : ses ordres à elle ne faiblissent pas à se répéter.
   const repeats = isRepeat(s, order) && !p.fickle && !isBound(s, c);
   add('le même ordre deux fois de suite', repeats ? REPEAT_WEIGHT : 0);
-  add('Grand-Mère nerveuse', moodOf(s) === 'nervous' ? NERVOUS_DC : 0);
   // De loin, elle entend moins bien (Treize) ; sauf avec le flair.
   add('ordre donné de loin', isBound(s, c) && !hasTrait(s, 'flair') ? WORD_WEIGHT : 0);
   add('rênes neuves', hasCard(s, 'renes') ? -2 : 0);
@@ -197,24 +213,36 @@ export function driveProblem(
   if (s.combat.actionsLeft < cost) return `Il faut ${cost} action${cost > 1 ? 's' : ''}.`;
   if (isNight(s)) {
     if (order === 'brake') return 'Freiner ? Avec la nuit derrière ?';
+    if (order === 'close') return 'Se rapprocher de quoi ? Il fait noir.';
     if (order === 'swerve' && !side) return 'De quel côté ?';
     if (order === 'swerve' && !edgeFoes(s, side).length)
       return `Personne à faire tomber au ${side === 'north' ? 'nord' : 'sud'}.`;
     return null;
+  }
+  if (order === 'close') {
+    if (!side) return 'De quel côté ?';
+    return reachable(s, side).length > 0
+      ? null
+      : chariotsOf(s).some((v) => v.side === side && v.lane === 'far')
+        ? 'Pas la place de s’y coller ce round-ci : un autre char gêne.'
+        : `Aucun char à rejoindre au ${side === 'north' ? 'nord' : 'sud'}.`;
   }
   if (order === 'swerve') {
     if (!side) return 'De quel côté ?';
     if (!chariotsOf(s).some((v) => v.side === side && v.lane === 'near'))
       return `Aucun char collé au ${side === 'north' ? 'nord' : 'sud'}.`;
   }
-  if ((order === 'brake' || order === 'gallop') && !chariotsOf(s).some(isLoose))
-    return 'Aucun char à distancer.';
+  // Changer d'allure sert toujours, même sans char à distancer.
+  if (order === 'brake' && speedOf(s) === 0 && !chariotsOf(s).some(isLoose))
+    return 'On est déjà au pas.';
+  if (order === 'gallop' && speedOf(s) === 4 && !chariotsOf(s).some(isLoose))
+    return 'Elle ne peut pas aller plus vite.';
   return null;
 }
 
 /** De combien de positions les chars glissent ; un ordre faible n'en emporte qu'un. */
-const slipReach = (s: GameState, grade: OrderGrade): { far: number; max: number } => ({
-  far: grade === 'strong' || moodOf(s) === 'nervous' ? 2 : 1,
+const slipReach = (grade: OrderGrade): { far: number; max: number } => ({
+  far: grade === 'strong' ? 2 : 1,
   max: grade === 'weak' ? 1 : Infinity,
 });
 
@@ -286,8 +314,18 @@ export function drive(ctx: Ctx, c: Creature, order: RoadOrder, side?: RoadSide):
     swerve(ctx, side ?? 'north', swerveDice(s, grade));
     return;
   }
-  const { far, max } = slipReach(s, grade);
+  if (order === 'close') {
+    pullClose(ctx, side ?? 'north', grade);
+    return;
+  }
+  const { far, max } = slipReach(grade);
   if (order === 'gallop' && rough) road.pace = 'rough';
+  if (shiftSpeed(ctx, order === 'gallop' ? 1 : -1))
+    log(
+      ctx,
+      'info',
+      `On roule ${SPEEDS[speedOf(s)]?.name}${haste(s) ? ` : ${speedText(speedOf(s))}` : ''}.`,
+    );
   if (isNight(s)) {
     const back = grade === 'weak' ? Math.ceil(NIGHT_BACK / 2) : NIGHT_BACK * far;
     setNight(ctx, (road.dark ?? 99) + back);
@@ -423,6 +461,28 @@ export function orderForecast(
     ];
     lines.push(`Sur le convoi : ${gains.join(', ')}`);
   }
+  if (order === 'gallop' || order === 'brake') {
+    const next = speedAfter(s, order === 'gallop' ? 1 : -1);
+    if (next !== speedOf(s))
+      lines.push(`Allure : ${SPEEDS[next]?.name}${next === CRUISE ? '' : ` (${speedText(next)})`}`);
+  }
+  if (['steady', 'gallop', 'brake'].includes(order)) {
+    const then = speedAfter(s, order === 'gallop' ? 1 : order === 'brake' ? -1 : 0);
+    const line = huntForecast(s, then - speedOf(s));
+    if (line) lines.push(line);
+  }
+  if (order === 'close' && side) {
+    for (const v of reachable(s, side).slice(0, grade === 'strong' ? 2 : 1)) {
+      moves.push({ id: v.id, x: v.x, y: laneY(v.kind as ChariotKind, side, 'near') });
+      lines.push(
+        v.plan?.kind === 'close'
+          ? `${v.name} venait se coller : choc, ${impactDice(s, CRASH_DICE)}d8 au char et au wagon, et gare à la chute`
+          : `${v.name} : collé au convoi, à hauteur ${slotName(s, v.slot ?? 0)}`,
+      );
+    }
+    if (grade === 'weak')
+      lines.push(`Les vôtres au bord : Réflexes DD ${atSpeed(s, 13)} ou à terre`);
+  }
   if (isNight(s) && order !== 'steady') {
     if (order === 'weave')
       lines.push(
@@ -432,7 +492,7 @@ export function orderForecast(
       );
     if (order === 'gallop')
       lines.push(
-        `La nuit recule de ${grade === 'weak' ? Math.ceil(NIGHT_BACK / 2) : NIGHT_BACK * slipReach(s, grade).far} cases`,
+        `La nuit recule de ${grade === 'weak' ? Math.ceil(NIGHT_BACK / 2) : NIGHT_BACK * slipReach(grade).far} cases`,
         ...(talent.smooth ? [] : ['−2 aux attaques de tous ce round']),
       );
     if (order === 'swerve') {
@@ -450,12 +510,12 @@ export function orderForecast(
     const fuses = s.road?.fuses.length ?? 0;
     lines.push(
       ready > 0
-        ? `${some(ready, 'Cavalier prêt à sauter risque', 'Cavaliers prêts à sauter risquent')} la chute`
+        ? `${some(ready, 'ennemi prêt à sauter risque', 'ennemis prêts à sauter risquent')} la chute`
         : 'Personne n’est prêt à sauter',
     );
     if (fuses > 0) lines.push(`${some(fuses, 'Mèche allumée aussi', 'Mèches allumées aussi')}`);
     if (list.some((v) => v.hooked)) lines.push('Sur des planches, on passe sans jet');
-    lines.push(`Sauts au DD ${BOARD_DC + WEAVE_SHIFT[grade]}, les vôtres aussi`);
+    lines.push(`Sauts au DD ${atSpeed(s, BOARD_DC + WEAVE_SHIFT[grade])}, les vôtres aussi`);
   }
   if (order === 'brake' || order === 'gallop') {
     // On rejoue la glissade sur une copie.
@@ -465,7 +525,7 @@ export function orderForecast(
       ...s,
       road: { ...road, vehicles: road.vehicles.map((v) => ({ ...v })) },
     };
-    const { far, max } = slipReach(s, grade);
+    const { far, max } = slipReach(grade);
     const by = (order === 'brake' ? -1 : 1) * far;
     const free = slipOrder(copy, by, max);
     for (const v of free) {
@@ -499,16 +559,74 @@ export function orderForecast(
         `${v.name} : ${swerveDice(s, grade)}d8${v.hooked ? ', grappins arrachés' : ''}, ${n} à bord risque${n > 1 ? 'nt' : ''} la chute`,
       );
     }
-    lines.push('Les vôtres : Réflexes DD 13 ou à terre, −2 aux attaques de tous');
+    lines.push(`Les vôtres : Réflexes DD ${atSpeed(s, 13)} ou à terre, −2 aux attaques de tous`);
   }
   return { lines, moves };
 }
 
 const swerveDice = (s: GameState, grade: OrderGrade): number =>
-  SWERVE_DICE +
-  (grade === 'strong' ? 2 : grade === 'weak' ? -2 : 0) +
-  (hasCard(s, 'embardee') ? 2 : 0) +
-  (working(s, 'belier') ? (working(s, 'belier')?.up === 'a' ? 4 : 2) : 0);
+  impactDice(
+    s,
+    SWERVE_DICE +
+      (grade === 'strong' ? 2 : grade === 'weak' ? -2 : 0) +
+      (hasCard(s, 'embardee') ? 2 : 0) +
+      (working(s, 'belier') ? (working(s, 'belier')?.up === 'a' ? 4 : 2) : 0),
+  );
+
+/** Deux véhicules qui se cherchent, et se trouvent : en d8, avant la vitesse. */
+const CRASH_DICE = 3;
+/** Chars du large, de ce côté, que l'on peut rejoindre ; la proie d'abord, puis les plus proches du milieu. */
+export function reachable(s: GameState, side: RoadSide): RoadVehicle[] {
+  const middle = lastSlot(s) / 2;
+  return chariotsOf(s)
+    .filter(
+      (v) =>
+        isLoose(v) &&
+        v.side === side &&
+        v.lane === 'far' &&
+        (v.leaving === undefined || !!v.prey) &&
+        !!wagonAtSlot(s, v.slot ?? 0) &&
+        roomFor(s, v, v.x, laneY(v.kind as ChariotKind, side, 'near')),
+    )
+    .sort(
+      (a, b) =>
+        Number(!!b.prey) - Number(!!a.prey) ||
+        Math.abs((a.slot ?? 0) - middle) - Math.abs((b.slot ?? 0) - middle),
+    );
+}
+
+/** « Se rapprocher » : le convoi va chercher un char encore au large (demande de Rémi, 02/01/2027). */
+function pullClose(ctx: Ctx, side: RoadSide, grade: OrderGrade): void {
+  const s = ctx.s;
+  const edge = onEdge(side);
+  const ours = s.creatures.filter((c) => c.mapId === ROAD_MAP && !c.dead && edge(c));
+  for (const v of reachable(s, side).slice(0, grade === 'strong' ? 2 : 1)) {
+    const met = v.plan?.kind === 'close';
+    v.lane = 'near';
+    moveVehicle(ctx, v, v.x, laneY(v.kind as ChariotKind, side, 'near'));
+    if (!met) {
+      call(ctx, `Le convoi se colle à ${v.name}.`, 'good');
+      continue;
+    }
+    // Il venait aussi : aucun des deux n'a freiné.
+    v.plan = { kind: 'hold' };
+    call(ctx, `${v.name} venait se coller aussi : le choc !`, 'bad');
+    const roll = rollDice(ctx, impactDice(s, CRASH_DICE), 8);
+    const wagon = wagonAtSlot(s, v.slot ?? 0);
+    const aboard = ridersOf(s, v);
+    hurtVehicle(ctx, v, roll.total, 'Le choc');
+    if (wagon) hurtVehicle(ctx, wagon, roll.total, 'Le choc');
+    jolt(ctx, aboard, DRIVE_DC, 'Choc', (c) => atRim(v, c));
+    jolt(
+      ctx,
+      wagon ? ours.filter((c) => vehicleAt(s, c.pos) === wagon) : [],
+      BOARD_DC,
+      'Choc',
+      edge,
+    );
+  }
+  if (grade === 'weak') jolt(ctx, ours, 13, 'Écart');
+}
 
 function swerve(ctx: Ctx, side: RoadSide, dice: number): void {
   const s = ctx.s;

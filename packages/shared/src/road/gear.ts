@@ -3,6 +3,7 @@
  * un tremplin (on bondit jusqu'à la bande lointaine) ou un harpon à filin (on tient le char, et
  * l'on glisse jusqu'à lui). Prix, portées et DD sont des choix du jeu.
  */
+import { atSpeed } from './speed.ts';
 import type { Ctx } from '../combat/core.ts';
 import { fail, log, occupant, rollCheck, setProne } from '../combat/core.ts';
 import { WAGONS } from '../data/wagons.ts';
@@ -92,7 +93,10 @@ export function rampSkill(
   world: World,
   c: Creature,
 ): { label: string; bonus: number; dc: number } {
-  return { ...boardSkill(world, c), dc: isWeaving(s) ? Math.max(RAMP_DC, weaveDc(s)) : RAMP_DC };
+  return {
+    ...boardSkill(world, c),
+    dc: isWeaving(s) ? Math.max(atSpeed(s, RAMP_DC), weaveDc(s)) : atSpeed(s, RAMP_DC),
+  };
 }
 
 export function launch(ctx: Ctx, c: Creature, how: 'ramp' | 'line', to: Pos): void {
@@ -145,7 +149,7 @@ export function shootLine(ctx: Ctx, c: Creature, vehicleId: string): void {
     ctx,
     c,
     [{ label: 'Athlétisme', value: lineBonus(ctx.world, c) }],
-    LINE_DC,
+    atSpeed(s, LINE_DC),
     { label: 'Harpon à filin' },
   );
   if (degree !== 'success' && degree !== 'critSuccess') {

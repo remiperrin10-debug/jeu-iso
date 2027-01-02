@@ -5,6 +5,7 @@
  * point d'héroïsme pour se rattraper à l'arrière du convoi, à terre ; sinon il manque le reste du
  * combat. Un garde est perdu pour la partie, un ennemi est éliminé.
  */
+import { atSpeed } from './speed.ts';
 import type { Ctx, ModifierPart } from '../combat/core.ts';
 import {
   adjustDamage,
@@ -225,7 +226,7 @@ export function fallOffRoad(ctx: Ctx, c: Creature, edge: Pos): void {
         ctx,
         c,
         [...saveParts(ctx.world, c, 'reflex', 0, true), ...braced(ctx.s, c), ...footing(ctx.s, c)],
-        GRAB_EDGE_DC,
+        atSpeed(ctx.s, GRAB_EDGE_DC),
         {
           label: 'Se rattraper au bord',
         },
@@ -439,7 +440,7 @@ export function jolt(
         ...saveParts(ctx.world, c, 'reflex', 0, true),
         ...(rail ? [{ label: 'rambardes', value: 2 }] : braced(ctx.s, c)),
       ],
-      dc,
+      atSpeed(ctx.s, dc),
       { label },
     );
     if (degree === 'critFailure' && edgeFalls(c) && !rail) fallOffRoad(ctx, c, toPos(c.pos));

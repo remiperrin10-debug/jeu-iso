@@ -31,6 +31,7 @@ import {
   nightAdvance,
   sceneOf,
   vehicleSize,
+  speedOf,
 } from '@jeu-iso/shared';
 import { FONT_TEXT, FONT_TITLE } from './skin.ts';
 import { waspCell } from './roadPoints.ts';
@@ -53,6 +54,9 @@ interface Dust {
 
 /** Aperçu d'un ordre du pilote : ce que ses chars feraient. */
 const ORDER_COLOR = 0x8fe36b;
+
+/** Vitesse du sol, par allure (road/speed.ts). */
+const ROLL = [0.5, 0.75, 1, 1.35, 1.75] as const;
 
 export class RoadView {
   private readonly scene: Phaser.Scene;
@@ -176,11 +180,8 @@ export class RoadView {
     this.ground.setAct(actOf(road?.trip));
     const want =
       road?.step === 'chase' && !road.scene
-        ? road.pace === 'bolt'
-          ? 17
-          : road.pace === 'rough'
-            ? 14
-            : 10
+        ? // L'allure se voit : la route défile plus ou moins vite.
+          (road.pace === 'bolt' ? 15 : road.pace === 'rough' ? 12 : 10) * ROLL[speedOf(state)]
         : road?.step === 'offer'
           ? 5
           : 0;
@@ -377,8 +378,17 @@ export class RoadView {
       }
       const lead = v.kind === 'plateau' || !isWagon(v) ? 0 : 1;
       const side = at.y + h - 0.5;
-      const r = isWagon(v) ? 0.72 : 0.6;
-      const spots = isWagon(v) ? [lead + 0.6, lead + 2.9, w - 1.1] : [0.4, w - 1.4];
+      // Grandes roues de chariot (demande de Rémi, 02/01/2027) : plus hautes que le plancher, et celle
+      // de derrière plus grande que celle de devant.
+      const spots: [number, number][] = isWagon(v)
+        ? [
+            [lead + 0.8, 1],
+            [w - 1.5, 1.22],
+          ]
+        : [
+            [0.4, 0.78],
+            [w - 1.5, 0.9],
+          ];
       // Ombre portée sur la route.
       const s = [
         gridToScreen(at.x + lead - 0.4, side, 0),
@@ -387,13 +397,14 @@ export class RoadView {
         gridToScreen(at.x + lead, side + 0.7, 0),
       ];
       g.fillStyle(0x0e0807, 0.35).fillPoints(s, true);
-      spots.forEach((dx, i) =>
+      spots.forEach(([dx, r], i) =>
         this.art.wheel(
           `${v.id}-roue-${i}`,
           gridToScreen(at.x + dx, side + 0.04, 0),
           r,
           this.phase / r,
-          depthOf(Math.round(at.x) + w + 1, Math.round(at.y) + h - 1, DECK, false) + 2.1,
+          // À hauteur de sa propre roue : un char collé devant, et qui s'y tient, passe devant elle.
+          depthOf(Math.round(at.x + dx) + 1, Math.round(at.y) + h - 1, DECK, false) + 4,
         ),
       );
       // Vue à plat : il n'y a pas de côtés à montrer.

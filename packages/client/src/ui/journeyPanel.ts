@@ -151,11 +151,16 @@ function fightRow(x: Stop, act: 1 | 2 | 3): HTMLElement | null {
       h(
         'i',
         {},
-        p.scene ? 'Le combat, à l’arrêt' : `La poursuite, ${p.rounds} rounds`,
+        p.scene
+          ? 'Le combat, à l’arrêt'
+          : p.hunt
+            ? `La traque, ${p.rounds} rounds`
+            : `La poursuite, ${p.rounds} rounds`,
         pips(danger),
         DANGER[danger] ?? '',
       ),
       h('b', {}, p.name),
+      p.hunt ? h('em', { class: 'fk-hunt' }, 'C’est vous qui chassez') : null,
       h('small', {}, p.summary),
       elite
         ? h(
@@ -173,7 +178,11 @@ function fightRow(x: Stop, act: 1 | 2 | 3): HTMLElement | null {
             RIDER_TALES[x.quest].quest.text,
           )
         : null,
-      h('small', { class: 'plus' }, `À gagner : ${gainOf(p, act)}.`),
+      h(
+        'small',
+        { class: 'plus' },
+        `À gagner : ${gainOf(p, act)}${p.hunt ? ', et un cadeau riche si vous prenez le char. S’il s’échappe, un petit cadeau.' : '.'}`,
+      ),
     ),
   );
 }

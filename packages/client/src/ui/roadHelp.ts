@@ -57,7 +57,7 @@ const convoy: readonly Shape[] = [
 const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] = [
   {
     title: '1. Passer, pas tout tuer',
-    text: 'Une poursuite dure un nombre de rounds. Tenez jusqu’au bout, avec Grand-Mère debout et votre Capitaine à bord : vous êtes passés.',
+    text: 'Une poursuite dure un nombre de rounds. Tenez jusqu’au bout, avec Grand-Mère debout et votre Capitaine à bord : vous êtes passés. Dans une traque, c’est l’inverse : rattrapez la proie, montez à bord, mettez son conducteur hors de combat.',
     art: [
       road,
       ...convoy,
@@ -68,7 +68,7 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
   },
   {
     title: '2. Les rênes',
-    text: 'Au début du round, vous choisissez l’ordre du pilote. Il réussit toujours : faible, normal ou fort, selon le pilote. Le même ordre deux rounds de suite faiblit ; freiner et galoper comptent ensemble. Le pilote est sur le dos de Grand-Mère : personne ne peut le viser, mais c’est elle qui prend les coups.',
+    text: 'Au début du round, vous choisissez l’ordre du pilote. Il réussit toujours : faible, normal ou fort, selon le pilote. Le même ordre deux rounds de suite faiblit ; freiner et galoper comptent ensemble. Le pilote est sur le dos de Grand-Mère : personne ne peut le viser, mais c’est elle qui prend les coups. Galoper fait monter l’allure, freiner la fait baisser : plus on va vite, plus les jets de la route sont durs, et plus les chocs font mal, pour tout le monde.',
     art: [
       road,
       ...convoy,
@@ -134,7 +134,7 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
 ];
 
 export const ROAD_KEYS: readonly (readonly [string, string])[] = [
-  ['1 à 6', 'l’ordre du pilote, quand sa fenêtre est ouverte'],
+  ['1 à 8', 'l’ordre du pilote, quand sa fenêtre est ouverte'],
   ['G', 'parler à Grand-Mère, ou prendre les rênes'],
   ['E', 'le grand geste du Capitaine (le moulinet)'],
   ['R', 'se relever'],

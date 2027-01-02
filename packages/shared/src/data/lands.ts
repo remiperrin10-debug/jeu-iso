@@ -159,6 +159,14 @@ export const ROAD_OMENS: Readonly<Record<string, readonly string[]>> = {
     'Quelqu’un a balayé la Route. C’est rarement bon signe.',
     'Des gilets, au loin, et de la ponctualité.',
   ],
+  recette: [
+    'Un fourgon tout seul, très propre, qui se dépêche.',
+    'Cela tinte. Cela tinte beaucoup, et cela s’éloigne.',
+  ],
+  reliquaire: [
+    'Un éclat doré qui s’en va, comme quelqu’un qu’on dérange.',
+    'On prie, devant. On prie vite.',
+  ],
   cortege: [
     'Un tambour. Il s’est mis à votre allure.',
     'On voit briller quelque chose, à intervalles réguliers.',

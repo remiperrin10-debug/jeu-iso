@@ -97,6 +97,9 @@ export interface ActDef {
   sites: readonly (readonly string[])[];
 }
 
+/** Les poursuites où c'est nous qui chassons. */
+export const HUNTS: readonly string[] = ['recette', 'reliquaire'];
+
 export const ACTS: Readonly<Record<ActId, ActDef>> = {
   1: {
     name: 'Les Salines',
@@ -108,8 +111,8 @@ export const ACTS: Readonly<Record<ActId, ActDef>> = {
     boss: 'douane',
     fights: [
       ['ornieres', 'meute'],
-      ['salines', 'pelerins'],
-      ['gabelous', 'cortege'],
+      ['salines', 'pelerins', 'recette'],
+      ['gabelous', 'cortege', 'recette'],
     ],
     sites: [
       ['gue', 'pillards'],
@@ -127,7 +130,7 @@ export const ACTS: Readonly<Record<ActId, ActDef>> = {
       text: 'Monseigneur Midi vous y donne rendez-vous. Fin du deuxième acte.',
     },
     boss: 'miroir',
-    fights: [['faucheurs', 'pelerins'], ['midi'], ['casse', 'cortege']],
+    fights: [['faucheurs', 'pelerins', 'recette'], ['midi'], ['casse', 'cortege', 'reliquaire']],
     sites: [['sauvetage', 'gue', 'veillee'], [], ['barrage', 'defile', 'pillards']],
   },
   3: {
@@ -141,8 +144,8 @@ export const ACTS: Readonly<Record<ActId, ActDef>> = {
     boss: 'avant',
     fights: [
       ['corbillards', 'feux'],
-      ['faucheurs', 'corbillards', 'feux'],
-      ['casse', 'cortege'],
+      ['faucheurs', 'corbillards', 'feux', 'reliquaire'],
+      ['casse', 'cortege', 'reliquaire'],
     ],
     sites: [
       ['veillee', 'pillards'],
@@ -206,7 +209,8 @@ export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] =
     kinds.forEach((kind, k) => {
       const pursuit =
         kind === 'chasse'
-          ? pick(def.fights[leg] ?? [])
+          ? // La première piste du troisième combat porte l'élite : jamais une traque.
+            pick((def.fights[leg] ?? []).filter((id) => k > 0 || leg < 2 || !HUNTS.includes(id)))
           : leg === camp
             ? 'pillage'
             : pick(def.sites[leg] ?? []);
@@ -214,7 +218,8 @@ export function drawTrip(dice: Roller, act: ActId = 1, seen: readonly string[] =
       const elite =
         kind === 'chasse' &&
         k === 0 &&
-        pursuit !== 'midi' &&
+        // Ni Midi, ni une traque : là, c'est la proie qui compte.
+        ![...HUNTS, 'midi'].includes(pursuit ?? '') &&
         (leg === 2 || (leg === 1 && dice.die(2) === 1))
           ? shuffled(
               dice,

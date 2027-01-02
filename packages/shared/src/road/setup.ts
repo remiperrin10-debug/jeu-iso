@@ -1,6 +1,8 @@
 /**
  * Rogue Riders : avant et après la poursuite. L'équipage, l'offre de Monseigneur Midi, puis le bilan.
  */
+import type { Pursuit } from './stages.ts';
+import { startHunt } from './hunt.ts';
 import type { StepGift } from './stalls.ts';
 import { callRiders, drawRiders, roadRecruits } from './crew.ts';
 import { openStalls, TRADES } from './stalls.ts';
@@ -815,6 +817,8 @@ function chase(ctx: Ctx, road: RoadState): void {
     log(ctx, 'info', 'Frère Cendreux monte sur le toit et appelle deux Mèches par leur prénom.');
   }
   const p = pursuitOf(s);
+  delete road.speed;
+  startHunt(ctx);
   delete road.yielded;
   delete road.won;
   delete road.trophy;
@@ -843,7 +847,7 @@ function chase(ctx: Ctx, road: RoadState): void {
   if (road.trip && !road.calm && !p.scene) {
     // Rien n'est encore engagé : on se place (demande de Rémi, 01/01/2027).
     run.phase = 'prep';
-    return openPlaces(ctx, p.dark || p.convoy ? undefined : hookFirst(ctx));
+    return openPlaces(ctx, p.dark || p.convoy || p.hunt ? undefined : hookFirst(ctx));
   }
   engage(ctx, road);
 }
@@ -938,6 +942,10 @@ const nobodySaved = (s: GameState): boolean =>
 const NOBODY_SAVED =
   'Sous le wagon, plus personne ne frappe. On les couvre comme on peut, avec la bâche. Personne ne parle avant la halte suivante.';
 
+/** Une traque se finit de deux façons. */
+const huntTold = (p: Pursuit, road: RoadState): string =>
+  p.hunt ? (road.hunt?.taken ? p.hunt.taken : p.hunt.gone) : p.passed;
+
 /** L'arrivée est en vue, ou la route est vide. */
 export function pursuitWon(ctx: Ctx): void {
   if (ctx.s.road?.walk) return walkWon(ctx);
@@ -954,7 +962,7 @@ export function pursuitWon(ctx: Ctx): void {
     nobodySaved(s)
       ? NOBODY_SAVED
       : road.passed || fought.scene
-        ? fought.passed
+        ? huntTold(fought, road)
         : `Plus rien ne roule derrière vous. En vue : ${fought.goal}.`,
     broken,
   );
@@ -979,10 +987,11 @@ export function pursuitWon(ctx: Ctx): void {
   const text = alone
     ? NOBODY_SAVED
     : road.passed
-      ? p.passed
+      ? huntTold(p, road)
       : p.scene
         ? 'Plus personne ne vous barre la route. On prend le temps de tout ramasser.'
         : `Plus rien ne roule derrière vous. En vue : ${p.goal}.`;
+  const missed = !!road.hunt && !road.hunt.taken;
   const trip = road.trip;
   // Des gens sauvés le racontent.
   if (p.scene === 'sauvetage' && sceneSpoils(s).length > 0) {
@@ -1004,8 +1013,15 @@ export function pursuitWon(ctx: Ctx): void {
       road.site = { kind: p.dark ? 'aube' : 'victoire' };
       const gift: StepGift = {
         why: prizeWhy(p, trophy, elite && !captainUp),
-        size: trophy || (elite && !captainUp) ? 'rich' : 'plain',
+        size:
+          trophy || (elite && !captainUp) || (p.hunt && !missed)
+            ? 'rich'
+            : missed
+              ? 'small'
+              : 'plain',
       };
+      if (p.hunt)
+        gift.why = missed ? 'Tombé du fourgon, en chemin' : 'Dans le coffre, rien que pour vous';
       // La nuit tombe en route : un cadeau, mais pas d'étals. Après le boss, c'est l'entracte.
       if (p.dark) openStalls(ctx, [], gift);
       else if (stopAt(trip, trip.at)?.kind !== 'col') settleIn(ctx, gift);
