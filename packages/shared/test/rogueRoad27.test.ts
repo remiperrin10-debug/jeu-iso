@@ -226,6 +226,7 @@ describe('La traque', () => {
     expect(moreToCome(s)).toBe(false);
     pursuitWon(ctxOf(s));
     expect(road(s).won?.text).toContain('le coffre');
+    expect(road(s).won?.prey).toBe(true);
     expect(road(s).market?.gifts?.length).toBeGreaterThan(0);
   });
 
@@ -237,6 +238,7 @@ describe('La traque', () => {
     expect(road(s).step).not.toBe('over');
     pursuitWon(ctxOf(s));
     expect(road(s).won?.text).toContain('réclamation');
+    expect(road(s).won?.prey).toBe(false);
     expect(road(s).hunt).toBeUndefined();
   });
 
