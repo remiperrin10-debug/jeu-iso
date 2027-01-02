@@ -545,7 +545,10 @@ function applyMove(
     return reject('bad_start', 'Le chemin ne part pas de la position du personnage.');
   }
   const living = livingOnMap(state, state.mapId);
-  for (let i = 1; i < cells.length; i++) {
+  // Chacun court à sa place avant l'abordage : d'une case à l'autre, sans chercher son chemin.
+  const placing = state.road?.step === 'salvo' && cells.length === 2;
+  if (placing && !last.walkable) return reject('invalid_step', 'On ne tient pas là.');
+  for (let i = placing ? cells.length : 1; i < cells.length; i++) {
     const from = cells[i - 1] as Cell;
     const to = cells[i] as Cell;
     if (!isValidStep(index, from, to)) {

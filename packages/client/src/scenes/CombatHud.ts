@@ -258,6 +258,20 @@ const COMMON: readonly RegExp[] = [
 const CLASS_ACTIONS =
   /^(Souffle|Charge soudaine|Lever le bouclier|Rage|Chasser une proie|Tir du chasseur|Posture|Déluge de coups|Entaille du tigre|Avancée défensive|Botte|Parade extravagante|Feinter|Double tir|Triple tir|Médecine de guerre|Ombre|Échanger|Coudre|Battement|Passer la main)/;
 const FIRST_COMMON = 3;
+/** Ordre fixe de ce qui dépend du moment. */
+const MOMENT: readonly RegExp[] = [
+  /^Se relever/,
+  /^Le moulinet/,
+  /^(Les rênes|Parler à Grand-Mère)/,
+  /^Trancher les grappins/,
+  /^S’élancer du tremplin/,
+  /^(Tirer le harpon|Glisser le long)/,
+  /^Tirer à la baliste/,
+  /^Recharger la baliste/,
+  /^Lance-flammes/,
+  /^Recharger le lance-flammes/,
+  /^Catapulte/,
+];
 /** Frappes spéciales : le nom écrit dans le bandeau de visée. */
 const ART_NAMES = {
   flurry: 'Déluge de coups',
@@ -631,7 +645,16 @@ export class CombatHud extends Phaser.Scene {
     while (lead.length < FIRST_COMMON)
       lead.push({ tab: 'actions', label: '', blank: true, enabled: false, run: () => undefined });
     const usual = me.summon ? [] : [...lead, ...common];
-    const now = actions.filter((b) => !usual.includes(b));
+    // Toujours dans le même ordre : ce qui apparaît ne pousse pas ce qui était là.
+    const place = (b: ActionButton): number => {
+      const i = MOMENT.findIndex((re) => re.test(b.label));
+      return i < 0 ? MOMENT.length : i;
+    };
+    const now = actions
+      .filter((b) => !usual.includes(b))
+      .map((b, i) => ({ b, i }))
+      .sort((x, y) => place(x.b) - place(y.b) || x.i - y.i)
+      .map((x) => x.b);
     const title: ActionButton = {
       tab: 'actions',
       label: 'En ce moment',
@@ -1135,7 +1158,9 @@ export class CombatHud extends Phaser.Scene {
   private pressLetter(letter: string): void {
     const me = this.activeMember();
     if (!me || this.busy || !this.state.road || this.state.pendingReaction) return;
-    const b = this.allButtons(me).find((x) => letterOf(x.label) === letter);
+    // Une touche peut servir à deux gestes (tirer, recharger) : celui qui est possible.
+    const all = this.allButtons(me).filter((x) => letterOf(x.label) === letter);
+    const b = all.find((x) => x.enabled) ?? all[0];
     if (!b) return;
     if (!b.enabled) return this.toast((b.why ?? 'Impossible maintenant').split('\n')[0] ?? '');
     sound.play('ui-clic');
@@ -2271,7 +2296,7 @@ export class CombatHud extends Phaser.Scene {
     // Étape D : baliste voisine (tirer, recharger) et échelle à renverser.
     const ballista = summoned ? undefined : ballistaInReach(this.state, me);
     if (ballista) {
-      const hands = canOpenDoors(world, me) ? undefined : 'Il faut des mains';
+      const hands = prone ?? (canOpenDoors(world, me) ? undefined : 'Il faut des mains');
       if (ballistaLoaded(ballista) || engineSpent(this.state, ballista))
         add(
           'actions',
@@ -2293,7 +2318,7 @@ export class CombatHud extends Phaser.Scene {
     }
     const flamer = summoned ? undefined : flamerInReach(this.state, me);
     if (flamer) {
-      const hands = canOpenDoors(world, me) ? undefined : 'Il faut des mains';
+      const hands = prone ?? (canOpenDoors(world, me) ? undefined : 'Il faut des mains');
       add(
         'actions',
         'Lance-flammes ◆',
@@ -2318,6 +2343,7 @@ export class CombatHud extends Phaser.Scene {
         'actions',
         `Catapulte (${shellsLeft(this.state)}) ◆◆`,
         noAction ??
+          prone ??
           (canOpenDoors(world, me) ? undefined : 'Il faut des mains') ??
           catapultProblem(this.state, thrower)?.replace(/\.$/, '') ??
           (left < 2 ? 'Il faut 2 actions' : undefined),

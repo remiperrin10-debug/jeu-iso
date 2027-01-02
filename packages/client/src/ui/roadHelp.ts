@@ -96,7 +96,7 @@ const CARDS: readonly { title: string; text: string; art: readonly Shape[] }[] =
   },
   {
     title: '4. Le vide',
-    text: 'Pousser, renverser au bord, une embardée : qui bascule sur la route est perdu pour le combat. Un point d’héroïsme rattrape un des vôtres à l’arrière, s’il est conscient. À 0 PV, le Capitaine est inconscient et stable, sans jet ; un Rider est hors de combat jusqu’à la halte. Chaque chute à 0 PV, du Capitaine ou d’un Rider, coûte −1 à tout et 20 % de PV maximum tant que le boss de l’acte n’est pas vaincu ; un garde ne revient pas.',
+    text: 'Pousser, renverser au bord, une embardée : qui bascule sur la route est perdu pour le combat. Un point d’héroïsme rattrape un des vôtres à l’arrière, s’il est conscient. À 0 PV, le Capitaine est inconscient et stable, sans jet ; pendant un combat, aucun sort ne soigne l’équipe, seuls les élixirs le font ; un Rider est hors de combat jusqu’à la halte. Chaque chute à 0 PV, du Capitaine ou d’un Rider, coûte −1 à tout et 20 % de PV maximum tant que le boss de l’acte n’est pas vaincu ; un garde ne revient pas.',
     art: [
       road,
       ...convoy,

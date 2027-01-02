@@ -104,7 +104,7 @@ export function viewOf(state: GameState, world: World, observer: Creature): Uint
         seen,
         dazzled ||
           line.veiled ||
-          cell.decor === 'foliage' ||
+          (cell.decor === 'foliage' && !cell.trimmed) ||
           inMist(state, observer.mapId, observer.pos, cell),
       );
     }

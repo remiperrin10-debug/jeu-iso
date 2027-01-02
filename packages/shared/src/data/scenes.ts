@@ -471,4 +471,6 @@ export const SCENES: Readonly<Record<SceneId, Scene>> = {
   },
 };
 
+/** Avant ce round, les Ferrailleurs démontent le wagon ; ensuite, ils s'en prennent aux rescapés. */
+export const REFUGEE_ROUND = 4;
 export const isRefugee = (c: { templateId: string }): boolean => c.templateId === REFUGEE_ID;

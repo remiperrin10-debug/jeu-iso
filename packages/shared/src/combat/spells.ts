@@ -97,6 +97,8 @@ import {
   tryReactiveStrikes,
   tryShieldBlock,
   passFlatCheck,
+  healBarred,
+  HEAL_BARRED,
   signed,
 } from './core.ts';
 
@@ -616,6 +618,7 @@ export function resolveSpell(
     }
     if (spellId === 'bless') targets = targets.filter((t) => t.side === caster.side);
     if (spell.livingOnly) targets = targets.filter((t) => isLiving(world, t));
+    if (HEALS.has(spellId) && healBarred(s, caster)) return no('not_allowed', HEAL_BARRED);
     // Lot 10, étape 2 : Dissipation de la magie : il faut un effet de sort sur la case.
     const col0 = cols[0];
     if (spellId === 'dispelMagic' && (!col0 || !dispelTargetAt(s, world, caster, col0)))
@@ -672,6 +675,7 @@ export function resolveSpell(
       return no('invalid_target', `${spell.name} ne se lance pas sur soi-même.`);
     if (spell.targeting === 'dying' && t.dying === 0)
       return no('invalid_target', `${t.name} n’est pas mourant.`);
+    if (HEALS.has(spellId) && healBarred(s, t)) return no('invalid_target', HEAL_BARRED);
     if (spell.livingOnly && !isLiving(world, t))
       return no('invalid_target', `${spell.name} ne touche que les créatures vivantes.`);
     // Lot 10 : Fouet de vitalité ne vise que les morts-vivants.
@@ -719,6 +723,9 @@ export function resolveSpell(
   const touchRange = spell.touch && !reach && first ? distanceFeet(caster.pos, first.pos) : range;
   return { ...base, ok: true, targets, range: touchRange };
 }
+
+/** Sorts qui ne font que soigner : refusés sur l'équipe en Challenger, avant d'être payés. */
+export const HEALS = new Set<string>(['heal', 'layOnHands', 'soothe']);
 
 /** Dégâts sans effet sur un objet. */
 const NOT_FOR_OBJECTS = new Set<string>(['poison', 'mental', 'void', 'vitality', 'bleed']);

@@ -77,7 +77,7 @@ export type SignId =
   | 'pas'
   | 'quete';
 export const SIGNS: Readonly<Record<SignId, string>> = {
-  quete: 'Le passé d’Ysolde',
+  quete: 'Une histoire de Rider',
   combat: 'Des armes',
   gens: 'Des gens',
   or: 'De l’or',

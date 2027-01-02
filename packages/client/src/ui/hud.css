@@ -16,6 +16,11 @@
     sans-serif;
   pointer-events: none;
 }
+/* On choisit un ordre : l'infobulle d'un pion monte sous la barre d'initiative, pas sur les ordres. */
+body:has(.rr-orders:not(.hidden)) .hud-tip {
+  top: calc(var(--sous-initiative, 90px) + 34px) !important;
+  bottom: auto !important;
+}
 .hud-tip.hidden,
 .asking .hud-tip {
   display: none;

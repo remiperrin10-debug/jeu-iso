@@ -64,7 +64,11 @@ function tryTemplate(spec: HeroSpec, level: number): CreatureTemplate | null {
 }
 
 /** Fiche résumée du profil obtenu ; `before` : le niveau d'avant, pour montrer ce qui change. */
-function statBlock(t: CreatureTemplate | null, before?: CreatureTemplate | null): HTMLElement {
+function statBlock(
+  t: CreatureTemplate | null,
+  before?: CreatureTemplate | null,
+  striking = 0,
+): HTMLElement {
   if (!t) return h('p', { class: 'gp-hint' }, 'Profil incomplet.');
   const sc = t.spellcasting;
   const old = before?.spellcasting;
@@ -93,7 +97,11 @@ function statBlock(t: CreatureTemplate | null, before?: CreatureTemplate | null)
       ? []
       : [
           cell('Attaque', fourStats(t).hit, before ? fourStats(before).hit : undefined),
-          cell('Dégâts', fourStats(t).damage, before ? fourStats(before).damage : undefined),
+          cell(
+            'Dégâts',
+            fourStats(t, striking).damage,
+            before ? fourStats(before, striking).damage : undefined,
+          ),
         ]),
     sc
       ? cell(
@@ -931,6 +939,8 @@ export class HeroSetupForm {
 export interface LevelUpHandlers {
   /** Rogue Riders : le cadre peint. */
   road?: boolean;
+  /** Dés de plus de l'arme portée (rune de frappe). */
+  striking?: number;
   submit: (choices: {
     classFeat?: string;
     ancestryFeat?: string;
@@ -1055,7 +1065,10 @@ export class LevelUpForm {
       h(
         'div',
         { class: 'gp-body hb-body hb-wide' },
-        field(`Niveau ${this.level - 1} → ${this.level}`, statBlock(t, before)),
+        field(
+          `Niveau ${this.level - 1} → ${this.level}`,
+          statBlock(t, before, this.handlers.striking),
+        ),
         this.own.length > 0
           ? field(
               'Gardez une de ses cartes',

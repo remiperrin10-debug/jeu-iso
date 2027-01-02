@@ -90,7 +90,8 @@ const GLYPHS: Readonly<Record<string, Partial<Cell> & { decor: CellDecor }>> = {
   '#': { z: DECK + 2, walkable: false, decor: 'wood', opening: 'window' },
   '=': { z: DECK + 2, walkable: false, decor: 'wood', opening: 'window' },
   s: { z: DECK + 1, walkable: false, decor: 'stone' },
-  g: { z: DECK + 1, walkable: false, decor: 'foliage' },
+  // Des plantes, mais taillées bas : elles abritent sans masquer (elles gênaient vos propres tireurs).
+  g: { z: DECK + 1, walkable: false, decor: 'foliage', trimmed: true },
   T: { z: DECK + 2, walkable: false, decor: 'water' },
   S: { z: DECK + 2, walkable: false, decor: 'stone' },
   w: { z: DECK + 2, walkable: false, decor: 'stone', opening: 'window' },

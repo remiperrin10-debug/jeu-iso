@@ -31,6 +31,7 @@ import {
 } from '../combat/swashbuckler.ts';
 import { leverHits, leverInReach, leverOf, leverReady } from '../combat/levers.ts';
 import { isInert } from '../data/templates.ts';
+import { REFUGEE_ROUND, isRefugee } from '../data/scenes.ts';
 import { planRoad } from '../road/ai.ts';
 import { inOmen } from '../combat/bosses.ts';
 import { maxHpOf } from '../combat/conditions.ts';
@@ -1594,6 +1595,8 @@ function planUsual(s: GameState, world: World): PlannedIntent {
       !c.dead &&
       !c.unconscious &&
       c.hp > 0 &&
+      // Le Wagon couché : ils démontent d'abord, et ne s'en prennent aux rescapés qu'ensuite.
+      !(me.side === 'enemy' && isRefugee(c) && combat.round < REFUGEE_ROUND) &&
       // Un brasero, un pont coupé ou un mécanisme n'est pas une cible.
       c.structure !== 'brazier' &&
       c.structure !== 'barrel' &&

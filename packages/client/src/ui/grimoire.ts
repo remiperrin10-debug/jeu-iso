@@ -4,7 +4,14 @@
  * où il irait s'allument ; ceux du programme de l'école ne prennent que ses sorts.
  */
 import type { SpellcastingProfile } from '@jeu-iso/shared';
-import { preparableSpells, slotLayout, spellById, spellSummaryAt } from '@jeu-iso/shared';
+import {
+  HEALS,
+  HEAL_BARRED,
+  preparableSpells,
+  slotLayout,
+  spellById,
+  spellSummaryAt,
+} from '@jeu-iso/shared';
 import icones from '../render/icones.json';
 import { h } from './dom.ts';
 
@@ -41,6 +48,7 @@ export function grimoire(
     about.replaceChildren(
       h('b', {}, `${sp.name}${rank > sp.rank ? ` (au rang ${rank})` : ''}`),
       ` ${spellSummaryAt(sp, rank)}`,
+      HEALS.has(id) ? h('em', { class: 'grim-warn' }, ` ${HEAL_BARRED}`) : '',
     );
   };
 

@@ -370,6 +370,23 @@ export class Session {
   /** Exploration : déplace la sélection ; false si le meneur ne peut pas atteindre la case. */
   moveSelection(target: Pos): boolean {
     const ids = this.controllable(this.current.selectedIds);
+    // Avant l'abordage : le choisi prend la place, même si un ouvrage barre le chemin.
+    if (this.current.road?.step === 'salvo') {
+      const c = this.current.creatures.find((x) => x.id === ids[0]);
+      if (!c) return false;
+      return (
+        this.dispatch([
+          {
+            type: 'move',
+            characterId: c.id,
+            path: [
+              { x: c.pos.x, y: c.pos.y, layer: c.pos.layer },
+              { x: target.x, y: target.y, layer: target.layer },
+            ],
+          },
+        ]).rejected.length === 0
+      );
+    }
     const plan = planGroupMove(this.world, this.current, ids, target);
     if (!plan) return false;
     this.dispatch(plan.intents);

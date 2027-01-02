@@ -827,6 +827,17 @@ Retours de Rémi du 28/12/2026.
 - **Images** : sources `figurines-gracies`, `figurines-montalbe`, `figurines-chene-grumeau` et `portraits-quetes-1` et `-2` dans `tools/assets/sources/janvier`. Les dons empruntent des icônes existantes.
 - Tests : `rogueRoad22.test.ts`.
 
+### Demandes du 02/01/2027, lot 1 : le rapport de Tropiqueur
+
+- **Soins** : en Challenger, un sort ou un geste qui ne fait que soigner est refusé sur l'équipe avant d'être payé (`healBarred`, `combat/core.ts`) ; le grimoire le dit.
+- **Placement** : avant l'abordage, toute case libre du convoi se prend d'un clic, même derrière un ouvrage.
+- **Ce que l'écran dit** : une poussée annonce « tombe sur la route, éliminé » ; un test nu raté s'écrit dans la fenêtre du bas ; l'écran de victoire compte les rounds et crédite la baliste à qui tire ; la montée de niveau compte la rune de l'arme.
+- **Le Wagon couché** : les Ferrailleurs ne s'en prennent aux rescapés qu'au round 4. Sans un seul survivant, la fin le dit et les Dételés s'en souviennent.
+- **Serre** : ses plantes abritent sans masquer.
+- **Touches fixes** : E le moulinet, R se relever, V la baliste. Les actions du moment gardent leur ordre.
+- **Lisibilité** : les étiquettes et les états des pions grossissent quand la vue s'éloigne ; rien ne se surligne en jouant à la souris.
+- Tests : `rogueRoad24.test.ts`.
+
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 
 - **Noms** : le mode s'appelle Rogue Riders ; le héros y est le Capitaine, les recrues sont les Riders. Seuls les textes changent : `road/`, `?route=midi`, la clé `jeuIso.route`, la table du classement et les tests `rogueRoad*` gardent leur nom. La survie garde « héros » et « renforts ».

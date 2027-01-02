@@ -36,7 +36,8 @@ export interface FourStats {
   damage: string;
 }
 
-export function fourStats(t: CreatureTemplate): FourStats {
+/** `striking` : dés de plus de l'arme portée (rune de frappe), que le profil ignore. */
+export function fourStats(t: CreatureTemplate, striking = 0): FourStats {
   const sc = t.spellcasting;
   const best = [...t.attacks].sort((a, b) => b.bonus - a.bonus)[0];
   const w = best ? weaponById(best.weaponId) : undefined;
@@ -49,7 +50,7 @@ export function fourStats(t: CreatureTemplate): FourStats {
     hitLabel: 'Attaque',
     damage:
       best && w
-        ? `${1 + (best.striking ?? 0)}d${w.die}${best.damageBonus ? signed(best.damageBonus) : ''}`
+        ? `${1 + Math.max(best.striking ?? 0, striking)}d${w.die}${best.damageBonus ? signed(best.damageBonus) : ''}`
         : '—',
   };
 }

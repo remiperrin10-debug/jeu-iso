@@ -800,6 +800,8 @@ export function roadRound(ctx: Ctx): void {
   const combat = s.combat;
   if (!road || road.step !== 'chase' || !combat) return;
   const round = combat.round;
+  // Pour l'écran de victoire : le combat est déjà rangé quand il s'affiche.
+  if (s.survival?.tally) s.survival.tally = { ...s.survival.tally, rounds: round };
   if (road.scene) return sceneRound(ctx, round);
   const beast = s.creatures.find((c) => c.id === s.survival?.heartId);
   if (round > pursuitOf(s).rounds) {

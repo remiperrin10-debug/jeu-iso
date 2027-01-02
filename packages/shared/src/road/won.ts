@@ -43,7 +43,7 @@ export function tellWon(ctx: Ctx, p: Pick<Pursuit, 'id' | 'name' | 'dark'>, text
     text: boss ? FALLEN[boss] : text,
     ...(boss ? { boss } : {}),
     ...(p.dark ? { dark: true } : {}),
-    rounds: s.combat?.round ?? run.tally?.rounds ?? 1,
+    rounds: s.combat?.round ?? (run.tally?.rounds || 1),
     held: s.creatures
       .filter((c) => c.id === run.heroId || c.companion)
       .map((c) => ({

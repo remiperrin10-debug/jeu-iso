@@ -43,7 +43,7 @@ export const HOW_TO_PLAY: Readonly<Record<string, string>> = {
   lyra: 'De loin : Tir du chasseur, deux flèches pour une action, jusqu’à 100 ft. Abattez les conducteurs avant que les chars ne se collent.',
   kael: 'Postez-le au bord, là où l’on aborde : sa Frappe réactive punit qui bouge ou tire à côté de lui.',
   isaure:
-    'Gardez-la au centre du convoi : sa Guérison porte d’un wagon à l’autre. Un soin relève le Capitaine tombé à 0 PV.',
+    'Gardez-la au centre du convoi : sa Bénédiction sert à toute la ligne. Pendant un combat de la Route, ses soins ne font rien à l’équipe.',
   elio: 'Commencez par l’Hymne de courage : +1 à l’attaque et aux dégâts de tous. Faites-le parler aux barrages.',
   aubin:
     'Déluge de coups : deux attaques pour une action. Il traverse le convoi en une action : envoyez-le là où cela craque.',

@@ -53,6 +53,14 @@ export function fightLine(
       return { text: `${name(e.creatureId)} récupère ${e.amount} PV.`, tone: 'note' };
     case 'creatureDown':
       return { text: `${name(e.creatureId)} tombe.`, tone: 'title' };
+    case 'flatCheck':
+      return e.ok
+        ? null
+        : {
+            who: name(e.creatureId),
+            text: `${name(e.targetId)} est ${e.awareness === 'concealed' ? 'masqué' : 'caché'} : ${e.natural} contre ${e.dc}, l’action est perdue.`,
+            tone: ours(e.creatureId) ? 'chose' : 'note',
+          };
     case 'reaction':
       return { who: name(e.creatureId), text: `${e.name} !`, tone: 'note' };
     default:

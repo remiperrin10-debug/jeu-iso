@@ -4384,6 +4384,11 @@ export class WorldScene extends Phaser.Scene {
     if (near.over || far.over) {
       const when = near.over ? 'Réussite' : 'Réussite critique';
       if (flies(world, target)) return [`${when} : il bat des ailes et ne tombe pas`];
+      if (s.road && !s.road.scene && !s.road.walk)
+        return [
+          `${when} : TOMBE SUR LA ROUTE, éliminé (Réflexes DD ${GRAB_EDGE_DC} pour se rattraper)`,
+        ];
+      if (s.road) return [`${when} : tombe du convoi, 5 dégâts et à terre`];
       return [
         `${when} : TOMBE DANS LE RAVIN, ${CHASM_FEET / 2} dégâts (Réflexes DD ${GRAB_EDGE_DC} pour se rattraper)`,
       ];
@@ -5046,6 +5051,13 @@ export class WorldScene extends Phaser.Scene {
     if (isOccupied(cell)) {
       this.preview.showHover(cell, false);
       this.preview.showInaccessible(cell, cam.zoom, 'Case occupée');
+      return;
+    }
+    if (state.road?.step === 'salvo') {
+      const ok = onConvoy(cell) && cell.walkable;
+      this.preview.showHover(cell, ok);
+      if (ok) this.preview.clear();
+      else this.preview.showInaccessible(cell, cam.zoom);
       return;
     }
     const result = findPath(this.index, leader.pos, cell, {
@@ -6181,6 +6193,7 @@ export class WorldScene extends Phaser.Scene {
     let moving = false;
     for (const v of this.views.values()) {
       if (v.update(delta * this.pace)) moving = true;
+      if (this.road) v.legible(this.cameras.main.zoom);
     }
     this.anyMoving = moving;
     // Entre deux animations seulement : les pions reprennent leur place exacte.

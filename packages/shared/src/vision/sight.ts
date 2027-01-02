@@ -74,7 +74,7 @@ export function sightGrid(state: GameState | null, world: World, mapId: string):
       top[i] = c.z * CELL_FEET;
       floor[i] = c.z * CELL_FEET;
       if (c.opening) opening[i] = c.opening === 'slit' ? 2 : 1;
-      if (c.decor === 'foliage') veil[i] = 1;
+      if (c.decor === 'foliage' && !c.trimmed) veil[i] = 1;
     }
   }
   if (state) {

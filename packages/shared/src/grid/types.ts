@@ -28,6 +28,8 @@ export interface Cell {
    * trouve ou se tient derrière ; les autres valeurs ne servent qu'à l'affichage.
    */
   decor?: CellDecor;
+  /** Feuillage taillé (la Serre) : il abrite, mais ne masque pas. */
+  trimmed?: true;
   /** Rogue Riders : objet à dessiner sur cette case (treuil, coffre) ; sans effet sur les règles. */
   prop?: string;
   transitionId?: string;

@@ -9,8 +9,12 @@ const LETTERS: readonly (readonly [RegExp, string])[] = [
   [/^(Lancer|Conduire) la Guêpe/, 'B'],
   [/^Siffler/, 'X'],
   [/^Verser l’huile/, 'H'],
+  // Le grand geste du Capitaine, se relever, l'engin : toujours la même touche, où qu'ils soient.
+  [/^Le moulinet/, 'E'],
+  [/^Se relever/, 'R'],
+  [/^(Tirer à|Recharger) la baliste/, 'V'],
 ];
-export const ROAD_LETTERS = ['G', 'B', 'X', 'H'] as const;
+export const ROAD_LETTERS = ['G', 'B', 'X', 'H', 'E', 'R', 'V'] as const;
 
 export const letterOf = (label: string): string | undefined =>
   LETTERS.find(([re]) => re.test(label))?.[1];

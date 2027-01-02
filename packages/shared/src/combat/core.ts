@@ -139,7 +139,7 @@ export interface Ctx {
   /** Qui frappe (attribution des dégâts dans les chiffres de la run). */
   hitter?: string;
   /** Dégâts d'un piège ou d'un engin : ils comptent pour les ouvrages. */
-  tolling?: boolean;
+  tolling?: TollSource;
   /** Énergie écrasante : résistances aux énergies ignorées par le sort en cours. */
   pierceEnergy?: number;
   /** Lot 11 : Contre-représentation déjà jouée pour l'effet en cours de résolution. */
@@ -2116,13 +2116,16 @@ function recordHit(ctx: Ctx, target: Creature, dealt: number, lived: boolean): v
     s.creatures.find((c) => c.id === id);
   let by = [find(ctx.hitter), find(s.combat.activeId)].find((c) => c?.side === 'party');
   if (by?.summon) by = find(by.summon.casterId) ?? by;
-  const [key, name] = ctx.tolling
-    ? ['ouvrages', 'Pièges et engins']
-    : !by
-      ? ['autres', 'Réactions et brûlures']
-      : by.npcAlly
-        ? ['gardes', 'Gardes']
-        : [by.id, by.name];
+  // Sur la Route, un trait de baliste revient à qui l'a tiré.
+  const manned = !!s.road && ctx.tolling === 'ballista';
+  const [key, name] =
+    ctx.tolling && !(manned && by)
+      ? ['ouvrages', 'Pièges et engins']
+      : !by
+        ? ['autres', 'Réactions et brûlures']
+        : by.npcAlly
+          ? ['gardes', 'Gardes']
+          : [by.id, by.name];
   if (down && key === run.heroId) feedHeart(ctx);
   if (down && key === run.heroId)
     run.tally = { ...(run.tally ?? tally), mageKills: (run.tally ?? tally).mageKills + 1 };
@@ -2382,7 +2385,7 @@ export function countToll(ctx: Ctx, source: TollSource, target: Creature, hurt: 
   const run = ctx.s.survival;
   if (!run || target.side !== 'enemy' || target.dead) return hurt();
   const before = target.hp + target.tempHp;
-  ctx.tolling = true;
+  ctx.tolling = source;
   hurt();
   delete ctx.tolling;
   const was = run.toll?.[source] ?? { damage: 0, kills: 0 };
@@ -2491,6 +2494,11 @@ function relicsOnKill(ctx: Ctx, c: Creature): void {
   applyDamage(ctx, next, adjustDamage(ctx, next, 5, 'electricity'), false, 0);
 }
 
+/** Challenger : aucun sort ni geste ne soigne l'équipe pendant un combat ; seuls les élixirs le font. */
+export const healBarred = (s: GameState, t: Creature): boolean =>
+  isChallenger(s) && t.side === 'party' && !t.structure && !t.summon;
+export const HEAL_BARRED = 'En combat, seuls les élixirs soignent l’équipe.';
+
 /**
  * Soins : rend des PV (sans dépasser le maximum). Une créature à 0 PV qui en regagne perd
  * mourant (blessé +1) et l'inconscience, mais reste à terre ; un dormeur se réveille.
@@ -2510,13 +2518,7 @@ export function heal(
     log(ctx, 'info', `${source} ne fait rien à ${target.name} : il n’y a personne à soigner.`);
     return 0;
   }
-  if (
-    isChallenger(ctx.s) &&
-    kind !== 'potion' &&
-    target.side === 'party' &&
-    !target.structure &&
-    !target.summon
-  ) {
+  if (kind !== 'potion' && healBarred(ctx.s, target)) {
     log(ctx, 'info', `Mode Challenger : ${source} ne soigne pas ${target.name}.`);
     return 0;
   }

@@ -6,7 +6,6 @@
   max-height: calc(100vh - 150px);
   /* Toujours devant, même ouvert depuis la boutique. */
   z-index: 45;
-  user-select: none;
 }
 .bag .gp-head {
   align-items: center;

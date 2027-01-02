@@ -362,6 +362,7 @@ export class CharacterView {
     this.bar = scene.add.graphics().setVisible(false);
     const top = -this.tall - 9;
     this.marks = scene.add.container(0, token ? -TOKEN_R - 3 : top - 16).setScale(token ? 0.62 : 1);
+    this.marksScale = token ? 0.62 : 1;
     this.status = scene.add
       .text(0, creature.structure ? top - 6 : top - 27, '', {
         fontFamily: FONT_TEXT,
@@ -741,6 +742,18 @@ export class CharacterView {
   private showMarks(): void {
     this.status.setText(this.hovered ? this.marksText : '');
   }
+  private readonly marksScale: number;
+  private legibleAt = 0;
+  /** Vue de loin (la poursuite) : les textes et les états gardent une taille lisible. */
+  legible(zoom: number): void {
+    if (zoom === this.legibleAt) return;
+    this.legibleAt = zoom;
+    const k = Math.max(1, Math.min(2, 0.95 / zoom));
+    this.letter.setScale(k);
+    this.status.setScale(k);
+    this.marks.setScale(this.marksScale * k);
+  }
+
   private marksKey = '';
   private marksText = '';
   private hovered = false;

@@ -111,6 +111,8 @@ import {
   occupant,
   performStrike,
   passFlatCheck,
+  healBarred,
+  HEAL_BARRED,
   askingReactions,
   reactiveStrikers,
   rollCheck,
@@ -1113,6 +1115,7 @@ function battleMedicine(ctx: Ctx, intent: Extract<Intent, { type: 'battleMedicin
   if (target.dead || target.side !== c.side) fail('invalid_target', 'Cible invalide.');
   if (target.id !== c.id && !inMeleeReach(ctx.world, c, target))
     fail('out_of_range', 'Il faut être au contact de la cible.');
+  if (healBarred(ctx.s, target)) fail('not_allowed', HEAL_BARRED);
   if (target.battleMedicineFrom.includes(c.id))
     fail(
       'not_allowed',

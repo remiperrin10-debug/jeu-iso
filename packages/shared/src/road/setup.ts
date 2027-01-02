@@ -882,6 +882,12 @@ const prizeWhy = (p: { dark?: unknown }, boss: unknown, elite: unknown): string 
         ? 'Le jour se lève'
         : 'La route est à vous';
 
+/** Le Wagon couché, sans un seul rescapé vivant. */
+const nobodySaved = (s: GameState): boolean =>
+  s.road?.scene?.id === 'sauvetage' && sceneSpoils(s).length === 0;
+const NOBODY_SAVED =
+  'Sous le wagon, plus personne ne frappe. On les couvre comme on peut, avec la bâche. Personne ne parle avant la halte suivante.';
+
 /** L'arrivée est en vue, ou la route est vide. */
 export function pursuitWon(ctx: Ctx): void {
   if (ctx.s.road?.walk) return walkWon(ctx);
@@ -894,9 +900,11 @@ export function pursuitWon(ctx: Ctx): void {
   tellWon(
     ctx,
     fought,
-    road.passed || fought.scene
-      ? fought.passed
-      : `Plus rien ne roule derrière vous. En vue : ${fought.goal}.`,
+    nobodySaved(s)
+      ? NOBODY_SAVED
+      : road.passed || fought.scene
+        ? fought.passed
+        : `Plus rien ne roule derrière vous. En vue : ${fought.goal}.`,
   );
   catchUp(ctx);
   const kills = s.creatures.filter((c) => c.side === 'enemy' && c.dead).length;
@@ -915,11 +923,14 @@ export function pursuitWon(ctx: Ctx): void {
   ctx.world = worldFor(ctx.world, s);
   const p = pursuitOf(s);
   const { trophy, elite } = road;
-  const text = road.passed
-    ? p.passed
-    : p.scene
-      ? 'Plus personne ne vous barre la route. On prend le temps de tout ramasser.'
-      : `Plus rien ne roule derrière vous. En vue : ${p.goal}.`;
+  const alone = nobodySaved(s);
+  const text = alone
+    ? NOBODY_SAVED
+    : road.passed
+      ? p.passed
+      : p.scene
+        ? 'Plus personne ne vous barre la route. On prend le temps de tout ramasser.'
+        : `Plus rien ne roule derrière vous. En vue : ${p.goal}.`;
   const trip = road.trip;
   // Des gens sauvés le racontent.
   if (p.scene === 'sauvetage' && sceneSpoils(s).length > 0) {
@@ -929,6 +940,7 @@ export function pursuitWon(ctx: Ctx): void {
     const id = who[ctx.dice.die(Math.max(1, who.length)) - 1];
     if (id) road.seatOffer = id;
   }
+  if (alone) remember(ctx, 'deteles', -1);
   const more = !!trip || (road.stage ?? 1) < LAST_STAGE;
   if (more) {
     log(ctx, 'turn', text);

@@ -61,6 +61,8 @@ import {
   roadRecruits,
   crewWith,
   workCost,
+  attacksOf,
+  strikingOf,
 } from '@jeu-iso/shared';
 import { sound } from '../audio/engine.ts';
 import type { Session } from '../session.ts';
@@ -671,6 +673,10 @@ export class RoadPanel {
           this.refresh();
         },
         road: true,
+        striking: Math.max(
+          0,
+          ...attacksOf(this.session.world, hero).map((a) => strikingOf(hero, a.weaponId, a)),
+        ),
       },
       run.levelTraits ?? [],
     );
@@ -1106,6 +1112,13 @@ export class RoadPanel {
     const mine = !!me && me.side === 'party' && !me.npcAlly && !me.structure && !this.busy;
     const left = strandedOf(s);
     const next = roadBeat(s, round + 1);
+    // Plus personne à sauver, ou le travail fini : le but n'est plus le même.
+    const aim =
+      open && scene.goal !== 'loot'
+        ? scene.goal === 'rescue' && done === 0
+          ? 'Plus personne à sauver. Ramenez les vôtres à bord, et repartez.'
+          : 'C’est fait. Ramenez les vôtres à bord, et repartez.'
+        : scene.aim;
     const go = (): void => {
       if (!me) return;
       if (left.length > 0 && Date.now() - this.leaving > 4000) {
@@ -1155,7 +1168,7 @@ export class RoadPanel {
                   : `Repartir sans ${left.map((c) => c.name).join(', ')}`
                 : 'Repartir',
             ),
-        h('span', { class: 'rr-soon' }, next ? h('b', {}, '▸ ') : null, next ?? scene.aim),
+        h('span', { class: 'rr-soon' }, next ? h('b', {}, '▸ ') : null, next ?? aim),
       ),
       h(
         'div',
@@ -1166,7 +1179,7 @@ export class RoadPanel {
           h('b', {}, 'Prochain round'),
           ` ${next ?? 'rien d’annoncé.'}`,
         ),
-        h('div', {}, scene.aim),
+        h('div', {}, aim),
         ownedLine(s),
       ),
     );
