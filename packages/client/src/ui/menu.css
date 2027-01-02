@@ -47,6 +47,18 @@
 .rm[data-scene='defaite'] {
   --fond: url('/images/ui/menu/fond-defaite.webp');
 }
+.rm[data-scene='halte'] {
+  --fond: url('/images/ui/menu/lieu-marche.webp');
+}
+.rm[data-scene='soigneur'] {
+  --fond: url('/images/ui/menu/lieu-infirmerie.webp');
+}
+.rm[data-scene='mercenaires'] {
+  --fond: url('/images/ui/menu/lieu-dortoir.webp');
+}
+.rm[data-scene='entraineur'] {
+  --fond: url('/images/ui/menu/lieu-matin.webp');
+}
 .rm[data-scene='cabine'] {
   --fond: url('/images/ui/menu/fond-cabine.webp');
 }

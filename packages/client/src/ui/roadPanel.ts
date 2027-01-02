@@ -71,7 +71,7 @@ import { button, h, priceTag } from './dom.ts';
 import { api, getToken } from '../net/api.ts';
 import { approachPanel } from './approachPanel.ts';
 import { ESCAPE, onEscape } from './escape.ts';
-import { atStall, haltPanel, haltTags, hirePanel, packingRows } from './haltPanel.ts';
+import { haltScene, haltPanel, haltTags, hirePanel, packingRows } from './haltPanel.ts';
 import type { HaltTab, HaltView } from './haltPanel.ts';
 import { lastCrew, rememberCrew, takeSame, wantSame } from './lastCrew.ts';
 import { paintedHead, paintPanel, preloadScenes } from './menuFrame.ts';
@@ -779,7 +779,7 @@ export class RoadPanel {
   private drawHalt(s: GameState): void {
     const scroll = this.halt.querySelector('.gp-body')?.scrollTop ?? 0;
     const view = this.haltView(s);
-    paintPanel(this.halt, s.road?.hire?.length ? 'riders' : atStall(view) ? 'marchand' : 'cote');
+    paintPanel(this.halt, haltScene(view));
     this.halt.replaceChildren(...haltPanel(view));
     const body = this.halt.querySelector('.gp-body');
     if (body) body.scrollTop = scroll;

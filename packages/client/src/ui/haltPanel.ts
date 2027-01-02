@@ -2,6 +2,7 @@
  * Rogue Riders : la halte. Le lieu, le convoi, le marchand (s'il y en a un), les soins, les ouvrages, et
  * les vœux avec une Chapelle noire ou à un autel. Chaque achat dit son prix et son effet avant.
  */
+import type { Scene } from './menuFrame.ts';
 import type {
   Creature,
   GameState,
@@ -169,6 +170,16 @@ export function atStall(v: HaltView): boolean {
   if (road?.hire?.length) return true;
   const tab = tabOf(v);
   return !!road?.market && !['convoi', 'equipe', 'journal', 'atelier'].includes(tab);
+}
+
+/** Le tableau derrière la halte : chaque étal a son lieu ; le cadre seul, à côté du convoi. */
+export function haltScene(v: HaltView): Scene | 'cote' {
+  if (v.state.road?.hire?.length) return 'riders';
+  if (!atStall(v)) return 'cote';
+  const tab = tabOf(v);
+  return tab === 'marchand' || tab === 'soigneur' || tab === 'mercenaires' || tab === 'entraineur'
+    ? tab
+    : 'halte';
 }
 
 const SHELVES: readonly StallId[] = [

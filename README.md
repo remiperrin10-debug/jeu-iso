@@ -876,6 +876,13 @@ Retours de Rémi du 28/12/2026.
 - L'écran « Passés ! » ne montre plus toujours le même convoi : la proie prise, un wagon perdu, un char laissé derrière, des armures (`leftBehind`, `ui/curtain.ts`).
 - Tests : `rogueRoad27.test.ts`.
 
+### Demandes du 02/01/2027, lot 6 : les dernières peintures
+
+- **Grand décor** : six repères par acte (butte, arche, tour de guet ; piliers de sel, barque, carcasse ; côtes et crâne du dieu, stèles, lanternes). `LANDMARKS`, `render/roadGround.ts` : un toutes les huit cases, au nord et au sud tour à tour, jamais par-dessus la piste. Aussi autour des cartes à pied.
+- **Sols** : argile, sable, sel, cendre, galets et piste peints ; l'acte III a sa cendre (`tools/assets/sol_route.py`).
+- **Lieux de dialogue** : chaque conversation de Rider a le sien (`ui/riderBacks.ts`), chaque étal de la halte aussi (`haltScene`, `ui/haltPanel.ts`).
+- Refaire les images : `python3 tools/assets/grands_decors.py`, puis `sol_route.py`. Sources : `tools/assets/sources/grands`.
+
 ### Demandes du 28/12/2026 (12 h 49) : Rogue Riders
 
 - **Noms** : le mode s'appelle Rogue Riders ; le héros y est le Capitaine, les recrues sont les Riders. Seuls les textes changent : `road/`, `?route=midi`, la clé `jeuIso.route`, la table du classement et les tests `rogueRoad*` gardent leur nom. La survie garde « héros » et « renforts ».

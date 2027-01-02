@@ -22,7 +22,19 @@ export type Emblem =
 
 /** Les écrans qui ont leur fond. « cabine » : classement, compte, réglages, survie. */
 export type Scene =
-  'capitaine' | 'riders' | 'carte' | 'marchand' | 'recompenses' | 'victoire' | 'defaite' | 'cabine';
+  | 'capitaine'
+  | 'riders'
+  | 'carte'
+  | 'marchand'
+  | 'recompenses'
+  | 'victoire'
+  | 'defaite'
+  | 'cabine'
+  // Les étals de la halte, peints le 02/01/2027.
+  | 'halte'
+  | 'soigneur'
+  | 'mercenaires'
+  | 'entraineur';
 
 /** Met (ou retire) l'habillage plein écran sur un panneau ; « cote » : le cadre seul, à côté du jeu. */
 export function paintPanel(panel: HTMLElement, scene: Scene | 'cote' | null): void {
