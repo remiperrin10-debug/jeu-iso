@@ -200,6 +200,7 @@ export class RoadPanel {
       this.journey,
       this.approach,
       this.places,
+      this.talk.back,
       this.talk.el,
       this.fate.el,
       this.end,

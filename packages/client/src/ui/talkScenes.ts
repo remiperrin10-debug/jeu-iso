@@ -3,6 +3,7 @@
  * pied, rencontres, Monseigneur Midi, la nuit, et le butin. Avant de choisir, on voit la compétence, les
  * chances et ce qui est en jeu ; jamais ce qui arrivera (choix de Rémi, 01/01/2027).
  */
+import { RIDER_BACKS } from './riderBacks.ts';
 import type {
   Creature,
   FootFx,
@@ -527,6 +528,7 @@ export function riderScene(v: View, answer: (option: string) => void): TalkScene
   return {
     group,
     key,
+    back: RIDER_BACKS[RIDER_TALES[r.id].steps.indexOf(r.scene)] ?? RIDER_BACKS[0],
     ...(first && !r.done ? { title: scenes[r.scene]?.name ?? '' } : {}),
     purse: purseRow(s),
     face: other

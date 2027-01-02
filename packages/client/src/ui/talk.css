@@ -28,6 +28,52 @@
   align-items: center;
 }
 
+.tk-back {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  opacity: 0;
+  overflow: hidden;
+  background: #0b0908;
+  transition: opacity 0.7s ease;
+}
+.tk-back.on {
+  opacity: 1;
+}
+/* Le tableau tient au-dessus de la fenêtre : son sujet, en bas de l'image, ne passe pas derrière. */
+.tk-back::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 36vh;
+  background: var(--tk-img) center bottom / cover no-repeat;
+  will-change: transform;
+}
+.tk-back.on::before {
+  animation: tk-back-drift 48s ease-in-out infinite alternate;
+}
+.tk-back::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(to bottom, transparent 44%, #0b0908 64%),
+    radial-gradient(ellipse at 50% 34%, transparent 46%, rgb(8 6 5 / 0.6) 100%);
+}
+@keyframes tk-back-drift {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.07) translate(-0.8%, 0.4%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tk-back.on::before {
+    animation: none;
+  }
+}
+
 .tk {
   position: fixed;
   left: 50%;

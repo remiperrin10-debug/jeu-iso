@@ -38,6 +38,7 @@ import {
   ROADSIDE,
   NIGHT_ZONE,
   ROAD_MAP,
+  actOf,
   fuseCells,
   launchTargets,
   potZones,
@@ -210,6 +211,9 @@ import { SpellFx } from '../render/spellFx.ts';
 import { MapView } from '../render/mapView.ts';
 import { setFootPlaces } from '../render/scenery.ts';
 import { FootMarks } from '../render/footMarks.ts';
+import { plotOf } from '../render/roadGround.ts';
+import type { Plot } from '../render/roadGround.ts';
+import { Ambience } from '../render/ambience.ts';
 import { RoadView } from '../render/roadView.ts';
 import { middleOf } from '../render/roadPoints.ts';
 import { passArch, passBridge, pot, wreckage } from '../render/roadShow.ts';
@@ -433,6 +437,9 @@ const HALTED: readonly string[] = ['crew', 'halt'];
 /** La fenêtre de dialogue occupe le bas. */
 const TALKING: readonly string[] = ['approach', 'event', 'offer', 'night'];
 
+/** Le convoi à l'arrêt : là où tournent les rapaces. */
+const CONVOY_PLOT: Plot = { x0: 0, x1: 24, y0: 2, y1: 18 };
+
 export class WorldScene extends Phaser.Scene {
   private session!: Session;
   private mapView: MapView | undefined;
@@ -450,6 +457,7 @@ export class WorldScene extends Phaser.Scene {
   private readonly lightViews = new Map<string, LightView>();
   /** Lot 8 : brouillard de guerre (ce que voit son personnage). */
   private fog!: Fog;
+  private life: Ambience | null = null;
   private fogHiddenKey = '';
   /** Lot 8, étape 2 : détection par le personnage qui regarde (recalculée à chaque état). */
   private readonly awareness = new Map<string, Awareness>();
@@ -891,7 +899,14 @@ export class WorldScene extends Phaser.Scene {
     this.road = state.road && state.mapId === ROAD_MAP ? new RoadView(this) : null;
     this.haltSeen = '';
     this.marks?.destroy();
-    this.marks = state.road?.walk ? new FootMarks(this) : null;
+    this.marks = state.road?.walk
+      ? new FootMarks(this, plotOf(index.def.cells), actOf(state.road.trip))
+      : null;
+    // Sur la Route, les cartes vivent : des rapaces au-dessus, de la poussière dans le vent.
+    this.life?.destroy();
+    this.life = state.road
+      ? new Ambience(this, state.road.walk ? plotOf(index.def.cells) : CONVOY_PLOT)
+      : null;
     this.rolling = structuredClone(state.road?.vehicles ?? []);
     this.road?.setVehicles(this.rolling);
     this.fog.repaint();
@@ -6182,6 +6197,10 @@ export class WorldScene extends Phaser.Scene {
     }
     this.halo.update(delta);
     this.road?.update(delta * this.pace, this.session.state);
+    this.marks?.update(delta * this.pace);
+    this.mapView?.breathe(delta);
+    const step = this.session.state.road?.step;
+    this.life?.update(delta, !!this.road && (step === 'chase' || step === 'offer'));
     if (this.road || this.marks) this.game.events.emit('eye', this.cameras.main);
     this.drawThreads();
     this.drawEmber(this.time.now);

@@ -123,7 +123,7 @@ export const CAPTIVE_EVENTS: readonly RoadEvent[] = [
         name: 'Faire fondre le verre',
         cost: { lead: 2 },
         ok: {
-          text: 'Trois mesures, en cercle. Le verre redevient du sable, et le sable la laisse passer. Il fait frais, tout à coup.',
+          text: 'Un feu en cercle, nourri des heures. Le verre redevient du sable, et le sable la laisse passer. Il fait frais, tout à coup.',
           flag: 'libre-raie',
         },
       },

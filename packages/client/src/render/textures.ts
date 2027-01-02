@@ -123,6 +123,11 @@ export function generateTextures(scene: Phaser.Scene): void {
     make(TEX.stairs(levels), TW, TH + face, () => drawBlock(g, face, true, false));
   }
   make(TEX.deck, TW, TH + DECK_THICKNESS, () => drawBlock(g, DECK_THICKNESS, false, true));
+  // Un reflet sur l'eau (render/mapView.ts).
+  make('vie-reflet', 30, 10, () => {
+    g.fillStyle(0xd8f6ff, 0.35).fillEllipse(15, 5, 28, 6);
+    g.fillStyle(0xffffff, 0.85).fillEllipse(15, 5, 13, 2.4);
+  });
 
   // Bords du losange : 0 vers (x, y−1), 1 vers (x+1, y), 2 vers (x, y+1), 3 vers (x−1, y).
   topDiamond().forEach((a, i, all) => {

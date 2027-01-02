@@ -151,25 +151,6 @@ def frames(sheet, prefix, box, offsets, width, foot, seat):
         )
 
 
-def sand():
-    """Le grain du sol, en ombre et lumière seulement : la couleur reste celle de l'acte."""
-    t = cv2.imread(str(IMG / "terrain/boue.webp"), cv2.IMREAD_GRAYSCALE).astype(np.float32)
-    t = cv2.resize(t, (256, 256), interpolation=cv2.INTER_AREA)
-    t -= cv2.GaussianBlur(np.tile(t, (3, 3)), (0, 0), 40)[256:512, 256:512]
-    t /= t.std()
-    # Projection : 16 cases font un motif de 1024 × 512 qui se répète dans les deux sens.
-    p, w, h = 16, 1024, 512
-    sy, sx = np.mgrid[0:h, 0:w].astype(np.float32)
-    gx, gy = sx / 64 + sy / 32, sy / 32 - sx / 64
-    u, v = (gx * 32) % 256, (gy * 32) % 256
-    d = cv2.remap(np.tile(t, (2, 2)), u, v, cv2.INTER_LINEAR)
-    # Des creux marqués, des crêtes à peine éclairées : du sable, pas des flaques.
-    a = np.where(d > 0, np.clip(d * 0.03, 0, 0.09), np.clip(-d * 0.085, 0, 0.24))
-    out = np.dstack([(d > 0).astype(np.float32) * 0.92] * 3 + [a])
-    out[..., :3] *= a[..., None]
-    save(out, IMG / "route/sable.webp", 80)
-
-
 #: Flancs peints (janvier 2027) : du haut en bas de la planche.
 STRIPS = "planches boucliers pierre pillards plaques bande".split()
 #: Hauteur d'un flanc à l'écran, et largeur idéale d'un panneau.
@@ -335,7 +316,6 @@ def main():
     put("roue", face, 64, (wheel.shape[1] / 2, wheel.shape[0] / 2))
     put("harpon", premul(harpoon), 58, (harpoon.shape[1] / 2, harpoon.shape[0] * 0.9))
     put("tremplin", premul(ramp), 74, (ramp.shape[1] / 2, ramp.shape[0] * 0.75))
-    sand()
     flanks()
     objects()
     (decoupe.ROOT / "src/render/route.json").write_text(

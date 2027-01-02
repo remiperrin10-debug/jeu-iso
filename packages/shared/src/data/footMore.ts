@@ -396,7 +396,7 @@ export const FOOT_MORE: Readonly<Record<FootId, readonly FootSpot[]>> = {
       options: [
         {
           id: 'border',
-          name: 'Le border, et laisser une braise au pied',
+          name: 'Le border, et veiller un moment au pied',
           cost: { lead: 1 },
           ok: {
             text: 'Le sol soupire, sous le lit, sous vous, sous tout. Il y a longtemps que personne n’avait bordé quelqu’un d’aussi grand.',

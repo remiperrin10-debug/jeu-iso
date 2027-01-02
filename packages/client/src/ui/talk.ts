@@ -62,6 +62,8 @@ export interface TalkScene {
   lines: readonly TalkLine[];
   options: readonly TalkOption[];
   purse?: HTMLElement | null;
+  /** Un tableau derrière la fenêtre, tant que dure la scène (adresse de l'image). */
+  back?: string;
 }
 
 /** Entre deux mots (ms) ; une fin de phrase respire. */
@@ -98,6 +100,9 @@ export class TalkBox {
   private readonly list = h('div', { class: 'tk-options' });
   private readonly body = h('div', { class: 'tk-body' }, this.log, this.list);
   private readonly purse = h('div', { class: 'tk-purse' });
+  /** Le tableau derrière la fenêtre : à poser juste avant elle dans la page. */
+  readonly back = h('div', { class: 'tk-back', 'aria-hidden': 'true' });
+  private backNow = '';
   readonly el: HTMLElement;
   private readonly size = sizes();
   private kind: Kind = 'talk';
@@ -370,6 +375,14 @@ export class TalkBox {
     this.log.replaceChildren();
   }
 
+  /** Le tableau de fond : il vient doucement, et s'en va de même. */
+  private paint(url: string | undefined): void {
+    if ((url ?? '') === this.backNow) return;
+    this.backNow = url ?? '';
+    if (url) this.back.style.setProperty('--tk-img', `url('${url}')`);
+    this.back.classList.toggle('on', !!url);
+  }
+
   /** Une scène : ses lignes nouvelles, puis ses réponses. Null : la fenêtre se ferme. */
   show(scene: TalkScene | null): void {
     if (!scene) {
@@ -379,9 +392,11 @@ export class TalkBox {
       this.list.replaceChildren();
       window.clearTimeout(this.timer);
       if (this.kind === 'talk') this.el.classList.add('hidden');
+      this.paint(undefined);
       return;
     }
     this.el.classList.remove('hidden', 'calm');
+    this.paint(scene.back);
     if (scene.key === this.key) return;
     this.as('talk');
     this.clear(scene.group);

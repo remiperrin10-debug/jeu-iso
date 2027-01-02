@@ -117,6 +117,16 @@ const offRoad = (index: MapIndex, cell: Cell): boolean =>
   index.def.id === ROAD_MAP &&
   (cell.decor === 'chasm' || cell.decor === 'rock' || cell.decor === 'bare');
 
+/** Ce qui plie au vent sur une carte (radians) : les herbes beaucoup, les arbres à peine. */
+const SWAYS: Readonly<Record<string, number>> = {
+  fougeres: 0.07,
+  sapin: 0.012,
+  chene: 0.014,
+  'arbre-mort': 0.008,
+  etendard: 0.03,
+  buisson: 0.04,
+};
+
 /** Affichage d'une carte : un bloc par case, trié en profondeur. */
 export class MapView {
   readonly index: MapIndex;
@@ -124,6 +134,10 @@ export class MapView {
   private readonly byKey: (TileRecord | undefined)[];
   private readonly painter: TilePainter | null;
   private flat = false;
+  /** Ce qui plie au vent, et les reflets de l'eau. */
+  private readonly swaying: { image: Phaser.GameObjects.Image; sway: number; beat: number }[] = [];
+  private readonly glints: { image: Phaser.GameObjects.Image; on: TileRecord; beat: number }[] = [];
+  private wind = 0;
 
   constructor(
     scene: Phaser.Scene,
@@ -174,6 +188,9 @@ export class MapView {
         .setDepth(depth - (drop > 0 ? 10 * (cell.z - floor.z) : 0));
       const object = prop ? addDecor(scene, prop.id, cx, cy + drop) : null;
       object?.setFlipX(prop?.flip ?? false).setDepth(depth + (prop?.behind ? 1 : 6));
+      const sway = prop ? SWAYS[prop.id] : undefined;
+      if (object && sway)
+        this.swaying.push({ image: object, sway, beat: cell.x * 0.45 + cell.y * 0.3 });
       const record: TileRecord = {
         cell,
         depth,
@@ -200,8 +217,37 @@ export class MapView {
         );
       this.records.push(record);
       this.byKey[index.keyOf(cell)] = record;
+      if (painted && material.top === 'eau' && scene.textures.exists('vie-reflet'))
+        this.glints.push({
+          image: scene.add
+            .image(
+              cx + ((cell.x * 7 + cell.y * 13) % 24) - 12,
+              cy + ((cell.x * 5 + cell.y * 3) % 10) - 5,
+              'vie-reflet',
+            )
+            .setDepth(depth + 0.4)
+            .setAlpha(0),
+          on: record,
+          beat: cell.x * 0.9 + cell.y * 1.7,
+        });
     }
     this.painter?.finish();
+  }
+
+  /**
+   * Le vent dans les plantes, par risées, et les reflets sur l'eau. Seulement de l'affichage : rien
+   * ne bouge dans les règles, et une case cachée par le brouillard ne brille pas.
+   */
+  breathe(deltaMs: number): void {
+    this.wind += deltaMs / 1000;
+    const t = this.wind;
+    const gust = 0.5 + 0.5 * Math.sin(t * 0.41);
+    for (const s of this.swaying)
+      s.image.setRotation(s.sway * (0.35 + 0.65 * gust) * Math.sin(t * 1.9 + s.beat));
+    for (const g of this.glints) {
+      const k = Math.max(0, Math.sin(t * 1.1 + g.beat));
+      g.image.setAlpha(g.on.image.visible ? 0.5 * k * k * g.on.image.alpha : 0);
+    }
   }
 
   /**
@@ -323,6 +369,8 @@ export class MapView {
 
   /** Retire les cases mais garde le pinceau, pour la vue suivante de la même carte. */
   release(): TilePainter | null {
+    for (const g of this.glints.splice(0)) g.image.destroy();
+    this.swaying.length = 0;
     for (const r of this.records) {
       r.image.destroy();
       r.prop?.destroy();

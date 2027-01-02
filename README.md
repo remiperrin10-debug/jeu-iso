@@ -28,6 +28,20 @@ RPG tactique isométrique au tour par tour, jouable seul ou à plusieurs en lign
 
 **Rogue Riders, 1er janvier 2027, 20 h 19** : Traverser et Repositionner ; aux niveaux 4 et 6, un don de compétence et un don d'archétype pour Tropiqueur et Garance ; les histoires de Maëlys, d'Orme, de Valère et de Zélie, avec leurs voix et quatre poursuites nouvelles.
 
+**Rogue Riders, 2 janvier 2027, cartes vivantes** :
+
+- Le sol de la Route est peint : terre, piste à ornières, sel du Miroir, composés à partir des
+  textures de `public/images/terrain` par `tools/assets/sol_route.py`, posés en multiplication sur la
+  couleur de l'acte (`render/roadGround.ts`). Des plaques (herbe sèche, vieux pavés, sel) et l'ombre
+  des nuages passent dessus. Une seule passe plein écran.
+- Le décor défile par groupes (amas de rochers, bosquets morts, ossuaires, champs de cristaux), selon
+  l'acte, à la vitesse du sol.
+- Les cartes à pied sont entourées du même désert peint (`render/footMarks.ts`). Le vent plie les
+  plantes, l'eau miroite (`MapView.breathe`), des rapaces tournent et leur ombre passe au sol, des
+  voiles de poussière traversent (`render/ambience.ts`). Rien de tout cela en poursuite.
+- Les histoires de Riders ont un tableau derrière la fenêtre de dialogue (`ui/riderBacks.ts`,
+  `TalkScene.back`).
+
 **Rogue Riders, 2 janvier 2027, Ysolde et les conseils de jeu** :
 
 - Ysolde connaît Convocation de mort-vivant à tous les niveaux, et c'est un de ses sorts emblématiques

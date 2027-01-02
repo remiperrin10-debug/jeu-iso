@@ -36,49 +36,13 @@ import { FONT_TEXT, FONT_TITLE } from './skin.ts';
 import { waspCell } from './roadPoints.ts';
 import { RoadSprites, SADDLE_UP, rideLift, roadArt, seatOf } from './roadArt.ts';
 import type { FlankStyle, RoadArtId } from './roadArt.ts';
+import { GROUND, RoadGround, X0, X1, Y0, Y1 } from './roadGround.ts';
 
-const GROUND = -6_000_000;
 const MARKS = 1_900_000;
 const LABELS = 2_050_000;
 /** La nuit passe sur les pions, sous les étiquettes. */
 const NIGHT = 1_850_000;
-/** Bornes du décor, en cases. */
-const X0 = -50;
-const X1 = 84;
-const Y0 = -36;
-const Y1 = 74;
-
 type XY = { x: number; y: number };
-
-const mix = (a: number, b: number, t: number): number => {
-  const c = (s: number): number =>
-    Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t);
-  return (c(16) << 16) | (c(8) << 8) | c(0);
-};
-
-/** De l'ouest en plein jour à l'est où la nuit gagne. */
-type Hues = { day: number; dusk: number; night: number };
-/** Les Salines au crépuscule, le Miroir en plein jour, les Côtes dans la nuit. */
-const SAND: Readonly<Record<1 | 2 | 3, Hues>> = {
-  1: { day: 0xb97a42, dusk: 0x6a4136, night: 0x2a2233 },
-  2: { day: 0xe6c892, dusk: 0xcf9f66, night: 0xa06f4c },
-  3: { day: 0x3f3a52, dusk: 0x282640, night: 0x14131f },
-};
-const ROAD: Readonly<Record<1 | 2 | 3, Hues>> = {
-  1: { day: 0x9a6338, dusk: 0x55352d, night: 0x211b2a },
-  2: { day: 0xc4e0da, dusk: 0x9dbdb8, night: 0x76827e },
-  3: { day: 0x34304a, dusk: 0x211f35, night: 0x100f19 },
-};
-const hue = (p: Hues, t: number): number =>
-  t < 0.5 ? mix(p.day, p.dusk, t * 2) : mix(p.dusk, p.night, (t - 0.5) * 2);
-
-interface Drift {
-  image: Phaser.GameObjects.Image;
-  x: number;
-  y: number;
-  /** Vitesse relative : ce qui est loin de la route défile un peu moins vite. */
-  k: number;
-}
 
 interface Dust {
   image: Phaser.GameObjects.Image;
@@ -87,40 +51,16 @@ interface Dust {
   y: number;
 }
 
-/** Ce qui borde la route ; les rochers reviennent plus souvent. */
-const SCENERY: readonly RoadArtId[] = [
-  'rocher',
-  'buisson',
-  'rochers',
-  'cotes',
-  'buisson',
-  'sel',
-  'rochers',
-  'arbre',
-  'crane',
-  'rocher',
-  'buisson',
-  'roue-cassee',
-];
-/** La lumière sur le décor, du jour à la nuit qui vient. */
-const LIGHT: Readonly<Record<1 | 2 | 3, Hues>> = {
-  1: { day: 0xffffff, dusk: 0xb89a90, night: 0x5f5870 },
-  2: { day: 0xffffff, dusk: 0xf4e4d0, night: 0xc8b09c },
-  3: { day: 0x9896bc, dusk: 0x65648a, night: 0x3a3a58 },
-};
-
 /** Aperçu d'un ordre du pilote : ce que ses chars feraient. */
 const ORDER_COLOR = 0x8fe36b;
 
 export class RoadView {
   private readonly scene: Phaser.Scene;
-  private readonly ground: Phaser.GameObjects.Graphics;
-  private readonly drifts: Drift[] = [];
+  private readonly ground: RoadGround;
   private readonly dust: Dust[] = [];
   private readonly wheels = new Map<string, Phaser.GameObjects.Graphics>();
   private readonly beast: Phaser.GameObjects.Graphics;
   private readonly art: RoadSprites;
-  private readonly sand: Phaser.GameObjects.TileSprite;
   private readonly ghosts: Phaser.GameObjects.Graphics;
   private readonly labels = new Map<string, Phaser.GameObjects.Text>();
   /** Décalage d'un véhicule en plein mouvement, en cases. */
@@ -138,14 +78,8 @@ export class RoadView {
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
     textures(scene);
-    this.ground = scene.add.graphics().setDepth(GROUND);
-    this.paintGround();
+    this.ground = new RoadGround(scene);
     this.art = new RoadSprites(scene);
-    // Le grain du sable, qui défile avec la route.
-    const [w, h] = [((X1 - X0 + Y1 - Y0) * 64) / 2, ((X1 - X0 + Y1 - Y0) * 32) / 2];
-    const mid = gridToScreen((X0 + X1) / 2, (Y0 + Y1) / 2, 0);
-    this.sand = scene.add.tileSprite(mid.x, mid.y, w, h, 'rte-sable').setDepth(GROUND + 1);
-    for (let i = 0; i < 190; i++) this.drifts.push(this.newDrift(i));
     for (let i = 0; i < 46; i++)
       this.dust.push({
         image: scene.add.image(0, 0, 'route-poussiere').setVisible(false),
@@ -217,64 +151,6 @@ export class RoadView {
         }
   }
 
-  private act: 1 | 2 | 3 = 1;
-
-  private paintGround(): void {
-    const g = this.ground.clear();
-    const strip = (x0: number, x1: number, y0: number, y1: number, color: number): void => {
-      const p = [
-        gridToScreen(x0, y0, 0),
-        gridToScreen(x1, y0, 0),
-        gridToScreen(x1, y1, 0),
-        gridToScreen(x0, y1, 0),
-      ];
-      g.fillStyle(color, 1).fillPoints(p, true);
-    };
-    const n = 44;
-    for (let i = 0; i < n; i++) {
-      const a = X0 + ((X1 - X0) * i) / n;
-      const b = X0 + ((X1 - X0) * (i + 1)) / n + 0.15;
-      strip(a, b, Y0, Y1, hue(SAND[this.act], i / n));
-      strip(a, b, -1.6, 21, hue(ROAD[this.act], i / n));
-    }
-    // Ornières, dans le sens de la marche.
-    for (const y of [1, 2.4, 5, 6.2, 8.6, 11, 13.6, 14.8, 17.4, 18.6]) {
-      const a = gridToScreen(X0, y, 0);
-      const b = gridToScreen(X1, y, 0);
-      g.lineStyle(5, 0x1c110d, 0.16).lineBetween(a.x, a.y, b.x, b.y);
-    }
-    for (const y of [-1.6, 21]) {
-      const a = gridToScreen(X0, y, 0);
-      const b = gridToScreen(X1, y, 0);
-      g.lineStyle(3, 0xe9b877, 0.18).lineBetween(a.x, a.y, b.x, b.y);
-    }
-  }
-
-  private newDrift(i: number): Drift {
-    const onRoad = i % 3 !== 0;
-    const y = onRoad
-      ? -1 + Math.random() * 21.5
-      : Math.random() < 0.5
-        ? -20 + Math.random() * 17
-        : 22 + Math.random() * 18;
-    const kind = onRoad ? ['route-trait', 'route-trait', 'route-caillou'][i % 3] : null;
-    const prop = SCENERY[Math.floor(i / 3) % SCENERY.length] ?? 'rocher';
-    const image = this.scene.add
-      .image(0, 0, kind ?? `rte-${prop}`)
-      .setDepth(GROUND + 10 + Math.round((y - Y0) * 10));
-    if (kind) image.setScale(0.6 + Math.random() * 0.6);
-    else {
-      const a = roadArt(prop);
-      image
-        .setOrigin(a.x, a.y)
-        .setScale(a.scale * (0.75 + Math.random() * 0.8))
-        .setFlipX(Math.random() < 0.5);
-    }
-    if (kind === 'route-trait') image.setAngle(26.565).setAlpha(0.2 + Math.random() * 0.25);
-    return { image, x: X0 + Math.random() * (X1 - X0), y, k: onRoad ? 1 : 0.92 };
-  }
-
-  /** Véhicules à montrer (roues, poussière, étiquettes). */
   setVehicles(list: readonly RoadVehicle[]): void {
     this.vehicles = list;
     const ids = new Set(list.map((v) => v.id));
@@ -297,11 +173,7 @@ export class RoadView {
 
   update(deltaMs: number, state: GameState): void {
     const road = state.road;
-    const act = actOf(road?.trip);
-    if (act !== this.act) {
-      this.act = act;
-      this.paintGround();
-    }
+    this.ground.setAct(actOf(road?.trip));
     const want =
       road?.step === 'chase' && !road.scene
         ? road.pace === 'bolt'
@@ -315,19 +187,7 @@ export class RoadView {
     this.speed += (want - this.speed) * Math.min(1, deltaMs / 700);
     const move = (this.speed * deltaMs) / 1000;
     this.phase += move;
-    this.sand.tilePositionX -= move * 32;
-    this.sand.tilePositionY -= move * 16;
-    for (const d of this.drifts) {
-      d.x += move * d.k;
-      if (d.x > X1) d.x -= X1 - X0;
-      const p = gridToScreen(d.x, d.y, 0);
-      d.image.setPosition(p.x, p.y);
-      // Les bords du décor s'effacent au lieu d'apparaître d'un coup.
-      const edge = Math.min(1, (d.x - X0) / 6, (X1 - d.x) / 6);
-      d.image.setVisible(edge > 0.05);
-      if (d.image.texture.key !== 'route-trait')
-        d.image.setTint(hue(LIGHT[this.act], Math.max(0, Math.min(1, (d.x - X0) / (X1 - X0)))));
-    }
+    this.ground.update(move, deltaMs);
     for (const t of this.labels.values()) t.setScale(1 / this.scene.cameras.main.zoom);
     this.drawNight(deltaMs, state);
     this.paintSite(state);
@@ -1147,14 +1007,13 @@ export class RoadView {
     this.ground.destroy();
     this.beast.destroy();
     this.art.destroy();
-    this.sand.destroy();
     this.rider?.destroy();
     this.parked.destroy();
     this.ghosts.destroy();
     this.night.destroy();
     this.under.destroy();
     this.veil.destroy();
-    for (const d of [...this.drifts, ...this.dust]) d.image.destroy();
+    for (const d of this.dust) d.image.destroy();
     for (const g of this.wheels.values()) g.destroy();
     for (const t of this.labels.values()) t.destroy();
   }

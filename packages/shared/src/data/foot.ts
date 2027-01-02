@@ -523,7 +523,7 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
         options: [
           {
             id: 'braise',
-            name: 'Y laisser une braise',
+            name: 'Y veiller une heure',
             cost: { lead: 1 },
             ok: {
               text: 'Les dents se rangent d’elles-mêmes. Grand-Mère, au loin, lève la tête.',
@@ -765,7 +765,7 @@ const BASE: Readonly<Record<FootId, FootMap>> = {
           },
           {
             id: 'bruler',
-            name: 'Y verser une braise',
+            name: 'Y rallumer un feu, et attendre qu’il prenne',
             cost: { lead: 1 },
             ok: {
               text: 'Une flamme haute, très droite, et un soupir. Les murs tiédissent. On dort bien, à côté.',

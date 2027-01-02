@@ -4,6 +4,7 @@
  */
 import type Phaser from 'phaser';
 import route from './route.json' with { type: 'json' };
+import { GROUND_ART } from './roadGround.ts';
 
 type XY = { x: number; y: number };
 type P = readonly [number, number];
@@ -20,7 +21,7 @@ const ROUTE = route as unknown as Readonly<Record<string, RoadArt>>;
 export type RoadArtId = keyof typeof route;
 
 export function preloadRoad(scene: Phaser.Scene): void {
-  for (const id of [...Object.keys(ROUTE), 'sable'])
+  for (const id of [...Object.keys(ROUTE), ...GROUND_ART])
     scene.load.image(`rte-${id}`, `images/route/${id}.webp`);
 }
 
